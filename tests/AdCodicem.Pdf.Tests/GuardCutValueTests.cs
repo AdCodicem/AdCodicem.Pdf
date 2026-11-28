@@ -5902,6 +5902,28 @@ public class GuardCutValueTests
     }
 
     [Fact]
+    public void What_the_prev_of_a_stream_a_search_passes_over_as_a_newer_revision_s_leads_to_through_a_guard_s_cut_is_not_loaded_at_opening()
+    {
+        // The newest table's /XRefStm reads stream 6, its /Prev unread; the second revision's table's /Prev falls 7 bytes
+        // short of it. Stream 6 gives /Prev 20 0 R: object 20, which MaxObjectLength cuts after "21 0 R", whole, is read
+        // through to object 21, which holds the offset of that table, which the chain has reached, to tell that the stream is
+        // a newer revision's. The search passes it over and takes the oldest table, within reach: the chain never follows
+        // the stream's /Prev, and object 20, read through only to tell, is not loaded once the chain is read, nor its guard
+        // reached (#263, #330).
+        var (file, oldest, _, _, _) = HybridFiles.PrevFallingShortOfANewerTablesStreamWhosePrevLeadsThroughALongObject();
+
+        using (var document = PdfDocument.Open(file, ObjectGuard))
+        {
+            document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
+                section => section.NamedBy == "/Prev" && section.State == XRefSectionState.Relocated && section.Offset == oldest);
+            document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted);
+        }
+
+        var opening = () => PdfDocument.Open(file, ObjectGuard with { ThrowOnLimit = true }).Dispose();
+        opening.Should().NotThrow();
+    }
+
+    [Fact]
     public void What_the_prev_of_the_stream_an_xrefstm_read_leads_to_through_a_guard_s_cut_is_left_to_the_rebuild_where_the_bound_stops_that_stream()
     {
         // As above, stream 6's /Prev leading through object 20 to the oldest table: the stream is no stream that may be the

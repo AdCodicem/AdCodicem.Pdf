@@ -1739,7 +1739,9 @@ internal static class HybridFiles
     /// digit past its signs, or at its first sign where the line its number is on, which an end of line ends before
     /// <c>obj</c>, holds a <c>%</c> —, and, where that place lies 7 bytes before the header or 7 or 30 bytes past it, to
     /// the oldest table farther off, within reach; 513 to 516 bytes past the header, the oldest table lies out of reach.
-    /// The table's trailer ends with <paramref name="trailerTail"/> past its links, nothing unless it says otherwise.
+    /// The table's trailer ends with <paramref name="trailerTail"/> past its links, nothing unless it says otherwise. Where
+    /// <paramref name="oldestPrevFrom"/> is given, the oldest table names through <c>/Prev</c> the place that many bytes
+    /// past the start of the stream's header. Object 4 holds <paramref name="four"/>, <c>(four)</c> unless it says otherwise.
     /// </summary>
     public static (byte[] File, long Oldest, long Stream, long Newest) NamingTheUpdatesStreamAtOrInsideItsNumber(
         int into,
@@ -1751,18 +1753,21 @@ internal static class HybridFiles
         string filter = "",
         int prevFrom = -7,
         bool fiveFreed = false,
-        string trailerTail = "")
+        string trailerTail = "",
+        int? oldestPrevFrom = null,
+        string four = "(four)")
     {
         var file = new HandWrittenFile(version: "1.5");
         var (catalog, pages, page) = Page(file);
         var five = file.Object(5, "(old five)");
         var oldest = file.Position;
-        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}5 1\n{Row(five)}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
-        var four = file.Object(4, "(four)");
+        var oldestPrev = oldestPrevFrom is null ? string.Empty : " /Prev @@@@@@@@@@";
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}5 1\n{Row(five)}trailer\n<< /Size 6 /Root 1 0 R{oldestPrev} >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var fourAt = file.Object(4, four);
         var stream = file.Position;
         var rows = catalogInStream
-            ? StreamRows((1, catalog, 0), (1, pages, 0), (1, page, 0), (1, four, 0), (1, stream, 0))
-            : StreamRows((1, four, 0), (1, stream, 0));
+            ? StreamRows((1, catalog, 0), (1, pages, 0), (1, page, 0), (1, fourAt, 0), (1, stream, 0))
+            : StreamRows((1, fourAt, 0), (1, stream, 0));
         var prev = streamPrev switch
         {
             "the table's /Prev" => Invariant($"/Prev {stream + prevFrom} "),
@@ -1776,7 +1781,8 @@ internal static class HybridFiles
         var newest = file.Position;
         var freed = fiveFreed ? "5 1\n0000000000 00001 f \n" : string.Empty;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n{freed}trailer\n<< /Size {number + 1} /Root 1 0 R /Prev {stream + prevFrom} /XRefStm {stream + into}{trailerTail} >>\nstartxref\n{newest}\n%%EOF\n"));
-        return (file.Bytes, oldest, stream, newest);
+        var text = Encoding.Latin1.GetString(file.Bytes).Replace("@@@@@@@@@@", Invariant($"{stream + oldestPrevFrom:D10}"), StringComparison.Ordinal);
+        return (Encoding.Latin1.GetBytes(text), oldest, stream, newest);
     }
 
     /// <summary>
@@ -1815,6 +1821,374 @@ internal static class HybridFiles
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 14 /Root 1 0 R /Prev {middle} /XRefStm {named} >>\nstartxref\n{newest}\n%%EOF\n"));
         return (file.Bytes, oldest, stream, middle, newest);
+    }
+
+    /// <summary>
+    /// A one-page document saved three times, its last revision written as a cross-reference stream. The oldest table
+    /// indexes the catalog, the page tree and the page. The second revision writes object 4, <c>(four)</c>, the
+    /// cross-reference stream of its own revision, stream 12, at <c>Own</c>, which indexes it and itself and names the
+    /// oldest table through <c>/Prev</c>, and its table, at <c>Table</c>, which indexes nothing and names stream 12 through
+    /// <c>/XRefStm</c> and, through <c>/Prev</c>, the place <paramref name="prevFrom"/> bytes past the start of the header
+    /// of the third revision's stream, or before it where that is negative — 1 unless it says otherwise, its second digit,
+    /// from which that stream reads as object 1. The third writes object 5, <c>(five)</c>, then
+    /// <paramref name="whiteSpace"/> bytes of white space, an end of line and spaces, none unless it says otherwise, and
+    /// cross-reference stream 11, at <c>Stream</c>, its header written <paramref name="header"/>, <c>11 0 obj</c> unless it
+    /// says otherwise, which indexes the first three objects, object 5 and itself, and names the second revision's table
+    /// through <c>/Prev</c>; <c>startxref</c> names the place <paramref name="startxrefFrom"/> bytes past the start of its
+    /// header, its first byte unless it says otherwise. The chain reads stream 11 there, then that table and stream 12
+    /// through its <c>/XRefStm</c>, before the table's <c>/Prev</c> names stream 11's header, or the white space before
+    /// it — another stream than the one its <c>/XRefStm</c> read.
+    /// </summary>
+    public static (byte[] File, long Own, long Table, long Stream) PrevFallingInsideTheNumberOfTheStreamThatNamesIt(
+        string header = "11 0 obj", int startxrefFrom = 0, int prevFrom = 1, int whiteSpace = 0)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var four = file.Object(4, "(four)");
+        var own = file.Position;
+        var ownRows = StreamRows((1, four, 0), (1, own, 0));
+        file.Object(12, Invariant($"<< /Type /XRef /Size 13 /W [1 4 2] /Index [4 1 12 1] /Prev {oldest} /Length {ownRows.Length} >>\nstream\n{ownRows}\nendstream"));
+        var table = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R /Prev @@@@@@@@@@ /XRefStm {own} >>\nstartxref\n{table}\n%%EOF\n"));
+        var five = file.Object(5, "(five)");
+        file.Raw(whiteSpace > 0 ? "\n" + new string(' ', whiteSpace - 1) : string.Empty);
+        var stream = file.Position;
+        var rows = StreamRows((1, catalog, 0), (1, pages, 0), (1, page, 0), (1, five, 0), (1, stream, 0));
+        file.Raw(Invariant($"{header}\n<< /Type /XRef /Size 13 /W [1 4 2] /Index [1 3 5 1 11 1] /Root 1 0 R /Prev {table} /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n"));
+        file.Raw(Invariant($"startxref\n{stream + startxrefFrom}\n%%EOF\n"));
+        var text = Encoding.Latin1.GetString(file.Bytes).Replace("@@@@@@@@@@", Invariant($"{stream + prevFrom:D10}"), StringComparison.Ordinal);
+        return (Encoding.Latin1.GetBytes(text), own, table, stream);
+    }
+
+    /// <summary>
+    /// A one-page document saved twice. The oldest table, at <c>Oldest</c>, indexes the catalog, the page tree and the page;
+    /// object 4, <c>(four)</c>, follows, then object 9, <paramref name="body"/>, at <c>Nine</c>. The newest table, at
+    /// <c>Newest</c>, indexes objects 4 and 9 and names through <c>/XRefStm</c> the place <paramref name="xrefStmInto"/>
+    /// bytes into that body, and through <c>/Prev</c> the place <paramref name="prevInto"/> bytes into it; the oldest table
+    /// lies within reach of a search near either.
+    /// </summary>
+    public static (byte[] File, long Oldest, long Nine, long Newest) NamingTwoPlacesInsideAnObject(string body, int xrefStmInto, int prevInto)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var four = file.Object(4, "(four)");
+        var nine = file.Object(9, body);
+        var at = nine + "9 0 obj\n".Length;
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n4 1\n{Row(four)}9 1\n{Row(nine)}trailer\n<< /Size 10 /Root 1 0 R /Prev {at + prevInto} /XRefStm {at + xrefStmInto} >>\nstartxref\n{newest}\n%%EOF\n"));
+        return (file.Bytes, oldest, nine, newest);
+    }
+
+    /// <summary>
+    /// A one-page document saved twice. The oldest table, at <c>Oldest</c>, indexes the catalog, the page tree and the page.
+    /// The update writes object 4, <c>(four)</c>; a classic table, at <c>Unnamed</c>, which indexes nothing and which no
+    /// link names; right after it, a table, at <c>Previous</c>, which indexes object 4 and names the oldest table through
+    /// <c>/Prev</c>; and the newest table, at <c>Newest</c>, which indexes nothing and names the table at <c>Previous</c>
+    /// through <c>/Prev</c> and, through <c>/XRefStm</c>, the place 3 bytes before the unnamed table, inside the
+    /// <c>endobj</c> before it: the search near that place comes to the unnamed table first, within reach of a header's
+    /// number from the table the <c>/Prev</c> names.
+    /// </summary>
+    public static (byte[] File, long Oldest, long Unnamed, long Previous, long Newest) NamingATableBesideTheOneThePrevNames()
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var four = file.Object(4, "(four)");
+        var unnamed = file.Position;
+        file.Raw("xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 5 >>\n");
+        var previous = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n4 1\n{Row(four)}trailer\n<< /Size 5 /Root 1 0 R /Prev {oldest} >>\nstartxref\n{previous}\n%%EOF\n"));
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 5 /Root 1 0 R /Prev {previous} /XRefStm {unnamed - 3} >>\nstartxref\n{newest}\n%%EOF\n"));
+        return (file.Bytes, oldest, unnamed, previous, newest);
+    }
+
+    /// <summary>
+    /// A one-page document saved three times, whose second revision's cross-reference stream lies in the data of another
+    /// stream, an embedded file's. The oldest table, at <c>Oldest</c>, indexes the catalog, the page tree, the page and
+    /// object 5, <c>(five)</c>, and a comment of 1,200 dashes keeps it out of reach of a search near what follows. The
+    /// second revision writes object 4, <c>(four)</c>, and object 30, a stream whose data holds a line of notes, then
+    /// cross-reference stream 11, at <c>Stream</c>, which indexes object 4 and itself and names the oldest table through
+    /// <c>/Prev</c>; then a table, at <c>Table</c>, which indexes nothing and names through <c>/Prev</c> the place 7 bytes
+    /// before stream 11, among those notes. The newest table, at <c>Newest</c>, indexes object 6, <c>(six)</c>, and names
+    /// the second revision's table through <c>/Prev</c> and stream 11 through <c>/XRefStm</c>, which the chain reads first.
+    /// </summary>
+    public static (byte[] File, long Oldest, long Stream, long Table, long Newest) NamingAnOlderRevisionsStreamInAnEmbeddedFile()
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var five = file.Object(5, "(five)");
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}5 1\n{Row(five)}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        file.Raw("%" + new string('-', 1200) + "\n");
+        var four = file.Object(4, "(four)");
+        const string notes = "Notes on the attached file.\n";
+        var data = file.Position + "30 0 obj\n<< /Length 0000 >>\nstream\n".Length;
+        var stream = data + notes.Length;
+        var rows = StreamRows((1, four, 0), (1, stream, 0));
+        var inner = notes + Invariant($"11 0 obj\n<< /Type /XRef /Size 12 /W [1 4 2] /Index [4 1 11 1] /Root 1 0 R /Prev {oldest} /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n");
+        file.Raw(Invariant($"30 0 obj\n<< /Length {inner.Length:D4} >>\nstream\n{inner}\nendstream\nendobj\n"));
+        var table = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 31 /Root 1 0 R /Prev {stream - 7} >>\nstartxref\n{table}\n%%EOF\n"));
+        var six = file.Object(6, "(six)");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(six)}trailer\n<< /Size 31 /Root 1 0 R /Prev {table} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+        return (file.Bytes, oldest, stream, table, newest);
+    }
+
+    /// <summary>
+    /// A document saved three times. The first revision writes the catalog, an empty page tree and object 3,
+    /// <c>(three as the oldest has it)</c>, and a classic table, at <c>Oldest</c>, that indexes them. The second writes
+    /// object 4, <c>(four)</c>, and cross-reference stream 6, at <c>Stream</c>, which indexes object 4, itself and objects
+    /// 20 and 21, and gives <c>/Prev 20 0 R</c>; object 20, which holds <c>21 0 R</c> and a comment of 1,100 equals signs,
+    /// which <c>MaxObjectLength</c> 1,024 cuts after the reference, whole; object 21, which holds the offset of the second
+    /// revision's table; and that table, at <c>Table</c>, which indexes nothing and names through <c>/Prev</c> the place 7
+    /// bytes before the stream, inside the <c>endobj</c> before it, near which the oldest table lies within reach. The
+    /// newest table, at <c>Newest</c>, names the second revision's table through <c>/Prev</c> and the stream through
+    /// <c>/XRefStm</c>: the chain reads the stream through it first, its <c>/Prev</c> unread.
+    /// </summary>
+    public static (byte[] File, long Oldest, long Stream, long Table, long Newest) PrevFallingShortOfANewerTablesStreamWhosePrevLeadsThroughALongObject()
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var pages = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var three = file.Object(3, "(three as the oldest has it)");
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(three)}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var four = file.Object(4, "(four)");
+        var stream = file.Position;
+
+        // Where objects 20 and 21 start is known before the stream is written: its rows have a fixed width.
+        var twenty = "21 0 R\n%" + new string('=', 1100);
+        string Body(long twentyAt, long twentyOneAt)
+        {
+            var rows = StreamRows((1, four, 0), (1, stream, 0), (1, twentyAt, 0), (1, twentyOneAt, 0));
+            return Invariant($"<< /Type /XRef /Size 22 /W [1 4 2] /Index [4 1 6 1 20 2] /Root 1 0 R /Prev 20 0 R /Length {rows.Length} >>\nstream\n{rows}\nendstream");
+        }
+
+        var twentyStart = stream + Invariant($"6 0 obj\n{Body(0, 0)}\nendobj\n").Length;
+        var twentyOneStart = twentyStart + Invariant($"20 0 obj\n{twenty}\nendobj\n").Length;
+        file.Object(6, Body(twentyStart, twentyOneStart));
+        file.Object(20, twenty);
+        file.Object(21, "@@@@@@@@@@");
+        var table = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 22 /Root 1 0 R /Prev {stream - 7} >>\nstartxref\n{table}\n%%EOF\n"));
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 22 /Root 1 0 R /Prev {table} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+        var text = Encoding.Latin1.GetString(file.Bytes).Replace("@@@@@@@@@@", Invariant($"{table:D10}"), StringComparison.Ordinal);
+        return (Encoding.Latin1.GetBytes(text), oldest, stream, table, newest);
+    }
+
+    /// <summary>
+    /// A one-page document saved three times, whose writer copies <c>/XRefStm</c> into the next trailer. The oldest table
+    /// indexes the catalog, the page tree, the page and object 5, <c>(five)</c>, and a comment of 1,200 dashes keeps it out
+    /// of reach of a search near what follows. The second revision writes object 4, <c>(four)</c>, and cross-reference
+    /// stream 11, at <c>Stream</c>, its header written <paramref name="header"/>, which indexes object 4 and itself and
+    /// names through <c>/Prev</c> the place <paramref name="prevFrom"/> bytes past the start of its header, or before it
+    /// where that is negative, the place its table's <c>/Prev</c> names, as a hybrid table's own stream may; then a comment
+    /// of 600 dashes, object 6, <c>(six)</c>, and its table, at <c>Table</c>, which indexes nothing and names stream 11
+    /// through <c>/XRefStm</c>, at its first byte, and that place through <c>/Prev</c>. The newest table, at
+    /// <c>Newest</c>, indexes object 7, <c>(seven)</c>, and names the second revision's table through <c>/Prev</c> and
+    /// stream 11 through <c>/XRefStm</c>: the chain reads stream 11 through it first, and the second revision's table
+    /// names it again.
+    /// </summary>
+    public static (byte[] File, long Stream, long Table, long Newest) NamingAgainAStreamWhosePrevNamesWhatTheTablesPrevNames(
+        string header, int prevFrom)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var five = file.Object(5, "(five)");
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}5 1\n{Row(five)}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        file.Raw("%" + new string('-', 1200) + "\n");
+        var four = file.Object(4, "(four)");
+        var stream = file.Position;
+        var rows = StreamRows((1, four, 0), (1, stream, 0));
+        file.Raw(Invariant($"{header}\n<< /Type /XRef /Size 12 /W [1 4 2] /Index [4 1 11 1] /Prev {stream + prevFrom} /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n"));
+        file.Raw("%" + new string('-', 600) + "\n");
+        file.Object(6, "(six)");
+        var table = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 12 /Root 1 0 R /Prev {stream + prevFrom} /XRefStm {stream} >>\nstartxref\n{table}\n%%EOF\n"));
+        var seven = file.Object(7, "(seven)");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n7 1\n{Row(seven)}trailer\n<< /Size 12 /Root 1 0 R /Prev {table} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+        return (file.Bytes, stream, table, newest);
+    }
+
+    /// <summary>
+    /// A one-page document saved four times, whose writer copies <c>/XRefStm</c> into later trailers. The oldest table, at
+    /// <c>Oldest</c>, indexes the catalog, the page tree, the page and object 5, <c>(five)</c>. The second revision writes
+    /// object 4, <c>(four)</c>, and cross-reference stream 11, at <c>First</c>, which indexes it and itself and gives no
+    /// <c>/Prev</c>; then object 6, <c>(six)</c>, and cross-reference stream 12, at <c>Second</c>, which indexes it and
+    /// itself and names the oldest table through <c>/Prev</c>, and a table, at <c>Table</c>, which indexes nothing and names
+    /// stream 11 through <c>/XRefStm</c> and, through <c>/Prev</c>, the <c>endobj</c> 7 bytes before stream 12. The third
+    /// revision's table, at <c>Middle</c>, indexes object 7, <c>(seven)</c>, and names the second's through <c>/Prev</c>
+    /// and stream 12 through <c>/XRefStm</c>; the newest, at <c>Newest</c>, indexes object 8, <c>(eight)</c>, and names
+    /// the third's through <c>/Prev</c> and stream 11 through <c>/XRefStm</c>. The chain reads both streams through a newer
+    /// table's <c>/XRefStm</c> before the second revision's table names the first again and its <c>/Prev</c> falls short of
+    /// the second, past it.
+    /// </summary>
+    public static (byte[] File, long Oldest, long First, long Second, long Table, long Middle, long Newest) NamingAgainOneStreamAndFallingShortOfOnePastIt()
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var five = file.Object(5, "(five)");
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}5 1\n{Row(five)}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var four = file.Object(4, "(four)");
+        var first = file.Position;
+        var firstRows = StreamRows((1, four, 0), (1, first, 0));
+        file.Raw(Invariant($"11 0 obj\n<< /Type /XRef /Size 12 /W [1 4 2] /Index [4 1 11 1] /Length {firstRows.Length} >>\nstream\n{firstRows}\nendstream\nendobj\n"));
+        var six = file.Object(6, "(six)");
+        var second = file.Position;
+        var secondRows = StreamRows((1, six, 0), (1, second, 0));
+        file.Raw(Invariant($"12 0 obj\n<< /Type /XRef /Size 13 /W [1 4 2] /Index [6 1 12 1] /Prev {oldest} /Length {secondRows.Length} >>\nstream\n{secondRows}\nendstream\nendobj\n"));
+        var table = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R /Prev {second - 7} /XRefStm {first} >>\nstartxref\n{table}\n%%EOF\n"));
+        var seven = file.Object(7, "(seven)");
+        var middle = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n7 1\n{Row(seven)}trailer\n<< /Size 13 /Root 1 0 R /Prev {table} /XRefStm {second} >>\nstartxref\n{middle}\n%%EOF\n"));
+        var eight = file.Object(8, "(eight)");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n8 1\n{Row(eight)}trailer\n<< /Size 13 /Root 1 0 R /Prev {middle} /XRefStm {first} >>\nstartxref\n{newest}\n%%EOF\n"));
+        return (file.Bytes, oldest, first, second, table, middle, newest);
+    }
+
+    /// <summary>
+    /// A one-page document saved three times, whose newest table names through <c>/XRefStm</c> cross-reference stream 11, at
+    /// <c>Stream</c>, an older revision's, which indexes object 4, <c>(four)</c>, and itself and names through <c>/Prev</c>
+    /// the table at <c>Oldest</c>, written right after it, which indexes the catalog, the page tree and the page and names
+    /// stream 11 again through <c>/Prev</c>. The middle table, at <c>Middle</c>, indexes object 5, <c>(five)</c>, and names
+    /// stream 11 through <c>/Prev</c>; the newest table, at <c>Newest</c>, indexes object 6, <c>(six)</c>, and names the
+    /// middle table through <c>/Prev</c>. The chain reads stream 11 through that <c>/XRefStm</c>, again through the middle
+    /// table's <c>/Prev</c>, and comes back to it through the oldest table's.
+    /// </summary>
+    public static (byte[] File, long Stream, long Oldest, long Middle, long Newest) ReadingAgainAStreamWhosePrevLeadsBackToIt()
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var four = file.Object(4, "(four)");
+        var stream = file.Position;
+        var rows = StreamRows((1, four, 0), (1, stream, 0));
+        file.Object(11, Invariant($"<< /Type /XRef /Size 12 /W [1 4 2] /Index [4 1 11 1] /Root 1 0 R /Prev @@@@@@@@@@ /Length {rows.Length} >>\nstream\n{rows}\nendstream"));
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}trailer\n<< /Size 12 /Root 1 0 R /Prev {stream} >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var five = file.Object(5, "(five)");
+        var middle = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n5 1\n{Row(five)}trailer\n<< /Size 12 /Root 1 0 R /Prev {stream} >>\nstartxref\n{middle}\n%%EOF\n"));
+        var six = file.Object(6, "(six)");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(six)}trailer\n<< /Size 12 /Root 1 0 R /Prev {middle} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+        var text = Encoding.Latin1.GetString(file.Bytes).Replace("@@@@@@@@@@", Invariant($"{oldest:D10}"), StringComparison.Ordinal);
+        return (Encoding.Latin1.GetBytes(text), stream, oldest, middle, newest);
+    }
+
+    /// <summary>
+    /// A one-page document saved twice, its newest section, which <c>startxref</c> names, cross-reference stream 11 — or a
+    /// classic table where not <paramref name="stream"/> —, which names through <c>/Prev</c> the place <c>Place</c>,
+    /// <paramref name="into"/> bytes into <paramref name="body"/>. The oldest table indexes the catalog, the page tree and
+    /// the page; then object 4, <c>(four)</c>, and object 9, <paramref name="body"/> — unless <paramref name="atTheEnd"/>,
+    /// where that body is written past the newest section's <c>%%EOF</c>, the file's last bytes, and no object 9 is
+    /// written. The newest section indexes objects 4 and 9 and, a stream, itself.
+    /// </summary>
+    public static (byte[] File, long Place) PrevNamingAPlaceInAnObject(string body, int into, bool stream = true, bool atTheEnd = false)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var four = file.Object(4, "(four)");
+        var nine = atTheEnd ? -1 : file.Object(9, body);
+        var place = nine + "9 0 obj\n".Length + into;
+        var newest = file.Position;
+
+        if (stream)
+        {
+            var rows = atTheEnd ? StreamRows((1, four, 0), (1, newest, 0)) : StreamRows((1, four, 0), (1, nine, 0), (1, newest, 0));
+            var index = atTheEnd ? "[4 1 11 1]" : "[4 1 9 1 11 1]";
+            file.Object(11, Invariant($"<< /Type /XRef /Size 12 /W [1 4 2] /Index {index} /Root 1 0 R /Prev @@@@@@@@@@ /Length {rows.Length} >>\nstream\n{rows}\nendstream"));
+        }
+        else
+        {
+            var ninth = atTheEnd ? string.Empty : Invariant($"9 1\n{Row(nine)}");
+            file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n4 1\n{Row(four)}{ninth}trailer\n<< /Size 12 /Root 1 0 R /Prev @@@@@@@@@@ >>\n"));
+        }
+
+        file.Raw(Invariant($"startxref\n{newest}\n%%EOF\n"));
+
+        if (atTheEnd)
+        {
+            place = file.Position + into;
+            file.Raw(body);
+        }
+
+        var text = Encoding.Latin1.GetString(file.Bytes).Replace("@@@@@@@@@@", Invariant($"{place:D10}"), StringComparison.Ordinal);
+        return (Encoding.Latin1.GetBytes(text), place);
+    }
+
+    /// <summary>
+    /// A one-page document with no header, saved once: its first bytes are cross-reference stream 13, written
+    /// <c>+-13 0 obj</c>, which indexes the catalog, the page tree and the page, written after it, and itself, and gives no
+    /// <c>/Prev</c>; then the catalog, the page tree and the page, and a table, at <c>Table</c>, which indexes nothing and
+    /// names through <c>/Prev</c> offset 1, the <c>-</c> of that header, and through <c>/XRefStm</c> offset 30, inside the
+    /// stream's dictionary, the search near which finds the stream.
+    /// </summary>
+    public static (byte[] File, long Table) NamingAStreamAtTheFirstByteOfAFileWithoutAHeader()
+    {
+        const string catalogObject = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+        const string pagesObject = "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+        const string pageObject = "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>\nendobj\n";
+
+        static string StreamObject(long catalog)
+        {
+            var rows = StreamRows(
+                (1, catalog, 0), (1, catalog + catalogObject.Length, 0), (1, catalog + catalogObject.Length + pagesObject.Length, 0), (1, 0, 0));
+            return Invariant($"+-13 0 obj\n<< /Type /XRef /Size 14 /W [1 4 2] /Index [1 3 13 1] /Root 1 0 R /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n");
+        }
+
+        var text = new StringBuilder(StreamObject(StreamObject(0).Length)).Append(catalogObject).Append(pagesObject).Append(pageObject);
+        var table = (long)text.Length;
+        text.Append(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 14 /Root 1 0 R /Prev 1 /XRefStm 30 >>\nstartxref\n{table}\n%%EOF\n"));
+        return (Encoding.Latin1.GetBytes(text.ToString()), table);
+    }
+
+    /// <summary>
+    /// A one-page document saved three times, whose first revision is cross-reference stream 11 alone, at <c>Stream</c>,
+    /// right past the header, which indexes object 4, <c>(four)</c>, written right after it, and itself, and gives no
+    /// <c>/Prev</c>, as a first revision's does. The second revision writes the catalog, the page tree, the page and
+    /// object 5, <c>(five)</c>, and a table, at <c>Table</c>, which indexes them and names through <c>/Prev</c> offset 0,
+    /// the header, past which stream 11 lies. The third writes object 6, <c>(six)</c>, and a table, at <c>Newest</c>,
+    /// which indexes it and names the second revision's table through <c>/Prev</c> and offset 0 through
+    /// <c>/XRefStm</c>: the chain reads stream 11 through that <c>/XRefStm</c> first, past the header the offset falls
+    /// short of it by, before the second revision's table names offset 0 again.
+    /// </summary>
+    public static (byte[] File, long Stream, long Table, long Newest) NamingTheFirstRevisionsStreamAtOffsetZero()
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var stream = file.Position;
+
+        string StreamObject(long four)
+        {
+            var rows = StreamRows((1, four, 0), (1, stream, 0));
+            return Invariant($"11 0 obj\n<< /Type /XRef /Size 12 /W [1 4 2] /Index [4 1 11 1] /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n");
+        }
+
+        file.Raw(StreamObject(stream + StreamObject(0).Length));
+        file.Object(4, "(four)");
+        file.Raw(Invariant($"startxref\n{stream}\n%%EOF\n"));
+        var (catalog, pages, page) = Page(file);
+        var five = file.Object(5, "(five)");
+        var table = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}5 1\n{Row(five)}trailer\n<< /Size 12 /Root 1 0 R /Prev 0 >>\nstartxref\n{table}\n%%EOF\n"));
+        var six = file.Object(6, "(six)");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(six)}trailer\n<< /Size 12 /Root 1 0 R /Prev {table} /XRefStm 0 >>\nstartxref\n{newest}\n%%EOF\n"));
+        return (file.Bytes, stream, table, newest);
     }
 
     /// <summary>
