@@ -1907,8 +1907,7 @@ public class CrossReferenceRuleTests
         // third revision's table names through /XRefStm the end of line before the stream's header, and through /Prev its
         // first byte, another byte of that number: its two links reach one stream, which the /Prev reads again. The /XRefStm
         // falls short of the header by that end of line alone, whatever byte of the number the stream's reading started at:
-        // an imprecise offset, 1 byte short. Counted to where that reading started, it was 2 bytes short, and went
-        // unreported (#332).
+        // an imprecise offset, 1 byte short, not the 2 bytes to where that reading started (#332).
         var (file, _, stream, _, _) = HybridFiles.NamingAnOlderRevisionsStream(2, 0, newest: true, xrefStmFrom: -1, newestXRefStmFrom: 1);
 
         Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise).Select(finding => finding.Message)
