@@ -136,13 +136,17 @@ The map is rebuilt by scanning the whole file, once at most, and never while the
   ([#332](https://github.com/AdCodicem/AdCodicem.Pdf/issues/332));
   or a hybrid file's table names through `/XRefStm` no cross-reference stream of its revision — a classic table, one
   that cannot be read among them, a section the chain reads through `/Prev` or `startxref`, a stream an older section's
-  `/Prev` reaches too, an older revision's, which that `/Prev` reads again rather than looping back to it, at the
-  offset it names or found moved near it, the rows the stream gave as the newer table's standing — the search near that
-  offset takes such a stream where it comes nearest only where the stream's own `/Prev` names a section the chain has
-  not reached: one that gives none, as the stream of a newer revision written right past the section that `/Prev` falls
-  short of gives none, is tried once every other place was, but passed over where it starts past the section whose
-  `/Prev` names the offset, newer than that section; and one whose `/Prev` leads back to what the chain reached is passed
-  over, its reading ending the chain in a loop
+  `/Prev` reaches too and that starts before that section, an older revision's under updates appended to the file,
+  which that `/Prev` reads again rather than looping back to it, at the offset it names or found moved near it, the rows
+  the stream gave as the newer table's standing; one that starts past that section is newer than it, and the `/Prev`
+  that reaches it loops, as one a writer leaves stale at the end of the file its update closes, where the next update's
+  stream starts, does, no `/XRefStm` blamed. The search near that offset reads again the stream the `/Prev` reaches where
+  it names it — by the offset a newer table's `/XRefStm` named and found the stream moved from, or by a byte of its
+  object number from which no header reads —, and takes any other such stream where it comes nearest only where the
+  stream's own `/Prev` names a section the chain has not reached: one that starts past the section whose `/Prev` names
+  the offset, one that gives none, as the stream of a newer revision written right past the section that `/Prev` falls
+  short of gives none, and one whose `/Prev` leads back to what the chain reached, its reading ending the chain in a
+  loop, are passed over, the section then reported missing where nothing else is near
   ([#330](https://github.com/AdCodicem/AdCodicem.Pdf/issues/330)) —,
   or what the table's own `/Prev` reaches too, whatever offset each writes: the same, one in the white space before that
   section, another byte of that section's header's object number, or one a few bytes off where the search near it
@@ -155,7 +159,9 @@ The map is rebuilt by scanning the whole file, once at most, and never while the
   the search comes to it, or a stream where the search takes it, in the order below — (`xref.hybrid-stream-lost`,
   [#156](https://github.com/AdCodicem/AdCodicem.Pdf/issues/156)); the report on what the `/Prev` reaches too is made
   before that `/Prev` is read, and says only that the chain looks for it there, or that the offset lies outside the
-  file, and a stream the `/Prev` read again is reported once it has, its own `/Prev`, where it names no older section,
+  file — what the `/Prev` names too where the two name one offset or one section through the white space before it,
+  what it reaches too where the section's data tells the two offsets apart from naming it —, and a stream the `/Prev`
+  read again is reported once it has, its own `/Prev`, where it names no older section,
   reported as the chain finds it. Where the search near the offset the `/XRefStm` names stopped at what the `/Prev`
   names only because one of the reader's limits cut it before it said what it is, or cut a value its rows are read with,
   the naming is the limit's: nothing is reported of it, and the map is not rebuilt for it
@@ -241,7 +247,7 @@ its number is on holds a `%` ([#327](https://github.com/AdCodicem/AdCodicem.Pdf/
 read in the stream's place, which that table's `/Prev` takes, reading it whole, and, near the offset a `/Prev` names, a
 stream the chain read only through a newer table's `/XRefStm`, an older revision's, which that `/Prev` takes as it
 reads one it names, the newer table's `/XRefStm` then reported, whether the table's own `/XRefStm` names the stream
-again or not ([#330](https://github.com/AdCodicem/AdCodicem.Pdf/issues/330),
+again or not, but for a newer revision's, as above ([#330](https://github.com/AdCodicem/AdCodicem.Pdf/issues/330),
 [#332](https://github.com/AdCodicem/AdCodicem.Pdf/issues/332)). Where the `/XRefStm` read a stream, or names again one a newer table's
 `/XRefStm` read, a stream near the offset may be the table's own, which nothing names, but only one that starts no
 sooner than that stream — told by its data, whatever byte of its header the `/XRefStm` read it from, the header the
