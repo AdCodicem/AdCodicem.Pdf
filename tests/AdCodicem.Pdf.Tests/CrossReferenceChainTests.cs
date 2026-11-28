@@ -10568,6 +10568,7 @@ public class CrossReferenceChainTests
     [InlineData(2, 1, false)]
     [InlineData(3, 0, true)]
     [InlineData(2, 0, true)]
+    [InlineData(2, 1, true)]
     public void A_prev_judged_past_a_guard_that_reaches_a_stream_only_a_newer_table_s_xrefstm_read_reports_that_xrefstm_and_reads_nothing(
         int shape, int prevFrom, bool sectionCount)
     {
@@ -10594,7 +10595,7 @@ public class CrossReferenceChainTests
                 .. sectionCount ? [] : new[] { (PdfDiagnosticCodes.LimitIndexEntries, table) },
                 .. shape == 2 ? [(PdfDiagnosticCodes.XRefHybridStreamLost, stream)] : Array.Empty<(string, long)>(),
                 (PdfDiagnosticCodes.XRefHybridStreamLost, stream),
-                .. sectionCount ? [(PdfDiagnosticCodes.LimitXRefSectionCount, stream)] : Array.Empty<(string, long)>(),
+                .. sectionCount ? [(PdfDiagnosticCodes.LimitXRefSectionCount, stream + prevFrom)] : Array.Empty<(string, long)>(),
             ];
         document.Diagnostics.Take(chain.Length).Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(chain);
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle);
@@ -10606,6 +10607,15 @@ public class CrossReferenceChainTests
             var verb = prevFrom == 0 ? "names" : "reaches";
             document.Diagnostics[sectionCount ? 0 : 1].Message.Should().Contain(Invariant(
                 $"names offset {stream}, {(sectionCount ? $"what its /Prev {verb} too, which the chain looks for through that /Prev" : $"the section its /Prev {verb} too, past the guard that stopped the table")}: "));
+
+            // The section count guard keeps the chain from looking there: the finding says the guard hides it.
+            if (sectionCount)
+            {
+                new PdfValidator().Validate(document).Findings
+                    .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamWrong && finding.Location.Position == table)
+                    .Select(finding => finding.Message).Should().ContainSingle().Which.Should().Contain(Invariant(
+                        $"names offset {stream}, what its /Prev {verb} too, past the guard that ended the chain there, "));
+            }
         }
     }
 
