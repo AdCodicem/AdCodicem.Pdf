@@ -54,7 +54,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#458]; the thirtieth, [#192] and [#374], LZW and strings decoded without needless arrays and the rebuild's scan
   keeping its lexer inlined, with [#463], the SDK band sessions and CI compile with, in [#462]; the thirty-first's first
   pull request, [#107], [#111] and [#381] — rows out of the 20-byte form, a catalog written in the trailer, and what
-  `file.root-invalid` says after a rebuild —, in [#464]. Next, the other batches,
+  `file.root-invalid` says after a rebuild —, in [#464]; its second, [#330] and [#332] — a stream an older table's
+  `/Prev` reaches read again as that table's previous section, and the chain's sections told by their data —, in
+  [#470]. Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
@@ -780,11 +782,18 @@ One pull request per batch, each design question put to the maintainer after mea
    29. [#173] — done, in [#458] (journal of 2026-11-27), which filed [#459] under M02.
    30. [#192], with [#374] — done, in [#462] (journal of 2026-11-27), with [#463], which it filed and the maintainer
        chose to pay there: `global.json` pins the SDK band 10.0.4xx, which sessions, CI and the releases compile with.
-   31. [#107] and [#111], with [#381], and [#321], [#330], [#332] and [#333], placed below — seven issues, in two pull
-       requests: the rules, [#107], [#111] and [#381], done, in [#464] (journal of 2026-11-28): `xref.entry-width-wrong`
-       and `file.root-direct`, both warnings as the maintainer chose on 2026-11-27, and `file.root-invalid`'s words after
-       a rebuild, `Remote corpus` run 149 green on its branch; then the searches around a hybrid table's `/XRefStm`,
-       [#321], [#330], [#332] and [#333].
+   31. [#107] and [#111], with [#381], and [#321], [#330], [#332] and [#333], placed below — seven issues, in three
+       pull requests, the second split as the maintainer chose on 2026-11-28: the rules, [#107], [#111] and [#381], done,
+       in [#464] (journal of 2026-11-28): `xref.entry-width-wrong` and `file.root-direct`, both warnings as the
+       maintainer chose on 2026-11-27, and `file.root-invalid`'s words after a rebuild, `Remote corpus` run 149 green on
+       its branch; then [#330] and [#332], in [#470] (journal of 2026-11-28): a stream an older table's `/Prev` reaches,
+       which a newer table's `/XRefStm` read first, read again as that table's previous section where it starts before
+       that table, the newer `/XRefStm` blamed, and the chain's sections told by their data, `Remote corpus` run 151
+       green on its branch, which filed [#466] to [#469] under M02; then [#321] and [#333], with [#466] to [#469]: a
+       stream named again two revisions late (`xref.hybrid-stream-stale`, a warning) and an older stream told by its
+       table, as the maintainer chose on 2026-11-28, a revision's own stream told from an older one's, the positional
+       test on the three paths that skip it, `xref.offset-imprecise` through white space before a stream read from
+       inside its number, and a loop reported past a guard.
    32. What remains of [#158], with [#223], [#336], [#342] and [#426]: the tests' own debt.
    33. [#362], [#361], [#363], [#365], [#366] and [#372]: the headers the rebuild's scan takes in stream data it cannot
        confirm, its memo's kinds and its read budget, the denial of service first — in two pull requests, as the
@@ -1310,4 +1319,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#462]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/462
 [#463]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/463
 [#464]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/464
+[#466]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/466
+[#467]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/467
+[#468]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/468
+[#469]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/469
+[#470]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/470
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446

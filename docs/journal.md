@@ -7,6 +7,41 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-11-28 — Batch 31, second pull request: a stream an older table's `/Prev` reaches, and sections told by their data ([#470])
+
+- **The question.** Measured on `main` at `012fcdc`, twice: a hybrid file whose newest table's `/XRefStm` names a stream
+  an older table's `/Prev` names too ended the chain in a loop, the older revisions lost ([#330]); the search near a
+  `/Prev` never took a stream a newer table's `/XRefStm` read, so three shapes rebuilt as the document opened ([#332]);
+  several checks told a section by the byte its reading started at, so a link naming another byte of the same header
+  read otherwise ([#332]'s comments).
+- **Settled with the maintainer** on 2026-11-28, each as recommended: the `/XRefStm` is at fault, and the stream is read
+  again as the older table's previous section; a section is told by its data, from its header's token start to the end
+  of its object number; [#321] and [#333] split into a third pull request. After round 2, the blame is restricted to a
+  stream that starts before the table whose `/Prev` reaches it — one past it is newer, and the `/Prev` loops as on
+  `main` —, and the search's two fixes are included.
+- **What changed.** The reader keeps each section's number end; the loop check, the record of an `/XRefStm` naming
+  again what the chain read, the search's reached test and the place comparisons go through it. The search near a
+  `/Prev` passes over, as a newer revision's, a stream read only through a newer `/XRefStm` that starts past the table,
+  gives no `/Prev`, or whose `/Prev` reaches what the chain reached; the verdict from its `/Prev` is kept on its record.
+  Reports say "reaches too" where the two links reach one section by different offsets.
+- **Review** (ADR 54): three rounds. Round 1: one major (the search took a newer revision's own stream near a stale
+  `/Prev`, PDFMaker, Word and InDesign files), four minors, nine nits. Round 2: one major (a `/Prev` reaching a newer
+  stream blamed the `/XRefStm`, 108 damaged variants — the positional test), one minor, four nits. Round 3: no blocker,
+  no major, three nits. Accepted: a `/Prev` inside a stream's number reads as `main` reads the exact offset (some 450
+  sweep variants, three InDesign ones reading 14 objects instead of 144).
+- **Mutation** (ADR 53 amended): 182 mutants over the loop check, the read-again flag, the number-end map, the search's
+  candidate loop and count, and the probes. 113 killed; 40 by 39 tests the step added; 29 equivalent, each checked by a
+  second agent.
+- **Filed** under M02, in the batch's third pull request with [#321] and [#333]: [#466] (a revision's own stream, read
+  through a copied `/XRefStm`, blamed rather than the `/Prev`'s loop — real-file shapes, objects right), [#467] (three
+  paths without the positional test), [#468] (an `xref.offset-imprecise` missed), [#469] (a loop reported past a guard).
+- **Checks.** The batch check at the head; the corpus differential against `main` byte-identical over 403
+  documents; the sweeps over 26,860 damaged variants of hybrid files differing only as the decisions say; reads per
+  file-backed opening equal to `main`'s; `Remote corpus` run 151 green on the library code; CI green; the site.
+- **For callers.** In a damaged hybrid file, a stream an older table's `/Prev` reaches is read again rather than looped
+  on, the newer `/XRefStm` reported; three shapes read whole rather than rebuild; a link inside a header's number reads
+  that section. The diagnostic codes and rule identifiers are unchanged; some messages say "reaches too".
+
 ## 2026-11-28 — Batch 31, first pull request: rows not in the 20-byte form, a catalog written in the trailer, and what `file.root-invalid` says after a rebuild ([#464])
 
 - **The question.** Measured on `main` at `be09587`: a classic table's row out of ISO 32000-1's 20-byte form (7.5.4) —
@@ -1809,6 +1844,11 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#462]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/462
 [#463]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/463
 [#464]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/464
+[#466]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/466
+[#467]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/467
+[#468]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/468
+[#469]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/469
+[#470]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/470
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
