@@ -47,11 +47,12 @@ internal sealed partial class PdfFileReader
     /// its links with it (#156); and, near the offset a <c>/Prev</c> names, for a hybrid file's stream the chain read only
     /// through the <c>/XRefStm</c> of a newer table, an older revision's stream, which that <c>/Prev</c> may take as it reads
     /// one it names, the newer table's <c>/XRefStm</c> then reported (<see cref="XRefSectionRecord.ReadOnlyThroughXRefStm"/>,
-    /// #330), whether or not the table's own <c>/XRefStm</c> names it again, in the order its own <c>/Prev</c> gives it
-    /// (<see cref="ReadAgainPlace"/>): a newer revision's stream an update writes right past the section the <c>/Prev</c>
-    /// falls short of gives none, and is tried once every other place was, but passed over where it starts past the section
-    /// whose <c>/Prev</c> names the offset, newer than that section; and one whose <c>/Prev</c> leads back to what the chain
-    /// reached is passed over. Where the stream the <c>/XRefStm</c> read is a
+    /// #330), whether or not the table's own <c>/XRefStm</c> names it again: the one the <c>/Prev</c> reaches where it names
+    /// it, taken where the search comes to it, and any other where it comes nearest, but for a newer revision's
+    /// (<see cref="PassesOverAsNewer"/>) — one that starts past the section whose <c>/Prev</c> names the offset, one that
+    /// gives no <c>/Prev</c>, as the stream an update writes right past the section the <c>/Prev</c> falls short of gives
+    /// none, and one whose <c>/Prev</c> leads back to what the chain reached —, which is passed over, no section that
+    /// <c>/Prev</c> means. Where the stream the <c>/XRefStm</c> read is a
     /// cross-reference stream — or where the table's <c>/XRefStm</c> names again a stream a newer table's <c>/XRefStm</c>
     /// read —, a stream near the offset may be the table's own, which the <c>/Prev</c> does not mean
     /// (<see cref="MayBeTablesOwn"/>), but only one that starts no sooner than that stream, which is told by its data, not
@@ -134,7 +135,15 @@ internal sealed partial class PdfFileReader
     /// <param name="sectionsAt">
     /// For the search near the offset a <c>/Prev</c> names, what the chain first named, or read, at each position it reached,
     /// by which that search tells where it tries a stream read only through a newer table's <c>/XRefStm</c>
-    /// (<see cref="ReadAgainPlace"/>); null for any other link, whose search passes such a stream over as reached.
+    /// (<see cref="PassesOverAsNewer"/>); null for any other link, whose search passes such a stream over as reached.
+    /// </param>
+    /// <param name="reachedByPrevious">
+    /// For the search near the offset a <c>/Prev</c> names, the record of the hybrid file's stream read only through a newer
+    /// table's <c>/XRefStm</c> that this <c>/Prev</c> reaches where it names it — by the offset that <c>/XRefStm</c> named
+    /// and found the stream moved from, or by a byte of the stream's header's object number from which no header reads —,
+    /// and that starts before the section whose <c>/Prev</c> it is (#330); null for none, and for any other link. That stream
+    /// is an older revision's, which the <c>/Prev</c> reads again where the search comes to it, as where it names its header:
+    /// it is not told again by its own <c>/Prev</c> (<see cref="PassesOverAsNewer"/>).
     /// </param>
     /// <param name="previous">The offset the section found gives through <c>/Prev</c>, or -1.</param>
     /// <param name="hybrid">The offset the section found gives through <c>/XRefStm</c>, or -1.</param>
@@ -152,6 +161,7 @@ internal sealed partial class PdfFileReader
         XRefSectionRecord? streamNamedAgain,
         HashSet<long>? named,
         Dictionary<long, XRefSectionRecord>? sectionsAt,
+        XRefSectionRecord? reachedByPrevious,
         out long previous,
         out long hybrid,
         out KeptPlace left)
@@ -212,8 +222,8 @@ internal sealed partial class PdfFileReader
         var takeAsNamed = sectionsAt is not null && readInStreamsPlace is { Kind: XRefSectionKind.Stream } stream &&
             StartOf(absolute, out _) is var namedStart && namedStart >= 0 && NumberEndHolding(namedStart) == stream.NumberEnd;
 
-        // Where a stream read only through a newer table's /XRefStm, or the stream the table's /XRefStm read, is put back
-        // unread, past the places the window holds: the places put back that were not counted yet; null while there is none.
+        // Where the stream the table's /XRefStm read, or names again, is put back unread, past the places the window holds: the
+        // places put back that were not counted yet; null while there is none.
         List<int>? uncounted = null;
 
         // The places passed over whose dictionary gives /Type /XRef, with what the scan's memo said of each, which may be
@@ -270,7 +280,7 @@ internal sealed partial class PdfFileReader
             // place's does (PlaceNumberEnd, _sectionsByNumberEnd), a stream the chain could not read among them (#327, #332).
             // Near the offset a /Prev names, a stream the chain read only through a newer table's /XRefStm is not passed over
             // so: an older revision's, which the /Prev may take as it reads one it names, the stream named again among them,
-            // in the order its own /Prev gives it, below (#330).
+            // but where it is a newer revision's, below (#330).
             var reachedThere = numberEnd >= 0 ? _sectionsByNumberEnd.GetValueOrDefault(numberEnd) : null;
             var readAgain = sectionsAt is not null && reachedThere is { ReadOnlyThroughXRefStm: true };
 
@@ -298,23 +308,19 @@ internal sealed partial class PdfFileReader
                 continue;
             }
 
-            // Any other stream read only through a newer table's /XRefStm is told by its own /Prev too, read from the dictionary
-            // its first reading kept, where the search first comes to it (ReadAgainPlace): a newer revision's own stream, which
-            // an update writes past the older sections, often right past the table whose /Prev falls short, gives none, or one
-            // that leads back to what the chain reached, and is no section that /Prev means — tried once every other place
-            // was, where it gives none and starts before the section whose /Prev names the offset, as a hybrid table's own
-            // stream is; passed over as reached where it gives none and starts past that section, newer than it, or where
-            // taking it would end the chain in a loop. One whose /Prev leads to a section the chain has not reached keeps its
-            // nearest-first place, an older revision's (#330).
-            if (readAgain && !retry && candidate != takeAt &&
-                ReadAgainPlace(reachedThere!, section.NamedFrom, named!, sectionsAt!) is var placed && placed != ReadAgainOrder.Nearest)
+            // Any other stream read only through a newer table's /XRefStm is told by where it starts and by its own /Prev, read
+            // from the dictionary its first reading kept (PassesOverAsNewer): a newer revision's, which an update writes past
+            // the older sections, often right past the table whose /Prev falls short, starts past the section whose /Prev names
+            // the offset, or gives no /Prev, or one that leads back to what the chain reached — passed over, as reached, no
+            // section that /Prev means, which the chain then reports missing rather than blaming the newer table's /XRefStm for
+            // what the /Prev got wrong. One whose /Prev leads to a section the chain has not reached keeps its nearest-first
+            // place, an older revision's (#330). But the stream the /Prev reached where it names it, by the offset a newer
+            // table's /XRefStm named and found it moved from, or by a byte of its number from which no header reads: judged
+            // an older revision's already, at the top of the chain's loop, where that /Prev starts no loop, it is read again
+            // where the search comes to it, as where the /Prev names its header.
+            if (readAgain && !retry && candidate != takeAt && !ReferenceEquals(reachedThere, reachedByPrevious) &&
+                PassesOverAsNewer(reachedThere!, section.NamedFrom, named!, sectionsAt!))
             {
-                if (placed == ReadAgainOrder.Last)
-                {
-                    (uncounted ??= []).Add(candidates.Count);
-                    candidates.Add(candidate);
-                }
-
                 ForgetReadThrough(readThrough);
                 continue;
             }

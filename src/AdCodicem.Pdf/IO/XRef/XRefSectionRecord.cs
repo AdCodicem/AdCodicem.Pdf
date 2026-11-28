@@ -389,10 +389,31 @@ internal sealed class XRefSectionRecord
     /// Gets a value indicating whether the section is a hybrid file's stream the chain read only through the <c>/XRefStm</c>
     /// of the newer table that names it, read whole or in part, where it was named or found moved, and that no older
     /// section's <c>/Prev</c> has read again (<see cref="ReadAgain"/>): an older section's <c>/Prev</c> that reaches it,
-    /// at its offset or found moved there by the search near the offset it names, reads it again, rather than looping back to
-    /// it (#330).
+    /// at its offset or found moved there by the search near the offset it names, and that this stream starts before, reads
+    /// it again as an older revision's, rather than looping back to it (#330).
     /// </summary>
     public bool ReadOnlyThroughXRefStm => IsHybridStream && !ReadAgain && State is XRefSectionState.Read or XRefSectionState.Relocated;
+
+    /// <summary>
+    /// Gets a value indicating whether the search near the offset an older section's <c>/Prev</c> names passes over this
+    /// hybrid file's stream, read only through the <c>/XRefStm</c> of a newer table (<see cref="ReadOnlyThroughXRefStm"/>),
+    /// as a newer revision's: it gives no <c>/Prev</c>, or one that reaches what the chain had reached (#330). Kept once a
+    /// search told it, so that any later search passes the stream over without probing its <c>/Prev</c> again: what the
+    /// chain has reached only grows as it reads on, and a stream so passed over stays so.
+    /// </summary>
+    public bool PassedOverAsNewer { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether an <c>/XRefStm</c> that names what its own table's <c>/Prev</c> reads
+    /// (<see cref="NamesWhatPreviousReads"/>) and that <c>/Prev</c> reach that section by two offsets its data tells apart
+    /// from naming it: the record of a section the chain reached — a hybrid file's stream read only through a newer table's
+    /// <c>/XRefStm</c>, which the <c>/Prev</c> reads again where it reaches it, or where its search near the offset it names
+    /// finds it (#330) —, or two places of one stream's header's object number (#332). The reports say what the
+    /// <c>/Prev</c> reaches too; false where the two name one offset, or one section through the white space before it, and
+    /// where the <c>/Prev</c>'s search came to what the <c>/XRefStm</c> read in the stream's place (#156): what the
+    /// <c>/Prev</c> names too.
+    /// </summary>
+    public bool PreviousReachesByAnotherOffset { get; set; }
 
     /// <summary>Takes what a successful attempt at another offset read, the section having been relocated there.</summary>
     public void RelocateTo(XRefSectionRecord attempt)
