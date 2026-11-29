@@ -324,6 +324,7 @@
               "xref.chain-loop",
               "xref.chain-empty",
               "xref.hybrid-stream-wrong",
+              "xref.hybrid-stream-stale",
               "xref.entry-broken",
               "xref.entry-shifted",
               "xref.entry-unconfirmed",

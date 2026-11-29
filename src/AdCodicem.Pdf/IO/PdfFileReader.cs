@@ -122,7 +122,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// the section by that byte: only a link that names a place inside an object number needs the look, and one whose
     /// number, or run of signs, runs on past this reach is told by the byte, as before (#332), which no valid file reaches.
     /// </summary>
-    private const int HeaderNumberReach = 64;
+    internal const int HeaderNumberReach = 64;
 
     /// <summary>
     /// What a probe of the white space at a place gives for where the object number ends that holds the first token there,
@@ -199,7 +199,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// once, at its first reading. Real files miss by a few bytes, with the section the nearest candidate; a file packed
     /// with object headers there, or with sections that all miss, gets no more attempts. A place passed over as possibly a
     /// hybrid table's own stream, tried again once every other place near it was, is not counted again, and is tried even
-    /// once the bound stops new places: the places are tried at most twice as many times as the bound. The stream a hybrid
+    /// once the bound stops new places, as is a stream read again past the table that told it its revision's, which was
+    /// tried in its place only where the bound left it room (#333): the places are tried at most twice as many times as the
+    /// bound. The stream a hybrid
     /// table's <c>/XRefStm</c> read, put back unread, is counted where it is read, and the bound may stop it. Past the
     /// bound, the place a hybrid table's <c>/Prev</c> names, where it is the nearest place not yet read, is still asked
     /// whether that <c>/Prev</c> keeps its place there, in the look <see cref="KeepsItsPlace"/> makes once for each hybrid
@@ -635,6 +637,27 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <see cref="_previousPastGuard"/> is for its <c>/Prev</c> (#264).
     /// </summary>
     private long _streamPastGuard = -1;
+
+    /// <summary>
+    /// The hybrid file's stream a newer table's <c>/XRefStm</c> read in the stream's place, while the chain reads that
+    /// table's <c>/Prev</c>: a row the section read there gives for the stream's object number — free, or in use where the
+    /// stream's reading started — tells the stream that section's own revision's (<see cref="_watchedStreamIndexedBy"/>,
+    /// #466). Null outside that reading, and where the newer table's <c>/XRefStm</c> read no stream.
+    /// </summary>
+    private XRefSectionRecord? _watchedStream;
+
+    /// <summary>
+    /// The record of the reading whose rows gave <see cref="_watchedStream"/>'s object number a row, the section's own or a
+    /// place the search near the offset that names it tried — the record of the section once it takes that place —; null
+    /// while none has.
+    /// </summary>
+    private XRefSectionRecord? _watchedStreamIndexedBy;
+
+    /// <summary>
+    /// The stream the classic table whose <c>/Prev</c> the chain reads gives a row for (<see cref="_watchedStream"/>): its
+    /// own revision's, which the search near the offset that <c>/Prev</c> names passes over (#466). Null where there is none.
+    /// </summary>
+    private XRefSectionRecord? _tablesOwnStream;
 
     /// <summary>
     /// The cross-reference streams the chain read whose indirect <c>/Length</c> it could not read, by where their data

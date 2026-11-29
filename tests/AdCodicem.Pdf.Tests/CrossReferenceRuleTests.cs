@@ -1806,6 +1806,157 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public void A_stream_a_newer_table_copies_past_updates_is_stale_at_that_table_naming_the_sections_read_between(int between, bool copiedBetween)
+    {
+        // #321's shape: the update's stream places object 6, which each update past it writes again, and the newest table
+        // copies the update's /XRefStm, as the updates between do too where said. The chain reads the stream where the newest
+        // names it, before the updates between: object 6 reads as the stream gives it, as the trailers claim, a warning at
+        // the newest table, which names the stream and the sections read between, a table that names it again among them.
+        // A copy one revision late, no update between, earns nothing. The file was read so with no word.
+        var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(between, copiedBetween);
+        using var document = PdfDocument.Open(file);
+
+        document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("old six");
+        var findings = FindingsOf(document);
+
+        if (between == 0)
+        {
+            findings.Should().BeEmpty();
+            return;
+        }
+
+        var sections = between == 1
+            ? Invariant($"the cross-reference table at offset {tables[0]}, which the chain read between the two")
+            : Invariant($"the {between} sections the chain read between the two, from the cross-reference table at offset {tables[0]} on");
+        findings.Should().Equal((PdfValidationRuleIds.XRefHybridStreamStale, PdfValidationSeverity.Warning, (long?)newest, Invariant(
+            $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of {sections}, and an object both give reads as the stream gives it.")));
+    }
+
+    [Theory]
+    [InlineData(2, 0, false)]
+    [InlineData(3, 0, true)]
+    [InlineData(0, 3, true)]
+    public void A_stream_copied_past_an_update_is_stale_only_where_the_chain_reaches_the_older_table_that_names_it(
+        int maxSections, int maxEntries, bool stale)
+    {
+        // #321's shape, read under MaxXRefSectionCount or MaxIndexEntries. Two sections, the newest table and the update
+        // between, leave unread the update's table, whose /XRefStm names the stream again: whether an older table names it is
+        // the guard's to hide, which xref.checked-in-part says, and nothing is judged. Three read that table, the oldest past
+        // the guard; an index of three entries fills at that table's rows, its /XRefStm judged as a whole read judges it
+        // (#264). Either way the stream is stale, as in the file read whole.
+        var (file, _, _, _, _, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(1);
+        var limits = maxSections > 0
+            ? PdfReaderLimits.Default with { MaxXRefSectionCount = maxSections }
+            : PdfReaderLimits.Default with { MaxIndexEntries = maxEntries };
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        var findings = FindingsOf(document);
+
+        findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.XRefCheckedInPart);
+        findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale).Select(finding => finding.Position)
+            .Should().Equal(stale ? [newest] : Array.Empty<long?>());
+    }
+
+    [Theory]
+    [InlineData("its stream cannot be decoded")]
+    [InlineData("the newest /Prev 3 bytes off")]
+    [InlineData("the newest /XRefStm 4 bytes off")]
+    [InlineData("the older /Prev a string")]
+    [InlineData("updates between as streams")]
+    [InlineData("a copy between read past the guard")]
+    [InlineData("two copies between read past the guard")]
+    public void A_stream_copied_past_an_update_is_judged_from_the_sections_the_chain_read_and_the_oldest_naming_it_read(string shape)
+    {
+        // #321's shape, one update between unless said. A stream whose rows cannot be read stands over nothing: no finding.
+        // A section found moved is read all the same — the update's table the newest /Prev falls short of, the stream the
+        // newest /XRefStm names inside its header —, and so is a stream between, which the finding names as such. The
+        // update's table whose /Prev names no offset still records its /XRefStm, its lost /Prev between the two. Past
+        // MaxXRefSectionCount, the update's table unread, the oldest naming the chain read is the copy of the last update it
+        // read, which the finding names as the older table, the updates read before it between (#321).
+        var guarded = shape.EndsWith("past the guard", StringComparison.Ordinal);
+        var between = shape switch
+        {
+            "a copy between read past the guard" => 2,
+            "two copies between read past the guard" => 3,
+            _ => 1,
+        };
+        var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(
+            between, copiedBetween: guarded, shape: guarded ? "as written" : shape);
+        var limits = guarded ? PdfReaderLimits.Default with { MaxXRefSectionCount = between + 1 } : PdfReaderLimits.Default;
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        var stale = new PdfValidator().Validate(document).Findings
+            .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
+            .Select(finding => (finding.Severity, finding.Location.Position, finding.Message));
+
+        if (shape == "its stream cannot be decoded")
+        {
+            stale.Should().BeEmpty();
+            return;
+        }
+
+        var olderTable = guarded ? tables[between - 1] : older;
+        var sections = shape switch
+        {
+            "updates between as streams" => Invariant($"the cross-reference stream at offset {tables[0]}, which the chain read between the two"),
+            "two copies between read past the guard" =>
+                Invariant($"the 2 sections the chain read between the two, from the cross-reference table at offset {tables[0]} on"),
+            _ => Invariant($"the cross-reference table at offset {tables[0]}, which the chain read between the two"),
+        };
+        stale.Should().Equal((PdfValidationSeverity.Warning, (long?)newest, Invariant(
+            $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {olderTable} names too: read with the newer table, the stream's rows stand over those of {sections}, and an object both give reads as the stream gives it.")));
+    }
+
+    [Fact]
+    public void A_stream_copied_past_updates_is_stale_naming_the_first_section_read_past_one_the_chain_could_not_read()
+    {
+        // #321's shape, two updates between, the newer one's table holding a stray name past its rows: the chain cannot read
+        // it, and goes on through its trailer's /Prev. Only a section the chain read counts between the two namings, and the
+        // finding names the older update's table, the one read between (#321, #324).
+        var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(2, shape: "the newest update's table faulted");
+        using var document = PdfDocument.Open(file);
+
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
+            .Select(finding => (finding.Location.Position, finding.Message)).Should().Equal(((long?)newest, Invariant(
+                $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of the cross-reference table at offset {tables[1]}, which the chain read between the two, and an object both give reads as the stream gives it.")));
+    }
+
+    [Fact]
+    public void A_stream_an_older_table_names_past_itself_is_not_stale_at_the_newer_table_that_names_it_as_its_own()
+    {
+        // An offset gone stale the other way: an update's table names, through /XRefStm, the stream the newest revision
+        // writes past it, which the newest table names as its own. Read with the newest table, the stream's object 6 stands,
+        // as it should; the newest table's /XRefStm is no copy, and nothing says it is.
+        var (file, _, _, _) = HybridFiles.NamingANewerStreamFromAnOlderTable(1);
+        using var document = PdfDocument.Open(file);
+
+        document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("newest six");
+        FindingsOf(document).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_stream_an_older_section_s_prev_reads_again_is_wrong_where_the_chain_read_it_first_and_not_stale()
+    {
+        // The update's revision closes with stream 5, which the update's table names through /Prev; the newest table and the
+        // two updates between name it through /XRefStm. The /Prev reads it again, an older revision's: the newest table's
+        // /XRefStm, which the chain read it through first, names no stream of its revision, an error, and the update between
+        // whose rows the stream's stand over is said no more (#330).
+        var (file, _, _, _, _, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(2, copiedBetween: true, readAgain: true);
+        using var document = PdfDocument.Open(file);
+
+        var findings = FindingsOf(document);
+
+        findings.Where(finding => finding.Severity == PdfValidationSeverity.Error).Select(finding => (finding.RuleId, finding.Position))
+            .Should().Equal((PdfValidationRuleIds.XRefHybridStreamWrong, newest));
+        findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefHybridStreamStale);
+    }
+
+    [Theory]
     [InlineData(1, 0, true)]
     [InlineData(1, -7, true)]
     [InlineData(2, 1, true)]
@@ -1941,6 +2092,93 @@ public class CrossReferenceRuleTests
         // As a copy of /XRefStm into the next trailer, a naming again one byte into the stream's object number names the
         // stream all the same: the file breaks no rule (#156, #332).
         Validate(HybridFiles.NamingAStreamFromTwoPlaces(into, 0, middle: true).File).Findings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("11 0 obj", 1)]
+    [InlineData("11 0 obj", 0)]
+    [InlineData("+11 0 obj", 1)]
+    [InlineData("++11 0 obj", 1)]
+    [InlineData("+-11 0 obj", 2)]
+    public void An_xrefstm_naming_again_the_white_space_before_a_stream_read_from_inside_its_header_names_it_short(string header, int newestFrom)
+    {
+        // The newest table's /XRefStm names stream 11 at its header's first byte, or past it — a digit of its object number,
+        // the digit past a +, the second + of a run of signs, the digit past a - the run ends with —, where the chain reads
+        // it; the middle table's names the end of line before the header, the stream named again. That naming falls short of
+        // the header by the end of line, whatever byte the stream's reading started at: one imprecise offset. Read from
+        // inside the header, it was not counted (#468).
+        var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, header, newestFrom);
+
+        Validate(file).Findings.Select(finding => (finding.RuleId, finding.Location.Position, finding.Message)).Should().Equal(
+            (PdfValidationRuleIds.XRefOffsetImprecise, (long?)(stream - 1), Invariant(
+                $"An offset names the white space before what it designates rather than its first byte: /XRefStm gives offset {stream - 1}, 1 byte before the header of the cross-reference stream.")));
+    }
+
+    [Fact]
+    public void A_naming_again_of_the_white_space_before_another_token_than_the_stream_s_header_is_not_counted()
+    {
+        // The update's table names through /XRefStm and /Prev two bytes of the white space before the endobj that closes object
+        // 4, right before its stream: the /XRefStm is left to the /Prev, whose search finds the stream 11 bytes on. That naming
+        // falls short of the endobj, and the stream's header lies past that token: it names nothing short of the stream, and
+        // no offset is counted imprecise (#468).
+        var (file, _, _, _) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            -10, "the oldest table", catalogInStream: false, prevFrom: -11, four: "(four)\n\n\n\n");
+
+        Validate(file).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefOffsetImprecise);
+    }
+
+    [Theory]
+    [InlineData("234567811 0 obj", 7)]
+    [InlineData("9011 0 obj", 2)]
+    public void An_xrefstm_naming_again_the_white_space_before_a_stream_read_from_inside_a_long_number_names_it_short(string header, int newestFrom)
+    {
+        // As above, stream 11's header written with more digits before its 11, the newest table's /XRefStm naming the 11,
+        // where the chain reads the stream as object 11: the middle table's naming again of the end of line before the header
+        // falls short of it by that end of line, whatever digits lie between the header's first byte and where the stream's
+        // reading started (#468).
+        var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, header, newestFrom);
+
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+            .Select(finding => (finding.Location.Position, finding.Message)).Should().Equal(
+            ((long?)(stream - 1), Invariant(
+                $"An offset names the white space before what it designates rather than its first byte: /XRefStm gives offset {stream - 1}, 1 byte before the header of the cross-reference stream.")));
+    }
+
+    [Theory]
+    [InlineData(65, 64)]
+    [InlineData(81, 80)]
+    public void A_naming_again_crossing_a_long_run_of_signs_to_a_stream_read_again_is_not_counted(int signs, int into)
+    {
+        // Stream 11's header is written with a run of 64 signs or more: the newest table's /XRefStm names the run's first sign,
+        // its /Prev a sign 64 bytes on or more, which reads the stream again, and the /XRefStm is left to that reading. The
+        // oldest table's /XRefStm names the end of line before the header and is tied to that reading, which started past
+        // the 64 bytes the rule looks at: it is not counted imprecise, though it falls 1 byte short of the header (#475).
+        var (file, stream, _) = HybridFiles.NamingAStreamReadAgainFromALongRunOfSigns(signs, into);
+
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+            .Select(finding => finding.Location.Position).Should().NotContain(stream - 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_naming_again_is_counted_imprecise_only_where_the_source_still_gives_the_bytes_it_crossed(bool cut)
+    {
+        // As above, stream 11's header written 9011 0 obj and read from its 11: the middle table's naming again of the end of
+        // line before the header is counted where the source gives the 90 between. Cut short at the header once the document
+        // is open, as a file source reading a file another process truncated, the source gives none of them, and the naming
+        // is not counted (#468).
+        var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, "9011 0 obj", 2);
+        using var source = new CutShortSource(file);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        if (cut)
+        {
+            source.CutAt((int)stream);
+        }
+
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+            .Select(finding => finding.Location.Position).Contains(stream - 1).Should().Be(!cut);
     }
 
     [Theory]

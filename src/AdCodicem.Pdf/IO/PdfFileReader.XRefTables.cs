@@ -37,12 +37,7 @@ internal sealed partial class PdfFileReader
     private XRefSectionState TryReadXRefSection(
         long absolute, XRefSectionRecord section, out long previous, out long hybrid, bool candidate = false, long tablePrevious = -1)
     {
-        section.Ordinal = ++_sectionReadings;
-        previous = -1;
-        hybrid = -1;
-        _rowsLeftUnread = null;
-        _previousPastGuard = -1;
-        _streamPastGuard = -1;
+        StartReading(section, out previous, out hybrid);
 
         if (!IsInFile(absolute))
         {
@@ -83,6 +78,23 @@ internal sealed partial class PdfFileReader
 
         section.State = TryReadXRefStream(absolute, section, out previous, candidate, tablePrevious: tablePrevious);
         return section.State;
+    }
+
+    /// <summary>
+    /// Starts a reading of <paramref name="section"/>: gives it the reading's ordinal (<see cref="XRefSectionRecord.Ordinal"/>),
+    /// and leaves nothing of the section read before it — no links, no rows a guard left unread, no link a guard stopped.
+    /// </summary>
+    /// <param name="section">The record of the section the reading is for.</param>
+    /// <param name="previous">Receives -1, the offset no <c>/Prev</c> gives yet.</param>
+    /// <param name="hybrid">Receives -1, the offset no <c>/XRefStm</c> gives yet.</param>
+    private void StartReading(XRefSectionRecord section, out long previous, out long hybrid)
+    {
+        section.Ordinal = ++_sectionReadings;
+        previous = -1;
+        hybrid = -1;
+        _rowsLeftUnread = null;
+        _previousPastGuard = -1;
+        _streamPastGuard = -1;
     }
 
     /// <summary>
@@ -1001,6 +1013,14 @@ internal sealed partial class PdfFileReader
             }
 
             section.HighestNumber = Math.Max(section.HighestNumber, number);
+
+            // A row for the stream a newer table's /XRefStm read, free or in use where its reading started, tells that
+            // stream the table's own revision's (#466).
+            if (_watchedStream is { } watched && number == watched.StreamObjectNumber &&
+                (kindToken.IsKeyword("f"u8) || PositionOf(offsetToken.Integer) == watched.Offset + watched.Padding))
+            {
+                _watchedStreamIndexedBy = section;
+            }
 
             // A row read by its tokens reads as it was meant, whatever its width, but a reader that seeks rows by their fixed
             // width misreads every row after it: the first is described, the others counted.

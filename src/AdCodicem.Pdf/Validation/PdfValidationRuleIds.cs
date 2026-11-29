@@ -147,7 +147,9 @@ public static class PdfValidationRuleIds
     /// sections before the loop are out of reach — not a hybrid file's stream the chain read only through a newer table's
     /// <c>/XRefStm</c> and that starts before the section whose <c>/Prev</c> it is, an older revision's, which that
     /// <c>/Prev</c> reads again, the <c>/XRefStm</c> being <see cref="XRefHybridStreamWrong"/>'s; one that starts past that
-    /// section, newer than it, is a loop (#330). <see cref="PdfValidationSeverity.Error"/>.
+    /// section, newer than it, is a loop (#330). Nor one that section, a classic table, gives a row for, its own revision's,
+    /// whose stale <c>/Prev</c> is looked past for the section it means, <see cref="XRefSectionShifted"/>'s or
+    /// <see cref="XRefSectionNotFound"/>'s (#466). <see cref="PdfValidationSeverity.Error"/>.
     /// </summary>
     public const string XRefChainLoop = "xref.chain-loop";
 
@@ -159,11 +161,18 @@ public static class PdfValidationRuleIds
 
     /// <summary>
     /// A hybrid file's table names through <c>/XRefStm</c> no cross-reference stream of its revision — an older revision's
-    /// stream an older section's <c>/Prev</c> reaches too among them, one that starts before that section (#330) —, and what
-    /// only that stream indexes is lost.
+    /// stream an older section's <c>/Prev</c> reaches too among them, one that starts before that section (#330), and that
+    /// this section, where it is a classic table, gives no row for (#466) —, and what only that stream indexes is lost.
     /// <see cref="PdfValidationSeverity.Error"/>.
     /// </summary>
     public const string XRefHybridStreamWrong = "xref.hybrid-stream-wrong";
+
+    /// <summary>
+    /// A hybrid file's cross-reference stream that an older table names through <c>/XRefStm</c> is named too by a newer
+    /// table, and the chain reads sections between the two: read with the newer table, the stream's rows stand over the
+    /// updates those sections made (#321). <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string XRefHybridStreamStale = "xref.hybrid-stream-stale";
 
     /// <summary>
     /// An in-use entry places its object where it is not, nor near it; or in an object stream that does not hold

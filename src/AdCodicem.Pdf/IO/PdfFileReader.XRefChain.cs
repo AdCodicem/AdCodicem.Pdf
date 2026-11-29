@@ -44,8 +44,27 @@ internal sealed partial class PdfFileReader
     /// table's <c>/XRefStm</c> that starts before the section whose <c>/Prev</c> it is, an older revision's under updates
     /// appended to the file, which the <c>/Prev</c> reads again, that <c>/XRefStm</c> reported (#330), and the stream a
     /// table's own <c>/XRefStm</c> read, which that table's <c>/Prev</c> reaches through where its number ends, and reads,
-    /// as where the two name one offset (#156) —; named by an <c>/XRefStm</c>, it is recorded as
-    /// named again, a hybrid file's stream counting for each table that names it (#156). An <c>/XRefStm</c> that names no
+    /// as where the two name one offset (#156) — past a guard that keeps that <c>/Prev</c> from being read, reading nothing,
+    /// the <c>/XRefStm</c> reported as naming what its <c>/Prev</c> reaches too, as where that <c>/Prev</c> names the
+    /// header's first byte (#469) —; named by an <c>/XRefStm</c>, it is recorded as
+    /// named again, a hybrid file's stream counting for each table that names it (#156). Where a table's <c>/Prev</c> names
+    /// a classic table, read there or found moved near there, that the stream the first table's <c>/XRefStm</c> read starts
+    /// before, and whose rows give a row for the object number that stream's reading read — free, or in use at the offset
+    /// that reading started at, past white space —, the stream is that classic table's own revision's, as Acrobat's
+    /// PDFMaker, Word, Excel, InDesign and Aspose write an update: its stream, its objects, a table with rows, then a table
+    /// that names that one through <c>/Prev</c> and the stream through <c>/XRefStm</c>. Where the classic table's own
+    /// <c>/Prev</c> reaches the stream, at the top of the loop or in the search near the offset it names, the stream is
+    /// never its previous section, and the <c>/Prev</c> is stale: the stream is neither read again nor looped on, the
+    /// search near the offset looks for the section the <c>/Prev</c> means, passing the stream over, and no
+    /// <c>/XRefStm</c> is reported; past a guard that keeps that <c>/Prev</c> from being read, the section it means is the
+    /// guard's (#466). Only that table's rows are watched, for that one stream: a table that copies the <c>/XRefStm</c>,
+    /// which has the stream read through a newer table, a stream read from inside its object number, a <c>/Prev</c> that
+    /// reaches the stream through more than 64 signs, and Word's copy layout with a row still read as #330 reads them, and
+    /// a stream a table gives an in-use row and names through <c>/Prev</c> as its previous section, as #330's layout may,
+    /// reads as the table's own (#471). A table that gives the stream no row is read as #330 reads it, whatever writer made
+    /// it: an update whose table indexes no object of the stream's, and the copy Word leaves, whose table's <c>/Prev</c>
+    /// names the stream its own <c>/XRefStm</c> names and a newer table's <c>/XRefStm</c> copies, look to the chain as an
+    /// older revision's stream does. An <c>/XRefStm</c> that names no
     /// cross-reference stream of its table's revision — a classic table, the table itself among them, or a section the chain
     /// reads through <c>/Prev</c> or <c>startxref</c> — is reported, and leaves the index incomplete: the stream the table
     /// meant is unknown, as the section past a loop is. One that reaches the section its own table's <c>/Prev</c> reaches —
@@ -90,6 +109,10 @@ internal sealed partial class PdfFileReader
         // what that /Prev reads where its search takes the stream (#330).
         XRefSectionRecord? streamNamedAgain = null;
         XRefSectionRecord? namingAgain = null;
+
+        // The record of the stream a newer table's /XRefStm read in the stream's place that the table read next gives a row
+        // for, its own revision's, which that table's /Prev, read next, cannot mean (#466).
+        XRefSectionRecord? ownRevisionsStream = null;
         var offset = startOffset;
         var sections = 0;
         var naming = "startxref";
@@ -98,6 +121,9 @@ internal sealed partial class PdfFileReader
         // Whether the offset was named by a section a guard ended the chain at — its rows stopped, its trailer cut, a value its
         // rows are read with cut —: judged, never read (#264, #328, #329).
         var pastGuard = false;
+
+        // What that guard did, in the words of a report on an /XRefStm the /Prev it ends the chain at reaches too (#469).
+        string? guardPassed = null;
 
         while (offset >= 0)
         {
@@ -108,6 +134,10 @@ internal sealed partial class PdfFileReader
             var namedAgain = namingAgain;
             streamNamedAgain = null;
             namingAgain = null;
+            var tablesOwn = ownRevisionsStream;
+            ownRevisionsStream = null;
+            var passedGuard = guardPassed ?? "ended the chain there";
+            guardPassed = null;
 
             // An offset in the file that a section a guard ended the chain at names, where the chain has not been, is where
             // the guard hides the older sections, which its report says: a section there would be read only past the guard.
@@ -124,20 +154,38 @@ internal sealed partial class PdfFileReader
             // number ends — at another byte of that number, or a byte of its token from which a load reads no header, a - of a
             // run a + starts —, is no loop: the table's two links reach one section, which the /Prev reads, whole, as where
             // they name one offset (#156, #332). Its reading there, or the search near the offset it names, comes to that
-            // section. A /Prev that names an offset the chain named before, or where a section it reached starts, loops.
-            var reachesStreamsPlace = !pastGuard && reachedStart >= 0 && reached != reachedStart &&
+            // section — past a guard that keeps the /Prev from being read, nothing is read, below (#469). A /Prev that names an
+            // offset the chain named before, or where a section it reached starts, loops.
+            var reachesStreamsPlace = reachedStart >= 0 && reached != reachedStart &&
                 streamsPlace is { Kind: XRefSectionKind.Stream } readInPlace && reached == readInPlace.Offset + readInPlace.Padding;
 
             // Under updates appended to the file, such a stream that starts past the section whose /Prev this is, newer than
             // it, is no older revision's, whatever writer's arithmetic left the /Prev there — the end of the file its update
             // closes, where the next update's stream starts, as Acrobat's PDFMaker leaves it —: that /Prev loops back to what
             // the chain read, as any /Prev that names a section it read does.
-            var readOnlyThere = reached >= 0 && sectionsAt.GetValueOrDefault(reached) is { ReadOnlyThroughXRefStm: true } reachedRecord &&
+            var reachedRecord = reached >= 0 ? sectionsAt.GetValueOrDefault(reached) : null;
+
+            // Such a stream before the classic table whose /Prev this is, which that table gives a row for — free, or in
+            // use where the stream's reading started —, is the table's own revision's, an update writing its stream before
+            // its tables, and never its previous section: the /Prev is stale, and the search near the offset looks for the
+            // section it means (#466).
+            var staleAtOwn = tablesOwn is { ReadOnlyThroughXRefStm: true } && ReferenceEquals(reachedRecord, tablesOwn) &&
+                StartsBefore(tablesOwn, namedFrom);
+            var readOnlyThere = !staleAtOwn && reachedRecord is { ReadOnlyThroughXRefStm: true } &&
                 !ReferenceEquals(reachedRecord, streamsPlace) && StartsBefore(reachedRecord, namedFrom)
                 ? reachedRecord
                 : null;
 
-            if (readOnlyThere is not null)
+            if (staleAtOwn)
+            {
+                // Past a guard that keeps the /Prev from being read, the section it means, which the search would look for, is the
+                // guard's to hide, as at an offset in the file the chain has not reached.
+                if (pastGuard)
+                {
+                    break;
+                }
+            }
+            else if (readOnlyThere is not null)
             {
                 // A hybrid file's stream the chain read only through a newer table's /XRefStm, which an older section's /Prev
                 // reaches and which starts before it, is an older revision's: that /XRefStm is at fault, not the /Prev, and
@@ -150,6 +198,13 @@ internal sealed partial class PdfFileReader
                     ReportReadAgain(readOnlyThere, namedFrom);
                     break;
                 }
+            }
+            else if (reachesStreamsPlace && pastGuard)
+            {
+                // The /XRefStm names what its /Prev reaches too, as where that /Prev names the header's first byte and the
+                // /XRefStm is left to it: reported, the rows it read standing, and nothing past the guard read (#469).
+                ReportNoStream(streamsPlace!, $"the section its /Prev reaches too, past the guard that {passedGuard}");
+                break;
             }
             else if (reached >= 0 && !reachesStreamsPlace)
             {
@@ -291,7 +346,18 @@ internal sealed partial class PdfFileReader
 
             var sectionGuards = _guardsReached;
 
-            if (TryReadXRefSection(section.Offset, section, out var previous, out var hybrid) != XRefSectionState.Read)
+            // A row the section gives for the stream the table before it read through /XRefStm, read where it is named or where
+            // its search finds it, tells that stream the section's own revision's, should its /Prev reach it; that search passes
+            // over the stream the table before it gives a row for (#466).
+            _watchedStream = streamsPlace is { Kind: XRefSectionKind.Stream } ? streamsPlace : null;
+            _watchedStreamIndexedBy = null;
+            _tablesOwnStream = tablesOwn;
+            long previous, hybrid;
+            var state = staleAtOwn
+                ? PassOverTablesOwnStream(section, tablesOwn!, out previous, out hybrid)
+                : TryReadXRefSection(section.Offset, section, out previous, out hybrid);
+
+            if (state != XRefSectionState.Read)
             {
                 // The first section is where startxref says, and one that is not there leaves no index to
                 // complete: the file is scanned whole, which is reported. A later one is named by the section
@@ -324,6 +390,8 @@ internal sealed partial class PdfFileReader
                         out hybrid,
                         out _))
                 {
+                    ownRevisionsStream = OwnRevisionsStream(section);
+
                     // A cross-reference stream whose dictionary was read, and whose rows cannot be, names the older sections
                     // through its /Prev as a whole read names them: the chain goes on through it, the section reported, its
                     // rows lost and the numbers it declares refused to the older sections' rows (#208), where it was named
@@ -366,6 +434,8 @@ internal sealed partial class PdfFileReader
                     break;
                 }
             }
+
+            ownRevisionsStream = OwnRevisionsStream(section);
 
             // Found where the table's /XRefStm read a section in the stream's place, the /Prev read it again, whole, its links
             // with it: the two links of the table reach one section, which the /Prev reads, as where the /XRefStm reaches what
@@ -483,6 +553,7 @@ internal sealed partial class PdfFileReader
             // The guard past which the /Prev reads nothing, which an /XRefStm left to it names: the one that stopped the rows,
             // where they give the /XRefStm apart, or else the one that cut the trailer; none where no guard ends the chain here.
             var pastWhat = streamPastGuard ? "stopped the table" : section.TrailerCutByLimit ? "cut the table's trailer" : null;
+            guardPassed = pastWhat;
 
             // What the /XRefStm reaches, and where the section the /Prev names starts: the two links reach one section by the
             // same offset, or by two that name the white space before it or two places of one header's object number, or where
@@ -1346,12 +1417,15 @@ internal sealed partial class PdfFileReader
     /// (<see cref="XRefSectionRecord.ReadOnlyThroughXRefStm"/>, #330): a stream whose header's object number ends where the
     /// section's does, the stream told by its data, whatever byte of that number each reading started at (#332). Null for
     /// any other section, and for the stream the table's own <c>/XRefStm</c> read in the stream's place,
-    /// <paramref name="streamsPlace"/>, which that <c>/Prev</c> takes as its table's two links reaching one section (#156).
+    /// <paramref name="streamsPlace"/>, which that <c>/Prev</c> takes as its table's two links reaching one section (#156),
+    /// and for one that starts past the section whose <c>/Prev</c> names the offset, newer than it, which a reading there
+    /// reads as any section, a <c>/Prev</c> that names a sign of a run of more than <see cref="HeaderNumberReach"/> before
+    /// its header among them, the place told by the byte (#467).
     /// </summary>
     private XRefSectionRecord? StreamReadAgain(XRefSectionRecord section, XRefSectionRecord? streamsPlace) =>
         section.State is XRefSectionState.Read or XRefSectionState.Relocated && section.NumberEnd >= 0 &&
         _sectionsByNumberEnd.GetValueOrDefault(section.NumberEnd) is { ReadOnlyThroughXRefStm: true } stream &&
-        !ReferenceEquals(stream, streamsPlace)
+        !ReferenceEquals(stream, streamsPlace) && StartsBefore(stream, section.NamedFrom)
             ? stream
             : null;
 
@@ -1365,8 +1439,9 @@ internal sealed partial class PdfFileReader
     /// (<see cref="StreamPrevious"/>), as the stream of a newer revision gives none that an update writes past the older
     /// sections, right past the table whose <c>/Prev</c> falls short of its own section; and one whose <c>/Prev</c> reaches
     /// what the chain has reached (<see cref="ReachedAt"/>), whose reading would end the chain in a loop at that
-    /// <c>/Prev</c> — but another stream read only through a newer table's <c>/XRefStm</c>, which that <c>/Prev</c> would
-    /// read again in its turn. Passed over as any section the chain reached is, it leaves the section that <c>/Prev</c>
+    /// <c>/Prev</c> — but another stream read only through a newer table's <c>/XRefStm</c> that starts before this one,
+    /// which that <c>/Prev</c> would read again in its turn, as an older revision's; one past it, that <c>/Prev</c> would
+    /// loop back to (#467). Passed over as any section the chain reached is, it leaves the section that <c>/Prev</c>
     /// names missing, as where nothing else is near, rather than the newer table's <c>/XRefStm</c> blamed for what the
     /// <c>/Prev</c> got wrong. Any other — its <c>/Prev</c> leading to a section the chain has not reached, or giving no
     /// offset in the file, which the chain reports as it finds it where it takes the stream — is an older revision's, tried
@@ -1404,7 +1479,8 @@ internal sealed partial class PdfFileReader
         var given = StreamPrevious(stream.Trailer);
         var reached = given >= 0 ? ReachedAt(given, named, out _) : -1;
         stream.PassedOverAsNewer = given == NoStreamPrevious || (reached >= 0 &&
-            !(sectionsAt.GetValueOrDefault(reached) is { ReadOnlyThroughXRefStm: true } other && !ReferenceEquals(other, stream)));
+            !(sectionsAt.GetValueOrDefault(reached) is { ReadOnlyThroughXRefStm: true } other && !ReferenceEquals(other, stream) &&
+                StartsBefore(other, stream.Offset + stream.Padding)));
         return stream.PassedOverAsNewer;
     }
 
@@ -1415,6 +1491,42 @@ internal sealed partial class PdfFileReader
     /// revision's (#330).
     /// </summary>
     private static bool StartsBefore(XRefSectionRecord stream, long table) => stream.Offset + stream.Padding < table;
+
+    /// <summary>
+    /// Gives the hybrid file's stream a newer table's <c>/XRefStm</c> read that <paramref name="table"/>, read where a
+    /// <c>/Prev</c> names it or found moved near there, gives a row for — free, or in use where the stream's reading
+    /// started (<see cref="_watchedStream"/>) —, the stream of the table's own revision, which its <c>/Prev</c> cannot
+    /// mean (#466); null where it gives none. The rows are watched no further.
+    /// </summary>
+    /// <param name="table">The record of the section the chain read, or looked for, at the offset that <c>/Prev</c> names.</param>
+    private XRefSectionRecord? OwnRevisionsStream(XRefSectionRecord table)
+    {
+        var own = ReferenceEquals(_watchedStreamIndexedBy, table) ? _watchedStream : null;
+        _watchedStream = null;
+        _watchedStreamIndexedBy = null;
+        return own;
+    }
+
+    /// <summary>
+    /// Records that <paramref name="section"/>, which the <c>/Prev</c> of a classic table names where it reaches
+    /// <paramref name="stream"/> — at its offset, through the white space before it, or at a byte of its header's object
+    /// number —, is not read there: the stream is that table's own revision's (<see cref="OwnRevisionsStream"/>), never its
+    /// previous section, and the search near the offset looks for the section the <c>/Prev</c> means, passing the stream
+    /// over (#466). Not found there, as a section that is not where it is named.
+    /// </summary>
+    /// <param name="section">The record of the section the <c>/Prev</c> names.</param>
+    /// <param name="stream">The record of the table's own revision's stream, as the newer table's <c>/XRefStm</c> read it.</param>
+    /// <param name="previous">Receives -1: nothing is read.</param>
+    /// <param name="hybrid">Receives -1: nothing is read.</param>
+    private XRefSectionState PassOverTablesOwnStream(XRefSectionRecord section, XRefSectionRecord stream, out long previous, out long hybrid)
+    {
+        StartReading(section, out previous, out hybrid);
+        section.Fault = string.Create(
+            CultureInfo.InvariantCulture,
+            $"reaches the cross-reference stream at offset {stream.Offset + stream.Padding}, which the table at offset {section.NamedFrom} gives a row for, its own revision's stream and not the section before it");
+        section.State = XRefSectionState.NotFound;
+        return section.State;
+    }
 
     /// <summary>
     /// Records that the older section at <paramref name="olderFrom"/>, whose <c>/Prev</c> reaches <paramref name="stream"/>,
