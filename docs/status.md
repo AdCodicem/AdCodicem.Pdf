@@ -72,7 +72,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#387] to [#389], [#391] to [#393]), its twenty-fifth's first ([#395] to [#397]), its twenty-sixth's first ([#401]
   to [#403]) and its second ([#405]), its twenty-seventh's first ([#410] to [#416]), its second ([#420] to [#426]),
   its third ([#428] to [#435]) and its fourth ([#437], [#438]), its thirty-eighth ([#449] to [#453]), its twenty-eighth ([#455], [#456]), its twenty-ninth ([#459]), its thirtieth ([#463]), its thirty-first's second
-  ([#466] to [#469]) and its third ([#471] to [#474]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
+  ([#466] to [#469]) and its third ([#471] to [#475]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
   eighteenth [#310] under
   M03 and [#311] under M23, the nineteenth [#331] under M03 and [#343] under M23, the thirty-third's first pull request
   [#390] under M23, the twenty-fifth's second [#399] under M23; [#367] and [#373], which the
@@ -707,7 +707,7 @@ One pull request per batch, each design question put to the maintainer after mea
    (journal of 2026-10-01), five added on 2026-11-17 for the debts batches 21 and 22 filed (journal of 2026-11-17),
    eight on 2026-11-25 for the thirty-three that batches 26, 27 and 33 filed and no batch held (journal of 2026-11-25),
    one on 2026-11-26 for two that batch 38 filed and no batch held (journal of 2026-11-26), and one on 2026-11-29 for
-   the four batch 31's third pull request filed, its own batch closed (journal of 2026-11-29).
+   the five batch 31's third pull request filed, its own batch closed (journal of 2026-11-29).
    The ten agreed on 2026-09-29, with [#141] and [#144] placed on 2026-09-30, keep their order; the
    twenty-five the threat model filed under M02 and the nine of M01's review join them where they share code or where
    their dependencies let them, the denial-of-service debts brought forward. A batch is one pull request; its design
@@ -812,7 +812,7 @@ One pull request per batch, each design question put to the maintainer after mea
        told from an older one's by a row its table gives for the stream's number, as the maintainer chose on
        2026-11-29, the positional test on the three paths that skipped it, `xref.offset-imprecise` through white space
        before a stream read from inside its number, and a loop reported past a guard, `Remote corpus` run 153 green on
-       its branch, which filed [#471] to [#474] under M02.
+       its branch, which filed [#471] to [#475] under M02.
    32. What remains of [#158], with [#223], [#336], [#342] and [#426]: the tests' own debt.
    33. [#362], [#361], [#363], [#365], [#366] and [#372]: the headers the rebuild's scan takes in stream data it cannot
        confirm, its memo's kinds and its read budget, the denial of service first — in two pull requests, as the
@@ -853,11 +853,12 @@ One pull request per batch, each design question put to the maintainer after mea
    46. [#452] and [#453]: the edges of [#387]'s bound — a header whose `obj` touches the window's edge, and the mutants
        of the memo of cut headers no test of batch 38 kills —, opened on 2026-11-26 for the two batch 38 filed and no
        batch held.
-   47. [#471], [#472], [#473] and [#474]: what batch 31's third pull request left — a revision's own stream its table's
-       rows do not tell (an `/XRefStm` copied past updates, a reading from inside its number), the table telling an
-       older stream in the search near a `/Prev` (its side, its trailer's lexing, a dropped stream's reports), the stale
-       rule in a linearized file and past a table older than the stream, and the shapes the search near a `/Prev`
-       leaves untried —, opened on 2026-11-29 for the four it filed, its own batch closed.
+   47. [#471], [#472], [#473], [#474] and [#475]: what batch 31's third pull request left — a revision's own stream
+       its table's rows do not tell (an `/XRefStm` copied past updates, a reading from inside its number), the table
+       telling an older stream in the search near a `/Prev` (its side, its trailer's lexing, a dropped stream's
+       reports), the stale rule in a linearized file and past a table older than the stream, the shapes the search near
+       a `/Prev` leaves untried, and an imprecise naming tied past the reach of a header's number —, opened on
+       2026-11-29 for the five it filed, its own batch closed.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -969,7 +970,7 @@ One pull request per batch, each design question put to the maintainer after mea
    Batch 28 filed two under M02, placed likewise: [#455], the validator's walks of the page tree, the object streams and
    the Arlington model, which key references by number, in batch 41; [#456], a member named under another generation
    taken for one a guard cut while its object stream is unread, in batch 40. Batch 31's second pull request filed four
-   under M02, [#466] to [#469], which its third paid; its third filed four under M02, [#471] to [#474], placed in batch
+   under M02, [#466] to [#469], which its third paid; its third filed five under M02, [#471] to [#475], placed in batch
    47 above as it filed them, the code they share being batch 31's, closed with it.
 5. Slice 4 ([#60]) in two pull requests, streams then fonts, after the decisions it waits on: the severity of a font
    that is not embedded, the standard 14's aliases, where text is "meant to be extractable", how the rules that need
@@ -1354,5 +1355,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#472]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/472
 [#473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/473
 [#474]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/474
+[#475]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/475
 [#PRN]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/PRN
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
