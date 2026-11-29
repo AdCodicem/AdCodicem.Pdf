@@ -10,9 +10,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 - **Current milestone**: M02 — Document validation (`docs/milestones/M02.md`), in progress. Slices 1 to 3 are done: the
   engine and the report (ADR 36), twenty file and cross-reference rules under ADR 45's severities, and the object, page
-  tree and Arlington object-shape rules (ADR 44). What remains is *Next concrete step*: step 4's forty-six batches of
+  tree and Arlington object-shape rules (ADR 44). What remains is *Next concrete step*: step 4's forty-seven batches of
   reader and validation debts, thirty-two settled with the maintainer on 2026-10-01, five on 2026-11-17, eight on
-  2026-11-25 and one on 2026-11-26, the first
+  2026-11-25, one on 2026-11-26 and one on 2026-11-29, the first
   four of which, [#117], [#187],
   [#159] and [#193], merged with [#203] and [#211] that day and [#213] and [#214] on 2026-10-02, the fifth, [#157] and
   [#186], with [#217] that day, and the sixth, [#182] with [#215] and [#216], with [#225] on 2026-10-03, the seventh,
@@ -56,7 +56,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   pull request, [#107], [#111] and [#381] — rows out of the 20-byte form, a catalog written in the trailer, and what
   `file.root-invalid` says after a rebuild —, in [#464]; its second, [#330] and [#332] — a stream an older table's
   `/Prev` reaches read again as that table's previous section, and the chain's sections told by their data —, in
-  [#470]. Next, the other batches,
+  [#470]; its third, [#321] and [#333], with [#466] to [#469] — a hybrid stream named again two revisions late, an
+  older stream told by its table, a revision's own stream told from an older one's by its table's rows —, in [#PRN].
+  Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
@@ -69,7 +71,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#374]), its twenty-second ([#375] to [#379], [#381]), its twenty-fourth ([#385]), its thirty-third's two pull requests
   ([#387] to [#389], [#391] to [#393]), its twenty-fifth's first ([#395] to [#397]), its twenty-sixth's first ([#401]
   to [#403]) and its second ([#405]), its twenty-seventh's first ([#410] to [#416]), its second ([#420] to [#426]),
-  its third ([#428] to [#435]) and its fourth ([#437], [#438]), its thirty-eighth ([#449] to [#453]), its twenty-eighth ([#455], [#456]), its twenty-ninth ([#459]), its thirtieth ([#463]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
+  its third ([#428] to [#435]) and its fourth ([#437], [#438]), its thirty-eighth ([#449] to [#453]), its twenty-eighth ([#455], [#456]), its twenty-ninth ([#459]), its thirtieth ([#463]), its thirty-first's second
+  ([#466] to [#469]) and its third ([#471] to [#474]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
   eighteenth [#310] under
   M03 and [#311] under M23, the nineteenth [#331] under M03 and [#343] under M23, the thirty-third's first pull request
   [#390] under M23, the twenty-fifth's second [#399] under M23; [#367] and [#373], which the
@@ -700,10 +703,11 @@ One pull request per batch, each design question put to the maintainer after mea
 3. [#56], with [#134] — done, merged with [#147] on 2026-09-30 (*Earlier, in brief*): what a damaged Flate stream
    decoded is kept, and a wrong checksum over whole data reported as `filter.checksum-mismatch`. The `Remote corpus`
    run [#134] asks for on the branch, run 17, was green; it closed with the merge.
-4. The reader and validation debts, in forty-six batches: thirty-two settled with the maintainer on 2026-10-01
+4. The reader and validation debts, in forty-seven batches: thirty-two settled with the maintainer on 2026-10-01
    (journal of 2026-10-01), five added on 2026-11-17 for the debts batches 21 and 22 filed (journal of 2026-11-17),
    eight on 2026-11-25 for the thirty-three that batches 26, 27 and 33 filed and no batch held (journal of 2026-11-25),
-   and one on 2026-11-26 for two that batch 38 filed and no batch held (journal of 2026-11-26).
+   one on 2026-11-26 for two that batch 38 filed and no batch held (journal of 2026-11-26), and one on 2026-11-29 for
+   the four batch 31's third pull request filed, its own batch closed (journal of 2026-11-29).
    The ten agreed on 2026-09-29, with [#141] and [#144] placed on 2026-09-30, keep their order; the
    twenty-five the threat model filed under M02 and the nine of M01's review join them where they share code or where
    their dependencies let them, the denial-of-service debts brought forward. A batch is one pull request; its design
@@ -802,11 +806,13 @@ One pull request per batch, each design question put to the maintainer after mea
        its branch; then [#330] and [#332], in [#470] (journal of 2026-11-28): a stream an older table's `/Prev` reaches,
        which a newer table's `/XRefStm` read first, read again as that table's previous section where it starts before
        that table, the newer `/XRefStm` blamed, and the chain's sections told by their data, `Remote corpus` run 151
-       green on its branch, which filed [#466] to [#469] under M02; then [#321] and [#333], with [#466] to [#469]: a
-       stream named again two revisions late (`xref.hybrid-stream-stale`, a warning) and an older stream told by its
-       table, as the maintainer chose on 2026-11-28, a revision's own stream told from an older one's, the positional
-       test on the three paths that skip it, `xref.offset-imprecise` through white space before a stream read from
-       inside its number, and a loop reported past a guard.
+       green on its branch, which filed [#466] to [#469] under M02; then [#321] and [#333], with [#466] to [#469], done,
+       in [#PRN] (journal of 2026-11-29): a stream named again two revisions late (`xref.hybrid-stream-stale`, a
+       warning) and an older stream told by its table, as the maintainer chose on 2026-11-28, a revision's own stream
+       told from an older one's by a row its table gives for the stream's number, as the maintainer chose on
+       2026-11-29, the positional test on the three paths that skipped it, `xref.offset-imprecise` through white space
+       before a stream read from inside its number, and a loop reported past a guard, `Remote corpus` run 153 green on
+       its branch, which filed [#471] to [#474] under M02.
    32. What remains of [#158], with [#223], [#336], [#342] and [#426]: the tests' own debt.
    33. [#362], [#361], [#363], [#365], [#366] and [#372]: the headers the rebuild's scan takes in stream data it cannot
        confirm, its memo's kinds and its read budget, the denial of service first — in two pull requests, as the
@@ -847,6 +853,11 @@ One pull request per batch, each design question put to the maintainer after mea
    46. [#452] and [#453]: the edges of [#387]'s bound — a header whose `obj` touches the window's edge, and the mutants
        of the memo of cut headers no test of batch 38 kills —, opened on 2026-11-26 for the two batch 38 filed and no
        batch held.
+   47. [#471], [#472], [#473] and [#474]: what batch 31's third pull request left — a revision's own stream its table's
+       rows do not tell (an `/XRefStm` copied past updates, a reading from inside its number), the table telling an
+       older stream in the search near a `/Prev` (its side, its trailer's lexing, a dropped stream's reports), the stale
+       rule in a linearized file and past a table older than the stream, and the shapes the search near a `/Prev`
+       leaves untried —, opened on 2026-11-29 for the four it filed, its own batch closed.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -957,7 +968,9 @@ One pull request per batch, each design question put to the maintainer after mea
    batch 42; [#452], a header whose `obj` touches the window's edge, and [#453], four mutants of the memo, in batch 46.
    Batch 28 filed two under M02, placed likewise: [#455], the validator's walks of the page tree, the object streams and
    the Arlington model, which key references by number, in batch 41; [#456], a member named under another generation
-   taken for one a guard cut while its object stream is unread, in batch 40.
+   taken for one a guard cut while its object stream is unread, in batch 40. Batch 31's second pull request filed four
+   under M02, [#466] to [#469], which its third paid; its third filed four under M02, [#471] to [#474], placed in batch
+   47 above as it filed them, the code they share being batch 31's, closed with it.
 5. Slice 4 ([#60]) in two pull requests, streams then fonts, after the decisions it waits on: the severity of a font
    that is not embedded, the standard 14's aliases, where text is "meant to be extractable", how the rules that need
    content are left out and shown so, and the tools that referee both families.
@@ -1337,4 +1350,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#468]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/468
 [#469]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/469
 [#470]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/470
+[#471]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/471
+[#472]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/472
+[#473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/473
+[#474]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/474
+[#PRN]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/PRN
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
