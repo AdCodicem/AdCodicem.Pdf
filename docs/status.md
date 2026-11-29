@@ -57,7 +57,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `file.root-invalid` says after a rebuild —, in [#464]; its second, [#330] and [#332] — a stream an older table's
   `/Prev` reaches read again as that table's previous section, and the chain's sections told by their data —, in
   [#470]; its third, [#321] and [#333], with [#466] to [#469] — a hybrid stream named again two revisions late, an
-  older stream told by its table, a revision's own stream told from an older one's by its table's rows —, in [#PRN].
+  older stream told by its table, a revision's own stream told from an older one's by its table's rows —, in [#476].
   Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
@@ -82,7 +82,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
   four explanations. Outside any milestone.
 - **Last milestone closed**: **M01 — Object model and tolerant reading**
-- **Tests**: 14,087 unit on [#PRN]'s branch at `36c635d`, compiled by the pinned SDK 10.0.404, with 235 of the 242
+- **Tests**: 14,087 unit on [#476]'s branch at `36c635d`, compiled by the pinned SDK 10.0.404, with 235 of the 242
   remote documents fetched, 14,084 passed and 3 skipped; the 72 timing and memory tests alone; the corpus differential
   against `main` byte-identical over 403 documents at `3c631a9`, the library's code changed since in comments alone;
   `Remote corpus` run 153 green on its library code. Before it, 11,135 unit
@@ -811,7 +811,7 @@ One pull request per batch, each design question put to the maintainer after mea
        which a newer table's `/XRefStm` read first, read again as that table's previous section where it starts before
        that table, the newer `/XRefStm` blamed, and the chain's sections told by their data, `Remote corpus` run 151
        green on its branch, which filed [#466] to [#469] under M02; then [#321] and [#333], with [#466] to [#469], done,
-       in [#PRN] (journal of 2026-11-29): a stream named again two revisions late (`xref.hybrid-stream-stale`, a
+       in [#476] (journal of 2026-11-29): a stream named again two revisions late (`xref.hybrid-stream-stale`, a
        warning) and an older stream told by its table, as the maintainer chose on 2026-11-28, a revision's own stream
        told from an older one's by a row its table gives for the stream's number, as the maintainer chose on
        2026-11-29, the positional test on the three paths that skipped it, `xref.offset-imprecise` through white space
@@ -1360,5 +1360,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/473
 [#474]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/474
 [#475]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/475
-[#PRN]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/PRN
+[#476]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/476
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446

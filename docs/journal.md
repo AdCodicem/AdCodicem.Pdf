@@ -7,7 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2026-11-29 — Batch 31, third pull request: stale hybrid streams, and a stream told by its table ([#PRN])
+## 2026-11-29 — Batch 31, third pull request: stale hybrid streams, and a stream told by its table ([#476])
 
 - **The question.** Measured on `main` at `0c9509b`, twice, every issue's shape as its body says. A stream a newer
   table names again two revisions late read silently ([#321]). Near a hybrid table's `/Prev`, an older revision's
@@ -1912,7 +1912,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/473
 [#474]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/474
 [#475]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/475
-[#PRN]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/PRN
+[#476]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/476
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
