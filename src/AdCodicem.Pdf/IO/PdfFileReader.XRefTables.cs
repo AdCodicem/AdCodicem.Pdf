@@ -1014,8 +1014,8 @@ internal sealed partial class PdfFileReader
 
             section.HighestNumber = Math.Max(section.HighestNumber, number);
 
-            // A row for the stream a newer table's /XRefStm read, free or in use where it starts, tells that stream the table's
-            // own revision's (#466).
+            // A row for the stream a newer table's /XRefStm read, free or in use where its reading started, tells that
+            // stream the table's own revision's (#466).
             if (_watchedStream is { } watched && number == watched.StreamObjectNumber &&
                 (kindToken.IsKeyword("f"u8) || PositionOf(offsetToken.Integer) == watched.Offset + watched.Padding))
             {

@@ -26,18 +26,24 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// wrote it, as its <c>/Size</c> is judged there (<see cref="SizeWrongRule"/>): the sections between are every one the
 /// chain read past it, a table between that names it again among them, whose rows come after the stream's all the same.
 /// Only a section the chain read, where it was named or found moved, counts: one it could not read gives no row, and a
-/// naming again reads nothing. A stream that starts past the oldest table that names it is not that table's revision's,
-/// which wrote its stream before its table: there the older table's <c>/XRefStm</c> names a newer revision's stream, as an
-/// offset gone stale leaves it, and the newer table's naming is no copy; nothing is judged.
+/// naming again reads nothing. A stream that starts past the oldest table that names it is passed over, nothing judged: an
+/// appended revision writes its stream, then its table, and the rule takes that table for the revision that wrote the
+/// stream only where the stream lies before it. An older table's <c>/XRefStm</c> gone stale toward a newer revision's
+/// stream, which the newer table names as its own, is so passed over; so are a linearized file's first-page table, which
+/// names its own revision's stream written past it, and a table older than the stream that names it too, whose naming is
+/// then the oldest, where a copy past updates should be reported (#473).
 /// </para>
 /// <para>
 /// A stream that an older section's <c>/Prev</c> reads again, one that starts before that section, is an older revision's,
 /// and the <c>/XRefStm</c> the chain read it through first is <see cref="PdfValidationRuleIds.XRefHybridStreamWrong"/>'s,
 /// an error, whatever names it again (#330). Past a guard that ended the chain before the oldest table that names the stream
 /// — <see cref="Documents.PdfReaderLimits.MaxXRefSectionCount"/>, or a section whose rows a limit stopped —, that table is
-/// not read, its naming not recorded, and nothing is judged: whether an older table names the stream again is the guard's
-/// to hide, which <see cref="PdfValidationRuleIds.XRefCheckedInPart"/> says. A naming the chain judged as a whole read
-/// judges it, past a guard that stopped its table's rows or cut its trailer (#264, #328), is a naming all the same.
+/// not read, nor its naming recorded: the stream is judged from the oldest naming the chain read, as in a file read whole,
+/// which may be a copy between — the finding then names the table that copies it as the older table, and counts between
+/// the sections read before that one —, and not judged where the chain read no naming past the newest. Which older table
+/// names the stream is the guard's to hide, which <see cref="PdfValidationRuleIds.XRefCheckedInPart"/> says. A naming the
+/// chain judged as a whole read judges it, past a guard that stopped its table's rows or cut its trailer (#264, #328), is
+/// a naming all the same.
 /// </para>
 /// <para>
 /// One pass over the sections from the oldest finds each stream's oldest naming, and, where one does, a count for each
@@ -106,9 +112,12 @@ internal sealed class HybridStreamStaleRule : IValidationRule
 
             var between = readBefore[table] - readBefore[index + 1];
 
-            // An older table names its own revision's stream, which was written before it: a stream that starts past it is a
-            // newer revision's, and that older table's /XRefStm the stale link, not the newer's copy. Past the report's room,
-            // the stream is counted, its finding not written (#168): there are as many as the chain reads hybrid files' streams.
+            // An appended revision writes its stream, then its table: a stream that starts past the oldest table that names
+            // it is taken for a newer revision's, that table's /XRefStm for the stale link, not the newer's copy, and
+            // passed over, a linearized file's first-page table among those, which names its own revision's stream past it
+            // (#473).
+            // Past the report's room, the stream is counted, its finding not written (#168): there are as many as the chain
+            // reads hybrid files' streams.
             if (between <= 0 || stream.Offset > sections[table].Offset || !context.HasRoomFor(this))
             {
                 continue;

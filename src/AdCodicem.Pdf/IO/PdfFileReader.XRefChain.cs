@@ -47,18 +47,24 @@ internal sealed partial class PdfFileReader
     /// as where the two name one offset (#156) — past a guard that keeps that <c>/Prev</c> from being read, reading nothing,
     /// the <c>/XRefStm</c> reported as naming what its <c>/Prev</c> reaches too, as where that <c>/Prev</c> names the
     /// header's first byte (#469) —; named by an <c>/XRefStm</c>, it is recorded as
-    /// named again, a hybrid file's stream counting for each table that names it (#156). A stream the chain read only through
-    /// a newer table's <c>/XRefStm</c> that starts before the classic table whose <c>/Prev</c> reaches it, and that this
-    /// table gives a row for, free or in use where the stream's reading started, is that table's own revision's, as
-    /// Acrobat's PDFMaker, Word, Excel, InDesign and Aspose write an update: its stream, its objects, a table with rows,
-    /// then a table that names that one through <c>/Prev</c> and the stream through <c>/XRefStm</c>. It is never the
-    /// table's previous section, and the <c>/Prev</c> is stale: the stream is neither read
-    /// again nor looped on, the search near the offset looks for the section the <c>/Prev</c> means, passing the stream
-    /// over, and no <c>/XRefStm</c> is reported; past a guard that keeps that <c>/Prev</c> from being read, the section it
-    /// means is the guard's (#466). A table that gives the stream no row is read as #330 reads it, whatever writer made it:
-    /// an update whose table indexes no object of the stream's, and the copy Word leaves, whose table's <c>/Prev</c> names
-    /// the stream its own <c>/XRefStm</c> names and a newer table's <c>/XRefStm</c> copies, look to the chain as an older
-    /// revision's stream does. An <c>/XRefStm</c> that names no
+    /// named again, a hybrid file's stream counting for each table that names it (#156). Where a table's <c>/Prev</c> names
+    /// a classic table, read there or found moved near there, that the stream the first table's <c>/XRefStm</c> read starts
+    /// before, and whose rows give a row for the object number that stream's reading read — free, or in use at the offset
+    /// that reading started at, past white space —, the stream is that classic table's own revision's, as Acrobat's
+    /// PDFMaker, Word, Excel, InDesign and Aspose write an update: its stream, its objects, a table with rows, then a table
+    /// that names that one through <c>/Prev</c> and the stream through <c>/XRefStm</c>. Where the classic table's own
+    /// <c>/Prev</c> reaches the stream, at the top of the loop or in the search near the offset it names, the stream is
+    /// never its previous section, and the <c>/Prev</c> is stale: the stream is neither read again nor looped on, the
+    /// search near the offset looks for the section the <c>/Prev</c> means, passing the stream over, and no
+    /// <c>/XRefStm</c> is reported; past a guard that keeps that <c>/Prev</c> from being read, the section it means is the
+    /// guard's (#466). Only that table's rows are watched, for that one stream: a table that copies the <c>/XRefStm</c>,
+    /// which has the stream read through a newer table, a stream read from inside its object number, a <c>/Prev</c> that
+    /// reaches the stream through more than 64 signs, and Word's copy layout with a row still read as #330 reads them, and
+    /// a stream a table gives an in-use row and names through <c>/Prev</c> as its previous section, as #330's layout may,
+    /// reads as the table's own (#471). A table that gives the stream no row is read as #330 reads it, whatever writer made
+    /// it: an update whose table indexes no object of the stream's, and the copy Word leaves, whose table's <c>/Prev</c>
+    /// names the stream its own <c>/XRefStm</c> names and a newer table's <c>/XRefStm</c> copies, look to the chain as an
+    /// older revision's stream does. An <c>/XRefStm</c> that names no
     /// cross-reference stream of its table's revision — a classic table, the table itself among them, or a section the chain
     /// reads through <c>/Prev</c> or <c>startxref</c> — is reported, and leaves the index incomplete: the stream the table
     /// meant is unknown, as the section past a loop is. One that reaches the section its own table's <c>/Prev</c> reaches —
@@ -159,9 +165,10 @@ internal sealed partial class PdfFileReader
             // the chain read, as any /Prev that names a section it read does.
             var reachedRecord = reached >= 0 ? sectionsAt.GetValueOrDefault(reached) : null;
 
-            // Such a stream before the classic table whose /Prev this is, which that table gives a row for — free, or in use where
-            // the stream starts —, is the table's own revision's, an update writing its stream before its tables, and never its
-            // previous section: the /Prev is stale, and the search near the offset looks for the section it means (#466).
+            // Such a stream before the classic table whose /Prev this is, which that table gives a row for — free, or in
+            // use where the stream's reading started —, is the table's own revision's, an update writing its stream before
+            // its tables, and never its previous section: the /Prev is stale, and the search near the offset looks for the
+            // section it means (#466).
             var staleAtOwn = tablesOwn is { ReadOnlyThroughXRefStm: true } && ReferenceEquals(reachedRecord, tablesOwn) &&
                 StartsBefore(tablesOwn, namedFrom);
             var readOnlyThere = !staleAtOwn && reachedRecord is { ReadOnlyThroughXRefStm: true } &&

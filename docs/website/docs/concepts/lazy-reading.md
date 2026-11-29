@@ -139,9 +139,12 @@ The map is rebuilt by scanning the whole file, once at most, and never while the
   `/Prev` reaches too and that starts before that section, an older revision's under updates appended to the file,
   which that `/Prev` reads again rather than looping back to it, at the offset it names or found moved near it, the rows
   the stream gave as the newer table's standing, but not one that older section, a classic table, gives a row for, free
-  or in use where the stream starts, its own revision's, as Acrobat's PDFMaker and Word write an update, which its stale
-  `/Prev` cannot mean and the search near the offset it names passes over, finding the section that `/Prev` means or
-  reporting it missing, no `/XRefStm` blamed ([#466](https://github.com/AdCodicem/AdCodicem.Pdf/issues/466)); one
+  or in use where the stream's reading started, its own revision's, as Acrobat's PDFMaker and Word write an update,
+  which its stale `/Prev` cannot mean and the search near the offset it names passes over, finding the section that
+  `/Prev` means or reporting it missing, no `/XRefStm` blamed
+  ([#466](https://github.com/AdCodicem/AdCodicem.Pdf/issues/466)) — only the table read right after the one whose
+  `/XRefStm` read the stream is so told, and some layouts escape the tell or are taken for it
+  ([#471](https://github.com/AdCodicem/AdCodicem.Pdf/issues/471)); one
   that starts past that section is newer than it, and the `/Prev`
   that reaches it loops, as one a writer leaves stale at the end of the file its update closes, where the next update's
   stream starts, does, no `/XRefStm` blamed. The search near that offset reads again the stream the `/Prev` reaches where
@@ -262,7 +265,8 @@ is tried where it comes nearest, whatever its `/Prev`, but where its own table t
 stream, then its table, and a classic table the chain has not read, held whole within the 512 bytes searched, that names
 the stream through `/XRefStm`, or gives through `/Prev` what the stream's `/Prev` gives, each written as an integer, is
 the section the `/Prev` means, read in the stream's place with its links, or reported where it lies if it cannot be read
-([#333](https://github.com/AdCodicem/AdCodicem.Pdf/issues/333)). Of the streams that start there or past it, one whose dictionary,
+([#333](https://github.com/AdCodicem/AdCodicem.Pdf/issues/333)) — a table before the stream told by its `/Prev` too,
+and a trailer a stray `]` closes counted whole ([#472](https://github.com/AdCodicem/AdCodicem.Pdf/issues/472)). Of the streams that start there or past it, one whose dictionary,
 read whole, gives no `/Prev`, or the one the table's names — read as the chain reads it, a real with no fractional part
 as its integer, a reference through what a section already read places there, one that gives no offset in the file as
 another offset —, is tried once every other place was, nearest first, but never the stream the `/XRefStm` read, or
@@ -307,7 +311,7 @@ keeps its nearest-first place, whatever kind it is, so that a middle revision fa
 nearer section indexes, is lost, nothing reported of it but the section found moved; where the stream the `/XRefStm`
 read gives no `/Prev` and every stream past it gives none, or the table's, a first revision's stream may be taken farther
 off, the revisions between lost, nothing reported of them but the section found moved and the streams passed over
-([#333](https://github.com/AdCodicem/AdCodicem.Pdf/issues/333)); the stream the `/XRefStm` read, where its
+([#474](https://github.com/AdCodicem/AdCodicem.Pdf/issues/474)); the stream the `/XRefStm` read, where its
 `/Prev` gives no offset in the file, is taken, that `/Prev` then found missing and the `/XRefStm` said to name what the `/Prev`
 read ([#156](https://github.com/AdCodicem/AdCodicem.Pdf/issues/156)). Nor is a section looked for nearby when what is there
 declares itself one — an `xref` keyword, or a stream whose dictionary gives `/Type /XRef` — and cannot be read: it is

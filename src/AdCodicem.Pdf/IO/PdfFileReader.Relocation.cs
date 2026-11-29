@@ -52,10 +52,10 @@ internal sealed partial class PdfFileReader
     /// (<see cref="PassesOverAsNewer"/>) — one that starts past the section whose <c>/Prev</c> names the offset, one that
     /// gives no <c>/Prev</c>, as the stream an update writes right past the section the <c>/Prev</c> falls short of gives
     /// none, and one whose <c>/Prev</c> leads back to what the chain reached —, which is passed over, no section that
-    /// <c>/Prev</c> means. So is the one the classic table whose <c>/Prev</c> names the offset gives a row for, free or in use
-    /// where it starts, that table's own revision's, as reached (#466). Where the stream the <c>/XRefStm</c> read is a
-    /// cross-reference stream — or where the table's <c>/XRefStm</c> names again a stream a newer table's <c>/XRefStm</c>
-    /// read —, a stream near the offset may be the table's own, which the <c>/Prev</c> does not mean
+    /// <c>/Prev</c> means. So is the one the classic table whose <c>/Prev</c> names the offset gives a row for, free or in
+    /// use where its reading started, that table's own revision's, as reached (#466). Where the stream the <c>/XRefStm</c>
+    /// read is a cross-reference stream — or where the table's <c>/XRefStm</c> names again a stream a newer table's
+    /// <c>/XRefStm</c> read —, a stream near the offset may be the table's own, which the <c>/Prev</c> does not mean
     /// (<see cref="MayBeTablesOwn"/>), but only one that starts no sooner than that stream, which is told by its data, not
     /// by the byte its reading started at — where the <c>/XRefStm</c> names a place inside its object number, or a <c>+</c>
     /// of the run of signs it is written with, the header the search finds there is that stream, its number ending where
@@ -76,9 +76,10 @@ internal sealed partial class PdfFileReader
     /// tried once every other place was, nearest first among those, the stream the <c>/XRefStm</c> read, or names again,
     /// among them where its <c>/Prev</c> names the table's — the one a newer table's <c>/XRefStm</c> read told then by where
     /// it starts, as a first try tells it, passed over where it starts past the section whose <c>/Prev</c> names the offset
-    /// (#467) —, and never where it gives none, as any section the chain reached is passed over (#188); one whose <c>/Prev</c> names another offset is tried where it comes nearest, the stream the
-    /// <c>/XRefStm</c> read, or names again, among them. A dictionary a guard cut keeps its nearest-first place, whatever <c>/Prev</c>
-    /// the cut may hide: where it declared itself a section before the cut, it is the section found moved, and the
+    /// (#467) —, and never where it gives none, as any section the chain reached is passed over (#188); one whose
+    /// <c>/Prev</c> names another offset is tried where it comes nearest, the stream the <c>/XRefStm</c> read, or names
+    /// again, among them. A dictionary a guard cut keeps its nearest-first place, whatever <c>/Prev</c> the cut may hide:
+    /// where it declared itself a section before the cut, it is the section found moved, and the
     /// guard's, as any such place is (ADR 34). A stream taken whose <c>/Prev</c> names no older section is read whole
     /// all the same, and its <c>/Prev</c> reported as the chain finds it: a loop, an offset outside the file, or no
     /// offset. To tell, the search reads nothing it would not read trying the place, but the objects a <c>/Prev</c>
@@ -547,10 +548,15 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <remarks>
     /// Each table is read in the bytes searched alone (<see cref="TryReadTableLinks"/>), once a search, nothing read,
-    /// allocated, reported or indexed for it: one whose trailer runs past them, or whose <c>/XRefStm</c> names a place past
-    /// them, tells nothing, as a place counts only where what starts there lies whole within them. The window, which
-    /// <see cref="NearbySearchRadius"/> bounds, is no new bound: a valid file's sections are where its chain names them, and
-    /// no search is made for one.
+    /// allocated, reported or indexed for it: one whose trailer runs past them, as that lexing counts it, or whose
+    /// <c>/XRefStm</c> names a place past them, tells nothing, as a place counts only where what starts there lies whole
+    /// within them. The window, which <see cref="NearbySearchRadius"/> bounds, is no new bound: a valid file's sections are
+    /// where its chain names them, and no search is made for one. A table on either side of the stream tells it, by its
+    /// <c>/Prev</c> as by its <c>/XRefStm</c>, though a hybrid revision writes its table past its stream: an older table
+    /// that lies before the stream and gives through <c>/Prev</c> what the stream's <c>/Prev</c> gives is taken in its
+    /// place. And the stream, read before the tell, keeps what its reading reported where the table takes its place,
+    /// though the chain then reads the stream through the table's <c>/XRefStm</c> alone, which leaves its <c>/Prev</c>
+    /// unread (#472).
     /// </remarks>
     /// <param name="span">The bytes searched, and the byte before them where the window holds one.</param>
     /// <param name="spanStart">Where <paramref name="span"/> starts in the file.</param>
@@ -592,14 +598,20 @@ internal sealed partial class PdfFileReader
     /// Reads, in the bytes searched near an offset, the <c>/Prev</c> and the <c>/XRefStm</c> the trailer of the classic table
     /// whose <c>xref</c> keyword starts at <paramref name="at"/> gives, each written as an integer, -1 for one it does not give
     /// so — a reference, which only a reading through the index tells, among them —, the last of each standing, as a parse
-    /// keeps it (<see cref="TableOfStream"/>, #333). False where the bytes do not hold the table whole, from its keyword
-    /// through the rows, whatever they hold, to the end of its trailer's dictionary, and where another table's keyword or a
-    /// <c>startxref</c> ends its revision before a trailer, as for the search for a trailer past the rows
-    /// (<see cref="ReadTrailerPastRows"/>).
+    /// keeps it (<see cref="TableOfStream"/>, #333). A name <c>/Prev</c> or <c>/XRefStm</c> met at the dictionary's own
+    /// depth is taken for a key, even where it is another key's value, as in <c>/Type /Prev</c> (#472). False where the
+    /// bytes end before the trailer's dictionary closes, where its <c>trailer</c> keyword is followed by no
+    /// <c>&lt;&lt;</c>, and where another table's keyword or a <c>startxref</c> ends its revision before a trailer, as for
+    /// the search for a trailer past the rows (<see cref="ReadTrailerPastRows"/>). The dictionary closes where the depth
+    /// the lexing counts comes back to nothing, each <c>&lt;&lt;</c> and <c>[</c> opening a level and each
+    /// <c>&gt;&gt;</c> and <c>]</c> closing one, whichever opened it: a stray <c>]</c> closes it as <c>&gt;&gt;</c> does,
+    /// and a trailer that runs past the bytes then counts as whole (#472).
     /// </summary>
     /// <remarks>
-    /// The lexer reads each byte once, from the keyword to the dictionary's end or the end of the bytes, whose end stops it:
-    /// no value from the file keeps the loop going (invariant 4), and nothing is allocated.
+    /// The lexer reads on from the keyword to the dictionary's end or the end of the bytes, whose end stops it; past a
+    /// <c>/Prev</c> or an <c>/XRefStm</c>, a copy of it reads up to three tokens ahead to tell an integer from a reference,
+    /// which the lexer reads again (<see cref="IntegerValue"/>): each token is lexed twice at most, no value from the file
+    /// keeps the loop going (invariant 4), and nothing is allocated.
     /// </remarks>
     /// <param name="span">The bytes searched.</param>
     /// <param name="at">Where the keyword starts in <paramref name="span"/>.</param>

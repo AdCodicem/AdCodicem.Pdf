@@ -28,9 +28,10 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// names (7.5.6), and the newer table's <c>/XRefStm</c> that the chain read it through first names no stream of its
 /// revision, found wrong as the reader reported it (#330). One that starts past that section is newer than it: the
 /// <c>/Prev</c> is at fault, <see cref="PdfValidationRuleIds.XRefChainLoop"/>'s. So is it where that section, a classic
-/// table, gives the stream a row, free or in use where it starts: the stream is that table's own revision's, its stale
-/// <c>/Prev</c> looked past for the section it means, <see cref="PdfValidationRuleIds.XRefSectionShifted"/>'s or
-/// <see cref="PdfValidationRuleIds.XRefSectionNotFound"/>'s (#466).
+/// table, gives the stream a row, free or in use where the stream's reading started: the stream is that table's own
+/// revision's, its stale <c>/Prev</c> looked past for the section it means,
+/// <see cref="PdfValidationRuleIds.XRefSectionShifted"/>'s or <see cref="PdfValidationRuleIds.XRefSectionNotFound"/>'s
+/// (#466).
 /// </remarks>
 internal sealed class HybridStreamWrongRule : IValidationRule
 {
