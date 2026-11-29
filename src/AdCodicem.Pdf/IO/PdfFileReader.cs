@@ -199,7 +199,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// once, at its first reading. Real files miss by a few bytes, with the section the nearest candidate; a file packed
     /// with object headers there, or with sections that all miss, gets no more attempts. A place passed over as possibly a
     /// hybrid table's own stream, tried again once every other place near it was, is not counted again, and is tried even
-    /// once the bound stops new places: the places are tried at most twice as many times as the bound. The stream a hybrid
+    /// once the bound stops new places, as is a stream read again past the table that told it its revision's, which was
+    /// tried in its place only where the bound left it room (#333): the places are tried at most twice as many times as the
+    /// bound. The stream a hybrid
     /// table's <c>/XRefStm</c> read, put back unread, is counted where it is read, and the bound may stop it. Past the
     /// bound, the place a hybrid table's <c>/Prev</c> names, where it is the nearest place not yet read, is still asked
     /// whether that <c>/Prev</c> keeps its place there, in the look <see cref="KeepsItsPlace"/> makes once for each hybrid

@@ -62,7 +62,13 @@ internal sealed partial class PdfFileReader
     /// that stream's does —: under updates appended to the file, a revision's own stream lies past
     /// every older revision's sections, and a stream before it — a first revision's, which gives no <c>/Prev</c>
     /// (ISO 32000-1, Table 17), or an older revision's — keeps its nearest-first place, whatever its <c>/Prev</c>, the
-    /// chain ending there where it gives none. One that starts there or past it, its dictionary read whole, is told by its
+    /// chain ending there where it gives none — but where its table tells it (<see cref="TableOfStream"/>): a hybrid file's
+    /// revision writes its stream, then its table, and a <c>/Prev</c> that falls short of that table can come nearer the
+    /// stream. Such a stream that reads, the chain not having read it through a newer table's <c>/XRefStm</c>, gives way to
+    /// its table, the section the <c>/Prev</c> means, tried in its place where the bound on places leaves it room, read
+    /// whole, its links with it, or, where it cannot be read, the section found moved all the same where it declares
+    /// itself one, as any place is (#281); where the table is dropped, the stream, dropped as a place dropped is, is tried
+    /// again right past it, uncounted (#333). One that starts there or past it, its dictionary read whole, is told by its
     /// own <c>/Prev</c>, read as the chain reads it
     /// (<see cref="StreamPrevious"/>) — a real with no fractional part as its integer, a reference as what a section
     /// already read places there, and one that gives no offset in the file as another offset —: one that gives none, or
@@ -232,6 +238,10 @@ internal sealed partial class PdfFileReader
         // reported where the search does not come back to them; null while there is none.
         List<(long At, PlaceCheck Check)>? typedPassedOver = null;
 
+        // The stream a table the bytes searched hold told as its revision's, tried again right past that table, neither told
+        // nor counted again, where the table is not taken (#333); -1 while there is none.
+        var toldByTable = -1L;
+
         for (var i = 0; i < candidates.Count; i++)
         {
             var candidate = candidates[i];
@@ -368,7 +378,7 @@ internal sealed partial class PdfFileReader
             // KeepsItsPlace makes once for each hybrid table, and where it does, the section is left to that /Prev there.
             // Where a nearer place is left unread, the bound stops the search before it. What the /Prev of the stream the
             // /XRefStm read led to, judged above, is forgotten with the place the bound leaves.
-            if (!retry || (uncounted is not null && uncounted.Contains(i)))
+            if ((!retry && candidate != toldByTable) || (uncounted is not null && uncounted.Contains(i)))
             {
                 if (_relocationCandidatesTried >= MaxRelocationCandidates)
                 {
@@ -408,6 +418,25 @@ internal sealed partial class PdfFileReader
             finally
             {
                 _refusedOrder = null;
+            }
+
+            // A stream that reads before the one the table's /XRefStm read, or names again, may be an older revision's, or the
+            // stream of a revision whose table lies past it, as a hybrid file's revision writes its stream, then its table: the
+            // table that tells it is the section the /Prev means, tried in its place, the stream right past it, read again
+            // where the table is not taken (TableOfStream, #333). One the chain read through a newer table's /XRefStm is told as
+            // such a stream is (#330). What the stream read is dropped as a place dropped is. The table is counted, and tried
+            // only where the bound leaves it room, the stream not counted again: each place counted is read twice at most.
+            if (state == XRefSectionState.Read && attempt.Kind == XRefSectionKind.Stream && candidate < streamStart && !readAgain &&
+                toldByTable < 0 && _relocationCandidatesTried < MaxRelocationCandidates &&
+                TableOfStream(window.Span, start - lead, lead, candidates, i + 1, inWindow, numberEnd, previous) is var table and >= 0)
+            {
+                toldByTable = candidate;
+                ForgetReadThrough(readThrough);
+                RollBackIndex(indexMark);
+                candidates.Insert(i, candidates[table]);
+                candidates.RemoveAt(table + 1);
+                i--;
+                continue;
             }
 
             // A section that cannot be read is the section all the same where what is there declared itself one — the xref
@@ -505,6 +534,140 @@ internal sealed partial class PdfFileReader
         previous = -1;
         hybrid = -1;
         return false;
+    }
+
+    /// <summary>
+    /// Gives the index, among <paramref name="candidates"/> from <paramref name="first"/> on and before
+    /// <paramref name="last"/>, of the first classic table that tells as its revision's the cross-reference stream the search
+    /// near the offset a hybrid table's <c>/Prev</c> names read, before the stream that table's <c>/XRefStm</c> read (#333):
+    /// one the chain has not reached and the search would try (<see cref="CheckPlace"/>) — not the word <c>xref</c> in a
+    /// string, a comment or another stream's data —, whose trailer names the stream through <c>/XRefStm</c>, the first token
+    /// at the place it names, past white space and comments, a number that ends where the stream's object number does, or
+    /// gives through <c>/Prev</c> the offset the stream's own <c>/Prev</c> gives, as the chain reads it; -1 for none.
+    /// </summary>
+    /// <remarks>
+    /// Each table is read in the bytes searched alone (<see cref="TryReadTableLinks"/>), once a search, nothing read,
+    /// allocated, reported or indexed for it: one whose trailer runs past them, or whose <c>/XRefStm</c> names a place past
+    /// them, tells nothing, as a place counts only where what starts there lies whole within them. The window, which
+    /// <see cref="NearbySearchRadius"/> bounds, is no new bound: a valid file's sections are where its chain names them, and
+    /// no search is made for one.
+    /// </remarks>
+    /// <param name="span">The bytes searched, and the byte before them where the window holds one.</param>
+    /// <param name="spanStart">Where <paramref name="span"/> starts in the file.</param>
+    /// <param name="from">Where the bytes searched start in <paramref name="span"/>.</param>
+    /// <param name="candidates">The places the search found, nearest first.</param>
+    /// <param name="first">The first place past the stream, the search not having come to it.</param>
+    /// <param name="last">Where the places the window holds end.</param>
+    /// <param name="streamNumberEnd">Where the stream's object number ends.</param>
+    /// <param name="streamPrevious">The offset the stream's <c>/Prev</c> gives, as the chain reads it, or -1.</param>
+    private int TableOfStream(
+        ReadOnlySpan<byte> span, long spanStart, int from, List<long> candidates, int first, int last, long streamNumberEnd, long streamPrevious)
+    {
+        for (var j = first; j < last; j++)
+        {
+            var at = candidates[j];
+            var index = (int)(at - spanStart);
+
+            if (span[index] != (byte)'x' || _sectionsReadAt.Contains(at) ||
+                !TryReadTableLinks(span, index, out var tablePrevious, out var tableStream))
+            {
+                continue;
+            }
+
+            var named = PositionOf(tableStream) - spanStart;
+            var namesStream = named >= from && named < span.Length &&
+                new PdfLexer(span, (int)named).Read() is { Kind: PdfTokenKind.Integer } token && spanStart + token.End == streamNumberEnd;
+
+            if ((namesStream || (streamPrevious >= 0 && tablePrevious == streamPrevious)) &&
+                CheckPlace(span, spanStart, from, at) != PlaceCheck.Skipped)
+            {
+                return j;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Reads, in the bytes searched near an offset, the <c>/Prev</c> and the <c>/XRefStm</c> the trailer of the classic table
+    /// whose <c>xref</c> keyword starts at <paramref name="at"/> gives, each written as an integer, -1 for one it does not give
+    /// so — a reference, which only a reading through the index tells, among them —, the last of each standing, as a parse
+    /// keeps it (<see cref="TableOfStream"/>, #333). False where the bytes do not hold the table whole, from its keyword
+    /// through the rows, whatever they hold, to the end of its trailer's dictionary, and where another table's keyword or a
+    /// <c>startxref</c> ends its revision before a trailer, as for the search for a trailer past the rows
+    /// (<see cref="ReadTrailerPastRows"/>).
+    /// </summary>
+    /// <remarks>
+    /// The lexer reads each byte once, from the keyword to the dictionary's end or the end of the bytes, whose end stops it:
+    /// no value from the file keeps the loop going (invariant 4), and nothing is allocated.
+    /// </remarks>
+    /// <param name="span">The bytes searched.</param>
+    /// <param name="at">Where the keyword starts in <paramref name="span"/>.</param>
+    /// <param name="previous">Receives the offset the trailer's <c>/Prev</c> gives, or -1.</param>
+    /// <param name="stream">Receives the offset the trailer's <c>/XRefStm</c> gives, or -1.</param>
+    private static bool TryReadTableLinks(ReadOnlySpan<byte> span, int at, out long previous, out long stream)
+    {
+        previous = -1;
+        stream = -1;
+        var lexer = new PdfLexer(span, at + "xref"u8.Length);
+        var token = lexer.Read();
+
+        while (!token.IsKeyword(TrailerKeyword))
+        {
+            if (token.Kind == PdfTokenKind.EndOfInput || token.IsKeyword("xref"u8) || token.IsKeyword("startxref"u8))
+            {
+                return false;
+            }
+
+            token = lexer.Read();
+        }
+
+        if (lexer.Read().Kind != PdfTokenKind.DictionaryStart)
+        {
+            return false;
+        }
+
+        for (var depth = 1; depth > 0;)
+        {
+            token = lexer.Read();
+
+            switch (token.Kind)
+            {
+                case PdfTokenKind.EndOfInput:
+                    return false;
+                case PdfTokenKind.DictionaryStart or PdfTokenKind.ArrayStart:
+                    depth++;
+                    break;
+                case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
+                    depth--;
+                    break;
+                case PdfTokenKind.Name when depth == 1 && token.Text.SequenceEqual("Prev"u8):
+                    previous = IntegerValue(lexer);
+                    break;
+                case PdfTokenKind.Name when depth == 1 && token.Text.SequenceEqual("XRefStm"u8):
+                    stream = IntegerValue(lexer);
+                    break;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gives the integer the next token <paramref name="lexer"/> reads holds, where it is one and no reference — another
+    /// integer and <c>R</c> following it —; -1 otherwise (<see cref="TryReadTableLinks"/>). The lexer is a copy: the caller's
+    /// reads on from where it was.
+    /// </summary>
+    private static long IntegerValue(PdfLexer lexer)
+    {
+        var value = lexer.Read();
+
+        if (value.Kind != PdfTokenKind.Integer)
+        {
+            return -1;
+        }
+
+        return lexer.Read().Kind == PdfTokenKind.Integer && lexer.Read().IsKeyword("R"u8) ? -1 : value.Integer;
     }
 
     /// <summary>
