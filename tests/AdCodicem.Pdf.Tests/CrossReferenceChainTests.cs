@@ -10871,20 +10871,41 @@ public class CrossReferenceChainTests
         Text(document, 6).Should().Be("six");
     }
 
-    [Fact]
-    public void A_prev_judged_past_a_guard_that_reaches_its_table_s_own_stream_through_where_its_number_ends_reads_nothing_there()
+    [Theory]
+    [InlineData(1, "trailer")]
+    [InlineData(0, "trailer")]
+    [InlineData(1, "index")]
+    public void A_prev_judged_past_a_guard_that_reaches_its_table_s_own_stream_through_where_its_number_ends_reads_nothing_there(
+        int prevFrom, string guard)
     {
         // The file of the test above, its first row, MaxTrailerLength cutting the table's trailer past its links, its rows
-        // read whole: the /XRefStm, followed as written, finds the stream; the /Prev, written whole before the cut and judged,
-        // not read, past the guard, names the - of +-13 0 obj, which reaches that stream through where its number ends.
-        // Nothing past the guard is read (#264, #328, #332).
+        // read whole — or MaxIndexEntries 3, which the stream's rows fill —: the /Prev, written whole before the cut and judged,
+        // not read, past the guard, names the - of +-13 0 obj, which reaches the stream through where its number ends, or the
+        // header's first byte. Nothing past the guard is read (#264, #328, #332), and there is no loop: the /XRefStm names
+        // what its /Prev reaches too, past the guard. Named at the -, the /XRefStm, followed as written, found the stream
+        // first; named at the first byte, the search near the place it names stopped where that /Prev keeps its place, the
+        // /XRefStm left to it. At the -, the /Prev was reported as a loop, the /XRefStm not reported (#469).
+        var trailer = guard == "trailer";
         var (file, _, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
-            30, "the oldest table", catalogInStream: true, "+-13 0 obj", prevFrom: 1, trailerTail: StoppedSectionFiles.CutAfter(string.Empty));
-        using var document = PdfDocument.Open(file);
+            30, "the oldest table", catalogInStream: true, "+-13 0 obj", prevFrom: prevFrom, trailerTail: trailer ? StoppedSectionFiles.CutAfter(string.Empty) : string.Empty);
+        var limits = trailer ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxIndexEntries = 3 };
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
-            ("startxref", XRefSectionState.Read, newest), ("/XRefStm", XRefSectionState.Relocated, stream + 2));
-        document.Diagnostics[0].Code.Should().Be(PdfDiagnosticCodes.LimitTrailer);
+            ("startxref", XRefSectionState.Read, newest),
+            prevFrom == 1 ? ("/XRefStm", XRefSectionState.Relocated, stream + 2) : ("/XRefStm", XRefSectionState.NamedAgain, stream + 30));
+        var diagnostics = document.Diagnostics.Where(diagnostic => !diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal));
+        document.Diagnostics[trailer ? 0 : 1].Code.Should().Be(trailer ? PdfDiagnosticCodes.LimitTrailer : PdfDiagnosticCodes.LimitIndexEntries);
+        diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            prevFrom == 1
+                ? [(PdfDiagnosticCodes.XRefOffsetAdjusted, stream + 2), (PdfDiagnosticCodes.XRefHybridStreamLost, stream + 30)]
+                : [(PdfDiagnosticCodes.XRefHybridStreamLost, stream + 30), (PdfDiagnosticCodes.XRefRebuilt, -1)]);
+        var past = trailer ? "cut the table's trailer" : "ended the chain there";
+        diagnostics.Single(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Message.Should().Contain(
+            Invariant($"the section its /Prev {(prevFrom == 1 ? "reaches" : "names")} too, past the guard that {past}: "));
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.XRefHybridStreamWrong)
+            .And.NotContain(PdfValidationRuleIds.XRefChainLoop);
     }
 
     [Fact]

@@ -147,8 +147,9 @@ public static class PdfDiagnosticCodes
     /// <c>/Prev</c> or <c>startxref</c>, or what the table's own <c>/Prev</c> reaches too — at the same offset, through the
     /// white space before that section, at another byte of its header's object number (#332), or where the search near
     /// the offset the <c>/XRefStm</c> names comes to it and that <c>/Prev</c> keeps its place there, as its own reading
-    /// does —, which the chain reads through that <c>/Prev</c> rather than in the stream's place, the report saying no more
-    /// of it than the chain knows before that <c>/Prev</c> is read (#156): what the <c>/Prev</c> names too, where the two
+    /// does —, which the chain reads through that <c>/Prev</c> rather than in the stream's place — or, past a guard that
+    /// keeps that <c>/Prev</c> from being read, in the stream's place all the same, where the <c>/XRefStm</c> read it first
+    /// (#469) —, the report saying no more of it than the chain knows before that <c>/Prev</c> is read (#156): what the <c>/Prev</c> names too, where the two
     /// name one offset, or one section through the white space before it, and what it reaches too, where the section's data
     /// tells the two offsets apart from naming it — two bytes of one header's object number, or a stream a newer table's
     /// <c>/XRefStm</c> read, which the <c>/Prev</c> reads again where it reaches it (#330, #332). So does a newer table's

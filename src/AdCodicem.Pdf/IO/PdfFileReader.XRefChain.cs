@@ -44,7 +44,9 @@ internal sealed partial class PdfFileReader
     /// table's <c>/XRefStm</c> that starts before the section whose <c>/Prev</c> it is, an older revision's under updates
     /// appended to the file, which the <c>/Prev</c> reads again, that <c>/XRefStm</c> reported (#330), and the stream a
     /// table's own <c>/XRefStm</c> read, which that table's <c>/Prev</c> reaches through where its number ends, and reads,
-    /// as where the two name one offset (#156) —; named by an <c>/XRefStm</c>, it is recorded as
+    /// as where the two name one offset (#156) — past a guard that keeps that <c>/Prev</c> from being read, reading nothing,
+    /// the <c>/XRefStm</c> reported as naming what its <c>/Prev</c> reaches too, as where that <c>/Prev</c> names the
+    /// header's first byte (#469) —; named by an <c>/XRefStm</c>, it is recorded as
     /// named again, a hybrid file's stream counting for each table that names it (#156). A stream the chain read only through
     /// a newer table's <c>/XRefStm</c> that starts before the classic table whose <c>/Prev</c> reaches it, and that this
     /// table gives a row for, free or in use where the stream's reading started, is that table's own revision's, as
@@ -114,6 +116,9 @@ internal sealed partial class PdfFileReader
         // rows are read with cut —: judged, never read (#264, #328, #329).
         var pastGuard = false;
 
+        // What that guard did, in the words of a report on an /XRefStm the /Prev it ends the chain at reaches too (#469).
+        string? guardPassed = null;
+
         while (offset >= 0)
         {
             // What the /XRefStm of the table that names this offset read, if the offset is that table's /Prev.
@@ -125,6 +130,8 @@ internal sealed partial class PdfFileReader
             namingAgain = null;
             var tablesOwn = ownRevisionsStream;
             ownRevisionsStream = null;
+            var passedGuard = guardPassed ?? "ended the chain there";
+            guardPassed = null;
 
             // An offset in the file that a section a guard ended the chain at names, where the chain has not been, is where
             // the guard hides the older sections, which its report says: a section there would be read only past the guard.
@@ -141,8 +148,9 @@ internal sealed partial class PdfFileReader
             // number ends — at another byte of that number, or a byte of its token from which a load reads no header, a - of a
             // run a + starts —, is no loop: the table's two links reach one section, which the /Prev reads, whole, as where
             // they name one offset (#156, #332). Its reading there, or the search near the offset it names, comes to that
-            // section. A /Prev that names an offset the chain named before, or where a section it reached starts, loops.
-            var reachesStreamsPlace = !pastGuard && reachedStart >= 0 && reached != reachedStart &&
+            // section — past a guard that keeps the /Prev from being read, nothing is read, below (#469). A /Prev that names an
+            // offset the chain named before, or where a section it reached starts, loops.
+            var reachesStreamsPlace = reachedStart >= 0 && reached != reachedStart &&
                 streamsPlace is { Kind: XRefSectionKind.Stream } readInPlace && reached == readInPlace.Offset + readInPlace.Padding;
 
             // Under updates appended to the file, such a stream that starts past the section whose /Prev this is, newer than
@@ -183,6 +191,13 @@ internal sealed partial class PdfFileReader
                     ReportReadAgain(readOnlyThere, namedFrom);
                     break;
                 }
+            }
+            else if (reachesStreamsPlace && pastGuard)
+            {
+                // The /XRefStm names what its /Prev reaches too, as where that /Prev names the header's first byte and the
+                // /XRefStm is left to it: reported, the rows it read standing, and nothing past the guard read (#469).
+                ReportNoStream(streamsPlace!, $"the section its /Prev reaches too, past the guard that {passedGuard}");
+                break;
             }
             else if (reached >= 0 && !reachesStreamsPlace)
             {
@@ -531,6 +546,7 @@ internal sealed partial class PdfFileReader
             // The guard past which the /Prev reads nothing, which an /XRefStm left to it names: the one that stopped the rows,
             // where they give the /XRefStm apart, or else the one that cut the trailer; none where no guard ends the chain here.
             var pastWhat = streamPastGuard ? "stopped the table" : section.TrailerCutByLimit ? "cut the table's trailer" : null;
+            guardPassed = pastWhat;
 
             // What the /XRefStm reaches, and where the section the /Prev names starts: the two links reach one section by the
             // same offset, or by two that name the white space before it or two places of one header's object number, or where
