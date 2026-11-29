@@ -7,6 +7,43 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-11-29 — Batch 31, third pull request: stale hybrid streams, and a stream told by its table ([#PRN])
+
+- **The question.** Measured on `main` at `0c9509b`, twice, every issue's shape as its body says. A stream a newer
+  table names again two revisions late read silently ([#321]). Near a hybrid table's `/Prev`, an older revision's
+  stream nearer than its own table was taken, so that table was never read ([#333]). A table's stale `/Prev` reaching
+  its own revision's stream was blamed on the `/XRefStm` and lost the older revisions ([#466]). Three paths read a
+  stream again without the positional test ([#467]). One `xref.offset-imprecise` was missed ([#468]), and one loop
+  reported past a guard ([#469]).
+- **Settled with the maintainer.** On 2026-11-28: `xref.hybrid-stream-stale`, a warning, with a copy one revision late
+  earning nothing; the older stream told by its table. On 2026-11-29: [#466] by the search, with a row tell: the
+  table gives the stream's number a row, free or at the stream. Seven options were prototyped; this one reads 128
+  variants whole, and 63 blame the `/Prev` with the same objects. Word's copy layout and a row-less appended update stay
+  as `main` reads them.
+- **What changed.** The reader watches the rows of the table read right after the one whose `/XRefStm` read a stream,
+  and passes that stream over near the table's stale `/Prev`. The search near a `/Prev` lexes, in its window, a classic
+  table that tells an older stream, and tries it in the stream's place. `StartsBefore` holds on the three paths. The
+  stale rule judges a stream from the oldest naming that the stream starts before.
+- **Review** (ADR 54): one round, four lenses, no blocker and no major. Four minors:
+  - a copied `/XRefStm` escapes the row tell (real files, not a regression);
+  - a linearized first-page table hides a stale copy (real files);
+  - the table tell ignores its side;
+  - the trailer's lexing takes `]` and a name value.
+
+  Ten nits and lens C's test gaps. The final pass fixed texts and tests; the four behavior changes are filed.
+- **Mutation** (ADR 53 amended): 236 mutants over the row watch, the pass-over, the table tell and its lexing, the stale
+  rule and the header-number reach. 161 killed by the suite; 48 by tests the step added, four of them once the second
+  agent refuted their equivalence — a naming tied 64 signs or more into a header's run, a source cut short once open,
+  an end-of-file marker glued to a header —; 27 equivalent, confirmed by that agent.
+- **Filed** under M02, in a new batch 47: [#471], [#472], [#473], [#474], and [#475] from the mutation step.
+- **Checks.** The batch check at `36c635d`, with 235 of the 242 remote documents: 14,087 unit, 3 skipped. The 72
+  timing and memory tests alone; the corpus differential against `main` byte-identical over 403 documents; `Remote
+  corpus` run 153 green on the library code; the site. `ChainOpenBenchmarks` and `IndexBenchmarks` against `main`, twice,
+  alternated: within noise either way, allocations identical.
+- **For callers.** In a damaged hybrid file, more revisions read at opening, and fewer rebuilds. `/Prev` faults are
+  reported where the `/XRefStm` was blamed. The new warning is `xref.hybrid-stream-stale`, and
+  `xref.offset-imprecise` counts one more shape. Other codes are unchanged.
+
 ## 2026-11-28 — Batch 31, second pull request: a stream an older table's `/Prev` reaches, and sections told by their data ([#470])
 
 - **The question.** Measured on `main` at `012fcdc`, twice: a hybrid file whose newest table's `/XRefStm` names a stream
@@ -1870,6 +1907,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#468]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/468
 [#469]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/469
 [#470]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/470
+[#471]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/471
+[#472]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/472
+[#473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/473
+[#474]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/474
+[#475]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/475
+[#PRN]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/PRN
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
