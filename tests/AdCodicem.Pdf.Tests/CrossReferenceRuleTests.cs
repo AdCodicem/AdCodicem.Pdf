@@ -2114,6 +2114,36 @@ public class CrossReferenceRuleTests
                 $"An offset names the white space before what it designates rather than its first byte: /XRefStm gives offset {stream - 1}, 1 byte before the header of the cross-reference stream.")));
     }
 
+    [Fact]
+    public void A_naming_again_of_the_white_space_before_another_token_than_the_stream_s_header_is_not_counted()
+    {
+        // The update's table names through /XRefStm and /Prev two bytes of the white space before the endobj that closes object
+        // 4, right before its stream: the /XRefStm is left to the /Prev, whose search finds the stream 11 bytes on. That naming
+        // falls short of the endobj, and the stream's header lies past that token: it names nothing short of the stream, and
+        // no offset is counted imprecise (#468).
+        var (file, _, _, _) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            -10, "the oldest table", catalogInStream: false, prevFrom: -11, four: "(four)\n\n\n\n");
+
+        Validate(file).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefOffsetImprecise);
+    }
+
+    [Theory]
+    [InlineData("234567811 0 obj", 7)]
+    [InlineData("9011 0 obj", 2)]
+    public void An_xrefstm_naming_again_the_white_space_before_a_stream_read_from_inside_a_long_number_names_it_short(string header, int newestFrom)
+    {
+        // As above, stream 11's header written with more digits before its 11, the newest table's /XRefStm naming the 11,
+        // where the chain reads the stream as object 11: the middle table's naming again of the end of line before the header
+        // falls short of it by that end of line, whatever digits lie between the header's first byte and where the stream's
+        // reading started (#468).
+        var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, header, newestFrom);
+
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+            .Select(finding => (finding.Location.Position, finding.Message)).Should().Equal(
+            ((long?)(stream - 1), Invariant(
+                $"An offset names the white space before what it designates rather than its first byte: /XRefStm gives offset {stream - 1}, 1 byte before the header of the cross-reference stream.")));
+    }
+
     [Theory]
     [InlineData("13 0 obj", -4, "")]
     [InlineData("+13 0 obj", -4, "")]
