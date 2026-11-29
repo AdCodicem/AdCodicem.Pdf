@@ -30,14 +30,18 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   no major, three nits. Accepted: a `/Prev` inside a stream's number reads as `main` reads the exact offset (some 450
   sweep variants, three InDesign ones reading 14 objects instead of 144).
 - **Mutation** (ADR 53 amended): 182 mutants over the loop check, the read-again flag, the number-end map, the search's
-  candidate loop and count, and the probes. 113 killed; 40 by 39 tests the step added; 29 equivalent, each checked by a
-  second agent.
+  candidate loop and count, and the probes. 113 killed; 47 by tests the step added, seven of them classed equivalent
+  until the second agent refuted them (numbers of 64 digits or more, a header placed by its leading zeros, three reads
+  more or fewer); 22 equivalent, confirmed by that agent.
 - **Filed** under M02, in the batch's third pull request with [#321] and [#333]: [#466] (a revision's own stream, read
   through a copied `/XRefStm`, blamed rather than the `/Prev`'s loop — real-file shapes, objects right), [#467] (three
   paths without the positional test), [#468] (an `xref.offset-imprecise` missed), [#469] (a loop reported past a guard).
-- **Checks.** The batch check at the head; the corpus differential against `main` byte-identical over 403
-  documents; the sweeps over 26,860 damaged variants of hybrid files differing only as the decisions say; reads per
-  file-backed opening equal to `main`'s; `Remote corpus` run 151 green on the library code; CI green; the site.
+- **Checks.** The batch check at the head; the 72 timing and memory tests alone; the corpus differential against
+  `main` byte-identical over 403 documents; the sweeps over 26,860 damaged variants of hybrid files differing only as
+  the decisions say; reads per file-backed opening equal to `main`'s; `Remote corpus` run 151 green on the library code;
+  CI green; the site; 197 of the patch's 199 coverable lines whole, as Codecov counts them, the other two defenses no
+  input takes. `ChainOpenBenchmarks` and `IndexBenchmarks` against `main`, twice, alternated: a chain of 1,024 streams
+  6 % slower and 1.5 % more allocated, one more look per link once a stream is reached; the rest within noise.
 - **For callers.** In a damaged hybrid file, a stream an older table's `/Prev` reaches is read again rather than looped
   on, the newer `/XRefStm` reported; three shapes read whole rather than rebuild; a link inside a header's number reads
   that section. The diagnostic codes and rule identifiers are unchanged; some messages say "reaches too".
