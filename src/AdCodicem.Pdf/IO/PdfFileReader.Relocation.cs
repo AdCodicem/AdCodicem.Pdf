@@ -52,7 +52,8 @@ internal sealed partial class PdfFileReader
     /// (<see cref="PassesOverAsNewer"/>) — one that starts past the section whose <c>/Prev</c> names the offset, one that
     /// gives no <c>/Prev</c>, as the stream an update writes right past the section the <c>/Prev</c> falls short of gives
     /// none, and one whose <c>/Prev</c> leads back to what the chain reached —, which is passed over, no section that
-    /// <c>/Prev</c> means. Where the stream the <c>/XRefStm</c> read is a
+    /// <c>/Prev</c> means. So is the one the classic table whose <c>/Prev</c> names the offset gives a row for, free or in use
+    /// where it starts, that table's own revision's, as reached (#466). Where the stream the <c>/XRefStm</c> read is a
     /// cross-reference stream — or where the table's <c>/XRefStm</c> names again a stream a newer table's <c>/XRefStm</c>
     /// read —, a stream near the offset may be the table's own, which the <c>/Prev</c> does not mean
     /// (<see cref="MayBeTablesOwn"/>), but only one that starts no sooner than that stream, which is told by its data, not
@@ -280,9 +281,11 @@ internal sealed partial class PdfFileReader
             // place's does (PlaceNumberEnd, _sectionsByNumberEnd), a stream the chain could not read among them (#327, #332).
             // Near the offset a /Prev names, a stream the chain read only through a newer table's /XRefStm is not passed over
             // so: an older revision's, which the /Prev may take as it reads one it names, the stream named again among them,
-            // but where it is a newer revision's, below (#330).
+            // but where it is a newer revision's, below (#330), or the one the table whose /Prev names the offset gives a row
+            // for, that table's own revision's, which the /Prev cannot mean, passed over as reached (#466).
             var reachedThere = numberEnd >= 0 ? _sectionsByNumberEnd.GetValueOrDefault(numberEnd) : null;
-            var readAgain = sectionsAt is not null && reachedThere is { ReadOnlyThroughXRefStm: true };
+            var readAgain = sectionsAt is not null && reachedThere is { ReadOnlyThroughXRefStm: true } &&
+                !ReferenceEquals(reachedThere, _tablesOwnStream);
 
             if (candidate == absolute ||
                 (candidate != takeAt && !readAgain && (_sectionsReadAt.Contains(candidate) || reachedThere is not null)))
@@ -422,6 +425,13 @@ internal sealed partial class PdfFileReader
                 KeepRowsNotTaken();
                 section.RelocateTo(attempt);
                 section.Unconfirmed = check is PlaceCheck.Raw or PlaceCheck.PastMemo;
+
+                // A row the place gave for the stream a newer table's /XRefStm read is the section's (#466).
+                if (ReferenceEquals(_watchedStreamIndexedBy, attempt))
+                {
+                    _watchedStreamIndexedBy = section;
+                }
+
                 _diagnostics.Repair(
                     PdfDiagnosticCodes.XRefOffsetAdjusted,
                     string.Create(

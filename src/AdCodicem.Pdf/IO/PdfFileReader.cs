@@ -637,6 +637,27 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private long _streamPastGuard = -1;
 
     /// <summary>
+    /// The hybrid file's stream a newer table's <c>/XRefStm</c> read in the stream's place, while the chain reads that
+    /// table's <c>/Prev</c>: a row the section read there gives for the stream's object number — free, or in use where the
+    /// stream's reading started — tells the stream that section's own revision's (<see cref="_watchedStreamIndexedBy"/>,
+    /// #466). Null outside that reading, and where the newer table's <c>/XRefStm</c> read no stream.
+    /// </summary>
+    private XRefSectionRecord? _watchedStream;
+
+    /// <summary>
+    /// The record of the reading whose rows gave <see cref="_watchedStream"/>'s object number a row, the section's own or a
+    /// place the search near the offset that names it tried — the record of the section once it takes that place —; null
+    /// while none has.
+    /// </summary>
+    private XRefSectionRecord? _watchedStreamIndexedBy;
+
+    /// <summary>
+    /// The stream the classic table whose <c>/Prev</c> the chain reads gives a row for (<see cref="_watchedStream"/>): its
+    /// own revision's, which the search near the offset that <c>/Prev</c> names passes over (#466). Null where there is none.
+    /// </summary>
+    private XRefSectionRecord? _tablesOwnStream;
+
+    /// <summary>
     /// The cross-reference streams the chain read whose indirect <c>/Length</c> it could not read, by where their data
     /// starts: each <c>/Length</c> is read once the chain is read, and checked against the data the chain took.
     /// </summary>
