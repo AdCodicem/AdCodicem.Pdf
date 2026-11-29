@@ -122,7 +122,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// the section by that byte: only a link that names a place inside an object number needs the look, and one whose
     /// number, or run of signs, runs on past this reach is told by the byte, as before (#332), which no valid file reaches.
     /// </summary>
-    private const int HeaderNumberReach = 64;
+    internal const int HeaderNumberReach = 64;
 
     /// <summary>
     /// What a probe of the white space at a place gives for where the object number ends that holds the first token there,

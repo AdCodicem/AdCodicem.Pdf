@@ -1944,6 +1944,25 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
+    [InlineData("11 0 obj", 1)]
+    [InlineData("11 0 obj", 0)]
+    [InlineData("+11 0 obj", 1)]
+    [InlineData("++11 0 obj", 1)]
+    public void An_xrefstm_naming_again_the_white_space_before_a_stream_read_from_inside_its_header_names_it_short(string header, int newestFrom)
+    {
+        // The newest table's /XRefStm names stream 11 at its header's first byte, or one byte into it — a digit of its object
+        // number, the digit past a +, the second + of a run of signs —, where the chain reads it; the middle table's names the
+        // end of line before the header, the stream named again. That naming falls short of the header by the end of line,
+        // whatever byte the stream's reading started at: one imprecise offset. Read from inside the header, it was not
+        // counted (#468).
+        var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, header, newestFrom);
+
+        Validate(file).Findings.Select(finding => (finding.RuleId, finding.Location.Position, finding.Message)).Should().Equal(
+            (PdfValidationRuleIds.XRefOffsetImprecise, (long?)(stream - 1), Invariant(
+                $"An offset names the white space before what it designates rather than its first byte: /XRefStm gives offset {stream - 1}, 1 byte before the header of the cross-reference stream.")));
+    }
+
+    [Theory]
     [InlineData("13 0 obj", -4, "")]
     [InlineData("+13 0 obj", -4, "")]
     [InlineData("+-13 0 obj", 30, "")]
