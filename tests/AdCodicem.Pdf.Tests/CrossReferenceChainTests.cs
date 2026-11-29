@@ -4801,22 +4801,23 @@ public class CrossReferenceChainTests
     [InlineData(2, false)]
     [InlineData(2, true)]
     [InlineData(0, false)]
-    public void A_section_records_how_many_rows_a_stream_holds_only_where_they_are_fewer_than_it_declares_and_where_a_number_s_digits_start_only_for_a_stream(
+    public void A_section_records_how_many_rows_a_stream_holds_only_where_they_are_fewer_than_it_declares_and_where_a_header_s_number_ends_only_for_a_stream(
         int rows, bool hybrid)
     {
         // As above, the stream's data holding the rows of all three objects it declares, of the first two, or of none. The
         // count of rows it holds is recorded where it holds fewer, none among them, as its report gives it (#210): a stream
-        // read whole, and a classic table, record no count, -1 rather than one a stream could hold. Where the digits of an
-        // object number start is recorded for the stream alone, whose header was read, at its first byte, the number written
-        // with no sign: a classic table, read from its keyword, records no such place (#327).
+        // read whole, and a classic table, record no count, -1 rather than one a stream could hold. Where its header's object
+        // number ends is recorded for the stream alone, whose header was read, past its digits: a classic table, read from
+        // its keyword, records no such place (#327, #332).
         var (file, oldest, stream, table) = PartialFiles.StreamOverOlderRows(rows: rows, hybrid: hybrid);
         long held = rows < 3 ? rows : -1;
+        var numberEnd = stream + file.AsSpan((int)stream).IndexOf((byte)' ');
 
         using var document = PdfDocument.Open(file);
 
-        document.Reader.Structure.Sections.Select(section => (section.Kind, section.Offset, section.RowsHeld, section.DigitsAt)).Should().Equal(hybrid
-            ? [(XRefSectionKind.Table, table, -1L, -1L), (XRefSectionKind.Stream, stream, held, stream), (XRefSectionKind.Table, oldest, -1L, -1L)]
-            : [(XRefSectionKind.Stream, stream, held, stream), (XRefSectionKind.Table, oldest, -1L, -1L)]);
+        document.Reader.Structure.Sections.Select(section => (section.Kind, section.Offset, section.RowsHeld, section.NumberEnd)).Should().Equal(hybrid
+            ? [(XRefSectionKind.Table, table, -1L, -1L), (XRefSectionKind.Stream, stream, held, numberEnd), (XRefSectionKind.Table, oldest, -1L, -1L)]
+            : [(XRefSectionKind.Stream, stream, held, numberEnd), (XRefSectionKind.Table, oldest, -1L, -1L)]);
     }
 
     [Theory]
@@ -8062,7 +8063,11 @@ public class CrossReferenceChainTests
     [InlineData("13 0 obj", 0, "", "[1 -4 2]", "nothing", 7)]
     [InlineData("13 0 obj", 0, "", "[1 -4 2]", "the oldest table", 30)]
     [InlineData("13 0 obj", 0, "", "[1 -4 2]", "the oldest table", 7)]
-    public void A_hybrid_table_s_own_stream_that_cannot_be_read_is_reported_once_and_the_older_table_within_reach_taken_where_its_xrefstm_names_its_header_or_a_sign_of_its_number(
+    [InlineData("13 0 obj", 1, "/FooDecode", "[1 4 2]", "nothing", 30)]
+    [InlineData("13 0 obj", 1, "/FooDecode", "[1 4 2]", "the oldest table", 7)]
+    [InlineData("13 0 obj", 1, "", "[1 -4 2]", "nothing", 7)]
+    [InlineData("13 0 obj", 1, "", "[1 -4 2]", "the oldest table", 30)]
+    public void A_hybrid_table_s_own_stream_that_cannot_be_read_is_reported_once_and_the_older_table_within_reach_taken_where_its_xrefstm_names_any_byte_of_its_number(
         string header, int into, string filter, string widths, string streamPrev, int prevPast)
     {
         // The update's table names its own stream through /XRefStm, at the first byte of its header or at the second sign of
@@ -8075,9 +8080,10 @@ public class CrossReferenceChainTests
         // declares itself a section, and the chain had reached the stream at that sign or at a sign past it, not at the
         // digit: the stream was taken a second time, found moved there, reported unreadable twice, one or two bytes apart,
         // the oldest table left unread and, where the stream gives no /Prev, the index rebuilt as the document opened,
-        // object 5 served from the oldest revision though the newest table frees it. A section the chain reached at a sign
-        // of the run, its digits starting at that digit, is the header's: the place is passed over as reached, as where no
-        // sign is written, and the oldest table is taken (#188, #327).
+        // object 5 served from the oldest revision though the newest table frees it. So was it where the /XRefStm names the
+        // digit 3 of 13 0 obj, from which the stream reads as object 3. A section the chain reached at a sign of the run or
+        // at a digit, its number ending where the header's does, is the header's: the place is passed over as reached, as
+        // where no sign is written, and the oldest table is taken (#188, #327, #332).
         var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
             into, streamPrev, catalogInStream: false, header, widths: widths, filter: filter, prevFrom: prevPast, fiveFreed: true);
         var named = stream + into;
@@ -8391,10 +8397,12 @@ public class CrossReferenceChainTests
     {
         // The newest table's /XRefStm reads the middle revision's stream, at its header or 1 byte into its object number, and
         // the middle table's /XRefStm names it again; the middle table's /Prev falls 7 bytes short of the stream's header,
-        // and the oldest table, which alone indexes object 5, lies within reach. The stream named again is not taken, a
-        // section the chain reached (#330), and is told by its data: the header 1 byte before where its reading started is
-        // that stream's, passed over with it, and the search takes the oldest table, which reads the chain whole. It is no
-        // stream before the one named again, taken where it comes nearest, which ended the chain there, object 5 lost (#156).
+        // and the oldest table, which alone indexes object 5, lies within reach. The stream named again gives no /Prev, and
+        // may be the middle table's own: it is passed over, as the stream an /XRefStm read is where it gives none, though a
+        // stream read only through a newer table's /XRefStm is one the /Prev may take (#330), and is told by its data: the
+        // header 1 byte before where its reading started is that stream's, passed over with it, and the search takes the
+        // oldest table, which reads the chain whole. It is no stream before the one named again, taken where it comes
+        // nearest, which ended the chain there, object 5 lost (#156, #332).
         var (file, oldest, stream, middle, newest) = HybridFiles.NamingTheUpdatesStreamAgainAtOrInsideItsNumber(insideItsNumber);
         var named = insideItsNumber ? stream + 1 : stream;
         using var document = PdfDocument.Open(file);
@@ -8425,8 +8433,9 @@ public class CrossReferenceChainTests
         // its second, and the middle table's /XRefStm names it again; the middle table's /Prev names a place 513 to 515 bytes
         // past the stream's first byte, so that the bytes the search near it reads start at a sign of the run or at the digit
         // past it, and the oldest table, which alone indexes object 5, lies out of reach. The header the search finds at the
-        // digit is the stream named again, told by where its reading found the digits, whatever signs the window holds: not
-        // taken, a section the chain reached (#330), the /Prev's section missing and object 5 found by rebuilding the index.
+        // digit is the stream named again, told by where its number ends, whatever signs the window holds: not taken, a
+        // stream that gives no /Prev, which may be the middle table's own (#330, #332), the /Prev's section missing and
+        // object 5 found by rebuilding the index.
         // Where the window did not hold the sign the reading started at, the header was taken as a stream of its own, found
         // moved, the chain ending there, nothing rebuilding the index, and object 5 read as null (#156, #327).
         var (file, _, stream, middle, newest) = HybridFiles.NamingTheUpdatesStreamAgainAtOrInsideItsNumber(atSecondSign, header, prevFrom);
@@ -8797,8 +8806,9 @@ public class CrossReferenceChainTests
         // Where that table is the newest, its /XRefStm reads stream 10, and the search near its /Prev passes over stream 11 as
         // possibly the table's own and takes the second revision's table, the chain read whole. Where a fourth revision copies
         // the /XRefStm again, the third revision's table names stream 10 again, which the fourth's read: the search tells the
-        // streams near its /Prev by it as by a stream the /XRefStm read, without taking it, a section the chain reached
-        // (#330). It took stream 11 instead, the chain ending, or looping, there, the index rebuilt as the document opened,
+        // streams near its /Prev by it as by a stream the /XRefStm read, and passes it over, as it gives no /Prev, though a
+        // stream read only through a newer table's /XRefStm is one the /Prev may take (#330). It took stream 11 instead,
+        // the chain ending, or looping, there, the index rebuilt as the document opened,
         // and the validator saying the file held no catalog, or that the chain loops. Stream 11, never read, is reported once
         // the chain is read, its objects missing from the index: object 5 reads as the oldest table writes it, and object 11,
         // the stream itself, as null (#156).
@@ -10467,21 +10477,1221 @@ public class CrossReferenceChainTests
         }
     }
 
-    [Fact]
-    public void Only_the_prev_of_the_table_whose_xrefstm_read_a_stream_reads_it_again()
+    [Theory]
+    [InlineData(1, 0, true)]
+    [InlineData(1, 1, true)]
+    [InlineData(1, -7, true)]
+    [InlineData(2, 0, true)]
+    [InlineData(2, 1, true)]
+    [InlineData(2, -7, true)]
+    [InlineData(3, 0, true)]
+    [InlineData(3, 1, true)]
+    [InlineData(3, -7, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(1, 1, false)]
+    [InlineData(1, -7, false)]
+    [InlineData(2, 0, false)]
+    [InlineData(2, 1, false)]
+    [InlineData(2, -7, false)]
+    [InlineData(3, 0, false)]
+    [InlineData(3, 1, false)]
+    [InlineData(3, -7, false)]
+    public void A_prev_that_reaches_a_stream_only_a_newer_table_s_xrefstm_read_reads_it_again_and_that_xrefstm_is_reported(
+        int shape, int prevFrom, bool newest)
     {
-        // The file of the test above, saved once more by a table that names through /XRefStm stream 6, read in the stream's
-        // place, and through /Prev the table that was newest, whose own /Prev falls short of the stream as it did. The search
-        // near the offset that /Prev names comes to the stream, which only the /Prev of the table that read it would take:
-        // that of an older table passes over it, as over any section the chain read, and finds none (#156).
-        var (file, stream, middle, newest) = HybridFiles.OlderPrevFallingShortOfTheStreamBefore();
+        // The third revision's table names stream 11, the second revision's, through /Prev, at its header, one byte into its
+        // object number, or 7 bytes short of it, where the search near that place finds it; and through /XRefStm too, its own
+        // stream written unnamed before it (1), or with none (2), or not (3). The fourth revision's table copies that
+        // /XRefStm, and the chain reads stream 11 through it first. The /Prev is sound: it names an older revision's stream,
+        // and reads it again, through to the oldest table, whose rows alone give the page; what is at fault is the newer
+        // table's /XRefStm, which names no stream of its revision, and is reported, the index left incomplete. The rows stream
+        // 11 gave as that table's stand. The chain looped there, Error xref.chain-loop at a sound /Prev, the index rebuilt
+        // as the document opened; a few bytes short, the search passed the stream over as reached, the chain cut short of
+        // the oldest table, or ending at the third revision's own stream (#330, #332). A table's /XRefStm that names what its
+        // /Prev reads is reported as without the fourth revision, which reads alike but for that /XRefStm (#156).
+        var (file, oldest, stream, table, last) = HybridFiles.NamingAnOlderRevisionsStream(shape, prevFrom, newest);
+        var moved = prevFrom < 0;
+        var read = moved ? stream : stream + prevFrom;
+        var namedAgain = shape == 3 ? [] : new[] { ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream) };
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            [
+                ("startxref", XRefSectionState.Read, XRefSectionKind.Table, last),
+                .. newest
+                    ? [("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream), ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table)]
+                    : Array.Empty<(string, XRefSectionState, XRefSectionKind, long)>(),
+                .. namedAgain,
+                ("/Prev", moved ? XRefSectionState.Relocated : XRefSectionState.Read, XRefSectionKind.Stream, read),
+                ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest),
+            ]);
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            [
+                .. moved ? [(PdfDiagnosticCodes.XRefOffsetAdjusted, stream)] : Array.Empty<(string, long)>(),
+                .. shape == 3 ? [] : new[] { (PdfDiagnosticCodes.XRefHybridStreamLost, stream) },
+                .. newest ? [(PdfDiagnosticCodes.XRefHybridStreamLost, stream)] : Array.Empty<(string, long)>(),
+            ]);
+
+        if (newest)
+        {
+            document.Diagnostics[^1].Message.Should().StartWith(Invariant(
+                $"The /XRefStm of the cross-reference table at offset {last} names offset {stream}, a cross-reference stream of an older revision, which the /Prev of the section at offset {table} reaches too: "));
+        }
+
+        // The table's own /XRefStm names what its /Prev names too where the two name one offset, and where the /Prev's search
+        // came to what that /XRefStm read in the stream's place; what the /Prev reaches too where it reaches the stream at
+        // another byte of its number, or reads again, near the offset it names, a stream a newer table's /XRefStm read.
+        if (shape != 3)
+        {
+            var what = (moved, newest, prevFrom) switch
+            {
+                (true, true, _) => "the section its /Prev reaches too, which the chain read through that /Prev",
+                (true, false, _) => "the section its /Prev names too, which the chain read through that /Prev",
+                (_, _, 0) => "what its /Prev names too, which the chain looks for through that /Prev",
+                _ => "what its /Prev reaches too, which the chain looks for through that /Prev",
+            };
+            document.Diagnostics.First(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Message.Should().StartWith(
+                Invariant($"The /XRefStm of the cross-reference table at offset {table} names offset {stream}, {what}: "));
+        }
+
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be(shape == 1 ? "old five" : "new five");
+        document.GetObject(new PdfObjectId(1)).Should().BeOfType<PdfDictionary>();
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(3, 0, false)]
+    [InlineData(3, 1, false)]
+    [InlineData(2, 0, false)]
+    [InlineData(2, 1, false)]
+    [InlineData(3, 0, true)]
+    [InlineData(2, 0, true)]
+    [InlineData(2, 1, true)]
+    public void A_prev_judged_past_a_guard_that_reaches_a_stream_only_a_newer_table_s_xrefstm_read_reports_that_xrefstm_and_reads_nothing(
+        int shape, int prevFrom, bool sectionCount)
+    {
+        // The file of the test above, its third revision's table giving no /XRefStm (3), or naming stream 11 through it too
+        // (2): MaxIndexEntries 4 is filled at that table's row, which ends the chain there, its /Prev judged and not read
+        // (#264); or MaxXRefSectionCount 2 keeps the chain from reading what that /Prev names. That /Prev names stream 11, at
+        // its header or one byte into its number, which the chain read only through the newer table's /XRefStm: as a whole
+        // read judges it, no loop, and that /XRefStm reported, before the section count guard's own report; nothing past the
+        // guard is read. The table's own /XRefStm names what its /Prev names, and is reported as past any guard (#156, #330,
+        // #332). Past the index's guard, it went unreported; under the section count guard, only the guard was reported.
+        var limits = sectionCount ? PdfReaderLimits.Default with { MaxXRefSectionCount = 2 } : PdfReaderLimits.Default with { MaxIndexEntries = 4 };
+        var (file, _, stream, table, last) = HybridFiles.NamingAnOlderRevisionsStream(shape, prevFrom, newest: true);
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
+            [
+                ("startxref", XRefSectionState.Read, last),
+                ("/XRefStm", XRefSectionState.Read, stream),
+                ("/Prev", XRefSectionState.Read, table),
+                .. shape == 2 ? [("/XRefStm", XRefSectionState.NamedAgain, stream)] : Array.Empty<(string, XRefSectionState, long)>(),
+            ]);
+        (string, long)[] chain =
+            [
+                .. sectionCount ? [] : new[] { (PdfDiagnosticCodes.LimitIndexEntries, table) },
+                .. shape == 2 ? [(PdfDiagnosticCodes.XRefHybridStreamLost, stream)] : Array.Empty<(string, long)>(),
+                (PdfDiagnosticCodes.XRefHybridStreamLost, stream),
+                .. sectionCount ? [(PdfDiagnosticCodes.LimitXRefSectionCount, stream + prevFrom)] : Array.Empty<(string, long)>(),
+            ];
+        document.Diagnostics.Take(chain.Length).Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(chain);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle);
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+
+        // Where the /Prev names a byte inside the stream's object number, the /XRefStm names what that /Prev reaches too.
+        if (shape == 2)
+        {
+            var verb = prevFrom == 0 ? "names" : "reaches";
+            document.Diagnostics[sectionCount ? 0 : 1].Message.Should().Contain(Invariant(
+                $"names offset {stream}, {(sectionCount ? $"what its /Prev {verb} too, which the chain looks for through that /Prev" : $"the section its /Prev {verb} too, past the guard that stopped the table")}: "));
+
+            // The section count guard keeps the chain from looking there: the finding says the guard hides it.
+            if (sectionCount)
+            {
+                new PdfValidator().Validate(document).Findings
+                    .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamWrong && finding.Location.Position == table)
+                    .Select(finding => finding.Message).Should().ContainSingle().Which.Should().Contain(Invariant(
+                        $"names offset {stream}, what its /Prev {verb} too, past the guard that ended the chain there, "));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("11 0 obj", 0, 0)]
+    [InlineData("11 0 obj", 0, 1)]
+    [InlineData("11 0 obj", 1, 0)]
+    [InlineData("+11 0 obj", 0, 1)]
+    [InlineData("++11 0 obj", 1, 2)]
+    [InlineData("-+11 0 obj", 1, 2)]
+    public void A_hybrid_table_whose_xrefstm_and_prev_name_one_stream_s_header_or_a_place_inside_its_number_leaves_it_to_the_prev(
+        string header, int xrefStmFrom, int prevFrom)
+    {
+        // The newest table names stream 11 through /XRefStm and /Prev, each at its header or one byte into its object number,
+        // from which it reads as object 1, or, where its number is written with signs, at a + of the run, from which a load
+        // reads it, and at its first digit: the same dictionary and the same data, one section, which the /Prev reads, the
+        // /XRefStm reported as naming what its /Prev names. Named at two bytes, the stream was read twice, as two sections,
+        // and nothing reported (#156, #332).
+        var (file, oldest, stream, _, newest) = HybridFiles.NamingAStreamFromTwoPlaces(xrefStmFrom, prevFrom, middle: false, header);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream + xrefStmFrom),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, stream + prevFrom),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream + xrefStmFrom));
+        Text(document, 4).Should().Be("four");
+    }
+
+    [Theory]
+    [InlineData("11 0 obj", 0, 0)]
+    [InlineData("11 0 obj", 0, 1)]
+    [InlineData("11 0 obj", 1, 0)]
+    [InlineData("+11 0 obj", 1, 0)]
+    public void An_xrefstm_naming_again_at_its_header_or_inside_its_number_a_stream_a_newer_table_read_records_the_naming_again(
+        string header, int newestFrom, int into)
+    {
+        // The newest table's /XRefStm reads stream 11 at its header, or one byte into its object number, a digit from which it
+        // reads as object 1, or the digit past the + its number is written with; the middle table's names it again, at its
+        // header or one byte into its number. Either is a naming again, nothing read for it, as a writer that copies /XRefStm
+        // into the next trailer leaves it, and falls short of the header by nothing, whatever byte of its number the stream's
+        // reading started at. Named one byte in, the stream was read a second time, as a section of its own; named at its
+        // header after a reading one byte in, the naming fell short of it by that byte, an offset found imprecise (#156,
+        // #332).
+        var (file, oldest, stream, middle, newest) = HybridFiles.NamingAStreamFromTwoPlaces(into, 0, middle: true, header, newestFrom);
+        using var document = PdfDocument.Open(file);
+
+        var sections = document.Reader.Structure.Sections;
+        sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream + newestFrom),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, middle),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream + into),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        sections[3].ReadAs.Should().BeSameAs(sections[1]);
+        sections[3].Padding.Should().Be(0);
+        document.Diagnostics.Should().BeEmpty();
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefOffsetImprecise);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_stream_a_newer_table_s_xrefstm_read_at_its_header_or_inside_its_number_is_taken_near_an_older_table_s_prev_falling_short_of_it(
+        int into)
+    {
+        // The newest table's /Prev falls 7 bytes short of stream 11, whose /Prev names the oldest table, and its /XRefStm
+        // names stream 6, which the chain reads in the stream's place; a newer table names stream 11 through /XRefStm, at its
+        // header or one byte into its object number, and the chain read it there first. The search near the place the /Prev
+        // names takes stream 11 at its header, the nearest place, alike for both namings: an older revision's stream, read
+        // again as that /Prev reads it, and the newer table's /XRefStm reported. Named at its header, the stream was passed
+        // over as reached, and stream 6 taken in its place, 149 bytes off (#330, #332).
+        var (file, oldest, stream, own, newest, newer) = HybridFiles.NamingTheTablesOwnStreamFromANewerTable(into, "the oldest table");
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newer),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, own + into),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, own),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, own), (PdfDiagnosticCodes.XRefHybridStreamLost, own + into));
+        Text(document, 10).Should().Be("ten");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("13 0 obj", -4, "")]
+    [InlineData("+13 0 obj", -4, "")]
+    [InlineData("+-13 0 obj", -4, "")]
+    [InlineData("13 0 obj", 30, "")]
+    [InlineData("+13 0 obj", 30, "")]
+    [InlineData("+-13 0 obj", 30, "")]
+    [InlineData("13 0 obj", -4, "/FooDecode")]
+    [InlineData("+13 0 obj", -4, "/FooDecode")]
+    [InlineData("+-13 0 obj", -4, "/FooDecode")]
+    [InlineData("13 0 obj", 30, "/FooDecode")]
+    [InlineData("+13 0 obj", 30, "/FooDecode")]
+    [InlineData("+-13 0 obj", 30, "/FooDecode")]
+    public void An_xrefstm_naming_no_section_near_the_header_its_table_s_prev_names_at_its_first_byte_leaves_it_to_that_prev(
+        string header, int into, string filter)
+    {
+        // The update's table names its own stream through /Prev, at its header's first byte, a sign where its number is
+        // written with signs, and through /XRefStm a place that holds no section, 4 bytes short of the header, inside the
+        // endobj before it, or 30 bytes past it, inside its dictionary: the search near that place finds the header at its
+        // digit, the header the /Prev names, which declares itself a section, readable or not. The /XRefStm names what its
+        // /Prev names, and is reported, the /Prev reading the stream once. Where a sign starts the header, the search took it
+        // at its digit as the /XRefStm's section found moved, and the /Prev read it again at its sign, reported twice where it
+        // cannot be read (#156, #332).
+        var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            into, "the oldest table", catalogInStream: false, header, filter: filter, prevFrom: 0);
+        var data = stream + file.AsSpan((int)stream).IndexOf("\nstream\n"u8) + 8;
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream + into),
+            ("/Prev", filter.Length > 0 ? XRefSectionState.Malformed : XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            [
+                (PdfDiagnosticCodes.XRefHybridStreamLost, stream + into),
+                .. filter.Length > 0
+                    ? [(PdfDiagnosticCodes.FilterUnsupported, data), (PdfDiagnosticCodes.XRefSectionUnreadable, stream)]
+                    : Array.Empty<(string, long)>(),
+            ]);
+    }
+
+    [Theory]
+    [InlineData("+-13 0 obj", 0, 13, 30, 1, "the oldest table")]
+    [InlineData("70 0 obj", 0, 70, 30, 1, "the oldest table")]
+    [InlineData("+-13 0 obj", 0, 13, 30, 1, "nothing")]
+    [InlineData("+-7 0 obj", 0, 7, 30, 1, "nothing")]
+    [InlineData("+--13 0 obj", 0, 13, 30, 2, "nothing")]
+    [InlineData("13 0 obj", 70, 13, 0, 40, "the oldest table")]
+    [InlineData("13 0 obj", 70, 13, 100, 64, "the oldest table")]
+    public void A_prev_that_reaches_its_table_s_own_stream_through_where_its_number_ends_reads_it_and_leaves_the_xrefstm_to_it(
+        string header, int zeros, int number, int into, int prevFrom, string streamPrev)
+    {
+        // The update's table names its own stream through /Prev at a byte of its header from which a load reads none — the -
+        // of +-13 0 obj or of +-7 0 obj, the second - of +--13 0 obj, the 0 of 70 0 obj —, or at a zero in the middle of 70
+        // leading zeros, from which it reads, and through /XRefStm 30 bytes past the header, inside its dictionary, the
+        // search near that place finding the stream, or at its first zero, too far from where its number ends to tell that
+        // the two links name one header. The /Prev reaches the
+        // stream the /XRefStm read by where its number ends: its reading, or the search near the place it names, comes to it,
+        // which it reads whole, and the /XRefStm names what its /Prev names, as where the two name one offset; a stream that
+        // gives no /Prev ends the chain. It ended the chain in a loop, the index rebuilt as the document opened (#156, #332).
+        // Where the /Prev names the 65th of 70 zeros and the /XRefStm a place inside the dictionary, the search near that
+        // place finds the header at its first zero, 64 bytes before the place the /Prev names, as far as the chain looks at a
+        // number and no nearer: it does not look there, and reads the stream as the /XRefStm's, found moved, which the /Prev
+        // then reaches through where its number ends, as above.
+        var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            into, streamPrev, catalogInStream: true, new string('0', zeros) + header, number, prevFrom: prevFrom);
+        var moved = zeros == 0;
+        var found = stream + file.AsSpan((int)stream).IndexOfAnyInRange((byte)'0', (byte)'9');
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            [
+                ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+                ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream + into),
+                moved ? ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, found) : ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, stream + prevFrom),
+                .. streamPrev == "nothing" ? [] : new[] { ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest) },
+            ]);
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            [
+                .. into > 0 ? [(PdfDiagnosticCodes.XRefOffsetAdjusted, found)] : Array.Empty<(string, long)>(),
+                .. moved ? [(PdfDiagnosticCodes.XRefOffsetAdjusted, found)] : Array.Empty<(string, long)>(),
+                (PdfDiagnosticCodes.XRefHybridStreamLost, stream + into),
+            ]);
+        document.Diagnostics[^1].Message.Should().Contain(", the section its /Prev names too, which the chain read through that /Prev: ");
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        document.GetObject(new PdfObjectId(1)).Should().BeOfType<PdfDictionary>();
+        Text(document, 4).Should().Be("four");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_prev_looping_back_inside_the_number_of_a_stream_a_prev_took_over_from_its_table_s_xrefstm_loops_where_that_prev_read_it()
+    {
+        // The file of the test above whose stream's header holds 70 leading zeros, the /XRefStm naming the first, the /Prev
+        // the 41st: the /Prev reads the stream the /XRefStm read, which is left to it, and the chain goes on to the oldest
+        // table, whose /Prev names the 21st zero. That reaches the stream through where its number ends, as the /Prev read
+        // it, and the chain loops there, where that reading started (#156, #332).
+        var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            0, "the oldest table", catalogInStream: true, new string('0', 70) + "13 0 obj", prevFrom: 40, oldestPrevFrom: 20);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, stream + 40),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream), (PdfDiagnosticCodes.XRefChainCycle, stream + 40));
+        document.Reader.Structure.LoopOffset.Should().Be(stream + 40);
+        document.Reader.Structure.LoopWrittenOffset.Should().Be(stream + 20);
+    }
+
+    [Fact]
+    public void A_stream_a_prev_read_again_as_an_older_revision_s_is_read_again_once_and_a_later_prev_that_reaches_it_loops()
+    {
+        // The newest table's /XRefStm reads stream 11, which the middle table's /Prev reads again as an older revision's,
+        // reaching the oldest table, written after it, through the stream's /Prev; the oldest table's /Prev names stream 11
+        // a third time. Read again once, the stream is what the chain has read: that /Prev loops, though the stream starts
+        // before the oldest table (#330).
+        var (file, stream, oldest, middle, newest) = HybridFiles.ReadingAgainAStreamWhosePrevLeadsBackToIt();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, middle),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream), (PdfDiagnosticCodes.XRefChainCycle, stream));
+        document.Reader.Structure.LoopOffset.Should().Be(stream);
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("five");
+        Text(document, 6).Should().Be("six");
+    }
+
+    [Fact]
+    public void A_prev_judged_past_a_guard_that_reaches_its_table_s_own_stream_through_where_its_number_ends_reads_nothing_there()
+    {
+        // The file of the test above, its first row, MaxTrailerLength cutting the table's trailer past its links, its rows
+        // read whole: the /XRefStm, followed as written, finds the stream; the /Prev, written whole before the cut and judged,
+        // not read, past the guard, names the - of +-13 0 obj, which reaches that stream through where its number ends.
+        // Nothing past the guard is read (#264, #328, #332).
+        var (file, _, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            30, "the oldest table", catalogInStream: true, "+-13 0 obj", prevFrom: 1, trailerTail: StoppedSectionFiles.CutAfter(string.Empty));
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, newest), ("/XRefStm", XRefSectionState.Relocated, stream + 2));
+        document.Diagnostics[0].Code.Should().Be(PdfDiagnosticCodes.LimitTrailer);
+    }
+
+    [Fact]
+    public void A_prev_the_section_count_guard_keeps_from_reaching_its_table_s_own_stream_through_where_its_number_ends_reports_only_the_guard()
+    {
+        // The file of the test above, its trailer whole, MaxXRefSectionCount 1: the /XRefStm finds the stream, which the
+        // table's /Prev reaches through where its number ends, as the table's own, read in the stream's place, and the guard
+        // keeps that /Prev from being read. That stream is no older revision's, which a newer table's /XRefStm would name
+        // wrongly: only the guard is reported (#330, #332).
+        var (file, _, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            30, "the oldest table", catalogInStream: true, "+-13 0 obj", prevFrom: 1);
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, newest), ("/XRefStm", XRefSectionState.Relocated, stream + 2));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, stream + 2), (PdfDiagnosticCodes.LimitXRefSectionCount, stream + 1));
+    }
+
+    [Fact]
+    public void A_prev_taking_its_table_s_own_stream_named_inside_its_number_passes_over_a_nearer_stream_that_may_be_the_table_s_own()
+    {
+        // The update's stream, its header written with 200 leading zeros, is read by its table's /XRefStm at its first zero;
+        // the table's /Prev names the 0 of 20, which reads no header, but lies inside the number of the stream the /XRefStm
+        // read. The search near that 0 comes first to another cross-reference stream, right past the update's, which gives no
+        // /Prev and may be the table's own: it is passed over, tried once every other place was, and the search takes the
+        // update's stream, which it finds at its first zero, 201 bytes before the place named — the /Prev reaches it by its
+        // data, both links of the table reaching one section. The stream passed over is reported once the chain is read
+        // (#156, #332).
+        var (file, oldest, stream, other, newest) = HybridFiles.PrevNamingTheLastZeroOfALongNumberBesideAnotherStream();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, stream),
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream),
+            (PdfDiagnosticCodes.XRefStreamPassedOver, other));
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        Text(document, 4).Should().Be("four");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_prev_reading_again_inside_a_long_number_what_its_table_s_xrefstm_read_there_leaves_a_newer_xrefstm_unreported()
+    {
+        // Stream 13's header is written with 100 leading zeros, more digits than the chain looks at around a place inside a
+        // number, which it then tells by its byte (#332). The newest table's /XRefStm reads the stream from its first zero;
+        // the middle table's reads it again from its second, a place the chain does not tell as the same header's, and the
+        // middle table's /Prev reads it from its third, reaching what its own /XRefStm read through where its number ends:
+        // that /XRefStm is left to the /Prev, as where the two name one offset (#156). The newest table's /XRefStm, which
+        // read the stream from another byte, is reported for nothing (#330).
+        var (file, stream, _, middle, newest) = HybridFiles.NamingAStreamAtThreeZerosOfALongNumber(olderTable: false);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, middle),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream + 1),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, stream + 2));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream + 1));
+        document.Diagnostics[0].Message.Should().Contain(", the section its /Prev names too, which the chain read through that /Prev: ");
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        Text(document, 4).Should().Be("four");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_stream_read_again_inside_a_long_number_whose_prev_names_where_that_reading_started_ends_the_chain_in_a_loop_there()
+    {
+        // The file of the test above, the middle table naming through /Prev an older table, written past the stream, whose
+        // /Prev names the stream's second zero, where the middle table's /XRefStm read it; the stream names that zero through
+        // its own /Prev. The older table's /Prev reads the stream again there, an older revision's, and the newest table's
+        // /XRefStm is reported (#330). The stream's /Prev, which names where that reading started, loops there: the chain
+        // reads the stream no third time (#188).
+        var (file, stream, older, middle, newest) = HybridFiles.NamingAStreamAtThreeZerosOfALongNumber(olderTable: true);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, middle),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream + 1),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, older),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, stream + 1));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream), (PdfDiagnosticCodes.XRefChainCycle, stream + 1));
+        document.Reader.Structure.LoopOffset.Should().Be(stream + 1);
+        Text(document, 4).Should().Be("four");
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 1, 0, true)]
+    [InlineData(61, 0, 61, 0, 0, true)]
+    [InlineData(62, 0, 62, 0, 0, false)]
+    [InlineData(0, 40, 20, -199, 199, true)]
+    public void A_prev_that_reaches_another_stream_than_its_table_s_xrefstm_read_through_where_its_number_ends_loops(
+        int signs, int zeros, int startxrefFrom, int prevFrom, int whiteSpace, bool loops)
+    {
+        // Stream 11, which startxref names, names through /Prev the second revision's table, whose /XRefStm reads stream 12,
+        // its own, and whose /Prev names stream 11's header at another byte than startxref does: the second digit of
+        // 11 0 obj; the first + of a run of 61 before the number, startxref naming its first digit; or the white space before
+        // a header written with 40 leading zeros, startxref naming the 21st, MaxTrailerLength 200 letting the probe of that
+        // white space end inside the number. The /Prev reaches stream 11 through where its number ends: what the chain has
+        // read, not the stream the table's /XRefStm read in the stream's place, and the chain ends there in a loop, reading
+        // stream 11 no second time. Past a run of 62 +, more signs and digits than the chain looks at for a number, the place
+        // is told by its byte, as before: the /Prev reads stream 11 again from there, whose /Prev then loops back to the
+        // table (#156, #332).
+        var header = new string('+', signs) + new string('0', zeros) + "11 0 obj";
+        var (file, own, table, stream) = HybridFiles.PrevFallingInsideTheNumberOfTheStreamThatNamesIt(header, startxrefFrom, prevFrom, whiteSpace);
+        var options = whiteSpace > 0 ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 200 } } : null;
+        using var document = PdfDocument.Open(file, options);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            [
+                ("startxref", XRefSectionState.Read, XRefSectionKind.Stream, stream + startxrefFrom),
+                ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table),
+                ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, own),
+                .. loops ? [] : new[] { ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, stream + prevFrom) },
+            ]);
+        var looped = loops ? stream + startxrefFrom : table;
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.XRefChainCycle, looped));
+        document.Reader.Structure.LoopOffset.Should().Be(looped);
+        document.Reader.Structure.LoopWrittenOffset.Should().Be(loops ? stream + prevFrom : table);
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("five");
+    }
+
+    [Fact]
+    public void A_prev_naming_offset_zero_again_reads_again_the_first_revision_s_stream_a_newer_xrefstm_read_there()
+    {
+        // The newest table names offset 0, the header, through /XRefStm, past which stream 11, the first revision's, lies;
+        // the second revision's table names offset 0 again through /Prev. The chain named that offset before, through the
+        // /XRefStm, but read there only a stream that starts before the table, which the /Prev reads again, as an older
+        // revision's: the newer table's /XRefStm is reported, and the chain does not loop (#330).
+        var (file, stream, table, newest) = HybridFiles.NamingTheFirstRevisionsStreamAtOffsetZero();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, 0),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, 0));
+        document.Reader.Structure.Sections[^1].Padding.Should().Be((int)stream);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefHybridStreamLost);
+        document.Diagnostics[0].Message.Should().StartWith(Invariant(
+            $"The /XRefStm of the cross-reference table at offset {newest} names offset 0, a cross-reference stream of an older revision, which the /Prev of the section at offset {table} reaches too: "));
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("five");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_prev_naming_the_minus_that_starts_a_header_s_run_of_signs_names_no_header_the_xrefstm_reads_from_the_plus_past_it()
+    {
+        // The newest table names stream 11, written -+11 0 obj, through /XRefStm at its +, from which a load reads object 11,
+        // and through /Prev at the - before it, from which a load reads a negative number, no header: the - lies in no
+        // header's token, and the two links name no one header. The /XRefStm reads the stream as the table's own; the /Prev
+        // reads nothing where it names, and the search near it, which takes no header whose run of signs a - starts (#327),
+        // finds the oldest table (#156, #332).
+        var (file, oldest, stream, _, newest) = HybridFiles.NamingAStreamFromTwoPlaces(1, 0, middle: false, "-+11 0 obj");
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream + 1),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, oldest));
+    }
+
+    [Theory]
+    [InlineData(70)]
+    [InlineData(64)]
+    public void A_prev_naming_a_minus_past_more_signs_than_a_header_s_number_is_looked_at_for_is_told_by_its_byte(int signs)
+    {
+        // The update's table names its own stream, written with a run of 70 + — or 64, as many as the chain looks at — and a -
+        // before its number 13, through /XRefStm at its first +, from which a load reads it, and through /Prev at the -, past
+        // more signs than the chain looks at for a header's number, which no valid file's link needs: the place is told by
+        // its byte, from which a load reads no header, and the search near it passes over the stream the /XRefStm read, which
+        // gives no /Prev and may be the table's own, and takes the oldest table (#156, #332).
+        var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            0, "nothing", catalogInStream: true, new string('+', signs) + "-13 0 obj", prevFrom: signs);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, oldest));
+    }
+
+    [Fact]
+    public void A_prev_naming_a_minus_past_as_many_signs_as_a_header_s_number_is_looked_at_for_less_one_reaches_the_stream()
+    {
+        // As above, the run of + 63 long, within what the chain looks at before the -: the /Prev reaches the stream the
+        // /XRefStm read through where its number ends, and the search near the place it names takes that stream, which gives
+        // no /Prev, as the table's two links reaching one section, the /XRefStm left to the /Prev (#156, #332).
+        var (file, _, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            0, "nothing", catalogInStream: true, new string('+', 63) + "-13 0 obj", prevFrom: 63);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, stream));
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
+            PdfDiagnosticCodes.XRefOffsetAdjusted, PdfDiagnosticCodes.XRefHybridStreamLost);
+        Text(document, 4).Should().Be("four");
+    }
+
+    [Fact]
+    public void A_prev_naming_the_second_sign_of_a_header_at_a_file_s_first_byte_reaches_the_stream_read_from_its_first()
+    {
+        // A file with no header starts with stream 13, written +-13 0 obj, which its one table names through /Prev at the -,
+        // and through /XRefStm inside its dictionary, the search near which finds the stream. The run of signs starts at the
+        // file's first byte, where nothing before it can be a sign: the - lies in the header's token, and the /Prev reaches
+        // the stream the /XRefStm read through where its number ends, and takes it, as the table's two links reaching one
+        // section (#156, #332).
+        var (file, table) = HybridFiles.NamingAStreamAtTheFirstByteOfAFileWithoutAHeader();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, table),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, 30),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, 2));
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost && diagnostic.Position == 30);
+        document.GetObject(new PdfObjectId(1)).Should().BeOfType<PdfDictionary>();
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("a minus", true, true)]
+    [InlineData("a minus", false, false)]
+    [InlineData("white space before a minus", true, false)]
+    [InlineData("digits", true, false)]
+    [InlineData("digits that end the file", true, false)]
+    [InlineData("a name", true, false)]
+    [InlineData("a number 63 bytes long", true, false)]
+    [InlineData("a number 72 bytes long", true, false)]
+    public void A_place_a_prev_names_is_told_inside_a_header_s_number_from_the_probe_of_it_and_by_one_window_where_that_probe_cannot(
+        string place, bool stream, bool window)
+    {
+        // Cross-reference stream 11, which startxref names, names through /Prev a place inside object 9: a - before digits,
+        // from which the probe of the place cannot tell whether a run of signs that starts with a + holds it; the space
+        // before such a -, which then starts its run, a negative number in no header's token; digits; digits that end the
+        // file; a name; a number written with signs, 63 bytes long, or 72, past what the chain looks at. Once the chain has
+        // reached a stream, it tells whether the first token at that place lies inside a stream's header's number from the
+        // probe of the place alone, but for the - it names, where it reads one window of 128 bytes around it, once. Before
+        // it has reached a stream, the newest section a classic table, it reads nothing for it (#332).
+        var (body, into, atTheEnd) = place switch
+        {
+            "a minus" => ("[-13]", 1, false),
+            "white space before a minus" => ("[ -13]", 1, false),
+            "digits" => ("[13]", 1, false),
+            "digits that end the file" => ("12345", 0, true),
+            "a name" => ("[/Name]", 1, false),
+            "a number 63 bytes long" => ("[" + new string('+', 61) + "13]", 1, false),
+            _ => ("[" + new string('+', 70) + "13]", 1, false),
+        };
+        var (file, at) = HybridFiles.PrevNamingAPlaceInAnObject(body, into, stream, atTheEnd);
+        var source = new ReadRecordingSource(file);
+
+        using (PdfDocument.Open(source, options: null, ownsSource: true))
+        {
+        }
+
+        source.Reads.Where(read => read.Offset >= at - 66 && read.Offset <= at - 62).Should().Equal(
+            window ? [(at - 64, 128)] : Array.Empty<(long, int)>());
+    }
+
+    [Fact]
+    public void A_minus_a_prev_names_right_before_white_space_past_a_trailer_s_window_is_told_by_one_window_at_each_look()
+    {
+        // Cross-reference stream 11, which startxref names, names through /Prev a hybrid table, whose /XRefStm names a run of
+        // 300 spaces past MaxTrailerLength, 256 bytes, which the guard keeps the chain from crossing, and whose /Prev names
+        // the - right before that run, whose probe cannot tell whether a run of signs that starts with a + holds it. The
+        // probe of the spaces gives no first token, and tells nothing of the place before them: the chain reads one window of
+        // 128 bytes around the - at each look at it, which tells it lies in no number (#332).
+        var (file, minus, _, _) = HybridFiles.NamingAMinusBeforeARunOfSpaces(300);
+        var source = new ReadRecordingSource(file);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } };
+
+        using (var document = PdfDocument.Open(source, options, ownsSource: true))
+        {
+            document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.LimitTrailer);
+        }
+
+        source.Reads.Where(read => read.Offset >= minus - 66 && read.Offset <= minus - 62).Should().Equal(
+            Enumerable.Repeat((minus - 64, 128), 3));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(70)]
+    [InlineData(65)]
+    public void A_hybrid_table_s_two_links_are_looked_at_inside_one_header_s_number_only_near_each_other_and_from_their_probes(int prevFrom)
+    {
+        // The newest table names stream 11 through /XRefStm at its header and through /Prev at its second digit: the chain
+        // tells that both places lie inside one header's number from the probes of the two places, which it read to find
+        // what each link names, and reads no window around either. Where the /XRefStm names the - of +-13 0 obj, the update's
+        // own stream, whose probe cannot tell, and the /Prev a place 70 bytes past the header, inside its dictionary — or 65,
+        // 64 bytes past the -, as far as the chain looks at a number and no nearer —, the two lie too far apart to be one
+        // number's, and the chain reads no window around the - to tell (#332).
+        var (file, stream, named) = prevFrom > 0 ? Far(prevFrom) : Near();
+        var source = new ReadRecordingSource(file);
+
+        using (PdfDocument.Open(source, options: null, ownsSource: true))
+        {
+        }
+
+        source.Reads.Where(read => read.Offset >= stream + named - 66 && read.Offset <= stream + named - 61).Should().BeEmpty();
+
+        static (byte[] File, long Stream, long Named) Near()
+        {
+            var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(0, 1, middle: false);
+            return (file, stream, 0);
+        }
+
+        static (byte[] File, long Stream, long Named) Far(int prevFrom)
+        {
+            var (file, _, stream, _) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+                1, "nothing", catalogInStream: true, "+-13 0 obj", prevFrom: prevFrom);
+            return (file, stream, 1);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" xref")]
+    public void An_xrefstm_s_search_looks_at_the_place_its_table_s_prev_names_only_for_a_header_within_reach_of_it(string stringEnd)
+    {
+        // The update's table names its own stream, written +-13 0 obj, through /Prev at its -, whose probe cannot tell
+        // whether it lies in the header's token, and through /XRefStm a place inside object 4, a string of 300 bytes before
+        // the stream: the search near that place comes to object 4's header first, too far from the - to share its number,
+        // then to the stream's. The chain reads one window around the - for each look at it — for the stream's header, near
+        // it, in that search; where the /Prev reaches the stream; in the search near the place the /Prev names — and none for
+        // object 4's header (#332). Where the string ends with the word xref, 14 bytes before the -, the search comes to that
+        // word before the stream's header: a table's keyword, which holds no number, and the chain reads none for it either.
+        var (file, _, stream, _) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            -200, "the oldest table", catalogInStream: true, "+-13 0 obj", prevFrom: 1, four: "(" + new string('x', 300) + stringEnd + ")");
+        var source = new ReadRecordingSource(file);
+
+        using (var document = PdfDocument.Open(source, options: null, ownsSource: true))
+        {
+            document.Reader.Structure.Sections[^1].Should().Match<XRefSectionRecord>(
+                section => section.NamedBy == "/Prev" && section.Kind == XRefSectionKind.Table);
+        }
+
+        source.Reads.Count(read => read == (stream + 1 - 64, 128)).Should().Be(3);
+    }
+
+    [Fact]
+    public void An_xrefstm_s_search_reads_a_table_beside_the_one_its_table_s_prev_names_in_the_stream_s_place()
+    {
+        // The newest table names through /Prev a table that starts right after an unnamed one, and through /XRefStm a place
+        // just before the unnamed one, where no section reads: the search near that place comes to the unnamed table first,
+        // within reach of a header's number from the table the /Prev names, but neither holds a number, and the two are two
+        // sections. The unnamed table is read in the stream's place, and reported; the /Prev reads its own (#156, #332).
+        var (file, oldest, unnamed, previous, newest) = HybridFiles.NamingATableBesideTheOneThePrevNames();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Relocated, XRefSectionKind.Table, unnamed),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, previous),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.XRefHybridStreamLost);
+        document.Diagnostics.First(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Message.Should().Contain(
+            "a cross-reference table, whose rows were read in the stream's place");
+    }
+
+    [Theory]
+    [InlineData("[+--/A]", 2, 3)]
+    [InlineData("[++/A]", 1, 2)]
+    public void A_hybrid_table_s_two_links_naming_two_signs_of_a_run_no_digit_follows_name_no_one_header(string body, int xrefStmInto, int prevInto)
+    {
+        // The newest table names through /XRefStm and /Prev two signs of one run in object 9, which no digit follows: no
+        // header's number, and no one section. The /XRefStm's search near the place it names reads the oldest table in the
+        // stream's place, which is reported, and the /Prev's search takes that table (#156, #332).
+        var (file, oldest, _, newest) = HybridFiles.NamingTwoPlacesInsideAnObject(body, xrefStmInto, prevInto);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind)).Should().Equal(
+            ("startxref", XRefSectionKind.Table), ("/XRefStm", XRefSectionKind.Unknown), ("/Prev", XRefSectionKind.Table));
+        document.Reader.Structure.Sections[^1].Offset.Should().Be(oldest);
+        document.Diagnostics.Single(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Message.Should().Contain(
+            ", a cross-reference table, whose rows were read in the stream's place: ");
+        document.Reader.Structure.Sections[0].Offset.Should().Be(newest);
+    }
+
+    [Fact]
+    public void A_copied_xrefstm_beside_a_prev_that_loops_back_to_another_section_is_not_left_to_that_prev()
+    {
+        // The middle table copies the newest table's /XRefStm, which read stream 11, and its /Prev loops back to the newest
+        // table: the /XRefStm names the stream again, a copy, and the /Prev ends the chain in a loop. That /Prev reaches a
+        // section the chain reached, but not the stream the /XRefStm names: the /XRefStm is not reported as naming what its
+        // /Prev names (#156, #330).
+        var (file, _, stream, middle, newest) = HybridFiles.NamingAStreamFromTwoPlaces(0, 0, middle: true, middleLoops: true);
         using var document = PdfDocument.Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
             ("startxref", XRefSectionState.Read, newest),
             ("/XRefStm", XRefSectionState.Read, stream),
             ("/Prev", XRefSectionState.Read, middle),
-            ("/Prev", XRefSectionState.NotFound, stream - 7));
+            ("/XRefStm", XRefSectionState.NamedAgain, stream));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).First().Should().Be((PdfDiagnosticCodes.XRefChainCycle, newest));
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
+    }
+
+    [Theory]
+    [InlineData("nothing")]
+    [InlineData("a section read")]
+    [InlineData("itself")]
+    [InlineData("the oldest table")]
+    public void A_stream_only_a_newer_table_s_xrefstm_read_is_taken_near_a_prev_only_where_its_own_prev_leads_to_a_section_not_reached(
+        string streamPrev)
+    {
+        // A writer that writes each update's cross-reference stream right past the %%EOF that ends the file it updates, and
+        // closes the update with two tables, as Acrobat's PDFMaker and InDesign do; the third revision's first table names
+        // through /Prev the startxref that ends the second revision's table, a stale offset: the search near it comes to the
+        // third revision's own stream, which the newest table's /XRefStm read, 20 bytes past, nearer than that table. A stream
+        // that gives no /Prev, as a newer revision's own stream does, hands the chain nothing on, and one whose /Prev names a
+        // section the chain has read, or the stream itself, would end the chain in a loop: either is passed over, the table
+        // is taken, and the chain read whole. One whose /Prev names a section the chain has not reached, the oldest table, may be an older
+        // revision's, which the /Prev reads again, as one it names, and keeps its nearest-first place: the newest table's
+        // /XRefStm is reported, and the second revision left unread. The stream was taken whatever its /Prev, the chain
+        // ending at it or looping back, the second revision's objects missing from the index (#330).
+        var (file, oldest, previousStream, table, stream, entries, newest) =
+            HybridFiles.PrevFallingShortOfTheTableBeforeANewerRevisionsStream(streamPrev);
+        var olderRevision = streamPrev == "the oldest table";
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            [
+                ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+                ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+                ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, entries),
+                .. olderRevision
+                    ? [("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, stream)]
+                    : new[] { ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, table), ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, previousStream) },
+                ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest),
+            ]);
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            olderRevision
+                ? [(PdfDiagnosticCodes.XRefOffsetAdjusted, stream), (PdfDiagnosticCodes.XRefHybridStreamLost, stream)]
+                : [(PdfDiagnosticCodes.XRefOffsetAdjusted, table)]);
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        Text(document, 5).Should().Be("five");
+        Text(document, 6).Should().Be("six");
+        Text(document, 7).Should().Be("seven");
+
+        if (!olderRevision)
+        {
+            Text(document, 4).Should().Be("four");
+            document.WasRepaired.Should().BeFalse();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_newer_revision_s_stream_past_the_table_whose_prev_names_nothing_is_not_taken_near_that_prev(bool streamPrev)
+    {
+        // The second revision's table names through /Prev a byte that holds no section, and the only section near it is the
+        // third revision's stream, written right past that table, which only the newest table's /XRefStm names, and which
+        // gives no /Prev, or names the oldest table through it: newer than the table, it is no section that /Prev means,
+        // whatever its own /Prev, and taking it would blame that /XRefStm for what the /Prev got wrong. The section is
+        // reported missing, and the index rebuilt (#330). The stream that names the oldest table was taken, and read again.
+        var (file, table, stream, _) = HybridFiles.PrevBeforeANewerRevisionsStream("a byte that holds nothing", streamPrev: streamPrev);
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().StartWith(
+            [(PdfDiagnosticCodes.XRefSectionMissing, table + 1)]);
+        document.Diagnostics.Should().NotContain(diagnostic =>
+            diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost || diagnostic.Code == PdfDiagnosticCodes.XRefOffsetAdjusted);
+        document.Reader.Structure.Sections.Should().NotContain(section =>
+            section.Offset == stream && section.NamedBy == "/Prev");
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("five");
+        Text(document, 6).Should().Be("six");
+    }
+
+    [Theory]
+    [InlineData("the next update's stream", 0, false)]
+    [InlineData("its own %%EOF", 6, false)]
+    [InlineData("the next update's stream", 0, true)]
+    public void A_prev_that_reaches_a_stream_only_a_newer_table_s_xrefstm_read_written_past_its_own_table_ends_the_chain_in_a_loop(
+        string prev, int shortBy, bool xrefStmToo)
+    {
+        // The second revision's table names through /Prev, stale, the end of the file it closes, where the third revision's
+        // stream starts, or the %%EOF before it, as Acrobat's PDFMaker leaves it; only the newest table's /XRefStm names that
+        // stream, which the chain read through it first — and the second revision's, where the row says so, a copy. Written
+        // past the table whose /Prev reaches it, the stream is newer than that table under updates appended to the file, no
+        // older revision's: the /Prev is at fault, and loops back to what the chain read, no /XRefStm blamed. The /Prev read
+        // the stream again, the newest table's /XRefStm reported, and the second's as naming what its /Prev names too, and
+        // the chain ended at the stream, which gives no /Prev, the first revision unread (#330).
+        var (file, table, stream, newest) = HybridFiles.PrevBeforeANewerRevisionsStream(prev, xrefStmToo);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind, section.Offset)).Take(3).Should().Equal(
+            ("startxref", XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionKind.Table, table));
+        document.Reader.Structure.Sections.Should().NotContain(section => section.NamedBy == "/Prev" && section.Offset == stream);
+        document.Reader.Structure.Sections.Should().NotContain(section => section.NamesWhatPreviousReads);
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).First().Should().Be(
+            (PdfDiagnosticCodes.XRefChainCycle, stream));
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
+        document.Reader.Structure.LoopOffset.Should().Be(stream);
+        document.Reader.Structure.LoopNamedFrom.Should().Be(table);
+        document.Reader.Structure.LoopPadding.Should().Be(shortBy);
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("five");
+        Text(document, 6).Should().Be("six");
+    }
+
+    [Theory]
+    [InlineData(560)]
+    [InlineData(600)]
+    public void A_prev_past_the_search_radius_near_its_own_update_s_stream_that_gives_no_prev_names_a_section_missing(int past)
+    {
+        // The third revision's first table names through /Prev a place 560 or 600 bytes past the second revision's table,
+        // beyond the 512 bytes a search spans: the only section near it the chain has not reached is the third revision's
+        // own stream, which gives no /Prev and which only the newest table's /XRefStm names, written before the table whose
+        // /Prev is searched, as Acrobat's PDFMaker writes it. A stream that gives no /Prev hands the chain nothing on, as a
+        // newer revision's own: no section that /Prev means, it is passed over, the section reported missing and the index
+        // rebuilt. It was taken, once every other place was tried, and the newest table's /XRefStm blamed for what the
+        // /Prev got wrong (#330).
+        var (file, table, stream, entries, newest) = HybridFiles.PrevPastTheSearchRadiusNearItsOwnUpdatesStream(past);
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().StartWith(
+            [(PdfDiagnosticCodes.XRefSectionMissing, table + past)]);
+        document.Diagnostics.Should().NotContain(diagnostic =>
+            diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost || diagnostic.Code == PdfDiagnosticCodes.XRefOffsetAdjusted);
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Offset)).Should().Equal(
+            ("startxref", newest), ("/XRefStm", stream), ("/Prev", entries), ("/Prev", table + past));
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("five");
+        Text(document, 6).Should().Be("six");
+    }
+
+    [Theory]
+    [InlineData(30, 30, "the table", false)]
+    [InlineData(30, 30, "the newest table", false)]
+    [InlineData(30, 30, "the table", true)]
+    [InlineData(1, 0, "the table", false)]
+    public void A_prev_that_reaches_a_stream_only_a_newer_table_s_xrefstm_read_where_no_section_reads_takes_it_from_the_search(
+        int prevFrom, int xrefStmFrom, string streamPrev, bool tableNamesToo)
+    {
+        // Stream 10, the first revision's, which the newest table's /XRefStm reads, at its header or found moved 30 bytes
+        // short of the place it names; the second revision's table names it through /Prev at the place that /XRefStm named
+        // and found it moved from, or at the 0 of its number 10, from which no header reads; and through /XRefStm too where
+        // the row says so. The stream's own /Prev names a table the chain read, the second revision's or the newest. The
+        // /Prev reaches the stream where it names it, an older revision's, and reads it again where the search near that
+        // place finds it, as where both links name its header: the newest table's /XRefStm is reported, and the stream's own
+        // /Prev loops back. Judged again by that /Prev, which leads back to what the chain reached, the stream was passed
+        // over, the section reported missing (#330, #332).
+        var (file, stream, table, newest) = HybridFiles.NamingAFirstRevisionsStreamFromTwoTables(prevFrom, xrefStmFrom, streamPrev, tableNamesToo);
+        using var document = PdfDocument.Open(file);
+        using var exact = PdfDocument.Open(HybridFiles.NamingAFirstRevisionsStreamFromTwoTables(0, 0, streamPrev, tableNamesToo).File);
+        var looped = streamPrev == "the table" ? table : newest;
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind, section.Offset)).Should().Equal(
+            [
+                ("startxref", XRefSectionKind.Table, newest),
+                ("/XRefStm", XRefSectionKind.Stream, stream),
+                ("/Prev", XRefSectionKind.Table, table),
+                .. tableNamesToo ? [("/XRefStm", XRefSectionKind.Unknown, stream + xrefStmFrom)] : Array.Empty<(string, XRefSectionKind, long)>(),
+                ("/Prev", XRefSectionKind.Stream, stream),
+            ]);
+        document.Diagnostics.Where(diagnostic => diagnostic.Code != PdfDiagnosticCodes.XRefOffsetAdjusted)
+            .Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            [
+                .. tableNamesToo ? [(PdfDiagnosticCodes.XRefHybridStreamLost, stream + xrefStmFrom)] : Array.Empty<(string, long)>(),
+                (PdfDiagnosticCodes.XRefHybridStreamLost, stream + xrefStmFrom),
+                (PdfDiagnosticCodes.XRefChainCycle, looped),
+            ]);
+        document.Reader.Structure.LoopOffset.Should().Be(looped);
+        Text(document, 4).Should().Be("old four");
+        Text(document, 6).Should().Be("six");
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind)).Should().Equal(
+            exact.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind)));
+        document.Diagnostics.Where(diagnostic => diagnostic.Code != PdfDiagnosticCodes.XRefOffsetAdjusted).Select(diagnostic => diagnostic.Code)
+            .Should().Equal(exact.Diagnostics.Select(diagnostic => diagnostic.Code));
+        exact.Reader.Structure.LoopOffset.Should().Be(looped);
+    }
+
+    [Fact]
+    public void A_stream_a_search_passed_over_as_newer_than_one_table_is_taken_near_the_prev_of_a_table_it_starts_before()
+    {
+        // Stream 9, which the newest table's /XRefStm reads, lies between the first table the chain reaches past it and the
+        // second: the search near the first table's /Prev passes it over, written past that table, and takes the second
+        // table; the search near the second table's /Prev comes to it again, written before that table, an older revision's
+        // whose own /Prev names the oldest table, and takes it, the newest table's /XRefStm then reported. Where it starts
+        // tells against the table whose /Prev each search is near, and is not kept from one search to the next (#330).
+        var (file, oldest, first, stream, second, newest) = HybridFiles.StreamPastOneTableAndBeforeAnother();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, newest),
+            ("/XRefStm", XRefSectionState.Read, stream),
+            ("/Prev", XRefSectionState.Read, first),
+            ("/Prev", XRefSectionState.Relocated, second),
+            ("/Prev", XRefSectionState.Relocated, stream),
+            ("/Prev", XRefSectionState.Read, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, second),
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, stream),
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream));
+        Text(document, 5).Should().Be("five");
+        Text(document, 6).Should().Be("six");
+    }
+
+    [Fact]
+    public void A_stream_a_search_passed_over_as_a_newer_revision_s_has_its_prev_probed_once_however_many_searches_come_to_it()
+    {
+        // Three tables' /Prev fall short near three streams the chain read only through the /XRefStm of newer tables, each
+        // stream's own /Prev naming the white space before the newest table: each search near such a /Prev comes to the
+        // streams, passes them over, their /Prev reaching what the chain read, and takes the next table. The place each
+        // stream's /Prev names is read once in the opening, at the first search, which keeps its verdict. It was read again
+        // at each search, three times (#330).
+        var (file, places) = HybridFiles.StreamsPassedOverBySearches();
+        using var source = new OffsetCountingSource(file);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(Enumerable.Repeat(PdfDiagnosticCodes.XRefOffsetAdjusted, 3));
+        places.Select(place => source.Reads.GetValueOrDefault(place)).Should().Equal(1, 1, 1);
+    }
+
+    [Fact]
+    public void An_xrefstm_naming_where_a_newer_xrefstm_found_a_stream_moved_names_what_its_prev_reaches_by_another_offset()
+    {
+        // The third revision's table names through /XRefStm the place 30 bytes past stream 11's header, where the newest
+        // table's /XRefStm found the stream moved, and through /Prev the stream's header: its two links reach one stream,
+        // which the /Prev reads again, and the /XRefStm names what its /Prev reaches too, by another offset. It was said to
+        // name what its /Prev names, as where the two name one offset (#330).
+        var (file, _, stream, table, _) = HybridFiles.NamingAnOlderRevisionsStream(2, 0, newest: true, xrefStmFrom: 30);
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost)
+            .Select(diagnostic => diagnostic.Message).Should().Contain(Invariant(
+                $"The /XRefStm of the cross-reference table at offset {table} names offset {stream + 30}, what its /Prev reaches too, which the chain looks for through that /Prev: ISO 32000-1 has it name the cross-reference stream of the table's revision (Table 19). The objects only that stream indexes are looked for by rebuilding the index."));
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(-9)]
+    [InlineData(-15)]
+    public void An_older_table_whose_xrefstm_and_prev_name_where_a_newer_xrefstm_found_a_stream_moved_reads_it_again(int from)
+    {
+        // Every /XRefStm of the file names the place 30 bytes past stream 11's header, inside its dictionary, or 9 bytes short
+        // of it, inside the object before it — or 15, nearer that object's header than the stream's, the search near the
+        // place trying that object first —, and the third revision's table names that place through /Prev too: the newest
+        // table's /XRefStm finds the stream there, moved, and the third revision's table's two links reach it, the /Prev
+        // reading it again where its own search finds it, the /XRefStm left to that /Prev. Where the stream lies before the
+        // place, the /Prev's search passed it over, a section found not there (#156, #330).
+        var (file, oldest, stream, table, last) = HybridFiles.NamingAnOlderRevisionsStream(2, from, newest: true, xrefStmFrom: from);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, last),
+            ("/XRefStm", XRefSectionState.Relocated, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream + from),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, stream),
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream + from),
+            (PdfDiagnosticCodes.XRefOffsetAdjusted, stream),
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream + from));
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("new five");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_table_s_xrefstm_naming_again_one_stream_names_none_its_prev_reads_again_of_another(bool firstNamesSecond)
+    {
+        // The chain reads streams 11 and 12 through the /XRefStm of the two newest tables; the third revision's table names
+        // stream 12 again, and its /Prev falls 7 bytes short of stream 11, an older revision's, which its search takes and
+        // reads again, its own /Prev naming the oldest table: no loop. The newest table's /XRefStm, which names stream 11,
+        // is reported; the third revision's, which names stream 12, is a copy, and names no section its /Prev reads (#156,
+        // #330). Where stream 11's own /Prev names stream 12, written past it, a newer revision's, that /Prev is at fault and
+        // loops back to what the chain read, the fourth revision's /XRefStm, which names stream 12, not blamed: stream 12 was
+        // read again in its turn, and that /XRefStm reported.
+        var (file, oldest, first, second, table, middle, newest) = HybridFiles.NamingAgainOneStreamAndFallingShortOfAnother(firstNamesSecond);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            [
+                ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+                ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, first),
+                ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, middle),
+                ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, second),
+                ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table),
+                ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, second),
+                ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, first),
+                .. firstNamesSecond ? [] : new[] { ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest) },
+            ]);
+        document.Diagnostics.Take(3).Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            [
+                (PdfDiagnosticCodes.XRefOffsetAdjusted, first),
+                (PdfDiagnosticCodes.XRefHybridStreamLost, first),
+                .. firstNamesSecond ? [(PdfDiagnosticCodes.XRefChainCycle, second)] : Array.Empty<(string, long)>(),
+            ]);
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Should().Be(1);
+        document.Reader.Structure.LoopOffset.Should().Be(firstNamesSecond ? second : -1);
+        Text(document, 4).Should().Be("four");
+        Text(document, 6).Should().Be("six");
+    }
+
+    [Fact]
+    public void A_table_s_xrefstm_naming_again_one_stream_tells_by_it_no_other_stream_its_prev_falls_short_of()
+    {
+        // As above, the table naming stream 11 again, which gives no /Prev, and falling 7 bytes short of stream 12, past it,
+        // which names the oldest table through /Prev. Stream 11 tells which streams near the offset may be the table's own
+        // only for itself: stream 12, an older revision's, which the chain read only through a newer table's /XRefStm, is
+        // told by its own /Prev, which leads to a section the chain has not reached, and read again, through to the oldest
+        // table (#156, #330).
+        var (file, oldest, first, second, table, middle, newest) = HybridFiles.NamingAgainOneStreamAndFallingShortOfOnePastIt();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, first),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, middle),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, second),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, first),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, second),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("five");
+        Text(document, 6).Should().Be("six");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("11 0 obj", -7)]
+    [InlineData("+11 0 obj", 513)]
+    public void A_stream_a_table_s_xrefstm_names_again_whose_prev_names_what_the_table_s_prev_names_is_tried_last_and_read_again(
+        string header, int prevFrom)
+    {
+        // The second revision's table names stream 11 again, which the newest table's /XRefStm read, and names through /Prev
+        // the endobj 7 bytes before it — or, its header written +11 0 obj, the place 513 bytes past its +, the search near
+        // which holds its digit but not its +, where its reading started —, which stream 11 names through its own /Prev too,
+        // as the table's own stream may. The search near that place puts the stream back, tries every other place first, and
+        // comes back to it, an older revision's stream, which it reads again: no other place near holds a section (#156,
+        // #330).
+        var (file, stream, table, newest) = HybridFiles.NamingAgainAStreamWhosePrevNamesWhatTheTablesPrevNames(header, prevFrom);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Take(5).Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, stream));
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefSectionMissing);
+        Text(document, 4).Should().Be("four");
+    }
+
+    [Fact]
+    public void A_stream_a_newer_xrefstm_read_in_an_embedded_file_s_data_is_read_again_near_an_older_table_s_prev()
+    {
+        // Stream 11, which the newest table's /XRefStm reads, lies in the data of an embedded file, where the rebuild's scan
+        // for objects takes no header; the older table's /Prev falls 7 bytes short of it. Its own /Prev names the oldest
+        // table, which the chain has not reached: an older revision's, which the search near that place reads again as one
+        // the chain names, without asking the scan, through to the oldest table (#330).
+        var (file, oldest, stream, table, newest) = HybridFiles.NamingAnOlderRevisionsStreamInAnEmbeddedFile();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Reader.Structure.Sections[3].Unconfirmed.Should().BeFalse();
+        Text(document, 4).Should().Be("four");
+        Text(document, 5).Should().Be("five");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_xrefstm_falling_short_of_a_stream_a_newer_table_s_xrefstm_read_takes_no_reading_of_it_again()
+    {
+        // The newest table's /XRefStm reads stream 11; the middle table's names the endobj 7 bytes before it, and its /Prev
+        // the oldest table, within reach: the search near the place the /XRefStm names passes the stream over, a section the
+        // chain reached, which only a /Prev reads again (#330), and comes to what the /Prev names, to which the /XRefStm is
+        // left (#156).
+        var (file, oldest, stream, middle, newest) = HybridFiles.NamingAStreamFromTwoPlaces(-7, 0, middle: true);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, middle),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream - 7),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream - 7));
+    }
+
+    [Fact]
+    public void A_stream_a_prev_read_again_whose_own_prev_names_it_ends_the_chain_in_a_loop()
+    {
+        // Stream 11, which the newest table's /XRefStm read, names its own header through /Prev; the third revision's table
+        // names it through /Prev, and reads it again. Read again, it is no longer a stream read only through a newer table's
+        // /XRefStm: its own /Prev, which names it, ends the chain in a loop (#188, #330).
+        var (file, _, stream, table, last) = HybridFiles.NamingAnOlderRevisionsStream(3, 0, newest: true, streamPrev: "itself");
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, last),
+            ("/XRefStm", XRefSectionState.Read, stream),
+            ("/Prev", XRefSectionState.Read, table),
+            ("/Prev", XRefSectionState.Read, stream));
+        document.Diagnostics.Take(2).Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefHybridStreamLost, stream), (PdfDiagnosticCodes.XRefChainCycle, stream));
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
+        document.Reader.Structure.LoopOffset.Should().Be(stream);
     }
 
     /// <summary>

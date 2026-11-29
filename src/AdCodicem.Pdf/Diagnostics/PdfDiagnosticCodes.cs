@@ -17,10 +17,17 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// An object, or a cross-reference section the chain names, was not at the offset the file claimed, and was
-    /// found nearby — a section never where a section the chain reached starts, nor at a header whose digits, past its
-    /// own signs, are where those of a stream the chain reached start (#327), but for what a hybrid table's
-    /// <c>/XRefStm</c> read in the stream's place, which that table's <c>/Prev</c> takes, reading it whole (#156); nor near
-    /// one that is there and cannot be read. Where the offset holds no section, the nearest place near it that declares
+    /// found nearby — a section never where a section the chain reached starts, nor at a header whose object number ends
+    /// where that of a stream the chain reached does, whatever byte of that number its reading started at (#327, #332), but
+    /// for what a hybrid table's <c>/XRefStm</c> read in the stream's place, which that table's <c>/Prev</c> takes, reading
+    /// it whole (#156), and, near the offset a <c>/Prev</c> names, a stream the chain read only through a newer table's
+    /// <c>/XRefStm</c>, which that <c>/Prev</c> may read again as an older revision's: the one that <c>/Prev</c> reaches where
+    /// it names it — by the offset that <c>/XRefStm</c> named and found it moved from, or by a byte of its number from which
+    /// no header reads —, and any other where it comes nearest and its own <c>/Prev</c> names a section the chain has not
+    /// reached; never one that starts past the section whose <c>/Prev</c> names the offset, newer than that section, nor one
+    /// that gives no <c>/Prev</c>, nor one whose <c>/Prev</c> leads back to what the chain reached, each a newer revision's,
+    /// the section then reported missing where nothing else is near (#330); nor near one that is there and cannot be
+    /// read. Where the offset holds no section, the nearest place near it that declares
     /// itself one — an <c>xref</c> keyword, a stream whose dictionary gives <c>/Type /XRef</c> — is the section found
     /// moved though it cannot be read, which <see cref="XRefSectionUnreadable"/> then reports where it was found (#281).
     /// </summary>
@@ -110,12 +117,18 @@ public static class PdfDiagnosticCodes
     /// <summary>
     /// The chain of previous cross-reference sections looped back on itself: a <c>/Prev</c> names an offset the chain has
     /// already reached — where a section it reached starts, or the white space and comments before it, a section it read
-    /// however it was named and one there that it could not read though it declares itself one among them (#188, #208), or
-    /// an offset a <c>/Prev</c> or an <c>/XRefStm</c> named where it read none, in the file or outside it. An
-    /// <c>/XRefStm</c> ends no chain: one that names what the chain has reached names a hybrid file's stream again, or is
-    /// <see cref="XRefHybridStreamLost"/>'s (#156). The report is placed at the offset the <c>/Prev</c> names, or where the
-    /// section it reaches past the white space there starts, or at the section whose trailer named it when that offset lies
-    /// outside the file.
+    /// however it was named and one there that it could not read though it declares itself one among them (#188, #208), any
+    /// byte of a reached stream's header from its token start to the end of its object number, whatever byte the chain read
+    /// it from (#332), or an offset a <c>/Prev</c> or an <c>/XRefStm</c> named where it read none, in the file or outside
+    /// it. An <c>/XRefStm</c> ends no chain: one that names what the chain has reached names a hybrid file's stream again,
+    /// or is <see cref="XRefHybridStreamLost"/>'s (#156). Nor does a <c>/Prev</c> that reaches a hybrid file's stream the
+    /// chain read only through a newer table's <c>/XRefStm</c> and that starts before the section whose <c>/Prev</c> it
+    /// is, an older revision's stream under updates appended to the file, which it reads again, that <c>/XRefStm</c> being
+    /// <see cref="XRefHybridStreamLost"/>'s (#330); one that starts past that section is newer than it, and the
+    /// <c>/Prev</c> that reaches it loops, no <c>/XRefStm</c> blamed, as a writer that leaves a <c>/Prev</c> stale at the end
+    /// of the file its update closes, where the next update's stream starts, leaves it. The report is placed at the offset the
+    /// <c>/Prev</c> names, or where the section it reaches past the white space there starts, or at the section whose
+    /// trailer named it when that offset lies outside the file.
     /// </summary>
     public const string XRefChainCycle = "xref.chain-cycle";
 
@@ -124,14 +137,24 @@ public static class PdfDiagnosticCodes
     /// a classic table — the table itself, another the chain read, one it reads in the stream's place, its rows taken, or
     /// one that cannot be read, at each table that names it —, a cross-reference stream the chain read through
     /// <c>/Prev</c> or <c>startxref</c>, or what the table's own <c>/Prev</c> reaches too — at the same offset, through the
-    /// white space before that section, or where the search near the offset the <c>/XRefStm</c> names comes to it and
-    /// that <c>/Prev</c> keeps its place there, as its own reading does —, which the chain reads through that
-    /// <c>/Prev</c> rather than in the stream's place, the report saying no more of it than the chain knows before that
-    /// <c>/Prev</c> is read (#156). A search that stopped there only because one of the reader's limits cut what the
-    /// <c>/Prev</c> names, before it said what it is or in a value its rows are read with, is the limit's, and not
-    /// reported (#264). The objects only the table's stream indexes are missing from the index, which is rebuilt by
-    /// scanning the file when one of them is asked for. The report is placed at the offset the <c>/XRefStm</c> names, or
-    /// at the table when that offset lies outside the file.
+    /// white space before that section, at another byte of its header's object number (#332), or where the search near
+    /// the offset the <c>/XRefStm</c> names comes to it and that <c>/Prev</c> keeps its place there, as its own reading
+    /// does —, which the chain reads through that <c>/Prev</c> rather than in the stream's place, the report saying no more
+    /// of it than the chain knows before that <c>/Prev</c> is read (#156): what the <c>/Prev</c> names too, where the two
+    /// name one offset, or one section through the white space before it, and what it reaches too, where the section's data
+    /// tells the two offsets apart from naming it — two bytes of one header's object number, or a stream a newer table's
+    /// <c>/XRefStm</c> read, which the <c>/Prev</c> reads again where it reaches it (#330, #332). So does a newer table's
+    /// <c>/XRefStm</c> whose stream an older section's <c>/Prev</c> reaches — at the offset it names, or found moved there
+    /// by the search near it, which may take a stream the chain read only through a newer table's <c>/XRefStm</c> —, where
+    /// the stream starts before that section: an older revision's stream under updates appended to the file, which the
+    /// chain reads again as that section's previous one, through to the sections past it, the report naming that section,
+    /// once; the rows the stream gave as the newer table's stand, the first row for each number (#330). One that starts
+    /// past that section is newer than it, and no <c>/XRefStm</c> is reported for it: the <c>/Prev</c> loops
+    /// (<see cref="XRefChainCycle"/>), and its search passes the stream over. A search that stopped there only because one
+    /// of the reader's limits cut what the <c>/Prev</c> names, before it said what it is or in a value its rows are read
+    /// with, is the limit's, and not reported (#264). The objects only the table's stream indexes are missing from the
+    /// index, which is rebuilt by scanning the file when one of them is asked for. The report is placed at the offset the
+    /// <c>/XRefStm</c> names, or at the table when that offset lies outside the file.
     /// </summary>
     public const string XRefHybridStreamLost = "xref.hybrid-stream-lost";
 

@@ -357,17 +357,63 @@ internal sealed class XRefSectionRecord
     public int Padding { get; set; }
 
     /// <summary>
-    /// Gets where the digits of a cross-reference stream's object number start, in the file: past the run of signs its
-    /// header is written with, where it is, as the reading of its header lexed them, and where the header starts otherwise
-    /// (#327). The search near an offset finds a header written <c>++13 0 obj</c> or <c>-+13 0 obj</c> at its digit, and
-    /// tells it by this position as a stream the chain reached from a <c>+</c> of that run, wherever the run starts — near
-    /// the offset a hybrid table's <c>/Prev</c> names, as the stream the table's <c>/XRefStm</c> read, or names again,
-    /// however few of those signs its window holds. One it finds at the first sign of a run a <c>+</c> starts, within the
-    /// bytes searched, where the line its number is on holds a <c>%</c>, it tells as a section the chain reached, from a
-    /// later <c>+</c> of the run or from its digit, by this position past the run. -1 for a classic table, and for a
-    /// section whose header was not read as a cross-reference stream's.
+    /// Gets where the object number of a cross-reference stream's header ends, in the file: past its last digit, as the
+    /// reading of its header lexed it. A reading that starts at the token's first sign, at a <c>+</c> of the run of signs
+    /// the number may be written with, or at a digit — not at a <c>-</c> past the first sign, from which a load reads a
+    /// negative number — reads the same dictionary and the same data, and ends the number at the same byte: the
+    /// chain tells the stream by this position, not by the byte its reading started at, and so does the search near an
+    /// offset, which finds a header at its digit, or at the first sign of a run a <c>+</c> starts (#327, #332). -1 for a
+    /// classic table, and for a section whose header was not read as a cross-reference stream's.
     /// </summary>
-    public long DigitsAt { get; set; } = -1;
+    public long NumberEnd { get; set; } = -1;
+
+    /// <summary>
+    /// Gets a value indicating whether an older section's <c>/Prev</c> reached this hybrid file's stream, which the chain had
+    /// read only through the <c>/XRefStm</c> of the newer table that names it, and read it again as that section's previous
+    /// one, or judged it so past a guard that kept it from being read (#330). That <c>/XRefStm</c> names an older revision's
+    /// stream, not its own table's, and is reported (<see cref="NamesNoStream"/>).
+    /// </summary>
+    public bool ReadAgain { get; set; }
+
+    /// <summary>
+    /// Gets the record of the older section's <c>/Prev</c> that read this hybrid file's stream again, which the chain had read
+    /// only through the <c>/XRefStm</c> of the newer table that names it (<see cref="ReadAgain"/>, #330); null while none
+    /// has, and where a guard kept that <c>/Prev</c> from being read. The two readings read the same dictionary and the same
+    /// rows, and what this one reported the other does not report again: a rule that judges a section's own data — its
+    /// rows, its dictionary, the values it gives — judges the stream once, at that reading, where the chain followed the
+    /// stream's own <c>/Prev</c>, and not at this one.
+    /// </summary>
+    public XRefSectionRecord? ReadAgainBy { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the section is a hybrid file's stream the chain read only through the <c>/XRefStm</c>
+    /// of the newer table that names it, read whole or in part, where it was named or found moved, and that no older
+    /// section's <c>/Prev</c> has read again (<see cref="ReadAgain"/>): an older section's <c>/Prev</c> that reaches it,
+    /// at its offset or found moved there by the search near the offset it names, and that this stream starts before, reads
+    /// it again as an older revision's, rather than looping back to it (#330).
+    /// </summary>
+    public bool ReadOnlyThroughXRefStm => IsHybridStream && !ReadAgain && State is XRefSectionState.Read or XRefSectionState.Relocated;
+
+    /// <summary>
+    /// Gets a value indicating whether the search near the offset an older section's <c>/Prev</c> names passes over this
+    /// hybrid file's stream, read only through the <c>/XRefStm</c> of a newer table (<see cref="ReadOnlyThroughXRefStm"/>),
+    /// as a newer revision's: it gives no <c>/Prev</c>, or one that reaches what the chain had reached (#330). Kept once a
+    /// search told it, so that any later search passes the stream over without probing its <c>/Prev</c> again: what the
+    /// chain has reached only grows as it reads on, and a stream so passed over stays so.
+    /// </summary>
+    public bool PassedOverAsNewer { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether an <c>/XRefStm</c> that names what its own table's <c>/Prev</c> reads
+    /// (<see cref="NamesWhatPreviousReads"/>) and that <c>/Prev</c> reach that section by two offsets its data tells apart
+    /// from naming it: the record of a section the chain reached — a hybrid file's stream read only through a newer table's
+    /// <c>/XRefStm</c>, which the <c>/Prev</c> reads again where it reaches it, or where its search near the offset it names
+    /// finds it (#330) —, or two places of one stream's header's object number (#332). The reports say what the
+    /// <c>/Prev</c> reaches too; false where the two name one offset, or one section through the white space before it, and
+    /// where the <c>/Prev</c>'s search came to what the <c>/XRefStm</c> read in the stream's place (#156): what the
+    /// <c>/Prev</c> names too.
+    /// </summary>
+    public bool PreviousReachesByAnotherOffset { get; set; }
 
     /// <summary>Takes what a successful attempt at another offset read, the section having been relocated there.</summary>
     public void RelocateTo(XRefSectionRecord attempt)
@@ -401,6 +447,6 @@ internal sealed class XRefSectionRecord
         StreamObjectNumber = attempt.StreamObjectNumber;
         HighestNumber = attempt.HighestNumber;
         Padding = attempt.Padding;
-        DigitsAt = attempt.DigitsAt;
+        NumberEnd = attempt.NumberEnd;
     }
 }

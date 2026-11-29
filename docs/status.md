@@ -54,7 +54,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#458]; the thirtieth, [#192] and [#374], LZW and strings decoded without needless arrays and the rebuild's scan
   keeping its lexer inlined, with [#463], the SDK band sessions and CI compile with, in [#462]; the thirty-first's first
   pull request, [#107], [#111] and [#381] — rows out of the 20-byte form, a catalog written in the trailer, and what
-  `file.root-invalid` says after a rebuild —, in [#464]. Next, the other batches,
+  `file.root-invalid` says after a rebuild —, in [#464]; its second, [#330] and [#332] — a stream an older table's
+  `/Prev` reaches read again as that table's previous section, and the chain's sections told by their data —, in
+  [#470]. Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
@@ -77,7 +79,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
   four explanations. Outside any milestone.
 - **Last milestone closed**: **M01 — Object model and tolerant reading**
-- **Tests**: 13,837 unit on [#464]'s branch at `c2d8fb2`, compiled by the pinned SDK 10.0.404, with 235 of the 242
+- **Tests**: 11,135 unit on [#470]'s branch at `0546319`, compiled by the pinned SDK 10.0.404, without the remote
+  documents, 11,111 passed and 24 skipped; the 72 timing and memory tests alone; the corpus differential against `main`
+  byte-identical over 403 documents, objects and findings among it; `Remote corpus` run 151 green on its library code;
+  CI green, the integration suite among it. Before it, 13,837 unit on [#464]'s branch at `c2d8fb2`, compiled by the
+  pinned SDK 10.0.404, with 235 of the 242
   remote documents fetched, 13,834 passed and 3 skipped; the 72 timing and memory tests alone; the corpus differential
   against `main`, the reader's output identical over 403 documents and 13,423 damaged variants, the findings differing
   by the two new rules alone; `Remote corpus` run 149 green on its library code. Before it, 13,767 unit on [#462]'s
@@ -136,8 +142,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   against qpdf in its container at `26ce787`, run class by class, 3,754 passed and 6 skipped where qpdf cannot walk a
   damaged document's pages; and `Remote corpus` run 109's 11,155 acceptance tests and 3,760 referee checks, on the
   library code [#344] ends with.
-- **Coverage**: on [#464]'s branch, as Codecov reports it, every modified and coverable line of the patch covered.
-  Before it, on [#462]'s branch, likewise. Before it, on [#458]'s branch at `5bbccdf`, as Codecov counts it, 98.97 % of the patch, 193 of its 195 coverable
+- **Coverage**: on [#470]'s branch at `0546319`, as Codecov counts it, 98.99 % of the patch, 197 of its 199 coverable
+  lines whole; the other two, partial, are defenses no input takes, as their equivalent mutants show: the bounds of the
+  window around a place the search near an offset found (`PdfFileReader.Relocation.cs`), and the state
+  `StreamReadAgain` asks of a section only a read one reaches (`PdfFileReader.XRefChain.cs`). Before it, on [#464]'s
+  branch, as Codecov reports it, every modified and coverable line of the patch covered. Before it, on [#462]'s branch,
+  likewise. Before it, on [#458]'s branch at `5bbccdf`, as Codecov counts it, 98.97 % of the patch, 193 of its 195 coverable
   lines whole; the other two, partial, are the `?.` on `_chains` in `ObjectGraph.AddCuts` and `CountCut`, which run only
   once the walk has read a link of a chain, the table then held. Before it, on [#457]'s branch at `ef9121e`, as Codecov
   counts it, 99.43 % of the patch, 175 of its 176 coverable lines whole; the other, partial, is `TakeCatalog`'s generation of 0 (`PdfFileReader.Rebuild.cs`), a defense no input takes: the
@@ -458,6 +468,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 | Indexing a classic table (xUnit, after a first reading) | generated, 300,000 objects | — | 12.0 MB |
 | Indexing a cross-reference stream whose rows Flate stores (xUnit, after a first reading) | generated, 300,000 objects | — | 22.5 MB |
 | Indexing a chain of a thousand classic sections (xUnit, after a first reading) | generated, 300,000 objects | — | 24.2 MB |
+| Opening a chain of 1,024 cross-reference streams from a file | generated | 6.9 to 7.1 ms | 1.96 MB |
+| Opening a chain of 1,024 hybrid sections from a file | generated | 11.9 to 12.0 ms | 3.11 MB |
 | Indexing a classic table of numbers three apart, which the index's map serves | generated, 300,000 objects | 64 ms | 20.9 MB |
 | Validating under the structural profile, the document already open and read, a medium job | synthetic, 1000 pages | 2.8 ms | 623 KB |
 | Typing and checking the objects the trailer reaches against the Arlington model, alone, a medium job | synthetic, 1000 pages | 1.7 ms | 312 KB |
@@ -783,11 +795,18 @@ One pull request per batch, each design question put to the maintainer after mea
    29. [#173] — done, in [#458] (journal of 2026-11-27), which filed [#459] under M02.
    30. [#192], with [#374] — done, in [#462] (journal of 2026-11-27), with [#463], which it filed and the maintainer
        chose to pay there: `global.json` pins the SDK band 10.0.4xx, which sessions, CI and the releases compile with.
-   31. [#107] and [#111], with [#381], and [#321], [#330], [#332] and [#333], placed below — seven issues, in two pull
-       requests: the rules, [#107], [#111] and [#381], done, in [#464] (journal of 2026-11-28): `xref.entry-width-wrong`
-       and `file.root-direct`, both warnings as the maintainer chose on 2026-11-27, and `file.root-invalid`'s words after
-       a rebuild, `Remote corpus` run 149 green on its branch; then the searches around a hybrid table's `/XRefStm`,
-       [#321], [#330], [#332] and [#333].
+   31. [#107] and [#111], with [#381], and [#321], [#330], [#332] and [#333], placed below — seven issues, in three
+       pull requests, the second split as the maintainer chose on 2026-11-28: the rules, [#107], [#111] and [#381], done,
+       in [#464] (journal of 2026-11-28): `xref.entry-width-wrong` and `file.root-direct`, both warnings as the
+       maintainer chose on 2026-11-27, and `file.root-invalid`'s words after a rebuild, `Remote corpus` run 149 green on
+       its branch; then [#330] and [#332], in [#470] (journal of 2026-11-28): a stream an older table's `/Prev` reaches,
+       which a newer table's `/XRefStm` read first, read again as that table's previous section where it starts before
+       that table, the newer `/XRefStm` blamed, and the chain's sections told by their data, `Remote corpus` run 151
+       green on its branch, which filed [#466] to [#469] under M02; then [#321] and [#333], with [#466] to [#469]: a
+       stream named again two revisions late (`xref.hybrid-stream-stale`, a warning) and an older stream told by its
+       table, as the maintainer chose on 2026-11-28, a revision's own stream told from an older one's, the positional
+       test on the three paths that skip it, `xref.offset-imprecise` through white space before a stream read from
+       inside its number, and a loop reported past a guard.
    32. What remains of [#158], with [#223], [#336], [#342] and [#426]: the tests' own debt.
    33. [#362], [#361], [#363], [#365], [#366] and [#372]: the headers the rebuild's scan takes in stream data it cannot
        confirm, its memo's kinds and its read budget, the denial of service first — in two pull requests, as the
@@ -1313,4 +1332,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#462]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/462
 [#463]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/463
 [#464]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/464
+[#466]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/466
+[#467]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/467
+[#468]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/468
+[#469]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/469
+[#470]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/470
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446

@@ -38,9 +38,14 @@ internal sealed partial class PdfFileReader
     /// has one, it is reported once, the index is left incomplete, and no section read after it stands for a number whose
     /// row it lost (#207, #210). Nothing is rebuilt at opening that nobody asks for. A section the chain has already
     /// reached — by the offset that names it, or where it starts, read there, or reached there and lost though it declares
-    /// itself one —, is not read again, whatever white space or comments the offset that names it again falls short by:
-    /// named by a <c>/Prev</c>, it ends the chain in a loop (#188); named by an <c>/XRefStm</c>, it is recorded as named
-    /// again, a hybrid file's stream counting for each table that names it (#156). An <c>/XRefStm</c> that names no
+    /// itself one —, is not read again, whatever white space or comments the offset that names it again falls short by, nor
+    /// whatever byte of a stream's header's object number it names, the section told by its data (#332): named by a
+    /// <c>/Prev</c>, it ends the chain in a loop (#188) — but a hybrid file's stream the chain read only through a newer
+    /// table's <c>/XRefStm</c> that starts before the section whose <c>/Prev</c> it is, an older revision's under updates
+    /// appended to the file, which the <c>/Prev</c> reads again, that <c>/XRefStm</c> reported (#330), and the stream a
+    /// table's own <c>/XRefStm</c> read, which that table's <c>/Prev</c> reaches through where its number ends, and reads,
+    /// as where the two name one offset (#156) —; named by an <c>/XRefStm</c>, it is recorded as
+    /// named again, a hybrid file's stream counting for each table that names it (#156). An <c>/XRefStm</c> that names no
     /// cross-reference stream of its table's revision — a classic table, the table itself among them, or a section the chain
     /// reads through <c>/Prev</c> or <c>startxref</c> — is reported, and leaves the index incomplete: the stream the table
     /// meant is unknown, as the section past a loop is. One that reaches the section its own table's <c>/Prev</c> reaches —
@@ -81,8 +86,10 @@ internal sealed partial class PdfFileReader
 
         // The record of the cross-reference stream a newer table's /XRefStm read in the stream's place, which the table's own
         // /XRefStm names again: the search near the offset the table's /Prev, read next, names tells by it which streams there
-        // may be the table's own, as by a stream the /XRefStm read (#156).
+        // may be the table's own, as by a stream the /XRefStm read (#156); and the record of that naming again, which names
+        // what that /Prev reads where its search takes the stream (#330).
         XRefSectionRecord? streamNamedAgain = null;
+        XRefSectionRecord? namingAgain = null;
         var offset = startOffset;
         var sections = 0;
         var naming = "startxref";
@@ -98,20 +105,53 @@ internal sealed partial class PdfFileReader
             var streamsPlace = readInStreamsPlace;
             readInStreamsPlace = null;
             var namedAgainStream = streamNamedAgain;
+            var namedAgain = namingAgain;
             streamNamedAgain = null;
+            namingAgain = null;
 
             // An offset in the file that a section a guard ended the chain at names, where the chain has not been, is where
             // the guard hides the older sections, which its report says: a section there would be read only past the guard.
             // One the chain has reached, or one outside the file, names no section there whatever the guard hid, and is judged
             // as a whole read judges it.
-            var reached = ReachedAt(offset, visited, out _);
+            var reached = ReachedAt(offset, visited, out var reachedStart);
 
             if (pastGuard && reached < 0 && IsInFile(PositionOf(offset)))
             {
                 break;
             }
 
-            if (reached >= 0)
+            // What the table's own /XRefStm read in the stream's place, which its /Prev reaches through where the header's object
+            // number ends — at another byte of that number, or a byte of its token from which a load reads no header, a - of a
+            // run a + starts —, is no loop: the table's two links reach one section, which the /Prev reads, whole, as where
+            // they name one offset (#156, #332). Its reading there, or the search near the offset it names, comes to that
+            // section. A /Prev that names an offset the chain named before, or where a section it reached starts, loops.
+            var reachesStreamsPlace = !pastGuard && reachedStart >= 0 && reached != reachedStart &&
+                streamsPlace is { Kind: XRefSectionKind.Stream } readInPlace && reached == readInPlace.Offset + readInPlace.Padding;
+
+            // Under updates appended to the file, such a stream that starts past the section whose /Prev this is, newer than
+            // it, is no older revision's, whatever writer's arithmetic left the /Prev there — the end of the file its update
+            // closes, where the next update's stream starts, as Acrobat's PDFMaker leaves it —: that /Prev loops back to what
+            // the chain read, as any /Prev that names a section it read does.
+            var readOnlyThere = reached >= 0 && sectionsAt.GetValueOrDefault(reached) is { ReadOnlyThroughXRefStm: true } reachedRecord &&
+                !ReferenceEquals(reachedRecord, streamsPlace) && StartsBefore(reachedRecord, namedFrom)
+                ? reachedRecord
+                : null;
+
+            if (readOnlyThere is not null)
+            {
+                // A hybrid file's stream the chain read only through a newer table's /XRefStm, which an older section's /Prev
+                // reaches and which starts before it, is an older revision's: that /XRefStm is at fault, not the /Prev, and
+                // there is no loop. The /Prev
+                // reads the stream again, where it names it or where its search near that offset finds it, and the newer
+                // table's /XRefStm is reported once it has (ReportReadAgain) — or here, past a guard that keeps the /Prev from
+                // being read, and below, where the section count guard does, as a whole read reports it (#330).
+                if (pastGuard)
+                {
+                    ReportReadAgain(readOnlyThere, namedFrom);
+                    break;
+                }
+            }
+            else if (reached >= 0 && !reachesStreamsPlace)
             {
                 // The section the chain should have gone on to is unknown: what only it indexed is the index's to
                 // find, as a missing section's is.
@@ -151,6 +191,14 @@ internal sealed partial class PdfFileReader
                 };
                 _structure.LoopOffset = looped;
                 _structure.LoopWrittenOffset = offset;
+
+                // The white space and comments the offset falls short of that section by are those its start crossed, where it
+                // reached it so — a stream reached by where its header's number ends among them, whatever byte of that number
+                // its reading started at (#332) —; otherwise those between the offset and where the section the chain looped
+                // back to starts.
+                _structure.LoopPadding = reachedStart >= 0
+                    ? reachedStart - PositionOf(offset)
+                    : Math.Max(0, looped - PositionOf(offset));
                 _structure.LoopTarget = target;
                 _structure.LoopNamedBy = naming;
                 _structure.LoopNamedFrom = namedFrom;
@@ -187,7 +235,17 @@ internal sealed partial class PdfFileReader
                 if (namedWithPrevious is { NamesWhatPreviousReads: true } leftToGuard)
                 {
                     leftToGuard.NamesWhatPreviousReads = false;
-                    leftToGuard.NamesNoStream = "what its /Prev names too, past the guard that ended the chain there";
+                    leftToGuard.NamesNoStream = leftToGuard.PreviousReachesByAnotherOffset
+                        ? "what its /Prev reaches too, past the guard that ended the chain there"
+                        : "what its /Prev names too, past the guard that ended the chain there";
+                }
+
+                // A hybrid file's stream the chain read only through a newer table's /XRefStm, which this /Prev reaches and
+                // which starts before the section whose /Prev it is, is an older revision's whatever the guard hides past it:
+                // that /XRefStm is reported, as past a guard that stopped the table, before the guard's own report (#330).
+                if (readOnlyThere is not null)
+                {
+                    ReportReadAgain(readOnlyThere, namedFrom);
                 }
 
                 var cut = PositionOf(offset);
@@ -253,7 +311,18 @@ internal sealed partial class PdfFileReader
                 // may come to what the table's /XRefStm read in the stream's place, which it takes, reading it whole.
                 if (section.CutByLimit || DeclaresItselfASection(section) ||
                     !TryRelocateXRefSection(
-                        offset, section, leaveAt: -1, leaveIsTable: false, streamsPlace, namedAgainStream, out previous, out hybrid, out _))
+                        offset,
+                        section,
+                        leaveAt: -1,
+                        leaveIsTable: false,
+                        streamsPlace,
+                        namedAgainStream,
+                        visited,
+                        sectionsAt,
+                        readOnlyThere,
+                        out previous,
+                        out hybrid,
+                        out _))
                 {
                     // A cross-reference stream whose dictionary was read, and whose rows cannot be, names the older sections
                     // through its /Prev as a whole read names them: the chain goes on through it, the section reported, its
@@ -301,24 +370,53 @@ internal sealed partial class PdfFileReader
             // Found where the table's /XRefStm read a section in the stream's place, the /Prev read it again, whole, its links
             // with it: the two links of the table reach one section, which the /Prev reads, as where the /XRefStm reaches what
             // the /Prev names (#156). The /XRefStm's reading becomes the naming of what the /Prev read, and what that reading
-            // reported of the section, read in part or giving rows of a reserved type, is not reported again. Only the search
-            // near the offset the /Prev names comes there: an offset that names where the section starts, or the white space
-            // before it, reaches it, and ends the chain in a loop, or leaves the /XRefStm to the /Prev.
-            var readAgain = streamsPlace is { } place && section.Offset == place.Offset + place.Padding;
+            // reported of the section, read in part or giving rows of a reserved type, is not reported again. The search near
+            // the offset the /Prev names comes there, or the /Prev's own reading, where it names another byte of the stream's
+            // header's object number than the /XRefStm did, the stream told by where that number ends, whatever byte each
+            // reading started at (#332): an offset that names where the section starts, or the white space before it, leaves
+            // the /XRefStm to the /Prev before either is read.
+            var readAgain = streamsPlace is { } place &&
+                (section.Offset == place.Offset + place.Padding || (place.NumberEnd >= 0 && section.NumberEnd == place.NumberEnd));
+
+            // A hybrid file's stream the chain read only through a newer table's /XRefStm, which this /Prev read again where it
+            // names it or where its search near that offset found it, told by its data (#330, #332): the newer table's
+            // /XRefStm, which names an older revision's stream, is reported, and so is this table's /XRefStm that named it
+            // again, which names what its /Prev read, as where its own /XRefStm read it (#156). The rows that first reading
+            // took stand, the first row for each number, as the newer table's.
+            var readOnly = readAgain ? null : StreamReadAgain(section, streamsPlace);
+
+            if (readOnly is not null)
+            {
+                if (namedAgain is not null && ReferenceEquals(namedAgain.ReadAs, readOnly))
+                {
+                    namedAgain.ReadAs = section;
+                    namedAgain.NamesWhatPreviousReads = true;
+                    namedAgain.PreviousReachesByAnotherOffset = true;
+                    ReportNoStream(namedAgain, "the section its /Prev reaches too, which the chain read through that /Prev");
+                }
+
+                ReportReadAgain(readOnly, namedFrom);
+                readOnly.ReadAgainBy = section;
+            }
 
             if (readAgain)
             {
                 LeaveReadingToPrevious(streamsPlace!, section, sectionsAt);
+            }
 
-                // The rows are those the /XRefStm's reading read, and the reader reported them from that reading. What it
-                // refused itself — a row for a number it gives twice, the numbers a stream it read in part declares, every
-                // number where they cannot be kept apart —, which the second reading meets as refused before it, is no
-                // refusal by a section read before: a row of a reserved type it read as the null object is not said to stand
-                // for nothing, nor a row it refused said to be a newer section's refusal, nor every number said refused before
-                // the chain came to the section (#156, #221).
-                section.ReservedRowsRefused = streamsPlace!.ReservedRowsRefused;
-                section.RowsRefusedBefore = streamsPlace.RowsRefusedBefore;
-                section.EveryNumberRefusedBefore = streamsPlace.EveryNumberRefusedBefore;
+            // Read again, the rows are those the first reading read, and the reader reported them from that reading. What it
+            // refused itself — a row for a number it gives twice, the numbers a stream it read in part declares, every number
+            // where they cannot be kept apart —, which the second reading meets as refused before it, is no refusal by a
+            // section read before: a row of a reserved type it read as the null object is not said to stand for nothing, nor a
+            // row it refused said to be a newer section's refusal, nor every number said refused before the chain came to the
+            // section (#156, #221).
+            var firstReading = readAgain ? streamsPlace : readOnly;
+
+            if (firstReading is not null)
+            {
+                section.ReservedRowsRefused = firstReading.ReservedRowsRefused;
+                section.RowsRefusedBefore = firstReading.RowsRefusedBefore;
+                section.EveryNumberRefusedBefore = firstReading.EveryNumberRefusedBefore;
             }
 
             RecordSectionReached(section, sectionsAt);
@@ -352,7 +450,7 @@ internal sealed partial class PdfFileReader
             // The section is reported once it has refused what it lost, so that its report says what that refusal leaves to a
             // rebuild — every object, where it refused every number (#210) —, in the order its reading met them: nothing
             // between its reading and here reports on it.
-            if (!readAgain)
+            if (firstReading is null)
             {
                 ReportSectionReadInPart(section, naming);
                 ReportReservedRows(section, naming);
@@ -387,22 +485,48 @@ internal sealed partial class PdfFileReader
             var pastWhat = streamPastGuard ? "stopped the table" : section.TrailerCutByLimit ? "cut the table's trailer" : null;
 
             // What the /XRefStm reaches, and where the section the /Prev names starts: the two links reach one section by the
-            // same offset, or by two that name the white space before it, or where the search near the offset the /XRefStm
-            // names finds what the /Prev names — but for a /Prev that names what the chain has reached, which reads nothing.
+            // same offset, or by two that name the white space before it or two places of one header's object number, or where
+            // the search near the offset the /XRefStm names finds what the /Prev names — but for a /Prev that names what the
+            // chain has reached, which reads nothing, and for a hybrid file's stream the chain read only through a newer
+            // table's /XRefStm, which a /Prev no guard keeps from being read reads again (#330).
             var hybridStart = -1L;
             var hybridReached = hybrid >= 0 ? ReachedAt(hybrid, visited, out hybridStart) : -1;
             var previousTable = false;
             var previousStart = hybrid >= 0 && hybridReached < 0 ? StartOfNamed(previous, visited, out previousTable) : -1;
 
-            if (hybrid >= 0 && hybridReached < 0 && (hybrid == previous || (previousStart >= 0 && hybridStart == previousStart)))
+            // The /Prev reaches that stream where it reaches the record the /XRefStm reaches, whatever offset each names: the
+            // stream's header, or a byte of its number, or the offset a newer table's /XRefStm named and found the stream moved
+            // from. Past a guard that keeps the /Prev from being read, it is judged so all the same. Only a stream that starts
+            // before the table is read again so; one past it is newer, and the /Prev loops, this /XRefStm naming it again as a
+            // copy of the newer one does.
+            var readAgainByPrevious = hybridReached >= 0 && previous >= 0 &&
+                sectionsAt.GetValueOrDefault(hybridReached) is { ReadOnlyThroughXRefStm: true } namedTwice &&
+                StartsBefore(namedTwice, section.Offset) &&
+                ReachedAt(previous, visited, out _) is var previousReached && previousReached >= 0 &&
+                ReferenceEquals(sectionsAt.GetValueOrDefault(previousReached), namedTwice);
+
+            // The white space and comments between where the /XRefStm names and the first token of the section it reaches,
+            // which its start crossed: none where it names that token, a byte of the stream's header's number past it among
+            // them, whatever byte the stream's reading started at, or the offset the chain reached it by.
+            var shortBy = hybridStart >= 0 ? (int)(hybridStart - PositionOf(hybrid)) : 0;
+
+            // Where the two links name one offset, or one section's first token through the white space before it, the
+            // /XRefStm names what the /Prev names too; told one section by its data — the record the chain reached, or two
+            // places of one stream's header's object number —, it names what the /Prev reaches too, by another offset.
+            var unreached = hybrid >= 0 && hybridReached < 0;
+            var oneSection = unreached && (hybrid == previous || (previousStart >= 0 && hybridStart == previousStart));
+            var oneNumber = unreached && !oneSection && previousStart >= 0 && InOneNumber(hybridStart, previousStart);
+
+            if (readAgainByPrevious || oneSection || oneNumber)
             {
                 // The /XRefStm names what the /Prev names: read as the table's stream, that section would have its own links
                 // left unread, and the /Prev would loop back to it. The /Prev reads it, whole, and the table's own stream is
                 // unknown (#156) — or, past a guard that stopped the table or cut its trailer, reads nothing in the file, which
                 // the guard hides. Named through the white space before that section, the /XRefStm falls short of it as a /Prev
-                // read there would; where both name one offset, the /Prev's record says so once.
-                var shortBy = hybrid != previous ? (int)(hybridStart - PositionOf(hybrid)) : 0;
-                namedWithPrevious = LeaveToPrevious(hybrid, section, pastWhat, shortBy);
+                // read there would; named inside its header's object number, or where both name one offset, by nothing, the
+                // /Prev's record saying so once.
+                namedWithPrevious = LeaveToPrevious(
+                    hybrid, section, pastWhat, hybrid != previous ? shortBy : 0, reaches: hybrid != previous && !oneSection);
             }
             else if (hybridReached >= 0)
             {
@@ -410,9 +534,8 @@ internal sealed partial class PdfFileReader
                 // is recorded, so that a hybrid file's stream a newer table names too counts for each (#156). What the chain
                 // read there and is no hybrid file's stream stands for none: the table's own stream is unknown.
                 // Reached through the white space before where that section starts, the naming falls short of it as a
-                // section read there does.
-                var again = NameAgain(
-                    hybrid, section, sectionsAt.GetValueOrDefault(hybridReached), (int)(hybridReached - PositionOf(hybrid)));
+                // section read there does; reached inside its header's object number, by nothing.
+                var again = NameAgain(hybrid, section, sectionsAt.GetValueOrDefault(hybridReached), shortBy);
 
                 if (again.ReadAs is { State: XRefSectionState.Read or XRefSectionState.Relocated, IsHybridStream: false } read)
                 {
@@ -437,9 +560,11 @@ internal sealed partial class PdfFileReader
                 {
                     // A hybrid file's stream a newer table read, its /XRefStm copied into this table's trailer, as a writer
                     // that copies it leaves it: the table's own stream, which nothing may name, lies past it, if anywhere.
-                    // The table's /Prev, read next, tells by it which streams near the offset it names may be that one; it
-                    // is not taken, a section the chain reached (#330).
+                    // The table's /Prev, read next, tells by it which streams near the offset it names may be that one, and
+                    // may take it, a stream read only through a newer table's /XRefStm, the naming then naming what that
+                    // /Prev read (#330).
                     streamNamedAgain = namedStream;
+                    namingAgain = again;
                 }
             }
             else if (hybrid >= 0 && !(streamPastGuard && IsInFile(PositionOf(hybrid))))
@@ -466,7 +591,7 @@ internal sealed partial class PdfFileReader
                 var left = KeptPlace.None;
                 var lost = TryReadXRefSection(stream.Offset, stream, out _, out _) != XRefSectionState.Read &&
                     (stream.CutByLimit || DeclaresItselfASection(stream) ||
-                        !TryRelocateXRefSection(hybrid, stream, previousStart, previousTable, null, null, out _, out _, out left));
+                        !TryRelocateXRefSection(hybrid, stream, previousStart, previousTable, null, null, null, null, null, out _, out _, out left));
 
                 if (left == KeptPlace.Section)
                 {
@@ -475,7 +600,7 @@ internal sealed partial class PdfFileReader
                     // /XRefStm into the next trailer leaves it, names what the /Prev read. Only a table no guard stopped has
                     // its /XRefStm looked for near the offset it names; one whose trailer a guard cut has its /Prev read
                     // nothing there, past that guard.
-                    namedWithPrevious = LeaveToPrevious(hybrid, section, pastWhat, shortBy: 0);
+                    namedWithPrevious = LeaveToPrevious(hybrid, section, pastWhat, shortBy: 0, reaches: false);
                 }
                 else if (left == KeptPlace.Guard)
                 {
@@ -618,7 +743,7 @@ internal sealed partial class PdfFileReader
     /// is named or found moved, reads it or reports it as it finds it — read, read in part, or there and unreadable, a
     /// guard's cut among it —; one the search came back to was read, taken or dropped as holding no section. The stream is
     /// told by its data, not by the byte a reading of it started at, as the search tells the stream an <c>/XRefStm</c> read
-    /// (<see cref="NumberRunsInto"/>): a link that names a place inside its header's object number past its first byte —
+    /// (<see cref="PlaceNumberEnd"/>): a link that names a place inside its header's object number past its first byte —
     /// the first sign of the run of signs the number is written with, where that run starts with a <c>+</c>, as the
     /// header's token does (<see cref="HeaderTokenStart"/>), or its first digit — and reads a header there reads the same
     /// dictionary and the same data, and reaches that stream as one that names its header does; one that reads none there —
@@ -742,16 +867,20 @@ internal sealed partial class PdfFileReader
     /// it has not: it named that offset before, as written — among <paramref name="named"/>, whether it read a section there
     /// or not —, or a section it reached starts at the position the offset names, or at the first token past the white space
     /// and comments there (<see cref="StartOf"/>) — where that section was named, where it was found moved, or where it was
-    /// reached and lost though it declares itself one (<see cref="_sectionsReadAt"/>). The one notion of "already reached"
-    /// the chain's checks share, which a section's first token decides — and, for a stream, where the digits of its number
-    /// start —, not the offset written for it: a <c>/Prev</c> that names what the chain has reached ends the chain in a
-    /// loop, rather than reading a section twice; an <c>/XRefStm</c> that names it is recorded as naming what is there, read
-    /// once (#156); and a relocation, which tries positions, passes over those where a section the chain reached starts,
-    /// and those where the digits of a stream the chain reached start past the place's own run of signs, as that stream's
-    /// reading lexed them — a header found at its digit, wherever its run of signs starts and whatever sign starts it, or
-    /// at the first sign of a run a <c>+</c> starts within the bytes searched, where the line its number is on holds a
-    /// <c>%</c> (<see cref="DigitsPastSigns"/>, <see cref="_sectionDigitsAt"/>, #188, #327) —, but for what a hybrid
-    /// table's <c>/XRefStm</c> read in the stream's place, which that table's <c>/Prev</c> takes (#156).
+    /// reached and lost though it declares itself one (<see cref="_sectionsReadAt"/>) —, or that token lies in the header of
+    /// a cross-reference stream the chain reached, anywhere from the header's token start to the end of its object number,
+    /// whatever byte of that number the stream's reading started at (<see cref="NumberEndHolding"/>,
+    /// <see cref="_sectionsByNumberEnd"/>), where that stream starts being given. The one notion of "already reached" the
+    /// chain's checks share, which a section's data decides — the first token past the white space, and, for a stream, the
+    /// end of its header's object number —, not the offset written for it nor the byte its reading started at (#332): a
+    /// <c>/Prev</c> that names what the chain has reached ends the chain in a loop, rather than reading a section twice, but
+    /// for a hybrid file's stream the chain read only through a newer table's <c>/XRefStm</c> that starts before the section
+    /// whose <c>/Prev</c> it is, which it reads again
+    /// (<see cref="XRefSectionRecord.ReadOnlyThroughXRefStm"/>, #330); an <c>/XRefStm</c> that names it is recorded as
+    /// naming what is there, read once (#156); and a relocation, which tries positions, passes over those where a section the
+    /// chain reached starts, and a header whose object number ends where that of a stream the chain reached does, but for
+    /// what a hybrid table's <c>/XRefStm</c> read in the stream's place, which that table's <c>/Prev</c> takes (#156), and,
+    /// near the offset a <c>/Prev</c> names, a stream read only through a newer table's <c>/XRefStm</c> (#330).
     /// </summary>
     /// <remarks>
     /// The offsets named are kept as written: one the chain named and found nothing at, or found its section moved from,
@@ -759,7 +888,8 @@ internal sealed partial class PdfFileReader
     /// and lies in the file, the bytes there are read as far as a section's own probe reads them: one window, grown no
     /// further than a trailer's and the few bytes past it that tell what starts at its end, for each offset the chain names,
     /// which <see cref="PdfReaderLimits.MaxXRefSectionCount"/> bounds — the probe the section's own reading there then
-    /// answers from, rather than crossing the white space again (<see cref="_paddingProbes"/>).
+    /// answers from, rather than crossing the white space again (<see cref="_paddingProbes"/>) —, and, once the chain has
+    /// reached a stream, one more of at most twice <see cref="HeaderNumberReach"/> bytes around the first token.
     /// </remarks>
     /// <param name="offset">The offset a <c>/Prev</c> or an <c>/XRefStm</c> gives, not negative.</param>
     /// <param name="named">The offsets the chain has named so far, as the file writes them.</param>
@@ -770,7 +900,7 @@ internal sealed partial class PdfFileReader
     /// </param>
     /// <returns>
     /// The position the offset names, where the chain named it or a section starts there; where the section it reaches
-    /// starts, past the white space before it; or -1.
+    /// starts, past the white space before it, or the stream whose header's object number holds that first token; or -1.
     /// </returns>
     private long ReachedAt(long offset, HashSet<long> named, out long start)
     {
@@ -788,7 +918,84 @@ internal sealed partial class PdfFileReader
         }
 
         start = StartOf(position, out _);
-        return _sectionsReadAt.Contains(start) ? start : -1;
+
+        if (start < 0 || _sectionsReadAt.Contains(start))
+        {
+            return start;
+        }
+
+        return _sectionsByNumberEnd.Count > 0 && _sectionsByNumberEnd.TryGetValue(NumberEndHolding(start), out var stream)
+            ? stream.Offset + stream.Padding
+            : -1;
+    }
+
+    /// <summary>
+    /// Gives where the object number ends whose bytes hold <paramref name="position"/>, a position in the file, where the
+    /// position lies in the header's token, from its start to the number's end: a digit of the number; a sign of the run of
+    /// signs it is written with, where that run starts with a <c>+</c>, from whose first sign a load reads the number
+    /// (<see cref="HeaderTokenStart"/>); or a <c>+</c> past a <c>-</c> that starts the run, from which a load reads the same
+    /// number, the first sign deciding, as a reading of the header from there does. -1 for any other byte — a <c>-</c> that
+    /// starts the run or follows the one that does, from which a load reads a negative number, no object's —, and where
+    /// the number, or the run of signs before the place, runs on past <see cref="HeaderNumberReach"/> bytes, which only a
+    /// link that names a place inside an object number reaches (#332).
+    /// </summary>
+    /// <remarks>
+    /// Nothing tells here that a header follows: two places whose number ends at one byte lie in one run of signs and
+    /// digits, and the chain tells a stream by where its header's number ends, as its reading lexed it
+    /// (<see cref="XRefSectionRecord.NumberEnd"/>), and the search a header it finds by where its number ends in the bytes
+    /// searched (<see cref="PlaceNumberEnd"/>). The position is mostly where the first token at a place a link names starts,
+    /// which a probe of the white space there found (<see cref="PaddingAt"/>): that probe answers it from the bytes it read,
+    /// where they tell (<see cref="ProbedNumberEnd"/>), and nothing is read for it — a classic table's keyword, which holds no
+    /// number, among them. Otherwise one window of at most twice <see cref="HeaderNumberReach"/> bytes, around the position:
+    /// nothing else is read, nor allocated.
+    /// </remarks>
+    /// <param name="position">The position, in the file.</param>
+    private long NumberEndHolding(long position)
+    {
+        var (last, before) = _paddingProbes;
+
+        if (last.NumberEndAt(position) is var probed && probed != UnknownNumberEnd)
+        {
+            return probed;
+        }
+
+        if (before.NumberEndAt(position) is var earlier && earlier != UnknownNumberEnd)
+        {
+            return earlier;
+        }
+
+        var from = Math.Max(0, position - HeaderNumberReach);
+        using var window = _source.GetWindow(from, (int)(position - from) + HeaderNumberReach);
+        var span = window.Memory.Span;
+        var at = (int)(position - from);
+
+        // The signs from the place, then the digits past them: digits that run on to the window's edge may run on past it,
+        // and a number the file's end ends is followed by no header.
+        var signs = at < span.Length ? span[at..].IndexOfAnyExcept((byte)'+', (byte)'-') : -1;
+        var digits = signs < 0 ? -1 : span[(at + signs)..].IndexOfAnyExceptInRange((byte)'0', (byte)'9');
+
+        if (digits <= 0)
+        {
+            return -1;
+        }
+
+        // A - lies in the header's token only where the run of signs that holds it starts with a +, as a load reads it.
+        if (span[at] == (byte)'-')
+        {
+            var first = at;
+
+            while (first > 0 && span[first - 1] is (byte)'+' or (byte)'-')
+            {
+                first--;
+            }
+
+            if ((first == 0 && from > 0) || span[first] != (byte)'+')
+            {
+                return -1;
+            }
+        }
+
+        return position + signs + digits;
     }
 
     /// <summary>
@@ -898,9 +1105,9 @@ internal sealed partial class PdfFileReader
     /// <param name="value">The object read, as far as the window let it be.</param>
     /// <param name="foundNumber">The number of the object found.</param>
     /// <param name="headerAt">Where in the file the object read starts, past the white space and comments before it.</param>
-    /// <param name="digitsAt">
-    /// Where in the file the digits of the object's number start, past the run of signs it is written with, where it is
-    /// (<see cref="PdfObjectParser.HeaderDigits"/>); <paramref name="headerAt"/> otherwise.
+    /// <param name="numberEnd">
+    /// Where in the file the object's number ends, past its last digit (<see cref="PdfObjectParser.HeaderNumberEnd"/>);
+    /// <paramref name="headerAt"/> where nothing was read.
     /// </param>
     /// <param name="cut">
     /// Whether the guard's window cut what was read, where <see cref="TryParseNumberedAt"/> reaches the guard: the object, or
@@ -912,12 +1119,12 @@ internal sealed partial class PdfFileReader
     /// </param>
     /// <returns>Whether an object starts there, whole or cut.</returns>
     private bool TryParseUnrecordedAt(
-        long offset, out PdfObject value, out int foundNumber, out long headerAt, out long digitsAt, out bool cut, out bool valueKindCut)
+        long offset, out PdfObject value, out int foundNumber, out long headerAt, out long numberEnd, out bool cut, out bool valueKindCut)
     {
         value = PdfNull.Instance;
         foundNumber = 0;
         headerAt = offset;
-        digitsAt = offset;
+        numberEnd = offset;
         cut = false;
         valueKindCut = false;
 
@@ -968,7 +1175,7 @@ internal sealed partial class PdfFileReader
                 value = parsed;
                 foundNumber = found.Number;
                 headerAt = offset + parser.HeaderStart;
-                digitsAt = offset + parser.HeaderDigits;
+                numberEnd = offset + parser.HeaderNumberEnd;
                 return true;
             }
         }
@@ -980,8 +1187,8 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Records where <paramref name="section"/> starts: its <c>xref</c> keyword or its stream's object header, past the white
-    /// space the offset that names it fell short by (<see cref="_sectionsReadAt"/>), and where the digits of a stream's
-    /// object number start (<see cref="_sectionDigitsAt"/>) — and, in <paramref name="sectionsAt"/>, that the section is
+    /// space the offset that names it fell short by (<see cref="_sectionsReadAt"/>), and, for a stream, where its header's
+    /// object number ends (<see cref="_sectionsByNumberEnd"/>) — and, in <paramref name="sectionsAt"/>, that the section is
     /// what is there, unless what was first named there is (#156). A section the chain read, where it was named or where it
     /// was found moved; or one it reached and could not read, which declares itself a section, and is reported once where
     /// it is: a cross-reference stream whose <c>/Prev</c> the chain goes on through (#208), or a section an
@@ -989,16 +1196,20 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <remarks>
     /// Each such section is a classic table, which starts at its keyword, or a stream whose header was read, its object
-    /// number lexed (<see cref="XRefSectionRecord.DigitsAt"/>): a section lost before its header was read declares nothing,
-    /// and is not recorded. So a section recorded that starts at a sign of the run of signs a number is written with is a
-    /// stream whose header was read from that sign, the digits past the run recorded with it (#327).
+    /// number lexed (<see cref="XRefSectionRecord.NumberEnd"/>): a section lost before its header was read declares nothing,
+    /// and is not recorded. A stream read again at another byte of its number keeps the record of its first reading there
+    /// (#327, #332).
     /// </remarks>
     private void RecordSectionReached(XRefSectionRecord section, Dictionary<long, XRefSectionRecord> sectionsAt)
     {
         var start = section.Offset + section.Padding;
         _sectionsReadAt.Add(start);
-        _sectionDigitsAt.Add(section.DigitsAt);
         sectionsAt.TryAdd(start, section);
+
+        if (section.NumberEnd >= 0)
+        {
+            _sectionsByNumberEnd.TryAdd(section.NumberEnd, section);
+        }
     }
 
     /// <summary>
@@ -1022,10 +1233,19 @@ internal sealed partial class PdfFileReader
     /// </param>
     /// <param name="shortBy">
     /// The bytes of white space and comments between where the <c>/XRefStm</c> names and that section's first token, where
-    /// it names another offset than the <c>/Prev</c> does (<see cref="XRefSectionRecord.Padding"/>).
+    /// it names another offset than the <c>/Prev</c> does (<see cref="XRefSectionRecord.Padding"/>): none where it names
+    /// that token, or another byte of a stream's header's object number, whatever byte the <c>/Prev</c> reads it from.
+    /// </param>
+    /// <param name="reaches">
+    /// Whether the two links reach one section by two offsets the section's data tells apart from naming it — the record of a
+    /// section the chain reached, which the <c>/Prev</c> reaches by another offset than the <c>/XRefStm</c>, or two places
+    /// of one stream's header's object number (#330, #332) —: the report says what the <c>/Prev</c> reaches too
+    /// (<see cref="XRefSectionRecord.PreviousReachesByAnotherOffset"/>). False where they name one offset, or one section
+    /// through the white space before it, or where the search near the offset the <c>/XRefStm</c> names stops where the
+    /// <c>/Prev</c> keeps its place: what the <c>/Prev</c> names too.
     /// </param>
     /// <returns>The record of the naming, whose <see cref="XRefSectionRecord.ReadAs"/> the <c>/Prev</c>'s reading sets.</returns>
-    private XRefSectionRecord LeaveToPrevious(long offset, XRefSectionRecord table, string? pastGuard, int shortBy)
+    private XRefSectionRecord LeaveToPrevious(long offset, XRefSectionRecord table, string? pastGuard, int shortBy, bool reaches)
     {
         var named = NameAgain(offset, table, readAs: null, shortBy);
 
@@ -1033,12 +1253,14 @@ internal sealed partial class PdfFileReader
         // at the table is the guard's to hide, and what any other holds is known once the /Prev reads it, which the validation
         // rules say (XRefSectionRecord.NamesWhatPreviousReads).
         var inFile = IsInFile(named.NamedOffset);
+        var verb = reaches ? "reaches" : "names";
         named.NamesWhatPreviousReads = inFile && pastGuard is null;
+        named.PreviousReachesByAnotherOffset = reaches;
         ReportNoStream(
             named,
             !inFile ? "outside the file, which its /Prev names too"
-            : pastGuard is not null ? "the section its /Prev names too, past the guard that " + pastGuard
-            : "what its /Prev names too, which the chain looks for through that /Prev");
+            : pastGuard is not null ? $"the section its /Prev {verb} too, past the guard that {pastGuard}"
+            : $"what its /Prev {verb} too, which the chain looks for through that /Prev");
         return named;
     }
 
@@ -1076,6 +1298,11 @@ internal sealed partial class PdfFileReader
         sectionsAt[place.NamedOffset] = previous;
         sectionsAt[place.Offset + place.Padding] = previous;
 
+        if (place.NumberEnd >= 0)
+        {
+            _sectionsByNumberEnd[place.NumberEnd] = previous;
+        }
+
         if (place.Kind == XRefSectionKind.Stream)
         {
             ReportNoStream(named, "the section its /Prev names too, which the chain read through that /Prev");
@@ -1095,7 +1322,9 @@ internal sealed partial class PdfFileReader
     /// <param name="readAs">The record of what the chain read, or looked for, there; null while that is unknown.</param>
     /// <param name="shortBy">
     /// The bytes of white space and comments between where the offset names and the first token of the section it reaches
-    /// (<see cref="XRefSectionRecord.Padding"/>): none where it names that token, or the offset the chain reached it by.
+    /// (<see cref="XRefSectionRecord.Padding"/>): none where it names that token — a byte of a stream's header's object
+    /// number past the token's start among them, whatever byte of that number the stream's reading started at —, or the
+    /// offset the chain reached it by.
     /// </param>
     private XRefSectionRecord NameAgain(long offset, XRefSectionRecord table, XRefSectionRecord? readAs, int shortBy)
     {
@@ -1109,6 +1338,134 @@ internal sealed partial class PdfFileReader
         };
         _structure.Add(again);
         return again;
+    }
+
+    /// <summary>
+    /// Gives the record of the hybrid file's stream that <paramref name="section"/>, read where a <c>/Prev</c> names it or
+    /// found moved near there, reads again, which the chain read only through the <c>/XRefStm</c> of a newer table
+    /// (<see cref="XRefSectionRecord.ReadOnlyThroughXRefStm"/>, #330): a stream whose header's object number ends where the
+    /// section's does, the stream told by its data, whatever byte of that number each reading started at (#332). Null for
+    /// any other section, and for the stream the table's own <c>/XRefStm</c> read in the stream's place,
+    /// <paramref name="streamsPlace"/>, which that <c>/Prev</c> takes as its table's two links reaching one section (#156).
+    /// </summary>
+    private XRefSectionRecord? StreamReadAgain(XRefSectionRecord section, XRefSectionRecord? streamsPlace) =>
+        section.State is XRefSectionState.Read or XRefSectionState.Relocated && section.NumberEnd >= 0 &&
+        _sectionsByNumberEnd.GetValueOrDefault(section.NumberEnd) is { ReadOnlyThroughXRefStm: true } stream &&
+        !ReferenceEquals(stream, streamsPlace)
+            ? stream
+            : null;
+
+    /// <summary>
+    /// Determines whether the search near the offset a <c>/Prev</c> names passes over <paramref name="stream"/>, a hybrid
+    /// file's stream the chain read only through a newer table's <c>/XRefStm</c>
+    /// (<see cref="XRefSectionRecord.ReadOnlyThroughXRefStm"/>), which that <c>/Prev</c> may take and read again, as one it
+    /// names (#330), as a newer revision's, no section that <c>/Prev</c> means: one that starts past the section whose
+    /// <c>/Prev</c> names the offset, which under updates appended to the file is newer than that section, whatever its own
+    /// <c>/Prev</c>; one that gives no <c>/Prev</c>, read from the dictionary its first reading kept as the chain reads it
+    /// (<see cref="StreamPrevious"/>), as the stream of a newer revision gives none that an update writes past the older
+    /// sections, right past the table whose <c>/Prev</c> falls short of its own section; and one whose <c>/Prev</c> reaches
+    /// what the chain has reached (<see cref="ReachedAt"/>), whose reading would end the chain in a loop at that
+    /// <c>/Prev</c> — but another stream read only through a newer table's <c>/XRefStm</c>, which that <c>/Prev</c> would
+    /// read again in its turn. Passed over as any section the chain reached is, it leaves the section that <c>/Prev</c>
+    /// names missing, as where nothing else is near, rather than the newer table's <c>/XRefStm</c> blamed for what the
+    /// <c>/Prev</c> got wrong. Any other — its <c>/Prev</c> leading to a section the chain has not reached, or giving no
+    /// offset in the file, which the chain reports as it finds it where it takes the stream — is an older revision's, tried
+    /// where it comes nearest. The stream a table's own <c>/XRefStm</c> names again is told first as one that may be that
+    /// table's own (<see cref="MayBeTablesOwn"/>), and the stream the <c>/Prev</c> reaches where it names it is not told
+    /// here (<see cref="TryRelocateXRefSection"/>).
+    /// </summary>
+    /// <remarks>
+    /// Asked where the search first comes to the stream, once for each search that does. Where it starts is known from its
+    /// record, nothing read, and tells for the search asked alone, the section whose <c>/Prev</c> is searched another at each
+    /// search. What its own <c>/Prev</c> tells is the same for any search: what a <c>/Prev</c> written as a reference leads to
+    /// is read as the chain reads it, nothing loaded or reported, and forgotten where the search does not take the stream
+    /// (<see cref="ForgetReadThrough"/>), and where it reaches, the bytes there are read as any link's are
+    /// (<see cref="ReachedAt"/>) — a probe of the place it names, up to <see cref="PdfReaderLimits.MaxTrailerLength"/> of
+    /// white space. A stream that gives no <c>/Prev</c>, or one that reaches what the chain reached, is passed over by every
+    /// later search unasked (<see cref="XRefSectionRecord.PassedOverAsNewer"/>): what the chain has reached only grows. Any
+    /// other is tried where the search comes to it, and, read again there, is asked no more.
+    /// </remarks>
+    /// <param name="stream">The record of the stream, as the newer table's <c>/XRefStm</c> read it.</param>
+    /// <param name="namedFrom">Where the section whose <c>/Prev</c> names the offset was read.</param>
+    /// <param name="named">The offsets the chain has named so far, as the file writes them.</param>
+    /// <param name="sectionsAt">What the chain first named, or read, at each position it reached.</param>
+    private bool PassesOverAsNewer(
+        XRefSectionRecord stream, long namedFrom, HashSet<long> named, Dictionary<long, XRefSectionRecord> sectionsAt)
+    {
+        // Where it starts tells first, nothing read, against the section whose /Prev is searched, another at each search;
+        // then its /Prev, read from the dictionary its first reading kept, and what that /Prev reaches, the bytes there read
+        // as any link's are, which any search would find alike: a verdict that passes the stream over so is kept, none that
+        // can change as the chain reads on, what it has reached only growing.
+        if (stream.PassedOverAsNewer || !StartsBefore(stream, namedFrom))
+        {
+            return true;
+        }
+
+        var given = StreamPrevious(stream.Trailer);
+        var reached = given >= 0 ? ReachedAt(given, named, out _) : -1;
+        stream.PassedOverAsNewer = given == NoStreamPrevious || (reached >= 0 &&
+            !(sectionsAt.GetValueOrDefault(reached) is { ReadOnlyThroughXRefStm: true } other && !ReferenceEquals(other, stream)));
+        return stream.PassedOverAsNewer;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="stream"/>, a hybrid file's stream the chain read only through a newer table's
+    /// <c>/XRefStm</c>, starts before <paramref name="table"/>, where the section whose <c>/Prev</c> reaches it, or whose
+    /// <c>/Prev</c> names the offset a search near which comes to it, was read: under updates appended to the file, an older
+    /// revision's (#330).
+    /// </summary>
+    private static bool StartsBefore(XRefSectionRecord stream, long table) => stream.Offset + stream.Padding < table;
+
+    /// <summary>
+    /// Records that the older section at <paramref name="olderFrom"/>, whose <c>/Prev</c> reaches <paramref name="stream"/>,
+    /// a hybrid file's stream the chain read only through the <c>/XRefStm</c> of a newer table, which starts before that
+    /// section, reads it again, and reports that <c>/XRefStm</c> (#330): the stream is an older revision's under updates
+    /// appended to the file, which ISO 32000-1 has a later revision's <c>/Prev</c>
+    /// name (7.5.6), and not the stream of the newer table's revision (Table 19), which is unknown, the objects only it
+    /// indexes looked for by rebuilding the index. The <c>/Prev</c> is sound, and the chain goes on through the stream's own
+    /// <c>/Prev</c>, as from any section; the rows its reading as the newer table's stream took stand, the first row for
+    /// each number. Reported where the <c>/XRefStm</c> names, once: a <c>/Prev</c> that reaches the stream again loops. So
+    /// is it where a guard keeps that <c>/Prev</c> from being read — one that stopped the older section, or cut its
+    /// trailer, or <see cref="PdfReaderLimits.MaxXRefSectionCount"/> —: the stream is an older revision's whatever the guard
+    /// hides past it.
+    /// </summary>
+    /// <remarks>
+    /// The <c>/Prev</c> reaches the stream at the offset the <c>/XRefStm</c> names, or at another — its header, a byte of its
+    /// object number, the white space before it —, or where the search near the offset it names finds it moved: the report
+    /// says that it reaches the stream, not that the two name one offset.
+    /// </remarks>
+    /// <param name="stream">The record of the stream, as the newer table's <c>/XRefStm</c> read it.</param>
+    /// <param name="olderFrom">Where the older section whose <c>/Prev</c> reaches the stream starts.</param>
+    private void ReportReadAgain(XRefSectionRecord stream, long olderFrom)
+    {
+        stream.ReadAgain = true;
+        ReportNoStream(
+            stream,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"a cross-reference stream of an older revision, which the /Prev of the section at offset {olderFrom} reaches too"));
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="first"/> and <paramref name="second"/>, two positions in the file — or -1, where a
+    /// link reaches no first token, which lies in no number —, lie in the object number of one header, each from the
+    /// header's token start to the end of that number (<see cref="NumberEndHolding"/>):
+    /// a link that names either reads the same dictionary and the same data, as two links that name one offset do (#332).
+    /// </summary>
+    /// <remarks>
+    /// Two positions farther apart than <see cref="HeaderNumberReach"/> bytes are not looked at: one of them would lie past
+    /// what the look reads around the other. At most two windows of twice that reach, for each hybrid table whose two links
+    /// name two places near each other.
+    /// </remarks>
+    private bool InOneNumber(long first, long second)
+    {
+        if (first < 0 || second < 0 || Math.Abs(first - second) >= HeaderNumberReach)
+        {
+            return false;
+        }
+
+        var end = NumberEndHolding(first);
+        return end >= 0 && NumberEndHolding(second) == end;
     }
 
     /// <summary>
