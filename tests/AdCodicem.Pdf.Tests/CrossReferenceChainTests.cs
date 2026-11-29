@@ -8807,6 +8807,7 @@ public class CrossReferenceChainTests
     [InlineData("names the stream through a reference")]
     [InlineData("names the stream as a real")]
     [InlineData("names the stream inside a value")]
+    [InlineData("opens no dictionary")]
     [InlineData("lost its trailer")]
     public void A_stream_before_the_one_a_hybrid_table_s_xrefstm_read_is_taken_where_it_comes_nearest_where_its_table_tells_nothing_within_the_bytes_searched(
         string table)
@@ -8814,7 +8815,8 @@ public class CrossReferenceChainTests
         // As above, the older revision's stream naming the oldest table through /Prev, its table alone indexing object 7.
         // The table tells nothing within the 512 bytes searched: its trailer's end lies past them, which hold no whole
         // trailer; its /XRefStm is a reference, which only a reading through the index tells, or a real, or lies inside
-        // another value; or the table lost its trailer, its revision ending at its startxref. None of those trailers
+        // another value, or in what follows a trailer keyword that opens no dictionary; or the table lost its trailer, its
+        // revision ending at its startxref. None of those trailers
         // gives a /Prev. The stream is taken where it comes nearest, as an older revision's: the chain goes on through it to
         // the oldest table, its own table unread, and what only that table indexes, object 7, reads as null (#156, #333).
         var (file, oldest, older, _, stream, newest) = table == "its trailer ends a byte past the bytes searched"

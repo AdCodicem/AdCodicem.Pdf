@@ -1863,14 +1863,62 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void A_stream_an_older_table_names_past_itself_is_not_stale_at_the_newer_table_that_names_it_as_its_own(int between)
+    [InlineData("its stream cannot be decoded")]
+    [InlineData("the newest /Prev 3 bytes off")]
+    [InlineData("the newest /XRefStm 4 bytes off")]
+    [InlineData("the older /Prev a string")]
+    [InlineData("updates between as streams")]
+    [InlineData("a copy between read past the guard")]
+    [InlineData("two copies between read past the guard")]
+    public void A_stream_copied_past_an_update_is_judged_from_the_sections_the_chain_read_and_the_oldest_naming_it_read(string shape)
+    {
+        // #321's shape, one update between unless said. A stream whose rows cannot be read stands over nothing: no finding.
+        // A section found moved is read all the same — the update's table the newest /Prev falls short of, the stream the
+        // newest /XRefStm names inside its header —, and so is a stream between, which the finding names as such. The
+        // update's table whose /Prev names no offset still records its /XRefStm, its lost /Prev between the two. Past
+        // MaxXRefSectionCount, the update's table unread, the oldest naming the chain read is the copy of the last update it
+        // read, which the finding names as the older table, the updates read before it between (#321).
+        var guarded = shape.EndsWith("past the guard", StringComparison.Ordinal);
+        var between = shape switch
+        {
+            "a copy between read past the guard" => 2,
+            "two copies between read past the guard" => 3,
+            _ => 1,
+        };
+        var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(
+            between, copiedBetween: guarded, shape: guarded ? "as written" : shape);
+        var limits = guarded ? PdfReaderLimits.Default with { MaxXRefSectionCount = between + 1 } : PdfReaderLimits.Default;
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        var stale = new PdfValidator().Validate(document).Findings
+            .Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
+            .Select(finding => (finding.Severity, finding.Location.Position, finding.Message));
+
+        if (shape == "its stream cannot be decoded")
+        {
+            stale.Should().BeEmpty();
+            return;
+        }
+
+        var olderTable = guarded ? tables[between - 1] : older;
+        var sections = shape switch
+        {
+            "updates between as streams" => Invariant($"the cross-reference stream at offset {tables[0]}, which the chain read between the two"),
+            "two copies between read past the guard" =>
+                Invariant($"the 2 sections the chain read between the two, from the cross-reference table at offset {tables[0]} on"),
+            _ => Invariant($"the cross-reference table at offset {tables[0]}, which the chain read between the two"),
+        };
+        stale.Should().Equal((PdfValidationSeverity.Warning, (long?)newest, Invariant(
+            $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {olderTable} names too: read with the newer table, the stream's rows stand over those of {sections}, and an object both give reads as the stream gives it.")));
+    }
+
+    [Fact]
+    public void A_stream_an_older_table_names_past_itself_is_not_stale_at_the_newer_table_that_names_it_as_its_own()
     {
         // An offset gone stale the other way: an update's table names, through /XRefStm, the stream the newest revision
         // writes past it, which the newest table names as its own. Read with the newest table, the stream's object 6 stands,
         // as it should; the newest table's /XRefStm is no copy, and nothing says it is.
-        var (file, _, _, _) = HybridFiles.NamingANewerStreamFromAnOlderTable(between);
+        var (file, _, _, _) = HybridFiles.NamingANewerStreamFromAnOlderTable(1);
         using var document = PdfDocument.Open(file);
 
         document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("newest six");
@@ -2037,13 +2085,14 @@ public class CrossReferenceRuleTests
     [InlineData("11 0 obj", 0)]
     [InlineData("+11 0 obj", 1)]
     [InlineData("++11 0 obj", 1)]
+    [InlineData("+-11 0 obj", 2)]
     public void An_xrefstm_naming_again_the_white_space_before_a_stream_read_from_inside_its_header_names_it_short(string header, int newestFrom)
     {
-        // The newest table's /XRefStm names stream 11 at its header's first byte, or one byte into it — a digit of its object
-        // number, the digit past a +, the second + of a run of signs —, where the chain reads it; the middle table's names the
-        // end of line before the header, the stream named again. That naming falls short of the header by the end of line,
-        // whatever byte the stream's reading started at: one imprecise offset. Read from inside the header, it was not
-        // counted (#468).
+        // The newest table's /XRefStm names stream 11 at its header's first byte, or past it — a digit of its object number,
+        // the digit past a +, the second + of a run of signs, the digit past a - the run ends with —, where the chain reads
+        // it; the middle table's names the end of line before the header, the stream named again. That naming falls short of
+        // the header by the end of line, whatever byte the stream's reading started at: one imprecise offset. Read from
+        // inside the header, it was not counted (#468).
         var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, header, newestFrom);
 
         Validate(file).Findings.Select(finding => (finding.RuleId, finding.Location.Position, finding.Message)).Should().Equal(

@@ -419,10 +419,19 @@ internal static class HybridFiles
     /// <c>Newest</c>, which indexes object 7, <c>(seven)</c>, and copies the update's <c>/XRefStm</c>, one revision late
     /// where no update lies between. Where <paramref name="readAgain"/> says so, the update's table names the stream through
     /// <c>/Prev</c> rather than <c>/XRefStm</c>, and the stream names the oldest table through <c>/Prev</c>: the update's
-    /// revision closes with a stream of its own, which the update's table's <c>/Prev</c> reads again (#330).
+    /// revision closes with a stream of its own, which the update's table's <c>/Prev</c> reads again (#330). Where
+    /// <paramref name="shape"/> says so: <c>"its stream cannot be decoded"</c>, the stream's data, given
+    /// <c>/FlateDecode</c>, holds no zlib data, so that its rows cannot be read; <c>"the newest /Prev 3 bytes off"</c>, the
+    /// newest table names through <c>/Prev</c> the place 3 bytes past the table before it, which is found moved there;
+    /// <c>"the newest /XRefStm 4 bytes off"</c>, the newest table names through <c>/XRefStm</c> the place 4 bytes into the
+    /// stream's header, where it is found moved; <c>"the older /Prev a string"</c>, the update's table gives
+    /// <c>/Prev (junk)</c>, no offset, and indexes the catalog, the page tree and the page too; or
+    /// <c>"updates between as streams"</c>, each update between closes with cross-reference stream 8, 9 and on, oldest
+    /// first, at <c>Between</c>, which indexes object 6 and itself and gives <c>/Root</c> and <c>/Prev</c>, and copies no
+    /// <c>/XRefStm</c>.
     /// </summary>
     public static (byte[] File, long Oldest, long Stream, long Older, long[] Between, long Newest) CopyingAnXRefStmPastUpdates(
-        int between, bool copiedBetween = false, bool readAgain = false)
+        int between, bool copiedBetween = false, bool readAgain = false, string shape = "as written")
     {
         var file = new HandWrittenFile(version: "1.5");
         var (catalog, pages, page) = Page(file);
@@ -430,12 +439,15 @@ internal static class HybridFiles
         file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
         var six = file.Object(6, "(old six)");
         var stream = file.Position;
-        var rows = StreamRows((1, six, 0));
+        var rows = shape == "its stream cannot be decoded" ? "x\u009c\u00ff\u00ff\u00ff\u00ff\0\u0001\u0002garbage" : StreamRows((1, six, 0));
+        var filter = shape == "its stream cannot be decoded" ? "/Filter /FlateDecode " : string.Empty;
         var streamPrev = readAgain ? Invariant($"/Prev {oldest} ") : string.Empty;
-        file.Object(5, Invariant($"<< /Type /XRef /Size 7 /W [1 4 2] /Index [6 1] {streamPrev}/Length {rows.Length} >>\nstream\n{rows}\nendstream"));
+        file.Object(5, Invariant($"<< /Type /XRef /Size 7 /W [1 4 2] /Index [6 1] {streamPrev}{filter}/Length {rows.Length} >>\nstream\n{rows}\nendstream"));
         var older = file.Position;
-        var links = readAgain ? Invariant($"/Prev {stream}") : Invariant($"/Prev {oldest} /XRefStm {stream}");
-        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n5 1\n{Row(stream)}trailer\n<< /Size 7 /Root 1 0 R {links} >>\nstartxref\n{older}\n%%EOF\n"));
+        var olderPrev = shape == "the older /Prev a string" ? "(junk)" : Invariant($"{oldest}");
+        var links = readAgain ? Invariant($"/Prev {stream}") : Invariant($"/Prev {olderPrev} /XRefStm {stream}");
+        var olderRows = shape == "the older /Prev a string" ? Invariant($"1 3\n{Row(catalog)}{Row(pages)}{Row(page)}") : string.Empty;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n{olderRows}5 1\n{Row(stream)}trailer\n<< /Size 7 /Root 1 0 R {links} >>\nstartxref\n{older}\n%%EOF\n"));
         var tables = new long[between];
         var previous = older;
         var copy = Invariant($" /XRefStm {stream}");
@@ -444,13 +456,28 @@ internal static class HybridFiles
         {
             var newSix = file.Object(6, Invariant($"(new six {between - update})"));
             tables[update] = file.Position;
-            file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(newSix)}trailer\n<< /Size 7 /Root 1 0 R /Prev {previous}{(copiedBetween ? copy : string.Empty)} >>\nstartxref\n{tables[update]}\n%%EOF\n"));
+
+            if (shape == "updates between as streams")
+            {
+                var number = 7 + between - update;
+                var updateRows = StreamRows((1, newSix, 0), (1, tables[update], 0));
+                file.Object(number, Invariant($"<< /Type /XRef /Size {number + 1} /W [1 4 2] /Index [6 1 {number} 1] /Root 1 0 R /Prev {previous} /Length {updateRows.Length} >>\nstream\n{updateRows}\nendstream"));
+                file.Raw(Invariant($"startxref\n{tables[update]}\n%%EOF\n"));
+            }
+            else
+            {
+                file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(newSix)}trailer\n<< /Size 7 /Root 1 0 R /Prev {previous}{(copiedBetween ? copy : string.Empty)} >>\nstartxref\n{tables[update]}\n%%EOF\n"));
+            }
+
             previous = tables[update];
         }
 
         var seven = file.Object(7, "(seven)");
         var newest = file.Position;
-        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n7 1\n{Row(seven)}trailer\n<< /Size 8 /Root 1 0 R /Prev {previous}{copy} >>\nstartxref\n{newest}\n%%EOF\n"));
+        var size = shape == "updates between as streams" ? 8 + between : 8;
+        var newestPrev = shape == "the newest /Prev 3 bytes off" ? previous + 3 : previous;
+        var newestCopy = shape == "the newest /XRefStm 4 bytes off" ? Invariant($" /XRefStm {stream + 4}") : copy;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n7 1\n{Row(seven)}trailer\n<< /Size {size} /Root 1 0 R /Prev {newestPrev}{newestCopy} >>\nstartxref\n{newest}\n%%EOF\n"));
         return (file.Bytes, oldest, stream, older, tables, newest);
     }
 
@@ -1537,7 +1564,9 @@ internal static class HybridFiles
     /// its trailer should start; or, giving no <c>/Prev</c>, <c>"names the stream through a reference"</c>,
     /// <c>/XRefStm 99 0 R</c>; <c>"names the stream as a real"</c>, stream 10's offset with a fractional part of zero;
     /// <c>"names the stream inside a value"</c>, <c>/XRefStm</c> in a dictionary inside the array of an <c>/Extra</c>
-    /// entry; or <c>"lost its trailer"</c>, the table's rows followed by its <c>startxref</c>. Where
+    /// entry; <c>"opens no dictionary"</c>, its <c>trailer</c> keyword followed by the keys and the <c>&gt;&gt;</c> of a
+    /// dictionary that names the stream through <c>/XRefStm</c>, but not by its <c>&lt;&lt;</c>; or <c>"lost its trailer"</c>,
+    /// the table's rows followed by its <c>startxref</c>. Where
     /// <paramref name="trailerEndsPast"/> is given, a comment before the middle table ends its trailer's dictionary that
     /// many bytes past the 512 a search near the newest table's <c>/Prev</c> reads past the place it names.
     /// </summary>
@@ -1562,6 +1591,7 @@ internal static class HybridFiles
             "names the stream through a reference" => "trailer\n<< /Size 11 /Root 1 0 R /XRefStm 99 0 R >>\n",
             "names the stream as a real" => Invariant($"trailer\n<< /Size 11 /Root 1 0 R /XRefStm {older}.0 >>\n"),
             "names the stream inside a value" => Invariant($"trailer\n<< /Size 11 /Root 1 0 R /Extra [<< /XRefStm {older} >>] >>\n"),
+            "opens no dictionary" => Invariant($"trailer\n/Size 11 /Root 1 0 R /XRefStm {older} >>\n"),
             "lost its trailer" => string.Empty,
             _ => Invariant($"trailer\n<< /Size 11 /Root 1 0 R /Prev {oldest} /XRefStm {older} >>\n"),
         };
