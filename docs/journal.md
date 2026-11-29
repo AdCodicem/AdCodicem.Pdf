@@ -38,8 +38,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Filed** under M02, in a new batch 47: [#471], [#472], [#473], [#474], and [#475] from the mutation step.
 - **Checks.** The batch check at `36c635d`, with 235 of the 242 remote documents: 14,087 unit, 3 skipped. The 72
   timing and memory tests alone; the corpus differential against `main` byte-identical over 403 documents; `Remote
-  corpus` run 153 green on the library code; the site. `ChainOpenBenchmarks` and `IndexBenchmarks` against `main`, twice,
-  alternated: within noise either way, allocations identical.
+  corpus` run 153 green on the library code; the site; CI green; every changed line Codecov counts covered.
+  `ChainOpenBenchmarks` and `IndexBenchmarks` against `main`, twice, alternated: within noise either way, allocations
+  identical.
 - **For callers.** In a damaged hybrid file, more revisions read at opening, and fewer rebuilds. `/Prev` faults are
   reported where the `/XRefStm` was blamed. The new warning is `xref.hybrid-stream-stale`, and
   `xref.offset-imprecise` counts one more shape. Other codes are unchanged.
