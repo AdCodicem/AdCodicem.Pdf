@@ -1913,6 +1913,20 @@ public class CrossReferenceRuleTests
     }
 
     [Fact]
+    public void A_stream_copied_past_updates_is_stale_naming_the_first_section_read_past_one_the_chain_could_not_read()
+    {
+        // #321's shape, two updates between, the newer one's table holding a stray name past its rows: the chain cannot read
+        // it, and goes on through its trailer's /Prev. Only a section the chain read counts between the two namings, and the
+        // finding names the older update's table, the one read between (#321, #324).
+        var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(2, shape: "the newest update's table faulted");
+        using var document = PdfDocument.Open(file);
+
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
+            .Select(finding => (finding.Location.Position, finding.Message)).Should().Equal(((long?)newest, Invariant(
+                $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of the cross-reference table at offset {tables[1]}, which the chain read between the two, and an object both give reads as the stream gives it.")));
+    }
+
+    [Fact]
     public void A_stream_an_older_table_names_past_itself_is_not_stale_at_the_newer_table_that_names_it_as_its_own()
     {
         // An offset gone stale the other way: an update's table names, through /XRefStm, the stream the newest revision

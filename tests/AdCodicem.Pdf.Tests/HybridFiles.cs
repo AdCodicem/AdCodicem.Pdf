@@ -428,7 +428,8 @@ internal static class HybridFiles
     /// <c>/Prev (junk)</c>, no offset, and indexes the catalog, the page tree and the page too; or
     /// <c>"updates between as streams"</c>, each update between closes with cross-reference stream 8, 9 and on, oldest
     /// first, at <c>Between</c>, which indexes object 6 and itself and gives <c>/Root</c> and <c>/Prev</c>, and copies no
-    /// <c>/XRefStm</c>.
+    /// <c>/XRefStm</c>; <c>"the newest update's table faulted"</c>, a name past the rows of the newest update's table, where a
+    /// subsection or its trailer should start.
     /// </summary>
     public static (byte[] File, long Oldest, long Stream, long Older, long[] Between, long Newest) CopyingAnXRefStmPastUpdates(
         int between, bool copiedBetween = false, bool readAgain = false, string shape = "as written")
@@ -466,7 +467,8 @@ internal static class HybridFiles
             }
             else
             {
-                file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(newSix)}trailer\n<< /Size 7 /Root 1 0 R /Prev {previous}{(copiedBetween ? copy : string.Empty)} >>\nstartxref\n{tables[update]}\n%%EOF\n"));
+                var fault = update == 0 && shape == "the newest update's table faulted" ? "/Bad 1\n" : string.Empty;
+                file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(newSix)}{fault}trailer\n<< /Size 7 /Root 1 0 R /Prev {previous}{(copiedBetween ? copy : string.Empty)} >>\nstartxref\n{tables[update]}\n%%EOF\n"));
             }
 
             previous = tables[update];
