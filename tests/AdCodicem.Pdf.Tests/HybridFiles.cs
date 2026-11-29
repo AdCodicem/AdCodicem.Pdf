@@ -2756,7 +2756,8 @@ internal static class HybridFiles
     /// through <c>/XRefStm</c> — or the third revision's stream, where <paramref name="xrefStmToo"/> says so —, and through
     /// <c>/Prev</c> a stale offset, by <paramref name="prev"/>: <c>"a byte that holds nothing"</c>, the byte past its own
     /// first one; <c>"the next update's stream"</c>, the end of the file it closes, where the third revision's stream starts;
-    /// <c>"its own %%EOF"</c>, the comment that ends it, before that stream. The third writes cross-reference stream 9, at
+    /// <c>"its own %%EOF"</c>, the comment that ends it, before that stream — and gives object 9 a free row where
+    /// <paramref name="freeNine"/> says so. The third writes cross-reference stream 9, at
     /// <c>Stream</c>, right past the second revision's <c>%%EOF</c>, which indexes object 6 and itself and gives no
     /// <c>/Prev</c> — or names the oldest table through it, where <paramref name="streamPrev"/> says so —, object 6,
     /// <c>(six)</c>, and a table, at <c>Newest</c>, which indexes nothing and names the second revision's table through
@@ -2764,7 +2765,7 @@ internal static class HybridFiles
     /// the search near the byte that holds nothing comes to stream 9, and to no other section.
     /// </summary>
     public static (byte[] File, long Table, long Stream, long Newest) PrevBeforeANewerRevisionsStream(
-        string prev, bool xrefStmToo = false, bool streamPrev = false)
+        string prev, bool xrefStmToo = false, bool streamPrev = false, bool freeNine = false)
     {
         var file = new HandWrittenFile(version: "1.5");
         var (catalog, pages, page) = Page(file);
@@ -2779,7 +2780,8 @@ internal static class HybridFiles
         file.Object(4, "(four)");
         var table = file.Position;
         var named = xrefStmToo ? "##########" : Invariant($"{previousStream:D10}");
-        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 9 /Root 1 0 R /Prev @@@@@@@@@@ /XRefStm {named} >>\nstartxref\n{table}\n%%EOF\n"));
+        var nine = freeNine ? "9 1\n0000000000 00001 f \n" : string.Empty;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n{nine}trailer\n<< /Size 9 /Root 1 0 R /Prev @@@@@@@@@@ /XRefStm {named} >>\nstartxref\n{table}\n%%EOF\n"));
         var stream = file.Position;
         var six = stream + 160;
         var rows = StreamRows((1, six, 0), (1, stream, 0));
@@ -2810,16 +2812,17 @@ internal static class HybridFiles
     /// than 512 bytes before the update. The update writes cross-reference stream 11, at <c>Stream</c>, which indexes object
     /// 5, <c>(five)</c>, and itself and gives no <c>/Prev</c>; objects 5 and 6, <c>(six)</c>; a table, at <c>Table</c>,
     /// which indexes object 6, gives object 11 a row by <paramref name="row"/> — <c>"free"</c>, <c>"in use"</c> at
-    /// <c>Stream</c>, or <c>"none"</c> —, and names through <c>/Prev</c> the place <paramref name="prevFrom"/> bytes past
+    /// <c>Stream</c>, <c>"in use elsewhere"</c>, at object 6, or <c>"none"</c> —, and names through <c>/Prev</c> the place <paramref name="prevFrom"/> bytes past
     /// the start of stream 11's header, a stale offset where the oldest table is meant: its first byte, at 0; the end of line
     /// before it, at -1; the <c>%%EOF</c> before it, at -6; the second digit of its number, at 1, from which it reads as
-    /// object 1 — its trailer ending with <paramref name="trailerTail"/> past that <c>/Prev</c>. Last, a table, at
+    /// object 1 — its rows followed by <paramref name="rowsTail"/>, and its trailer ending with
+    /// <paramref name="trailerTail"/> past that <c>/Prev</c>. Last, a table, at
     /// <c>Newest</c>, which indexes nothing and names through <c>/Prev</c> the place <paramref name="tableShortBy"/> bytes
     /// before that table, inside the <c>endobj</c> before it where not 0, and stream 11 through <c>/XRefStm</c>: the chain
     /// reads stream 11 through it first.
     /// </summary>
     public static (byte[] File, long Oldest, long Stream, long Table, long Newest) UpdateWritingItsStreamBeforeItsTables(
-        int prevFrom, string row, bool near = true, int tableShortBy = 0, string trailerTail = "")
+        int prevFrom, string row, bool near = true, int tableShortBy = 0, string trailerTail = "", string rowsTail = "")
     {
         var file = new HandWrittenFile(version: "1.5");
         var (catalog, pages, page) = Page(file);
@@ -2839,9 +2842,10 @@ internal static class HybridFiles
         {
             "free" => "11 1\n0000000000 00001 f \n",
             "in use" => "11 1\n" + Row(stream),
+            "in use elsewhere" => "11 1\n" + Row(six),
             _ => string.Empty,
         };
-        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(six)}{eleven}trailer\n<< /Size 12 /Root 1 0 R /Prev {stream + prevFrom}{trailerTail} >>\nstartxref\n{table}\n%%EOF\n"));
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(six)}{eleven}{rowsTail}trailer\n<< /Size 12 /Root 1 0 R /Prev {stream + prevFrom}{trailerTail} >>\nstartxref\n{table}\n%%EOF\n"));
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 12 /Root 1 0 R /Prev {table - tableShortBy} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
         return (file.Bytes, oldest, stream, table, newest);

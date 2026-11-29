@@ -11543,8 +11543,9 @@ public class CrossReferenceChainTests
     [InlineData("the next update's stream", 0, false)]
     [InlineData("its own %%EOF", 6, false)]
     [InlineData("the next update's stream", 0, true)]
+    [InlineData("the next update's stream", 0, false, true)]
     public void A_prev_that_reaches_a_stream_only_a_newer_table_s_xrefstm_read_written_past_its_own_table_ends_the_chain_in_a_loop(
-        string prev, int shortBy, bool xrefStmToo)
+        string prev, int shortBy, bool xrefStmToo, bool freeNine = false)
     {
         // The second revision's table names through /Prev, stale, the end of the file it closes, where the third revision's
         // stream starts, or the %%EOF before it, as Acrobat's PDFMaker leaves it; only the newest table's /XRefStm names that
@@ -11552,8 +11553,9 @@ public class CrossReferenceChainTests
         // past the table whose /Prev reaches it, the stream is newer than that table under updates appended to the file, no
         // older revision's: the /Prev is at fault, and loops back to what the chain read, no /XRefStm blamed. The /Prev read
         // the stream again, the newest table's /XRefStm reported, and the second's as naming what its /Prev names too, and
-        // the chain ended at the stream, which gives no /Prev, the first revision unread (#330).
-        var (file, table, stream, newest) = HybridFiles.PrevBeforeANewerRevisionsStream(prev, xrefStmToo);
+        // the chain ended at the stream, which gives no /Prev, the first revision unread (#330). A free row the table gives
+        // the stream's number makes it no revision's own that the table's /Prev is stale at: it starts past that table.
+        var (file, table, stream, newest) = HybridFiles.PrevBeforeANewerRevisionsStream(prev, xrefStmToo, freeNine: freeNine);
         using var document = PdfDocument.Open(file);
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.Kind, section.Offset)).Take(3).Should().Equal(
@@ -11611,6 +11613,8 @@ public class CrossReferenceChainTests
     [InlineData(0, "in use", true, 3)]
     [InlineData(0, "none", true)]
     [InlineData(1, "none", true)]
+    [InlineData(0, "in use elsewhere", true)]
+    [InlineData(0, "none", true, 3)]
     public void A_table_s_prev_stale_at_its_own_revision_s_stream_looks_for_the_section_it_means(
         int prevFrom, string row, bool near, int tableShortBy = 0)
     {
@@ -11621,13 +11625,15 @@ public class CrossReferenceChainTests
         // its own revision's, never its previous section: it is neither read again nor looped on, and the search near the
         // /Prev passes it over, finding the oldest table within its 512 bytes, the offset adjusted, or nothing, the section
         // missing; no /XRefStm is reported. So it is where the newest table's /Prev falls 3 bytes short of that table, found
-        // moved, its rows those of the place the search took. Where it gives none, the stream is read again as an older
-        // revision's, the newest table's /XRefStm reported (#330). The /XRefStm was reported whatever the rows (#466).
+        // moved, its rows those of the place the search took. Where it gives none, or one in use at another offset, the
+        // stream is read again as an older revision's, the newest table's /XRefStm reported (#330). The /XRefStm was reported
+        // whatever the rows (#466).
         var (file, oldest, stream, table, newest) = HybridFiles.UpdateWritingItsStreamBeforeItsTables(prevFrom, row, near, tableShortBy);
         var named = stream + prevFrom;
+        var own = row is "free" or "in use";
         using var document = PdfDocument.Open(file);
 
-        (string, XRefSectionState, XRefSectionKind, long) previous = row == "none"
+        (string, XRefSectionState, XRefSectionKind, long) previous = !own
             ? ("/Prev", XRefSectionState.Read, XRefSectionKind.Stream, named)
             : near ? ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, oldest) : ("/Prev", XRefSectionState.NotFound, XRefSectionKind.Unknown, named);
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
@@ -11638,27 +11644,27 @@ public class CrossReferenceChainTests
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
             [
                 .. tableShortBy > 0 ? [(PdfDiagnosticCodes.XRefOffsetAdjusted, table)] : Array.Empty<(string, long)>(),
-                row == "none" ? (PdfDiagnosticCodes.XRefHybridStreamLost, stream)
+                !own ? (PdfDiagnosticCodes.XRefHybridStreamLost, stream)
                 : near ? (PdfDiagnosticCodes.XRefOffsetAdjusted, oldest)
                 : (PdfDiagnosticCodes.XRefSectionMissing, named),
-                .. row == "none" || !near ? [(PdfDiagnosticCodes.XRefRebuilt, -1L)] : Array.Empty<(string, long)>(),
+                .. !own || !near ? [(PdfDiagnosticCodes.XRefRebuilt, -1L)] : Array.Empty<(string, long)>(),
             ]);
         document.Reader.Structure.LoopOffset.Should().Be(-1);
         Text(document, 5).Should().Be("five");
         Text(document, 6).Should().Be("six");
         Text(document, 4).Should().Be("four");
-        document.WasRepaired.Should().Be(row == "none" || !near);
+        document.WasRepaired.Should().Be(!own || !near);
 
         var findings = new PdfValidator().Validate(document).Findings
             .Where(finding => finding.RuleId.StartsWith("xref.", StringComparison.Ordinal))
             .Select(finding => (finding.RuleId, finding.Location.Position)).ToList();
         findings.Should().Contain(
-            row == "none" ? (PdfValidationRuleIds.XRefHybridStreamWrong, newest)
+            !own ? (PdfValidationRuleIds.XRefHybridStreamWrong, newest)
             : near ? (PdfValidationRuleIds.XRefSectionShifted, oldest)
             : (PdfValidationRuleIds.XRefSectionNotFound, named));
         findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.XRefChainLoop);
 
-        if (row != "none")
+        if (own)
         {
             findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamWrong);
         }
@@ -11686,6 +11692,26 @@ public class CrossReferenceChainTests
             diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost || diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle);
         document.Reader.Structure.LoopOffset.Should().Be(-1);
         document.Reader.Structure.Sections.Should().HaveCount(3).And.Subject.Last().Offset.Should().Be(table);
+    }
+
+    [Fact]
+    public void A_table_read_on_past_a_fault_in_its_rows_whose_prev_is_stale_at_its_own_revision_s_stream_looks_for_the_section_it_means()
+    {
+        // The file of the test above, the table giving stream 11 a row in use and its /Prev naming the stream's header, a stray
+        // name past its rows: the table cannot be read, and the chain goes on through its trailer's /Prev. The row read before
+        // the fault tells the stream the table's own revision's all the same: the /Prev is stale, the search near it passes
+        // the stream over and finds the oldest table, and no /XRefStm is reported (#324, #466).
+        var (file, oldest, stream, table, newest) = HybridFiles.UpdateWritingItsStreamBeforeItsTables(0, "in use", rowsTail: "/Bad 1\n");
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Malformed, XRefSectionKind.Table, table),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, oldest));
+        document.Diagnostics.Should().NotContain(diagnostic =>
+            diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost || diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle);
+        Text(document, 4).Should().Be("four");
     }
 
     [Theory]
