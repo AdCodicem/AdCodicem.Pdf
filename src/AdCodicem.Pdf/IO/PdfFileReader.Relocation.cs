@@ -68,8 +68,9 @@ internal sealed partial class PdfFileReader
     /// already read places there, and one that gives no offset in the file as another offset —: one that gives none, or
     /// gives the offset the table's <c>/Prev</c> names, hands the chain nothing on, or back to that offset, and is
     /// tried once every other place was, nearest first among those, the stream the <c>/XRefStm</c> read, or names again,
-    /// among them where its <c>/Prev</c> names the table's, and never where it gives none, as any section the chain reached
-    /// is passed over (#188); one whose <c>/Prev</c> names another offset is tried where it comes nearest, the stream the
+    /// among them where its <c>/Prev</c> names the table's — the one a newer table's <c>/XRefStm</c> read told then by where
+    /// it starts, as a first try tells it, passed over where it starts past the section whose <c>/Prev</c> names the offset
+    /// (#467) —, and never where it gives none, as any section the chain reached is passed over (#188); one whose <c>/Prev</c> names another offset is tried where it comes nearest, the stream the
     /// <c>/XRefStm</c> read, or names again, among them. A dictionary a guard cut keeps its nearest-first place, whatever <c>/Prev</c>
     /// the cut may hide: where it declared itself a section before the cut, it is the section found moved, and the
     /// guard's, as any such place is (ADR 34). A stream taken whose <c>/Prev</c> names no older section is read whole
@@ -320,9 +321,11 @@ internal sealed partial class PdfFileReader
             // place, an older revision's (#330). But the stream the /Prev reached where it names it, by the offset a newer
             // table's /XRefStm named and found it moved from, or by a byte of its number from which no header reads: judged
             // an older revision's already, at the top of the chain's loop, where that /Prev starts no loop, it is read again
-            // where the search comes to it, as where the /Prev names its header.
-            if (readAgain && !retry && candidate != takeAt && !ReferenceEquals(reachedThere, reachedByPrevious) &&
-                PassesOverAsNewer(reachedThere!, section.NamedFrom, named!, sectionsAt!))
+            // where the search comes to it, as where the /Prev names its header. A stream put back as one that may be the
+            // table's own, its /Prev naming what the table's names, is told on its retry by where it starts, as a first try
+            // tells it (#467).
+            if (readAgain && candidate != takeAt && !ReferenceEquals(reachedThere, reachedByPrevious) &&
+                (retry ? !StartsBefore(reachedThere!, section.NamedFrom) : PassesOverAsNewer(reachedThere!, section.NamedFrom, named!, sectionsAt!)))
             {
                 ForgetReadThrough(readThrough);
                 continue;

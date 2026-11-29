@@ -11546,6 +11546,33 @@ public class CrossReferenceChainTests
     }
 
     [Theory]
+    [InlineData("another stream")]
+    [InlineData("its table's copy")]
+    [InlineData("a long run of signs")]
+    public void A_stream_only_a_newer_table_s_xrefstm_read_is_read_again_only_where_it_starts_before_the_section_whose_prev_reaches_it(string path)
+    {
+        // A stream the chain read only through a newer table's /XRefStm, reached by another way than the top of the chain's
+        // loop tells: through the /Prev of a stream the search near the table's /Prev comes to; by the search's retry of
+        // the stream the table's own /XRefStm names again, put back as one that may be the table's own; by a /Prev that
+        // names a sign of a run of more than 64 before its header, read there. Each is read again only as an older
+        // revision's, where it starts before the section whose /Prev reaches it: the first lies past the stream whose /Prev
+        // reaches it, which the search passes over, the others past the table. The section is reported missing, or the
+        // stream read where the /Prev names it as any section, and no /XRefStm is reported. Each was read again, the newer
+        // /XRefStm reported, and, on the first two, a /Prev looped back to it (#467).
+        var (file, _, _, _, named, _) = HybridFiles.StreamAnOlderTablesPrevReachesThroughAnotherPath(path);
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            path == "a long run of signs" ? [] : [(PdfDiagnosticCodes.XRefSectionMissing, named), (PdfDiagnosticCodes.XRefRebuilt, -1)]);
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
+        document.Reader.Structure.Sections.Should().NotContain(section => section.ReadAgain);
+        Text(document, 8).Should().Be("eight");
+        Text(document, 9).Should().Be("nine");
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().NotContain(
+            [PdfValidationRuleIds.XRefHybridStreamWrong, PdfValidationRuleIds.XRefChainLoop]);
+    }
+
+    [Theory]
     [InlineData(30, 30, "the table", false)]
     [InlineData(30, 30, "the newest table", false)]
     [InlineData(30, 30, "the table", true)]
@@ -11689,9 +11716,10 @@ public class CrossReferenceChainTests
         // stream 12 again, and its /Prev falls 7 bytes short of stream 11, an older revision's, which its search takes and
         // reads again, its own /Prev naming the oldest table: no loop. The newest table's /XRefStm, which names stream 11,
         // is reported; the third revision's, which names stream 12, is a copy, and names no section its /Prev reads (#156,
-        // #330). Where stream 11's own /Prev names stream 12, written past it, a newer revision's, that /Prev is at fault and
-        // loops back to what the chain read, the fourth revision's /XRefStm, which names stream 12, not blamed: stream 12 was
-        // read again in its turn, and that /XRefStm reported.
+        // #330). Where stream 11's own /Prev names stream 12, written past it, a newer revision's, stream 11's reading would
+        // loop back there: the search passes it over, as one whose /Prev leads back to what the chain reached, and takes the
+        // oldest table, the nearest section it has not reached, no /XRefStm reported. Stream 11 was read again, the newest
+        // table's /XRefStm reported, and its /Prev looped back to stream 12 (#467).
         var (file, oldest, first, second, table, middle, newest) = HybridFiles.NamingAgainOneStreamAndFallingShortOfAnother(firstNamesSecond);
         using var document = PdfDocument.Open(file);
 
@@ -11703,17 +11731,16 @@ public class CrossReferenceChainTests
                 ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, second),
                 ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, table),
                 ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, second),
-                ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, first),
-                .. firstNamesSecond ? [] : new[] { ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest) },
+                .. firstNamesSecond
+                    ? [("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, oldest)]
+                    : new[] { ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, first), ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest) },
             ]);
-        document.Diagnostics.Take(3).Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
-            [
-                (PdfDiagnosticCodes.XRefOffsetAdjusted, first),
-                (PdfDiagnosticCodes.XRefHybridStreamLost, first),
-                .. firstNamesSecond ? [(PdfDiagnosticCodes.XRefChainCycle, second)] : Array.Empty<(string, long)>(),
-            ]);
-        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Should().Be(1);
-        document.Reader.Structure.LoopOffset.Should().Be(firstNamesSecond ? second : -1);
+        document.Diagnostics.Take(2).Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            firstNamesSecond
+                ? [(PdfDiagnosticCodes.XRefOffsetAdjusted, oldest)]
+                : [(PdfDiagnosticCodes.XRefOffsetAdjusted, first), (PdfDiagnosticCodes.XRefHybridStreamLost, first)]);
+        document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost).Should().Be(firstNamesSecond ? 0 : 1);
+        document.Reader.Structure.LoopOffset.Should().Be(-1);
         Text(document, 4).Should().Be("four");
         Text(document, 6).Should().Be("six");
     }

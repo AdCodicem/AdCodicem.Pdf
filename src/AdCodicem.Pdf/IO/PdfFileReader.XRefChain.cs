@@ -1410,12 +1410,15 @@ internal sealed partial class PdfFileReader
     /// (<see cref="XRefSectionRecord.ReadOnlyThroughXRefStm"/>, #330): a stream whose header's object number ends where the
     /// section's does, the stream told by its data, whatever byte of that number each reading started at (#332). Null for
     /// any other section, and for the stream the table's own <c>/XRefStm</c> read in the stream's place,
-    /// <paramref name="streamsPlace"/>, which that <c>/Prev</c> takes as its table's two links reaching one section (#156).
+    /// <paramref name="streamsPlace"/>, which that <c>/Prev</c> takes as its table's two links reaching one section (#156),
+    /// and for one that starts past the section whose <c>/Prev</c> names the offset, newer than it, which a reading there
+    /// reads as any section, a <c>/Prev</c> that names a sign of a run of more than <see cref="HeaderNumberReach"/> before
+    /// its header among them, the place told by the byte (#467).
     /// </summary>
     private XRefSectionRecord? StreamReadAgain(XRefSectionRecord section, XRefSectionRecord? streamsPlace) =>
         section.State is XRefSectionState.Read or XRefSectionState.Relocated && section.NumberEnd >= 0 &&
         _sectionsByNumberEnd.GetValueOrDefault(section.NumberEnd) is { ReadOnlyThroughXRefStm: true } stream &&
-        !ReferenceEquals(stream, streamsPlace)
+        !ReferenceEquals(stream, streamsPlace) && StartsBefore(stream, section.NamedFrom)
             ? stream
             : null;
 
@@ -1429,8 +1432,9 @@ internal sealed partial class PdfFileReader
     /// (<see cref="StreamPrevious"/>), as the stream of a newer revision gives none that an update writes past the older
     /// sections, right past the table whose <c>/Prev</c> falls short of its own section; and one whose <c>/Prev</c> reaches
     /// what the chain has reached (<see cref="ReachedAt"/>), whose reading would end the chain in a loop at that
-    /// <c>/Prev</c> — but another stream read only through a newer table's <c>/XRefStm</c>, which that <c>/Prev</c> would
-    /// read again in its turn. Passed over as any section the chain reached is, it leaves the section that <c>/Prev</c>
+    /// <c>/Prev</c> — but another stream read only through a newer table's <c>/XRefStm</c> that starts before this one,
+    /// which that <c>/Prev</c> would read again in its turn, as an older revision's; one past it, that <c>/Prev</c> would
+    /// loop back to (#467). Passed over as any section the chain reached is, it leaves the section that <c>/Prev</c>
     /// names missing, as where nothing else is near, rather than the newer table's <c>/XRefStm</c> blamed for what the
     /// <c>/Prev</c> got wrong. Any other — its <c>/Prev</c> leading to a section the chain has not reached, or giving no
     /// offset in the file, which the chain reports as it finds it where it takes the stream — is an older revision's, tried
@@ -1468,7 +1472,8 @@ internal sealed partial class PdfFileReader
         var given = StreamPrevious(stream.Trailer);
         var reached = given >= 0 ? ReachedAt(given, named, out _) : -1;
         stream.PassedOverAsNewer = given == NoStreamPrevious || (reached >= 0 &&
-            !(sectionsAt.GetValueOrDefault(reached) is { ReadOnlyThroughXRefStm: true } other && !ReferenceEquals(other, stream)));
+            !(sectionsAt.GetValueOrDefault(reached) is { ReadOnlyThroughXRefStm: true } other && !ReferenceEquals(other, stream) &&
+                StartsBefore(other, stream.Offset + stream.Padding)));
         return stream.PassedOverAsNewer;
     }
 
