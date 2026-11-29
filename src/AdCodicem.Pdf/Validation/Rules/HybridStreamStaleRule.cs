@@ -26,7 +26,9 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// wrote it, as its <c>/Size</c> is judged there (<see cref="SizeWrongRule"/>): the sections between are every one the
 /// chain read past it, a table between that names it again among them, whose rows come after the stream's all the same.
 /// Only a section the chain read, where it was named or found moved, counts: one it could not read gives no row, and a
-/// naming again reads nothing.
+/// naming again reads nothing. A stream that starts past the oldest table that names it is not that table's revision's,
+/// which wrote its stream before its table: there the older table's <c>/XRefStm</c> names a newer revision's stream, as an
+/// offset gone stale leaves it, and the newer table's naming is no copy; nothing is judged.
 /// </para>
 /// <para>
 /// A stream that an older section's <c>/Prev</c> reads again, one that starts before that section, is an older revision's,
@@ -104,9 +106,10 @@ internal sealed class HybridStreamStaleRule : IValidationRule
 
             var between = readBefore[table] - readBefore[index + 1];
 
-            // Past the report's room, the stream is counted, its finding not written (#168): there are as many as the chain
-            // reads hybrid files' streams.
-            if (between <= 0 || !context.HasRoomFor(this))
+            // An older table names its own revision's stream, which was written before it: a stream that starts past it is a
+            // newer revision's, and that older table's /XRefStm the stale link, not the newer's copy. Past the report's room,
+            // the stream is counted, its finding not written (#168): there are as many as the chain reads hybrid files' streams.
+            if (between <= 0 || stream.Offset > sections[table].Offset || !context.HasRoomFor(this))
             {
                 continue;
             }

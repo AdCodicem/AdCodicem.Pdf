@@ -455,6 +455,41 @@ internal static class HybridFiles
     }
 
     /// <summary>
+    /// <see cref="CopyingAnXRefStmPastUpdates"/> with the older link gone stale the other way: an update's table names,
+    /// through <c>/XRefStm</c>, the stream the newest revision writes past it, object 6 again, which the newest table names
+    /// as its own; <paramref name="between"/> updates past the older table write object 6 too. Every offset the older table
+    /// gives is written in ten digits.
+    /// </summary>
+    public static (byte[] File, long Stream, long Older, long Newest) NamingANewerStreamFromAnOlderTable(int between)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        var older = file.Position;
+        const string Placeholder = "SSSSSSSSSS";
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 7 /Root 1 0 R /Prev {oldest} /XRefStm {Placeholder} >>\nstartxref\n{older}\n%%EOF\n"));
+        var previous = older;
+
+        for (var update = 1; update <= between; update++)
+        {
+            var newSix = file.Object(6, Invariant($"(new six {update})"));
+            var table = file.Position;
+            file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(newSix)}trailer\n<< /Size 7 /Root 1 0 R /Prev {previous} >>\nstartxref\n{table}\n%%EOF\n"));
+            previous = table;
+        }
+
+        var six = file.Object(6, "(newest six)");
+        var stream = file.Position;
+        var rows = StreamRows((1, six, 0));
+        file.Object(5, Invariant($"<< /Type /XRef /Size 7 /W [1 4 2] /Index [6 1] /Length {rows.Length} >>\nstream\n{rows}\nendstream"));
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n5 1\n{Row(stream)}trailer\n<< /Size 7 /Root 1 0 R /Prev {previous} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+        var text = Encoding.Latin1.GetString(file.Bytes).Replace(Placeholder, Invariant($"{stream:D10}"), StringComparison.Ordinal);
+        return (Encoding.Latin1.GetBytes(text), stream, older, newest);
+    }
+
+    /// <summary>
     /// An empty document whose <paramref name="tables"/> tables, each naming the one before through <c>/Prev</c>, index the
     /// catalog and the page tree, and whose <c>/XRefStm</c> names, in every table when <paramref name="every"/> and in the
     /// newest alone otherwise, cross-reference stream 3, which declares <paramref name="rows"/> free rows from object 100,

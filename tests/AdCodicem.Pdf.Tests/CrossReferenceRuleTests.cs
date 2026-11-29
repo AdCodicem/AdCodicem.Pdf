@@ -1862,6 +1862,21 @@ public class CrossReferenceRuleTests
             .Should().Equal(stale ? [newest] : Array.Empty<long?>());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_stream_an_older_table_names_past_itself_is_not_stale_at_the_newer_table_that_names_it_as_its_own(int between)
+    {
+        // An offset gone stale the other way: an update's table names, through /XRefStm, the stream the newest revision
+        // writes past it, which the newest table names as its own. Read with the newest table, the stream's object 6 stands,
+        // as it should; the newest table's /XRefStm is no copy, and nothing says it is.
+        var (file, _, _, _) = HybridFiles.NamingANewerStreamFromAnOlderTable(between);
+        using var document = PdfDocument.Open(file);
+
+        document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("newest six");
+        FindingsOf(document).Should().BeEmpty();
+    }
+
     [Fact]
     public void A_stream_an_older_section_s_prev_reads_again_is_wrong_where_the_chain_read_it_first_and_not_stale()
     {
