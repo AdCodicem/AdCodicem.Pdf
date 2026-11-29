@@ -8948,6 +8948,22 @@ public class CrossReferenceChainTests
     }
 
     [Fact]
+    public void A_table_whose_xrefstm_names_the_end_of_file_marker_glued_to_a_stream_s_header_does_not_tell_it()
+    {
+        // The newest table's /Prev falls into stream 10, glued to the end-of-file marker before it. A table farther off, which
+        // gives no /Prev, names through /XRefStm the marker's F: the token there runs on into the stream's object number, but
+        // as a keyword, not the header's number, and the table tells nothing. The stream is found moved, and its /Prev leads
+        // to the oldest table (#333).
+        var (file, oldest, older, _, newest) = HybridFiles.NamingTheEndOfFileMarkerGluedToAStream();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Skip(2).Should().Equal(
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, older),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.Reader.Structure.Sections[0].Offset.Should().Be(newest);
+    }
+
+    [Fact]
     public void A_stream_at_the_first_byte_of_a_file_without_a_header_whose_table_declares_nothing_is_told_once_a_search()
     {
         // The newest table's /Prev falls into the dictionary of the stream at offset 0, which a table quoted in a comment in

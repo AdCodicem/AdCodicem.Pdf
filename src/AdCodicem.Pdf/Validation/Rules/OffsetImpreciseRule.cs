@@ -131,8 +131,10 @@ internal sealed class OffsetImpreciseRule : IValidationRule
     /// whatever byte of that number, or of the run of signs it is written with, the reading started at (#332, #468).
     /// </summary>
     /// <remarks>
-    /// The chain ties a naming to a stream's header through its object number only within
-    /// <see cref="PdfFileReader.HeaderNumberReach"/> bytes of where that number ends: no more is read, nor allocated.
+    /// The chain ties a naming to a stream's header through its object number within
+    /// <see cref="PdfFileReader.HeaderNumberReach"/> bytes of where that number ends, and no more is read here, nor
+    /// allocated. A naming tied past that reach — an <c>/XRefStm</c> left to a <c>/Prev</c> that read the stream again
+    /// farther into its header's run of signs — is not counted, though it falls short of the header (#475).
     /// </remarks>
     private static bool StartsAt(PdfFileSource source, XRefSectionRecord read, long start)
     {

@@ -2145,6 +2145,43 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
+    [InlineData(65, 64)]
+    [InlineData(81, 80)]
+    public void A_naming_again_crossing_a_long_run_of_signs_to_a_stream_read_again_is_not_counted(int signs, int into)
+    {
+        // Stream 11's header is written with a run of 64 signs or more: the newest table's /XRefStm names the run's first sign,
+        // its /Prev a sign 64 bytes on or more, which reads the stream again, and the /XRefStm is left to that reading. The
+        // oldest table's /XRefStm names the end of line before the header and is tied to that reading, which started past
+        // the 64 bytes the rule looks at: it is not counted imprecise, though it falls 1 byte short of the header (#475).
+        var (file, stream, _) = HybridFiles.NamingAStreamReadAgainFromALongRunOfSigns(signs, into);
+
+        Validate(file).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+            .Select(finding => finding.Location.Position).Should().NotContain(stream - 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_naming_again_is_counted_imprecise_only_where_the_source_still_gives_the_bytes_it_crossed(bool cut)
+    {
+        // As above, stream 11's header written 9011 0 obj and read from its 11: the middle table's naming again of the end of
+        // line before the header is counted where the source gives the 90 between. Cut short at the header once the document
+        // is open, as a file source reading a file another process truncated, the source gives none of them, and the naming
+        // is not counted (#468).
+        var (file, _, stream, _, _) = HybridFiles.NamingAStreamFromTwoPlaces(-1, 0, middle: true, "9011 0 obj", 2);
+        using var source = new CutShortSource(file);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        if (cut)
+        {
+            source.CutAt((int)stream);
+        }
+
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefOffsetImprecise)
+            .Select(finding => finding.Location.Position).Contains(stream - 1).Should().Be(!cut);
+    }
+
+    [Theory]
     [InlineData("13 0 obj", -4, "")]
     [InlineData("+13 0 obj", -4, "")]
     [InlineData("+-13 0 obj", 30, "")]
