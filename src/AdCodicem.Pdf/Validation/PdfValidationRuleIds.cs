@@ -168,6 +168,13 @@ public static class PdfValidationRuleIds
     public const string XRefHybridStreamWrong = "xref.hybrid-stream-wrong";
 
     /// <summary>
+    /// A hybrid file's cross-reference stream that an older table names through <c>/XRefStm</c> is named too by a newer
+    /// table, and the chain reads sections between the two: read with the newer table, the stream's rows stand over the
+    /// updates those sections made (#321). <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string XRefHybridStreamStale = "xref.hybrid-stream-stale";
+
+    /// <summary>
     /// An in-use entry places its object where it is not, nor near it; or in an object stream that does not hold
     /// it, or holds it written as a stream. <see cref="PdfValidationSeverity.Error"/>.
     /// </summary>

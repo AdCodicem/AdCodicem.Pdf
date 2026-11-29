@@ -66,6 +66,7 @@ public sealed class ValidationProfile
             new ChainLoopRule(),
             new ChainEmptyRule(),
             new HybridStreamWrongRule(),
+            new HybridStreamStaleRule(),
             new EntryBrokenRule(),
             new EntryShiftedRule(),
             new EntryUnconfirmedRule(),

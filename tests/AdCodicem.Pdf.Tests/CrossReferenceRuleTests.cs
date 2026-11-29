@@ -1806,6 +1806,80 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public void A_stream_a_newer_table_copies_past_updates_is_stale_at_that_table_naming_the_sections_read_between(int between, bool copiedBetween)
+    {
+        // #321's shape: the update's stream places object 6, which each update past it writes again, and the newest table
+        // copies the update's /XRefStm, as the updates between do too where said. The chain reads the stream where the newest
+        // names it, before the updates between: object 6 reads as the stream gives it, as the trailers claim, a warning at
+        // the newest table, which names the stream and the sections read between, a table that names it again among them.
+        // A copy one revision late, no update between, earns nothing. The file was read so with no word.
+        var (file, _, stream, older, tables, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(between, copiedBetween);
+        using var document = PdfDocument.Open(file);
+
+        document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("old six");
+        var findings = FindingsOf(document);
+
+        if (between == 0)
+        {
+            findings.Should().BeEmpty();
+            return;
+        }
+
+        var sections = between == 1
+            ? Invariant($"the cross-reference table at offset {tables[0]}, which the chain read between the two")
+            : Invariant($"the {between} sections the chain read between the two, from the cross-reference table at offset {tables[0]} on");
+        findings.Should().Equal((PdfValidationRuleIds.XRefHybridStreamStale, PdfValidationSeverity.Warning, (long?)newest, Invariant(
+            $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of {sections}, and an object both give reads as the stream gives it.")));
+    }
+
+    [Theory]
+    [InlineData(2, 0, false)]
+    [InlineData(3, 0, true)]
+    [InlineData(0, 3, true)]
+    public void A_stream_copied_past_an_update_is_stale_only_where_the_chain_reaches_the_older_table_that_names_it(
+        int maxSections, int maxEntries, bool stale)
+    {
+        // #321's shape, read under MaxXRefSectionCount or MaxIndexEntries. Two sections, the newest table and the update
+        // between, leave unread the update's table, whose /XRefStm names the stream again: whether an older table names it is
+        // the guard's to hide, which xref.checked-in-part says, and nothing is judged. Three read that table, the oldest past
+        // the guard; an index of three entries fills at that table's rows, its /XRefStm judged as a whole read judges it
+        // (#264). Either way the stream is stale, as in the file read whole.
+        var (file, _, _, _, _, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(1);
+        var limits = maxSections > 0
+            ? PdfReaderLimits.Default with { MaxXRefSectionCount = maxSections }
+            : PdfReaderLimits.Default with { MaxIndexEntries = maxEntries };
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        var findings = FindingsOf(document);
+
+        findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.XRefCheckedInPart);
+        findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale).Select(finding => finding.Position)
+            .Should().Equal(stale ? [newest] : Array.Empty<long?>());
+    }
+
+    [Fact]
+    public void A_stream_an_older_section_s_prev_reads_again_is_wrong_where_the_chain_read_it_first_and_not_stale()
+    {
+        // The update's revision closes with stream 5, which the update's table names through /Prev; the newest table and the
+        // two updates between name it through /XRefStm. The /Prev reads it again, an older revision's: the newest table's
+        // /XRefStm, which the chain read it through first, names no stream of its revision, an error, and the update between
+        // whose rows the stream's stand over is said no more (#330).
+        var (file, _, _, _, _, newest) = HybridFiles.CopyingAnXRefStmPastUpdates(2, copiedBetween: true, readAgain: true);
+        using var document = PdfDocument.Open(file);
+
+        var findings = FindingsOf(document);
+
+        findings.Where(finding => finding.Severity == PdfValidationSeverity.Error).Select(finding => (finding.RuleId, finding.Position))
+            .Should().Equal((PdfValidationRuleIds.XRefHybridStreamWrong, newest));
+        findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefHybridStreamStale);
+    }
+
+    [Theory]
     [InlineData(1, 0, true)]
     [InlineData(1, -7, true)]
     [InlineData(2, 1, true)]

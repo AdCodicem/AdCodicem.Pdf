@@ -70,6 +70,7 @@ public class ValidatorTests
             PdfValidationRuleIds.XRefChainLoop,
             PdfValidationRuleIds.XRefChainEmpty,
             PdfValidationRuleIds.XRefHybridStreamWrong,
+            PdfValidationRuleIds.XRefHybridStreamStale,
             PdfValidationRuleIds.XRefEntryBroken,
             PdfValidationRuleIds.XRefEntryShifted,
             PdfValidationRuleIds.XRefEntryUnconfirmed,
