@@ -21,9 +21,10 @@ public class CorpusReadingTests
 {
     /// <summary>
     /// The longest any one operation on a corpus document may take — opening it, reading every object, walking its pages,
-    /// validating it, refusing it encrypted (#193) —, in the processor time of the thread that runs it, which the load of the
-    /// machine does not move (#342). Not a throughput, which is #38's: the slowest document, a 63 MB map, reads in under 2 s
-    /// alone and 3 s beside the rest of the suite, so one that takes this is pathological.
+    /// validating it, refusing it encrypted (#193) —, in the processor time of the thread that runs it, which waiting for
+    /// a core does not add to, though contention from elsewhere can add up to about a quarter (#342,
+    /// <see cref="ThreadCpuTime"/>). Not a throughput, which is #38's: the slowest document, a 63 MB map, reads in under
+    /// 2 s alone and 3 s beside the rest of the suite, so one that takes this is pathological.
     /// </summary>
     private static readonly TimeSpan OperationBudget = TimeSpan.FromSeconds(20);
 

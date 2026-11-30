@@ -4594,7 +4594,8 @@ public class DocumentReaderTests
         allocated.Should().BeLessThan(budget, $"opening {shape} of {entries:N0} entries holds the index of them and little else");
 
         // A bound, not a throughput: what a regression that allocates nothing, such as a quadratic search, would pass. It holds
-        // the thread's processor time, which the load of the machine does not move (#342).
+        // the thread's processor time, which waiting for a core does not add to, though contention from elsewhere for the
+        // caches and the memory can add up to about a quarter (#342).
         used.Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 

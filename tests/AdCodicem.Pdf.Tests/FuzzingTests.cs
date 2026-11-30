@@ -22,8 +22,9 @@ namespace AdCodicem.Pdf.Tests;
 public class FuzzingTests
 {
     /// <summary>
-    /// The longest one operation on one mutation may take, in the processor time of the thread that runs it, which the load
-    /// of the machine does not move (#342).
+    /// The longest one operation on one mutation may take, in the processor time of the thread that runs it, which waiting
+    /// for a core does not add to, though contention from elsewhere can add up to about a quarter (#342,
+    /// <see cref="ThreadCpuTime"/>).
     /// </summary>
     private static readonly TimeSpan PerInputBudget = TimeSpan.FromSeconds(5);
 
