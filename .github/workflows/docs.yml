@@ -24,8 +24,7 @@ on:
         type: string
         required: true
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   build:
@@ -36,6 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     # Its longest run took two minutes: fifteen stop a build that hangs (#193).
     timeout-minutes: 15
+    permissions:
+      contents: read
     outputs:
       commit: ${{ steps.version.outputs.commit }}
     steps:

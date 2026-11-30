@@ -2,8 +2,7 @@
 # steps, so that what a pull request builds is what a deployment builds.
 #
 # The caller checks the repository out first. The actions below are pinned like those of the workflows, and
-# the github-actions entry of .github/dependabot.yml lists this directory so that Dependabot keeps them
-# current.
+# Renovate keeps them current as it does theirs (renovate.json); the workflow lockfile locks them too.
 name: build the documentation site
 description: >-
   Generates the API reference from the XML documentation under src/ with DocFX, copies the project documents,
@@ -22,11 +21,11 @@ runs:
   steps:
     - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
-        dotnet-version: "10.0.4xx"
+        global-json-file: global.json
 
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
-        node-version: "22"
+        node-version-file: .nvmrc
         cache: npm
         cache-dependency-path: docs/website/package-lock.json
 

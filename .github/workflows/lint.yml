@@ -1,0 +1,74 @@
+name: lint
+
+# Kept apart from ci.yml because it must also run when a pull request title is edited, which would otherwise
+# rerun every build. The rulesets on main require `pr-title` and `pre-commit`: renaming a job means updating
+# both. ci.yml's `workflows` job, also required, lints the workflows.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      # The title becomes the squash commit, and the squash commit decides the next version (ADR 48): it must be
+      # a Conventional Commit. On a push there is no title, and the job succeeds.
+      - if: github.event_name == 'pull_request'
+        uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            build
+            ci
+            chore
+            docs
+            refactor
+            revert
+            style
+            test
+
+  pre-commit:
+    name: pre-commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=pypi depName=pre-commit
+      PRE_COMMIT_VERSION: 4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+
+      # Not pre-commit/action: it is a composite action that calls actions/cache by tag, which the "require
+      # actions pinned to a full-length commit SHA" policy refuses. The same steps, with every action pinned here.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - run: pip install "pre-commit==${PRE_COMMIT_VERSION}"
+
+      - run: pre-commit run --all-files --show-diff-on-failure --color=always

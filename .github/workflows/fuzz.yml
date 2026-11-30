@@ -19,8 +19,7 @@ on:
         required: false
         default: ""
 
-permissions:
-  contents: read
+permissions: {}
 
 env:
   DOTNET_NOLOGO: true
@@ -31,13 +30,17 @@ jobs:
     name: Mutation and property campaign
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       # Seeded mutations of the corpus: a failure names the document and the seed, so it replays exactly.
       # Each night fuzzes the smallest document of every reader structure and a share of the others chosen
