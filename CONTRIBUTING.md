@@ -23,7 +23,7 @@ cd AdCodicem.Pdf
 pre-commit install   # or: prek install
 ```
 
-The SDK is the one `global.json` pins, the .NET 10 SDK, band 10.0.4xx. [pre-commit](https://pre-commit.com/) runs the
+The SDK is the one `global.json` pins, the .NET 11 SDK, band 11.0.1xx. [pre-commit](https://pre-commit.com/) runs the
 hooks of `.pre-commit-config.yaml` — whitespace, line endings, file size, and gitleaks for secrets — before each commit;
 CI runs the same hooks on every pull request.
 

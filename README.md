@@ -1,5 +1,5 @@
 <!-- The design system's GithubPdfBanner, rendered at 2x. An absolute address, so that nuget.org shows it too. -->
-![AdCodicem.Pdf — .NET 10, fully managed, MIT](https://raw.githubusercontent.com/AdCodicem/AdCodicem.Pdf/main/docs/assets/readme-banner.png)
+![AdCodicem.Pdf — .NET 11, fully managed, MIT](https://raw.githubusercontent.com/AdCodicem/AdCodicem.Pdf/main/docs/assets/readme-banner.png)
 
 # AdCodicem.Pdf
 
@@ -11,7 +11,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17328/badge)](https://www.bestpractices.dev/projects/17328)
 [![Documentation](https://img.shields.io/badge/docs-adcodicem.github.io-blue)](https://adcodicem.github.io/AdCodicem.Pdf/)
 
-Managed PDF toolkit for .NET 10: generate PDF documents from HTML, and read, assemble and transform
+Managed PDF toolkit for .NET 11: generate PDF documents from HTML, and read, assemble and transform
 existing ones — with no headless browser, no native PDF engine and no external process.
 
 **[Read the documentation](https://adcodicem.github.io/AdCodicem.Pdf/)** — a tutorial, how-to guides, the

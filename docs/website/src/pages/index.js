@@ -23,7 +23,7 @@ function HomepageHeader() {
     <header className={styles.hero}>
       <div className={styles.heroInner}>
         <div className={styles.heroText}>
-          <p className={styles.eyebrow}>.NET 10 · MIT · NuGet</p>
+          <p className={styles.eyebrow}>.NET 11 · MIT · NuGet</p>
           <Heading as="h1" className={styles.heroTitle}>
             <span className={styles.prefix}>AdCodicem.</span>
             <br />

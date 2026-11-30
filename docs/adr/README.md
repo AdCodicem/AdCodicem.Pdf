@@ -16,7 +16,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [7](0007-conformance-designed-in-from-the-start.md) | Conformance designed in from the start | `D06` |
 | [8](0008-facade-immutable-options-dependency-injection.md) | Facade, immutable options, dependency injection | `D07` |
 | [9](0009-a-dependency-free-core-plus-satellites.md) | A dependency-free core plus satellites | `D08` |
-| [10](0010-net100-only-c-14.md) | `net10.0` only, C# 14 — superseded by 55 | `D09` |
+| [10](0010-net100-only-c-14.md) | `net10.0` only, C# 14 — superseded by 56 | `D09` |
 | [11](0011-fonts-an-explicit-registry-an-embedded-ofl-set-optional-web.md) | Fonts: an explicit registry, an embedded OFL set, optional web fonts | `D10` |
 | [12](0012-github-actions-published-to-nugetorg.md) | GitHub Actions, published to nuget.org | `D11` |
 | [13](0013-lazy-reading-output-as-a-full-rewrite-or-an-incremental-upda.md) | Lazy reading; output as a full rewrite or an incremental update | `D12` |
