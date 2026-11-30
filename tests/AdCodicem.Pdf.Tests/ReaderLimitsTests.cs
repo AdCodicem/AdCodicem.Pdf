@@ -3617,6 +3617,13 @@ public class ReaderLimitsTests
         {
             int.Parse(small, CultureInfo.InvariantCulture).Should().BeInRange(1, 199, "the read started, and the stack cut it within");
         }
+        else
+        {
+            // Object 3 reads as null whether the stack cuts its first load or one within: what was reported tells them apart.
+            document.Diagnostics.Should().NotContain(
+                entry => entry.Message.StartsWith("Object 3 is loaded while 0 objects are being loaded", StringComparison.Ordinal),
+                "the read started, and the stack cut it within, not at its first load");
+        }
 
         document.Diagnostics.Should().ContainSingle(entry => entry.Code.StartsWith("limit.nest", StringComparison.Ordinal))
             .Which.Message.Should().EndWith("The thread's stack had no room for more; read the document from a thread with a larger stack.");
