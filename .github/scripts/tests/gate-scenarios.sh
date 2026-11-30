@@ -21,7 +21,7 @@ cat > Directory.Packages.props <<'X'
 <Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
 <ItemGroup><PackageVersion Include="xunit.v3" Version="1.0.0" /></ItemGroup></Project>
 X
-echo '{ "sdk": { "version": "10.0.100", "rollForward": "latestMinor" } }' > global.json
+echo '{ "sdk": { "version": "11.0.100", "rollForward": "latestMinor" } }' > global.json
 cat > src/Core/Core.csproj <<'X'
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><IsPackable>true</IsPackable><PackageId>AdCodicem.Pdf</PackageId></PropertyGroup></Project>
 X
