@@ -65,12 +65,14 @@ public class PropertyTests
 
     /// <summary>
     /// Pieces lines and the data of a stream are made of, for the rule for object headers: numbers, white space and ends of
-    /// line, comments, strings and the other delimiters, keywords, a sign and a backslash.
+    /// line, comments, strings and the other delimiters, keywords, a sign and a backslash, and a colon, the byte right after
+    /// the digits, alone and after a 9. <c>10</c> puts a 1 right before a 0, which no concatenation of the other numbers
+    /// does (#158).
     /// </summary>
     private static Gen<string> HeaderPieces => Gen.Elements(
-        "12", "0", "00", "4", "65536", "2147483648", "99999999999999999999", " ", "  ", "\t", "\0", "\n", "\r", "\r\n", "%",
-        "% c", "%%", "(", ")", "\\", "<", "<<", ">", ">>", "/A", "[", "]", "{", "}", "x", "+", "-", ".", "obj", "obj ",
-        "endobj", "objx", "R");
+        "12", "0", "00", "4", "10", "65536", "2147483648", "99999999999999999999", " ", "  ", "\t", "\0", "\n", "\r", "\r\n",
+        "%", "% c", "%%", "(", ")", "\\", "<", "<<", ">", ">>", "/A", "[", "]", "{", "}", "x", ":", "9:", "+", "-", ".", "obj",
+        "obj ", "endobj", "objx", "R");
 
     /// <summary>Strings of up to forty pieces.</summary>
     private static Gen<string> HeaderTexts =>
@@ -80,13 +82,17 @@ public class PropertyTests
 
     /// <summary>What may lie between an object header's tokens, white space and comments, or what only looks like it.</summary>
     private static Gen<string> HeaderSeparators => Gen.Elements(
-        " ", "  ", "\n", "\r", "\r\n", " % c\n", "%\n", "% 7 %\r", "\n% c\n", "\n%\n\n", " (x) ", " % (\n", "x", string.Empty);
+        " ", "  ", "\n", "\r", "\r\n", " % c\n", "%\n", "% 7 %\r", "\n% c\n", "\n%\n\n", " (x) ", " % (\n", "x", ":",
+        string.Empty);
 
-    /// <summary>Text shaped as an object header, comments between its tokens or not, and the byte after its obj.</summary>
+    /// <summary>
+    /// Text shaped as an object header, comments between its tokens or not, and the byte after its obj. A generation of
+    /// 100000 passes 65,535 only through the zeros after its 1.
+    /// </summary>
     private static Gen<string> HeaderLike =>
-        from number in Gen.Elements("12", "4", "0", "007", "65536", "2147483648", "x4", "+4")
+        from number in Gen.Elements("12", "4", "0", "007", "10", "65536", "2147483648", "x4", "+4")
         from first in HeaderSeparators
-        from generation in Gen.Elements("0", "00", "65535", "65536", "+0", "x")
+        from generation in Gen.Elements("0", "00", "65535", "65536", "100000", "+0", "x")
         from second in HeaderSeparators
         from after in Gen.Elements(" ", "\n", "x", "%", string.Empty)
         select number + first + generation + second + "obj" + after;
