@@ -34,8 +34,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   coverage, and an emitted abstract method.
 - **Filed** under M02: [#479], the reports a read the stack cut leaves, in batch 40.
 - **Checks.** The batch check (14,098 unit with 235 of the 242 remote documents, at `00cd395`; 11,244 at `26135f3`
-  without them); the 72 timing and memory tests alone; the site; `Remote corpus` run 154 green; CI green; every changed line Codecov
-  counts covered.
+  without them); the 72 timing and memory tests alone; the site; `Remote corpus` run 154 green; CI green; every changed
+  line Codecov counts covered.
 - **For callers.** Nothing changes in the library. The suite holds under load, and its claims hold what they say.
 
 ## 2026-11-29 — Batch 31, third pull request: stale hybrid streams, and a stream told by its table ([#476])
