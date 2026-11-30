@@ -8244,6 +8244,23 @@ public class ReaderLimitsTests
         source.Disposed.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("no object", true)]
+    [InlineData("no object", false)]
+    [InlineData("encrypted", true)]
+    [InlineData("encrypted", false)]
+    public void Opening_releases_a_source_it_owns_when_it_refuses_the_file_it_indexed(string refusal, bool ownsSource)
+    {
+        // The reader exists, and owns the source as the document was to, when opening refuses the file: one in which no object
+        // could be found, or one found encrypted under ThrowOnEncrypted. A source the document was to own is released with
+        // the refusal; one the caller kept is left open (#158).
+        using var source = new TrackedSource(refusal == "encrypted" ? Trailed("/Encrypt 5 0 R") : "%PDF-1.7\n%%EOF\n"u8.ToArray());
+        var opening = () => PdfDocument.Open(source, options: null, ownsSource);
+
+        opening.Should().Throw<PdfException>().Which.Should().BeOfType(refusal == "encrypted" ? typeof(PdfEncryptedException) : typeof(PdfFormatException));
+        source.Disposed.Should().Be(ownsSource);
+    }
+
     [Fact]
     public void A_table_its_length_guard_cuts_makes_room_for_no_more_rows_than_the_guard_lets_the_reader_read()
     {
