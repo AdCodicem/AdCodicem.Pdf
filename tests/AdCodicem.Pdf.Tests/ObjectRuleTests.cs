@@ -5362,7 +5362,7 @@ public class ObjectRuleTests
     /// back up, or further down: the caller is placed by where the probe fails rather than by a count from the thread's start,
     /// which frames the runtime compiles anew would move.
     /// </remarks>
-    private static T NearTheProbe<T>(int frames, Func<T> work)
+    internal static T NearTheProbe<T>(int frames, Func<T> work)
     {
         T result = default!;
         Probed(frames, () => result = work());
