@@ -435,7 +435,7 @@ jobs:
             echo "Every package, and every assembly inside it, carries a signed build provenance attestation (\`AdCodicem.Pdf.$VERSION.sigstore.json\`, attached). nuget.org re-signs each \`.nupkg\`, which changes its digest, but leaves the assemblies as they were packed, so a package restored from nuget.org is checked through one of them:"
             echo
             echo '```sh'
-            echo "gh attestation verify ~/.nuget/packages/adcodicem.pdf/$VERSION/lib/net10.0/AdCodicem.Pdf.dll --repo AdCodicem/AdCodicem.Pdf --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml"
+            echo "gh attestation verify ~/.nuget/packages/adcodicem.pdf/$VERSION/lib/net11.0/AdCodicem.Pdf.dll --repo AdCodicem/AdCodicem.Pdf --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml"
             echo '```'
           } >> "$notes"
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
