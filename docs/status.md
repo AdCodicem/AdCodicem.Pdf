@@ -78,8 +78,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   eighteenth [#310] under
   M03 and [#311] under M23, the nineteenth [#331] under M03 and [#343] under M23, the thirty-third's first pull request
   [#390] under M23, the twenty-fifth's second [#399] under M23; [#367] and [#373], which the
-  twenty-first filed under M02, moved to M03 and M23 on 2026-11-17; the move to .NET 11 filed [#482] and [#491] under
-  M23 and [#483] under M03.
+  twenty-first filed under M02, moved to M03 and M23 on 2026-11-17; the move to .NET 11 filed [#482] under M23 and
+  [#483] under M03, and filed [#491], which the pull request after it paid.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -88,8 +88,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   every workflow's `setup-dotnet` reads ([ADR 56](adr/0056-net110-only-c-15.md), superseding ADR 10, on 2026-11-30);
   the .NET 11 compatibility island is removed (ADR 48, amended). The previews on nuget.org before it target `net10.0`.
   On SDK 11.0.100, after the rebase on [#481], 11,221 unit tests passed and 24 skipped without the remote documents,
-  1,493 integration tests passed and 2 skipped with Docker, the inlining check green; the benchmarks run on BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11, and one shape of
-  the rebuild's scan is slower than on .NET 10 ([#491]).
+  1,493 integration tests passed and 2 skipped with Docker, the inlining check green. The benchmarks run on
+  BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11; against `main`, the lexer and the rebuild's scan are as
+  fast or faster, a comment now searched a vector at a time ([#491]).
 - **Last milestone closed**: **M01 — Object model and tolerant reading**
 - **Tests**: 14,098 unit on [#480]'s branch at `00cd395`, compiled by the pinned SDK 10.0.404, with 235 of the 242
   remote documents fetched, 14,095 passed and 3 skipped; at its head, 11,244 without them, 11,220 passed and 24 skipped;
