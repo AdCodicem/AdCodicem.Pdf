@@ -207,10 +207,11 @@ tens of thousands of entries ([#155]).
   give generic code (a dispatch, a constrained call, a default implementation), nor read a collection built otherwise
   through reflection, an `UnsafeAccessor`'s among them, or one a framework method returns under another type; a type
   hashed by hand is held by its own tests. It reads each method's code as its own module's file holds it, never as the
-  runtime compiled it, so that a profiler that rewrites a method as it compiles it — code coverage on Windows — changes
-  nothing it reads ([#336]); it reads through the probes code coverage writes into the image by their shape: any other
-  instruction between comparer and table refuses it. The other reads the sources, naming the file and line of each shape
-  it recognizes.
+  runtime compiled it, so that a profiler that rewrites a method as it compiles it — code coverage on Windows, or its
+  dynamic instrumentation, under which CI runs the class a second time, every method it reads compiled first —
+  changes nothing it reads ([#336]); it reads through the probes code coverage writes into the image by their shape: any
+  other instruction between comparer and table refuses it. The other reads the sources, naming the file and line of
+  each shape it recognizes.
 
 ### Everything read is bounded by the source
 
