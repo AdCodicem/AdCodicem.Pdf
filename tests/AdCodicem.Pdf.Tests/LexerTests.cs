@@ -30,6 +30,19 @@ public class LexerTests
     }
 
     [Fact]
+    public void Ends_the_input_at_a_comment_no_line_end_closes()
+    {
+        var input = "42 % runs to the end, as %%EOF often does"u8.ToArray();
+        var lexer = new PdfLexer(input);
+
+        lexer.Read().Kind.Should().Be(PdfTokenKind.Integer);
+        var end = lexer.Read();
+        end.Kind.Should().Be(PdfTokenKind.EndOfInput);
+        end.Start.Should().Be(input.Length);
+        lexer.IsAtEnd.Should().BeTrue();
+    }
+
+    [Fact]
     public void Separates_tokens_by_every_white_space_byte_and_either_end_of_line()
     {
         // NUL, tab, form feed, a lone carriage return, CR LF, and a comment that a lone carriage return ends.

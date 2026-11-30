@@ -46,11 +46,11 @@ internal ref struct PdfLexer
                 return;
             }
 
-            // A comment runs to the end of the line; both line endings occur in the wild.
-            while (_position < _data.Length && _data[_position] is not ((byte)'\r' or (byte)'\n'))
-            {
-                _position++;
-            }
+            // A comment runs to the end of the line; both line endings occur in the wild. Searched a vector at a time
+            // rather than walked a byte at a time: the walk ran about a tenth slower once the 11.0.1xx compiler wrote
+            // its loop (#491), and a comment is the longest run of bytes the lexer passes over without a token.
+            var end = _data[_position..].IndexOfAny((byte)'\r', (byte)'\n');
+            _position = end < 0 ? _data.Length : _position + end;
         }
     }
 

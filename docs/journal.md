@@ -27,14 +27,20 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   No union: value-type cases box.
 - **A breaking change.** An application on .NET 10 can no longer install a new version: the pull request is titled
   `build!`, a minor below 1.0. No package validation baseline is affected: `v0.1.0` was never on nuget.org.
+- **Benchmarks.** BenchmarkDotNet 0.15.8 does not know .NET 11; the benchmarks take 0.16.0-preview.2, the first that
+  runs on it. Against `main`, on that harness: the `comment-lines` shape of the rebuild about 14 % slower and its memo
+  scan about 20 %, the synthetic lexer about 7 % ([#491]). A matrix of main built by each SDK on each runtime put it on
+  the compiler, not the runtime: SDK 10's code ran as fast on .NET 11 as on .NET 10, SDK 11's slower on both. The
+  11.0.1xx compiler writes `SkipWhitespaceAndComments`' comment loop without a temporary, in tighter IL that the JIT
+  lays out worse. The comment is now searched with `IndexOfAny('\r', '\n')`: alternated main→branch→branch→main, the
+  `comment-lines` rebuild 55 % and its memo scan 51 % faster than `main`, the synthetic lexer 15 %, every other shape of
+  `LexerBenchmarks` and `ObjectScanBenchmarks` within ±5 %, allocations unchanged; `ParserBenchmarks` 3 to 26 % faster.
+  The lexer stays inlined into the scan. Four mutants of the new lines: three killed, with a new test of a comment that
+  runs to the end of the input; `end <= 0` equivalent, since the search starts on the `%`.
 - **Checks.** On SDK 11.0.100, after the rebase on [#481]: build with no warning, format, 11,221 unit tests passed and
   24 skipped without the remote documents, 1,493 integration tests passed and 2 skipped with Docker, the inlining check
-  (`PdfLexer.Read` inlined in every checked tier).
-  BenchmarkDotNet 0.15.8 does not know .NET 11; the benchmarks take 0.16.0-preview.2, the first that runs on it.
-  `LexerBenchmarks` and `ObjectScanBenchmarks` against `main`, both on that harness, alternated main→branch then
-  branch→main, a round another process disturbed left out: within ±5 % but the `comment-lines` shape, the rebuild
-  about 14 % slower and its memo scan about 20 %, and the synthetic lexer about 7 % — filed as [#491] (M23), the lexer
-  still inlined into the scan. `ParserBenchmarks` measured once, 3 to 26 % faster.
+  (`PdfLexer.Read` inlined in every checked tier). The gate scenarios' synthetic repository pinned SDK 10, which cannot
+  build `net11.0` (NETSDK1045): pinned to 11.
 - **The banner.** At the maintainer's request, the design system's README banner and social preview name `.NET`
   without a version; the committed PNG is the old one with `.NET` moved to where the browser sets it (its `T` matches
   `MIT`'s, pixel for pixel).
