@@ -15,7 +15,7 @@ git init -q -b main; git config user.email a@b; git config user.name a
 cp "$scripts"/{preview-gate.sh,package-ids.sh,semver.jq,release-pack.sh} .github/scripts/
 cp "$scripts/../../.releaserc.json" .
 cat > Directory.Build.props <<'X'
-<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable></PropertyGroup></Project>
+<Project><PropertyGroup><TargetFramework>net11.0</TargetFramework><IsPackable>false</IsPackable></PropertyGroup></Project>
 X
 cat > Directory.Packages.props <<'X'
 <Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>

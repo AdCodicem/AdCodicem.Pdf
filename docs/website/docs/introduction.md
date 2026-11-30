@@ -6,7 +6,7 @@ sidebar_position: 1
 
 # AdCodicem.Pdf
 
-A managed PDF toolkit for .NET 10: generate documents from HTML, and read, assemble and transform
+A managed PDF toolkit for .NET 11: generate documents from HTML, and read, assemble and transform
 existing ones — with no headless browser, no native PDF engine and no external process.
 
 ```bash

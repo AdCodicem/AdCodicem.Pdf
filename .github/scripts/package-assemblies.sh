@@ -8,7 +8,7 @@
 # restores no longer has the digest that was attested. The entries inside are left byte for byte as packed,
 # and NuGet extracts them unchanged into the global packages folder: attesting the assemblies is what makes a
 # restored DLL verifiable with
-#   gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net10.0/AdCodicem.Pdf.dll \
+#   gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net11.0/AdCodicem.Pdf.dll \
 #     --repo AdCodicem/AdCodicem.Pdf
 # Each package is extracted into a directory of its own, so that two packages shipping an assembly of the
 # same name never overwrite each other.

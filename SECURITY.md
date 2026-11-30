@@ -83,7 +83,7 @@ bundle itself, `AdCodicem.Pdf.<version>.sigstore.json`.
 A preview is built and signed by `preview.yml`:
 
 ```sh
-gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net10.0/AdCodicem.Pdf.dll \
+gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net11.0/AdCodicem.Pdf.dll \
   --repo AdCodicem/AdCodicem.Pdf \
   --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml
 ```

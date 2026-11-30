@@ -2316,7 +2316,7 @@ public class GuardCutValueTests
 
         if (padding > 0)
         {
-            table.Append(new string(' ', padding - 1)).Append('\n');
+            table.Append(' ', padding - 1).Append('\n');
         }
 
         table.Append(Invariant($"trailer\n<< /Size {Size} /Root 1 0 R >>\nstartxref\n{first}\n%%EOF\n"));

@@ -147,7 +147,7 @@ prices change too often to be worth copying here.
 
 | Product | Stack | License | Pricing model | Runs on | HTML to PDF | Status |
 |---|---|---|---|---|---|---|
-| [AdCodicem.Pdf](https://github.com/AdCodicem/AdCodicem.Pdf) | .NET 10 | MIT | Free | Fully managed; no native binary, browser or external process | Own managed engine (planned, M12) | Active; previews only, before 1.0 |
+| [AdCodicem.Pdf](https://github.com/AdCodicem/AdCodicem.Pdf) | .NET 11 | MIT | Free | Fully managed; no native binary, browser or external process | Own managed engine (planned, M12) | Active; previews only, before 1.0 |
 | [PDFsharp and MigraDoc](https://www.pdfsharp.com/) | .NET | MIT, or paid attribution-free license | Free (MIT); paid support plans, attribution-free license and PsX add-ons on request | Fully managed (Core build); GDI+/WPF builds Windows-only | none | Active (6.2.4 Jan 2026; 7.0 preview Mar 2026) |
 | [QuestPDF](https://www.questpdf.com/) | .NET | Source-available Community or commercial | Free under revenue threshold; else perpetual per-entity license with annual update renewal | Native Skia and qpdf binaries per platform, via P/Invoke | none | Active (2026.9.1, Sep 2026) |
 | [PdfPig](https://github.com/UglyToad/PdfPig) | .NET | Apache-2.0 | Free, open source | Fully managed; Skia rendering is a separate native add-on | none | Active (0.1.16, Aug 2026; pre-1.0) |

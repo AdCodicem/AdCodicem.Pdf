@@ -199,16 +199,20 @@ public class FilterTests
         report.Message.Should().Be("An LZW stream uses code 300, which it has not defined; what decoded before it was kept.");
     }
 
-    [Fact]
-    public void Decodes_an_empty_predicted_stream_to_nothing_and_reports_nothing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Decodes_an_empty_predicted_stream_to_nothing_and_reports_nothing(bool zlibFramed)
     {
-        // Rows longer than the data are a fault of the parameters, except when there is no data at all.
+        // Rows longer than the data are a fault of the parameters, except when there is no data at all. Both shapes of
+        // an empty stream: no byte, as a writer leaves one on .NET 10 and before, and a zlib header and checksum around
+        // no data, as .NET 11's ZLibStream writes one.
         var parameters = new PdfDictionary();
         parameters.Set(PdfName.Predictor, PdfInteger.Create(12));
         parameters.Set(PdfName.Columns, PdfInteger.Create(4));
         var diagnostics = new PdfDiagnostics();
 
-        var decoded = Decode(Compress([]), PdfName.FlateDecode, parameters, diagnostics);
+        var decoded = Decode(zlibFramed ? Compress([]) : [], PdfName.FlateDecode, parameters, diagnostics);
 
         decoded.Length.Should().Be(0);
         diagnostics.Should().BeEmpty();

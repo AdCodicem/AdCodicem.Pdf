@@ -26,8 +26,8 @@ namespace AdCodicem.Pdf.IO.Filters;
 internal sealed class FlateInput(ReadOnlyMemory<byte> data, int slowFrom = int.MaxValue) : Stream
 {
     /// <summary>
-    /// The most bytes handed over at once: the input the framework's inflater asks for at once, 8 KB on .NET 10, as
-    /// measured.
+    /// The most bytes handed over at once: the input the framework's inflater asks for at once, 8 KB on .NET 10 and
+    /// .NET 11, as measured.
     /// </summary>
     /// <remarks>
     /// Not a guard (ADR 34): every byte is still handed over, only in pieces of at most this size, so no file is read

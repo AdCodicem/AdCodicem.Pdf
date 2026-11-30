@@ -7,7 +7,7 @@
       "name": "AdCodicem.Pdf",
       "shortName": "AdCodicem.Pdf",
       "url": "https://github.com/AdCodicem/AdCodicem.Pdf",
-      "stack": ".NET 10",
+      "stack": ".NET 11",
       "license": "MIT",
       "pricingModel": "Free",
       "runtime": "Fully managed; no native binary, browser or external process",

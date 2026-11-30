@@ -123,11 +123,13 @@ dependency (invariant 1).
 anything is pushed: one package per packable project, all at the version asked for, in the file name and in
 the nuspec, each with its `.snupkg`, and nothing else.
 
-Every package is compiled by the SDK band `global.json` pins, 10.0.4xx (`rollForward: latestPatch`), which every
-workflow installs through `global-json-file: global.json` and a session's `SessionStart` hook installs too: the C#
-compilers of two bands write some methods differently, and what the runtime inlines follows (#374, #463), so what a
-session measures is what ships. Moving to another band is one pull request that changes `global.json` and
-`.claude/scripts/setup-dotnet.sh` together, its benchmarks and inlining check run with the new band.
+Every package targets `net11.0` ([ADR 56](adr/0056-net110-only-c-15.md)) and is compiled by the SDK band
+`global.json` pins, 11.0.1xx (`rollForward: latestPatch`, `allowPrerelease: false`), which every workflow installs
+through `actions/setup-dotnet`'s `global-json-file` and a session's `SessionStart` hook installs too: the C# compilers of
+two bands write some methods differently, and what the runtime inlines follows (#374, #463), so what a session measures
+is what ships. Moving to another band is one pull request that changes `global.json` and `.claude/scripts/setup-dotnet.sh`
+together, its benchmarks and inlining check run with the new band; the workflows follow `global.json`. The band is
+pinned rather than rolled forward to the latest feature band for the same reason.
 
 `VersionPrefix` in `Directory.Build.props` only matters for a build nobody handed a version to — a local
 `dotnet pack` gives `0.1.0-alpha`, and the `-alpha` is there to make an accidentally published local build
@@ -449,48 +451,6 @@ Without them the release job stops at its first step, before anything is publish
 | The ruleset `main-human-gates`: the same checks, strict (the branch up to date with `main`), plus **`CodeQL`**, code quality (errors) and code coverage (61 % at least). Exempt: the release App and the Renovate App | Settings → Rules → Rulesets | People meet the whole bar; the two bots meet `main`'s, so a Renovate update merges without being rebased onto `main` first |
 | Required status checks **`gate`**, **`pr-title`**, **`pre-commit`** and **`workflows`**, and **`CodeQL`** in `main-human-gates` | Both rulesets | `gate` succeeds only when every job of `ci.yml` but `compat (.NET 11)` has. The checks are job names: renaming one leaves every pull request waiting for a check that never reports |
 | Discussions, Sponsors | Settings → Features, and the GitHub account | The discussion template and `FUNDING.yml` |
-
-## The .NET compatibility island
-
-`tests/Compat` installs the package each commit packs into a trimmed `net11.0` application on the .NET 11 release
-candidate, and `ci.yml`'s `compat (.NET 11)` job runs it, with the unit suite rolled forward onto the .NET 11
-runtime, on every pull request and push ([ADR 48](adr/0048-one-version-for-every-package-independent-of-dotnet.md)).
-To run it locally, with the .NET 11 SDK installed, after `dotnet pack src/AdCodicem.Pdf.Packages.slnf -c Release -o
-artifacts/packages`:
-
-```bash
-cd tests/Compat
-# A package folder of its own: every local pack is 0.1.0-alpha, and a restore would otherwise take whichever
-# 0.1.0-alpha ~/.nuget/packages kept from an earlier pack.
-NUGET_PACKAGES="$(mktemp -d)" dotnet publish -c Release -p:AdCodicemVersion=0.1.0-alpha -o out \
-  && out/AdCodicem.Pdf.Compat ../corpus
-```
-
-The next SDK need not be installed: its `linux-x64` tarball, from the release metadata on `builds.dotnet.microsoft.com`,
-unpacked into a folder of its own, will do — the `dotnet` in that folder takes the SDK and the runtimes beside it. Called
-by its path from `tests/Compat`, it runs the publish above when it holds the SDK version `tests/Compat/global.json`
-names. It also runs the unit suite on the next runtime as the job does: built for `net10.0` by the current SDK, rolled
-forward, and the runtime checked rather than assumed:
-
-```bash
-dotnet build tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release
-next=~/dotnet11   # the unpacked tarball
-suite=tests/AdCodicem.Pdf.Tests/bin/Release/net10.0/AdCodicem.Pdf.Tests.dll
-export DOTNET_ROLL_FORWARD=LatestMajor DOTNET_ROLL_FORWARD_TO_PRERELEASE=1
-"$next/dotnet" "$suite" --info | grep 'Runtime information:'   # linux-x64 - .NET 11.0.0-rc…
-"$next/dotnet" "$suite"   # the whole suite; --filter-class '*HostileInputMemoryTests' runs one class
-```
-
-Nothing bumps it but a person:
-
-- **At each release candidate of .NET 11**, one pull request moves `tests/Compat/global.json` to the new SDK version.
-- **When .NET 11 ships** (expected around 2026-11-10, not confirmed):
-  - `global.json` becomes `"version": "11.0.100"`, `"rollForward": "latestFeature"`, `"allowPrerelease": false`;
-  - `DOTNET_ROLL_FORWARD_TO_PRERELEASE` leaves the job;
-  - `compat` joins the `needs` of `ci.yml`'s `gate` job, which makes it required through `gate`, and the comments in
-    `ci.yml` that say it is not required go.
-- **When .NET 12 previews arrive**, moving the island to the next major, or adding a second one, is a decision of its
-  own.
 
 ## The documentation site
 
