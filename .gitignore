@@ -448,3 +448,19 @@ docs/website/docs/reference/api/
 
 # The project documents, copied from docs/ at build time (see docs/website/scripts/sync-project-docs.mjs)
 docs/website/project/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.idea/
+*.swp
+
+# Environment and secrets: never committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
