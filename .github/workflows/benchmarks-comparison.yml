@@ -16,8 +16,7 @@ on:
           - Default
           - Short
 
-permissions:
-  contents: read
+permissions: {}
 
 # Measures this library against PdfPig, PDFsharp and iText on the same corpus documents. Deliberately not on
 # push, like the Benchmarks workflow: the figures the comparison page publishes cite one run of this workflow,
@@ -27,18 +26,26 @@ jobs:
     name: Run comparison benchmarks
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
+      # The inputs reach the shell through the environment, quoted, never spliced into the script (#177).
       - name: Run
+        env:
+          FILTER: ${{ inputs.filter || '*' }}
+          JOB: ${{ inputs.job || 'Default' }}
         run: |
           dotnet run -c Release --project benchmarks/AdCodicem.Pdf.Benchmarks.Comparison -- \
-            --filter '${{ github.event.inputs.filter || '*' }}' --job '${{ github.event.inputs.job || 'Default' }}' \
+            --filter "$FILTER" --job "$JOB" \
             --memory --exporters json markdown
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

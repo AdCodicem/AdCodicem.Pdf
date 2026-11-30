@@ -1,0 +1,45 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>AdCodicem/renovate-config",
+    "github>AdCodicem/renovate-config:groups-ecosystem"
+  ],
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "description": "NuGet packages, the .NET SDK in global.json and the local tools are build tooling: build(deps), which releases nothing.",
+      "matchManagers": ["nuget"],
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "A new major of the .NET SDK goes with a framework upgrade: never merged unattended.",
+      "matchManagers": ["nuget"],
+      "matchDepTypes": ["dotnet-sdk"],
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
+      "description": "Microsoft.Testing.Platform and its extensions must stay on one release line.",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["/^Microsoft\\.Testing\\./"],
+      "groupName": "Microsoft.Testing.Platform"
+    },
+    {
+      "description": "engines.node is a support policy, changed by a person, never by a bot.",
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["engines"],
+      "enabled": false
+    },
+    {
+      "description": "The documentation site ships in no package: build(deps), so a Docusaurus update releases nothing.",
+      "matchFileNames": ["docs/website/package.json"],
+      "semanticCommitType": "build"
+    },
+    {
+      "description": "Non-major updates of the documentation site come as one pull request.",
+      "matchFileNames": ["docs/website/package.json"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "groupName": "Documentation site"
+    }
+  ]
+}

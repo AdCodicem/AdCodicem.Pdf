@@ -441,9 +441,24 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   built and tested with the right to publish ([#177]), which [#227] moves into jobs without credentials; nothing ties
   publishing to `main` but a setting of the environments ([#178]); and only the packed nuspec is checked for a
   dependency of the core since [#227], not the assembly's references ([#179]).
-- **Codecov**: uploaded without a token; the Codecov GitHub App is installed since 2026-09-27, and reports on each
-  pull request as `codecov[bot]` (#40, formerly T14).
-- **Repository settings**: the "Default" ruleset on `main` asks for a pull request with one code-owner
+- **Codecov**: uploaded by OIDC since 2026-11-30, with no token; the Codecov GitHub App is installed since 2026-09-27,
+  and reports on each pull request as `codecov[bot]` (#40, formerly T14). The line rate also goes to the job summary.
+- **Repository standard** (2026-11-30, the `repo:init` audit; personal open source, complete tier): the files are on
+  the branch `worktree-repo-init-audit`, the settings are not applied yet. In the files:
+  - pre-commit hooks with gitleaks, `.nvmrc` (Node 26), a root `nuget.config`, `GOVERNANCE.md`, issue forms, and
+    `docs/security-assessment.md`, aiming at the OpenSSF Best Practices badge, passing plus OSPS Baseline level 2;
+  - a `gate` job over `ci.yml`'s required jobs, `compat` excepted; a `DCO` job (every commit signed off); `lint.yml`
+    with `pr-title` and `pre-commit`; zizmor in the `workflows` job;
+  - CodeQL as an advanced setup (`codeql.yml`), reversing T35;
+  - every workflow at `permissions: {}`, raised per job;
+  - toolchains from `global.json` and `.nvmrc`;
+  - Renovate replaces Dependabot updates (ADR 55);
+  - a stable release that resumes after a red run and dry-runs by default;
+  - `AnalysisModeSecurity` at `All`.
+
+  The actions lockfile (`gh actions-lock`) was left out by the maintainer: it requires tag refs, and the repository
+  keeps full-SHA pins. The move to the .NET 11 SDK and the end of the compatibility island are a separate task.
+- **Repository settings, until the standard's are applied**: the "Default" ruleset on `main` asks for a pull request with one code-owner
   approval and every review thread resolved, linear history and coverage of at least 61 %; it
   requires the checks `Build and unit tests`, `Integration tests`, `Conventional commits` and `workflows` by name
   (confirmed by the maintainer on 2026-11-25), without asking the branch to be up to date with `main` since
@@ -451,8 +466,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   administrators and Dependabot bypass it, for pull requests only. CodeQL runs as GitHub's default setup
   since 2026-09-22, and no longer blocks a merge since 2026-11-26: it ran no analysis on Dependabot's pull requests
   and reported `neutral`, which held #444 even approved and green, so the maintainer dropped its rule; the repository's own workflow and configuration, disabled since then, were deleted on
-  2026-09-26 at the maintainer's choice (T35).
-- **Dependabot auto-merge** runs on `pull_request` since 2026-11-25, as GitHub blocks `pull_request_target` by
+  2026-09-26 at the maintainer's choice (T35). The target, in `docs/releasing.md`: two rulesets, `main` and
+  `main-human-gates`; no approval required; the administrators' bypass through a pull request only; the required checks
+  `gate`, `pr-title`, `pre-commit`, `workflows` and `CodeQL`; the Renovate App exempt from the human gates; squash
+  merges only. Applied by the maintainer with `github_settings.py --apply` once this branch merges.
+- **Dependabot auto-merge** (until the Renovate branch merges; its workflow is deleted there) runs on `pull_request` since 2026-11-25, as GitHub blocks `pull_request_target` by
   default from 2026-12-02; its job raises the read-only token Dependabot's runs get. It queues patches and minors, but
   none had merged for weeks: the ruleset waits for a code-owner approval ([#439]). Dependabot is on the ruleset's
   bypass list since 2026-11-25, the maintainer's choice over dropping the approval for everyone

@@ -1,13 +1,22 @@
 name: CI
 
+# Every job runs on every pull request and every push to main. `gate` fails unless every other job succeeded: the
+# rulesets on main require `gate`, `workflows` (below), lint.yml's `pr-title` and `pre-commit`, and `CodeQL`, so
+# adding a job here means adding it to gate.needs, never editing the rulesets.
 on:
-  push:
-    branches: ["**"]
   pull_request:
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
+  workflow_call:
 
-permissions:
-  contents: read
+permissions: {}
+
+# One run per pull request, the older one cancelled when a new push arrives; runs on main are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_NOLOGO: true
@@ -21,12 +30,18 @@ jobs:
     name: Build and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      # Exchanged for a Codecov upload token: no token is stored.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       - name: Restore
         run: dotnet restore AdCodicem.Pdf.slnx
@@ -72,15 +87,26 @@ jobs:
       - name: Test the roadmap's mirror
         run: python3 -m unittest discover -s .github/scripts -p "test_*.py"
 
-      # A public repository uploads without a token — run 84 reported `Token length: 0` and the report
-      # still arrived. The secret is read if it exists, which is what a private repository, or Codecov
-      # refusing tokenless uploads, would need.
+      # No stored token: the upload authenticates with this run's OIDC token. A pull request from a fork gets no
+      # OIDC token, and uploads tokenless, which Codecov accepts for a public repository.
       - name: Upload coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
           files: TestResults/coverage.cobertura.xml
           fail_ci_if_error: false
+
+      # The figure on the run page, without a visit to Codecov. It counts every assembly the run instrumented;
+      # Codecov's, which the pull request is held to, counts src/ only (codecov.yml).
+      - name: Coverage summary
+        run: |
+          set -euo pipefail
+          report=TestResults/coverage.cobertura.xml
+          lines="$(grep -oP -m1 '<coverage\b[^>]*\bline-rate="\K[0-9.]+' "$report")"
+          branches="$(grep -oP -m1 '<coverage\b[^>]*\bbranch-rate="\K[0-9.]+' "$report")"
+          awk -v l="$lines" -v b="$branches" \
+            'BEGIN { printf "### Coverage\n\nUnit tests: %.2f %% of lines, %.2f %% of branches.\n", l * 100, b * 100 }' \
+            >> "$GITHUB_STEP_SUMMARY"
 
       # The packable projects under src/ only, through the solution filter preview.yml and release.yml pack
       # with, at the version a build nobody handed one to gets (0.1.0-alpha).
@@ -128,6 +154,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -139,11 +167,15 @@ jobs:
           name: packages
           path: artifacts/packages
 
-      # Both: the current SDK builds the unit suite as the repository's global.json asks, and the island's global.json
-      # names the next one, which setup-dotnet installs exactly while it is a prerelease.
+      # Both, side by side: the current SDK builds the unit suite as the repository's global.json asks, and the
+      # island's global.json names the next one, which setup-dotnet installs exactly while it is a prerelease. One
+      # step each, since a step reads one global.json.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
           global-json-file: tests/Compat/global.json
 
       - name: Build the unit suite
@@ -184,12 +216,16 @@ jobs:
     name: Integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       # These run the independent referees — qpdf today, more later — inside containers, so the same
       # versions answer here and on a developer's machine. Docker is present on GitHub runners; where it
@@ -201,6 +237,8 @@ jobs:
     name: Documentation site
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -216,11 +254,15 @@ jobs:
   # to any of them would otherwise merge green and fail on the next Monday or at release time. actionlint
   # checks every workflow, and shellcheck (on the runner image) every run: block in them; shellcheck then
   # checks the scripts they call. actionlint is a downloaded binary, not an action, checked against the digest
-  # its release publishes.
+  # its release publishes; its version is updated by hand, with that digest. zizmor audits the workflows for
+  # security (.github/zizmor.yml). A required check, under its job name: renaming it means updating both
+  # rulesets.
   workflows:
     name: workflows
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     env:
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
@@ -245,14 +287,23 @@ jobs:
       - name: Check the scripts
         run: shellcheck .github/scripts/*.sh .github/scripts/tests/*.sh .claude/scripts/*.sh
 
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          persona: regular
+
+
   # preview-gate.sh and push-packages.sh decide what reaches nuget.org, for good, and preview.yml runs them weekly,
   # never on a pull request. Their scenarios run here instead, against a synthetic repository of two packages and a
   # fake feed (ADR 49): publish, repair, none, the recheck and the report; the push's dependency order, retries,
-  # symbols and listing wait. Not a required check.
+  # symbols and listing wait. Required through the gate.
   release-scripts:
     name: release scripts
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -260,10 +311,63 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       - name: Preview gate scenarios
         run: .github/scripts/tests/gate-scenarios.sh
 
       - name: Push scenarios
         run: .github/scripts/tests/push-scenarios.sh
+
+  # Developer Certificate of Origin: every commit of a pull request carries a Signed-off-by trailer matching its
+  # author (CONTRIBUTING.md). Commits authored by GitHub Apps (Renovate, the release App) are exempt, and so are
+  # merge commits; on a push there is nothing to check, and the job succeeds so that the gate passes.
+  dco:
+    name: DCO
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check Signed-off-by on every commit
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            email="$(git log -1 --format=%ae "$sha")"
+            case "$email" in *"[bot]@users.noreply.github.com") continue ;; esac
+            if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" | grep -qF "<$email>"; then
+              echo "::error::$(git log -1 --format='%h %s' "$sha"): no Signed-off-by for <$email>"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Sign off with 'git commit -s'; fix a branch with 'git rebase --signoff origin/main' then push --force-with-lease."
+            exit 1
+          fi
+
+  # The one check of this workflow the ruleset requires. Every job above is in needs but compat, which follows the
+  # next .NET major and is not required until it ships (docs/releasing.md).
+  gate:
+    name: gate
+    if: always()
+    needs: [build, integration, docs, workflows, release-scripts, dco]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          echo "$RESULTS" | jq -e 'length > 0 and all(.[]; . == "success")' > /dev/null

@@ -5,12 +5,12 @@ on:
     - cron: "13 3 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   stale:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       issues: write
       pull-requests: write
@@ -27,9 +27,9 @@ jobs:
           stale-pr-message: >
             This pull request has had no activity for 60 days and will close in 14 days. Say so if it is
             still alive.
-          # Debt, a milestone's slices and the corpus's wanted documents wait for their milestone, not for
-          # a comment: they are exempt, and so is any issue filed under a milestone.
-          exempt-issue-labels: "pinned,security,debt,slice,help wanted"
+          # Debt, a milestone's slices, its review's findings and the corpus's wanted documents wait for their
+          # milestone, not for a comment: they are exempt, and so is any issue filed under a milestone.
+          exempt-issue-labels: "pinned,security,slice,debt,review,help wanted"
           exempt-all-issue-milestones: true
           exempt-pr-labels: "pinned"
           stale-issue-label: stale

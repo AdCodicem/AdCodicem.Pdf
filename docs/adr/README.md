@@ -61,6 +61,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [52](0052-tables-keyed-by-numbers-are-dense-or-seeded.md) | Tables keyed by numbers are dense or seeded | — |
 | [53](0053-mutation-testing-runs-a-fixed-catalog-over-the-changed-code.md) | Mutation testing runs a fixed catalog over the code a pull request changes | — |
 | [54](0054-review-and-documentation-effort-follow-what-protects-the-library.md) | Review and documentation effort follow what protects the library | — |
+| [55](0055-renovate-replaces-dependabot-for-dependency-updates.md) | Renovate replaces Dependabot for dependency updates | — |
 
 ## Decisions too small for a record of their own
 
@@ -83,12 +84,15 @@ A settled decision is not reopened without new evidence — that is what writing
   absent; and `/B 5 0 R`, object 5 null, never read as 3. Keys compare as they read, so `/F#69lter` repeats `/Filter`.
   A key given with no value, before `>>` or `endobj`, is one given null; a value a guard's cut leaves short removes
   nothing. Each repeat is reported, `syntax.key-repeated`, a null on either side included.
-- CodeQL runs as GitHub's **default setup**, on every pull request and every push to `main`, with the query
-  suite chosen in the repository's settings; the repository keeps no CodeQL workflow or configuration of its
-  own (since 2026-09-26, T35). Until then a workflow ran the security *and* quality suites with four queries
-  excluded as wrong for this codebase — `cs/path-combine`, `cs/catch-of-all-exceptions`,
-  `cs/linq/missed-where`, `cs/complex-block`. If the default setup raises one of them, the alert is dismissed
-  in the Security tab with that reason (git history keeps the configuration that gave each one), rather than
-  configured away again.
+- CodeQL runs as an **advanced setup**, `.github/workflows/codeql.yml`, on every pull request and every push to
+  `main`, over `actions`, `csharp`, `javascript-typescript` and `python`, each with `build-mode: none`; its result,
+  the `CodeQL` check, is required by the `main-human-gates` ruleset (since 2026-11-30, reversing T35). From
+  2026-09-26 to 2026-11-30 it ran as GitHub's default setup, with no workflow of the repository's own (T35): the
+  reversal makes the analysis a file that review sees, its languages and its actions pinned like any workflow's,
+  and its check a name a ruleset can require. Before 2026-09-26 a workflow ran the security *and* quality suites with
+  four queries excluded as wrong for this codebase — `cs/path-combine`, `cs/catch-of-all-exceptions`,
+  `cs/linq/missed-where`, `cs/complex-block`. If the analysis raises one of them, the alert is dismissed in the
+  Security tab with that reason (git history keeps the configuration that gave each one), rather than configured
+  away again.
 - The document `/ID` is derived from content, or supplied by the caller, never random — determinism comes
   first, and a random identifier would make fingerprint tests impossible.

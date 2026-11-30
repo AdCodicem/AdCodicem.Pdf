@@ -19,9 +19,9 @@
 # partial push leaves on nuget.org can be restored: no package is ever published before one it depends on.
 # Each pass asks nuget.org which packages already carry the version and pushes only the others, so the same
 # script, run again in the same job, by "Re-run failed jobs", or by preview.yml's next run (repair), completes
-# the set at the same version. release.yml runs it as semantic-release's publish step, where a re-run finds
-# the release already tagged: a stable set left partial is completed by running it again by hand on the
-# release's packages (docs/releasing.md).
+# the set at the same version. release.yml runs it in a step of its own after semantic-release, which a re-run
+# of the failed job skips once the release is tagged, so "Re-run failed jobs" completes a stable set left
+# partial too (docs/releasing.md).
 #
 # Each .nupkg is pushed with --no-symbols, and its .snupkg by a push of its own
 # right after it. Pushed together, a .nupkg answering 409 would take its symbols

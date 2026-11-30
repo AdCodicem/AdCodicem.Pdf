@@ -17,8 +17,9 @@ returning data.
 
 ## Supported versions
 
-While the version is below 1.0, only the latest published version receives fixes. After 1.0, the latest
-major does.
+While the version is below 1.0, only the latest published version receives fixes, until the next one; fixes are
+not backported. A preview receives no fix of its own: the fix ships in the next preview and the next stable release.
+After 1.0, the latest major does.
 
 ## Reporting a vulnerability
 
@@ -34,9 +35,18 @@ If a document reproduces the problem, attach it — a file that triggers the bug
 description of it. If the document is confidential, say so and send a reduced or synthetic reproduction
 instead; the reporting thread is private, but a published advisory and its regression test are not.
 
-You should get an initial response within a few days. A confirmed report is fixed privately, and a
-GitHub Security Advisory is published alongside the patched release, crediting the reporter unless they
-prefer otherwise. Published advisories are listed on the
+Security contact: [@AdCodicem](https://github.com/AdCodicem), through private vulnerability reporting.
+
+## Coordinated disclosure
+
+1. **Within 14 days**: a first answer, confirming the report or explaining why it is not a vulnerability.
+2. **Within 90 days of the report**: a fix, developed privately in a GitHub security advisory, released, then the
+   advisory published with its CVE, the affected and fixed versions, and credit to the reporter unless they prefer
+   otherwise.
+3. If a fix needs longer, a new date is agreed with the reporter. If the vulnerability is already public or actively
+   exploited, the advisory is published as soon as a fix or a mitigation exists.
+
+Published advisories are listed on the
 [advisories page](https://github.com/AdCodicem/AdCodicem.Pdf/security/advisories).
 
 ## What this repository does to earn that trust
@@ -44,17 +54,33 @@ prefer otherwise. Published advisories are listed on the
 Its supply-chain posture is measured rather than asserted, and the report is public:
 [the OpenSSF Scorecard report](https://scorecard.dev/viewer/?uri=github.com/AdCodicem/AdCodicem.Pdf).
 Every GitHub Action used by a
-workflow here is pinned to a commit hash, NuGet dependency versions are set in one central file, and every merge
-is analyzed by CodeQL. Lock files for the restore are not committed yet
-([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
+workflow here is pinned to a commit hash, NuGet dependency versions
+are set in one central file, dependency updates wait seven days after their release, and every pull request is
+analyzed by CodeQL, whose check a person's change must pass before it merges. How the repository itself is protected is in the
+[security assessment](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/security-assessment.md); who holds
+which access is in [GOVERNANCE.md](GOVERNANCE.md).
 
-### Checking where a package came from
+### Verifying a release
 
 Every package published from `0.2.0-preview` on, and every assembly inside it, carries a signed SLSA build
-provenance attestation, made by the workflow run that built it ([ADR 49](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/adr/0049-previews-weekly-when-a-package-input-changed.md)).
+provenance attestation (Sigstore), made by the workflow run that built it ([ADR 49](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/adr/0049-previews-weekly-when-a-package-input-changed.md)).
 nuget.org re-signs every `.nupkg` it accepts, which changes the file's digest, but leaves the assemblies inside
 as they were built, and NuGet restores them unchanged. So a package restored from nuget.org is checked through
-its assembly, with the [GitHub CLI](https://cli.github.com/):
+its assembly, with the [GitHub CLI](https://cli.github.com/).
+
+A stable release is built and signed by `release.yml`, dispatched from `main`:
+
+```sh
+gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net10.0/AdCodicem.Pdf.dll \
+  --repo AdCodicem/AdCodicem.Pdf \
+  --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/release.yml \
+  --source-ref refs/heads/main
+```
+
+The `.nupkg` and `.snupkg` files attached to the GitHub Release verify the same way, and the release carries the
+bundle itself, `AdCodicem.Pdf.<version>.sigstore.json`.
+
+A preview is built and signed by `preview.yml`:
 
 ```sh
 gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net10.0/AdCodicem.Pdf.dll \
@@ -62,7 +88,8 @@ gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net10.0/AdCo
   --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml
 ```
 
-For a preview the signer is `preview.yml`. Earlier previews, `0.1.1-preview.*`, carry no attestation.
+The command fails if the file changed after the build, if the attestation was not issued by GitHub's Sigstore
+instance, or if the signer is not that workflow. Earlier previews, `0.1.1-preview.*`, carry no attestation.
 
 What the library defends against, where each defense lives, and the defenses still missing are written down in
 the [threat model](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/threat-model.md).

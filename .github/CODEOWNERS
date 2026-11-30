@@ -1,2 +1,5 @@
 # Every change is reviewed by the maintainer.
 * @AdCodicem
+
+# The workflows, their lock file, the repository's configuration and the release scripts.
+/.github/ @AdCodicem

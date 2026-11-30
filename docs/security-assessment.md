@@ -1,0 +1,53 @@
+# Security assessment
+
+The most likely and most damaging security problems for this project as a repository and a supply chain, and what
+addresses each. What a hostile document can make the library do, and the defenses in the code, are the subject of
+the [threat model](threat-model.md), which this page does not repeat. Reviewed at each minor release and whenever a
+new kind of component, workflow trigger or external interface is added. Last review: 2026-11-30.
+
+## What is at stake
+
+The library runs inside other people's services, in their process and with their privileges, and parses documents
+those services did not produce: invoices, contracts, case files, scans. An attacker who could publish a package
+under `AdCodicem.*`, or slip a change into one, would run code wherever it is referenced. An attacker who can only
+send a document aims at a denial of service, a read out of bounds, a wrong answer the service then trusts, or a reach
+outside the document (the threat model's *Assets*).
+
+## Threats
+
+| # | Threat | Likelihood, impact | Controls |
+| --- | --- | --- | --- |
+| 1 | A malicious change reaches `main` (a compromised account) | Low, high | The `main` and `main-human-gates` rulesets: pull requests only, squash merges, required checks, no force push or deletion; multi-factor authentication; CODEOWNERS on `.github/`; DCO sign-off on every commit |
+| 2 | Supply chain: a compromised action, tool or dependency | Medium, high | Actions pinned by full SHA, which GitHub enforces; NuGet versions in one central file; npm tooling pinned by its lock and installed without scripts; Renovate proposes a version only once it has been public for seven days, and leaves majors to a person; least-privilege tokens, no secret where project code runs; zizmor and CodeQL on the workflows |
+| 3 | A tampered release | Low, high | Tests and packs run in jobs without credentials; the release job builds nothing and checks the pack's files against their SHA-256 digests; build provenance attestations on every package and assembly; the `nuget-stable` reviewer's approval; immutable releases; nuget.org trusted publishing and the reserved `AdCodicem.*` prefix |
+| 4 | Leaked credentials | Low, high | No long-lived publishing secret: trusted publishing, Codecov by OIDC, the release App's token minted per run; its key only in `nuget-stable`, readable after approval; gitleaks in pre-commit and CI; secret scanning with push protection |
+| 5 | Workflow injection through pull request metadata or dispatch inputs | Low, high | No `pull_request_target`; untrusted values and `inputs.*` reach `run:` through `env:` only; zizmor in the `workflows` check |
+| 6 | A vulnerability reported but left unfixed | Low, medium | Private vulnerability reporting, a first answer within 14 days, coordinated disclosure within 90 ([SECURITY.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md)) |
+| 7 | A hostile document crashes or hangs the host, exhausts its memory, reads out of bounds, or reaches outside the document | High, high | Invariants 4, 5 and 12: every read value bounded, iterative walks, guards on by default; fuzzing on every commit and every night; property tests; referees in containers. The [threat model](threat-model.md) holds each defense and the test that fails if it goes |
+| 8 | A package gains a dependency that brings code or native libraries into every application | Low, high | The core depends on nothing (invariant 1), which `ci.yml` checks in the packed nuspec; a satellite's dependency needs a decision record ([ARCHITECTURE.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/ARCHITECTURE.md), *Dependency policy*) |
+
+## Attack surface and critical paths
+
+Every way untrusted input reaches code that runs with someone's privileges.
+
+| Entry point | Input | Runs with | Critical path and protection |
+| --- | --- | --- | --- |
+| The public API: `PdfDocument.Open` and what reads through it, the validator | A document's bytes, entirely the attacker's | The calling application's | The lexer, the cross-reference reader, the repair, the filters, the validator's walk: the [threat model](threat-model.md), surface by surface, with the fuzzing campaign and the property tests that reach them |
+| Pull requests (`ci.yml`, `lint.yml`, `commits.yml`, `codeql.yml`) | Untrusted code, titles, branch names, commit messages | A read-only token, no secret | No `pull_request_target`; untrusted values through `env:` only; zizmor and CodeQL; `gate`, `pr-title`, `pre-commit` and `workflows` required before a merge, and `CodeQL` too for a person's change |
+| Manual dispatches (`benchmarks.yml`, `benchmarks-comparison.yml`, `fuzz.yml`, `preview.yml`, `release.yml`) | Inputs, from someone with write access | The workflow's token | Inputs reach `run:` through `env:`; the publishing jobs run only from `main`, as their environments allow |
+| Preview (`preview.yml`) | `main`, on a schedule or a dispatch | A one-hour nuget.org key, in `nuget` | Tests and pack without credentials; the publish job runs no project code, checks the digests and the plan, attests, pushes |
+| Stable release (`release.yml`) | A dispatch on `main`, `dry_run` by default | The release App's token and a one-hour nuget.org key, in `nuget-stable`, after approval | Builds in credential-free jobs; digests checked; approval; attestations; a dry run reaches no credential |
+| Nightly jobs (`fuzz.yml`, `remote-corpus.yml`) | Mutated corpus documents; documents fetched from their publishers | A read-only token; `remote-corpus.yml` the cache key | Remote documents pinned by size and SHA-256; the cache encrypted, its key out of every fork's reach ([GOVERNANCE.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/GOVERNANCE.md)) |
+| Renovate | Package registries' metadata | The Renovate App | Seven-day release age; the `main` ruleset's required checks before its merges; majors left to a person |
+
+## Residual risks
+
+- **A solo maintainer reviews their own changes.** Nobody else approves a merge or a release; the rulesets ask for
+  no approval, and OSPS Baseline level 3's non-author review (OSPS-QA-07.01) stays out of reach until a second
+  maintainer reviews.
+- **One account holds every key.** A compromised maintainer account could change the settings, the environments
+  and the rulesets; multi-factor authentication is the control.
+- **The NuGet restore is not locked** ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)): a transitive
+  version can change between two restores of the same commit.
+- **The defenses against hostile documents have known gaps**, each listed with its issue under its surface in the
+  [threat model](threat-model.md).

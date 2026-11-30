@@ -668,9 +668,12 @@ Known gaps:
   review alone ([#179]). The AOT and trimming analyzers run, warnings fail the build, and unsafe code is off.
 - **Workflows** declare read-only permissions at their top and raise one per job where needed. Every action is pinned to
   a commit SHA. CI and the commit checks run on `pull_request`, so a fork's pull request gets no secret and no write
-  token. No workflow runs on `pull_request_target`. Dependabot's auto-merge runs on `pull_request` too: its job runs
-  only on Dependabot's own pull requests from a branch of this repository, raises their read-only token to write, checks
-  out no code and queues only what `fetch-metadata` classifies as a patch or a minor. Every Dependabot entry waits a week before proposing a version.
+  token. No workflow runs on `pull_request_target`, and a dispatch's inputs reach `run:` through `env:` only.
+- **Dependency updates come from Renovate** ([ADR 55](adr/0055-renovate-replaces-dependabot-for-dependency-updates.md)),
+  a self-hosted GitHub App with write access to the repository, whose key lives in the maintainer's private runner. It
+  proposes a version only once it has been public for seven days, and merges a non-major update itself once the `main`
+  ruleset's required checks pass; it is exempt from `main-human-gates` alone, so it never merges past a red `gate`. A
+  major waits for a person. Dependabot only raises alerts.
 - **Publishing** uses trusted publishing ([ADR 25](adr/0025-trusted-publishing-rather-than-an-api-key.md)): a key valid
   one hour, exchanged for the job's OIDC token just before the push, and no NuGet secret stored. The `AdCodicem.*`
   prefix is reserved on nuget.org. Builds are deterministic and carry their sources' location and symbols.
@@ -688,13 +691,14 @@ Known gaps:
   `releasing.md`.
 - **Test data is pinned**: remote corpus documents by size and SHA-256, the Arlington model by a lock file a test
   checks.
-- **Measured, not asserted**: OpenSSF Scorecard runs weekly and on every push to `main`; CodeQL runs as GitHub's default
-  setup, which the ruleset on `main` requires.
+- **Measured, not asserted**: OpenSSF Scorecard runs weekly and on every push to `main`; CodeQL runs on every pull
+  request and push, from `codeql.yml`, and the `main-human-gates` ruleset requires its check; zizmor lints the workflows
+  in the required `workflows` check. The repository's own threats are in the
+  [security assessment](security-assessment.md).
 
 Known gaps:
 
-- [#177] The benchmarks' `filter` input still reaches `run:` by template expansion, and the qpdf referee's and the
-  commitlint action's images are pinned by tag, not by digest.
+- [#177] The qpdf referee's and the commitlint action's images are pinned by tag, not by digest.
 - [#178] A branch can publish a package without review: nothing ties the `nuget` environment to `main`.
 - [#179] Only the packed nuspec is checked for a dependency of the core: not the assembly's references, a
   `FrameworkReference` or a `[DllImport]`.
@@ -702,8 +706,6 @@ Known gaps:
 - [#41] The release App on the ruleset's bypass list, and the CI checks required by name, are settings the maintainer
   has yet to make; until then the stable release stops at its first step.
 - [#44] The project has no OpenSSF Best Practices badge.
-- [#196] Dependabot's auto-merge queues only patches and minors, but nothing requires CI before the merge it queues
-  until the checks are required by name (#41).
 - [#195] The corpus build's Python producers are pinned by version, without hashes, and the packages they pull in are
   not pinned.
 
@@ -870,7 +872,6 @@ before it writes code.
 [#193]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/193
 [#194]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/194
 [#195]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/195
-[#196]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/196
 [#197]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/197
 [#199]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/199
 [#200]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/200

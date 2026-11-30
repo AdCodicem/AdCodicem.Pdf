@@ -1,0 +1,66 @@
+# Governance
+
+AdCodicem.Pdf is run by a single maintainer. This page says who can change what, who holds access to each
+sensitive resource, and how decisions are made.
+
+## Members and roles
+
+| Member | Role | Responsibilities |
+| --- | --- | --- |
+| [@AdCodicem](https://github.com/AdCodicem) | Maintainer, repository admin | Reviews and merges pull requests, approves stable releases, triages issues and vulnerability reports, owns the repository settings, the environments and the GitHub Apps |
+| Contributors | Anyone opening an issue, a discussion or a pull request | Follow [CONTRIBUTING](CONTRIBUTING.md), and sign off their commits (DCO) |
+
+## Access to sensitive resources
+
+| Resource | Who has access |
+| --- | --- |
+| Repository administration, rulesets, settings | @AdCodicem, the only admin (multi-factor authentication required). The Admin role bypasses the rulesets through a pull request only |
+| `nuget-stable` environment (stable releases): required reviewer, deployments from `main` and `v*` tags, the secret `RELEASE_APP_PRIVATE_KEY` and the variable `RELEASE_APP_CLIENT_ID` | @AdCodicem, the required reviewer. The key is readable only by `release.yml`'s release job, once the reviewer has approved the run |
+| `nuget` environment (weekly previews): deployments from `main` and `v*` tags, no reviewer, no secret | `preview.yml`'s publish job |
+| `github-pages` environment: deployments from `main` | `docs.yml`, called by `preview.yml` and `release.yml` |
+| `copilot` environment: no protection rule, no secret | Created by GitHub for the Copilot coding agent; nothing in the repository's workflows deploys to it |
+| Release GitHub App, ID 5183795 (the stable release's changelog commit, its tag, the draft GitHub Release) | Installed on this repository only, owned by @AdCodicem; on the `main` ruleset's bypass list, and exempt from `main-human-gates` |
+| Renovate GitHub App (dependency updates, self-hosted) | Installed on this repository; its private key lives in the maintainer's private `AdCodicem/renovate` runner, never in this repository. It merges a non-major update itself once the `main` ruleset's checks pass, and is exempt from `main-human-gates` |
+| Codecov GitHub App (coverage reports on pull requests) | Installed on this repository; uploads authenticate by OIDC, with no stored token |
+| nuget.org: the `AdCodicem` account, the reserved `AdCodicem.*` prefix, two trusted publishing policies (`preview.yml` in `nuget`, `release.yml` in `nuget-stable`) | @AdCodicem. No API key exists: each push exchanges the job's OIDC token for a key valid one hour ([ADR 25](docs/adr/0025-trusted-publishing-rather-than-an-api-key.md)) |
+| Repository secret `REMOTE_CORPUS_CACHE_KEY` | `remote-corpus.yml` only, which runs on its schedule and on dispatch, never on a pull request |
+| Private vulnerability reports and security advisories | @AdCodicem |
+
+No other person has write access. Access is reviewed when this page changes.
+
+## Granting access
+
+Before anyone receives write access, admin rights, a reviewer role on an environment, or access to a secret, the
+maintainer reviews them: a history of accepted contributions, an account with multi-factor authentication, and a
+stated need. Access is granted at the lowest role that meets that need, recorded in the table above in the same pull
+request, and removed when it is no longer used. GitHub Apps follow the same rule: only the permissions they use,
+installed only on the repositories they serve.
+
+## Secrets and credentials
+
+- **Storage**: secrets live in GitHub environment secrets limited to `main`, apart from the one repository secret
+  below, and never in files, issues or logs.
+  gitleaks, in pre-commit and its CI job, and GitHub's push protection refuse a commit that contains one.
+- **The one repository secret**: `REMOTE_CORPUS_CACHE_KEY` encrypts the remote corpus that `remote-corpus.yml` keeps in
+  the Actions cache ([ADR 32](docs/adr/0032-documents-that-cannot-be-redistributed-are-fetched-on-demand.md)). A pull
+  request's run can restore what its base branch cached, a fork's included, so the cache is stored as ciphertext; the
+  key is a repository secret because no fork's run receives one. It publishes nothing and grants no write access.
+- **Access**: only the jobs that need a secret run in its environment, and no job that restores, builds or tests
+  project code holds one. The release job builds nothing: it checks the pack job's files against their digests.
+- **Preference**: no long-lived secret where an alternative exists: nuget.org trusted publishing, Codecov by OIDC,
+  short-lived GitHub App tokens minted per run.
+- **Rotation**: GitHub App private keys are rotated every 12 months, and at once when a leak is suspected or a person
+  with access leaves: create the new key, update the environment secret, run the workflow, then delete the old key.
+  `REMOTE_CORPUS_CACHE_KEY` is replaced the same way; the next run then fetches the corpus again.
+
+## Decisions
+
+The maintainer decides. Decisions that are hard to reverse are recorded as
+[Architecture Decision Records](docs/adr/README.md) in `docs/adr/`. A record changed later carries a dated amendment
+in its *Status*, or is superseded by a new record; its body stays as the decision was taken. Proposals and questions
+are welcome in issues and [Discussions](https://github.com/AdCodicem/AdCodicem.Pdf/discussions).
+
+## Continuity
+
+There is no second admin. The code is under the [MIT license](LICENSE), and the history, the decision records, the
+specifications and the test corpus are all in this public repository, so anyone can fork the project and carry it on.

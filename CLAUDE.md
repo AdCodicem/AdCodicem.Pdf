@@ -31,7 +31,7 @@ call; more take several calls.
 
 At the end of every session: update `docs/status.md` (actual state, not intentions), add a short entry to
 `docs/journal.md` (about thirty lines; the detail goes in the pull request's body), tick the milestone checklist,
-open an issue labeled `debt` for anything found and left, commit, push, and name in the pull request the issues it
+open an issue labeled `debt` for anything found and left, commit (signed off), push, and name in the pull request the issues it
 closes (`Closes #58`, one per line). **When a pull request is ready for the maintainer's review**, notify the maintainer
 on the Claude app (`PushNotification`), naming the pull request, once.
 
@@ -200,9 +200,16 @@ over 2 MB, described in `tests/corpus/manifest.json` with origin `remote`, fetch
   test holds the tutorial's code blocks and outputs to it. A milestone names its pages by section.
 - Conventional commits (`feat:`, `fix:`, `perf:`, `docs:`, `test:`, `refactor:`, `build:`, `ci:`) — **these
   decide the version**: semantic-release reads them for every stable release, and the weekly preview for its
-  number (ADR 48, ADR 49), so a malformed message produces no release rather than an untidy log. CI rejects
-  one on a pull request.
-- Branches: one per session, merged into `main` through a pull request; `main` is protected by a ruleset.
+  number (ADR 48, ADR 49), so a malformed message produces no release rather than an untidy log. Pull requests are
+  squash-merged with their title, which the `pr-title` check lints; `build(pack)` and `docs(readme)` release a patch.
+- **Sign off every commit** (`git commit -s`): the `DCO` check refuses a pull request with an unsigned one.
+- Never bump a version or edit `CHANGELOG.md` by hand: semantic-release owns both.
+- Merging publishes nothing: previews go out weekly (`preview.yml`), a stable release only by a dispatch of
+  `release.yml` approved in `nuget-stable`.
+- Actions are pinned by full SHA with a `# vX.Y.Z` comment, never by tag; GitHub refuses a run that is not.
+- Dependency updates come from self-hosted Renovate (`renovate.json`, ADR 55); Dependabot raises alerts only.
+- Branches: one per session, merged into `main` through a pull request; `main` is protected by the `main` and
+  `main-human-gates` rulesets.
 - **Tracking lives on GitHub; the roadmap stays the reference.** `docs/roadmap.md` says what the milestones
   are and where each stands, and the `Tracking` workflow mirrors it as GitHub milestones. A milestone's
   slices are issues labeled `slice`, opened when it starts; debt is issues labeled `debt`, filed under the
@@ -221,6 +228,19 @@ over 2 MB, described in `tests/corpus/manifest.json` with origin `remote`, fetch
   milestone it unblocks that has not started.
 - **A preview carries no guarantee** (ADR 30): an API no stable release has shipped may be reshaped or
   withdrawn by the next merge. Compatibility is owed between stable releases only.
+
+## OpenSSF claims: keep them true
+
+The project aims at the OpenSSF Best Practices badge, passing and OSPS Baseline level 2. A change that touches
+what a claim rests on updates its evidence in the same pull request:
+
+- A GitHub App, collaborator, environment, secret or permission added, changed or removed: `GOVERNANCE.md`.
+- A new entry point, network call, workflow trigger or release step: `docs/security-assessment.md`,
+  `docs/threat-model.md` when a hostile input reaches it, and `ARCHITECTURE.md` (actors, interfaces).
+- A new dependency, registry or license: `ARCHITECTURE.md` (*Dependency policy*).
+- A change to releases, support or verification: `SECURITY.md`.
+- Never remove or weaken the `DCO` check, `gate`, CodeQL, the attestations, the `nuget-stable` approval, the
+  rulesets or private vulnerability reporting without the maintainer's decision, recorded in an ADR.
 
 ## Known traps
 

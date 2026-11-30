@@ -13,7 +13,10 @@ coverage:
         target: 95%
 
 # Only the shipped code is measured: the test support assembly is loaded by the tests, not shipped, and neither is
-# the tutorial's sample, which a test runs to hold the tutorial to its output (ADR 47).
+# the tutorial's sample, which a test runs to hold the tutorial to its output (ADR 47), nor the benchmarks and the
+# tools that generate code or data for the library.
 ignore:
   - "tests/**"
   - "samples/**"
+  - "benchmarks/**"
+  - "tools/**"

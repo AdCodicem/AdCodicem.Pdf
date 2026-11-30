@@ -65,13 +65,19 @@ internal static class ThreadCpuTime
         }
     }
 
+    // Each import is resolved by the system's loader and never from the test assembly's folder, where a planted library
+    // would otherwise be found first (CA5392). Windows reads System32; elsewhere the flag only rules out the assembly's
+    // folder, and the dynamic linker finds libc where it always does.
     [DllImport("libc", EntryPoint = "clock_gettime")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int ClockGetTime(int clock, out TimeSpec time);
 
     [DllImport("kernel32")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint GetCurrentThread();
 
     [DllImport("kernel32")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetThreadTimes(nint thread, out long creation, out long exit, out long kernel, out long user);
 

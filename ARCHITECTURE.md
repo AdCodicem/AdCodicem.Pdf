@@ -51,3 +51,63 @@ wrong and reports it. The upper path arrives with the milestones in [`docs/roadm
 
 The rest — the layering, the conformance strategy, the threading model — follows from those, and is
 written out in [`docs/architecture.md`](docs/architecture.md).
+
+## Actors and actions
+
+| Actor | What it does | With what rights |
+|---|---|---|
+| An application that references a package | Calls the public API: opens, validates and reads documents, in its own process | Its own: the library starts no process, opens no socket and reads no file it was not given |
+| The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
+| A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |
+| `ci.yml`, `lint.yml`, `commits.yml`, `codeql.yml` | Build, test, lint and analyze every pull request and every push to `main`; `gate` sums up `ci.yml` | A read-only token; Codecov's upload by OIDC |
+| `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing |
+| `release.yml` | Publishes a stable release when the maintainer dispatches it and approves it | Its release job, in `nuget-stable`, after approval: the release App's token and a one-hour nuget.org key |
+| `docs.yml` | Builds and deploys the documentation site, called by the two above | The `github-pages` environment |
+| `scorecards.yml`, `fuzz.yml`, `remote-corpus.yml`, `benchmarks*.yml`, `tracking.yml`, `stale.yml` | Measure the supply chain, fuzz the reader, test the remote corpus, run benchmarks, mirror the roadmap's milestones and labels, mark stale issues and pull requests | Read-only, apart from the permissions each job names |
+| The release GitHub App | Commits the changelog and the frozen documentation, tags the release, drafts the GitHub Release | On the `main` ruleset's bypass list |
+| The Renovate GitHub App, self-hosted | Opens dependency updates and merges the non-major ones once the checks pass | Exempt from `main-human-gates`; meets the `main` ruleset |
+| The Codecov GitHub App | Reports coverage on pull requests, as `codecov[bot]` | Its installation on this repository |
+
+## External interfaces
+
+- **The public .NET API** of the packages, documented on the [documentation site](https://adcodicem.github.io/AdCodicem.Pdf/), its reference generated from the XML documentation.
+  Its inputs are bytes, streams and file paths the caller hands over, and every byte of a document is hostile
+  (invariant 4, [`docs/threat-model.md`](docs/threat-model.md)). Its outputs are objects, diagnostics and, as the
+  writer arrives, bytes written forward-only to a stream the caller owns.
+- **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a
+  document to a resource on the machine. The HTML engine, when it arrives, loads resources deny-by-default
+  ([ADR 38](docs/adr/0038-the-html-engine-loads-resources-deny-by-default.md)).
+- **nuget.org** receives the packages, by trusted publishing ([ADR 25](docs/adr/0025-trusted-publishing-rather-than-an-api-key.md));
+  **GitHub Releases** carry the stable packages and their attestation bundle; **GitHub Pages** serves the
+  documentation site.
+- **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
+  downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and the container
+  registries of the integration tests' referees.
+
+## Related repositories
+
+| Repository | What it holds |
+|---|---|
+| [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus) | Public copies of the remote corpus documents a license lets the project copy, fetched by `tests/corpus/build/fetch_remote.py` ([ADR 51](docs/adr/0051-the-project-keeps-a-copy-of-what-a-license-lets-it-copy.md)) |
+| [AdCodicem/renovate-config](https://github.com/AdCodicem/renovate-config) | The shared Renovate presets `renovate.json` extends |
+| `AdCodicem/renovate`, private | The self-hosted Renovate runner, which holds the Renovate App's key |
+
+## Dependency policy
+
+- **The core depends on nothing** (invariant 1), which `ci.yml` checks in the packed nuspec on every pull request. A
+  satellite takes a dependency only where a decision record allows it — SkiaSharp and HarfBuzzSharp in `.Html` and
+  `.Rendering` ([ADR 5](docs/adr/0005-skiasharp-and-harfbuzzsharp-allowed-in-html-only.md),
+  [ADR 43](docs/adr/0043-skia-in-html-and-rendering-and-text-analysis-is-ours.md)), cryptography in its satellites
+  ([ADR 41](docs/adr/0041-cryptography-lives-in-satellites.md)) — and declares it as a floor, never a range
+  ([ADR 48](docs/adr/0048-one-version-for-every-package-independent-of-dotnet.md)). Third-party material a package
+  carries is attributed in `NOTICE`, as the Arlington model's tables are.
+- **Every NuGet version is set in one place**, `Directory.Packages.props` (central package management); the SDK in
+  `global.json`. Test, benchmark and tool dependencies — the other PDF libraries the benchmarks compare with among
+  them — are never packed: only the projects under `src/` are restored where packages are built. The restore is not
+  locked yet ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
+- **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
+  with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
+- **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been
+  public for seven days, grouped by ecosystem, and a major is left to a person
+  ([ADR 55](docs/adr/0055-renovate-replaces-dependabot-for-dependency-updates.md)). Dependabot raises security alerts
+  only.

@@ -11,6 +11,7 @@ const sidebars = {
     'status',
     'journal',
     'threat-model',
+    'security-assessment',
     'milestone-review',
     {
       type: 'category',

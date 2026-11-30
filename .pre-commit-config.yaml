@@ -1,0 +1,37 @@
+# https://pre-commit.com (or https://github.com/j178/prek, a compatible drop-in).
+# Run once: `pre-commit install`. CI runs every hook on every file (the `pre-commit` job).
+# A later pass moves each `rev` to its latest release.
+
+# The vendored Arlington PDF Model stays byte for byte what upstream publishes: its lock
+# (tools/AdCodicem.Pdf.Arlington/model/model.lock) holds each file's SHA-256, so no hook rewrites it.
+exclude: ^tools/AdCodicem\.Pdf\.Arlington/model/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      # Corpus documents over 2 MB are remote (ADR 32) and never committed.
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+      - id: check-case-conflict
+      - id: check-illegal-windows-names
+      - id: check-merge-conflict
+      - id: check-symlinks
+      - id: destroyed-symlinks
+      - id: check-json
+        exclude: '(^|/)(tsconfig[^/]*|\.vscode/[^/]*)\.json$'  # JSON with comments
+      - id: check-toml
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=no]
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        # Cross-reference rows in the tests' raw PDF literals end with a significant space.
+        exclude: ^tests/.*\.cs$
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
