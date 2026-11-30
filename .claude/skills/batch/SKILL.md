@@ -89,4 +89,5 @@ Benchmarks run alone, and so does the suite's timing collection: the xUnit colle
 whose classes `ReaderTimingTests` and `HostileInputMemoryTests` compare two times or sample live memory. The suite runs
 it last, by itself; where one of its tests fails while another heavy process loads the machine, that class is run again
 alone. The bounds on time outside it read the thread's processor time, and the allocation measures the test's own
-thread: they hold under load. Kill a stuck process by PID, never with a pattern that appears on its own command line.
+thread: waiting for a core does not move them, though contention for caches and memory slows a thread by up to about a
+quarter. Kill a stuck process by PID, never with a pattern that appears on its own command line.
