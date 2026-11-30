@@ -1,6 +1,5 @@
 extern alias ArlingtonTool;
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
@@ -879,11 +878,11 @@ public class ArlingtonRuleTests
         }
 
         var file = builder.BuildClassic(rootNumber: 1);
-        var stopwatch = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var report = Validate(file);
 
-        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20));
         report.Findings.Should().BeEmpty();
         Walk(file).Checked.Should().BeGreaterThanOrEqualTo(items);
     }

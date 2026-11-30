@@ -3588,37 +3588,36 @@ public class ReaderLimitsTests
     [InlineData("loads")]
     public void What_the_thread_s_stack_cut_is_read_whole_once_a_thread_has_room_for_it(string nesting)
     {
-        // Six hundred arrays, one inside the other, or six hundred dictionaries, each the /A of the one around it, under a
-        // bound of a thousand; or object 3 in the first of 60 object streams, each taking its /Filter from an object the next
-        // holds, under a bound of a thousand loads. Read on a small stack, beneath a frame taking 160 KB of it so that the cut
-        // falls whatever the JIT made of the parser's frames, the stack cuts them, reported under the guard's code — the
-        // parser's, or the loads' —; read again on a large one, they read whole: what the stack cut was not kept. Arrays and
-        // dictionaries each ask the stack for room before a level: a parse of nested dictionaries alone passes through no
-        // array.
+        // Two hundred arrays, one inside the other, or two hundred dictionaries, each the /A of the one around it, under a
+        // bound of a thousand, past the default of 128; or object 3 in the first of 60 object streams, each taking its /Filter
+        // from an object the next holds, under a bound of a thousand loads. Read on a small stack, from a caller 32 frames of
+        // 1 KB above the first the thread's stack probe fails at, the read starts, and the stack cuts it within, whatever the
+        // JIT made of the frames, reported under the guard's code — the parser's, or the loads' —; read again on a large one,
+        // they read whole: what the stack cut was not kept. Arrays and dictionaries each ask the stack for room before a
+        // level: a parse of nested dictionaries alone passes through no array. The depth leaves both reads a margin: the small
+        // one was cut at 15 to 26 dictionaries and 28 to 45 arrays over the runtime's states measured, and a large thread read
+        // as few as 520 dictionaries whole, in CI, where 600 levels once ran short of it (#426), and 739 after the whole suite
+        // here, so 200 is under two fifths of the fewest it read.
         var file = nesting switch
         {
-            "containers" => new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, new string('[', 600) + new string(']', 600)).BuildClassic(rootNumber: 1),
-            "dictionaries" => new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, string.Concat(Enumerable.Repeat("<< /A ", 600)) + "1" + string.Concat(Enumerable.Repeat(" >>", 600))).BuildClassic(rootNumber: 1),
+            "containers" => new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, new string('[', 200) + new string(']', 200)).BuildClassic(rootNumber: 1),
+            "dictionaries" => new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, string.Concat(Enumerable.Repeat("<< /A ", 200)) + "1" + string.Concat(Enumerable.Repeat(" >>", 200))).BuildClassic(rootNumber: 1),
             _ => HostileInputTests.ObjectStreamsTakingTheirFilterFromTheNext(60),
         };
         var limits = PdfReaderLimits.Default with { MaxNestingDepth = 1000, MaxNestedLoads = 1000 };
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
 
-        var small = Stacks.Run(Stacks.Small, () => Beneath(160 * 1024, () => Read(document, nesting)));
+        var small = Stacks.Run(Stacks.Small, () => ObjectRuleTests.NearTheProbe(32, () => Read(document, nesting)));
         var large = Stacks.Run(Stacks.Large, () => Read(document, nesting));
 
         small.Should().NotBe(large);
-        large.Should().Be(nesting == "loads" ? "\"three\"" : "600");
+        large.Should().Be(nesting == "loads" ? "\"three\"" : "200");
 
-        // Runs work beneath a frame that takes bytes of the thread's stack.
-        static T Beneath<T>(int bytes, Func<T> work)
+        if (nesting != "loads")
         {
-            Span<byte> taken = stackalloc byte[bytes];
-            taken[^1] = 1;
-            var result = work();
-            taken[0] = taken[^1];
-            return result;
+            int.Parse(small, CultureInfo.InvariantCulture).Should().BeInRange(1, 199, "the read started, and the stack cut it within");
         }
+
         document.Diagnostics.Should().ContainSingle(entry => entry.Code.StartsWith("limit.nest", StringComparison.Ordinal))
             .Which.Message.Should().EndWith("The thread's stack had no room for more; read the document from a thread with a larger stack.");
 
@@ -8243,6 +8242,23 @@ public class ReaderLimitsTests
 
         opening.Should().Throw<PdfFormatException>();
         source.Disposed.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("no object", true)]
+    [InlineData("no object", false)]
+    [InlineData("encrypted", true)]
+    [InlineData("encrypted", false)]
+    public void Opening_releases_a_source_it_owns_when_it_refuses_the_file_it_indexed(string refusal, bool ownsSource)
+    {
+        // The reader exists, and owns the source as the document was to, when opening refuses the file: one in which no object
+        // could be found, or one found encrypted under ThrowOnEncrypted. A source the document was to own is released with
+        // the refusal; one the caller kept is left open (#158).
+        using var source = new TrackedSource(refusal == "encrypted" ? Trailed("/Encrypt 5 0 R") : "%PDF-1.7\n%%EOF\n"u8.ToArray());
+        var opening = () => PdfDocument.Open(source, options: null, ownsSource);
+
+        opening.Should().Throw<PdfException>().Which.Should().BeOfType(refusal == "encrypted" ? typeof(PdfEncryptedException) : typeof(PdfFormatException));
+        source.Disposed.Should().Be(ownsSource);
     }
 
     [Fact]

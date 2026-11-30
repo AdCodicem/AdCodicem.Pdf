@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -22,6 +21,10 @@ namespace AdCodicem.Pdf.Tests;
 /// </remarks>
 public class FuzzingTests
 {
+    /// <summary>
+    /// The longest one operation on one mutation may take, in the processor time of the thread that runs it, which the load
+    /// of the machine does not move (#342).
+    /// </summary>
     private static readonly TimeSpan PerInputBudget = TimeSpan.FromSeconds(5);
 
     /// <summary>
@@ -195,7 +198,7 @@ public class FuzzingTests
 
     private static void Survives(Action action, byte[] input, string what, bool allowTypedExceptions = true)
     {
-        var stopwatch = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         try
@@ -212,24 +215,21 @@ public class FuzzingTests
                 $"{what} threw {exception.GetType().Name}: {exception.Message}. Input saved to {Save(input, what)}",
                 exception);
         }
-        finally
-        {
-            stopwatch.Stop();
-        }
 
+        var used = ThreadCpuTime.Used - started;
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         // The reason strings are built before the assertion is evaluated, so the input is saved only once a
         // budget is known to be exceeded. Saving it on every pass wrote each mutation to disk and filled the
         // nightly runner's disk.
-        if (stopwatch.Elapsed < PerInputBudget && allocated < AllocationBudget)
+        if (used < PerInputBudget && allocated < AllocationBudget)
         {
             return;
         }
 
         var saved = Save(input, what);
 
-        stopwatch.Elapsed.Should().BeLessThan(
+        used.Should().BeLessThan(
             PerInputBudget,
             $"{what} must not take unbounded time. Input saved to {saved}");
 
