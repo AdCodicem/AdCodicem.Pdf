@@ -30,6 +30,13 @@ public class FuzzingTests
     /// </summary>
     private const long AllocationBudget = 64 * 1024 * 1024;
 
+    /// <summary>
+    /// The most object headers the parser target parses in one mutant. The seed document with the most held 312 on
+    /// 2026-11-30, so every header of every seed is parsed; past the cap, a seed of many small objects, each parsed in about
+    /// a microsecond, adds at most half a millisecond to a mutant, which bounds the target's cost on a commit and nightly.
+    /// </summary>
+    private const int MaxParsedHeaders = 512;
+
     private static int Iterations =>
         int.TryParse(Environment.GetEnvironmentVariable("ADCODICEM_FUZZ_ITERATIONS"), out var value) && value > 0
             ? value
@@ -92,27 +99,48 @@ public class FuzzingTests
 
     [Theory]
     [MemberData(nameof(SeedDocuments))]
-    public void Parsing_mutated_bytes_never_throws(string file)
+    public void Parsing_each_object_of_a_mutated_document_reports_rather_than_throws(string file)
     {
+        // Each object is parsed at its header, whole, its stream and endobj included, so that the parse reaches what the
+        // mutation changed wherever it fell: parsed from its first byte alone, a mutant gave the first object's number,
+        // which 2 mutations in 6,240 changed (#158).
         var original = Corpus.Read(file);
+        var name = Corpus.Get(file).Name;
 
         for (var seed = 0; seed < Iterations; seed++)
         {
             var mutated = Mutate(original, seed);
+            var headers = ObjectHeaders(mutated);
+            var parsed = Math.Min(headers.Count, MaxParsedHeaders);
 
-            // The parser is below the point where failure is expressed as an exception: whatever it is
-            // given, it reports through diagnostics and returns an object.
-            Survives(
-                () =>
-                {
-                    var diagnostics = new PdfDiagnostics();
-                    var parser = new PdfObjectParser(mutated, diagnostics: diagnostics);
-                    parser.ParseObject();
-                },
-                mutated,
-                $"parsing {Corpus.Get(file).Name}, seed {seed}",
-                allowTypedExceptions: false);
+            // Past the cap, the headers parsed move on with the seed, so that the mutations still reach every one.
+            var first = headers.Count > MaxParsedHeaders ? (int)((long)seed * MaxParsedHeaders % headers.Count) : 0;
+
+            for (var index = 0; index < parsed; index++)
+            {
+                var header = headers[(first + index) % headers.Count];
+
+                // The parser is below the point where failure is expressed as an exception: whatever it is
+                // given, it reports through diagnostics and returns an object.
+                Survives(
+                    () =>
+                    {
+                        var parser = new PdfObjectParser(mutated, diagnostics: new PdfDiagnostics()) { Position = header };
+                        parser.TryReadIndirectObject(out _, out _);
+                    },
+                    mutated,
+                    $"parsing {name} at {header}, seed {seed}",
+                    allowTypedExceptions: false);
+            }
         }
+    }
+
+    [Fact]
+    public void The_parser_target_finds_each_object_header_and_nothing_that_only_looks_like_one()
+    {
+        var bytes = "1 0 obj\n<< >>\nendobj\n12  3\r\nobj(x)endobj 4 0 objx 5 0obj endobj 6 x 0 obj 7 0 obj"u8.ToArray();
+
+        ObjectHeaders(bytes).Should().Equal(0, 21, 74);
     }
 
     [Fact]
@@ -247,6 +275,53 @@ public class FuzzingTests
 
         File.WriteAllBytes(path, input);
         return path;
+    }
+
+    /// <summary>
+    /// Finds where each object header of <paramref name="bytes"/> starts: an <c>obj</c> keyword no regular byte follows,
+    /// after two runs of digits each followed by white space. A scan of its own rather than the reader's, so that where the
+    /// parser target parses does not depend on the code it tests.
+    /// </summary>
+    private static List<int> ObjectHeaders(byte[] bytes)
+    {
+        var headers = new List<int>();
+        var searched = 0;
+
+        while (bytes.AsSpan(searched).IndexOf("obj"u8) is var found and >= 0)
+        {
+            var keyword = searched + found;
+            searched = keyword + "obj".Length;
+
+            if (searched < bytes.Length && PdfCharacters.IsRegular(bytes[searched]))
+            {
+                continue;
+            }
+
+            var afterGeneration = RunStart(bytes, keyword, PdfCharacters.IsWhitespace);
+            var generation = RunStart(bytes, afterGeneration, PdfCharacters.IsDigit);
+            var afterNumber = RunStart(bytes, generation, PdfCharacters.IsWhitespace);
+            var number = RunStart(bytes, afterNumber, PdfCharacters.IsDigit);
+
+            if (number < afterNumber && afterNumber < generation && generation < afterGeneration && afterGeneration < keyword)
+            {
+                headers.Add(number);
+            }
+        }
+
+        return headers;
+    }
+
+    /// <summary>Gets where the run of bytes <paramref name="belongs"/> to that ends at <paramref name="end"/> starts.</summary>
+    private static int RunStart(byte[] bytes, int end, Func<byte, bool> belongs)
+    {
+        var start = end;
+
+        while (start > 0 && belongs(bytes[start - 1]))
+        {
+            start--;
+        }
+
+        return start;
     }
 
     private static long ReadEverything(PdfDocument document)
