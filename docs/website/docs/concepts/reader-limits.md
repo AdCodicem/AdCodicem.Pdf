@@ -23,11 +23,14 @@ That claim is tested rather than asserted. Besides the hand-written cases — a 
 loops, a stream claiming two gigabytes, an object stream declaring a billion objects, containers nested
 twenty thousand deep, fifty thousand streams each taking its length from the next, a few megabytes of
 RunLength data that would decode to hundreds, predictor rows whose length overflows — a mutation campaign
-runs against the test corpus: bit flips, corrupted digits, truncations, spliced bytes and broken keywords,
-each input required to end either in a usable document or in a typed exception, inside a time and an
-allocation budget. A few thousand mutated documents go through
-the reader on every test run — every pull request, and every package before it is published — and a
-nightly campaign runs twenty thousand mutations per seed document.
+runs against the test corpus: bit flips, corrupted digits, truncations, bytes overwritten at random and broken
+keywords. Each mutated document must either open as a usable document — every object resolved, every stream
+but images decoded — or fail with a typed exception; one the reader opens must be validated without an
+exception, and the object at each header it holds must parse without one; each inside a time and an
+allocation budget. A few thousand mutated documents go through the reader on every test run — every pull
+request, and every package before it is published — and a nightly campaign runs twenty thousand mutations
+on each of a few dozen seed documents: the smallest of each structure the reader meets, and a share of the
+others that rotates, so that every seed document is reached within a few nights.
 
 The first campaign found a real defect within a minute: a mutated invoice made the reader's index lookup
 and its relocation search call each other until the stack ran out. Relocation is now bounded to three
