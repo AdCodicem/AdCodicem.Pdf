@@ -354,11 +354,12 @@ The `main` ruleset takes only pull requests, and its bypass list takes repositor
 Apps and deploy keys, never the `GITHUB_TOKEN` a workflow runs with (#41). semantic-release therefore pushes
 the release commit and the tag as a dedicated GitHub App:
 
-1. Create a GitHub App (Settings → Developer settings → GitHub Apps → New), with no webhook, repository
-   permissions **Contents** and **Pull requests** set to *Read and write*, installable on this account only.
+1. Once per account, create a GitHub App (Settings → Developer settings → GitHub Apps → New), with no webhook,
+   repository permissions **Contents** and **Pull requests** set to *Read and write*, installable on this account
+   only.
    Generate a private key. semantic-release comments on no issue or pull request (`successCommentCondition` and
    `failCommentCondition` are off in `.releaserc.json`), so the App needs no access to issues.
-2. Install it on this repository only.
+2. Install it on this repository; the account's other releasing repositories share the same App.
 3. Add the App to the bypass list of the `main` ruleset (Settings → Rules → Rulesets), mode *Always allow*, and to
    the `main-human-gates` ruleset's, mode *Exempt*.
 4. On the `nuget-stable` environment, add the variable `RELEASE_APP_CLIENT_ID` (the App's Client ID) and the

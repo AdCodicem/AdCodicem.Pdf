@@ -19,7 +19,7 @@ sensitive resource, and how decisions are made.
 | `nuget` environment (weekly previews): deployments from `main` and `v*` tags, no reviewer, no secret | `preview.yml`'s publish job |
 | `github-pages` environment: deployments from `main` | `docs.yml`, called by `preview.yml` and `release.yml` |
 | `copilot` environment: no protection rule, no secret | Created by GitHub for the Copilot coding agent; nothing in the repository's workflows deploys to it |
-| Release GitHub App, ID 5183795 (the stable release's changelog commit, its tag, the draft GitHub Release) | Installed on this repository only, owned by @AdCodicem; on the `main` ruleset's bypass list, and exempt from `main-human-gates` |
+| Release GitHub App, ID 5993342, shared by the account's releasing repositories (the stable release's changelog commit, its tag, the draft GitHub Release) | Installed on this repository and the account's other releasing repositories, owned by @AdCodicem; on the `main` ruleset's bypass list, and exempt from `main-human-gates` |
 | Renovate GitHub App (dependency updates, self-hosted) | Installed on this repository; its private key lives in the maintainer's private `AdCodicem/renovate` runner, never in this repository. It merges a non-major update itself once the `main` ruleset's checks pass, and is exempt from `main-human-gates` |
 | Codecov GitHub App (coverage reports on pull requests) | Installed on this repository; uploads authenticate by OIDC, with no stored token |
 | nuget.org: the `AdCodicem` account, the reserved `AdCodicem.*` prefix, two trusted publishing policies (`preview.yml` in `nuget`, `release.yml` in `nuget-stable`) | @AdCodicem. No API key exists: each push exchanges the job's OIDC token for a key valid one hour ([ADR 25](docs/adr/0025-trusted-publishing-rather-than-an-api-key.md)) |
@@ -51,6 +51,8 @@ installed only on the repositories they serve.
   short-lived GitHub App tokens minted per run.
 - **Rotation**: GitHub App private keys are rotated every 12 months, and at once when a leak is suspected or a person
   with access leaves: create the new key, update the environment secret, run the workflow, then delete the old key.
+  The release App is shared by the account's releasing repositories: its new key goes into each one's environment
+  before the old key is deleted.
   `REMOTE_CORPUS_CACHE_KEY` is replaced the same way; the next run then fetches the corpus again.
 
 ## Decisions
