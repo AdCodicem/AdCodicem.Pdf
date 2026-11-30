@@ -387,7 +387,7 @@ NAME_END = rb"(?=[\x00\t\n\x0c\r ()<>\[\]{}/%]|\Z)"
 XREF_STREAM = re.compile(rb"/Type[\x00\t\n\x0c\r ]*/XRef" + NAME_END)
 OBJECT_STREAM = re.compile(rb"/Type[\x00\t\n\x0c\r ]*/ObjStm" + NAME_END)
 # The xref keyword alone on its line, then the first subsection's header: a first object number and a count.
-XREF_TABLE = re.compile(rb"(?:\A|[\r\n])xref[\x00\t\x0c ]*\r?\n[\x00\t\n\x0c\r ]*\d+[\x00\t\x0c ]+\d+")
+XREF_TABLE = re.compile(rb"(?:\A|[\r\n])xref[\x00\t\x0c ]*(?:\r\n|\r|\n)[\x00\t\n\x0c\r ]*\d+[\x00\t\x0c ]+\d+")
 
 # The features that name the cross-reference structure, which structure_features reads from the file.
 STRUCTURE_FEATURES = ("xref-table", "object-streams", "xref-stream")
