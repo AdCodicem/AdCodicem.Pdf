@@ -1,0 +1,60 @@
+name: codeql
+
+# Advanced setup, so that each pull request gets a `CodeQL` check, which the main-human-gates ruleset requires: it
+# fails on new alerts at or above the repository's threshold, compared with main, honors dismissed alerts, and a
+# `neutral` result counts as passing. The Renovate App is exempt from that ruleset, so dependency updates never
+# wait on it. This reverses T35 (docs/adr/README.md), which had kept the default setup; the default setup is turned
+# off once this workflow is on main, since GitHub refuses advanced results while it is on.
+#
+# No `paths` filter: a required check that never reports blocks the merge.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "27 4 * * 3"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # The workflows, the library, the documentation site and its scripts, and the Python tooling (the corpus
+        # builders, the remote fetcher, the roadmap's mirror). None needs a build to be analyzed.
+        include:
+          - language: actions
+            build-mode: none
+          - language: csharp
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
