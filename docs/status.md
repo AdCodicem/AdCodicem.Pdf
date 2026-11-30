@@ -86,7 +86,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   four explanations. Outside any milestone.
 - **Platform**: every project targets `net11.0`, C# 15, compiled by the SDK band `global.json` pins, 11.0.1xx, which
   every workflow's `setup-dotnet` reads ([ADR 56](adr/0056-net110-only-c-15.md), superseding ADR 10, on 2026-11-30);
-  the .NET 11 compatibility island is removed (ADR 48, amended). The previews on nuget.org before it target `net10.0`.
+  the .NET 11 compatibility island is removed (ADR 48, amended). Async methods compile for runtime async
+  (`runtime-async=on`, ADR 56); `src/` has none yet, so only the tests change. The previews on nuget.org before it
+  target `net10.0`.
   On SDK 11.0.100, after the rebase on [#481], 11,221 unit tests passed and 24 skipped without the remote documents,
   1,493 integration tests passed and 2 skipped with Docker, the inlining check green. The benchmarks run on
   BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11; against `main`, the lexer and the rebuild's scan are as
