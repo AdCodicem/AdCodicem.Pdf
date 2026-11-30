@@ -2572,8 +2572,8 @@ public class SeededComparerTests
             .Select(field => (OpCode)field.GetValue(null)!)
             .ToDictionary(code => code.Value);
 
-        /// <summary>The image of each assembly whose methods were read, read once from the file the runtime loaded it from.</summary>
-        private static readonly ConcurrentDictionary<Assembly, PEReader> Images = new();
+        /// <summary>The image of each module whose methods were read, read once from the module's own file.</summary>
+        private static readonly ConcurrentDictionary<Module, PEReader> Images = new();
 
         /// <summary>
         /// The instructions that build or call what they name, take a method group of it, virtual or not, or load or
@@ -3041,21 +3041,24 @@ public class SeededComparerTests
         }
 
         /// <summary>
-        /// Gets <paramref name="method"/>'s code as its assembly's image holds it, or null for a method with none, abstract,
+        /// Gets <paramref name="method"/>'s code as its module's image holds it, or null for a method with none, abstract,
         /// extern or the runtime's own. A profiler that rewrites a method when it is compiled, as code coverage does on
-        /// Windows, changes what the runtime gives for it, never what the image holds (#336). A method of an assembly with
-        /// no file, as an emitted one is, is read as the runtime gives it.
+        /// Windows, changes what the runtime gives for it, never what the image holds (#336). The image is the method's own
+        /// module's, whose tables its token indexes, not its assembly's manifest module's. A method of a module with no
+        /// file, as an emitted one or one loaded from bytes is, is read as the runtime gives it.
         /// </summary>
         private static byte[]? IntermediateLanguage(MethodBase method)
         {
-            var assembly = method.Module.Assembly;
+            var module = method.Module;
 
-            if (assembly.IsDynamic || assembly.Location.Length == 0)
+            // A module loaded from a file names that file's full path; one with none names a placeholder, "<Unknown>" for
+            // one loaded from bytes, "<In Memory Module>" for an emitted one.
+            if (!Path.IsPathFullyQualified(module.FullyQualifiedName))
             {
                 return method.GetMethodBody()?.GetILAsByteArray();
             }
 
-            var image = Images.GetOrAdd(assembly, static loaded => new PEReader(ImmutableArray.Create(File.ReadAllBytes(loaded.Location))));
+            var image = Images.GetOrAdd(module, static loaded => new PEReader(ImmutableArray.Create(File.ReadAllBytes(loaded.FullyQualifiedName))));
             var definition = image.GetMetadataReader().GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(method.MetadataToken));
             return definition.RelativeVirtualAddress == 0 ? null : image.GetMethodBody(definition.RelativeVirtualAddress).GetILBytes();
         }
