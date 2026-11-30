@@ -27,8 +27,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   No union: value-type cases box.
 - **A breaking change.** An application on .NET 10 can no longer install a new version: the pull request is titled
   `build!`, a minor below 1.0. No package validation baseline is affected: `v0.1.0` was never on nuget.org.
-- **Checks.** On SDK 11.0.100: build with no warning, format, 11,220 unit and 168 integration tests passed without the
-  remote documents and Docker, the inlining check (`PdfLexer.Read` inlined in every checked tier).
+- **Checks.** On SDK 11.0.100, after the rebase on [#481]: build with no warning, format, 11,221 unit tests passed and
+  24 skipped without the remote documents, 1,493 integration tests passed and 2 skipped with Docker, the inlining check
+  (`PdfLexer.Read` inlined in every checked tier).
   BenchmarkDotNet 0.15.8 does not know .NET 11; the benchmarks take 0.16.0-preview.2, the first that runs on it.
   `LexerBenchmarks` and `ObjectScanBenchmarks` against `main`, both on that harness, alternated main→branch then
   branch→main, a round another process disturbed left out: within ±5 % but the `comment-lines` shape, the rebuild
@@ -2014,6 +2015,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#480]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/480
 [#482]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/482
 [#483]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/483
+[#481]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/481
 [#484]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/484
 [#491]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/491
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
