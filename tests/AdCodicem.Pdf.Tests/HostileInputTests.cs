@@ -1443,16 +1443,22 @@ public class HostileInputTests
     }
 
     [Fact]
-    public void Survives_a_document_whose_pages_form_a_cycle()
+    public void A_document_whose_pages_form_a_cycle_opens_and_validates_in_time_its_loop_reported()
     {
+        // The root of the page tree lists itself as its only kid. The reader walks no page tree, and opens the document as any
+        // other; the validator's walk meets the node again on its own path, reports the loop, and goes no further down it. A
+        // walk that kept neither its path nor the nodes it met would enter the node again for as long as memory lasted (#158).
         var bytes = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [2 0 R] /Count 1 >>")
             .BuildClassic(rootNumber: 1);
 
         using var document = Measure(() => PdfDocument.Open(bytes));
+        var report = Measure(() => new PdfValidator().Validate(document));
 
         document.Catalog.GetDictionary(PdfName.Pages).Required();
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeCycle).Should().ContainSingle().Which.Message.Should().Be(
+            "The kid at index 0 of page tree node 2 names object 2, which is that node itself: the tree loops back on itself there, and what it should have listed is unknown.");
     }
 
     [Fact]
