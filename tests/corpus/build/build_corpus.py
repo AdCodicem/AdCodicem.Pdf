@@ -6,7 +6,7 @@ suite that shifts underneath you is worse than no suite. Run this script deliber
 and record the producer versions it prints in the manifest.
 
 Producers used:
-  * Chromium (Skia PDF backend)  - cross-reference streams, object streams, Type0 subsets
+  * Chromium (Skia PDF backend)  - classic cross-reference tables, Type0 subsets, internal links
   * LibreOffice                  - classic cross-reference tables, a different font pipeline, PDF/A export
   * ReportLab                    - a third writer, plus AcroForms and image-only pages
   * qpdf via pikepdf             - encryption, linearization, object-stream rewrites, attachments
@@ -382,6 +382,36 @@ def page_count(path: Path, password: str = "") -> int:
         return len(pdf.pages)
 
 
+# A name ends at white space, at a delimiter or at the end of the file (ISO 32000-1, 7.2.2 and 7.3.5).
+NAME_END = rb"(?=[\x00\t\n\x0c\r ()<>\[\]{}/%]|\Z)"
+XREF_STREAM = re.compile(rb"/Type[\x00\t\n\x0c\r ]*/XRef" + NAME_END)
+OBJECT_STREAM = re.compile(rb"/Type[\x00\t\n\x0c\r ]*/ObjStm" + NAME_END)
+# The xref keyword alone on its line, then the first subsection's header: a first object number and a count.
+XREF_TABLE = re.compile(rb"(?:\A|[\r\n])xref[\x00\t\x0c ]*\r?\n[\x00\t\n\x0c\r ]*\d+[\x00\t\x0c ]+\d+")
+
+# The features that name the cross-reference structure, which structure_features reads from the file.
+STRUCTURE_FEATURES = ("xref-table", "object-streams", "xref-stream")
+
+
+def structure_features(path: Path, table: bool) -> list[str]:
+    """
+    The cross-reference structure the file holds, read from its bytes, in the order the manifest gives it: a classic
+    table, where `table` asks for it to be named, then object streams and a cross-reference stream, wherever the file
+    holds them. Written by hand, they once described what a producer was thought to write rather than what it wrote
+    (#223). The dictionary of an object stream or of a cross-reference stream always stands in the file's bytes,
+    encrypted or not: neither may lie in an object stream, and encryption leaves dictionaries as they are.
+    """
+    data = path.read_bytes()
+    held = []
+    if table and XREF_TABLE.search(data):
+        held.append("xref-table")
+    if OBJECT_STREAM.search(data):
+        held.append("object-streams")
+    if XREF_STREAM.search(data):
+        held.append("xref-stream")
+    return held
+
+
 def referee_page_count(path: Path) -> int | None:
     """What an independent tool can still recover from a damaged file, or None if it recovers nothing."""
     try:
@@ -505,9 +535,16 @@ def main() -> int:
     versions = producer_versions()
     entries: list[dict] = []
 
-    def record(path: Path, **fields) -> None:
+    def record(path: Path, table: bool = False, **fields) -> None:
         entry = {"file": str(path.relative_to(ROOT)).replace(os.sep, "/"), "builtBy": BUILT_BY}
         entry.update(fields)
+
+        # The cross-reference structure is read from the file written, never written by hand: the classic table named
+        # where `table` asks for it, as the entries that name it always have.
+        written = set(STRUCTURE_FEATURES) & set(entry["features"])
+        if written:
+            raise ValueError(f"{entry['file']}: {sorted(written)} are read from the file, not written by hand")
+        entry["features"] = structure_features(path, table) + entry["features"]
 
         # Every document, sound or damaged, carries the referee's own verdict on it.
         expect = entry.get("expect")
@@ -520,7 +557,7 @@ def main() -> int:
     build_with_chromium(SOURCES / "invoice-fr.html", invoice)
     record(invoice, title="French invoice, VAT breakdown, accented text", useCase="invoice",
            producer=versions.get("chromium", "chromium"), origin="generated", license="MIT (our own source)",
-           features=["xref-stream", "object-streams", "type0-subset"],
+           table=True, features=["type0-subset"],
            expect={"pages": page_count(invoice), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
                    "textContains": ["Facture", "Total TTC", "TVA"]})
 
@@ -528,7 +565,7 @@ def main() -> int:
     build_with_libreoffice(SOURCES / "invoice-fr.html", lo_invoice)
     record(lo_invoice, title="Same invoice through a different producer", useCase="invoice",
            producer=versions.get("libreoffice", "libreoffice"), origin="generated",
-           license="MIT (our own source)", features=["xref-table", "type1-and-truetype"],
+           license="MIT (our own source)", table=True, features=["type1-and-truetype"],
            expect={"pages": page_count(lo_invoice), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
                    "textContains": ["Facture"]})
 
@@ -536,7 +573,7 @@ def main() -> int:
     build_reportlab_invoice(rl_invoice)
     record(rl_invoice, title="Invoice from a third writer", useCase="invoice",
            producer=versions["reportlab"], origin="generated", license="MIT (our own source)",
-           features=["xref-table", "standard-14-fonts"],
+           table=True, features=["standard-14-fonts"],
            expect={"pages": page_count(rl_invoice), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
                    "textContains": ["AD CODICEM"]})
 
@@ -544,7 +581,7 @@ def main() -> int:
     build_with_chromium(SOURCES / "report-fr.html", report)
     record(report, title="Multi-page audit report: contents, tables, two-column annex", useCase="report",
            producer=versions.get("chromium", "chromium"), origin="generated", license="MIT (our own source)",
-           features=["xref-stream", "object-streams", "internal-links", "two-column-text"],
+           table=True, features=["internal-links", "two-column-text"],
            expect={"pages": page_count(report), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
                    "textContains": ["Sommaire", "Tableau des mesures", "Annexe"]})
 
@@ -552,7 +589,7 @@ def main() -> int:
     build_with_libreoffice(SOURCES / "report-fr.html", lo_report)
     record(lo_report, title="Same report through a different producer", useCase="report",
            producer=versions.get("libreoffice", "libreoffice"), origin="generated",
-           license="MIT (our own source)", features=["xref-table", "repeated-table-headers", "two-column-text"],
+           license="MIT (our own source)", table=True, features=["repeated-table-headers", "two-column-text"],
            expect={"pages": page_count(lo_report), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
                    "textContains": ["Sommaire"]})
 
@@ -560,7 +597,7 @@ def main() -> int:
     build_with_chromium(SOURCES / "contract-fr.html", contract)
     record(contract, title="Service contract, justified body text", useCase="contract",
            producer=versions.get("chromium", "chromium"), origin="generated", license="MIT (our own source)",
-           features=["xref-stream", "object-streams"],
+           table=True, features=[],
            expect={"pages": page_count(contract), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
                    "textContains": ["Article 1", "Droit applicable"]})
 
@@ -572,7 +609,7 @@ def main() -> int:
 """)
     record(attached, title="Invoice carrying an embedded Factur-X XML attachment", useCase="invoice",
            producer=versions["qpdf"], origin="derived", license="MIT (derived from our own document)",
-           features=["embedded-file", "xref-stream"],
+           table=True, features=["embedded-file"],
            expect={"pages": page_count(attached), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
                    "attachments": ["factur-x.xml"]})
 
@@ -612,7 +649,7 @@ def main() -> int:
     derive_object_streams(report, objstm)
     record(objstm, title="Report rewritten with every object packed into object streams", useCase="report",
            producer=versions["qpdf"], origin="derived", license="MIT (derived from our own document)",
-           features=["object-streams", "xref-stream"],
+           features=[],
            expect={"pages": page_count(objstm), "clean": True, "indexRebuilt": False, "requiredDiagnostics": []})
 
     encrypted = DOCUMENTS / "secured" / "qpdf-invoice-aes256.pdf"

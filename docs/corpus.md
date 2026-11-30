@@ -127,6 +127,10 @@ The patterns end with `$(?!\n)` and name their characters, so that the editor, .
 `tests/AdCodicem.Pdf.TestSupport/Corpus.cs`, `PdfDiagnosticCodes`, `PdfValidationRuleIds` and
 `PdfReaderLimits.Default` —, so the three cannot drift apart. What a schema cannot see across entries — a
 file listed twice, an archive pinned two ways — stays with `fetch_remote.py` and `CorpusReadingTests`.
+What a file's bytes tell is held to them: `CorpusFeatureTests` checks, for every committed document, that it declares
+a cross-reference stream (`xref-stream`, or `xref-streams`, `hybrid-xref`, `xref-stream-in-every-revision`) and
+`object-streams` exactly where the file holds one, and `build_corpus.py` writes those two features, and the
+`xref-table` of the entries that name their table, from the file it wrote rather than by hand.
 
 ```jsonc
 {
@@ -137,7 +141,7 @@ file listed twice, an archive pinned two ways — stays with `fetch_remote.py` a
   "producer": "Chromium 147 (Skia PDF backend)",
   "origin": "generated",                 // generated | contributed | derived | remote
   "license": "MIT (generated from our own source)",
-  "features": ["xref-stream", "object-streams", "type0-subset", "utf16-metadata"],
+  "features": ["xref-table", "type0-subset", "utf16-metadata"],
   "expect": {
     "pages": 2,
     "clean": true,                       // no repair and no warning
