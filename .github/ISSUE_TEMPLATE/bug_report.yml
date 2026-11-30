@@ -1,0 +1,66 @@
+name: Bug report
+description: Something behaves differently from what the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the [open issues](https://github.com/AdCodicem/AdCodicem.Pdf/issues) first.
+
+        If the document makes the library crash, hang, or allocate without bound, please report it privately
+        instead: see [SECURITY.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/SECURITY.md). That is a
+        denial of service, not an ordinary bug.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: document
+    attributes:
+      label: The document
+      description: >
+        The single most useful thing you can attach is the file that reproduces it. If it cannot be published, say
+        so, and do not attach it. A reduced or synthetic version that still reproduces the problem is ideal, and
+        [docs/corpus-contributions.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/corpus-contributions.md)
+        explains the private corpus for the rest.
+      value: |
+        - Produced by (Word, Acrobat, a scanner, an ERP...):
+        - Approximate size and page count:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The smallest code that shows it.
+      render: csharp
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: >
+        The reader reports what it noticed, and that output usually names the cause:
+        `foreach (var entry in document.Diagnostics) Console.WriteLine(entry);`
+      render: text
+  - type: input
+    id: package-version
+    attributes:
+      label: Package version
+    validations:
+      required: true
+  - type: input
+    id: dotnet-version
+    attributes:
+      label: .NET version
+  - type: input
+    id: operating-system
+    attributes:
+      label: Operating system

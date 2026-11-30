@@ -57,6 +57,52 @@ need: a fully managed engine whose memory use follows the complexity of a page, 
 Every feature, planned ones included, and how the library compares with other PDF libraries: [Features and comparison](https://adcodicem.github.io/AdCodicem.Pdf/docs/features), as of 2026-09-28.
 <!-- features:end -->
 
+## Install
+
+A preview of `main` is published to nuget.org every week when something that ships has changed, so the
+current state of the library is always installable:
+
+```bash
+dotnet add package AdCodicem.Pdf --prerelease
+```
+
+**A preview carries no guarantee.** Its API, its behavior and any of its features may change or disappear
+in the next preview, without notice. Compatibility promises hold between stable releases only; if you
+depend on a preview, pin its exact version. What each release changed is in the [changelog](CHANGELOG.md).
+
+## Quick start
+
+Open a document, see what the reader had to work around, and validate it:
+
+```csharp
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Validation;
+
+using var document = PdfDocument.Open("invoice.pdf");
+
+var pages = document.Catalog.GetDictionary(PdfName.Pages);
+Console.WriteLine($"Version:     {document.Version}");
+Console.WriteLine($"Pages:       {pages.GetInteger(PdfName.Count)}");
+Console.WriteLine($"Repaired:    {document.WasRepaired}");
+foreach (var entry in document.Diagnostics)
+{
+    Console.WriteLine(entry);
+}
+
+var report = new PdfValidator().Validate(document);
+Console.WriteLine(report);
+foreach (var finding in report.Findings)
+{
+    Console.WriteLine(finding);
+    Console.WriteLine($"  Remedy: {finding.Remedy}");
+}
+```
+
+The tutorial [Open, inspect and validate a PDF](https://adcodicem.github.io/AdCodicem.Pdf/docs/tutorials/first-steps)
+builds this step by step, with what it prints for a sound file and a damaged one; its code is
+[`samples/FirstSteps`](samples/FirstSteps/Program.cs).
+
 ## Packages
 
 One package exists today, and it holds the object model, the tolerant lazy reader and the document
@@ -78,17 +124,6 @@ validator. Everything else is planned, in the order `docs/roadmap.md` gives.
 | `AdCodicem.Pdf.Rendering` | Rasterization | Planned, M25 |
 | `AdCodicem.Pdf.Signing` | PAdES signing, long-term signatures, signature validation | Planned, M26 |
 | `AdCodicem.Pdf.Docx` | DOCX to HTML | Planned, M31 |
-
-A preview of `main` is published to nuget.org every week when something that ships has changed, so the
-current state of the library is always installable:
-
-```bash
-dotnet add package AdCodicem.Pdf --prerelease
-```
-
-**A preview carries no guarantee.** Its API, its behavior and any of its features may change or disappear
-in the next preview, without notice. Compatibility promises hold between stable releases only; if you
-depend on a preview, pin its exact version.
 
 ### Supported frameworks
 

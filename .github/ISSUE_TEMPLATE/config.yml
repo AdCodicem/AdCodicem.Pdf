@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Question
+    url: https://github.com/AdCodicem/AdCodicem.Pdf/discussions/categories/q-a
+    about: Ask how to do something with the library in Discussions, under Q&A.
   - name: Security vulnerability
     url: https://github.com/AdCodicem/AdCodicem.Pdf/security/advisories/new
     about: A malformed document that crashes, hangs or exhausts memory is a security issue. Report it privately.

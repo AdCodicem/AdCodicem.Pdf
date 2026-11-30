@@ -14,6 +14,7 @@ The project's [definition of done](../docs/roadmap.md) applies to every change:
 - [ ] The build has no new warnings, and any suppression is local and justified
 - [ ] Public API carries XML documentation, and the site under `docs/website` matches what now exists
 - [ ] `dotnet format` has been run
+- [ ] Every commit is signed off (`git commit -s`)
 
 ## Anything reviewers should look at closely
 
