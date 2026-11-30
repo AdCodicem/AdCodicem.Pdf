@@ -464,3 +464,6 @@ desktop.ini
 !.env.example
 *.pem
 *.key
+
+# BenchmarkDotNet 0.16 builds each run's generated project here.
+.bdn/

@@ -13,7 +13,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   the compatibility island; asked how the package would then stay covered on a newer runtime, the maintainer chose to
   move the whole solution, packages included, to `net11.0` (ADR 56, superseding ADR 10; ADR 48 amended).
 - **What changed.** `global.json` pins `11.0.100`, `rollForward: latestPatch`, `allowPrerelease: false` — the band
-  stays pinned for #374 and #463. `Directory.Build.props` targets `net11.0` and no longer sets `LangVersion` to
+  stays pinned for [#374] and [#463]. `Directory.Build.props` targets `net11.0` and no longer sets `LangVersion` to
   `latest`. Every `actions/setup-dotnet` reads `global.json`. `tests/Compat` and the `compat (.NET 11)` job are gone.
   The session hook installs 11.0.1xx; Ubuntu 24.04's archive has no .NET 11 (measured on packages.ubuntu.com), so its
   `dotnet-sdk-10.0` stays only for the native libraries an SDK needs.
@@ -29,7 +29,14 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `build!`, a minor below 1.0. No package validation baseline is affected: `v0.1.0` was never on nuget.org.
 - **Checks.** On SDK 11.0.100: build with no warning, format, 11,220 unit and 168 integration tests passed without the
   remote documents and Docker, the inlining check (`PdfLexer.Read` inlined in every checked tier).
-  BENCHMARKS_PLACEHOLDER
+  BenchmarkDotNet 0.15.8 does not know .NET 11; the benchmarks take 0.16.0-preview.2, the first that runs on it.
+  `LexerBenchmarks` and `ObjectScanBenchmarks` against `main`, both on that harness, alternated main→branch then
+  branch→main, a round another process disturbed left out: within ±5 % but the `comment-lines` shape, the rebuild
+  about 14 % slower and its memo scan about 20 %, and the synthetic lexer about 7 % — filed as [#491] (M23), the lexer
+  still inlined into the scan. `ParserBenchmarks` measured once, 3 to 26 % faster.
+- **The banner.** At the maintainer's request, the design system's README banner and social preview name `.NET`
+  without a version; the committed PNG is the old one with `.NET` moved to where the browser sets it (its `T` matches
+  `MIT`'s, pixel for pixel).
 
 ## 2026-11-30 — The repository brought to the `repo:init` standard
 
@@ -2008,6 +2015,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#482]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/482
 [#483]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/483
 [#484]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/484
+[#491]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/491
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
