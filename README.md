@@ -8,6 +8,7 @@
 [![NuGet](https://img.shields.io/nuget/v/AdCodicem.Pdf.svg)](https://www.nuget.org/packages/AdCodicem.Pdf)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/AdCodicem/AdCodicem.Pdf/badge)](https://scorecard.dev/viewer/?uri=github.com/AdCodicem/AdCodicem.Pdf)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17328/badge)](https://www.bestpractices.dev/projects/17328)
 [![Documentation](https://img.shields.io/badge/docs-adcodicem.github.io-blue)](https://adcodicem.github.io/AdCodicem.Pdf/)
 
 Managed PDF toolkit for .NET 10: generate PDF documents from HTML, and read, assemble and transform

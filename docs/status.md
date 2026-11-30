@@ -443,46 +443,30 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   dependency of the core since [#227], not the assembly's references ([#179]).
 - **Codecov**: uploaded by OIDC since 2026-11-30, with no token; the Codecov GitHub App is installed since 2026-09-27,
   and reports on each pull request as `codecov[bot]` (#40, formerly T14). The line rate also goes to the job summary.
-- **Repository standard** (2026-11-30, the `repo:init` audit; personal open source, complete tier): the files are on
-  the branch `worktree-repo-init-audit`, the settings are not applied yet. In the files:
-  - pre-commit hooks with gitleaks, `.nvmrc` (Node 26), a root `nuget.config`, `GOVERNANCE.md`, issue forms, and
-    `docs/security-assessment.md`, aiming at the OpenSSF Best Practices badge, passing plus OSPS Baseline level 2;
-  - a `gate` job over `ci.yml`'s required jobs, `compat` excepted; a `DCO` job (every commit signed off); `lint.yml`
-    with `pr-title` and `pre-commit`; zizmor in the `workflows` job;
-  - CodeQL as an advanced setup (`codeql.yml`), reversing T35;
-  - every workflow at `permissions: {}`, raised per job;
-  - toolchains from `global.json` and `.nvmrc`;
-  - Renovate replaces Dependabot updates (ADR 55);
-  - a stable release that resumes after a red run and dry-runs by default;
-  - `AnalysisModeSecurity` at `All`.
-
-  The actions lockfile (`gh actions-lock`) was left out by the maintainer: it requires tag refs, and the repository
-  keeps full-SHA pins. The move to the .NET 11 SDK and the end of the compatibility island are a separate task.
-- **Repository settings, until the standard's are applied**: the "Default" ruleset on `main` asks for a pull request with one code-owner
-  approval and every review thread resolved, linear history and coverage of at least 61 %; it
-  requires the checks `Build and unit tests`, `Integration tests`, `Conventional commits` and `workflows` by name
-  (confirmed by the maintainer on 2026-11-25), without asking the branch to be up to date with `main` since
-  2026-11-26 — Dependabot rebases only a pull request in conflict, so one merely behind waited for ever —, and only
-  administrators and Dependabot bypass it, for pull requests only. CodeQL runs as GitHub's default setup
-  since 2026-09-22, and no longer blocks a merge since 2026-11-26: it ran no analysis on Dependabot's pull requests
-  and reported `neutral`, which held #444 even approved and green, so the maintainer dropped its rule; the repository's own workflow and configuration, disabled since then, were deleted on
-  2026-09-26 at the maintainer's choice (T35). The target, in `docs/releasing.md`: two rulesets, `main` and
-  `main-human-gates`; no approval required; the administrators' bypass through a pull request only; the required checks
-  `gate`, `pr-title`, `pre-commit`, `workflows` and `CodeQL`; the Renovate App exempt from the human gates; squash
-  merges only. Applied by the maintainer with `github_settings.py --apply` once this branch merges.
-- **Dependabot auto-merge** (until the Renovate branch merges; its workflow is deleted there) runs on `pull_request` since 2026-11-25, as GitHub blocks `pull_request_target` by
-  default from 2026-12-02; its job raises the read-only token Dependabot's runs get. It queues patches and minors, but
-  none had merged for weeks: the ruleset waits for a code-owner approval ([#439]). Dependabot is on the ruleset's
-  bypass list since 2026-11-25, the maintainer's choice over dropping the approval for everyone
-  (`docs/releasing.md`); whether the merge auto-merge performs counts as Dependabot's, and whether the bypass
-  waives the required checks, is not yet observed. Each
-  Dependabot entry batches its minor and patch security updates into one pull request since then ([#440]).
-  The backlog Dependabot had opened was taken in one pull request on 2026-11-25: every update but two, the preset
-  `conventional-changelog-conventionalcommits` 10, which breaks the release notes ([#446]), and the first grouped
-  security pull request, #444, left to show whether the bypass merges it; the maintainer merged it by hand on
-  2026-11-27, so the bypass is still not observed. A second pass on 2026-11-28 took the two groups opened since, #460
-  (GitHub Actions) and #461 (Testcontainers, itext), in one pull request, and closed the seven left open whose updates
-  were already on `main` (#153, #233, #242, #269, #272, #285, #445): Dependabot had not closed them itself.
+- **Repository standard** (`repo:init`, personal open source, complete tier): merged with #481 on 2026-11-30, and
+  the settings were applied that day.
+  - **Rulesets**:
+    - `main`: no direct push, no deletion, linear history, squash merges only, no approval required. The required
+      checks are `gate`, `pr-title`, `pre-commit`, `workflows` and `CodeQL`. The release App (5183795) bypasses it;
+      administrators bypass it through a pull request only.
+    - `main-human-gates`: the same checks on an up-to-date branch, plus `code_quality` at errors and coverage of at
+      least 61 %. The release App and the Renovate App (5953776) are exempt.
+    - The "Default" ruleset is deleted.
+  - **Settings**:
+    - web commits require a sign-off;
+    - actions must be pinned by full SHA;
+    - CodeQL runs as an advanced setup (`codeql.yml`), its default setup off, and passes on `main`;
+    - Dependabot raises alerts only, and its security updates are off.
+  - **Renovate** (ADR 55) has replaced Dependabot's updates. Dependabot's earlier pull requests and settings are in
+    the journal (#439, #440, #444, #446).
+  - **OpenSSF Best Practices**: the project is
+    [registered as 17328](https://www.bestpractices.dev/en/projects/17328). The answers for passing and OSPS
+    Baseline levels 1 and 2 are prepared for the maintainer to review and submit. Two MUSTs block passing:
+    - the previews carry no release notes ([#485]);
+    - the npm tooling has alerts open for more than 60 days ([#486]).
+  - **Left out**:
+    - the actions lockfile, because `gh actions-lock` requires tag refs where the repository keeps full-SHA pins;
+    - the move to the .NET 11 SDK and the end of the compatibility island, a task of their own.
 - **Branches**: five merged branches are still on the remote and hold nothing `main` needs —
   `claude/dependabot-prs-review-p3mx79`, `claude/nuget-pdf-html-dotnet-msyz8z`,
   `claude/package-preview-deployment-h0lakt`, `claude/scorecard-improvement-4ckfxd`,
@@ -1399,3 +1383,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/479
 [#480]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/480
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
+[#485]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/485
+[#486]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/486
