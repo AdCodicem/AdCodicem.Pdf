@@ -36,8 +36,10 @@ public class FuzzingTests
 
     /// <summary>
     /// The most object headers the parser target parses in one mutant. The seed document with the most held 312 on
-    /// 2026-11-30, so every header of every seed is parsed; past the cap, a seed of many small objects, each parsed in about
-    /// a microsecond, adds at most half a millisecond to a mutant, which bounds the target's cost on a commit and nightly.
+    /// 2026-11-30, so every header of every seed is parsed. A header's parse, with what the target checks around it, took
+    /// some 1.5 microseconds of processor time where the objects are small, and up to 7.6 where they hold streams, whose
+    /// data the parse reads: 512 headers cost a mutant some 0.8 to 4 ms over the seeds measured, which bounds the target's
+    /// cost on a commit and nightly.
     /// </summary>
     private const int MaxParsedHeaders = 512;
 
@@ -103,11 +105,12 @@ public class FuzzingTests
 
     [Theory]
     [MemberData(nameof(SeedDocuments))]
-    public void Parsing_each_object_of_a_mutated_document_reports_rather_than_throws(string file)
+    public void Parsing_each_object_header_of_a_mutated_document_reports_rather_than_throws(string file)
     {
         // Each object is parsed at its header, whole, its stream and endobj included, so that the parse reaches what the
         // mutation changed wherever it fell: parsed from its first byte alone, a mutant gave the first object's number,
-        // which 2 mutations in 6,240 changed (#158).
+        // which 2 mutations in 6,240 changed (#158). The members of an object stream, which have no header, are read as
+        // its data, not parsed as objects.
         var original = Corpus.Read(file);
         var name = Corpus.Get(file).Name;
 
@@ -117,8 +120,10 @@ public class FuzzingTests
             var headers = ObjectHeaders(mutated);
             var parsed = Math.Min(headers.Count, MaxParsedHeaders);
 
-            // Past the cap, the headers parsed move on with the seed, so that the mutations still reach every one.
-            var first = headers.Count > MaxParsedHeaders ? (int)((long)seed * MaxParsedHeaders % headers.Count) : 0;
+            // Past the cap, the headers parsed move on with each round of the six ways a seed mutates, so that each way
+            // still reaches every header over the rounds: moved with the seed itself, a way would meet only the windows
+            // its own seeds start, each a multiple of six apart.
+            var first = headers.Count > MaxParsedHeaders ? (int)((long)(seed / 6) * MaxParsedHeaders % headers.Count) : 0;
 
             for (var index = 0; index < parsed; index++)
             {
@@ -280,8 +285,9 @@ public class FuzzingTests
 
     /// <summary>
     /// Finds where each object header of <paramref name="bytes"/> starts: an <c>obj</c> keyword no regular byte follows,
-    /// after two runs of digits each followed by white space. A scan of its own rather than the reader's, so that where the
-    /// parser target parses does not depend on the code it tests.
+    /// after two runs of digits each followed by white space. A comment between a header's tokens, which the syntax reads
+    /// as white space, is not taken: such a header is not found. A scan of its own rather than the reader's, so that where
+    /// the parser target parses does not depend on the code it tests.
     /// </summary>
     private static List<int> ObjectHeaders(byte[] bytes)
     {
@@ -303,7 +309,10 @@ public class FuzzingTests
             var afterNumber = RunStart(bytes, generation, PdfCharacters.IsWhitespace);
             var number = RunStart(bytes, afterNumber, PdfCharacters.IsDigit);
 
-            if (number < afterNumber && afterNumber < generation && generation < afterGeneration && afterGeneration < keyword)
+            // Each run starts after a byte that is not of its kind, so digits found before the number's white space mean
+            // that white space and the generation's digits are there too; the white space before the keyword, which
+            // "5 0obj" lacks, is checked on its own.
+            if (number < afterNumber && afterGeneration < keyword)
             {
                 headers.Add(number);
             }
