@@ -268,12 +268,26 @@ public class PropertyTests
     [Fact]
     public void A_text_string_survives_being_written_and_read_back()
     {
-        // An unpaired surrogate is not text — no encoding round-trips one — so it sits outside this
-        // property's domain rather than counting as a defect in it.
-        var texts = ArbMap.Default.ArbFor<string>()
-            .Filter(value => value is not null && IsWellFormedUtf16(value));
+        // Half the texts in printable ASCII, written a byte per character; half over every Unicode scalar value, written in
+        // UTF-16BE: control characters and the rest of ASCII, Latin-1's upper half, the rest of the basic plane on either
+        // side of the surrogates, the planes above it as surrogate pairs, and the edges of each range, byte order marks
+        // included. FsCheck's own strings never pass U+007F (#158). Drawn as scalar values, a text holds no unpaired
+        // surrogate, which is not text — no encoding round-trips one — and sits outside the property's domain.
+        var printable = Gen.Choose(0x20, 0x7E);
+        var scalar = Gen.OneOf(
+            Gen.Choose(0x00, 0x7F),
+            Gen.Choose(0x80, 0xFF),
+            Gen.Choose(0x100, 0xD7FF),
+            Gen.Choose(0xE000, 0xFFFF),
+            Gen.Choose(0x10000, 0x10FFFF),
+            Gen.Elements(0x00, 0x1F, 0x7F, 0x80, 0xFE, 0xFF, 0x100, 0xD7FF, 0xE000, 0xFEFF, 0xFFFE, 0xFFFF, 0x10000, 0x10FFFF));
+        var texts =
+            from characters in Gen.Elements(printable, scalar)
+            from count in Gen.Choose(0, 40)
+            from values in Gen.ArrayOf(characters, count)
+            select string.Concat(values.Select(char.ConvertFromUtf32));
 
-        Check.One(Settings, Prop.ForAll(texts, value => PdfString.FromText(value).ToText() == value));
+        Check.One(Settings, Prop.ForAll(texts.ToArbitrary(), value => PdfString.FromText(value).ToText() == value));
     }
 
     [Fact]
@@ -877,29 +891,5 @@ public class PropertyTests
         }
 
         return (last, before);
-    }
-
-    private static bool IsWellFormedUtf16(string value)
-    {
-        for (var index = 0; index < value.Length; index++)
-        {
-            if (char.IsHighSurrogate(value[index]))
-            {
-                if (index + 1 >= value.Length || !char.IsLowSurrogate(value[index + 1]))
-                {
-                    return false;
-                }
-
-                index++;
-                continue;
-            }
-
-            if (char.IsLowSurrogate(value[index]))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }
