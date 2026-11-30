@@ -447,8 +447,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the settings were applied that day.
   - **Rulesets**:
     - `main`: no direct push, no deletion, linear history, squash merges only, no approval required. The required
-      checks are `gate`, `pr-title`, `pre-commit`, `workflows` and `CodeQL`. The release App (5183795) bypasses it;
-      administrators bypass it through a pull request only.
+      checks are `gate`, `pr-title`, `pre-commit`, `workflows` and `CodeQL`. The account's shared release App
+      (5993342, #489) bypasses it; administrators bypass it through a pull request only.
     - `main-human-gates`: the same checks on an up-to-date branch, plus `code_quality` at errors and coverage of at
       least 61 %. The release App and the Renovate App (5953776) are exempt.
     - The "Default" ruleset is deleted.
