@@ -21,6 +21,10 @@ Its section *Dependabot follows the same lines* is superseded the same day by
 of release age, and Dependabot keeps its alerts only. Where the rest of this record says Dependabot proposes an update
 — the release tooling's, a major of semantic-release —, Renovate now does, and a major still waits for a person.
 
+Amended on 2026-11-30, by the maintainer, with [56](0056-net110-only-c-15.md): .NET 11 has shipped, every project
+targets `net11.0`, and the compatibility island is removed (*Amendment of 2026-11-30: .NET 11*, below). Where the decision
+below says `net10.0`, read `net11.0`; *The compatibility island* and what the consequences say of it are history.
+
 ## Context
 
 `docs/releasing.md` says that every package shares one version and is published with the others, but no decision
@@ -166,3 +170,28 @@ release candidate included.
 
 At 1.0, `.releaserc.json` has to be edited in the same change that decides 1.0: left alone, a breaking change after
 1.0 would release a minor.
+
+## Amendment of 2026-11-30: .NET 11
+
+### Context
+
+.NET 11 shipped in November 2026, SDK `11.0.100`. The island had checked its release candidates on every change since
+2026-10-03 and found nothing that differs. The maintainer moved the whole solution to `net11.0` (ADR
+[56](0056-net110-only-c-15.md)) rather than make the island's job a required check, as the consequences above planned.
+
+### Decision
+
+- **`tests/Compat` and the `compat (.NET 11)` job are removed.** The unit suite runs on .NET 11 in the build job, and
+  the packages are compiled for `net11.0` with the trim and AOT analyzers on: what the island added over the main build
+  is now the main build.
+- **The SDK is named once.** Every `actions/setup-dotnet` reads `global.json`, which pins the band 11.0.1xx with
+  `rollForward: latestPatch`: no workflow repeats it.
+- **One target framework still**, and a framework's next major is still supported in the same packages, without a
+  package per major. A move of the target, as this one, is a breaking change of ours, released as one.
+- **No island follows .NET 12 yet.** When its previews arrive, testing the packages on them is a decision of its own.
+
+### Consequences
+
+The plan above for .NET 11's release — `11.0.100` in the island's `global.json`, the job made required — is not
+carried out. CodeQL's default setup no longer downloads a release candidate SDK. `docs/releasing.md` loses its section
+on the island.

@@ -617,10 +617,7 @@ internal sealed class PageTreeWalk
                 }
             }
 
-            if (parent is not null)
-            {
-                parent.Uncountable = true;
-            }
+            parent?.Uncountable = true;
 
             // It lists no page, and its /Count is still required (ISO 32000-1, 7.7.3.2). One whose /Kids a guard kept from the
             // reader lists what is unknown, and may be no node at all but where it says it is one.

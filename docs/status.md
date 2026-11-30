@@ -74,15 +74,22 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#387] to [#389], [#391] to [#393]), its twenty-fifth's first ([#395] to [#397]), its twenty-sixth's first ([#401]
   to [#403]) and its second ([#405]), its twenty-seventh's first ([#410] to [#416]), its second ([#420] to [#426]),
   its third ([#428] to [#435]) and its fourth ([#437], [#438]), its thirty-eighth ([#449] to [#453]), its twenty-eighth ([#455], [#456]), its twenty-ninth ([#459]), its thirtieth ([#463]), its thirty-first's second
-  ([#466] to [#469]) and third ([#471] to [#475]), its thirty-second ([#479]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
+  ([#466] to [#469]) and third ([#471] to [#475]), its thirty-second ([#479]), the move to .NET 11 ([#484]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
   eighteenth [#310] under
   M03 and [#311] under M23, the nineteenth [#331] under M03 and [#343] under M23, the thirty-third's first pull request
   [#390] under M23, the twenty-fifth's second [#399] under M23; [#367] and [#373], which the
-  twenty-first filed under M02, moved to M03 and M23 on 2026-11-17.
+  twenty-first filed under M02, moved to M03 and M23 on 2026-11-17; the move to .NET 11 filed [#482] and [#491] under
+  M23 and [#483] under M03.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
   four explanations. Outside any milestone.
+- **Platform**: every project targets `net11.0`, C# 15, compiled by the SDK band `global.json` pins, 11.0.1xx, which
+  every workflow's `setup-dotnet` reads ([ADR 56](adr/0056-net110-only-c-15.md), superseding ADR 10, on 2026-11-30);
+  the .NET 11 compatibility island is removed (ADR 48, amended). The previews on nuget.org before it target `net10.0`.
+  On SDK 11.0.100, after the rebase on [#481], 11,221 unit tests passed and 24 skipped without the remote documents,
+  1,493 integration tests passed and 2 skipped with Docker, the inlining check green; the benchmarks run on BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11, and one shape of
+  the rebuild's scan is slower than on .NET 10 ([#491]).
 - **Last milestone closed**: **M01 — Object model and tolerant reading**
 - **Tests**: 14,098 unit on [#480]'s branch at `00cd395`, compiled by the pinned SDK 10.0.404, with 235 of the 242
   remote documents fetched, 14,095 passed and 3 skipped; at its head, 11,244 without them, 11,220 passed and 24 skipped;
@@ -881,6 +888,8 @@ One pull request per batch, each design question put to the maintainer after mea
        reports), the stale rule in a linearized file and past a table older than the stream, the shapes the search near
        a `/Prev` leaves untried, and an imprecise naming tied past the reach of a header's number —, opened on
        2026-11-29 for the five it filed, its own batch closed.
+   48. [#484]: the seeded-comparer reading swept again against .NET 11's shared framework — opened on 2026-11-30 by
+       the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1382,6 +1391,11 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#476]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/476
 [#479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/479
 [#480]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/480
+[#482]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/482
+[#483]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/483
+[#481]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/481
+[#484]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/484
+[#491]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/491
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
 [#485]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/485
 [#486]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/486

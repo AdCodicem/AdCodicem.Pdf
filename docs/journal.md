@@ -7,6 +7,38 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-11-30 — The whole solution on .NET 11, and the island removed
+
+- **The question.** .NET 11 shipped, SDK `11.0.100`. The brief was to move the SDK band, keep `net10.0`, and remove
+  the compatibility island; asked how the package would then stay covered on a newer runtime, the maintainer chose to
+  move the whole solution, packages included, to `net11.0` (ADR 56, superseding ADR 10; ADR 48 amended).
+- **What changed.** `global.json` pins `11.0.100`, `rollForward: latestPatch`, `allowPrerelease: false` — the band
+  stays pinned for [#374] and [#463]. `Directory.Build.props` targets `net11.0` and no longer sets `LangVersion` to
+  `latest`. Every `actions/setup-dotnet` reads `global.json`. `tests/Compat` and the `compat (.NET 11)` job are gone.
+  The session hook installs 11.0.1xx; Ubuntu 24.04's archive has no .NET 11 (measured on packages.ubuntu.com), so its
+  `dotnet-sdk-10.0` stays only for the native libraries an SDK needs.
+- **What .NET 11 raised.** One analyzer finding, CA1830 in a test. Measured on both runtimes: the inflater still asks
+  for 8 KB at once (`FlateInput.ChunkLength`), and an empty `ZLibStream` is now 8 bytes, where .NET 10 wrote none, so
+  the empty predicted-stream test holds both shapes.
+- **Modernization.** At the maintainer's request, an inventory against C# 15 and .NET 11: the code already used
+  `field`, collection expressions, `Lock` and `SearchValues`. One null-conditional assignment applied; stale ".NET 10"
+  comments fixed. Left: `closed` on `PdfObject`, a public API shape, to decide before 1.0 ([#483], M03); the Flate
+  filter on .NET 11's span decoders ([#482], M23); the seeded-comparer reading swept against .NET 11 ([#484], batch 48).
+  No union: value-type cases box.
+- **A breaking change.** An application on .NET 10 can no longer install a new version: the pull request is titled
+  `build!`, a minor below 1.0. No package validation baseline is affected: `v0.1.0` was never on nuget.org.
+- **Checks.** On SDK 11.0.100, after the rebase on [#481]: build with no warning, format, 11,221 unit tests passed and
+  24 skipped without the remote documents, 1,493 integration tests passed and 2 skipped with Docker, the inlining check
+  (`PdfLexer.Read` inlined in every checked tier).
+  BenchmarkDotNet 0.15.8 does not know .NET 11; the benchmarks take 0.16.0-preview.2, the first that runs on it.
+  `LexerBenchmarks` and `ObjectScanBenchmarks` against `main`, both on that harness, alternated main→branch then
+  branch→main, a round another process disturbed left out: within ±5 % but the `comment-lines` shape, the rebuild
+  about 14 % slower and its memo scan about 20 %, and the synthetic lexer about 7 % — filed as [#491] (M23), the lexer
+  still inlined into the scan. `ParserBenchmarks` measured once, 3 to 26 % faster.
+- **The banner.** At the maintainer's request, the design system's README banner and social preview name `.NET`
+  without a version; the committed PNG is the old one with `.NET` moved to where the browser sets it (its `T` matches
+  `MIT`'s, pixel for pixel).
+
 ## 2026-11-30 — The repository brought to the `repo:init` standard
 
 - **The question.** An audit of the repository against the `repo:init` standard: personal open source, complete tier,
@@ -1981,6 +2013,11 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#476]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/476
 [#479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/479
 [#480]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/480
+[#482]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/482
+[#483]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/483
+[#481]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/481
+[#484]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/484
+[#491]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/491
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446

@@ -10,7 +10,7 @@ damages a file, and watch what the reader and the validator say about each versi
 the three things the library does today: it reads a document lazily, it tells you what it had to repair, and it
 tells you what is wrong with a file.
 
-It takes about fifteen minutes. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and a terminal,
+It takes about fifteen minutes. You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) and a terminal,
 and nothing else: the program writes the PDF itself.
 
 ## Create the project

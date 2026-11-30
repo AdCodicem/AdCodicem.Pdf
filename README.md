@@ -1,5 +1,5 @@
 <!-- The design system's GithubPdfBanner, rendered at 2x. An absolute address, so that nuget.org shows it too. -->
-![AdCodicem.Pdf — .NET 10, fully managed, MIT](https://raw.githubusercontent.com/AdCodicem/AdCodicem.Pdf/main/docs/assets/readme-banner.png)
+![AdCodicem.Pdf — .NET, fully managed, MIT](https://raw.githubusercontent.com/AdCodicem/AdCodicem.Pdf/main/docs/assets/readme-banner.png)
 
 # AdCodicem.Pdf
 
@@ -11,7 +11,7 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17328/badge)](https://www.bestpractices.dev/projects/17328)
 [![Documentation](https://img.shields.io/badge/docs-adcodicem.github.io-blue)](https://adcodicem.github.io/AdCodicem.Pdf/)
 
-Managed PDF toolkit for .NET 10: generate PDF documents from HTML, and read, assemble and transform
+Managed PDF toolkit for .NET: generate PDF documents from HTML, and read, assemble and transform
 existing ones — with no headless browser, no native PDF engine and no external process.
 
 **[Read the documentation](https://adcodicem.github.io/AdCodicem.Pdf/)** — a tutorial, how-to guides, the
@@ -130,16 +130,17 @@ validator. Everything else is planned, in the order `docs/roadmap.md` gives.
 ### Supported frameworks
 
 Every package carries one version, which follows its own API and never the major of .NET
-([ADR 48](docs/adr/0048-one-version-for-every-package-independent-of-dotnet.md)). A package targets `net10.0`, so it
-installs on .NET 10 and on any later version.
+([ADR 48](docs/adr/0048-one-version-for-every-package-independent-of-dotnet.md)). A package targets `net11.0`
+([ADR 56](docs/adr/0056-net110-only-c-15.md)), so it installs on .NET 11 and on any later version. The previews
+published before that change target `net10.0`.
 
-| Package | Built for | Tested on | Next major |
-|---|---|---|---|
-| `AdCodicem.Pdf` | `net10.0` | .NET 10 | .NET 11 release candidate: the unit suite on its runtime, and the package in a trimmed `net11.0` application, on every change |
+| Package | Built for | Tested on |
+|---|---|---|
+| `AdCodicem.Pdf` | `net11.0` | .NET 11 |
 
 ## Building
 
-Requires the .NET 10 SDK.
+Requires the .NET 11 SDK, of the 11.0.1xx band `global.json` pins.
 
 ```bash
 dotnet build AdCodicem.Pdf.slnx -c Release

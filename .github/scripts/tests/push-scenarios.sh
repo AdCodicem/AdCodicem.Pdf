@@ -21,7 +21,7 @@ project() { # <dir> <id> [reference]
   local reference=""
   [[ -z "${3:-}" ]] || reference="<ItemGroup><ProjectReference Include=\"../$3/$3.csproj\" /></ItemGroup>"
   cat >"$work/src/$1/$1.csproj" <<EOF
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><PackageId>$2</PackageId><IncludeSymbols>true</IncludeSymbols><SymbolPackageFormat>snupkg</SymbolPackageFormat></PropertyGroup>$reference</Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><PackageId>$2</PackageId><IncludeSymbols>true</IncludeSymbols><SymbolPackageFormat>snupkg</SymbolPackageFormat></PropertyGroup>$reference</Project>
 EOF
   echo "public class $1Type {}" >"$work/src/$1/$1.cs"
 }

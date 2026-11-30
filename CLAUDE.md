@@ -1,6 +1,6 @@
 # AdCodicem.Pdf — working frame
 
-A **.NET 10 / C# 14** NuGet library (MIT) that **generates PDF from HTML** and **manipulates existing
+A **.NET 11 / C# 15** NuGet library (MIT) that **generates PDF from HTML** and **manipulates existing
 PDF documents**, under a standing requirement of frugal CPU and memory use.
 
 ## How to approach a session
@@ -62,7 +62,7 @@ alternatives and what would reopen it. The identifiers below are the ones commit
 | D06 | Designed in from the start: headers/footers/numbering/links/bookmarks, PDF/A-3 and Factur-X, PDF/UA (tagged) |
 | D07 | API: facade plus immutable options plus ASP.NET Core dependency injection |
 | D08 | Packaging: a dependency-free core plus satellite packages |
-| D09 | Single target `net10.0`, C# 14 |
+| D09 | Single target `net11.0`, C# 15 (ADR 56, superseding ADR 10) |
 | D10 | Fonts: explicit registry, an embedded OFL set, and CSS web fonts fetched on demand (off by default) |
 | D11 | CI on GitHub Actions, published to nuget.org |
 | D12 | Lazy reading; output either as a full rewrite or as an incremental update |
@@ -110,19 +110,16 @@ third-party PDFs, table of contents, bookmarks, continuous pagination).
 
 ## Development environment
 
-Claude Code web sessions: the .NET SDK is not preinstalled. `global.json` pins its feature band, **10.0.4xx**, which CI
-and the releases build with: the C# compilers of two bands write some methods differently, and what the runtime inlines
+Claude Code web sessions: the .NET SDK is not preinstalled. `global.json` pins its feature band, **11.0.1xx**, which CI
+and the releases build with, every `actions/setup-dotnet` reading it: the C# compilers of two bands write some methods differently, and what the runtime inlines
 follows (#374, #463), so a session that compiled with another band would measure what does not ship. The
 `SessionStart` hook (`.claude/scripts/setup-dotnet.sh`) installs `dotnet-sdk-10.0` from the Ubuntu archive for its
-native libraries, refreshing the package index when the container's is too old to install from (#234), then the latest
-10.0.4xx through Microsoft's `dotnet-install.sh` from `builds.dotnet.microsoft.com` into `~/.dotnet`, linked from
+native libraries — the archive of 24.04 has no .NET 11 —, refreshing the package index when the container's is too old to
+install from (#234), then the latest 11.0.1xx through Microsoft's `dotnet-install.sh` from `builds.dotnet.microsoft.com` into `~/.dotnet`, linked from
 `/usr/local/bin`. Microsoft's hosts have been blocked by the network policy before; where the band cannot be
-installed nothing builds, `global.json` refusing the archive's 10.0.1xx. nuget.org is reachable and `dotnet restore`
+installed nothing builds, `global.json` refusing the archive's .NET 10 SDK. nuget.org is reachable and `dotnet restore`
 works. If the band is missing: `curl -fsSL https://builds.dotnet.microsoft.com/dotnet/scripts/v1/dotnet-install.sh |
-bash -s -- --channel 10.0.4xx --install-dir ~/.dotnet && ln -sf ~/.dotnet/dotnet /usr/local/bin/dotnet`.
-The .NET 11 SDK the compatibility island needs (`tests/Compat/global.json`) is not in the Ubuntu archive; on
-2026-10-03 `builds.dotnet.microsoft.com` answered, and its `linux-x64` tarball, unpacked into a folder of its own, ran
-the island (`docs/releasing.md`, *The .NET compatibility island*).
+bash -s -- --channel 11.0.1xx --install-dir ~/.dotnet && ln -sf ~/.dotnet/dotnet /usr/local/bin/dotnet`.
 
 ```bash
 dotnet build AdCodicem.Pdf.slnx -c Release

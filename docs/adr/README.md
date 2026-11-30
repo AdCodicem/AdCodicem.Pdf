@@ -16,7 +16,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [7](0007-conformance-designed-in-from-the-start.md) | Conformance designed in from the start | `D06` |
 | [8](0008-facade-immutable-options-dependency-injection.md) | Facade, immutable options, dependency injection | `D07` |
 | [9](0009-a-dependency-free-core-plus-satellites.md) | A dependency-free core plus satellites | `D08` |
-| [10](0010-net100-only-c-14.md) | `net10.0` only, C# 14 | `D09` |
+| [10](0010-net100-only-c-14.md) | `net10.0` only, C# 14 — superseded by 56 | `D09` |
 | [11](0011-fonts-an-explicit-registry-an-embedded-ofl-set-optional-web.md) | Fonts: an explicit registry, an embedded OFL set, optional web fonts | `D10` |
 | [12](0012-github-actions-published-to-nugetorg.md) | GitHub Actions, published to nuget.org | `D11` |
 | [13](0013-lazy-reading-output-as-a-full-rewrite-or-an-incremental-upda.md) | Lazy reading; output as a full rewrite or an incremental update | `D12` |
@@ -62,6 +62,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [53](0053-mutation-testing-runs-a-fixed-catalog-over-the-changed-code.md) | Mutation testing runs a fixed catalog over the code a pull request changes | — |
 | [54](0054-review-and-documentation-effort-follow-what-protects-the-library.md) | Review and documentation effort follow what protects the library | — |
 | [55](0055-renovate-replaces-dependabot-for-dependency-updates.md) | Renovate replaces Dependabot for dependency updates | — |
+| [56](0056-net110-only-c-15.md) | `net11.0` only, C# 15 | `D09` |
 
 ## Decisions too small for a record of their own
 

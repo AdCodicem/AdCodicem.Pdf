@@ -71,7 +71,7 @@ its assembly, with the [GitHub CLI](https://cli.github.com/).
 A stable release is built and signed by `release.yml`, dispatched from `main`:
 
 ```sh
-gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net10.0/AdCodicem.Pdf.dll \
+gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net11.0/AdCodicem.Pdf.dll \
   --repo AdCodicem/AdCodicem.Pdf \
   --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/release.yml \
   --source-ref refs/heads/main
@@ -83,7 +83,7 @@ bundle itself, `AdCodicem.Pdf.<version>.sigstore.json`.
 A preview is built and signed by `preview.yml`:
 
 ```sh
-gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net10.0/AdCodicem.Pdf.dll \
+gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net11.0/AdCodicem.Pdf.dll \
   --repo AdCodicem/AdCodicem.Pdf \
   --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml
 ```

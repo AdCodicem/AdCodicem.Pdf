@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Installs the .NET SDK of the feature band global.json pins, 10.0.4xx, the one CI and the releases build with (#463).
+# Installs the .NET SDK of the feature band global.json pins, 11.0.1xx, the one CI and the releases build with (#463).
 #
 # Claude Code web sessions start without a .NET SDK. The C# compilers of two feature bands write some methods
 # differently, and what the runtime inlines follows (#374): a session compiles with the band CI uses, or what it
-# measures is not what ships. The Ubuntu archive ships only the 10.0.1xx band; it is installed first all the same, for
-# the native libraries the SDK needs (ICU among them) and as the SDK a session falls back on. Then Microsoft's installer,
-# dotnet-install.sh from builds.dotnet.microsoft.com, installs the latest 10.0.4xx into ~/.dotnet, which a link in
-# /usr/local/bin puts before the archive's on the PATH.
+# measures is not what ships. On 2026-11-30 the Ubuntu archive ships .NET 11 only in its development series, not in
+# 24.04; its dotnet-sdk-10.0 is installed first all the same, for the native libraries an SDK needs (ICU among them).
+# Then Microsoft's installer, dotnet-install.sh from builds.dotnet.microsoft.com, installs the latest 11.0.1xx into
+# ~/.dotnet, which a link in /usr/local/bin puts before the archive's on the PATH.
 #
 # The container's package index can be older than the archive: once the archive has moved to a newer .NET patch, the
 # versions the index names are gone and every download answers 404 (#234). The install is tried first as is, which
 # costs nothing when the index is current; when it fails, the index is refreshed and the install tried once more.
 #
 # The network policy has blocked Microsoft's hosts before (dot.net still answers with a redirect it does not follow).
-# Where the band cannot be installed the hook says so: global.json refuses the archive's band, so nothing builds until
-# it is.
+# Where the band cannot be installed the hook says so: global.json refuses the archive's .NET 10 SDK, so nothing builds
+# until it is.
 set -uo pipefail
 
-band="10.0.4"
-channel="10.0.4xx"
+band="11.0.1"
+channel="11.0.1xx"
 install_dir="$HOME/.dotnet"
 installer="https://builds.dotnet.microsoft.com/dotnet/scripts/v1/dotnet-install.sh"
 log=/tmp/setup-dotnet.log
