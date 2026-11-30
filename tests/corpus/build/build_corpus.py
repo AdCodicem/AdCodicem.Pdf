@@ -356,7 +356,7 @@ DAMAGES = {
     "no-xref": (damage_remove_xref, ["xref.rebuilt"], True, ["file.startxref-missing"]),
     # Shifting every offset also moves the cross-reference section startxref points at, so the whole
     # index has to be rebuilt rather than each object relocated: startxref names what is no longer a section.
-    "shifted-offsets": (damage_shift_offsets, ["xref.rebuilt"], True, ["file.startxref-wrong"]),
+    "shifted-offsets": (damage_shift_offsets, ["xref.rebuilt", "xref.section-missing"], True, ["file.startxref-wrong"]),
     # The cut falls inside the data of the invoice's last Flate stream: the stream runs past the end of the
     # file, and its data ends before its last block does (T32) — qpdf keeps nothing of it, the reader the prefix.
     # The fonts written after the cut are gone, and the page's resources still name them.
