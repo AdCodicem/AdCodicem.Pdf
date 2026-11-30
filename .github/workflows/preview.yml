@@ -17,8 +17,7 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
 
 # One run at a time, never cut short: a push stopped halfway is exactly the partial set the next run has to
 # complete. Runs that arrive meanwhile wait their turn (queue: max) instead of replacing one another: by
@@ -46,6 +45,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       preview-version: ${{ steps.next.outputs.preview_version }}
       release-type: ${{ steps.next.outputs.release_type }}
@@ -56,11 +57,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # No cache: this job decides what is published.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          node-version-file: .nvmrc
+          package-manager-cache: false
 
       # The commit analyzer semantic-release itself loads, at the version package-lock.json pins. Nothing it
       # installs runs a script.
@@ -82,6 +83,8 @@ jobs:
       (needs.version.result == 'success' || (github.event_name == 'push' && needs.version.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     outputs:
       mode: ${{ steps.gate.outputs.mode }}
       ref: ${{ steps.gate.outputs.ref }}
@@ -100,7 +103,7 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       # For a publish, the gate takes RELEASE_TYPE only as major, minor or patch, and computes the version
       # again from the tags and the commits since the last stable one: NEXT_VERSION must be that version. On
@@ -147,6 +150,8 @@ jobs:
     runs-on: ubuntu-latest
     # The unit and integration suites one after the other: ci.yml gives each fifteen minutes (#193).
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,7 +169,7 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       - name: Build
         run: dotnet build AdCodicem.Pdf.slnx -c Release
@@ -184,6 +189,8 @@ jobs:
     if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     outputs:
       ids: ${{ steps.pack.outputs.ids }}
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
@@ -203,7 +210,7 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       - name: Pack
         id: pack
@@ -302,7 +309,7 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       # Last before the push: the key expires an hour after it is issued. `user` is the nuget.org account
       # that owns the Trusted Publishing policy (docs/releasing.md); it is public, not a secret.

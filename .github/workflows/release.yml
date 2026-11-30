@@ -4,16 +4,20 @@ name: Release
 # package input changed (preview.yml, ADR 49); this workflow is the moment a human decides those changes are a
 # release, and its release job waits for the nuget-stable environment's reviewer. Pushing to nuget.org cannot
 # be undone: a package can be unlisted, never withdrawn.
+#
+# A dry run, the default, tests and packs, then stops: the pack job's summary gives the version and the commits
+# it would release, and the release job is skipped, so it asks for no approval and mints no token. A red release
+# job resumes with "Re-run failed jobs": semantic-release is skipped once its tag exists, the push completes what
+# nuget.org lacks, and the provenance job publishes the draft last.
 on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Work out the version and the notes, then stop; publish and tag nothing"
+        description: "Test and pack, show the version and its commits, then stop; publish and tag nothing"
         type: boolean
-        default: false
+        default: true
 
-permissions:
-  contents: read
+permissions: {}
 
 env:
   DOTNET_NOLOGO: true
@@ -35,6 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     # The unit and integration suites one after the other: ci.yml gives each fifteen minutes (#193).
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,7 +48,7 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       - name: Build
         run: dotnet build AdCodicem.Pdf.slnx -c Release
@@ -64,6 +70,8 @@ jobs:
     name: pack
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     outputs:
       # Whether a commit since the last release releases anything; when none does, nothing is packed, and
       # semantic-release releases nothing either.
@@ -83,15 +91,13 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
+      # No cache in a job whose output is released: a poisoned cache must never reach a package.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            docs/website/package-lock.json
+          node-version-file: .nvmrc
+          package-manager-cache: false
 
       # The commit analyzer semantic-release itself loads, for next-version.mjs.
       - name: Install release tooling
@@ -104,6 +110,34 @@ jobs:
         run: |
           set -euo pipefail
           node .github/scripts/next-version.mjs | tee -a "$GITHUB_OUTPUT"
+
+      # What a dry run shows, and what the nuget-stable reviewer reads before approving: the version, and the
+      # commits since the last stable release.
+      - name: Summary
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          LAST_TAG: ${{ steps.next.outputs.last_tag }}
+          RELEASE_TYPE: ${{ steps.next.outputs.release_type }}
+          NEXT_VERSION: ${{ steps.next.outputs.next_version }}
+        run: |
+          set -euo pipefail
+          {
+            if [[ -z "$RELEASE_TYPE" ]]; then
+              echo "## Nothing to release"
+              echo
+              echo "No commit since $LAST_TAG releases anything: no feat, fix, perf, build(pack), docs(readme) or breaking change."
+            else
+              echo "## Next release: $NEXT_VERSION ($RELEASE_TYPE)"
+              echo
+              echo "Commits since $LAST_TAG:"
+              echo
+              git log --no-merges --format='- %s' "$LAST_TAG..HEAD"
+            fi
+            if [[ "$DRY_RUN" == true ]]; then
+              echo
+              echo "Dry run: the packages are built, and nothing is tagged, pushed or published."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # The GitHub Release links each package to its page on nuget.org. Its body is rendered from the
       # environment semantic-release starts with, so the list is computed here and handed to it;
@@ -170,6 +204,8 @@ jobs:
     name: was it previewed
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -179,30 +215,33 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
       - name: Compare with what nuget.org has
         continue-on-error: true
         run: .github/scripts/preview-gate.sh --report
 
   # Builds nothing and runs no build code: it checks the pack job's files, then semantic-release commits the
-  # changelog and the documentation, tags, pushes the packages and drafts the GitHub Release. What third-party
-  # code is left beside the credentials is semantic-release's own npm packages and `dotnet nuget push`.
+  # changelog and the documentation, tags and drafts the GitHub Release, and a step of its own pushes the
+  # packages. What third-party code is left beside the credentials is semantic-release's own npm packages and
+  # `dotnet nuget push`. Skipped on a dry run, and when no commit releases anything.
   release:
-    name: ${{ inputs.dry_run && 'dry run' || 'publish' }}
+    name: publish
     # Waits for the warning to be on the run page, but only the tests and the pack can stop the release: a
     # failure anywhere in the previewed job, not only in its check, must not block it.
     needs: [test, pack, previewed]
-    if: ${{ !cancelled() && needs.test.result == 'success' && needs.pack.result == 'success' }}
+    if: >-
+      ${{ !cancelled() && !inputs.dry_run && needs.test.result == 'success' &&
+      needs.pack.result == 'success' && needs.pack.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     # The push, then up to 30 minutes for nuget.org to list it.
     timeout-minutes: 60
     # Not preview.yml's environment: this one requires a reviewer, so a stable release needs a deliberate
     # approval while previews go out without one, and its Trusted Publishing policy is its own.
     environment: nuget-stable
-    # Every write -- the release commit and tag, the draft GitHub Release and its assets, the comments on the
-    # issues and pull requests it closes -- goes through the release App's token below; the job's own token
-    # only reads.
+    # Every write -- the release commit and tag, the draft GitHub Release and its assets -- goes through the
+    # release App's token below; the job's own token only reads. semantic-release comments on no issue or pull
+    # request (.releaserc.json), so the token asks for no access to issues.
     permissions:
       contents: read
       # Exchanged for a short-lived nuget.org API key.
@@ -223,7 +262,6 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
-          permission-issues: write
           permission-pull-requests: write
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -237,13 +275,13 @@ jobs:
       # For `dotnet nuget push`, in push-packages.sh.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: "10.0.4xx"
+          global-json-file: global.json
 
+      # No cache in a job that holds the release credentials.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          node-version-file: .nvmrc
+          package-manager-cache: false
 
       # Without install scripts: this job holds the App token and can mint the nuget-stable OIDC token, and no
       # package in package-lock.json declares one.
@@ -251,13 +289,11 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.pack.outputs.release == 'true'
         with:
           artifact-ids: ${{ needs.pack.outputs.packages-artifact-id }}
           path: artifacts/packages
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.pack.outputs.release == 'true'
         with:
           artifact-ids: ${{ needs.pack.outputs.documentation-artifact-id }}
           path: ${{ runner.temp }}
@@ -267,7 +303,6 @@ jobs:
       # first, as version-docs.mjs unstaged them, so that a page the new snapshot no longer has leaves the
       # release commit too: @semantic-release/git adds only what exists.
       - name: Check what the pack job produced
-        if: needs.pack.outputs.release == 'true'
         env:
           VERSION: ${{ needs.pack.outputs.version }}
           IDS: ${{ needs.pack.outputs.ids }}
@@ -282,50 +317,67 @@ jobs:
           rm -rf docs/website/versioned_docs docs/website/versioned_sidebars
           tar -xf "$RUNNER_TEMP/documentation.tar" -C docs/website
 
+      # A rerun resumes rather than starts over: once semantic-release has pushed the tag it would find nothing
+      # left to release, so it is skipped, and the steps below complete the release it made. The checkout above
+      # fetched every tag, as the rerun found them.
+      - name: Is this version tagged already?
+        id: existing
+        env:
+          TAG: v${{ needs.pack.outputs.version }}
+        run: |
+          set -euo pipefail
+          if git rev-parse --quiet --verify "refs/tags/$TAG" > /dev/null; then
+            echo "$TAG exists: semantic-release ran already, resuming after it."
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tagged=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Its prepare step only checks that the version it computed is the one packed. It pushes nothing to
+      # nuget.org: the push is the step after next, which a rerun can repeat.
+      - name: semantic-release
+        if: steps.existing.outputs.tagged != 'true'
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE_PACKAGE_IDS: ${{ needs.pack.outputs.ids }}
+          PACKED_VERSION: ${{ needs.pack.outputs.version }}
+        run: npx --no-install semantic-release
+
+      # semantic-release releases nothing, without failing, when main moved past the dispatched commit before it
+      # ran; and a run stopped between the tag and the draft leaves no release to complete. Either stops here,
+      # before anything reaches nuget.org (docs/releasing.md, "When a release run is red").
+      - name: The release is tagged and drafted
+        id: released
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .ref > /dev/null ||
+            { echo "::error::$tag is not on GitHub: semantic-release released nothing." >&2; exit 1; }
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft --jq '"\(.tagName): draft \(.isDraft)"'
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       # Trusted Publishing: exchanges this job's GitHub OIDC token for a NuGet API key scoped to this run, so
-      # no long-lived secret is stored. `user` is the nuget.org account that owns the policy; it is public.
+      # no long-lived secret is stored. Last before the push: the key expires an hour after it is issued.
+      # `user` is the nuget.org account that owns the policy; it is public.
       - name: NuGet login (OIDC -> temporary API key)
-        if: ${{ !inputs.dry_run }}
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
           user: AdCodicem
 
-      # Its prepare step only checks that the version it computed is the one packed; PACKED_VERSION is empty
-      # when the pack job packed nothing, which fails a release the pack job did not expect. Its publish step
-      # pushes through push-packages.sh, which waits until nuget.org lists the release, so that the next
-      # preview run decides from a nuget.org that has caught up.
-      - name: semantic-release
+      # nuget.org has no transaction: push-packages.sh pushes dependencies first, retries, and pushes only what
+      # nuget.org lacks, so a rerun completes a partial push at the same version. It then waits until nuget.org
+      # lists the release, so that the next preview run decides from a nuget.org that has caught up.
+      - name: Push to nuget.org
         env:
-          DRY_RUN: ${{ inputs.dry_run }}
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
           NUGET_LIST_TIMEOUT: 1800
-          RELEASE_PACKAGE_IDS: ${{ needs.pack.outputs.ids }}
-          PACKED_VERSION: ${{ needs.pack.outputs.release == 'true' && needs.pack.outputs.version || '' }}
-        run: |
-          set -euo pipefail
-          if [[ "$DRY_RUN" == true ]]; then
-            npx --no-install semantic-release --dry-run
-          else
-            npx --no-install semantic-release
-          fi
-
-      # semantic-release commits the changelog and the documentation snapshot, then tags that commit, so when
-      # HEAD has moved off the dispatched commit the stable tag at HEAD is the release to document. When it has
-      # not, there was nothing to release, and the site keeps what it has.
-      - name: Released tag
-        id: released
-        if: ${{ !inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          tag=""
-          if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
-            tag="$(git tag --points-at HEAD --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
-          fi
-          echo "Released tag: ${tag:-none}"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: .github/scripts/push-packages.sh artifacts/packages "$VERSION"
 
   # Signs the released packages, and every assembly inside them, with a SLSA build provenance attestation:
   # keyless, through Sigstore and this run's OIDC token. The bundle is also attached to the GitHub Release,
