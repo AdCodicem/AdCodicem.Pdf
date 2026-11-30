@@ -26,6 +26,10 @@
     <!-- The rendering pipeline is span/pool based; unsafe blocks stay off until a benchmark justifies one. -->
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <TieredPGO>true</TieredPGO>
+    <!-- An async method is compiled for the runtime's own suspension and resumption rather than into a state machine
+         (ADR 56): fewer allocations and frames per await, and the live stack shows the real call chain. The runtime
+         libraries are built the same way. src/ has no async method yet: what an I/O boundary adds is built so. -->
+    <Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
 
   <PropertyGroup Label="Package">

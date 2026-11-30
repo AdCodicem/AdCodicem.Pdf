@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-11-30 — Runtime async
+
+- **The question.** Asked whether .NET 11's runtime async would speed the library up, the answer was not yet: `src/`
+  has no async method. The maintainer asked for it on from now on, so that what an I/O boundary adds later is built so
+  from its first line (ADR 56, amended).
+- **What changed.** `Directory.Build.props` sets `<Features>$(Features);runtime-async=on</Features>` for every
+  project; on `net11.0` it needs no preview opt-in. The test assemblies no longer carry `AsyncStateMachineAttribute`
+  and call `AsyncHelpers`; `AdCodicem.Pdf.dll` references neither, as before. No benchmark: the package's code is
+  the same.
+- **Checks.** On SDK 11.0.100: build with no warning, 11,222 unit tests passed and 24 skipped, 1,493 integration
+  tests passed and 2 skipped with Docker.
+
 ## 2026-11-30 — The whole solution on .NET 11, and the island removed
 
 - **The question.** .NET 11 shipped, SDK `11.0.100`. The brief was to move the SDK band, keep `net10.0`, and remove
