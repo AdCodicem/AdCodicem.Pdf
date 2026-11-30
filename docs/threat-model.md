@@ -206,8 +206,8 @@ tens of thousands of entries ([#155]).
   does not follow a member reached through `object`, a non-generic interface or an expression tree, nor all that callers
   give generic code (a dispatch, a constrained call, a default implementation), nor read a collection built otherwise
   through reflection, an `UnsafeAccessor`'s among them, or one a framework method returns under another type; a type
-  hashed by hand is held by its own tests. It reads each method's code from its assembly's image, never from what the
-  runtime compiled, so that a profiler that rewrites a method as it compiles it — code coverage on Windows — changes
+  hashed by hand is held by its own tests. It reads each method's code as its own module's file holds it, never as the
+  runtime compiled it, so that a profiler that rewrites a method as it compiles it — code coverage on Windows — changes
   nothing it reads ([#336]); it reads through the probes code coverage writes into the image by their shape: any other
   instruction between comparer and table refuses it. The other reads the sources, naming the file and line of each shape
   it recognizes.
@@ -635,15 +635,16 @@ Known gaps:
 - **The mutation campaign** (`FuzzingTests`, `FuzzingSeeds`, `.github/workflows/fuzz.yml`) has three targets: open a
   mutated document, resolve every indexed object and decode every stream without an image filter; validate every mutant
   the reader opens, no exception allowed; and parse the object at each `N G obj` header a scan of the mutant finds, at
-  most 512 a mutant, whole with its stream and `endobj`, no exception allowed ([#158]). Mutations flip bits, rewrite
-  digits, truncate, overwrite 1 to 64 random bytes, or break an `endstream` or `obj`. Each opening, validation and parse
-  must finish within 5 seconds of the thread's processor time, checked once it returns, and allocate under 64 MB. Seeds
-  are unencrypted corpus documents of 120 KB at most, read under the default limits. Every commit runs 104 seeds 60
-  times each; each night runs the smallest seed of each of the 32 reader structures plus 16 in rotation, 20,000 times
-  each, every seed reached within five runs.
+  most 512 a mutant, whole with its stream and `endobj`, no exception allowed ([#158]); an object stream's members,
+  which have no header, are read as its data, not parsed. Mutations flip bits, rewrite digits, truncate, overwrite 1 to
+  64 random bytes, or break an `endstream` or `obj`. Each opening, validation and parse must finish within 5 seconds of
+  the thread's processor time, checked once it returns, and allocate under 64 MB. Seeds are unencrypted corpus documents
+  of 120 KB at most, read under the default limits. Every commit runs 104 seeds 60 times each; each night runs the
+  smallest seed of each of the 32 reader structures plus 16 in rotation, 20,000 times each, every seed reached within
+  five runs.
 - **Properties** (`PropertyTests`, FsCheck): the lexer, the parser, the number parsers, text strings over every Unicode
-  scalar value, window edges, the limits' validation over every int and the end-of-file rule; 200 cases per commit with
-  a fixed seed, 50,000 a night seeded from the run number.
+  scalar value, written in UTF-16BE behind FE FF outside printable ASCII, window edges, the limits' validation over
+  every int and the end-of-file rule; 200 cases per commit with a fixed seed, 50,000 a night seeded from the run number.
 - **Referees**: qpdf, in a container, judges the corpus as we do (`QpdfRefereeTests`, `FlateRefereeTests`,
   `StreamLengthRefereeTests`, `ValidationRefereeTests`).
 
