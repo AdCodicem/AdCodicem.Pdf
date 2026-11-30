@@ -5,6 +5,9 @@ using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -823,15 +826,18 @@ public class SeededComparerTests
     [Fact]
     public void The_reading_of_the_compiled_library_reads_through_the_probes_code_coverage_puts()
     {
-        // Code coverage, as CI runs the tests, puts a probe at each sequence point, which may fall between the
-        // comparer's getter and the table's constructor: the probe is not code the source wrote, and the table stays
-        // seeded. Any other instruction there is read as it stands, a tracker's field stored otherwise than a probe
-        // stores it included, so that a probe another instrumenter writes otherwise refuses the table rather than
-        // hiding what follows it. A branch that lands on a probe lands on what follows it, so that a comparer handed on
-        // one path only, the probe at the join, stays refused; and a probe takes out itself alone, so that a table
-        // built with no comparer right after one stays refused. A local an instruction addresses by two bytes is read
-        // as two, a constant of eight bytes as eight and one of four as four, so that the rest of an operand, read as
-        // instructions, does not hide the table built after it.
+        // Code coverage, as CI runs the tests, writes into the assembly's image a probe at each sequence point, which
+        // may fall between the comparer's getter and the table's constructor: the probe is not code the source wrote,
+        // and the table stays seeded. The library is read from its image, never from what the runtime compiled, so that
+        // a probe a profiler writes into a method as it is compiled, as code coverage does on Windows, is never read
+        // (#336); these samples, emitted, have no image, and are read as the runtime gives them. Any other instruction
+        // there is read as it stands, a tracker's field stored otherwise than a probe stores it included, so that a
+        // probe another instrumenter writes otherwise refuses the table rather than hiding what follows it. A branch
+        // that lands on a probe lands on what follows it, so that a comparer handed on one path only, the probe at the
+        // join, stays refused; and a probe takes out itself alone, so that a table built with no comparer right after
+        // one stays refused. A local an instruction addresses by two bytes is read as two, a constant of eight bytes as
+        // eight and one of four as four, so that the rest of an operand, read as instructions, does not hide the table
+        // built after it.
         var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Probed"), AssemblyBuilderAccess.Run).DefineDynamicModule("Probed");
         var tracker = module.DefineType("StaticManagedTrackerTemplate_Sample", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
         var begin = tracker.DefineField("Begin", typeof(nint), FieldAttributes.Public | FieldAttributes.Static);
@@ -2566,6 +2572,9 @@ public class SeededComparerTests
             .Select(field => (OpCode)field.GetValue(null)!)
             .ToDictionary(code => code.Value);
 
+        /// <summary>The image of each assembly whose methods were read, read once from the file the runtime loaded it from.</summary>
+        private static readonly ConcurrentDictionary<Assembly, PEReader> Images = new();
+
         /// <summary>
         /// The instructions that build or call what they name, take a method group of it, virtual or not, or load or
         /// store a static field, or take its address. A use of a static field of a generic type runs its static
@@ -2672,7 +2681,7 @@ public class SeededComparerTests
             {
                 foreach (var method in type.GetMethods(Declared).Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
                 {
-                    if (method.GetMethodBody()?.GetILAsByteArray() is not { } il)
+                    if (IntermediateLanguage(method) is not { } il)
                     {
                         continue;
                     }
@@ -3032,6 +3041,26 @@ public class SeededComparerTests
         }
 
         /// <summary>
+        /// Gets <paramref name="method"/>'s code as its assembly's image holds it, or null for a method with none, abstract,
+        /// extern or the runtime's own. A profiler that rewrites a method when it is compiled, as code coverage does on
+        /// Windows, changes what the runtime gives for it, never what the image holds (#336). A method of an assembly with
+        /// no file, as an emitted one is, is read as the runtime gives it.
+        /// </summary>
+        private static byte[]? IntermediateLanguage(MethodBase method)
+        {
+            var assembly = method.Module.Assembly;
+
+            if (assembly.IsDynamic || assembly.Location.Length == 0)
+            {
+                return method.GetMethodBody()?.GetILAsByteArray();
+            }
+
+            var image = Images.GetOrAdd(assembly, static loaded => new PEReader(ImmutableArray.Create(File.ReadAllBytes(loaded.Location))));
+            var definition = image.GetMetadataReader().GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(method.MetadataToken));
+            return definition.RelativeVirtualAddress == 0 ? null : image.GetMethodBody(definition.RelativeVirtualAddress).GetILBytes();
+        }
+
+        /// <summary>
         /// Reads <paramref name="il"/>'s instructions — where each starts, and the method it calls or builds or the field it
         /// loads, if any — and where its branches lead.
         /// </summary>
@@ -3108,11 +3137,13 @@ public class SeededComparerTests
         }
 
         /// <summary>
-        /// Gets <paramref name="instructions"/> without the probes code coverage puts at sequence points, as CI runs the
-        /// tests under it — a load of its tracker's field, the probe's index added unless it is the first, a byte of one
-        /// stored —, which nothing the source wrote does. A branch to a probe leads on to what follows it. Only that shape
-        /// is a probe: any other instruction is read as it stands, so that a probe written otherwise refuses the table it
-        /// stands before, rather than hiding what follows it.
+        /// Gets <paramref name="instructions"/> without the probes code coverage writes into the assembly's image at sequence
+        /// points, as CI runs the tests under it — a load of its tracker's field, the probe's index added unless it is the
+        /// first, a byte of one stored —, which nothing the source wrote does. The instructions are the image's
+        /// (<see cref="IntermediateLanguage"/>), so that a probe a profiler writes when a method is compiled is never among
+        /// them. A branch to a probe leads on to what follows it. Only that shape is a probe: any other instruction is read
+        /// as it stands, so that a probe written otherwise refuses the table it stands before, rather than hiding what
+        /// follows it.
         /// </summary>
         private static List<(int Offset, OpCode Code, MemberInfo? Member)> WithoutProbes(
             List<(int Offset, OpCode Code, MemberInfo? Member)> instructions, HashSet<int> targets)
