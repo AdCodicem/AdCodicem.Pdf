@@ -84,7 +84,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
   four explanations. Outside any milestone.
 - **Last milestone closed**: **M01 — Object model and tolerant reading**
-- **Tests**: 14,087 unit on [#476]'s branch at `36c635d`, compiled by the pinned SDK 10.0.404, with 235 of the 242
+- **Tests**: 14,098 unit on [#PRN]'s branch at `00cd395`, compiled by the pinned SDK 10.0.404, with 235 of the 242
+  remote documents fetched, 14,095 passed and 3 skipped; at its head, 11,244 without them, 11,220 passed and 24 skipped;
+  the 72 timing and memory tests alone; `Remote corpus` run 154 on its branch. Before it, 14,087 unit on [#476]'s branch
+  at `36c635d`, compiled by the pinned SDK 10.0.404, with 235 of the 242
   remote documents fetched, 14,084 passed and 3 skipped; the 72 timing and memory tests alone; the corpus differential
   against `main` byte-identical over 403 documents at `3c631a9`, the library's code changed since in comments alone;
   `Remote corpus` run 153 green on its library code; CI green, the integration suite and the .NET 11 compatibility
