@@ -278,7 +278,9 @@ public class PropertyTests
         // UTF-16BE: control characters and the rest of ASCII, Latin-1's upper half, the rest of the basic plane on either
         // side of the surrogates, the planes above it as surrogate pairs, and the edges of each range, byte order marks
         // included. FsCheck's own strings never pass U+007F (#158). Drawn as scalar values, a text holds no unpaired
-        // surrogate, which is not text — no encoding round-trips one — and sits outside the property's domain.
+        // surrogate, which is not text — no encoding round-trips one — and sits outside the property's domain. A text with a
+        // character outside printable ASCII, from the space to the tilde, a tab or a line feed among them, is written in
+        // UTF-16BE behind its byte order mark, FE FF; any other, a byte per character, has no such mark to start it.
         var printable = Gen.Choose(0x20, 0x7E);
         var scalar = Gen.OneOf(
             Gen.Choose(0x00, 0x7F),
@@ -293,7 +295,13 @@ public class PropertyTests
             from values in Gen.ArrayOf(characters, count)
             select string.Concat(values.Select(char.ConvertFromUtf32));
 
-        Check.One(Settings, Prop.ForAll(texts.ToArbitrary(), value => PdfString.FromText(value).ToText() == value));
+        Check.One(Settings, Prop.ForAll(texts.ToArbitrary(), value =>
+        {
+            var written = PdfString.FromText(value);
+            var unicode = value.Any(character => character is < ' ' or > '~');
+
+            return written.ToText() == value && written.Bytes.Span.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) == unicode;
+        }));
     }
 
     [Fact]

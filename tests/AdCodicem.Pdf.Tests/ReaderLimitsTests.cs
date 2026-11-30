@@ -3617,6 +3617,13 @@ public class ReaderLimitsTests
         {
             int.Parse(small, CultureInfo.InvariantCulture).Should().BeInRange(1, 199, "the read started, and the stack cut it within");
         }
+        else
+        {
+            // Object 3 reads as null whether the stack cuts its first load or one within: what was reported tells them apart.
+            document.Diagnostics.Should().NotContain(
+                entry => entry.Message.StartsWith("Object 3 is loaded while 0 objects are being loaded", StringComparison.Ordinal),
+                "the read started, and the stack cut it within, not at its first load");
+        }
 
         document.Diagnostics.Should().ContainSingle(entry => entry.Code.StartsWith("limit.nest", StringComparison.Ordinal))
             .Which.Message.Should().EndWith("The thread's stack had no room for more; read the document from a thread with a larger stack.");
@@ -8249,15 +8256,24 @@ public class ReaderLimitsTests
     [InlineData("no object", false)]
     [InlineData("encrypted", true)]
     [InlineData("encrypted", false)]
+    [InlineData("guard", true)]
+    [InlineData("guard", false)]
     public void Opening_releases_a_source_it_owns_when_it_refuses_the_file_it_indexed(string refusal, bool ownsSource)
     {
         // The reader exists, and owns the source as the document was to, when opening refuses the file: one in which no object
-        // could be found, or one found encrypted under ThrowOnEncrypted. A source the document was to own is released with
-        // the refusal; one the caller kept is left open (#158).
-        using var source = new TrackedSource(refusal == "encrypted" ? Trailed("/Encrypt 5 0 R") : "%PDF-1.7\n%%EOF\n"u8.ToArray());
-        var opening = () => PdfDocument.Open(source, options: null, ownsSource);
+        // could be found, one found encrypted under ThrowOnEncrypted, or one whose encryption dictionary, 56 bytes long, a
+        // MaxObjectLength of 48 cuts while the reader decides whether the document is encrypted, under ThrowOnLimit. A source
+        // the document was to own is released with the refusal; one the caller kept is left open (#158).
+        (byte[] file, PdfReaderOptions? options, Type refused) = refusal switch
+        {
+            "no object" => ("%PDF-1.7\n%%EOF\n"u8.ToArray(), null, typeof(PdfFormatException)),
+            "encrypted" => (Trailed("/Encrypt 5 0 R"), null, typeof(PdfEncryptedException)),
+            _ => (Trailed("/Encrypt 5 0 R"), new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 48 } }, typeof(PdfLimitExceededException)),
+        };
+        using var source = new TrackedSource(file);
+        var opening = () => PdfDocument.Open(source, options, ownsSource);
 
-        opening.Should().Throw<PdfException>().Which.Should().BeOfType(refusal == "encrypted" ? typeof(PdfEncryptedException) : typeof(PdfFormatException));
+        opening.Should().Throw<PdfException>().Which.Should().BeOfType(refused);
         source.Disposed.Should().Be(ownsSource);
     }
 
