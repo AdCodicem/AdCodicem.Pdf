@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -20,6 +19,10 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class HostileInputTests
 {
+    /// <summary>
+    /// The longest a read of a hostile input may take, in the processor time of the thread that reads it, which the load of
+    /// the machine does not move (#342).
+    /// </summary>
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
 
 
@@ -6368,8 +6371,8 @@ public class HostileInputTests
         // their table's fault, within the window the table was read through: a search that opened a megabyte of the file for
         // each read a gigabyte, and one that opened a table's window again, 64 MB. A hundred lie 70 KB on, past that window:
         // the search reads on in pieces from 64 KB, where pieces of a megabyte read a hundred megabytes. On a file, the chain
-        // opens well within two seconds; through a source that counts what it reads, it reads what the same chain of sound
-        // tables reads, and less than 16 KB more for each table.
+        // opens well within two seconds of the thread's processor time; through a source that counts what it reads, it reads
+        // what the same chain of sound tables reads, and less than 16 KB more for each table.
         var (sound, _, _, _) = FaultedTableFiles.Revisions("sound", middles: tables, tail: 4 * 1024 * 1024, gap: gap);
         var (file, _, _, _) = FaultedTableFiles.Revisions("row", middles: tables, tail: 4 * 1024 * 1024, gap: gap);
         var path = Path.GetTempFileName();
@@ -6377,12 +6380,12 @@ public class HostileInputTests
         try
         {
             File.WriteAllBytes(path, file);
-            var stopwatch = Stopwatch.StartNew();
+            var started = ThreadCpuTime.Used;
 
             using (var document = PdfDocument.Open(path))
             {
                 document.Reader.Structure.Sections.Should().HaveCount(tables + 2);
-                stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
+                (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(2));
             }
         }
         finally
@@ -9629,13 +9632,14 @@ public class HostileInputTests
         return compressed.ToArray();
     }
 
+    /// <summary>Runs <paramref name="action"/>, holding the processor time it takes on this thread to <see cref="Budget"/>.</summary>
     private static T Measure<T>(Func<T> action)
     {
-        var stopwatch = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var result = action();
-        stopwatch.Stop();
+        var used = ThreadCpuTime.Used - started;
 
-        stopwatch.Elapsed.Should().BeLessThan(Budget, "A hostile input must not be allowed to take unbounded time.");
+        used.Should().BeLessThan(Budget, "A hostile input must not be allowed to take unbounded time.");
         return result;
     }
 

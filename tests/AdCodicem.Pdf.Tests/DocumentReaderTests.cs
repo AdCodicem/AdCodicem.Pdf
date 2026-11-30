@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -4583,19 +4582,20 @@ public class DocumentReaderTests
             // The first opening pays what any first call does once: what the reader's statics and names cost.
         }
 
-        var elapsed = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         using var document = PdfDocument.Open(file);
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-        elapsed.Stop();
+        var used = ThreadCpuTime.Used - started;
 
         document.ObjectCount.Should().Be(entries, "the file holds what its index says, and the reader read it whole");
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().BeEmpty();
         allocated.Should().BeLessThan(budget, $"opening {shape} of {entries:N0} entries holds the index of them and little else");
 
-        // A bound, not a throughput: what a regression that allocates nothing, such as a quadratic search, would pass.
-        elapsed.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        // A bound, not a throughput: what a regression that allocates nothing, such as a quadratic search, would pass. It holds
+        // the thread's processor time, which the load of the machine does not move (#342).
+        used.Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -4613,18 +4613,18 @@ public class DocumentReaderTests
             // The first opening pays what any first call does once.
         }
 
-        var elapsed = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         using var document = PdfDocument.Open(file);
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-        elapsed.Stop();
+        var used = ThreadCpuTime.Used - started;
 
         document.ObjectCount.Should().Be(300_000);
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().BeEmpty();
         document.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
         allocated.Should().BeLessThan(25_450_000, "the room doubles at most, section after section, and lands on the newest /Size");
-        elapsed.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        used.Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 
     [Fact]

@@ -3461,12 +3461,13 @@ public class StreamLengthTests
         return output.ToArray();
     }
 
+    /// <summary>Runs <paramref name="action"/>, holding the processor time it takes on this thread to 10 s (#342).</summary>
     private static T Measure<T>(Func<T> action)
     {
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var result = action();
 
-        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "a hostile input must not be allowed to take unbounded time");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10), "a hostile input must not be allowed to take unbounded time");
         return result;
     }
 

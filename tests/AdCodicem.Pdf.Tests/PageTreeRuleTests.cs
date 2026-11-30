@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
@@ -1278,11 +1277,11 @@ public class PageTreeRuleTests
 
         file.Table(10 + Arrays, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {10 + Arrays} /Root 1 0 R"));
         using var document = PdfDocument.Open(file.Bytes);
-        var stopwatch = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var report = new PdfValidator().Validate(document);
 
-        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
         report.Findings.Count(finding => finding.RuleId == PdfValidationRuleIds.PageTreeNodeRepeated).Should().Be(Arrays - 1);
         report.Contains(PdfValidationRuleIds.PageTreeCycle).Should().BeFalse("no array lies on its own path");
     }
@@ -1685,11 +1684,11 @@ public class PageTreeRuleTests
         builder.WithObject(levels + 2, "<< /Type /Page /MediaBox [0 0 595 842] /Resources << >> >>");
 
         using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1));
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var report = new PdfValidator().Validate(document);
-        stopwatch.Stop();
+        var used = ThreadCpuTime.Used - started;
 
-        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+        used.Should().BeLessThan(TimeSpan.FromSeconds(5));
         report.Findings.Count(finding => finding.RuleId == PdfValidationRuleIds.PageTreeNodeRepeated).Should().Be(levels);
         PageTreeWalk.Run(document).PageCount.Should().Be(int.MaxValue, "the count saturates rather than overflowing");
     }
