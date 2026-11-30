@@ -890,24 +890,23 @@ public class ArlingtonRuleTests
     [Fact]
     public void Fields_under_one_long_chain_of_parents_find_an_inherited_key_without_walking_the_chain_again_for_each()
     {
-        // Each field of the chain lacks /DA and inherits it from the top one. What each object's ancestors give is
-        // remembered, so that each field's search stops at its parent. The cache keeps 64 objects, so an ancestor looked at
-        // again further down a chain longer than that is read again from the file: a search through the whole chain from
-        // each field read the most-read object 518 times for a chain of 600 fields, against 18 for one of 100, where both
-        // read it 5 times. Counted, not timed, the measure does not depend on the machine.
-        var shortChain = MostReadsOfOneObject(FieldChain(100));
-        var longChain = MostReadsOfOneObject(FieldChain(600));
+        // Each of the 600 fields of the chain lacks /DA and inherits it from the top one. What each object's ancestors give
+        // is remembered, so that each field's search stops at its parent. The cache keeps 64 objects, so an ancestor looked
+        // at again further down the chain is read again from the file: a search through the whole chain from each field
+        // read the most-read object 518 times, where the catalog, which the validation reads a set number of times whatever
+        // lies under it, was read 5. No object is read more often than the catalog: what each field's search reads does not
+        // grow with the chain above it. Without what is remembered, that fails under every cache of up to 512 objects
+        // measured; one that holds nearly the whole chain reads nothing again either way. Counted, not timed, the measure
+        // does not depend on the machine.
+        using var source = new OffsetCountingSource(FieldChain(600));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        document.Reader.Index.TryGet(1, out var catalog).Should().BeTrue();
 
-        longChain.Should().Be(shortChain, "what each field's search reads does not grow with the chain above it");
+        new PdfValidator().Validate(document).Findings.Should().BeEmpty("every field inherits /DA from the top of the chain");
 
-        static int MostReadsOfOneObject(byte[] file)
-        {
-            using var source = new OffsetCountingSource(file);
-            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
-
-            new PdfValidator().Validate(document).Findings.Should().BeEmpty("every field inherits /DA from the top of the chain");
-            return source.Reads.Values.Max();
-        }
+        // A load of the catalog reads from the byte before the row that places it.
+        source.Reads.Values.Max().Should().BeLessThanOrEqualTo(
+            source.Reads[catalog.Offset - 1], "what each field's search reads does not grow with the chain above it");
     }
 
     [Fact]
