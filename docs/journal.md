@@ -7,7 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2026-11-30 — Batch 32: the tests' own debt ([#PRN])
+## 2026-11-30 — Batch 32: the tests' own debt ([#480])
 
 - **The question.** Measured on `main` at `2704566`. The parser fuzz target parsed one value at a mutant's byte 0: 2 of
   6,240 mutations per commit changed what it read ([#158]). The text property drew ASCII only; the header generators
@@ -1945,7 +1945,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#475]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/475
 [#476]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/476
 [#479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/479
-[#PRN]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/PRN
+[#480]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/480
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446

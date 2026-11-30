@@ -59,7 +59,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#470]; its third, [#321] and [#333], with [#466] to [#469] — a hybrid stream named again two revisions late, an
   older stream told by its table, a revision's own stream told from an older one's by its table's rows —, in [#476];
   the thirty-second, the tests' own debt — what remained of [#158], with [#223], [#336], [#342] and [#426]: the parser
-  target re-aimed, properties over their named domains, time bounds on the thread's processor time —, in [#PRN].
+  target re-aimed, properties over their named domains, time bounds on the thread's processor time —, in [#480].
   Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
@@ -84,7 +84,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
   four explanations. Outside any milestone.
 - **Last milestone closed**: **M01 — Object model and tolerant reading**
-- **Tests**: 14,098 unit on [#PRN]'s branch at `00cd395`, compiled by the pinned SDK 10.0.404, with 235 of the 242
+- **Tests**: 14,098 unit on [#480]'s branch at `00cd395`, compiled by the pinned SDK 10.0.404, with 235 of the 242
   remote documents fetched, 14,095 passed and 3 skipped; at its head, 11,244 without them, 11,220 passed and 24 skipped;
   the 72 timing and memory tests alone; `Remote corpus` run 154 on its branch. Before it, 14,087 unit on [#476]'s branch
   at `36c635d`, compiled by the pinned SDK 10.0.404, with 235 of the 242
@@ -823,7 +823,7 @@ One pull request per batch, each design question put to the maintainer after mea
        2026-11-29, the positional test on the three paths that skipped it, `xref.offset-imprecise` through white space
        before a stream read from inside its number, and a loop reported past a guard, `Remote corpus` run 153 green on
        its branch, which filed [#471] to [#475] under M02.
-   32. What remains of [#158], with [#223], [#336], [#342] and [#426]: the tests' own debt — done, in [#PRN] (journal of
+   32. What remains of [#158], with [#223], [#336], [#342] and [#426]: the tests' own debt — done, in [#480] (journal of
        2026-11-30): the parser fuzz target parses each object header of a mutant, as the maintainer chose on 2026-11-30;
        the text, header and limit properties draw over their named domains; the tests that held less than their names —
        the page cycle, `Open`'s late refusals, the inherited-key memo, the refused-range lookup, an `/XRefStm` many
@@ -1377,5 +1377,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#475]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/475
 [#476]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/476
 [#479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/479
-[#PRN]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/PRN
+[#480]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/480
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
