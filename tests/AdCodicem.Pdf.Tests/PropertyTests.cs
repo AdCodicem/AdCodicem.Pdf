@@ -592,8 +592,14 @@ public class PropertyTests
     public void A_reader_limit_is_refused_at_zero_or_less_and_otherwise_held_within_what_the_reader_can_hold()
     {
         // ADR 34: a guard below one lets nothing be read, and one past Array.MaxLength asks for an array no
-        // runtime allocates. The counts have no such ceiling. Every int, the edges FsCheck favors included.
-        Check.One(Settings, Prop.ForAll(ArbMap.Default.ArbFor<int>(), value =>
+        // runtime allocates. The counts have no such ceiling. Every int, the edges of both bounds and FsCheck's small
+        // values included: FsCheck's ints alone stay within ±100 (#158).
+        var values = Gen.OneOf(
+            ArbMap.Default.ArbFor<int>().Generator,
+            Gen.Choose(int.MinValue, int.MaxValue),
+            Gen.Elements(int.MinValue, -1, 0, 1, Array.MaxLength - 1, Array.MaxLength, Array.MaxLength + 1, int.MaxValue));
+
+        Check.One(Settings, Prop.ForAll(values.ToArbitrary(), value =>
         {
             if (value <= 0)
             {
