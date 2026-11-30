@@ -57,7 +57,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `file.root-invalid` says after a rebuild —, in [#464]; its second, [#330] and [#332] — a stream an older table's
   `/Prev` reaches read again as that table's previous section, and the chain's sections told by their data —, in
   [#470]; its third, [#321] and [#333], with [#466] to [#469] — a hybrid stream named again two revisions late, an
-  older stream told by its table, a revision's own stream told from an older one's by its table's rows —, in [#476].
+  older stream told by its table, a revision's own stream told from an older one's by its table's rows —, in [#476];
+  the thirty-second, the tests' own debt — what remained of [#158], with [#223], [#336], [#342] and [#426]: the parser
+  target re-aimed, properties over their named domains, time bounds on the thread's processor time —, in [#PRN].
   Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
@@ -72,7 +74,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#387] to [#389], [#391] to [#393]), its twenty-fifth's first ([#395] to [#397]), its twenty-sixth's first ([#401]
   to [#403]) and its second ([#405]), its twenty-seventh's first ([#410] to [#416]), its second ([#420] to [#426]),
   its third ([#428] to [#435]) and its fourth ([#437], [#438]), its thirty-eighth ([#449] to [#453]), its twenty-eighth ([#455], [#456]), its twenty-ninth ([#459]), its thirtieth ([#463]), its thirty-first's second
-  ([#466] to [#469]) and its third ([#471] to [#475]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
+  ([#466] to [#469]) and third ([#471] to [#475]), its thirty-second ([#479]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
   eighteenth [#310] under
   M03 and [#311] under M23, the nineteenth [#331] under M03 and [#343] under M23, the thirty-third's first pull request
   [#390] under M23, the twenty-fifth's second [#399] under M23; [#367] and [#373], which the
@@ -818,7 +820,14 @@ One pull request per batch, each design question put to the maintainer after mea
        2026-11-29, the positional test on the three paths that skipped it, `xref.offset-imprecise` through white space
        before a stream read from inside its number, and a loop reported past a guard, `Remote corpus` run 153 green on
        its branch, which filed [#471] to [#475] under M02.
-   32. What remains of [#158], with [#223], [#336], [#342] and [#426]: the tests' own debt.
+   32. What remains of [#158], with [#223], [#336], [#342] and [#426]: the tests' own debt — done, in [#PRN] (journal of
+       2026-11-30): the parser fuzz target parses each object header of a mutant, as the maintainer chose on 2026-11-30;
+       the text, header and limit properties draw over their named domains; the tests that held less than their names —
+       the page cycle, `Open`'s late refusals, the inherited-key memo, the refused-range lookup, an `/XRefStm` many
+       tables name — fail without their defenses; single-threaded time bounds read the thread's processor time, as the
+       maintainer chose; the stack sweep, the stale-size allocation budgets and the stack-cut test's depth hold under
+       load and JIT states; the seeded-comparer reading reads the library's image; five manifest entries corrected, as
+       the maintainer chose, and held to their bytes. It filed [#479] under M02.
    33. [#362], [#361], [#363], [#365], [#366] and [#372]: the headers the rebuild's scan takes in stream data it cannot
        confirm, its memo's kinds and its read budget, the denial of service first — in two pull requests, as the
        maintainer chose on 2026-11-17: [#362] and [#361] in [#386] (journal of 2026-11-18), which filed [#387] to
@@ -839,9 +848,10 @@ One pull request per batch, each design question put to the maintainer after mea
    39. [#391], [#393] and [#405]: the indirect lengths a rebuild reads — one its scan does not find, one an object
        stream holds, as Ghostscript writes them — and the members an expansion takes in through a definition a later
        stream replaces.
-   40. [#411], [#424], [#425], [#416] and [#456]: an object stream's `/N`, `/First` and `/Type`, and a stream's
+   40. [#411], [#424], [#425], [#416], [#456] and [#479]: an object stream's `/N`, `/First` and `/Type`, and a stream's
        `/Length`, `/Filter` and `/DecodeParms`, that a cut object holds whole or a nesting cut hides, a member read through
-       a stack cut, and, which batch 28 filed, a member under another generation taken for one a guard cut.
+       a stack cut, and, which batch 28 filed, a member under another generation taken for one a guard cut, and, which
+       batch 32 filed, the reports a read the stack cut leaves behind ([#479]).
    41. [#412], [#413], [#410], [#414], [#455] and [#459]: the nesting guards under `ThrowOnLimit`, the validator's walk
        and probe of object streams, the mutants of the nesting defenses [#409] left, and, which batch 28 filed, the
        validator's walks that key references by number, and, which batch 29 filed, the mutants of the chain-of-references
@@ -976,7 +986,8 @@ One pull request per batch, each design question put to the maintainer after mea
    the Arlington model, which key references by number, in batch 41; [#456], a member named under another generation
    taken for one a guard cut while its object stream is unread, in batch 40. Batch 31's second pull request filed four
    under M02, [#466] to [#469], which its third paid; its third filed five under M02, [#471] to [#475], placed in batch
-   47 above as it filed them, the code they share being batch 31's, closed with it.
+   47 above as it filed them, the code they share being batch 31's, closed with it. Batch 32 filed one under M02,
+   [#479], what a read the stack cut leaves reported, in batch 40, whose stack-cut reads it shares.
 5. Slice 4 ([#60]) in two pull requests, streams then fonts, after the decisions it waits on: the severity of a font
    that is not embedded, the standard 14's aliases, where text is "meant to be extractable", how the rules that need
    content are left out and shown so, and the tools that referee both families.
@@ -1022,7 +1033,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 | T05 | [#35] |
 | T06 | [#36] |
 | T07 | [#37] |
-| T08 | Fixed on 2026-09-14 by `1f90e8f`: fuzzing of the lexer and the parser, in the suite and nightly |
+| T08 | Fixed on 2026-09-14 by `1f90e8f`: fuzzing of the reader and the parser, in the suite and nightly. Until 2026-11-30 the parser target parsed one value from a mutant's first byte; since batch 32 it parses the object at each of the mutant's headers ([#158]) |
 | T09 | [#38] |
 | T10 | The "still wanted" column of `docs/corpus-contributions.md`, each row with its `help wanted` issue |
 | T11 | Done on 2026-09-19 (`d3a748d`): publishing observed, previews on nuget.org through trusted publishing |
@@ -1362,4 +1373,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#474]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/474
 [#475]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/475
 [#476]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/476
+[#479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/479
+[#PRN]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/PRN
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
