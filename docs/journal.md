@@ -7,6 +7,40 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-11-30 — The repository brought to the `repo:init` standard
+
+- **The question.** An audit of the repository against the `repo:init` standard: personal open source, complete tier,
+  four areas read in parallel. The audit found these gaps:
+  - no single required check and no pre-commit hooks;
+  - workflow-level permissions, and benchmark inputs expanded in `run:` ([#177]);
+  - Dependabot auto-merging by deny-list ([#196]);
+  - a stable release neither resumable nor credential-free in a dry run;
+  - CodeQL optional, and no governance or security-assessment document for the OpenSSF badge.
+- **Settled with the maintainer**, each as recommended unless noted:
+  - Renovate grouped by ecosystem, keeping ADR 48's seven days (ADR 55);
+  - DCO sign-off on every commit;
+  - the badge at passing plus OSPS Baseline level 2;
+  - zero approvals, with the administrators' bypass by pull request only.
+
+  Against the recommendation, or against a recorded choice:
+  - CodeQL as an advanced setup, reversing T35;
+  - the release made resumable;
+  - `AnalysisModeSecurity` at `All`;
+  - `build(pack)` and `docs(readme)` releasing a patch (ADR 48 amended).
+
+  Two items were left out:
+  - The actions lockfile, because it requires tag refs and full-SHA pins stay.
+  - The .NET 11 SDK and the end of the compatibility island, which go to a task of their own; `compat` stays out of
+    `gate`.
+- **What changed.** Hygiene files, governance and issue forms, CI (`gate`, `DCO`, `pr-title`, `pre-commit`, zizmor,
+  least privilege), `codeql.yml`, `renovate.json`, the release workflow, and the documents that describe them. In
+  `src/` nothing.
+- **What is left to the maintainer.** The repository settings (`github_settings.py --apply`), the Renovate App on the
+  repository, CodeQL's default setup turned off, and the project on bestpractices.dev.
+- **Found.** `AnalysisModeSecurity` does nothing under `AnalysisLevel` `latest-recommended`, whose suffix wins;
+  `AnalysisLevelSecurity` is set too. Two rules fired, both in tests: CA5394 on seeded generators (exempted by path)
+  and CA5392 on the P/Invokes (fixed).
+
 ## 2026-11-30 — Batch 32: the tests' own debt ([#480])
 
 - **The question.** Measured on `main` at `2704566`. The parser fuzz target parsed one value at a mutant's byte 0: 2 of

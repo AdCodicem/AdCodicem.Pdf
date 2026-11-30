@@ -8,6 +8,19 @@ Accepted on 2026-10-03, by the maintainer, each choice below put to them and set
 `docs/releasing.md` already said about one version for every package, and settles what a breaking change releases
 while the major is 0. It holds [10](0010-net100-only-c-14.md): one target framework.
 
+Amended on 2026-11-30, by the maintainer, with the repository-standard upgrade: two commit types that touch what a
+package carries release a patch. The commit analyzer's `releaseRules` gain `{ "type": "build", "scope": "pack",
+"release": "patch" }` and `{ "type": "docs", "scope": "readme", "release": "patch" }`, beside the breaking-change rule.
+A `build(pack)` commit changes the packages' metadata, what `dotnet pack` writes into them; a `docs(readme)` commit
+changes `README.md`, which every package carries as its readme on nuget.org. Each is visible to whoever installs the
+package, so each ships, where any other `build` or `docs` commit still releases nothing. `next-version.mjs` reads the
+same `releaseRules` from `.releaserc.json`, so a preview's number follows.
+
+Its section *Dependabot follows the same lines* is superseded the same day by
+[55](0055-renovate-replaces-dependabot-for-dependency-updates.md): Renovate proposes every update, with the same week
+of release age, and Dependabot keeps its alerts only. Where the rest of this record says Dependabot proposes an update
+— the release tooling's, a major of semantic-release —, Renovate now does, and a major still waits for a person.
+
 ## Context
 
 `docs/releasing.md` says that every package shares one version and is published with the others, but no decision
@@ -97,6 +110,8 @@ No second target framework is added ahead of need, for the reason ADR 10 gives a
 found nothing that differs.
 
 ### Dependabot follows the same lines
+
+Superseded on 2026-11-30 by [55](0055-renovate-replaces-dependabot-for-dependency-updates.md); kept as it was decided.
 
 - **A week of cooldown.** Every entry proposes a version only once it has been public for seven days, so that a
   broken or compromised release has time to be pulled first; security updates are not delayed.
