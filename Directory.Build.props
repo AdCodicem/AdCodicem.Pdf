@@ -2,7 +2,6 @@
 
   <PropertyGroup Label="Platform">
     <TargetFramework>net10.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
@@ -15,6 +14,12 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Every security rule of the analyzers, on top of the recommended set: everything read from a third-party
+         file is hostile (CLAUDE.md, invariant 4), so a security finding fails the build like any other warning.
+         AnalysisLevelSecurity defaults to AnalysisLevel, whose "-recommended" suffix would take precedence over
+         AnalysisModeSecurity: it is set to the bare level so the mode applies. -->
+    <AnalysisLevelSecurity>latest</AnalysisLevelSecurity>
+    <AnalysisModeSecurity>All</AnalysisModeSecurity>
   </PropertyGroup>
 
   <PropertyGroup Label="Performance">
