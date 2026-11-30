@@ -1,6 +1,5 @@
 extern alias ArlingtonTool;
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
@@ -879,13 +878,35 @@ public class ArlingtonRuleTests
         }
 
         var file = builder.BuildClassic(rootNumber: 1);
-        var stopwatch = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var report = Validate(file);
 
-        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20));
         report.Findings.Should().BeEmpty();
         Walk(file).Checked.Should().BeGreaterThanOrEqualTo(items);
+    }
+
+    [Fact]
+    public void Fields_under_one_long_chain_of_parents_find_an_inherited_key_without_walking_the_chain_again_for_each()
+    {
+        // Each of the 600 fields of the chain lacks /DA and inherits it from the top one. What each object's ancestors give
+        // is remembered, so that each field's search stops at its parent. The cache keeps 64 objects, so an ancestor looked
+        // at again further down the chain is read again from the file: a search through the whole chain from each field
+        // read the most-read object 518 times, where the catalog, which the validation reads a set number of times whatever
+        // lies under it, was read 5. No object is read more often than the catalog: what each field's search reads does not
+        // grow with the chain above it. Without what is remembered, that fails under every cache of up to 512 objects
+        // measured; one that holds nearly the whole chain reads nothing again either way. Counted, not timed, the measure
+        // does not depend on the machine.
+        using var source = new OffsetCountingSource(FieldChain(600));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+        document.Reader.Index.TryGet(1, out var catalog).Should().BeTrue();
+
+        new PdfValidator().Validate(document).Findings.Should().BeEmpty("every field inherits /DA from the top of the chain");
+
+        // A load of the catalog reads from the byte before the row that places it.
+        source.Reads.Values.Max().Should().BeLessThanOrEqualTo(
+            source.Reads[catalog.Offset - 1], "what each field's search reads does not grow with the chain above it");
     }
 
     [Fact]
@@ -1525,6 +1546,27 @@ public class ArlingtonRuleTests
     {
         using var document = PdfDocument.Open(file);
         return ArlingtonWalk.Run(document, PageTreeWalk.Run(document));
+    }
+
+    /// <summary>
+    /// A form whose <paramref name="fields"/> text fields, from object 4 on, form one chain of kids, each the
+    /// <c>/Parent</c> of the next; only the first gives <c>/DA</c>.
+    /// </summary>
+    private static byte[] FieldChain(int fields)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .WithObject(2, Root)
+            .WithObject(3, Page)
+            .WithObject(4, "<< /FT /Tx /T (f) /DA (/Helv 0 Tf 0 g) /Kids [5 0 R] >>");
+
+        for (var number = 5; number < 4 + fields; number++)
+        {
+            var kids = number + 1 < 4 + fields ? string.Create(CultureInfo.InvariantCulture, $" /Kids [{number + 1} 0 R]") : string.Empty;
+            builder.WithObject(number, string.Create(CultureInfo.InvariantCulture, $"<< /FT /Tx /T (f) /Parent {number - 1} 0 R{kids} >>"));
+        }
+
+        return builder.BuildClassic(rootNumber: 1);
     }
 
     /// <summary>A PDF 1.7 file whose objects, numbered from 1, are <paramref name="bodies"/>.</summary>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Code coverage that writes its probes into each method as the runtime compiles it, never into the file on disk, as it
+  does on Windows. CI's coverage run instruments the file instead, so a test that read what the runtime compiled would
+  pass there and fail on Windows (#336); CI runs SeededComparerTests once more under these settings, on Linux x64, where
+  this instrumentation also runs, to see that the library is read as its file holds it.
+-->
+<Configuration>
+  <CodeCoverage>
+    <EnableStaticManagedInstrumentation>False</EnableStaticManagedInstrumentation>
+    <EnableDynamicManagedInstrumentation>True</EnableDynamicManagedInstrumentation>
+  </CodeCoverage>
+</Configuration>

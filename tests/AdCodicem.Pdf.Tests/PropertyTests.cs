@@ -65,12 +65,14 @@ public class PropertyTests
 
     /// <summary>
     /// Pieces lines and the data of a stream are made of, for the rule for object headers: numbers, white space and ends of
-    /// line, comments, strings and the other delimiters, keywords, a sign and a backslash.
+    /// line, comments, strings and the other delimiters, keywords, a sign and a backslash, and a colon, the byte right after
+    /// the digits, alone and after a 9. <c>10</c> puts a 1 right before a 0, which no concatenation of the other numbers
+    /// does (#158).
     /// </summary>
     private static Gen<string> HeaderPieces => Gen.Elements(
-        "12", "0", "00", "4", "65536", "2147483648", "99999999999999999999", " ", "  ", "\t", "\0", "\n", "\r", "\r\n", "%",
-        "% c", "%%", "(", ")", "\\", "<", "<<", ">", ">>", "/A", "[", "]", "{", "}", "x", "+", "-", ".", "obj", "obj ",
-        "endobj", "objx", "R");
+        "12", "0", "00", "4", "10", "65536", "2147483648", "99999999999999999999", " ", "  ", "\t", "\0", "\n", "\r", "\r\n",
+        "%", "% c", "%%", "(", ")", "\\", "<", "<<", ">", ">>", "/A", "[", "]", "{", "}", "x", ":", "9:", "+", "-", ".", "obj",
+        "obj ", "endobj", "objx", "R");
 
     /// <summary>Strings of up to forty pieces.</summary>
     private static Gen<string> HeaderTexts =>
@@ -80,13 +82,17 @@ public class PropertyTests
 
     /// <summary>What may lie between an object header's tokens, white space and comments, or what only looks like it.</summary>
     private static Gen<string> HeaderSeparators => Gen.Elements(
-        " ", "  ", "\n", "\r", "\r\n", " % c\n", "%\n", "% 7 %\r", "\n% c\n", "\n%\n\n", " (x) ", " % (\n", "x", string.Empty);
+        " ", "  ", "\n", "\r", "\r\n", " % c\n", "%\n", "% 7 %\r", "\n% c\n", "\n%\n\n", " (x) ", " % (\n", "x", ":",
+        string.Empty);
 
-    /// <summary>Text shaped as an object header, comments between its tokens or not, and the byte after its obj.</summary>
+    /// <summary>
+    /// Text shaped as an object header, comments between its tokens or not, and the byte after its obj. A generation of
+    /// 100000 passes 65,535 only through the zeros after its 1.
+    /// </summary>
     private static Gen<string> HeaderLike =>
-        from number in Gen.Elements("12", "4", "0", "007", "65536", "2147483648", "x4", "+4")
+        from number in Gen.Elements("12", "4", "0", "007", "10", "65536", "2147483648", "x4", "+4")
         from first in HeaderSeparators
-        from generation in Gen.Elements("0", "00", "65535", "65536", "+0", "x")
+        from generation in Gen.Elements("0", "00", "65535", "65536", "100000", "+0", "x")
         from second in HeaderSeparators
         from after in Gen.Elements(" ", "\n", "x", "%", string.Empty)
         select number + first + generation + second + "obj" + after;
@@ -268,12 +274,34 @@ public class PropertyTests
     [Fact]
     public void A_text_string_survives_being_written_and_read_back()
     {
-        // An unpaired surrogate is not text — no encoding round-trips one — so it sits outside this
-        // property's domain rather than counting as a defect in it.
-        var texts = ArbMap.Default.ArbFor<string>()
-            .Filter(value => value is not null && IsWellFormedUtf16(value));
+        // Half the texts in printable ASCII, written a byte per character; half over every Unicode scalar value, written in
+        // UTF-16BE: control characters and the rest of ASCII, Latin-1's upper half, the rest of the basic plane on either
+        // side of the surrogates, the planes above it as surrogate pairs, and the edges of each range, byte order marks
+        // included. FsCheck's own strings never pass U+007F (#158). Drawn as scalar values, a text holds no unpaired
+        // surrogate, which is not text — no encoding round-trips one — and sits outside the property's domain. A text with a
+        // character outside printable ASCII, from the space to the tilde, a tab or a line feed among them, is written in
+        // UTF-16BE behind its byte order mark, FE FF; any other, a byte per character, has no such mark to start it.
+        var printable = Gen.Choose(0x20, 0x7E);
+        var scalar = Gen.OneOf(
+            Gen.Choose(0x00, 0x7F),
+            Gen.Choose(0x80, 0xFF),
+            Gen.Choose(0x100, 0xD7FF),
+            Gen.Choose(0xE000, 0xFFFF),
+            Gen.Choose(0x10000, 0x10FFFF),
+            Gen.Elements(0x00, 0x1F, 0x7F, 0x80, 0xFE, 0xFF, 0x100, 0xD7FF, 0xE000, 0xFEFF, 0xFFFE, 0xFFFF, 0x10000, 0x10FFFF));
+        var texts =
+            from characters in Gen.Elements(printable, scalar)
+            from count in Gen.Choose(0, 40)
+            from values in Gen.ArrayOf(characters, count)
+            select string.Concat(values.Select(char.ConvertFromUtf32));
 
-        Check.One(Settings, Prop.ForAll(texts, value => PdfString.FromText(value).ToText() == value));
+        Check.One(Settings, Prop.ForAll(texts.ToArbitrary(), value =>
+        {
+            var written = PdfString.FromText(value);
+            var unicode = value.Any(character => character is < ' ' or > '~');
+
+            return written.ToText() == value && written.Bytes.Span.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) == unicode;
+        }));
     }
 
     [Fact]
@@ -572,8 +600,14 @@ public class PropertyTests
     public void A_reader_limit_is_refused_at_zero_or_less_and_otherwise_held_within_what_the_reader_can_hold()
     {
         // ADR 34: a guard below one lets nothing be read, and one past Array.MaxLength asks for an array no
-        // runtime allocates. The counts have no such ceiling. Every int, the edges FsCheck favors included.
-        Check.One(Settings, Prop.ForAll(ArbMap.Default.ArbFor<int>(), value =>
+        // runtime allocates. The counts have no such ceiling. Every int, the edges of both bounds and FsCheck's small
+        // values included: FsCheck's ints alone stay within ±100 (#158).
+        var values = Gen.OneOf(
+            ArbMap.Default.ArbFor<int>().Generator,
+            Gen.Choose(int.MinValue, int.MaxValue),
+            Gen.Elements(int.MinValue, -1, 0, 1, Array.MaxLength - 1, Array.MaxLength, Array.MaxLength + 1, int.MaxValue));
+
+        Check.One(Settings, Prop.ForAll(values.ToArbitrary(), value =>
         {
             if (value <= 0)
             {
@@ -877,29 +911,5 @@ public class PropertyTests
         }
 
         return (last, before);
-    }
-
-    private static bool IsWellFormedUtf16(string value)
-    {
-        for (var index = 0; index < value.Length; index++)
-        {
-            if (char.IsHighSurrogate(value[index]))
-            {
-                if (index + 1 >= value.Length || !char.IsLowSurrogate(value[index + 1]))
-                {
-                    return false;
-                }
-
-                index++;
-                continue;
-            }
-
-            if (char.IsLowSurrogate(value[index]))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

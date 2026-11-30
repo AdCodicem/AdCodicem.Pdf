@@ -7,6 +7,37 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-11-30 — Batch 32: the tests' own debt ([#480])
+
+- **The question.** Measured on `main` at `2704566`. The parser fuzz target parsed one value at a mutant's byte 0: 2 of
+  6,240 mutations per commit changed what it read ([#158]). The text property drew ASCII only; the header generators
+  never yielded `:` after digits nor a `1` before a `0`. The page-cycle test never walked the tree. Nothing failed
+  without `Open`'s release of an owned source on its late refusals, without the inherited-key memo, or without the
+  refused-range halving. Five manifest entries declared structures their files lack ([#223]). The seeded-comparer scan
+  read the IL a profiler rewrote ([#336]). Stopwatch and stack bounds failed under load ([#342]), and the stack-cut test
+  ran short once in CI ([#426]).
+- **Settled with the maintainer** on 2026-11-30, each as recommended: the parser target parses each object header of a
+  mutant; single-threaded time bounds read the thread's processor time; the five entries are corrected and held to their
+  bytes by a test, the build script computing them. After the mutation step: the image reading is held in CI under
+  dynamic code coverage.
+- **What changed.** Tests, test support, a benchmark, the manifest and its build script, one CI step; nothing in `src/`.
+  The parser target reads 4,628 of 6,240 mutations differently from their seeds (2 before), at about 2.5 s a commit.
+  Each re-aimed test fails a mutant of the defense it names. The stack sweep looks 64 bytes at a time below the first
+  uncut frame; the stale-size allocation budgets are the least of three measures, 5 % over; the stack-cut test nests 200
+  levels, its small read now cut by the parser rather than at depth 0, as it had been since 2026-11-24.
+- **Review** (ADR 54): one round, three lenses, no blocker, no major, no minor; 15 nits, all fixed in the final pass —
+  among them a helper that allocated on each read, the tightest hostile test given its own 20 s budget, a third late
+  refusal held.
+- **Mutation** (ADR 53 amended): over the conditions the image reading adds, the one test that reads the library's code.
+  12 mutants, 10 killed; the two survivors — the scan reading what the runtime compiled, a fallback for a method with no
+  body — are killed by a test that compiles every library method before the scan, run again in CI under dynamic
+  coverage, and an emitted abstract method.
+- **Filed** under M02: [#479], the reports a read the stack cut leaves, in batch 40.
+- **Checks.** The batch check (14,098 unit with 235 of the 242 remote documents, at `00cd395`; 11,244 at `26135f3`
+  without them); the 72 timing and memory tests alone; the site; `Remote corpus` run 154 green; CI green; every changed
+  line Codecov counts covered.
+- **For callers.** Nothing changes in the library. The suite holds under load, and its claims hold what they say.
+
 ## 2026-11-29 — Batch 31, third pull request: stale hybrid streams, and a stream told by its table ([#476])
 
 - **The question.** Measured on `main` at `0c9509b`, twice, every issue's shape as its body says. A stream a newer
@@ -1914,6 +1945,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#474]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/474
 [#475]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/475
 [#476]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/476
+[#479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/479
+[#480]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/480
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446

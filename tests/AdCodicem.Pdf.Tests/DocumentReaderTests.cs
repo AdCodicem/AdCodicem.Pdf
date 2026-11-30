@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -4583,19 +4582,21 @@ public class DocumentReaderTests
             // The first opening pays what any first call does once: what the reader's statics and names cost.
         }
 
-        var elapsed = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         using var document = PdfDocument.Open(file);
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-        elapsed.Stop();
+        var used = ThreadCpuTime.Used - started;
 
         document.ObjectCount.Should().Be(entries, "the file holds what its index says, and the reader read it whole");
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().BeEmpty();
         allocated.Should().BeLessThan(budget, $"opening {shape} of {entries:N0} entries holds the index of them and little else");
 
-        // A bound, not a throughput: what a regression that allocates nothing, such as a quadratic search, would pass.
-        elapsed.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        // A bound, not a throughput: what a regression that allocates nothing, such as a quadratic search, would pass. It holds
+        // the thread's processor time, which waiting for a core does not add to, though contention from elsewhere for the
+        // caches and the memory can add up to about a quarter (#342).
+        used.Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -4613,18 +4614,18 @@ public class DocumentReaderTests
             // The first opening pays what any first call does once.
         }
 
-        var elapsed = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         using var document = PdfDocument.Open(file);
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-        elapsed.Stop();
+        var used = ThreadCpuTime.Used - started;
 
         document.ObjectCount.Should().Be(300_000);
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().BeEmpty();
         document.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
         allocated.Should().BeLessThan(25_450_000, "the room doubles at most, section after section, and lands on the newest /Size");
-        elapsed.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        used.Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -4754,23 +4755,20 @@ public class DocumentReaderTests
         // The newest section indexes objects 1 to 100,000 under a /Size of 1, and each of a thousand older sections one
         // number past the highest read so far. The stale size capped the room at one past that number: each older section made
         // room for one entry more, and copied the index whole, 3,616,173,432 bytes in all. A size the sections read past
-        // caps nothing, and the room doubles: 12,614,040 bytes, measured twice on 2026-10-28, where the map the index was
-        // before #155 grew by .NET's primes, about 1.2 times a step, to 6,166,336. The budget is 5 % over.
+        // caps nothing, and the room doubles: 12,895,048 bytes, the least of three measures, the same to the byte in every
+        // run on 2026-11-30, alone and beside the rest of the class, where the map the index was before #155 grew by .NET's
+        // primes, about 1.2 times a step, to 6,166,336. The budget is 5 % over. The least of the measures leaves out what the
+        // first opening pays once, and what a collection another test triggers adds to the thread's count (#342).
         const int Newest = 100_000;
         const int Older = 1000;
         var file = StaleSizeChain(Newest, Older);
-        using (PdfDocument.Open(file))
-        {
-            // The first opening pays what any first call does once.
-        }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread();
-        using var document = PdfDocument.Open(file);
-        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        var allocated = Allocations.Least(() => PdfDocument.Open(file), out var opened);
+        using var document = opened;
 
         document.ObjectCount.Should().Be(Newest + Older);
         document.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
-        allocated.Should().BeLessThan(13_250_000, "a size the sections read past caps no room");
+        allocated.Should().BeLessThan(13_540_000, "a size the sections read past caps no room");
 
         static byte[] StaleSizeChain(int newest, int older)
         {
@@ -4803,9 +4801,9 @@ public class DocumentReaderTests
     }
 
     [Theory]
-    [InlineData(StaleChain.Alternating, 100_500, 13_250_000)]
-    [InlineData(StaleChain.StreamsPast, 101_000, 15_000_000)]
-    [InlineData(StaleChain.TablesPast, 101_000, 14_770_000)]
+    [InlineData(StaleChain.Alternating, 100_500, 13_540_000)]
+    [InlineData(StaleChain.StreamsPast, 101_000, 15_690_000)]
+    [InlineData(StaleChain.TablesPast, 101_000, 15_490_000)]
     public void Older_sections_that_once_numbered_past_a_stale_size_leave_it_bounding_nothing(StaleChain shape, int objects, long budget)
     {
         // Under a /Size of 1, every other older section numbers one past the highest read and the rest number nothing; or
@@ -4813,16 +4811,12 @@ public class DocumentReaderTests
         // past it while its stream numbers nothing. Once one has, the stale size bounds the room no more for the rest of
         // the chain: bounding it again after a section or a stream that numbers nothing, or never seeing a stream number
         // past it, made room one entry at a time, copying the index whole each time — 1.8 GB, 3.6 GB and 3.6 GB. Measured
-        // twice on 2026-10-28, after a warm-up: 12,613,968, 14,256,152 and 14,063,600 bytes. The budget is 5 % over.
+        // on 2026-11-30 as the least of three measures, the same to the byte in every run, alone and beside the rest of the
+        // class: 12,894,976, 14,937,904 and 14,745,352 bytes. The budget is 5 % over.
         var file = StaleSizeChainOf(newest: 100_000, older: 1000, shape);
-        using (PdfDocument.Open(file))
-        {
-            // The first opening pays what any first call does once.
-        }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread();
-        using var document = PdfDocument.Open(file);
-        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        var allocated = Allocations.Least(() => PdfDocument.Open(file), out var opened);
+        using var document = opened;
 
         document.ObjectCount.Should().Be(objects);
         document.Diagnostics.Should().BeEmpty();

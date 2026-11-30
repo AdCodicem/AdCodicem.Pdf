@@ -69,7 +69,8 @@ A batch aims at three days at most. A phase that runs well past what is written 
 Build with no warning; format; the whole unit suite; the patch's coverage as Codecov counts it; the integration suite
 (Docker); the corpus differential against `main` if what the reader or validator reports changed; the `Remote corpus`
 workflow on the branch if a remote document could move; benchmarks against `main`, alone, if a hot path changed; the
-timing, budget, allocation and memory tests, alone; the site (`cd docs/website && npm ci && npm run build`).
+suite's timing collection with nothing else loading the machine (*Resources*); the site (`cd docs/website && npm ci &&
+npm run build`).
 
 ## 7. Close
 
@@ -84,5 +85,9 @@ timing, budget, allocation and memory tests, alone; the site (`cd docs/website &
 ## Resources
 
 On the maintainer's PC (16 cores, 32 GB) dotnet builds and tests run in parallel, never two in the same worktree.
-Benchmarks and the timing, budget, allocation and memory tests run alone. Kill a stuck process by PID, never with a
-pattern that appears on its own command line.
+Benchmarks run alone, and so does the suite's timing collection: the xUnit collection `timing` (`TimingCollection`),
+whose classes `ReaderTimingTests` and `HostileInputMemoryTests` compare two times or sample live memory. The suite runs
+it last, by itself; where one of its tests fails while another heavy process loads the machine, that class is run again
+alone. The bounds on time outside it read the thread's processor time, and the allocation measures the test's own
+thread: waiting for a core does not move them, though contention for caches and memory slows a thread by up to about a
+quarter. Kill a stuck process by PID, never with a pattern that appears on its own command line.

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -22,8 +21,10 @@ public class CorpusReadingTests
 {
     /// <summary>
     /// The longest any one operation on a corpus document may take — opening it, reading every object, walking its pages,
-    /// validating it, refusing it encrypted (#193). Not a throughput, which is #38's: the slowest document, a 63 MB map,
-    /// reads in under 2 s alone and 3 s beside the rest of the suite, so one that takes this is pathological.
+    /// validating it, refusing it encrypted (#193) —, in the processor time of the thread that runs it, which waiting for
+    /// a core does not add to, though contention from elsewhere can add up to about a quarter (#342,
+    /// <see cref="ThreadCpuTime"/>). Not a throughput, which is #38's: the slowest document, a 63 MB map, reads in under
+    /// 2 s alone and 3 s beside the rest of the suite, so one that takes this is pathological.
     /// </summary>
     private static readonly TimeSpan OperationBudget = TimeSpan.FromSeconds(20);
 
@@ -734,16 +735,16 @@ public class CorpusReadingTests
     }
 
     /// <summary>
-    /// Runs one operation on a corpus document and holds it to <see cref="OperationBudget"/>; the file is read before,
-    /// outside the time it is held to.
+    /// Runs one operation on a corpus document and holds the processor time it takes on this thread to
+    /// <see cref="OperationBudget"/>; the file is read before, outside the time it is held to.
     /// </summary>
     private static T Timed<T>(CorpusDocument entry, string operation, Func<T> action)
     {
-        var stopwatch = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var result = action();
-        stopwatch.Stop();
+        var used = ThreadCpuTime.Used - started;
 
-        stopwatch.Elapsed.Should().BeLessThan(OperationBudget, $"{operation} {entry.Name} must not take unbounded time");
+        used.Should().BeLessThan(OperationBudget, $"{operation} {entry.Name} must not take unbounded time");
         return result;
     }
 

@@ -6252,6 +6252,29 @@ public class CrossReferenceChainTests
             second => second.Should().Contain(Invariant($"names offset {named}, the cross-reference table at offset {named}, which the chain read through /XRefStm: ")));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(64)]
+    public void Tables_naming_one_stream_through_xrefstm_read_it_once_whatever_their_number(int tables)
+    {
+        // Every table names through /XRefStm one cross-reference stream of 100,000 rows, 700 KB, the file's whole bulk. The
+        // newest's naming reads it; each older one's names what the chain has reached, which reads nothing (#156). Opening
+        // reads less than twice the stream, the tables and the search for the trailer besides, some 80 KB for two tables and
+        // 380 KB for sixty-four as measured: read again for a second table, the stream alone would reach the bound.
+        const int Rows = 100_000;
+        const long StreamLength = 7L * Rows;
+        var file = HybridFiles.TablesNamingOneStream(tables, Rows, every: true);
+        using var source = new StrictCountingSource(file);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        source.BytesRead.Should().BeLessThan(
+            2 * StreamLength,
+            "the stream is read where the newest table names it, and not again ({0:N0} bytes read of a {1:N0}-byte file)",
+            source.BytesRead,
+            file.Length);
+        document.Diagnostics.Should().BeEmpty("every naming of the stream is one its revision may give");
+    }
+
     [Fact]
     public void An_offset_two_tables_name_where_nothing_lies_is_reported_missing_once()
     {

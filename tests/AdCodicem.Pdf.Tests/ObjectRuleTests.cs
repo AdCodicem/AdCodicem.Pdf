@@ -4309,35 +4309,66 @@ public class ObjectRuleTests
         // names 171, which names 170 again: the walk parses 160 at the 63rd load, and follows its /Length at the 64th, the
         // reader's deepest, a run of 33 links it takes at once, as anywhere within the reader's nesting: the run loads nothing
         // the walk goes down from, and the walk asks the thread for no room there. The caller is moved half a frame of 1 KB
-        // at a time from the first frame the probe fails at, up to the first place the walk has room for the whole nest
-        // from: from the places below it the stack cuts the walk at 160's load or above it, and from none at the run.
-        // Loaded an object at a time there, 170 was cut where 160 was not (#312).
+        // at a time from the first frame the probe fails at, up to the first place the walk has room for the whole nest from,
+        // then lowered from that place 64 bytes at a time through the 2 KB below it, which hold the span of about a level's
+        // frames from which the stack cuts the walk at 160's load: from the places below the first uncut, the stack cuts the
+        // walk at 160's load or above it, and from none at the run. Loaded an object at a time there, 170 was cut where 160
+        // was not (#312). The frames move as the runtime compiles the validator's methods again, partway through a sweep
+        // (#342): where the first place uncut is cut once the sweep below it is done, or that sweep met no cut at 160's load,
+        // the frames moved, and both sweeps are made again, three times more at most.
         var file = StartxrefAtTheHeader(PlainObjectStreams(
             Merged(StreamChain(100, 61, "170 0 R"), new() { [170] = "171 0 R", [171] = "170 0 R" }),
             new PlainObjectStream(3, string.Empty, [(4, "<< >>")], Length: "100 0 R")));
         var cuts = new List<string>();
         var uncut = 0;
 
-        for (var frames = 0; frames <= 1000 && uncut == 0; frames++)
+        for (var attempt = 0; attempt <= 3; attempt++)
         {
-            foreach (var half in (bool[])[false, true])
-            {
-                var cut = Stacks.Run(Stacks.Large, () =>
-                {
-                    using var document = PdfDocument.Open(file);
-                    new PdfValidator().Validate(document);
-                    NearTheProbe(frames, () => half ? HalfAFrameBelow(() => new PdfValidator().Validate(document)) : new PdfValidator().Validate(document));
-                    return WalkCuts(document);
-                });
+            var first = -1;
 
-                uncut += cut.Count == 0 ? 1 : 0;
-                cuts.AddRange(cut.Select(diagnostic => diagnostic.Message));
+            for (var halves = 0; halves <= 2000 && first < 0; halves++)
+            {
+                var cut = CutsFrom(halves, bytes: 0);
+                cuts.AddRange(cut);
+                first = cut.Count == 0 ? halves : -1;
+            }
+
+            if (first < 0)
+            {
+                break;
+            }
+
+            uncut++;
+            var metAt160 = false;
+
+            for (var bytes = 64; bytes <= 2048; bytes += 64)
+            {
+                var cut = CutsFrom(first, bytes);
+                cuts.AddRange(cut);
+                metAt160 |= cut.Contains(ReadAsNull(160));
+            }
+
+            if (CutsFrom(first, bytes: 0).Count == 0 && metAt160)
+            {
+                break;
             }
         }
 
         cuts.Should().Contain(ReadAsNull(160), "the stack cuts the walk at 160's load from some of the callers")
             .And.NotContain(ReadAsNull(170)).And.NotContain(ReadAsNull(171));
         uncut.Should().BePositive("the walk has room for the whole nest from some of the callers");
+
+        // What the walk reported it had no room for, validated from a caller placed by half frames above the first frame the
+        // probe fails at, the even ones half a frame lower, and lowered a further number of bytes.
+        List<string> CutsFrom(int halves, int bytes) => Stacks.Run(Stacks.Large, () =>
+        {
+            using var document = PdfDocument.Open(file);
+            new PdfValidator().Validate(document);
+            NearTheProbe(halves / 2, () => Lowered(bytes, () => halves % 2 == 0
+                ? HalfAFrameBelow(() => new PdfValidator().Validate(document))
+                : new PdfValidator().Validate(document)));
+            return WalkCuts(document).ConvertAll(diagnostic => diagnostic.Message);
+        });
     }
 
     [Theory]
@@ -5331,7 +5362,7 @@ public class ObjectRuleTests
     /// back up, or further down: the caller is placed by where the probe fails rather than by a count from the thread's start,
     /// which frames the runtime compiles anew would move.
     /// </remarks>
-    private static T NearTheProbe<T>(int frames, Func<T> work)
+    internal static T NearTheProbe<T>(int frames, Func<T> work)
     {
         T result = default!;
         Probed(frames, () => result = work());

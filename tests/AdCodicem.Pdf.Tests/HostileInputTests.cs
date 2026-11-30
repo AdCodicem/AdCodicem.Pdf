@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -20,6 +19,11 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class HostileInputTests
 {
+    /// <summary>
+    /// The longest a read of a hostile input may take, in the processor time of the thread that reads it, which waiting for
+    /// a core does not add to, though contention from elsewhere can add up to about a quarter (#342,
+    /// <see cref="ThreadCpuTime"/>).
+    /// </summary>
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
 
 
@@ -1415,7 +1419,9 @@ public class HostileInputTests
         // The older stream's /Index is object 5, a stream whose /Length is the next stream's, 50,000 times over, each
         // placed by the newer table. A stream is no value the chain reads, but each is parsed to be known as one, its
         // /Length read first: the reads nest as loads do, within MaxNestedLoads and the stack, and the section is
-        // malformed.
+        // malformed. The opening took 5.0 to 5.9 s of the thread's processor time alone, 7.3 to 8.7 s under the
+        // coverage CI collects, and up to 9.6 s under coverage beside memory-bound load, too close to the 10 s every
+        // other read is held to: it is held to twice that.
         const int Chain = 50_000;
         var placed = new Dictionary<int, string>();
 
@@ -1433,23 +1439,29 @@ public class HostileInputTests
             placed: true,
             placedToo: placed);
 
-        using var document = Measure(() => PdfDocument.Open(file));
+        using var document = Measure(() => PdfDocument.Open(file), TimeSpan.FromSeconds(20));
 
         document.Reader.Structure.Sections[1].Fault.Should().Be(
             "its /Index is the reference 5 0 R, which no section read before it places where it can be read");
     }
 
     [Fact]
-    public void Survives_a_document_whose_pages_form_a_cycle()
+    public void A_document_whose_pages_form_a_cycle_opens_and_validates_in_time_its_loop_reported()
     {
+        // The root of the page tree lists itself as its only kid. The reader walks no page tree, and opens the document as any
+        // other; the validator's walk meets the node again on its own path, reports the loop, and goes no further down it. A
+        // walk that kept neither its path nor the nodes it met would enter the node again for as long as memory lasted (#158).
         var bytes = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [2 0 R] /Count 1 >>")
             .BuildClassic(rootNumber: 1);
 
         using var document = Measure(() => PdfDocument.Open(bytes));
+        var report = Measure(() => new PdfValidator().Validate(document));
 
         document.Catalog.GetDictionary(PdfName.Pages).Required();
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.PageTreeCycle).Should().ContainSingle().Which.Message.Should().Be(
+            "The kid at index 0 of page tree node 2 names object 2, which is that node itself: the tree loops back on itself there, and what it should have listed is unknown.");
     }
 
     [Fact]
@@ -6368,8 +6380,8 @@ public class HostileInputTests
         // their table's fault, within the window the table was read through: a search that opened a megabyte of the file for
         // each read a gigabyte, and one that opened a table's window again, 64 MB. A hundred lie 70 KB on, past that window:
         // the search reads on in pieces from 64 KB, where pieces of a megabyte read a hundred megabytes. On a file, the chain
-        // opens well within two seconds; through a source that counts what it reads, it reads what the same chain of sound
-        // tables reads, and less than 16 KB more for each table.
+        // opens well within two seconds of the thread's processor time; through a source that counts what it reads, it reads
+        // what the same chain of sound tables reads, and less than 16 KB more for each table.
         var (sound, _, _, _) = FaultedTableFiles.Revisions("sound", middles: tables, tail: 4 * 1024 * 1024, gap: gap);
         var (file, _, _, _) = FaultedTableFiles.Revisions("row", middles: tables, tail: 4 * 1024 * 1024, gap: gap);
         var path = Path.GetTempFileName();
@@ -6377,12 +6389,12 @@ public class HostileInputTests
         try
         {
             File.WriteAllBytes(path, file);
-            var stopwatch = Stopwatch.StartNew();
+            var started = ThreadCpuTime.Used;
 
             using (var document = PdfDocument.Open(path))
             {
                 document.Reader.Structure.Sections.Should().HaveCount(tables + 2);
-                stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
+                (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(2));
             }
         }
         finally
@@ -9629,13 +9641,17 @@ public class HostileInputTests
         return compressed.ToArray();
     }
 
-    private static T Measure<T>(Func<T> action)
-    {
-        var stopwatch = Stopwatch.StartNew();
-        var result = action();
-        stopwatch.Stop();
+    /// <summary>Runs <paramref name="action"/>, holding the processor time it takes on this thread to <see cref="Budget"/>.</summary>
+    private static T Measure<T>(Func<T> action) => Measure(action, Budget);
 
-        stopwatch.Elapsed.Should().BeLessThan(Budget, "A hostile input must not be allowed to take unbounded time.");
+    /// <summary>Runs <paramref name="action"/>, holding the processor time it takes on this thread to <paramref name="budget"/>.</summary>
+    private static T Measure<T>(Func<T> action, TimeSpan budget)
+    {
+        var started = ThreadCpuTime.Used;
+        var result = action();
+        var used = ThreadCpuTime.Used - started;
+
+        used.Should().BeLessThan(budget, "A hostile input must not be allowed to take unbounded time.");
         return result;
     }
 
