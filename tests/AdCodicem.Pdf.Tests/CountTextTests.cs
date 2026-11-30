@@ -80,10 +80,17 @@ public class CountTextTests
     [Fact]
     public void A_distance_names_how_far_and_which_way_and_never_carries_a_sign()
     {
-        // Every distance a long holds but the most negative, which no file is long enough to give.
-        var deltas = ArbMap.Default.ArbFor<long>().Filter(delta => delta != long.MinValue);
+        // Every distance a long holds but the most negative, whose negation no long holds and which no file is long enough
+        // to give: every 64 bits drawn, the edges, and FsCheck's own longs, which alone stay within ±100 and never reach a
+        // count whose digits a grouping would separate.
+        var deltas = Gen.OneOf(
+                ArbMap.Default.ArbFor<long>().Generator,
+                Gen.Zip(Gen.Choose(int.MinValue, int.MaxValue), Gen.Choose(int.MinValue, int.MaxValue))
+                    .Select(halves => ((long)halves.Item1 << 32) | (uint)halves.Item2),
+                Gen.Elements(long.MinValue + 1, -1, 0, 1, long.MaxValue))
+            .Where(delta => delta != long.MinValue);
 
-        Check.One(Settings, Prop.ForAll(deltas, delta =>
+        Check.One(Settings, Prop.ForAll(deltas.ToArbitrary(), delta =>
         {
             var said = CountText.Distance(delta, "it");
             var count = Math.Abs(delta);
