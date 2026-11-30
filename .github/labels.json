@@ -4,6 +4,8 @@
   { "name": "maintainer", "color": "5319e7", "description": "Needs the maintainer: a repository setting or an account, not a change a pull request can make" },
   { "name": "review", "color": "fbca04", "description": "A milestone's adversarial review, or a finding it kept (docs/milestone-review.md)" },
   { "name": "help wanted", "color": "008672", "description": "Wanted from outside: a document or a pointer the corpus lacks (docs/corpus-contributions.md)" },
+  { "name": "dependencies", "color": "0366d6", "description": "Opened by Renovate: a dependency update" },
+  { "name": "security", "color": "b60205", "description": "Opened by Renovate for a vulnerability alert, or a security fix" },
   { "name": "area: api", "color": "c5def5", "description": "The public API and its compatibility" },
   { "name": "area: ci", "color": "c5def5", "description": "Continuous integration and its services" },
   { "name": "area: corpus", "color": "c5def5", "description": "The test corpus: its documents, manifest and gaps" },
