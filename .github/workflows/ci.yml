@@ -320,6 +320,18 @@ jobs:
       - name: Push scenarios
         run: .github/scripts/tests/push-scenarios.sh
 
+      # The release tooling preview.yml's notes job installs, the same way, for preview-notes.mjs.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install release tooling
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Release notes scenarios
+        run: bash .github/scripts/tests/notes-scenarios.sh
+
   # Developer Certificate of Origin: every commit of a pull request carries a Signed-off-by trailer matching its
   # author (CONTRIBUTING.md). Commits authored by GitHub Apps (Renovate, the release App) are exempt, and so are
   # merge commits; on a push there is nothing to check, and the job succeeds so that the gate passes.

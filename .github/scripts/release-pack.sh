@@ -29,6 +29,11 @@ last_version="${3:-}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 args=(src/AdCodicem.Pdf.Packages.slnf --configuration Release --output artifacts/packages "-p:Version=$version")
+# Every package links to its release notes: the GitHub Release of a stable version, tagged v<version> by
+# release.yml, or the prerelease of a preview, tagged preview/<version> by preview.yml. Both are published after
+# the push, so the link answers once the run that packed it is green.
+if [[ "$version" == *-preview.* ]]; then tag="preview/$version"; else tag="v$version"; fi
+args+=("-p:PackageReleaseNotes=https://github.com/AdCodicem/AdCodicem.Pdf/releases/tag/$tag")
 feed="${NUGET_FLAT_CONTAINER:-https://api.nuget.org/v3-flatcontainer}"
 
 ids="$("$root/.github/scripts/package-ids.sh")"

@@ -91,5 +91,12 @@ gh attestation verify ~/.nuget/packages/adcodicem.pdf/<version>/lib/net10.0/AdCo
 The command fails if the file changed after the build, if the attestation was not issued by GitHub's Sigstore
 instance, or if the signer is not that workflow. Earlier previews, `0.1.1-preview.*`, carry no attestation.
 
+Every preview published after `0.2.0-preview.831` is also tagged `preview/<version>`, on the commit it was built
+from, and has a GitHub prerelease of that name whose notes list what changed since the previous preview, the
+security advisories it fixes included, and carrying the attestation bundle, `AdCodicem.Pdf.<version>.sigstore.json`;
+each package's `releaseNotes` links to it. The tag, the commit named by
+the package's nuspec (`<repository commit="…">`) and the commit in the attestation are the same. Earlier previews
+have none of these, and are not given them after the fact.
+
 What the library defends against, where each defense lives, and the defenses still missing are written down in
 the [threat model](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/threat-model.md).

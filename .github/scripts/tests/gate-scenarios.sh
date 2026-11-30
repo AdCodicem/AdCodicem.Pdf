@@ -73,6 +73,9 @@ ENVS=""
 feed "AdCodicem.Pdf:0.1.1-preview.1:$C1" "AdCodicem.Pdf.Tool:0.1.1-preview.1:$C1"
 run "docs-only change since the base: none" 0 '^mode=none' "$C2" --site
 run "package change since the base: publish (site mode)" 0 '^mode=publish' "$C3" --site
+# preview.yml tags what it publishes, preview/<version>: never a stable release, however high its version.
+git tag preview/0.1.1-preview.1 "$C1"; git tag preview/9.9.9-preview.9 "$C1"
+run "a preview tag is not the last stable release" 0 '^last-stable=0\.1\.0$' "$C3" --site
 ENVS="NEXT_VERSION=0.1.1-preview.3 RELEASE_TYPE=patch"
 run "publish with the right version" 0 '^version=0\.1\.1-preview\.3$' "$C3"
 ENVS="NEXT_VERSION=0.1.1-preview.4 RELEASE_TYPE=patch"
