@@ -29,7 +29,8 @@ jobs:
   build:
     name: Build and unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # About 14 minutes on a hosted runner at the end of November 2026: twice that leaves room to grow.
+    timeout-minutes: 30
     permissions:
       contents: read
       # Exchanged for a Codecov upload token: no token is stored.
