@@ -173,12 +173,12 @@ internal static class LostStreamFiles
         Chain(streams, rows, objects: [], s => Enumerable.Range(0, each).Select(i => (10L + (2L * each * s) + (2L * i), 1L)));
 
     /// <summary>
-    /// A file as <see cref="Chain"/> writes it, of one stream declaring 4,096 one-row subsections from object 10, every other
-    /// number when <paramref name="apart"/>, so that they are 4,096 ranges, or one after the other otherwise, so that they
-    /// meet in one, over an older table of <paramref name="rows"/> rows.
+    /// A file as <see cref="Chain"/> writes it, of one stream declaring 4,096 one-row subsections from object
+    /// <paramref name="first"/>, every other number when <paramref name="apart"/>, so that they are 4,096 ranges, or one after
+    /// the other otherwise, so that they meet in one, over an older table of <paramref name="rows"/> rows.
     /// </summary>
-    public static byte[] RangesOverOlderRows(bool apart, int rows) =>
-        Chain(1, rows, objects: [], _ => Enumerable.Range(0, 4096).Select(i => (10L + ((apart ? 2L : 1L) * i), 1L)));
+    public static byte[] RangesOverOlderRows(bool apart, int rows, long first = 10) =>
+        Chain(1, rows, objects: [], _ => Enumerable.Range(0, 4096).Select(i => (first + ((apart ? 2L : 1L) * i), 1L)));
 
     /// <summary>Writes a classic table's row placing an object in use at <paramref name="offset"/>.</summary>
     private static string Row(long offset) => string.Create(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");

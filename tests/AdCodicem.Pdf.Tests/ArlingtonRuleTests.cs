@@ -889,6 +889,29 @@ public class ArlingtonRuleTests
     }
 
     [Fact]
+    public void Fields_under_one_long_chain_of_parents_find_an_inherited_key_without_walking_the_chain_again_for_each()
+    {
+        // Each field of the chain lacks /DA and inherits it from the top one. What each object's ancestors give is
+        // remembered, so that each field's search stops at its parent. The cache keeps 64 objects, so an ancestor looked at
+        // again further down a chain longer than that is read again from the file: a search through the whole chain from
+        // each field read the most-read object 518 times for a chain of 600 fields, against 18 for one of 100, where both
+        // read it 5 times. Counted, not timed, the measure does not depend on the machine.
+        var shortChain = MostReadsOfOneObject(FieldChain(100));
+        var longChain = MostReadsOfOneObject(FieldChain(600));
+
+        longChain.Should().Be(shortChain, "what each field's search reads does not grow with the chain above it");
+
+        static int MostReadsOfOneObject(byte[] file)
+        {
+            using var source = new OffsetCountingSource(file);
+            using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: false);
+
+            new PdfValidator().Validate(document).Findings.Should().BeEmpty("every field inherits /DA from the top of the chain");
+            return source.Reads.Values.Max();
+        }
+    }
+
+    [Fact]
     public void A_parent_cycle_among_fields_ends_the_search_for_an_inherited_key()
     {
         var report = Validate(Pdf(
@@ -1525,6 +1548,27 @@ public class ArlingtonRuleTests
     {
         using var document = PdfDocument.Open(file);
         return ArlingtonWalk.Run(document, PageTreeWalk.Run(document));
+    }
+
+    /// <summary>
+    /// A form whose <paramref name="fields"/> text fields, from object 4 on, form one chain of kids, each the
+    /// <c>/Parent</c> of the next; only the first gives <c>/DA</c>.
+    /// </summary>
+    private static byte[] FieldChain(int fields)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .WithObject(2, Root)
+            .WithObject(3, Page)
+            .WithObject(4, "<< /FT /Tx /T (f) /DA (/Helv 0 Tf 0 g) /Kids [5 0 R] >>");
+
+        for (var number = 5; number < 4 + fields; number++)
+        {
+            var kids = number + 1 < 4 + fields ? string.Create(CultureInfo.InvariantCulture, $" /Kids [{number + 1} 0 R]") : string.Empty;
+            builder.WithObject(number, string.Create(CultureInfo.InvariantCulture, $"<< /FT /Tx /T (f) /Parent {number - 1} 0 R{kids} >>"));
+        }
+
+        return builder.BuildClassic(rootNumber: 1);
     }
 
     /// <summary>A PDF 1.7 file whose objects, numbered from 1, are <paramref name="bodies"/>.</summary>

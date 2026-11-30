@@ -16,8 +16,7 @@
       "origin": "generated",
       "license": "MIT (our own source)",
       "features": [
-        "xref-stream",
-        "object-streams",
+        "xref-table",
         "type0-subset"
       ],
       "expect": {
@@ -88,8 +87,7 @@
       "origin": "generated",
       "license": "MIT (our own source)",
       "features": [
-        "xref-stream",
-        "object-streams",
+        "xref-table",
         "internal-links",
         "two-column-text"
       ],
@@ -139,8 +137,7 @@
       "origin": "generated",
       "license": "MIT (our own source)",
       "features": [
-        "xref-stream",
-        "object-streams"
+        "xref-table"
       ],
       "expect": {
         "pages": 2,
@@ -163,8 +160,8 @@
       "origin": "derived",
       "license": "MIT (derived from our own document)",
       "features": [
-        "embedded-file",
-        "xref-stream"
+        "xref-table",
+        "embedded-file"
       ],
       "expect": {
         "pages": 1,
@@ -975,6 +972,8 @@
         "encryption-aes128",
         "empty-user-password",
         "linearized",
+        "xref-stream",
+        "object-streams",
         "tagged",
         "linearization-hints-inconsistent"
       ],

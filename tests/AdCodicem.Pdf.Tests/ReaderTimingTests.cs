@@ -747,10 +747,14 @@ public class ReaderTimingTests
         // A lost stream declares 4,096 one-row subsections, every other number, or one after the other, which meet in one
         // range, and the older table holds 262,144 rows (#208). Each row's number is looked for among the ranges by halves:
         // 4,096 of them cost about what one does. Looking for each row range by range took 42 times as long, 1.18 s against
-        // 28 ms. The measure is the ratio, the best opening of each, run in turn.
+        // 28 ms. The ranges start halfway up the table, so that half its rows are numbered below every range and half above:
+        // a search from either end of the ranges, stopping at the first that passes the row, would still look at all 4,096
+        // for each row of one half, and took 13 to 14 times as long, 334 to 362 ms against 26 ms. The measure is the ratio,
+        // the best opening of each, run in turn.
         const int Rows = 262_144;
-        var apart = LostStreamFiles.RangesOverOlderRows(apart: true, Rows);
-        var joined = LostStreamFiles.RangesOverOlderRows(apart: false, Rows);
+        const int First = Rows / 2;
+        var apart = LostStreamFiles.RangesOverOlderRows(apart: true, Rows, First);
+        var joined = LostStreamFiles.RangesOverOlderRows(apart: false, Rows, First);
 
         var (joinedTime, apartTime) = BestOfEach(() => Open(joined, apart: false), () => Open(apart, apart: true));
 
@@ -765,8 +769,8 @@ public class ReaderTimingTests
             using var document = PdfDocument.Open(file);
             var index = document.Reader.ChainIndex!;
             index.TryGet(3, out _).Should().BeTrue();
-            index.TryGet(11, out _).Should().Be(apart);
-            index.TryGet(10 + 4096, out _).Should().Be(!apart);
+            index.TryGet(First + 1, out _).Should().Be(apart);
+            index.TryGet(First + 4096, out _).Should().Be(!apart);
         }
     }
 
