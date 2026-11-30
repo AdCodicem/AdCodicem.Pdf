@@ -32,8 +32,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   scan about 20 %, the synthetic lexer about 7 % ([#491]). A matrix of main built by each SDK on each runtime put it on
   the compiler, not the runtime: SDK 10's code ran as fast on .NET 11 as on .NET 10, SDK 11's slower on both. The
   11.0.1xx compiler writes `SkipWhitespaceAndComments`' comment loop without a temporary, in tighter IL that the JIT
-  lays out worse. The comment is now searched with `IndexOfAny('', '
-')`: alternated main→branch→branch→main, the
+  lays out worse. The comment is now searched with `IndexOfAny('\r', '\n')`: alternated main→branch→branch→main, the
   `comment-lines` rebuild 55 % and its memo scan 51 % faster than `main`, the synthetic lexer 15 %, every other shape of
   `LexerBenchmarks` and `ObjectScanBenchmarks` within ±5 %, allocations unchanged; `ParserBenchmarks` 3 to 26 % faster.
   The lexer stays inlined into the scan. Four mutants of the new lines: three killed, with a new test of a comment that
