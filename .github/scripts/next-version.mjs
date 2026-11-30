@@ -77,7 +77,9 @@ const globalOptions = Object.fromEntries(
 const pluginConfig = { ...globalOptions, ...(Array.isArray(entry) ? entry[1] ?? {} : {}) };
 
 // lib/branches/get-tags.js and lib/get-last-release.js, for a release branch. The pattern is
-// semantic-release's: tagFormat with ${version} turned into (.+), anchored at the start only.
+// semantic-release's: tagFormat with ${version} turned into (.+), anchored at the start only. preview.yml's
+// tags, preview/<X.Y.Z-preview.N>, never match it, and would be dropped as prereleases if they did: like
+// semantic-release, this never takes a preview for the last release.
 const escape = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 const tagPattern = new RegExp(`^${escape(tagFormat.replace("${version}", " ")).replace(" ", "(.+)")}`);
 const last = git("tag", "--merged", rev)

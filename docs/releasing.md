@@ -207,11 +207,14 @@ next release, and **decide what to publish** writes a summary, *Preview: publish
 the reason and the package inputs that changed:
 
 - **publish**: the tests run on `HEAD`, the pack job packs it at `<next release>-preview.<commits since the
-  last stable tag>`, and the publish job checks, attests and pushes it, then waits until nuget.org lists it.
+  last stable tag>`, **write the release notes** writes its notes, and the publish job checks, attests and
+  pushes it, then waits until nuget.org lists it. **tag and publish the prerelease** then tags the commit and
+  publishes the notes ([below](#release-notes-tag-and-prerelease)).
 - **repair**: a previous push stopped midway, so nuget.org has the base version for some packages only. The
-  run packs that commit again at that version, tests included, and pushes only the missing packages.
+  run packs that commit again at that version, tests included, pushes only the missing packages, and tags and
+  publishes the prerelease of that version if the stopped run had not.
   Whatever `HEAD` changed since waits for the next run: dispatch again once the repair is green.
-- **none**: nothing that ships changed. The tests, the pack and the push are skipped.
+- **none**: nothing that ships changed. The tests, the pack, the notes and the push are skipped.
 
 Whatever it decided, a run whose jobs all succeeded redeploys the site, labeled with the version on nuget.org
 that describes the commit it builds. What counts as a package input, and why, is in ADR 49 and at the top of
@@ -226,6 +229,57 @@ stable tag: `0.2.0-preview.294` is the 294th commit after `v0.1.0`, leading to `
 the same number. The previews before ADR 49, `0.1.1-preview.<run number>`, all sort below the first one after
 it. After a feature is reverted the next preview can be lower than one already published; the plan warns,
 and NuGet keeps offering the higher one as the latest prerelease until a higher version ships.
+
+#### Release notes, tag and prerelease
+
+Every preview the workflow publishes has release notes, a tag and a GitHub prerelease, as a stable release has
+its notes, its `v` tag and its GitHub Release (#485):
+
+- **The notes** are the Conventional Commits since the previous preview, grouped exactly as the stable notes
+  are: breaking changes first, then *Features*, *Bug fixes*, *Performance*, *Packaging* and *Documentation*,
+  with `ci:`, `test:`, `refactor:` and the like left out. `.github/scripts/preview-notes.mjs` runs the
+  release-notes generator semantic-release loads, at the version `package-lock.json` pins, with the
+  `@semantic-release/release-notes-generator` entry of `.releaserc.json`: the sections are written there once,
+  for both. The range starts at the tag nearest the commit among the earlier previews' and the stable
+  releases': the previous preview, or the stable release cut since. A fix for a published security advisory
+  names the advisory (`GHSA-…`) in its subject, so the notes of the preview that ships it name it too. GitHub
+  holds a release body to 125,000 characters: notes longer than that are cut at a line, and end with a link to
+  the comparison that lists every commit. Below the notes, a table links each package to nuget.org, and the
+  `gh attestation verify` command checks an assembly restored from it.
+- **The tag** is `preview/<version>`, lightweight, on the commit the packages were built from: `HEAD`, or for a
+  repair the commit it completes. semantic-release's `tagFormat` is `v${version}`, and it reads a tag as a
+  release only when it matches that format from its first character, so a `preview/` tag is never taken for
+  the last release; `next-version.mjs` reads the tags the same way, and `preview-gate.sh` lists `v*` only.
+  The stable baseline, and with it the preview number, stays the last `v` tag.
+- **The prerelease** is a GitHub Release named after the tag, marked *pre-release* and never *latest*, whose
+  body is the notes. It carries one file, the attestation bundle the publish job made,
+  `AdCodicem.Pdf.<version>.sigstore.json`, as the stable release does: the OpenSSF Scorecard's Signed-Releases
+  check reads the latest releases, prereleases among them, and would otherwise find a run of unsigned ones.
+  Releases are immutable on this repository once published, so `gh` creates it as a draft, attaches the bundle,
+  then publishes it, and nothing edits it afterwards.
+
+The notes are written in a job of their own, **write the release notes**, which holds a read-only token: the
+generator and its preset are npm packages, installed with `npm ci --ignore-scripts` and no cache. It runs
+beside the tests, and the push waits for it, so no preview reaches nuget.org without notes; the job's summary
+shows them. The file goes to the next job as an artifact, with its SHA-256 digest as a job output, and so does
+the publish job's attestation bundle. **tag and publish the prerelease**, the one job of the workflow that
+writes to the repository (`contents: write`, the workflow's own token; no App, no secret), runs only once the
+push has succeeded, checks both files against their digests, then runs nothing but `gh`: it creates the tag and
+the prerelease. Every step tolerates what is already there, for **Re-run failed jobs** and for a repair: a tag
+already on that commit, and a prerelease already published, are left as they are, and a draft left by a run
+stopped between its creation and its publication is completed. A tag on another commit fails the job.
+
+Every package links to its notes as well: `release-pack.sh` packs the URL of the release in `releaseNotes`,
+`…/releases/tag/preview/<version>` for a preview, `…/releases/tag/v<version>` for a stable release. Both are
+published after the push, so the link answers once the run that packed it is green.
+
+The previews published before this, from `0.1.1-preview.10` to `0.2.0-preview.831`, have no notes, no tag and
+no prerelease, and are not given any after the fact. The first preview tagged covers every commit since
+`v0.1.0`, which is why its notes are cut.
+
+To verify a preview, open its prerelease, `https://github.com/AdCodicem/AdCodicem.Pdf/releases/tag/preview/<version>`:
+the tag names the commit, which the `<repository commit="…">` of every package's nuspec on nuget.org names too,
+and the attestation of an assembly restored from nuget.org names the run that built it (`SECURITY.md`).
 
 #### When a preview run is red
 
@@ -251,6 +305,13 @@ and NuGet keeps offering the higher one as the latest prerelease until a higher 
 - **The pack failed on the API baseline (`CP0001` and the like).** The commits since the last release are
   typed as fixes, so the preview is held to that release's API. A breaking change typed `fix` is the usual
   cause: it needs a `!`.
+- **write the release notes failed.** Nothing was pushed. A `.releaserc.json` the script does not support, or
+  a generator that changed with a Renovate update, are the likely causes; once corrected, dispatch again.
+- **tag and publish the prerelease failed.** The packages are on nuget.org; only the tag or the prerelease is
+  missing. Use **Re-run failed jobs**: it keeps what the first attempt made and adds the rest. If the tag
+  "exists on" another commit, someone tagged by hand: look at that tag before deleting it, then re-run. Left
+  red, nothing is lost from the notes: the next preview's range starts at the previous tag, so its notes list
+  these commits too.
 
 #### Routines
 
@@ -263,7 +324,8 @@ and NuGet keeps offering the higher one as the latest prerelease until a higher 
   cron line, or watch the workflow.
 - **The first time `preview.yml` publishes**, and after any change to its publish job, dispatch it rather
   than wait for Monday, then check that nuget.org has the version the run printed, that an assembly restored
-  from nuget.org verifies (`SECURITY.md`), and that `/preview/` names that version.
+  from nuget.org verifies (`SECURITY.md`), that `/preview/` names that version, and that the prerelease
+  `preview/<version>` is on the Releases page with its notes, on the commit the nuspec names.
 
 ### What a preview promises: nothing
 
@@ -271,7 +333,8 @@ A preview is a build of `main` offered for trying out, and **carries no guarante
 and any of its features may change or disappear in the next preview, without notice and without a
 deprecation period. Compatibility promises — semantic versioning, and the public API checked against the
 last stable release by package validation — hold **between stable releases only**. An application that
-depends on a preview should pin its exact version, and read the commits before moving to the next (ADR 30).
+depends on a preview should pin its exact version, and read the notes of every preview up to the next before
+moving to it (ADR 30).
 
 This is what lets work on `main` reshape or withdraw an API that no stable release has shipped: a preview
 already on nuget.org is never a reason to keep one.

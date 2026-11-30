@@ -3,10 +3,12 @@ name: preview
 # Publishes a preview of every package to nuget.org, every week and on dispatch, but only when something a
 # package is built from changed since the version nuget.org has from the nearest commit: all the packages at
 # one version, or none. The version is the one semantic-release would give the next stable release, suffixed
-# -preview.<commits since the last stable tag>. A push to main publishes nothing: it redeploys the site when
-# no package input changed since that version, so that the project documents stay current and the preview
-# documentation keeps describing a package someone can install. Stable releases are cut by hand
-# (release.yml). docs/adr/0049-previews-weekly-when-a-package-input-changed.md has the reasoning.
+# -preview.<commits since the last stable tag>. Once nuget.org has it, the commit is tagged preview/<version>
+# and a GitHub prerelease carries its notes, the Conventional Commits since the previous preview grouped as the
+# stable notes are. A push to main publishes nothing: it redeploys the site when no package input changed since
+# that version, so that the project documents stay current and the preview documentation keeps describing a
+# package someone can install. Stable releases are cut by hand (release.yml).
+# docs/adr/0049-previews-weekly-when-a-package-input-changed.md has the reasoning.
 on:
   schedule:
     # Monday 07:15 in Paris all year round: GitHub evaluates the expression in that time zone, so summer
@@ -243,8 +245,9 @@ jobs:
 
   publish:
     name: publish to nuget.org
-    needs: [plan, test, pack]
-    # No status function, so success() is implied: plan, test and pack must all have succeeded.
+    # The notes too: no preview reaches nuget.org without notes ready for its prerelease.
+    needs: [plan, test, pack, notes]
+    # No status function, so success() is implied: plan, test, pack and notes must all have succeeded.
     if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
     runs-on: ubuntu-latest
     # The push, then up to 30 minutes for nuget.org to list it.
@@ -255,6 +258,9 @@ jobs:
       # Trusted Publishing, and the Sigstore certificate of the attestation.
       id-token: write
       attestations: write
+    outputs:
+      bundle-artifact-id: ${{ steps.upload-bundle.outputs.artifact-id }}
+      bundle-sha256: ${{ steps.bundle.outputs.sha256 }}
     steps:
       # The scripts at the commit the run was started on, the same the plan ran, rather than at the packed
       # commit; the whole history, for the recheck below.
@@ -301,11 +307,36 @@ jobs:
       # Before the push, so that nothing reaches nuget.org unattested. The assemblies are subjects too:
       # nuget.org re-signs a .nupkg, which changes its digest, but leaves the files inside as they were packed.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
         with:
           subject-path: |
             packages/*.nupkg
             packages/*.snupkg
             assemblies/**/*.dll
+
+      # The bundle, for the prerelease job to attach under the name the stable release gives it: the OpenSSF
+      # Scorecard Signed-Releases check looks for it on the latest releases, prereleases among them (#45). Its
+      # digest travels as a job output, which only this job writes.
+      - name: The attestation bundle
+        id: bundle
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bundle"
+          cp "$BUNDLE" "$RUNNER_TEMP/bundle/AdCodicem.Pdf.$VERSION.sigstore.json"
+          # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
+          sha256="$(cd "$RUNNER_TEMP/bundle" && sha256sum -- *.sigstore.json | base64 -w0)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload-bundle
+        with:
+          name: attestation-${{ needs.plan.outputs.version }}
+          path: ${{ runner.temp }}/bundle/*.sigstore.json
+          if-no-files-found: error
+          overwrite: true
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -331,13 +362,181 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: .github/scripts/push-packages.sh packages "$VERSION"
 
+  # The preview's release notes: the Conventional Commits since the previous preview tag (or, before the first,
+  # the last stable tag), grouped by the release-notes generator with .releaserc.json's sections, as
+  # semantic-release groups the stable notes. The generator and its preset are third-party JavaScript, so they
+  # run here, with a read-only token, and the only thing that leaves the job is the file of notes, checked by the
+  # prerelease job against the digest this job outputs. Beside the tests, and before the push, which waits for
+  # it: a red notes job stops the run before anything reaches nuget.org.
+  notes:
+    name: write the release notes
+    needs: [plan, pack]
+    if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.notes.outputs.sha256 }}
+    steps:
+      # The scripts at the commit the run was started on, as the plan ran them; the whole history and its tags,
+      # for the range since the previous preview.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The commit is on main
+        env:
+          REF: ${{ needs.plan.outputs.ref }}
+        run: git merge-base --is-ancestor "$REF" "$GITHUB_SHA"
+
+      # No cache: what this job writes is published.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      # The release-notes generator semantic-release itself loads, at the version package-lock.json pins.
+      # Nothing it installs runs a script.
+      - name: Install release tooling
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # The notes of the packed commit, then the packages they ship, each linked to its page on nuget.org, and
+      # how to check one, as the stable release's body has them (.releaserc.json, releaseBodyTemplate).
+      - name: Release notes
+        id: notes
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          REF: ${{ needs.plan.outputs.ref }}
+          IDS: ${{ needs.pack.outputs.ids }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/notes"
+          notes="$RUNNER_TEMP/notes/notes.md"
+          node .github/scripts/preview-notes.mjs "$VERSION" "$REF" > "$notes"
+          read -ra ids <<<"$IDS"
+          (( ${#ids[@]} > 0 )) || { echo "::error::The pack job named no package." >&2; exit 1; }
+          {
+            echo
+            echo "### NuGet packages"
+            echo
+            echo "| Package | Version |"
+            echo "| --- | --- |"
+            for id in "${ids[@]}"; do
+              [[ "$id" =~ ^[A-Za-z0-9.]+$ ]] || { echo "::error::'$id' is not a package ID." >&2; exit 1; }
+              echo "| \`$id\` | [$VERSION](https://www.nuget.org/packages/$id/$VERSION) |"
+            done
+            echo
+            echo "A preview carries no guarantee: its API may change or disappear in the next one ([docs/releasing.md](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/releasing.md#what-a-preview-promises-nothing))."
+            echo "Every package, and every assembly inside it, carries a signed build provenance attestation (\`AdCodicem.Pdf.$VERSION.sigstore.json\`, attached). nuget.org re-signs each \`.nupkg\`, which changes its digest, but leaves the assemblies as they were packed, so a package restored from nuget.org is checked through one of them:"
+            echo
+            echo '```sh'
+            echo "gh attestation verify ~/.nuget/packages/adcodicem.pdf/$VERSION/lib/net10.0/AdCodicem.Pdf.dll --repo AdCodicem/AdCodicem.Pdf --signer-workflow AdCodicem/AdCodicem.Pdf/.github/workflows/preview.yml"
+            echo '```'
+          } >> "$notes"
+          cat "$notes" >> "$GITHUB_STEP_SUMMARY"
+          # Computed before it is written: a failure inside "$( )" in an echo would not stop the step.
+          sha256="$(cd "$RUNNER_TEMP/notes" && sha256sum notes.md | base64 -w0)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      # Downloaded by the id this step returns, not by name, as the packages are.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: notes-${{ needs.plan.outputs.version }}
+          path: ${{ runner.temp }}/notes/notes.md
+          if-no-files-found: error
+          overwrite: true
+
+  # Tags the published commit preview/<version> and publishes a GitHub prerelease carrying the notes, once
+  # nuget.org has every package: a tag never names a version nuget.org lacks. The tag's prefix is outside
+  # semantic-release's tagFormat (v${version}), so neither semantic-release nor next-version.mjs nor
+  # preview-gate.sh ever takes it for a stable release.
+  #
+  # The one job of this workflow that writes to the repository, with the workflow's own token: no App, no
+  # secret. It runs no npm package and no project code, and checks nothing out: an action that downloads the
+  # notes and the attestation bundle, each checked against its digest, then gh. Every write is idempotent, for
+  # "Re-run failed jobs" and for a repair, which completes a version at the commit that first packed it: a tag
+  # already on that commit and a prerelease already published are left as they are, never edited, since releases
+  # are immutable once published here. gh creates a release that carries a file as a draft, attaches the file,
+  # then publishes it; a draft left by a run stopped in between is completed. A tag on another commit fails the
+  # run. When this job stays red, the next preview's notes start from the previous tag, so no commit is left out.
+  prerelease:
+    name: tag and publish the prerelease
+    needs: [plan, notes, publish]
+    # No status function, so success() is implied: the push, and the notes, must both have succeeded.
+    if: github.event_name != 'push' && needs.plan.outputs.mode != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the tag and the prerelease; nothing else in this workflow writes to the repository
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.notes.outputs.artifact-id }}
+          path: notes
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.publish.outputs.bundle-artifact-id }}
+          path: bundle
+
+      - name: Tag and publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          REF: ${{ needs.plan.outputs.ref }}
+          NOTES_SHA256: ${{ needs.notes.outputs.sha256 }}
+          BUNDLE_SHA256: ${{ needs.publish.outputs.bundle-sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ ]] ||
+            { echo "::error::'$VERSION' is not a preview version." >&2; exit 1; }
+          base64 -d <<<"$NOTES_SHA256" | (cd notes && sha256sum --check --strict)
+          base64 -d <<<"$BUNDLE_SHA256" | (cd bundle && sha256sum --check --strict)
+          bundle="bundle/AdCodicem.Pdf.$VERSION.sigstore.json"
+          [[ -f "$bundle" ]] || { echo "::error::The publish job attached no $bundle." >&2; exit 1; }
+          # The plan's ref is the commit the run started on or one of its ancestors, whatever the plan printed.
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$REF' is not a commit." >&2; exit 1; }
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$REF...$GITHUB_SHA" --jq .status)"
+          [[ "$status" == identical || "$status" == ahead ]] ||
+            { echo "::error::$REF is not $GITHUB_SHA or one of its ancestors ($status)." >&2; exit 1; }
+
+          tag="preview/$VERSION"
+          # A lightweight tag on the published commit: the ref API answers 404 for a tag that does not exist.
+          if tagged="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)"; then
+            [[ "$tagged" == "$REF" ]] ||
+              { echo "::error::$tag exists on $tagged, not on $REF, which this run published." >&2; exit 1; }
+            echo "$tag exists on ${REF:0:7} already."
+          else
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$REF" --silent
+            echo "Tagged ${REF:0:7} $tag."
+          fi
+
+          if draft="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$tag" "$bundle" --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+              echo "Completed the draft prerelease of $tag."
+            else
+              echo "The prerelease of $tag is published already: left as it is."
+            fi
+          else
+            gh release create "$tag" "$bundle" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+              --title "$tag" --notes-file notes/notes.md
+          fi
+
   # Redeploys the site, labeled with the version on nuget.org that describes the commit it builds. On the
   # schedule and on dispatch, after every run that decided, published or not; on a push, only when nothing
   # a package is built from changed since that version, so that /preview/ never describes a main nobody can
-  # install. Never after a failed or cancelled job.
+  # install. Never after a failed or cancelled job: the notes job among them, whose failure skips the push. Not
+  # after the prerelease job, which does not change what nuget.org has.
   docs:
     name: publish documentation
-    needs: [plan, test, pack, publish]
+    needs: [plan, test, pack, notes, publish]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&

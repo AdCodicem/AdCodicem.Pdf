@@ -218,3 +218,13 @@ bytes without publishing one by itself.
 
 A repair packs again; the assembly is deterministic apart from its version strings, which the repair reproduces, but
 the attestation of a repair names the run that repaired, not the one that first packed.
+
+*Added 2026-11-30, without reopening the above (#485):* **a preview has release notes, a tag and a GitHub
+prerelease**, which ADR 30 had left to the stable release alone. Read as releases, the previews nuget.org offers
+and the README recommends had no notes and no tag, which the OpenSSF Best Practices criteria `release_notes` and
+`version_tags`, and OSPS-BR-04.01, ask of every release. Once nuget.org has a preview, `preview.yml` tags its
+commit `preview/<version>`, a prefix outside semantic-release's `tagFormat`, so the stable baseline and the
+preview number keep counting from the last `v` tag; and it publishes a prerelease whose notes are the Conventional
+Commits since the previous preview, grouped by the stable release's generator and sections. The notes are written
+in a job without a write credential; the one job that writes runs only `gh`. The previews published before this
+are left as they are. `docs/releasing.md` has the details.

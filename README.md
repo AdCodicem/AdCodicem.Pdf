@@ -69,7 +69,8 @@ dotnet add package AdCodicem.Pdf --prerelease
 
 **A preview carries no guarantee.** Its API, its behavior and any of its features may change or disappear
 in the next preview, without notice. Compatibility promises hold between stable releases only; if you
-depend on a preview, pin its exact version. What each release changed is in the [changelog](CHANGELOG.md).
+depend on a preview, pin its exact version. What each release changed is in the [changelog](CHANGELOG.md),
+and what each preview changed is in its [prerelease notes](https://github.com/AdCodicem/AdCodicem.Pdf/releases).
 
 ## Quick start
 

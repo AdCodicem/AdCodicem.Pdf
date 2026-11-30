@@ -248,7 +248,8 @@ fi
 mapfile -t ids <<<"$head_ids"
 record "${ids[@]}"
 
-# The last stable release merged into the commit, read off the tags as next-version.mjs reads them.
+# The last stable release merged into the commit, read off the tags as next-version.mjs reads them: v<X.Y.Z>
+# only, so never preview.yml's own tags, preview/<X.Y.Z-preview.N>.
 tags="$(git tag --merged "$head" --list 'v*')"
 last_stable="$(sed -n 's/^v\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)$/\1/p' <<<"$tags" | newest)"
 [[ -n "$last_stable" ]] || fail "No stable tag v<major>.<minor>.<patch> is merged into HEAD."

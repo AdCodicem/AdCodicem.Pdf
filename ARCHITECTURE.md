@@ -60,7 +60,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 | The maintainer, [@AdCodicem](https://github.com/AdCodicem) | Reviews and merges pull requests, approves stable releases, owns the settings | Repository admin; the `nuget-stable` reviewer ([GOVERNANCE.md](GOVERNANCE.md)) |
 | A contributor | Opens issues, discussions and pull requests, signed off (DCO) | Read access; a fork's pull request runs CI with a read-only token and no secret |
 | `ci.yml`, `lint.yml`, `commits.yml`, `codeql.yml` | Build, test, lint and analyze every pull request and every push to `main`; `gate` sums up `ci.yml` | A read-only token; Codecov's upload by OIDC |
-| `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing |
+| `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, tags it `preview/<version>` with a GitHub prerelease carrying its notes, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing; its prerelease job alone, after the push, gets the workflow's token with `contents: write`, and runs only `gh` |
 | `release.yml` | Publishes a stable release when the maintainer dispatches it and approves it | Its release job, in `nuget-stable`, after approval: the release App's token and a one-hour nuget.org key |
 | `docs.yml` | Builds and deploys the documentation site, called by the two above | The `github-pages` environment |
 | `scorecards.yml`, `fuzz.yml`, `remote-corpus.yml`, `benchmarks*.yml`, `tracking.yml`, `stale.yml` | Measure the supply chain, fuzz the reader, test the remote corpus, run benchmarks, mirror the roadmap's milestones and labels, mark stale issues and pull requests | Read-only, apart from the permissions each job names |
@@ -78,7 +78,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   document to a resource on the machine. The HTML engine, when it arrives, loads resources deny-by-default
   ([ADR 38](docs/adr/0038-the-html-engine-loads-resources-deny-by-default.md)).
 - **nuget.org** receives the packages, by trusted publishing ([ADR 25](docs/adr/0025-trusted-publishing-rather-than-an-api-key.md));
-  **GitHub Releases** carry the stable packages and their attestation bundle; **GitHub Pages** serves the
+  **GitHub Releases** carry the stable packages and their attestation bundle, and each preview's notes as a
+  prerelease; **GitHub Pages** serves the
   documentation site.
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and the container
