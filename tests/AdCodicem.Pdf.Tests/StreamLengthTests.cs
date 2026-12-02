@@ -764,6 +764,32 @@ public class StreamLengthTests
         document.Reader.ScannedDataEnd(dataStart, dataStart + data.Length, out _).Should().Be(dataStart + taken);
     }
 
+    [Theory]
+    [InlineData("\r\nends{0}tream\r", 3)]
+    [InlineData("\r\nendam\r", 0)]
+    public void What_is_left_of_a_damaged_endstream_the_source_gives_short_parts_a_declared_length_from_its_endobj_as_data(string damaged, int spaces)
+    {
+        // The data runs past the window, and what is left of a damaged endstream parts its declared length from its object's
+        // endobj; the source gives a byte fewer than asked where the line is read. What it gives is no damaged endstream:
+        // the data runs to the object's endobj, for a load as for the scan.
+        var between = damaged.Replace("{0}", new string(' ', spaces), StringComparison.Ordinal);
+        var data = Data(3 * Window);
+        var taken = data.Length + between.TrimEnd('\r', '\n').Length;
+        var file = EndObjAfterLine(data, between, 0, out _);
+        var dataStart = DataStartOf(file, StreamNumber);
+        var declaredEnd = dataStart + data.Length;
+        using var source = new ShortCountSource(file, (offset, held) => offset == declaredEnd && held == between.Length ? held - 1 : held);
+
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(taken);
+
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
+        document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
+        fault.EndStream.Should().Be(EndStreamState.MissingBeforeEndObj);
+        document.Reader.ScannedDataEnd(dataStart, declaredEnd, out _).Should().Be(dataStart + taken);
+        source.ShortReads.Should().Be(2);
+    }
+
     /// <summary>
     /// A file whose stream, object 5, declares the length of <paramref name="data"/> and has <paramref name="between"/> where
     /// its <c>endstream</c> would be, right before its <c>endobj</c>; object 6, which <paramref name="six"/> places, follows
@@ -851,6 +877,25 @@ public class StreamLengthTests
         fault.NextObject.Should().Be(rows[6]);
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows its data before the next object, at {rows[6]}; the {rows[6] - dataStart} bytes up to that object are taken as its data."));
+    }
+
+    [Fact]
+    public void Zeros_at_a_row_that_the_source_gives_nothing_of_past_a_read_at_the_row_bound_the_search_where_the_row_points()
+    {
+        // The file of the theory above, object 6's row shifted 40 bytes back into the zeros, before where the declared length
+        // ends; the source gives nothing where the read at the row ends. Where the zeros end cannot be read: the row bounds
+        // the search, and the data, which the declared length runs past, ends there.
+        var data = Data(1302);
+        var bytes = ZerosOverObjectSix(data, -40, out var rows);
+        var dataStart = DataStartOf(bytes, StreamNumber);
+        using var source = new ShortCountSource(bytes, (offset, held) => offset == rows[6] + PdfObjectParser.EndObjLookahead ? 0 : held);
+
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be((int)(rows[6] - dataStart));
+
+        document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
+        fault.NextObject.Should().Be(rows[6]);
+        source.ShortReads.Should().Be(1);
     }
 
     /// <summary>
@@ -1075,6 +1120,7 @@ public class StreamLengthTests
     [Theory]
     [InlineData(' ', 200, 100)]
     [InlineData('\0', 30, 20)]
+    [InlineData('\0', 200, 100)]
     public void A_row_that_names_white_space_running_to_the_end_of_the_file_bounds_the_search_where_it_points(char blank, int run, int back)
     {
         // Object 6's row names the white space that ends the file, past its table, spaces or zeros: no object starts there,
