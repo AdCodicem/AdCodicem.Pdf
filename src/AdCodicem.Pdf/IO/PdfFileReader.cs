@@ -172,6 +172,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private const int MaxNearbyHeaders = (2 * NearbySearchRadius / 8) + 1;
 
     /// <summary>
+    /// The fewest bytes an object's header puts before its <c>obj</c> keyword, <c>1 0 </c>: a digit of its number, one of its
+    /// generation, and the white space that ends each, as a number glued to a keyword or to another makes no header.
+    /// </summary>
+    private const int HeaderBeforeObj = 4;
+
+    /// <summary>
     /// How many times the file's length a pass that reads the header of every entry of an index consumes at most, over all
     /// the headers it reads, past the first <see cref="HeaderCheckWindow"/> bytes of each: <see cref="SettleIndex"/>'s, which
     /// rebuilds the index past it, in one pass over the file, rather than read on; and each validation's probe of the

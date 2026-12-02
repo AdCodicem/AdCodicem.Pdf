@@ -1277,10 +1277,11 @@ internal sealed partial class PdfFileReader
     /// clean or raw (<see cref="ScannedPlaceKind"/>): none inside a string, a comment or the confirmed data of a
     /// stream, nor one whose number the bytes' start cuts, but one glued to an end-of-file marker before them (#171).
     /// The memo is asked for only where the bytes hold a header of the number at all, read back from its <c>obj</c> as
-    /// the scan reads one, or where such a walk reaches the bytes' start undecided — a line it crosses back to may start
-    /// before them, where a <c>%</c> they do not hold, a string's or a comment's, decides what that line holds —: the
-    /// headers of the number the memo holds within the bytes, before the last such <c>obj</c>, are candidates then too
-    /// (#369). An offset with neither near it costs no scan. A header past where the memo is whole
+    /// the scan reads one, or where such a walk reaches the bytes' start undecided from an <c>obj</c> far enough into them to
+    /// end a header that starts within them — a line it crosses back to may start before them, where what they do not hold,
+    /// a <c>%</c> that comments it or a string a <c>%</c> they hold lies in, decides what it holds —: the headers of the
+    /// number the memo holds within the bytes, before the last such <c>obj</c>, are candidates then too (#369). An offset
+    /// with neither near it costs no scan. A header past where the memo is whole
     /// (<see cref="ScanMemo.WholeUntil"/>) is taken as the bytes give it, their start taken for the data's, raw; where the
     /// bytes hold one there, the memo's bound is reported if <paramref name="reportsBound"/> (<see cref="ReachScanMemoBound"/>).
     /// </para>
@@ -1335,8 +1336,8 @@ internal sealed partial class PdfFileReader
         Span<int> generations = stackalloc int[MaxNearbyHeaders];
         var count = 0;
 
-        // Where the last obj keyword lies whose walk back reached the bytes' start undecided; -1 for none. One at or before the
-        // window's start ends no header that lies within it.
+        // Where the last obj keyword lies whose walk back reached the bytes' start undecided; -1 for none. One that lies fewer
+        // than HeaderBeforeObj bytes past the window's start ends no header that lies within it.
         var undecidedAt = -1L;
 
         // The bytes before the window are read as well, up to an end-of-file marker's length: a header glued to the marker
@@ -1363,9 +1364,10 @@ internal sealed partial class PdfFileReader
                 var walk = ReadHeaderBackwards(
                     span, position, startsData: start == lead, signsBeforeUnknown: false, out var found, out var foundGeneration, out var headerStart, out _);
 
-                // A line the walk crosses back to may start before the bytes, where a % they do not hold — a string's, or a
-                // comment's — decides what it holds: the scan, which read that line whole, says which headers end within the
-                // window, and the bytes give the header as from the data's start only past where its memo is whole (#369).
+                // A line the walk crosses back to may start before the bytes, where what they do not hold — a % that comments
+                // it, or a string a % they hold lies in — decides what it holds: the scan, which read that line whole, says
+                // which headers end within the window, and the bytes give the header as from the data's start only past where
+                // its memo is whole (#369).
                 if (walk == HeaderWalk.Undecided)
                 {
                     undecidedAt = start - lead + position;
@@ -1382,7 +1384,10 @@ internal sealed partial class PdfFileReader
             }
         }
 
-        if (count == 0 && undecidedAt <= start)
+        // Only an obj that lies far enough into the window to end a header that starts within it has the memo asked.
+        var asksMemo = undecidedAt - start >= HeaderBeforeObj;
+
+        if (count == 0 && !asksMemo)
         {
             return false;
         }
@@ -1391,7 +1396,7 @@ internal sealed partial class PdfFileReader
 
         // The headers of the number the scan takes within the window before the last keyword a walk could not decide are
         // candidates too: each ends at a keyword no further on than that one, within the window.
-        if (undecidedAt > start)
+        if (asksMemo)
         {
             foreach (var header in memo.HeadersWithin(start, Math.Min(undecidedAt, memo.WholeUntil)))
             {
