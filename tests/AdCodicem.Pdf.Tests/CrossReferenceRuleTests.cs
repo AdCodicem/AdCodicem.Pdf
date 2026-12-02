@@ -2393,6 +2393,18 @@ public class CrossReferenceRuleTests
             "3 0 obj\n<< /Length 5 >>\nstream\n01234(abc 4 0 obj\n(four)\nendobj\n", "4 0 obj", 3, 0,
             PdfValidationRuleIds.XRefEntryUnconfirmed, "where there is no object header; the reader takes the header 3 bytes before it"
         },
+        {
+            NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: false), "4\n0 obj (near", 400, 0,
+            PdfValidationRuleIds.XRefEntryShifted, "where there is no object header; the object starts 400 bytes before it"
+        },
+        {
+            NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: true), "4\n0 obj (near", 400, 0,
+            PdfValidationRuleIds.XRefEntryUnconfirmed, "the reader takes the nearest of the definitions its scan for objects takes between objects, 400 bytes before it"
+        },
+        {
+            NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: false).Replace("4\n0 obj (near four)", "4 0 obj (only four) endobj 5\n0 obj (five)", StringComparison.Ordinal),
+            "4 0 obj (only", 400, 0, PdfValidationRuleIds.XRefEntryShifted, "where there is no object header; the object starts 400 bytes before it"
+        },
         { NearbyFiles.FourPastALostEndStream("% "), "% 4 0 obj", 0, 0, PdfValidationRuleIds.XRefEntryShifted, "the object starts 27 bytes before it" },
         { NearbyFiles.FourPastALostEndStream("( "), "( 4 0 obj", 0, 0, PdfValidationRuleIds.XRefEntryShifted, "the object starts 27 bytes before it" },
         { NearbyFiles.FourInAnAttachedPdfFile, "2 0 obj << /Length 5", -1, 0, PdfValidationRuleIds.XRefEntryShifted, "the object starts" },

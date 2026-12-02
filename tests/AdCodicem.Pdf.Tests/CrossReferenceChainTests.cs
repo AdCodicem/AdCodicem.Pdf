@@ -2727,8 +2727,9 @@ public class CrossReferenceChainTests
     {
         // As above, object 4's /Length an indirect reference whose object holds a note before the length, or a
         // direct one that falls short of its data's end: the scan cannot confirm where the data ends, and takes what it
-        // holds as the bytes give it. The word xref, or the header, is the section found moved, which cannot be read, and
-        // ends the search; the index is rebuilt, and object 6 is read as the rebuild finds it. The reader cannot vouch for
+        // holds as the bytes give it. No section the scan takes between objects lies within reach, the update's table past
+        // it: the word xref, or the header, is the section found moved, which cannot be read, and ends the search; the
+        // index is rebuilt, and object 6 is read as the rebuild finds it. The reader cannot vouch for
         // the place: the validator gives an error where it gives a warning for a section found where the scan takes it
         // between objects (ADR 45).
         var (file, at, _) = UpdatePastAWordInStreamDataOfUnconfirmedLength("Notes on the file format.\n", word, length);
@@ -2791,11 +2792,11 @@ public class CrossReferenceChainTests
         // comments unread, and takes the word or the header
         // in a comment or a string too: the search tries it, and what it reads there cannot be read. A load reads no keyword
         // and no header in a comment or a string, the line lexed from its start: the place is dropped as any that holds no
-        // section, and the search goes on to the update's table, which frees object 6, nothing rebuilt. So is a word on a
-        // line that 5,000 letters start, too far back to lex from its start: a place that cannot be read declares nothing
-        // there, whatever the scan takes. A token a load reads is the section found moved, which cannot be read, and ends the
-        // search, the index rebuilt as the document opens (#171, #281).
-        var (file, at, update) = UpdatePastAWordInStreamDataOfUnconfirmedLength(
+        // section, and the search finds none within reach, the update's table lying past it; the index is rebuilt. So is a
+        // word on a line that 5,000 letters start, too far back to lex from its start: a place that cannot be read declares
+        // nothing there, whatever the scan takes. A token a load reads is the section found moved, which cannot be read, and
+        // ends the search, the index rebuilt as the document opens (#171, #281).
+        var (file, at, _) = UpdatePastAWordInStreamDataOfUnconfirmedLength(
             "Notes on the file format.\n" + new string('a', letters) + lead, word, "9 0 R");
         using var document = PdfDocument.Open(file);
 
@@ -2803,22 +2804,20 @@ public class CrossReferenceChainTests
         var findings = new PdfValidator().Validate(document).Findings
             .Where(finding => finding.RuleId.StartsWith("xref.section", StringComparison.Ordinal))
             .Select(finding => (finding.RuleId, finding.Severity, finding.Location.Position));
+        document.WasRepaired.Should().BeTrue("the catalog is the first table's alone");
+        Text(document, 6).Should().Be("six, freed by the update");
 
         if (!taken)
         {
-            (found.State, found.Kind, found.Offset).Should().Be((XRefSectionState.Relocated, XRefSectionKind.Table, update));
+            (found.State, found.Offset).Should().Be((XRefSectionState.NotFound, at + 2));
             document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
-                (PdfDiagnosticCodes.XRefOffsetAdjusted, update));
-            document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance);
-            document.WasRepaired.Should().BeFalse();
-            findings.Should().Equal((PdfValidationRuleIds.XRefSectionShifted, PdfValidationSeverity.Warning, update));
+                (PdfDiagnosticCodes.XRefSectionMissing, at + 2), (PdfDiagnosticCodes.XRefRebuilt, -1));
+            findings.Should().Equal((PdfValidationRuleIds.XRefSectionNotFound, PdfValidationSeverity.Error, at + 2));
             return;
         }
 
         (found.State, found.Kind, found.Offset).Should().Be(
             (XRefSectionState.Malformed, word == "xref" ? XRefSectionKind.Table : XRefSectionKind.Stream, at));
-        document.WasRepaired.Should().BeTrue("the catalog is the first table's alone");
-        Text(document, 6).Should().Be("six, freed by the update");
         findings.Should().Equal(
             (PdfValidationRuleIds.XRefSectionMalformed, PdfValidationSeverity.Error, at),
             (PdfValidationRuleIds.XRefSectionUnconfirmed, PdfValidationSeverity.Error, at));
@@ -2837,10 +2836,11 @@ public class CrossReferenceChainTests
         // 2 bytes past where it starts, short of the update's table. The scan delimits the dictionary and takes nothing its
         // string holds: the search goes on to the update's table, and object 6 is free. A string that holds endobj delimits
         // nothing, as a load reading it runs it on past the object's end: the header it holds is taken as the bytes give it,
+        // the update's table, which the search would try first (#370), lying out of reach past a comment there, and it is
         // the section found moved, which cannot be read and ends the search, the index rebuilt as the document opens, for the
         // catalog, which only the first table indexes, and object 6 read as the rebuild finds it; the validator calls the
         // section unconfirmed, an error (#171, ADR 45).
-        var (file, at, named, update) = NearbyFiles.UpdatePastAWordInAnObject(before, word, " tables) >>");
+        var (file, at, named, update) = NearbyFiles.UpdatePastAWordInAnObject(before, word, " tables) >>", gap: taken ? 600 : 0);
         using var document = PdfDocument.Open(file);
 
         var found = document.Reader.Structure.Sections[1];
@@ -2891,6 +2891,55 @@ public class CrossReferenceChainTests
             (XRefSectionState.Read, newest), (XRefSectionState.Relocated, update), (XRefSectionState.Read, oldest));
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.XRefOffsetAdjusted, update));
         document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_section_the_scan_takes_between_objects_is_taken_before_a_nearer_one_it_takes_only_as_the_bytes_give_it(bool newestWritesIt)
+    {
+        // Object 4 is an embedded file whose /Length is object 9, which follows it: the data, a small PDF file, ends with its
+        // own table, and the rebuild's scan takes it only as the bytes give it. The update writes it before its table, or the
+        // newest revision before its own, which then lies nearer the place named than the update's table. The newest
+        // table's /Prev names the place 2 bytes past the attached table's keyword, which lies nearer than the update's table.
+        // The search tries the places the scan takes between objects first, passing by the section the chain read, and
+        // takes the update's table: object 3 reads as the first table wrote it, and the validator calls the section
+        // shifted, a warning (#370).
+        var text = new StringBuilder("%PDF-1.7\n");
+        var catalog = Append(text, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        var pages = Append(text, "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var three = Append(text, "3 0 obj\n(three old)\nendobj\n");
+        var six = Append(text, "6 0 obj\n(six, freed by the update)\nendobj\n");
+        var oldest = Append(text, Invariant($"xref\n0 7\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \n{three:D10} 00000 n \n0000000000 00000 f \n0000000000 00000 f \n{six:D10} 00000 n \ntrailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n"));
+        text.Append(Invariant($"{oldest}\n%%EOF\n%")).Append('-', 1198).Append('\n');
+        var (four, attached, nine) = newestWritesIt ? (0L, 0L, 0L) : WriteAttachedFile(text);
+        var update = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n0000000000 00001 f \ntrailer\n<< /Size 10 /Root 1 0 R /Prev {oldest} >>\nstartxref\n"));
+        text.Append(Invariant($"{update}\n%%EOF\n%")).Append('-', 98).Append('\n');
+        (four, attached, nine) = newestWritesIt ? WriteAttachedFile(text) : (four, attached, nine);
+        var newest = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \n4 1\n{four:D10} 00000 n \n9 1\n{nine:D10} 00000 n \ntrailer\n<< /Size 10 /Root 1 0 R /Prev {attached + 2} >>\nstartxref\n"));
+        text.Append(Invariant($"{newest}\n%%EOF\n"));
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()));
+
+        Math.Abs(update - attached).Should().BeLessThan(PdfFileReader.NearbySearchRadius, "the update's table lies within reach");
+        (Math.Abs(newest - attached) < Math.Abs(update - attached)).Should().Be(newestWritesIt);
+        document.Reader.Structure.Sections.Select(section => (section.State, section.Offset)).Should().Equal(
+            (XRefSectionState.Read, newest), (XRefSectionState.Relocated, update), (XRefSectionState.Read, oldest));
+        Text(document, 3).Should().Be("three old");
+        document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance);
+        document.WasRepaired.Should().BeFalse();
+        new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId.StartsWith("xref.section", StringComparison.Ordinal))
+            .Select(finding => (finding.RuleId, finding.Severity, finding.Location.Position)).Should().Equal(
+                (PdfValidationRuleIds.XRefSectionShifted, PdfValidationSeverity.Warning, update));
+
+        static (long Four, long Attached, long Nine) WriteAttachedFile(StringBuilder text)
+        {
+            const string Data = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\nxref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n44\n%%EOF\n";
+            var four = Append(text, "4 0 obj\n<< /Type /EmbeddedFile /Length 9 0 R >>\nstream\n");
+            var attached = text.Length + Data.IndexOf("xref", StringComparison.Ordinal);
+            text.Append(Data).Append("\nendstream\nendobj\n");
+            var nine = Append(text, Invariant($"9 0 obj\n% the length of object 4's data, which its writer filled in once it had written it\n{Data.Length}\nendobj\n"));
+            return (four, attached, nine);
+        }
     }
 
     [Theory]
@@ -13082,9 +13131,9 @@ public class CrossReferenceChainTests
     /// of comment, the update writes object 4, an uncompressed embedded file whose <c>/Length</c> is
     /// <paramref name="length"/> and whose data is <paramref name="before"/>, <paramref name="word"/>, which starts at
     /// <c>Word</c>, and <see cref="StreamDataAfterTheWord"/>, then object 9, the data's length after a note, which the
-    /// rebuild's scan reads within 64 bytes of its header alone, so that it cannot confirm an indirect length (#363), and
-    /// its table, at <c>Update</c>, which frees object 6; the newest table names through <c>/Prev</c> the place 2 bytes
-    /// past where the word starts.
+    /// rebuild's scan reads within 64 bytes of its header alone, so that it cannot confirm an indirect length (#363), a
+    /// comment line of 400 bytes, and its table, at <c>Update</c>, which frees object 6; the newest table names through
+    /// <c>/Prev</c> the place 2 bytes past where the word starts, more than 512 bytes short of the update's table.
     /// </summary>
     private static (byte[] File, long Word, long Update) UpdatePastAWordInStreamDataOfUnconfirmedLength(string before, string word, string length)
     {
@@ -13099,6 +13148,7 @@ public class CrossReferenceChainTests
         var at = text.Length + before.Length;
         text.Append(data).Append("\nendstream\nendobj\n");
         var nine = Append(text, Invariant($"9 0 obj\n% the length of object 4's data, which its writer filled in once it had written it\n{data.Length}\nendobj\n"));
+        text.Append('%').Append('-', 398).Append('\n');
         var update = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \n4 1\n{four:D10} 00000 n \n6 1\n0000000000 00001 f \n9 1\n{nine:D10} 00000 n \ntrailer\n<< /Size 10 /Root 1 0 R /Prev {oldest} >>\nstartxref\n"));
         text.Append(Invariant($"{update}\n%%EOF\n"));
         var newest = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 10 /Root 1 0 R /Prev {at + 2} >>\nstartxref\n"));

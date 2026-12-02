@@ -48,6 +48,17 @@ internal static class NearbyFiles
         + "endstream 4 0 obj (fake four) endobj\n6 0 obj 10 endobj\n8 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n";
 
     /// <summary>
+    /// Object 3, a string that holds a <c>%</c> 150 bytes past where it opens and <paramref name="tail"/> bytes before it
+    /// closes, then on the string's line the number of object 4's header, <c>(near four)</c>, its generation on the next
+    /// line; then a comment, and, where <paramref name="far"/>, object 4 again, <c>(far four)</c>, 850 bytes past the
+    /// first, past a comment (#369). A row 400 bytes past the first header is searched from past the string's start, and
+    /// from before its <c>%</c> for a <paramref name="tail"/> of 102 bytes or fewer.
+    /// </summary>
+    public static string FourOnTheLineOfAStringThatHoldsAPercentSign(bool far, int tail = 50) =>
+        "3 0 obj (" + new string('a', 149) + "%" + new string('b', tail) + ") endobj 4\n0 obj (near four) endobj\n%" +
+        (far ? new string('c', 821) + "\n4 0 obj (far four) endobj\n%" : string.Empty) + new string('c', 600) + "\n";
+
+    /// <summary>
     /// Object 4, <c>(real four)</c>, then a stream, object 7, that lost its endstream and whose length's object the file
     /// lacks, whose data quotes the word <c>xref</c> in a string, then writes object 4 again, <c>(fake four)</c>, its number
     /// glued to a sign, which a load's search for where the data ends does not stop at; then object 9 and an intact
@@ -966,16 +977,18 @@ internal static class NearbyFiles
     /// <summary>
     /// The same document, whose object 4 is no stream: its body, which the update writes before its table, is
     /// <paramref name="before"/>, <paramref name="word"/>, which starts at <c>Word</c>, and <paramref name="after"/>, and the
-    /// newest table's <c>/Prev</c> names the place 2 bytes past where the word starts, at <c>Named</c>.
+    /// newest table's <c>/Prev</c> names the place 2 bytes past where the word starts, at <c>Named</c>. A comment line of
+    /// <paramref name="gap"/> bytes, where it is not 0, lies between object 4 and the update's table.
     /// </summary>
-    public static (byte[] File, long Word, long Named, long Update) UpdatePastAWordInAnObject(string before, string word, string after) =>
-        UpdatePastAWord(before, word, after, inStreamData: false);
+    public static (byte[] File, long Word, long Named, long Update) UpdatePastAWordInAnObject(string before, string word, string after, int gap = 0) =>
+        UpdatePastAWord(before, word, after, inStreamData: false, gap);
 
     /// <summary>
     /// Writes the document <see cref="UpdatePastAWordInStreamData"/> and <see cref="UpdatePastAWordInAnObject"/> describe,
     /// object 4 an embedded file whose data holds the word, or an object whose body does.
     /// </summary>
-    private static (byte[] File, long Word, long Named, long Update) UpdatePastAWord(string before, string word, string after, bool inStreamData)
+    private static (byte[] File, long Word, long Named, long Update) UpdatePastAWord(
+        string before, string word, string after, bool inStreamData, int gap = 0)
     {
         var file = new HandWrittenFile();
         var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -985,6 +998,7 @@ internal static class NearbyFiles
         var oldest = file.Table(7, new() { [1] = catalog, [2] = pages, [3] = three, [6] = six }, "/Size 7 /Root 1 0 R");
         Gap(file, 1200);
         var (four, at) = inStreamData ? EmbeddedFile(file, 4, before, word, after) : Body(file, 4, before, word, after);
+        Gap(file, gap);
         var update = file.Position;
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,

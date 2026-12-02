@@ -23,7 +23,9 @@ internal sealed partial class PdfFileReader
     /// links. Found, the section's record takes what was read there — a section that cannot be read too, which is not
     /// found to be read, and which the chain reports where it was found, as where it is named —; not found, it keeps
     /// what the named offset held. A place is a guess: a table's <c>xref</c> keyword, or an object that declares a
-    /// cross-reference stream and no other type, tried or skipped as <see cref="CheckPlace"/> says. One that reads, whole
+    /// cross-reference stream and no other type, tried or skipped as <see cref="CheckPlace"/> says — one the scan takes only
+    /// as the bytes give it after those farther off that it takes between objects, or that lie past its memo
+    /// (<see cref="PlaceAheadOfRaw"/>, #370). One that reads, whole
     /// or in part, is taken. One that cannot be read is the section all the same, the search ending there, where it
     /// declared itself one — the keyword, or the header of an object that gives <c>/Type /XRef</c>, before a fault or a
     /// guard's cut, its token starting its line
@@ -345,8 +347,10 @@ internal sealed partial class PdfFileReader
             // The place the /Prev names is told by its data too: a header whose object number holds that place, from the
             // header's token start, is what that /Prev reads there, the number ending where it does (NumberEndHolding, #332).
             // A look at the bytes there, only for a header found within the reach of a number from that place.
-            if (candidate == leaveAt ||
-                (numberEnd >= 0 && leaveAt >= 0 && Math.Abs(leaveAt - candidate) < HeaderNumberReach && NumberEndHolding(leaveAt) == numberEnd))
+            var leaveHere = candidate == leaveAt ||
+                (numberEnd >= 0 && leaveAt >= 0 && Math.Abs(leaveAt - candidate) < HeaderNumberReach && NumberEndHolding(leaveAt) == numberEnd);
+
+            if (leaveHere)
             {
                 // Asked here alone, where the search comes to the place, and nowhere it does not: where the /Prev keeps no
                 // place there, it is tried as any other.
@@ -367,6 +371,20 @@ internal sealed partial class PdfFileReader
 
             if (check == PlaceCheck.Skipped)
             {
+                continue;
+            }
+
+            // A place the scan takes only as the bytes give it ranks after those it takes between objects, as for the search
+            // near a row (#370), and after those past the memo, which it may take so: the nearest of those the window holds
+            // past it is tried in its place, and it right past that one, counted only once tried. A place the chain names, and
+            // a table that tells a stream, with that stream, keep their turn.
+            if (check == PlaceCheck.Raw && !leaveHere && toldByTable < 0 &&
+                PlaceAheadOfRaw(window.Span, start - lead, lead, candidates, i + 1, inWindow, absolute, takeAt, leaveAt, streamEnd, sectionsAt is not null)
+                    is var ahead and >= 0)
+            {
+                candidates.Insert(i, candidates[ahead]);
+                candidates.RemoveAt(ahead + 1);
+                i--;
                 continue;
             }
 
@@ -595,6 +613,74 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
+    /// Gives the index, among <paramref name="candidates"/> from <paramref name="first"/> on and before
+    /// <paramref name="last"/>, of the first place the search near an offset tries before a nearer one the scan's memo
+    /// counts as taken only as the bytes give it (#370): one the memo counts as taken between objects
+    /// (<see cref="PlaceCheck.Clean"/>), or one past the memo, which the scan may take so, the memo's bound reached where it
+    /// is tried, as where that bound may change what is read (ADR 34); -1 where none comes before a place the chain names,
+    /// which keeps its turn — what the table's <c>/XRefStm</c> read in the stream's place, wherever its object number ends,
+    /// a place within the reach of a number from the one a hybrid table's <c>/Prev</c> names, or a stream that
+    /// <c>/Prev</c> reads again. A place the search passes over — where the section was named, or where one the chain
+    /// reached starts —, one it does not try, and another the memo counts as taken only as the bytes give it are passed by.
+    /// </summary>
+    /// <remarks>
+    /// A look at the places the window holds, the memo asked of each as the search asks it (<see cref="CheckPlace"/>):
+    /// nothing is read, allocated or counted for it. The place it gives is tried next, counted toward
+    /// <see cref="MaxRelocationCandidates"/> or stopped by that bound, and so is the place it ranks before where it gives
+    /// none: it is asked once at most for each place the search counts, and once for the place the bound stops, each look
+    /// spanning the places the window holds.
+    /// </remarks>
+    /// <param name="span">The bytes searched, and the byte before them where the window holds one.</param>
+    /// <param name="spanStart">Where <paramref name="span"/> starts in the file.</param>
+    /// <param name="from">Where the bytes searched start in <paramref name="span"/>.</param>
+    /// <param name="candidates">The places the search found, nearest first.</param>
+    /// <param name="first">The first place past the one the search came to.</param>
+    /// <param name="last">Where the places the window holds end.</param>
+    /// <param name="absolute">Where the section was named.</param>
+    /// <param name="takeAt">Where what the table's <c>/XRefStm</c> read in the stream's place starts, or -1.</param>
+    /// <param name="leaveAt">Where the first token at the offset a hybrid table's <c>/Prev</c> names starts, or -1.</param>
+    /// <param name="streamEnd">Where the object number of the stream the table's <c>/XRefStm</c> read, or names again, ends, or -1.</param>
+    /// <param name="readsAgain">Whether the search is the one near the offset a <c>/Prev</c> names, which reads again a stream the chain read only through a newer table's <c>/XRefStm</c>.</param>
+    private int PlaceAheadOfRaw(
+        ReadOnlySpan<byte> span,
+        long spanStart,
+        int from,
+        List<long> candidates,
+        int first,
+        int last,
+        long absolute,
+        long takeAt,
+        long leaveAt,
+        long streamEnd,
+        bool readsAgain)
+    {
+        for (var j = first; j < last; j++)
+        {
+            var at = candidates[j];
+            var numberEnd = PlaceNumberEnd(span, spanStart, at);
+            var reached = numberEnd >= 0 ? _sectionsByNumberEnd.GetValueOrDefault(numberEnd) : null;
+
+            if (at == takeAt || (leaveAt >= 0 && Math.Abs(leaveAt - at) < HeaderNumberReach) || (streamEnd >= 0 && numberEnd == streamEnd) ||
+                (readsAgain && reached is { ReadOnlyThroughXRefStm: true } && !ReferenceEquals(reached, _tablesOwnStream)))
+            {
+                return -1;
+            }
+
+            if (at == absolute || _sectionsReadAt.Contains(at) || reached is not null)
+            {
+                continue;
+            }
+
+            if (CheckPlace(span, spanStart, from, at) is PlaceCheck.Clean or PlaceCheck.PastMemo)
+            {
+                return j;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// Reads, in the bytes searched near an offset, the <c>/Prev</c> and the <c>/XRefStm</c> the trailer of the classic table
     /// whose <c>xref</c> keyword starts at <paramref name="at"/> gives, each written as an integer, -1 for one it does not give
     /// so — a reference, which only a reading through the index tells, among them —, the last of each standing, as a parse
@@ -792,8 +878,9 @@ internal sealed partial class PdfFileReader
     /// header counts where that sign lies within the bytes searched, so that one whose run starts before them, or with
     /// a <c>-</c>, which makes no object's number, is not tried (#327); the search places a header it tries at its
     /// digits all the same. A place the scan takes as the bytes give it, in the data of a stream whose length is not
-    /// confirmed or in what a string that runs past its object runs into, is tried as any other, and a section found
-    /// there is unconfirmed (<see cref="ScannedPlaceKind.Raw"/>). The memo holds every place the scan takes only before
+    /// confirmed or in what a string that runs past its object runs into, is tried after the places farther off that it
+    /// takes between objects, or that lie past the memo (<see cref="PlaceAheadOfRaw"/>), and a section found there is
+    /// unconfirmed (<see cref="ScannedPlaceKind.Raw"/>). The memo holds every place the scan takes only before
     /// <see cref="ScanMemo.WholeUntil"/> — short of the places it could hold, and of the last object the scan passed
     /// before the end of a read that the source answered with fewer bytes than asked, and, where either came while it
     /// awaited a stream's length's object, of that stream's data —: a place at or past there is tried

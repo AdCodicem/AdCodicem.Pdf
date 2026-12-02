@@ -670,8 +670,8 @@ public class DocumentReaderTests
 
     /// <summary>
     /// Object 4's row near a header of object 4 inside another object, or a comment, or past where the window's start cuts an
-    /// end-of-file marker: the body, where the row points, and the definition served, or null where the index is rebuilt,
-    /// with what it serves.
+    /// end-of-file marker, or on the line of a string the window's start cuts: the body, where the row points, and the
+    /// definition served, or null where the index is rebuilt, with what it serves.
     /// </summary>
     public static readonly TheoryData<string, string, long, string?, string?> HeadersInsideOtherObjects = new()
     {
@@ -685,6 +685,9 @@ public class DocumentReaderTests
         { "%%EOF4 0 obj\n(four)\nendobj\n%" + new string('p', 600) + "\n", "4 0 obj\n(four", 512, "4 0 obj\n(four", "four" },
         { "%%EOF4 0 obj\n(four)\nendobj\n%" + new string('p', 600) + "\n", "4 0 obj\n(four", 511, "4 0 obj\n(four", "four" },
         { "%%EOF4 0 obj\n(four)\nendobj\n%" + new string('p', 600) + "\n", "4 0 obj\n(four", 513, null, "four" },
+        { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: false), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
+        { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: true), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
+        { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: false, tail: 120), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
     };
 
     [Theory]
@@ -697,7 +700,8 @@ public class DocumentReaderTests
         // header, or the index is rebuilt where there is none (#171). One in the data of a stream whose length is not
         // confirmed is taken as the bytes give it, after any the scan takes between objects. A header glued to an end-of-file
         // marker that the window's start cuts is found, as the scan finds it, where its number starts within 512 bytes of the
-        // row.
+        // row; so is one whose number lies on the line of a string the window's start cuts, whether or not the bytes searched
+        // hold the % the string holds (#369).
         var (file, _) = NearbyFiles.FourNear(body, anchor, shift);
         using var document = PdfDocument.Open(file);
 
