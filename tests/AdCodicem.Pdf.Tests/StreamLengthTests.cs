@@ -3929,7 +3929,7 @@ public class StreamLengthTests
         ("remote/opf-format-corpus/quartz-word-samhsa-prevention-pathways-fact-sheet.pdf", 72, 145068, 8458, "The stream declared 8434 bytes but ended after 8458."),
         ("remote/opf-format-corpus/jhove-hul-35-atypon-pdfplus-journal-article.pdf", 49, 249330, 1647, "The stream declared 62065 bytes but ended after 1647."),
         ("remote/opf-format-corpus/jhove-hul-35-pdfium-urban-planning-report.pdf", 695, 19901349, 202154, "The stream declared 202154 bytes, and no endstream follows them before the next object, at 20103524; the declared length is kept."),
-        ("remote/pdfbox/distiller6-zeroed-object-stream-pdfbox3947.pdf", 417, 1670741, 1302, "The stream declared 1302 bytes, and no endstream follows them before the next object, at 1703936; the declared length is kept."),
+        ("remote/pdfbox/distiller6-zeroed-object-stream-pdfbox3947.pdf", 417, 1670741, 1302, "The stream declared 1302 bytes, and no endstream follows them before the next object, at 1672062; the declared length is kept."),
         ("remote/ipres2017/t02-05-01-015-invalid-stream-length-in-dictionary.pdf", 4, 316, 68, "The stream's /Length is a real number, 61.5, not a non-negative integer; its data ends after 68 bytes."),
         ("remote/ipres2017/t02-05-01-016-stream-length-missing-in-dictionary.pdf", 4, 304, 68, "The stream has no /Length; its data ends after 68 bytes."),
         ("remote/opf-format-corpus/jhove-hul-157-tiff2pdf-1996-journal-article-scan.pdf", 16, 542577, 5555, "The stream's /Length names object 18 0, which holds a stream, not a non-negative integer; its data ends after 5555 bytes."),
