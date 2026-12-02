@@ -929,8 +929,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// Where the first significant byte lies past each offset a row names (<see cref="PlacedStart(long, long, bool, int)"/>):
-    /// before the place it is weighed against, as <see cref="IsPlacedAt"/> reads it, and past the white space a read at a
-    /// row that bounds a search for <c>endstream</c> cannot see past, as <see cref="NextObjectStart"/> reads it; -1 where
+    /// before the place it is weighed against, as <see cref="IsPlacedAt"/> reads it, and past the white space and comments
+    /// that run past a read at a row, as a search for <c>endstream</c> reads them (<see cref="NextObjectStart"/>); -1 where
     /// nothing could be read. Read once, however many times its stream is parsed or searched.
     /// </summary>
     private readonly Dictionary<long, long> _placedStarts = new(SeededComparer.Instance);

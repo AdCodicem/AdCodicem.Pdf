@@ -23,7 +23,7 @@ namespace AdCodicem.Pdf.IO;
 /// </param>
 /// <remarks>
 /// Laid out as the runtime sees fit: one is kept for each stream whose length is not confirmed, and the fields in their
-/// declared order would pad it to 48 bytes rather than 40.
+/// declared order would pad it to 64 bytes rather than 56.
 /// </remarks>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct StreamEndSearch(int? Length, long? NextObject, EndObjState EndObj, bool Searched = true)
@@ -53,4 +53,12 @@ internal readonly record struct StreamEndSearch(int? Length, long? NextObject, E
     /// <see cref="NextObject"/> then gives, rather than the next object the index places or the end of the file.
     /// </summary>
     public bool HeaderStopped { get; init; }
+
+    /// <summary>
+    /// Gets where the data ends, no <c>endstream</c> found, that no declared length ending at <see cref="NextObject"/> or
+    /// before it ends: there, but where the search stopped past white space and comments at the row that places the next
+    /// object — where a block of zeros that erased its header ends, or at its header past those before it —, at that row, as
+    /// where none lay (#368); null where neither does, and the data runs to the end of the file.
+    /// </summary>
+    public long? DataStop { get; init; } = NextObject;
 }

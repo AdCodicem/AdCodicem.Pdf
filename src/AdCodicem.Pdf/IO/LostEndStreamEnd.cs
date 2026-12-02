@@ -15,6 +15,9 @@ internal enum LostEndStreamEnd : byte
     /// <summary>The declared length, which ends where the search stopped or before, and which nothing else confirms.</summary>
     Declared,
 
-    /// <summary>Where the search stopped: the declared length runs past it, or there is none.</summary>
+    /// <summary>
+    /// Where the search stopped, or the row before it that places the next object (<see cref="StreamEndSearch.DataStop"/>):
+    /// the declared length runs past the stop, or there is none.
+    /// </summary>
     Stop,
 }
