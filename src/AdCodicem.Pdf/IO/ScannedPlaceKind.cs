@@ -14,8 +14,8 @@ internal enum ScannedPlaceKind : byte
     /// line, which the scan took before that header (<see cref="PdfFileReader.EndAwaitedData"/>) —, where no comment nor
     /// string between objects holds it, as a sweep from that end tells, on the line that holds the data's first
     /// <c>endstream</c> too, past where the scan stops reading the data as the bytes give them
-    /// (<see cref="PdfFileReader.KindAt"/>). Some places hand-made shapes put in such data, or in a comment or a string
-    /// there, are held so too (#392).
+    /// (<see cref="PdfFileReader.KindAt"/>). Some places hand-made shapes put in an attached file's data are held so too,
+    /// the scan not learning where that data ends (#503).
     /// </summary>
     Clean,
 
@@ -32,7 +32,8 @@ internal enum ScannedPlaceKind : byte
     /// them, that a load ends it sooner (<see cref="PdfFileReader.TakeCleanSwept"/>), those from where the data of a stream
     /// it met there starts, or from where it read anew before an object whose string runs past its end, stay so; and those
     /// it took past the data's first <c>endstream</c> on its line, before such an object it read anew for from before that
-    /// line, are held so. Some of these places, in hand-made shapes, are held as taken between objects instead (#392).
+    /// line, are held so. Some places hand-made shapes put past where a load ends such data are held so too, the scan not
+    /// learning where that is (#503).
     /// </summary>
     Raw,
 }

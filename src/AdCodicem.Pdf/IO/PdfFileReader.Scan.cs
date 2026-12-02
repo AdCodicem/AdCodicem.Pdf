@@ -383,9 +383,8 @@ internal sealed partial class PdfFileReader
     /// stream of <c>/Type /EmbeddedFile</c>, or data that starts with a file's header (<see cref="StartsAttachedFile"/>) —
     /// holds objects of its own: no length's object is read inside it, it ends the wait for another stream's, and its
     /// places stay held as taken in it but where its own length's object, met outside it, shows where it ends
-    /// (<see cref="EndAttachedData"/>). Some places of hand-made shapes near a lost <c>endstream</c> — in such data, or in
-    /// a comment or a string past where a load ends a stream's data — stay held as taken between objects all the same
-    /// (#392). An object the scan
+    /// (<see cref="EndAttachedData"/>). Near a lost <c>endstream</c>, some places of hand-made shapes stay held as the scan
+    /// took them, the scan not learning where a load ends the data (#503). An object the scan
     /// cannot delimit has what follows its header read as the bytes give it, and the headers within what its delimiting
     /// read are taken undelimited, so that no byte is lexed for one object after another. Between objects, a comment or
     /// a string runs to the end of its line, and a header or a keyword that starts inside one is none
@@ -1120,8 +1119,8 @@ internal sealed partial class PdfFileReader
     /// those made for the memo's kinds: one read for each stream with an indirect <c>/Length</c>, in a rebuild's scan as in a
     /// memo's (<see cref="ConfirmStream"/>), and, in a memo's, for each other stream it does not confirm — none for a stream
     /// whose dictionary says <c>/Type /EmbeddedFile</c>, attached already —; and for each length's object a memo's scan
-    /// meets awaiting an attached file's whose length ends the data elsewhere than past an end-of-file marker
-    /// (<see cref="EndAttachedData"/>).
+    /// meets awaiting an attached file's whose length ends the data, no <c>endstream</c> following, elsewhere than past an
+    /// end-of-file marker (<see cref="EndAttachedData"/>).
     /// None for data that starts at the end of the file, which holds no header. A header after longer white space is not
     /// told, and the data is read as another stream's: the search for its length's object stops at the first header past
     /// its first <c>endstream</c>, and the memo counts its places as another stream's.
@@ -1220,23 +1219,23 @@ internal sealed partial class PdfFileReader
     /// stands), and, past the <c>endstream</c> lost, up to there alone where the scan still reads the data, or meets an
     /// awaited length's object past the data's first <c>endstream</c> on its line. A length's object met past the data's start
     /// (<paramref name="after"/>), which the scan awaited, is taken only where it lies past where its length ends the data,
-    /// and, for data that starts with a file's header, which holds objects of its own, where the data ends there as such a
-    /// file does, with an end-of-file marker and white space (<see cref="EndsWithEndOfFileMarker"/>): any other is taken
-    /// for the attached file's own object of its stream's length's number (#392). False where the length is not taken.
+    /// and, the <c>endstream</c> lost, for data that starts with a file's header, which holds objects of its own, an
+    /// <c>endobj</c> or a header following each, only where the data ends there as such a file does, with an end-of-file
+    /// marker and white space (<see cref="EndsWithEndOfFileMarker"/>): any other is taken for the attached file's own object
+    /// of its stream's length's number (#392). An <c>endstream</c> there takes it whatever the data ends with, as a file
+    /// attached whole may end with bytes or long padding past its marker. False where the length is not taken.
     /// </summary>
     /// <remarks>
     /// The bytes where the length ends the data are read once, a first read as past a length (<see cref="SignificantPastLength"/>),
     /// and an <c>endobj</c> behind white space longer than it read on with the reads made for the memo's kinds
-    /// (<see cref="IsEndObjAt"/>); for an awaited length, the bytes before that end, and the data's first bytes again where
-    /// those end otherwise than an attached file does.
+    /// (<see cref="IsEndObjAt"/>); for an awaited length no <c>endstream</c> follows, the bytes before that end, and the
+    /// data's first bytes again where those end otherwise than an attached file does.
     /// </remarks>
     private bool EndAttachedData(ReadOnlySpan<byte> span, long windowStart, long dataStart, long length, long position, bool after, ref ScanState scan)
     {
         var declaredEnd = DeclaredEnd(dataStart, length);
 
-        if (declaredEnd >= _source.Length ||
-            (after && (position < declaredEnd ||
-                (!EndsWithEndOfFileMarker(span, windowStart, dataStart, declaredEnd) && StartsAttachedFile(span, windowStart, dataStart)))))
+        if (declaredEnd >= _source.Length || (after && position < declaredEnd))
         {
             return false;
         }
@@ -1254,7 +1253,10 @@ internal sealed partial class PdfFileReader
             return true;
         }
 
-        if (!EndsObjectAt(span, windowStart, declaredEnd))
+        // An endobj or a header follows an attached file's own objects too: with the endstream lost, only the end-of-file
+        // marker the file ends with tells its stream's length from its own object of that number.
+        if ((after && !EndsWithEndOfFileMarker(span, windowStart, dataStart, declaredEnd) && StartsAttachedFile(span, windowStart, dataStart)) ||
+            !EndsObjectAt(span, windowStart, declaredEnd))
         {
             return false;
         }

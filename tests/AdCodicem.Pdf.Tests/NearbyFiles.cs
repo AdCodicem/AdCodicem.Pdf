@@ -112,6 +112,17 @@ internal static class NearbyFiles
         "endstream endobj\n13 0 obj LENGTH endobj\n");
 
     /// <summary>
+    /// Object 4, <c>(outer four)</c>, then an attached PDF file, object 12, whose indirect length object 13 holds after it,
+    /// and which writes objects of its own: 1, a stream, then 4, <c>(inner four)</c>, then its end-of-file marker and
+    /// <paramref name="tail"/> (#392).
+    /// </summary>
+    public static string FourInAnAttachedPdfFileThatEndsPastItsEndOfFileMarker(string tail) => WithAttached(
+        "4 0 obj (outer four) endobj\n",
+        "12 0 obj << /Type /EmbeddedFile /Length 13 0 R >> stream\n",
+        "%PDF-1.4\n1 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n4 0 obj (inner four) endobj\n%%EOF" + tail,
+        "\nendstream endobj\n13 0 obj LENGTH endobj\n");
+
+    /// <summary>
     /// Object 4, <c>(real four)</c>, then an attached file, object 12, that lost its endstream, whose indirect length object
     /// 13 holds after it; then a comment that holds the word <c>endstream</c> and writes object 4 again,
     /// <c>(fake four)</c>, which a load reads inside it (#392).

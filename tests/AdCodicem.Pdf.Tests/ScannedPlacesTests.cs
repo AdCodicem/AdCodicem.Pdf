@@ -189,6 +189,8 @@ public class ScannedPlacesTests
     [InlineData("a header past an attached PDF file with no end-of-file marker that lost its endstream and endobj, its length's object next", "Raw")]
     [InlineData("a header past an attached PDF file that holds no object and lost its endstream, its length's object after it", "Clean")]
     [InlineData("a header in an attached PDF file that lost its endstream, whose own object of its length's number ends its data at an endobj past its first header", "Raw")]
+    [InlineData("a header in an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, an endstream following, its length's object after it", "Raw")]
+    [InlineData("a header in an attached PDF file that ends with 70 bytes of white space past its end-of-file marker, an endstream following, its length's object after it", "Raw")]
     [InlineData("a header in the data of a stream whose length's object, before it, a trailer keyword follows", "Raw")]
     [InlineData("a header in the data of a stream whose length's object, before it, a cross-reference stream follows", "Raw")]
     [InlineData("a header in the data of a stream whose length's object before it holds a length no endstream follows, another past it one that does", "Raw")]
@@ -540,8 +542,8 @@ public class ScannedPlacesTests
                 "8 0 obj\n38\nendobj\n9 0 obj\n(nine)\nendobj\n",
 
             // Data that starts with a PDF file's header holds objects of its own, one of which may have the number of its
-            // stream's length's object: an awaited length is taken only where the data ends there as a file attached whole
-            // does, with an end-of-file marker. Object 8 holds the length of an attached file that has none, and is refused:
+            // stream's length's object: an awaited length that ends the data before an endobj is taken only where the data
+            // ends there as a file attached whole does, with an end-of-file marker. Object 8 holds the length of an attached file that has none, and is refused:
             // the places stay held as taken in the data. Object 8 holds the length of an attached file that holds no object,
             // its marker at its end, and is taken; and an attached file's own object 8, which ends its data at an endobj it
             // writes past its first header, is refused, object 8 after it taken (#392).
@@ -553,6 +555,16 @@ public class ScannedPlacesTests
             "a header in an attached PDF file that lost its endstream, whose own object of its length's number ends its data at an endobj past its first header" =>
                 Measured("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n[[%PDF-1.4\n1 0 obj << >> endobj\n8 0 obj 23 endobj\n9 0 obj (inner) endobj\n%%EOF\n]]"
                     + "endobj\n8 0 obj\nLENGTH\nendobj\n"),
+
+            // An endstream where an awaited length ends such data takes the length whatever the data ends with past its
+            // marker — a byte, or white space longer than the bytes read before that end —, the places within held as taken
+            // in the data (#392).
+            "a header in an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, an endstream following, its length's object after it" =>
+                Measured("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n[[%PDF-1.4\n1 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n" +
+                    "9 0 obj (inner) endobj\n%%EOF\u001a]]\nendstream endobj\n8 0 obj LENGTH endobj\n"),
+            "a header in an attached PDF file that ends with 70 bytes of white space past its end-of-file marker, an endstream following, its length's object after it" =>
+                Measured("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n[[%PDF-1.4\n1 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n" +
+                    "9 0 obj (inner) endobj\n%%EOF\n" + new string(' ', 70) + "]]\nendstream endobj\n8 0 obj LENGTH endobj\n"),
 
             // White space alone lies between the keyword and the end of line before it, but farther than the 64 bytes read
             // back: the keyword is not told to start its line, and ends no data.

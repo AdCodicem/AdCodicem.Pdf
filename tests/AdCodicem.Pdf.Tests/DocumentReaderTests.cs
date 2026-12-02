@@ -572,6 +572,11 @@ public class DocumentReaderTests
         { NearbyFiles.FourOnTheLineOfALostEndStream("% ", "9 0 obj (see endobj) endobj\n"), "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
         { NearbyFiles.FourPastTheLengthObjectOnTheLineOfALostEndStream, "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
         { NearbyFiles.FourOnTheLineOfAnAttachedFileThatLostItsEndStream, "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
+        { NearbyFiles.FourInAnAttachedPdfFileThatEndsPastItsEndOfFileMarker("\u001a"), "4 0 obj (inner", 10, 0, "4 0 obj (outer", "outer four" },
+        {
+            NearbyFiles.FourInAnAttachedPdfFileThatEndsPastItsEndOfFileMarker("\n" + new string(' ', 70)), "4 0 obj (inner", 10, 0,
+            "4 0 obj (outer", "outer four"
+        },
     };
 
     [Theory]
