@@ -579,7 +579,8 @@ public class PropertyTests
         // A load chooses where the data of a stream that lost its endstream ends from what its search found, up to the next
         // object the index places or the first header the bytes hold; the scan for the memo, which reads no index, up to that
         // header, or the end of the file. Wherever both stop at the same place, the data ends where it does for both, but for
-        // a header the scan counts in the data a byte past its start, where a declared length runs past it.
+        // a header the scan counts in the data a byte past its start, where a declared length runs past it. A declared length
+        // drawn to end where the pieces do meets what a damaged endstream left before the object's endobj.
         var pieces = Gen.Frequency(
             (24, Gen.Elements(
                 "endobj", "endobj ", "obj", "end", "%", "% c", "% endobj", "\n", "\r\n", "\r", " ", "x", "1", "12", "0", "(", ")")),
@@ -587,10 +588,13 @@ public class PropertyTests
         var cases =
             from count in Gen.Choose(0, 30)
             from parts in Gen.ArrayOf(pieces, count)
-            from tail in Gen.Elements(string.Empty, "\n", "\nendobj", "\nendobj\n", "\r\nendobj\r\n", " endobj ", "\n% c\nendobj\n", "\n7 0 obj\n", "x")
-            from length in Gen.Frequency((12, Gen.Choose(-1, 60)), (1, Gen.Constant(100_000)))
+            from tail in Gen.Frequency(
+                (9, Gen.Elements(string.Empty, "\n", "\nendobj", "\nendobj\n", "\r\nendobj\r\n", " endobj ", "\n% c\nendobj\n", "\n7 0 obj\n", "x")),
+                (4, Gen.Elements("\r\nends   tream\rendobj\r\n", "\nendam\nendobj\n", "\r\nXndam\r\nendobj\n")))
+            from length in Gen.Frequency((12, Gen.Choose(-1, 60)), (1, Gen.Constant(100_000)), (8, Gen.Constant(-2)))
             from last in Gen.Elements(false, true)
-            select (Data: string.Concat(parts) + tail, Length: length, Last: last);
+            let body = string.Concat(parts)
+            select (Data: body + tail, Length: length == -2 ? body.Length : length, Last: last);
 
         Check.One(Settings, Prop.ForAll(cases.ToArbitrary(), drawn =>
         {

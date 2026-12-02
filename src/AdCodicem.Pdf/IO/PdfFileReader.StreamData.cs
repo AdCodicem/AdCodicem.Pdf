@@ -154,6 +154,34 @@ internal sealed partial class PdfFileReader
             : null) ?? IsEndObjAt(declaredEnd, ref _endStreamSearchBytes, EndStreamSearchPasses * _source.Length);
 
     /// <summary>
+    /// Determines whether what lies between the declared length of a stream whose data starts at
+    /// <paramref name="dataStart"/> and <paramref name="objectEnd"/>, where its object's <c>endobj</c> ends the data, is what
+    /// is left of a damaged <c>endstream</c> keyword (<see cref="StreamEnds.IsDamagedEndStream"/>): in the bytes the parser
+    /// holds when they hold it, read from the file otherwise, in one read of
+    /// <see cref="StreamEnds.DamagedEndStreamRead"/> bytes at most that <paramref name="spent"/> counts.
+    /// </summary>
+    private bool DamagedEndStreamFollows(long dataStart, long declaredEnd, long objectEnd, ReadOnlySpan<byte> buffered, ref long spent)
+    {
+        if (declaredEnd < dataStart || objectEnd - declaredEnd is < 1 or >= StreamEnds.DamagedEndStreamRead)
+        {
+            return false;
+        }
+
+        var count = (int)(objectEnd + 1 - declaredEnd);
+
+        if (objectEnd + 1 - dataStart <= buffered.Length)
+        {
+            return StreamEnds.IsDamagedEndStream(buffered.Slice((int)(declaredEnd - dataStart), count));
+        }
+
+        // The end of line before the object's endobj lies before the keyword, inside the file.
+        Span<byte> between = stackalloc byte[StreamEnds.DamagedEndStreamRead];
+        var read = _source.Read(declaredEnd, between[..count]);
+        spent += read;
+        return read == count && StreamEnds.IsDamagedEndStream(between[..count]);
+    }
+
+    /// <summary>
     /// Determines whether an <c>endobj</c> keyword, whole, follows <paramref name="absoluteOffset"/> after white space and
     /// comments, a comment only after white space (<see cref="StreamEnds.SkipGap"/>): where a stream's declared length ends,
     /// the end of a stream's object that has no <c>endstream</c>; past an <c>endstream</c>, the end of the object it ends.
@@ -332,15 +360,18 @@ internal sealed partial class PdfFileReader
 
         var search = found ? known.Search : SearchEndStreamOnce(number, absoluteDataStart, buffered, deferred);
 
-        // Whether the object's endobj follows the declared length depends on the length the stream is read with now, which a
-        // rebuild can change — the /Length an object another definition replaces —: it is read again when that length does,
-        // and the search, whose result the bytes and the index as written alone decide, is not.
+        // Whether the object's endobj, or what is left of a damaged endstream before it, follows the declared length depends on
+        // the length the stream is read with now, which a rebuild can change — the /Length an object another definition
+        // replaces —: it is read again when that length does, and the search, whose result the bytes and the index as written
+        // alone decide, is not.
         if (search.Length is null && search.Searched)
         {
             search = search with
             {
                 EndObjAfterDeclared = declaredEnd >= absoluteDataStart && declaredEnd <= (search.NextObject ?? _source.Length) &&
                     EndObjFollows(absoluteDataStart, declaredEnd, buffered),
+                DamagedEndStreamAfterDeclared =
+                    DamagedEndStreamFollows(absoluteDataStart, declaredEnd, search.ObjectEnd, buffered, ref _endStreamSearchBytes),
             };
         }
 
@@ -892,8 +923,9 @@ internal sealed partial class PdfFileReader
         // past the header's start, its number or the white space before its generation, no endobj follows.
         var stop = header >= 0 ? header : _source.Length;
         var endObjFollows = declaredEnd <= stop && IsEndObjAt(declaredEnd, ref _scanKindBytes, MemoKindReadBound);
+        var damaged = DamagedEndStreamFollows(dataStart, declaredEnd, objectEnd, [], ref _scanKindBytes);
         var counted = header >= 0 && declaredEnd != long.MaxValue ? header + 1 : stop;
-        return StreamEnds.EndWithoutEndStream(declaredEnd, counted, counted, objectEnd, endObjFollows, searched, out _);
+        return StreamEnds.EndWithoutEndStream(declaredEnd, counted, counted, objectEnd, endObjFollows, damaged, searched, out _);
     }
 
     /// <inheritdoc/>

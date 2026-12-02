@@ -42,6 +42,13 @@ internal readonly record struct StreamEndSearch(int? Length, long? NextObject, E
     public bool EndObjAfterDeclared { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether, no <c>endstream</c> found, what lies between the declared length, which ends before
+    /// where the search stopped, and where the object's <c>endobj</c> ends the data (<see cref="ObjectEnd"/>) is what is
+    /// left of a damaged <c>endstream</c> keyword (<see cref="StreamEnds.IsDamagedEndStream"/>).
+    /// </summary>
+    public bool DamagedEndStreamAfterDeclared { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether, no <c>endstream</c> found, the bytes searched hold an <c>endobj</c> keyword
     /// anywhere: the object may then end inside what is taken as its data, and whether it ends with <c>endobj</c> is
     /// unknown.

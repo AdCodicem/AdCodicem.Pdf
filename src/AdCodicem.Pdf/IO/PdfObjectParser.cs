@@ -1135,6 +1135,7 @@ internal ref struct PdfObjectParser
             dataStop,
             search.ObjectEnd < 0 ? -1 : search.ObjectEnd - _baseOffset,
             search.EndObjAfterDeclared,
+            search.DamagedEndStreamAfterDeclared,
             search.Searched,
             out var kind);
         var kept = (int)Math.Min(end - dataStart, int.MaxValue);
@@ -1386,14 +1387,18 @@ internal ref struct PdfObjectParser
         var stretch = span[dataStart..stop];
         var tail = new EndObjTail(start);
         tail.Read(stretch, start, _baseOffset + stop);
+        var objectEnd = tail.DataEnd(_baseOffset + stop);
 
+        // The end of line before the object's endobj lies before the stop: the bytes held hold it.
         return new StreamEndSearch(null, header < 0 ? null : header, EndObjState.Unknown)
         {
             HeaderStopped = header >= 0,
             EndObjSeen = tail.Seen,
             EndObjAfterDeclared = declaredEnd >= start && declaredEnd - _baseOffset <= stop &&
                 StreamEnds.IsEndObjAt(span[..stop], (int)(declaredEnd - _baseOffset), reachesEndOfFile: true) == true,
-            ObjectEnd = tail.DataEnd(_baseOffset + stop),
+            DamagedEndStreamAfterDeclared = declaredEnd >= start && objectEnd - declaredEnd is >= 1 and < StreamEnds.DamagedEndStreamRead &&
+                StreamEnds.IsDamagedEndStream(span[(int)(declaredEnd - _baseOffset)..(int)(objectEnd + 1 - _baseOffset)]),
+            ObjectEnd = objectEnd,
         };
     }
 

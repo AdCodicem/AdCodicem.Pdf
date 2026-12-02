@@ -539,6 +539,93 @@ public class StreamLengthTests
             Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {six}; the declared length is kept."));
     }
 
+    [Theory]
+    [InlineData("\r\nends{0}tream\r", 3, false, false)]
+    [InlineData("\r\nendam\r", 0, false, false)]
+    [InlineData("\r\nends{0}tream\r", 40, false, false)]
+    [InlineData("\r\nends{0}tream\r", 3, true, false)]
+    [InlineData("\r\nendam\r", 0, true, false)]
+    [InlineData("\r\nends{0}tream\r", 40, true, false)]
+    [InlineData("\r\nends{0}tream\r", 3, false, true)]
+    [InlineData("\r\nendam\r", 0, true, true)]
+    [InlineData("\nends{0}tream\n", 64, false, false)]
+    [InlineData("\r\nends{0}tream\r", 64, false, true)]
+    [InlineData("\rendXYZeam\r", 0, false, false)]
+    [InlineData("\ne\n", 0, false, false)]
+    public void A_declared_length_what_is_left_of_a_damaged_endstream_parts_from_its_object_s_endobj_is_kept(
+        string damaged, int spaces, bool shifted, bool pastWindow)
+    {
+        // A copy damaged in place inserted bytes into the stream's endstream, deleted some or wrote over them, its /Length
+        // right: no search finds the keyword, and the object's endobj took what is left of it in as data. The row of the
+        // next object, shifted by the same damage or not, changes nothing; the scan ends the data where a load does.
+        var between = damaged.Replace("{0}", new string(' ', spaces), StringComparison.Ordinal);
+        var data = pastWindow ? Data(3 * Window) : Data(1302);
+        var bytes = EndObjAfterLine(data, between, shifted ? between.Length - "\r\nendstream\r".Length : 0, out var six);
+        var dataStart = DataStartOf(bytes, StreamNumber);
+
+        using var document = PdfDocument.Open(bytes);
+        var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
+
+        Encoding.ASCII.GetString(stream.GetRawBytes().Span).Should().Be(data);
+        document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(
+            Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {six}; the declared length is kept."));
+        document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
+        fault.EndStream.Should().Be(EndStreamState.MissingBeforeNextObject);
+        document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeFalse();
+        document.Reader.ScannedDataEnd(dataStart, dataStart + data.Length, out _).Should().Be(dataStart + data.Length);
+    }
+
+    [Theory]
+    [InlineData("\r\nXnds{0}tream\r", 3, false)]
+    [InlineData("\nends{0}tream\n", 65, false)]
+    [InlineData("\r\nends{0}tream\r", 65, true)]
+    [InlineData("\r\n", 0, false)]
+    [InlineData("\n\n", 0, false)]
+    [InlineData("ends{0}tream\r", 3, false)]
+    [InlineData("\r\nends\n{0}tream\r", 3, false)]
+    [InlineData("\r\nends{0}tream ", 3, false)]
+    public void A_declared_length_a_line_parts_from_its_object_s_endobj_that_no_damaged_endstream_left_ends_no_data(
+        string line, int spaces, bool pastWindow)
+    {
+        // A line that does not start with the keyword's first byte, one longer than damage in place leaves, a line that no end
+        // of line parts from the declared length, or from the endobj, or that holds one, is taken as data up to the object's
+        // endobj, as are no bytes where only white space parts the endobj from the declared length.
+        var between = line.Replace("{0}", new string(' ', spaces), StringComparison.Ordinal);
+        var data = pastWindow ? Data(3 * Window) : Data(1302);
+        var taken = data.Length + between.TrimEnd('\r', '\n').Length;
+        var file = EndObjAfterLine(data, between, 0, out _);
+        var dataStart = DataStartOf(file, StreamNumber);
+
+        using var document = PdfDocument.Open(file);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(taken);
+
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCodes.StreamTruncated);
+        document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
+        fault.EndStream.Should().Be(EndStreamState.MissingBeforeEndObj);
+        document.Reader.ScannedDataEnd(dataStart, dataStart + data.Length, out _).Should().Be(dataStart + taken);
+    }
+
+    /// <summary>
+    /// A file whose stream, object 5, declares the length of <paramref name="data"/> and has <paramref name="between"/> where
+    /// its <c>endstream</c> would be, right before its <c>endobj</c>; object 6, which <paramref name="six"/> places, follows
+    /// it, and its row lies <paramref name="rowShift"/> bytes before its header.
+    /// </summary>
+    private static byte[] EndObjAfterLine(string data, string between, int rowShift, out long six)
+    {
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[StreamNumber] = file.Position;
+        file.Raw(Invariant($"{StreamNumber} 0 obj\n") + Stream(data.Length, data, end: between + "endobj\n"));
+        six = file.Object(6, "(six)");
+        rows[6] = six - rowShift;
+        file.Table(7, rows, "/Size 7 /Root 1 0 R");
+        return file.Bytes;
+    }
+
     [Fact]
     public void A_stream_s_own_row_shifted_into_white_space_in_its_data_bounds_nothing_of_its_search()
     {
