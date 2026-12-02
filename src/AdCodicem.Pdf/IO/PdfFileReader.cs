@@ -936,6 +936,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private readonly Dictionary<long, long> _placedStarts = new(SeededComparer.Instance);
 
     /// <summary>
+    /// Whether an object header starts at each place where white space and comments a search for <c>endstream</c> read on
+    /// past a row end (<see cref="HeaderAtPlacedStart"/>): null where the source gave its bytes short before they told. Read
+    /// once, however many searches pass the row.
+    /// </summary>
+    private readonly Dictionary<long, bool?> _headersAtPlacedStarts = new(SeededComparer.Instance);
+
+    /// <summary>
     /// Where the first significant byte lies past each place a search ended data at, the <c>endstream</c> keyword it found:
     /// -1 where nothing could be read. Read once, however many times its stream is parsed.
     /// </summary>
@@ -2619,6 +2626,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _endStreamFollowers.TrimExcess();
         _placedStarts.Clear();
         _placedStarts.TrimExcess();
+        _headersAtPlacedStarts.Clear();
+        _headersAtPlacedStarts.TrimExcess();
         _endStreamKeywords.Clear();
         _endStreamKeywords.TrimExcess();
         _unreadTaken = null;

@@ -277,14 +277,16 @@ public class ParserTests
     [Theory]
     [InlineData("<< /Length 5 >>", "hello\r\nends   tream\rendobj\n6 0 obj\n", 5)]
     [InlineData("<< /Length 5 >>", "hello\nendam\nendobj", 5)]
-    [InlineData("<< /Length 5 >>", "hello\r\nXnds   tream\rendobj\n6 0 obj\n", 19)]
+    [InlineData("<< /Length 5 >>", "hello\r\nXnds   tream\rendobj\n6 0 obj\n", 5)]
+    [InlineData("<< /Length 5 >>", "hellondstream\rendobj", 5)]
+    [InlineData("<< /Length 5 >>", "hello\r\nXnds   treaX\rendobj\n6 0 obj\n", 19)]
     [InlineData("<< >>", "hello\r\nendam\rendobj", 12)]
     public void Keeps_a_declared_length_that_what_is_left_of_a_damaged_endstream_parts_from_its_object_s_endobj(
         string dictionary, string data, int length)
     {
-        // Parsed alone, as the reader reads it: a line that starts with the keyword's first byte between the declared length
-        // and the object's endobj is what is left of its endstream, and the declared length is kept; any other is data, and
-        // with no length, the line is too.
+        // Parsed alone, as the reader reads it: a line between the declared length and the object's endobj that keeps the
+        // keyword's first bytes or its last is what is left of its endstream, and the declared length is kept; any other is
+        // data, and with no length, the line is too.
         var parser = new PdfObjectParser(Encoding.ASCII.GetBytes("4 0 obj\n" + dictionary + "\nstream\n" + data));
 
         parser.TryReadIndirectObject(out _, out var value).Should().BeTrue();

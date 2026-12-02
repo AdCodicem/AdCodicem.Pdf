@@ -65,7 +65,8 @@ internal readonly record struct StreamEndSearch(int? Length, long? NextObject, E
     /// Gets where the data ends, no <c>endstream</c> found, that no declared length ending at <see cref="NextObject"/> or
     /// before it ends: there, but where the search stopped past white space and comments at the row that places the next
     /// object — where a block of zeros that erased its header ends, or at its header past those before it —, at that row, as
-    /// where none lay (#368); null where neither does, and the data runs to the end of the file.
+    /// where none lay (#368); null where neither does, and the data runs to the end of the file. It is the next object that
+    /// a load names and records for the stream (<see cref="StreamLengthFault.NextObject"/>), whatever ends its data.
     /// </summary>
     public long? DataStop { get; init; } = NextObject;
 }

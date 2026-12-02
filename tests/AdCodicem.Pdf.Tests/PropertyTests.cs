@@ -590,7 +590,17 @@ public class PropertyTests
             from parts in Gen.ArrayOf(pieces, count)
             from tail in Gen.Frequency(
                 (9, Gen.Elements(string.Empty, "\n", "\nendobj", "\nendobj\n", "\r\nendobj\r\n", " endobj ", "\n% c\nendobj\n", "\n7 0 obj\n", "x")),
-                (4, Gen.Elements("\r\nends   tream\rendobj\r\n", "\nendam\nendobj\n", "\r\nXndam\r\nendobj\n")))
+                (8, Gen.Elements(
+                    "\r\nends   tream\rendobj\r\n",
+                    "\nendam\nendobj\n",
+                    "\r\nXndam\r\nendobj\n",
+                    "\r\nndstream\rendobj\n",
+                    "ndstream\r\nendobj\n",
+                    "\rtream\rendobj\n",
+                    "\r\nream\nendobj\n",
+                    "\n\0\0\0\0stream\nendobj\n",
+                    "\r\nXnds   treaX\rendobj\n",
+                    "\r\nen   m\rendobj\n")))
             from length in Gen.Frequency((12, Gen.Choose(-1, 60)), (1, Gen.Constant(100_000)), (8, Gen.Constant(-2)))
             from last in Gen.Elements(false, true)
             let body = string.Concat(parts)

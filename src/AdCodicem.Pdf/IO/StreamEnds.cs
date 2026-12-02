@@ -101,7 +101,7 @@ internal static class StreamEnds
 
     /// <summary>
     /// The most bytes the line that is left of an <c>endstream</c> keyword damaged in place may hold
-    /// (<see cref="EndWithoutEndStream"/>): the keyword's nine, and 64 that the damage inserted.
+    /// (<see cref="IsDamagedEndStream"/>): the keyword's nine, and <see cref="MostDamagedRun"/> that the damage inserted.
     /// </summary>
     /// <remarks>
     /// Not a guard (ADR 34): only a stream that no <c>endstream</c> follows is read for it, which no valid file holds (ISO
@@ -109,7 +109,21 @@ internal static class StreamEnds
     /// line is more likely data that a declared length too short leaves out, which the bound keeps from losing more than a
     /// line that long. It bounds the one read that looks at the line, too (<see cref="DamagedEndStreamRead"/>).
     /// </remarks>
-    public const int MostDamagedEndStream = 9 + 64;
+    public const int MostDamagedEndStream = 9 + MostDamagedRun;
+
+    /// <summary>
+    /// The most bytes that damage in place may leave between what is left of the start of an <c>endstream</c> keyword and
+    /// what is left of its end (<see cref="IsDamagedEndStream"/>).
+    /// </summary>
+    /// <remarks>Not a guard (ADR 34), for the reason <see cref="MostDamagedEndStream"/> gives.</remarks>
+    public const int MostDamagedRun = 64;
+
+    /// <summary>
+    /// The fewest bytes of an <c>endstream</c> keyword that what is left of its start and of its end keep together, where
+    /// damage in place left them (<see cref="IsDamagedEndStream"/>): fewer are as likely the end of a line of data.
+    /// </summary>
+    /// <remarks>Not a guard (ADR 34), for the reason <see cref="MostDamagedEndStream"/> gives.</remarks>
+    public const int FewestDamagedKeywordBytes = 4;
 
     /// <summary>
     /// The most bytes <see cref="IsDamagedEndStream"/> reads: the line <see cref="MostDamagedEndStream"/> bounds, the
@@ -119,9 +133,16 @@ internal static class StreamEnds
 
     /// <summary>
     /// Determines whether <paramref name="between"/>, the bytes from where a stream's declared length ends through the first
-    /// past where its object's <c>endobj</c> ends the data, hold what is left of an <c>endstream</c> keyword damaged in place,
-    /// as <see cref="EndWithoutEndStream"/> reads it.
+    /// past where its object's <c>endobj</c> ends the data, hold what is left of an <c>endstream</c> keyword damaged in place:
+    /// an end of line, or none where the declared length counts the one before the keyword; then a line of no more than
+    /// <see cref="MostDamagedEndStream"/> bytes, none an end of line, that starts with the keyword's first bytes, or none, ends
+    /// with its last bytes, or none, these together <see cref="FewestDamagedKeywordBytes"/> of its bytes at least, and holds
+    /// no more than <see cref="MostDamagedRun"/> others between them; and last the end of line before <c>endobj</c>.
     /// </summary>
+    /// <remarks>
+    /// Bytes inserted into the keyword, deleted from it or written over it leave its first bytes, its last bytes or both, and
+    /// what the damage put between them; a keyword of which only bytes in its middle are left is not recognized.
+    /// </remarks>
     public static bool IsDamagedEndStream(ReadOnlySpan<byte> between)
     {
         var at = between.Length > 0 && between[0] == (byte)'\r' ? 1 : 0;
@@ -131,13 +152,30 @@ internal static class StreamEnds
             at++;
         }
 
-        if (at == 0 || between.Length - at - 1 is < 1 or > MostDamagedEndStream)
+        if (between.Length - at - 1 is < FewestDamagedKeywordBytes or > MostDamagedEndStream ||
+            between[^1] is not ((byte)'\r' or (byte)'\n'))
         {
             return false;
         }
 
         var line = between[at..^1];
-        return line[0] == (byte)'e' && line.IndexOfAny((byte)'\r', (byte)'\n') < 0 && between[^1] is (byte)'\r' or (byte)'\n';
+
+        if (line.IndexOfAny((byte)'\r', (byte)'\n') >= 0)
+        {
+            return false;
+        }
+
+        // The keyword's first bytes and its last are each taken as far as they run, with no byte of the line in both.
+        var keyword = EndStreamKeyword;
+        var first = line.CommonPrefixLength(keyword);
+        var last = 0;
+
+        while (last < keyword.Length && first + last < line.Length && line[^(last + 1)] == keyword[^(last + 1)])
+        {
+            last++;
+        }
+
+        return first + last >= FewestDamagedKeywordBytes && line.Length - first - last <= MostDamagedRun;
     }
 
     /// <summary>
@@ -145,9 +183,8 @@ internal static class StreamEnds
     /// <paramref name="stop"/> (#174), and says what ends it (<paramref name="kind"/>): the declared length, where it ends at
     /// the stop or before and the object's <c>endobj</c> follows it; else the declared length, where it ends at the stop or
     /// before and what parts it from the object's <c>endobj</c> is what is left of an <c>endstream</c> keyword damaged in
-    /// place — an end of line, then a line that starts with <c>e</c>, the keyword's first byte, and holds no more than
-    /// <see cref="MostDamagedEndStream"/> bytes, then the end of line before <c>endobj</c> —; else the object's
-    /// <c>endobj</c>, where only white space and comments part it from the stop; else the declared length, where it ends at
+    /// place (<see cref="IsDamagedEndStream"/>); else the object's <c>endobj</c>, where only white space and comments part it
+    /// from the stop; else the declared length, where it ends at
     /// the stop or before; and <paramref name="dataStop"/> otherwise. Where the search did not run as far as it stops,
     /// neither <c>endobj</c> is known: the declared length where it ends at the stop or before, <paramref name="dataStop"/>
     /// otherwise.
@@ -162,8 +199,7 @@ internal static class StreamEnds
     /// <para>
     /// A writer ends a stream's data with an end of line before <c>endstream</c>: bytes inserted into the keyword, deleted
     /// from it or written over it leave a line no search finds, between a declared length that is right and the object's
-    /// <c>endobj</c>, which would otherwise take the line in as data. A keyword written over from its first byte is not
-    /// recognized.
+    /// <c>endobj</c>, which would otherwise take the line in as data.
     /// </para>
     /// </remarks>
     /// <param name="declaredEnd">Where the declared length ends, or a negative value for none; <see cref="long.MaxValue"/> as well.</param>

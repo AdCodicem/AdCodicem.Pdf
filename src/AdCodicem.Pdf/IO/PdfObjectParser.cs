@@ -1117,8 +1117,9 @@ internal ref struct PdfObjectParser
     /// <summary>
     /// Ends the data of a stream whose search found no <c>endstream</c> before it stopped (#174) where
     /// <see cref="StreamEnds.EndWithoutEndStream"/> says, the stop the next object or the end of the data, and the data that
-    /// no declared length fits ending where <see cref="StreamEndSearch.DataStop"/> says. What a search
-    /// <paramref name="reused"/> from another object keeps is a length taken unread (#280).
+    /// no declared length fits ending where <see cref="StreamEndSearch.DataStop"/> says, which is the next object said and
+    /// recorded whatever ends the data. What a search <paramref name="reused"/> from another object keeps is a length taken
+    /// unread (#280).
     /// </summary>
     private PdfStream FinishWithoutEndStream(
         PdfDictionary dictionary, DeclaredLength declared, int dataStart, int length, StreamEndSearch search, bool reused)
@@ -1128,7 +1129,7 @@ internal ref struct PdfObjectParser
         var stop = search.NextObject is { } next ? next - _baseOffset : endOfData;
         var dataStop = search.DataStop is { } row ? row - _baseOffset : endOfData;
         var upToStop = (int)Math.Min(dataStop - dataStart, int.MaxValue);
-        var missing = search.NextObject is null ? EndStreamState.MissingBeforeEndOfFile : EndStreamState.MissingBeforeNextObject;
+        var missing = search.DataStop is null ? EndStreamState.MissingBeforeEndOfFile : EndStreamState.MissingBeforeNextObject;
         var end = StreamEnds.EndWithoutEndStream(
             length < 0 ? -1 : dataStart + (long)length,
             stop,
@@ -1190,7 +1191,7 @@ internal ref struct PdfObjectParser
 
         // A search made for another object, whose data starts here too — one body that many headers name —, read where the
         // data ends for that object, not for this one: what the exit below keeps is weighed as a length taken unread (#280).
-        if (reused && TakeSearched(declared, dataStart, kept, null, search.NextObject, out var cut))
+        if (reused && TakeSearched(declared, dataStart, kept, null, search.DataStop, out var cut))
         {
             return Finish(dictionary, dataStart, cut, span.Length);
         }
@@ -1213,13 +1214,13 @@ internal ref struct PdfObjectParser
 
         if (kind == LostEndStreamEnd.EndObj)
         {
-            if (KeepLengthFault(Fault(declared, dataStart, kept, null, EndStreamState.MissingBeforeEndObj, search.NextObject)))
+            if (KeepLengthFault(Fault(declared, dataStart, kept, null, EndStreamState.MissingBeforeEndObj, search.DataStop)))
             {
                 WarnLengthFault(
                     PdfDiagnosticCodes.StreamTruncated,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"{Describe(declared)}, and no endstream follows its data {Where(search.NextObject)}: its object's endobj ends it, after {CountText.Bytes(kept)}."),
+                        $"{Describe(declared)}, and no endstream follows its data {Where(search.DataStop)}: its object's endobj ends it, after {CountText.Bytes(kept)}."),
                     dataStart);
             }
 
@@ -1229,13 +1230,13 @@ internal ref struct PdfObjectParser
 
         if (kind == LostEndStreamEnd.Declared)
         {
-            if (KeepLengthFault(Fault(declared, dataStart, length, null, missing, search.NextObject)))
+            if (KeepLengthFault(Fault(declared, dataStart, length, null, missing, search.DataStop)))
             {
                 WarnLengthFault(
                     PdfDiagnosticCodes.StreamLengthInvalid,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"The stream declared {CountText.Bytes(length)}, and no endstream follows {(length == 1 ? "it" : "them")} {Where(search.NextObject)}; the declared length is kept."),
+                        $"The stream declared {CountText.Bytes(length)}, and no endstream follows {(length == 1 ? "it" : "them")} {Where(search.DataStop)}; the declared length is kept."),
                     dataStart);
             }
 
@@ -1256,9 +1257,7 @@ internal ref struct PdfObjectParser
         // The data runs to the next object, which no declared length passes, or to the end of the file: past white space at
         // the row that places it, to the row, as where none lies. The object lacks its endobj, unless what is taken as its
         // data holds one, which may be the object's own: where it ends is then unknown.
-        var runsTo = search.DataStop is null ? EndStreamState.MissingBeforeEndOfFile : EndStreamState.MissingBeforeNextObject;
-
-        if (KeepLengthFault(Fault(declared, dataStart, upToStop, null, runsTo, search.DataStop)))
+        if (KeepLengthFault(Fault(declared, dataStart, upToStop, null, missing, search.DataStop)))
         {
             WarnLengthFault(
                 search.DataStop is null ? PdfDiagnosticCodes.StreamTruncated : PdfDiagnosticCodes.StreamLengthInvalid,

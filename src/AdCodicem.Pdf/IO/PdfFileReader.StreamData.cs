@@ -386,7 +386,8 @@ internal sealed partial class PdfFileReader
     /// </summary>
     private StreamEndSearch SearchEndStreamOnce(int number, long absoluteDataStart, ReadOnlySpan<byte> buffered, bool deferred)
     {
-        var nextObject = NextObjectStart(number, absoluteDataStart, buffered, out var row, out var zeros, out var inComment);
+        var nextObject = NextObjectStart(
+            number, absoluteDataStart, buffered, out var row, out var zeros, out var inComment, out var passed);
 
         // Once the searches have read as much of the file as they may, the bytes the parser holds are searched alone: they
         // cost no read.
@@ -413,6 +414,30 @@ internal sealed partial class PdfFileReader
         {
             var start = PlacedStart(zeros, zeros + PdfObjectParser.EndObjLookahead, inComment, PdfObjectParser.EndObjLookahead);
             nextObject = start < 0 ? zeros : start < _source.Length ? start : null;
+        }
+
+        // A row passed that the search's end shows is no row of the object after the data bounds the search after all, at its
+        // offset: the search is made again up to it, once, as the index as written bounds it.
+        if (passed >= 0 &&
+            EndsPastRowAtAnotherObject(passed, found ? dataEnd : -1, header >= 0 ? header : nextObject, buffered, absoluteDataStart))
+        {
+            nextObject = passed;
+            row = passed;
+            readsFile = _endStreamSearchBytes < EndStreamSearchPasses * _source.Length;
+            dataEnd = SearchEndStream(
+                absoluteDataStart,
+                buffered,
+                passed,
+                deferred,
+                readsFile,
+                ref _endStreamSearchBytes,
+                out header,
+                out searched,
+                out endObjSeen,
+                out objectEnd,
+                out _,
+                out endObjHeld);
+            found = dataEnd >= 0 && dataEnd - absoluteDataStart <= int.MaxValue;
         }
 
         // A header the bytes hold is looked for only before the next object the index places: found, it is the nearer.
@@ -1173,16 +1198,18 @@ internal sealed partial class PdfFileReader
     /// entry past the start of its data. Its entry in the index the reader reads with is not looked at: that one changes
     /// as objects are read, and the bound would change with it.
     /// <para>
-    /// A row shifted back into the data, which names no header there, bounds nothing: a length that fits before the object
-    /// it misses is not cut where it points (#368) — whether its own byte is significant, or starts white space and comments
-    /// that hold no NUL and lead to no header, as the spaces and line ends of a content stream do. A sound row names its
-    /// header, and bounds the search at its offset, or at the header past white space and comments longer than the read at
-    /// the row; so does one whose bytes the source gives short, which is not known to miss its header, so that a sound row
-    /// bounds the search whatever the source's reads give. White space that holds a NUL is what a block of zeros that erased
-    /// the object's header leaves at its row, or at a row shifted back into it: the search stops where it ends, where a
-    /// load reads the object the row places, however far into it the row points and whatever follows it — before what the
-    /// damage left of that object and of the objects after it, an <c>endstream</c> or an <c>endobj</c> among them —, so
-    /// that a declared length that ends before there is kept; data that no declared length fits ends at the row
+    /// A row shifted back into the data, which names no header there, is passed: a length that fits before the object it
+    /// misses is not cut where it points (#368) — whether its own byte is significant, or starts white space and comments
+    /// that hold no NUL and lead to no header, as the spaces and line ends of a content stream do. The first row passed
+    /// (<paramref name="passed"/>) bounds the search all the same where the search's end shows it is no row shifted before
+    /// its object's header, but one that names what damage wrote over (<see cref="EndsPastRowAtAnotherObject"/>). A sound
+    /// row names its header, and bounds the search at its offset, or at the header past white space and comments longer than
+    /// the read at the row; so does one whose bytes the source gives short, which is not known to miss its header, so that a
+    /// sound row bounds the search whatever the source's reads give. White space that holds a NUL is what a block of zeros
+    /// that erased the object's header leaves at its row, or at a row shifted back into it: the search stops where it ends,
+    /// where a load reads the object the row places, however far into it the row points and whatever follows it — before
+    /// what the damage left of that object and of the objects after it, an <c>endstream</c> or an <c>endobj</c> among them
+    /// —, so that a declared length that ends before there is kept; data that no declared length fits ends at the row
     /// (<paramref name="row"/>), as where no zeros lie. White space and comments that run past the read at the row are read
     /// on with the searches (<see cref="PlacedStart(long, long, bool, int)"/>), and the row's offset bounds the search once
     /// they may read no more: where they hold a NUL within that read, only once the search reaches the row without finding
@@ -1205,8 +1232,9 @@ internal sealed partial class PdfFileReader
     /// it ends only once the search reaches it; -1 otherwise.
     /// </param>
     /// <param name="inComment">Whether, past <paramref name="zeros"/>, a comment runs on past the read at the row.</param>
+    /// <param name="passed">Where the first row passed points in the file, or -1 where none was.</param>
     private long? NextObjectStart(
-        int number, long position, ReadOnlySpan<byte> buffered, out long? row, out long zeros, out bool inComment)
+        int number, long position, ReadOnlySpan<byte> buffered, out long? row, out long zeros, out bool inComment, out long passed)
     {
         var index = SearchIndex;
         var own = OwnOffset(index, number);
@@ -1215,6 +1243,7 @@ internal sealed partial class PdfFileReader
         row = null;
         zeros = -1;
         inComment = false;
+        passed = -1;
 
         // Offsets come back each greater than the last, so the object's own is stepped over once at most, and every other
         // place a read is spent on.
@@ -1242,7 +1271,7 @@ internal sealed partial class PdfFileReader
                 // from a few bytes: they count at most about twice the run with the searches, however short it is.
                 var start = PlacedStart(place, place + PdfObjectParser.EndObjLookahead, inComment, PdfObjectParser.EndObjLookahead);
 
-                if (start < 0 || (start < _source.Length && PlacedHeaderAt(start, buffered, position, out _, out _, out _) != false))
+                if (start < 0 || (start < _source.Length && HeaderAtPlacedStart(start, buffered, position) != false))
                 {
                     row = place;
                     return start < 0 ? place : start;
@@ -1264,10 +1293,134 @@ internal sealed partial class PdfFileReader
                 return significant > 0 ? place + significant : null;
             }
 
+            if (passed < 0)
+            {
+                passed = place;
+            }
+
             read++;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Reads whether an object header starts at <paramref name="start"/>, where the white space and comments that run past
+    /// the read at a row end (<see cref="PlacedHeaderAt"/>): once for each place, however many searches pass the row.
+    /// </summary>
+    private bool? HeaderAtPlacedStart(long start, ReadOnlySpan<byte> held, long heldFrom)
+    {
+        if (!_headersAtPlacedStarts.TryGetValue(start, out var header))
+        {
+            header = PlacedHeaderAt(start, held, heldFrom, out _, out _, out _);
+            _headersAtPlacedStarts[start] = header;
+        }
+
+        return header;
+    }
+
+    /// <summary>
+    /// Determines whether the search for <c>endstream</c> in the data that starts at <paramref name="dataStart"/>, having
+    /// passed a row that points at <paramref name="passed"/> and names no header there, ended past it elsewhere than before
+    /// the row's object: where it stopped, <paramref name="stop"/>, at the header of an object that the index as written
+    /// places elsewhere than the row; past the <c>endstream</c> it found, where the data ends at
+    /// <paramref name="dataEnd"/>, at anything but the header of the row's object, the first token after that keyword and the
+    /// <c>endobj</c> that follows it, if one does.
+    /// </summary>
+    /// <remarks>
+    /// A row shifted back into the data points before its own object's header, which the search meets next, or which follows
+    /// the stream's <c>endstream</c> that the search found where the declared length is wrong. A row that names what damage
+    /// in place wrote over the end of the data and the next header, with bytes other than zeros — those of erased flash,
+    /// another file's, spaces —, points at no header of its object's, and the search passes it to another object's, or to
+    /// the <c>endstream</c> of an object it erased the header of, which another object, or the end of the objects, follows:
+    /// it is no shifted row, and bounds the search where it points, as the index as written places the next object. Where
+    /// the search stops at no header — the end of the file, where zeros end on what survives of an object, a place whose
+    /// bytes the source gives short —, past an <c>endstream</c> that ends before the row, which a search it bounded would
+    /// find too, or where what follows an <c>endstream</c> can no longer be read, the searches having read as much of the
+    /// file as they may, the row is left passed. What it reads past an <c>endstream</c> counts with the searches.
+    /// </remarks>
+    /// <param name="passed">Where the first row passed points in the file.</param>
+    /// <param name="dataEnd">Where the data ends before the <c>endstream</c> the search found, or -1 where it found none.</param>
+    /// <param name="stop">Where the search stopped, where it found no <c>endstream</c>; null at the end of the file.</param>
+    /// <param name="held">The bytes of the data the parser holds, from its start.</param>
+    /// <param name="dataStart">Where the data starts in the file.</param>
+    private bool EndsPastRowAtAnotherObject(long passed, long dataEnd, long? stop, ReadOnlySpan<byte> held, long dataStart)
+    {
+        int number;
+
+        if (dataEnd >= 0)
+        {
+            var keyword = SignificantAfterData(dataEnd);
+
+            if (keyword < 0 || keyword + StreamEnds.EndStreamKeyword.Length <= passed)
+            {
+                return false;
+            }
+
+            var at = NextSignificant(keyword + StreamEnds.EndStreamKeyword.Length);
+
+            if (at >= 0 && IsEndObjKeywordAt(at))
+            {
+                at = NextSignificant(at + StreamEnds.EndObjKeyword.Length);
+            }
+
+            if (at < 0)
+            {
+                return false;
+            }
+
+            number = HeaderNumberAt(at, held, dataStart);
+            return number < 0 || OwnOffset(SearchIndex, number) != passed - _headerOffset;
+        }
+
+        if (stop is not { } stopped || stopped <= passed)
+        {
+            return false;
+        }
+
+        number = HeaderNumberAt(stopped, held, dataStart);
+        return number > 0 && OwnOffset(SearchIndex, number) != passed - _headerOffset;
+    }
+
+    /// <summary>
+    /// Gives the number of the object whose header starts at <paramref name="position"/>, past the white space and comments
+    /// there — a number, a generation and <c>obj</c> —, read from <paramref name="held"/>, the file's bytes from
+    /// <paramref name="heldFrom"/> on, where they hold <see cref="PdfObjectParser.EndObjLookahead"/> bytes there, from the
+    /// file otherwise, in one read counted with the searches; -1 where those bytes hold no header whole.
+    /// </summary>
+    private int HeaderNumberAt(long position, ReadOnlySpan<byte> held, long heldFrom)
+    {
+        if (position < 0 || position >= _source.Length)
+        {
+            return -1;
+        }
+
+        Span<byte> bytes = stackalloc byte[PdfObjectParser.EndObjLookahead];
+        var asked = (int)Math.Min(bytes.Length, _source.Length - position);
+        int read;
+
+        if (position >= heldFrom && position + asked <= heldFrom + held.Length)
+        {
+            held.Slice((int)(position - heldFrom), asked).CopyTo(bytes);
+            read = asked;
+        }
+        else
+        {
+            read = _source.Read(position, bytes[..asked]);
+            _endStreamSearchBytes += read;
+        }
+
+        var lexer = new PdfLexer(bytes[..read], 0);
+        var first = lexer.Read();
+        var second = lexer.Read();
+        var keyword = lexer.Read();
+        var whole = keyword.End < read || position + read >= _source.Length;
+
+        return first.Kind == PdfTokenKind.Integer && first.Integer is > 0 and <= PdfObjectId.MaxNumber &&
+            second.Kind == PdfTokenKind.Integer && second.Integer is >= 0 and <= PdfObjectId.MaxGeneration &&
+            keyword.IsKeyword("obj"u8) && whole
+                ? (int)first.Integer
+                : -1;
     }
 
     /// <summary>
