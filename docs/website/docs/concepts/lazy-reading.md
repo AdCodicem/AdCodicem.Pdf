@@ -331,7 +331,10 @@ section found moved, reported where it was found, rather than passed over for an
 would stand for its lost ones in silence. Where the scan takes the bytes as they come and does not count what it takes
 as found between objects, below — in the data of a stream whose length it does not confirm, short of where a load ends
 that data, or in a comment or a string past there; in an attached file's data; or in what a string that runs past its
-object runs into —, a section found there is taken all the same, and the validator reports it as
+object runs into —, a section found there is taken all the same — after any place farther off that may be a section
+and that the scan counts as found between objects, or that lies past what it keeps, unless the chain names it, or a
+classic table there names that section through its own `/Prev`, an older revision's
+([#370](https://github.com/AdCodicem/AdCodicem.Pdf/issues/370)) —, and the validator reports it as
 `xref.section-unconfirmed`, an error: the reader cannot tell whether those bytes are the file's own section or another
 object's; so is a section found past what the scan keeps. Wherever
 it lies — a place the chain itself names among them —, a place that cannot be read declares a section only where its
@@ -428,8 +431,8 @@ takes in it counts as found in the data. Where its own length shows where the st
 that lost, the end of its object, an `endobj` or, that lost too, the next object's header —, all the data up to there
 counts so, past its first `endstream` too, and what follows as found between objects
 ([#366](https://github.com/AdCodicem/AdCodicem.Pdf/issues/366)). A few hand-made shapes near a lost `endstream` still
-have some of the places such data holds, or a comment or a string hides, counted as found between objects
-([#392](https://github.com/AdCodicem/AdCodicem.Pdf/issues/392)). Where the scan takes a length among the last objects
+have some places counted otherwise than a load reads them
+([#503](https://github.com/AdCodicem/AdCodicem.Pdf/issues/503)). Where the scan takes a length among the last objects
 before the stream or in the data, or finds none, it may take the data for an attached file's, which its first
 `endstream` ends where no other stream's `stream` keyword comes before it — and, where the scan took a length, where an
 `endobj` follows that `endstream` —, the scan reading 1 MB at most for that keyword: past it, it cannot tell, and the
@@ -526,10 +529,11 @@ a comment only once white space comes before it, since a `%` right where the dec
 past the window, it asks the file for the bytes after the declared length rather than reading the data, and reads on
 as far as white space and comments run. A length nothing confirms, or a `/Length` that gives none, sends the reader on
 one search for the first `endstream` after the data's start: in the bytes the parser holds, then in the file, up to the
-nearer of the first object header the bytes hold and the next object the index as the file wrote it places, or the end
-of the file. With no `endstream` before that stop, the object's `endobj` plays its part: the search follows the last one
-through its own reads, the comments after it taken for white space, rather than read the bytes before the stop again
-backward. The search is made once for each stream, however often the stream is parsed again, and whether the object's
+nearer of the first object header the bytes hold and the next object the index as the file wrote it places, where a
+load reads that object — a row shifted back into the data does not cut it
+([#368](https://github.com/AdCodicem/AdCodicem.Pdf/issues/368)) —, or the end of the file. With no `endstream` before
+that stop, the object's `endobj` plays its part: the search follows the last one through its own reads, the comments
+after it taken for white space, rather than read the bytes before the stop again backward. The search is made once for each stream, however often the stream is parsed again, and whether the object's
 `endobj` follows the declared length is read again only when a rebuild changes that length; no window grows to find an
 `endstream`, so that a stream's data never counts toward `MaxObjectLength`; and the searches of a document read four
 times the file at most — a valid file's, about three times, for the white space after a declared length, the
