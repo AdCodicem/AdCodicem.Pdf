@@ -40,12 +40,21 @@ internal static class NearbyFiles
     /// <summary>
     /// A stream, object 7, that lost its endstream, whose indirect length object 6 holds after it; then object 4,
     /// <c>(real four)</c>; then a line that opens with <paramref name="opening"/>, a comment or a string, holds the word
-    /// <c>endstream</c> and writes object 4 again, <c>(fake four)</c>, which a load reads inside it; then object 6 and an
-    /// intact stream (#365).
+    /// <c>endstream</c> and writes object 4 again, <c>(fake four)</c>, which a load reads inside it; then
+    /// <paramref name="between"/>, then object 6 and an intact stream (#365).
     /// </summary>
-    public static string FourOnTheLineOfALostEndStream(string opening) =>
+    public static string FourOnTheLineOfALostEndStream(string opening, string between = "") =>
         "7 0 obj << /Length 6 0 R >> stream\n0123456789\nendobj\n4 0 obj (real four) endobj\n" + opening
-        + "endstream 4 0 obj (fake four) endobj\n6 0 obj 10 endobj\n8 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n";
+        + "endstream 4 0 obj (fake four) endobj\n" + between + "6 0 obj 10 endobj\n8 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n";
+
+    /// <summary>
+    /// A stream, object 7, that lost its endstream; then object 4, <c>(real four)</c>; then a comment that holds the word
+    /// <c>endstream</c>, then object 6, which holds the stream's indirect length, and object 4 again, <c>(fake four)</c>,
+    /// which a load reads inside it; then an intact stream (#392).
+    /// </summary>
+    public const string FourPastTheLengthObjectOnTheLineOfALostEndStream =
+        "7 0 obj << /Length 6 0 R >> stream\n0123456789\nendobj\n4 0 obj (real four) endobj\n" +
+        "% endstream 6 0 obj 10 endobj 4 0 obj (fake four) endobj\n8 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n";
 
     /// <summary>
     /// Object 3, a string that holds a <c>%</c> 150 bytes past where it opens and <paramref name="tail"/> bytes before it
@@ -89,6 +98,29 @@ internal static class NearbyFiles
         "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n4 0 obj (inner four) endobj\n7 0 obj << /Length 13 0 R >> stream\nendstream endobj\n" +
         "13 0 obj 0 endobj\n%%EOF\n",
         "endstream endobj\n13 0 obj LENGTH endobj\n");
+
+    /// <summary>
+    /// Object 4, <c>(outer four)</c>, then an attached PDF file, object 12, whose indirect length object 13 holds after it,
+    /// and which writes objects of its own: 1, 7, a stream, 13, which holds a length that ends its data at the endobj of 1,
+    /// then 4, <c>(inner four)</c> (#392).
+    /// </summary>
+    public static readonly string FourInAnAttachedPdfFileWhoseOwnLengthObjectEndsItAtAnInnerEndObj = WithAttached(
+        "4 0 obj (outer four) endobj\n",
+        "12 0 obj << /Type /EmbeddedFile /Length 13 0 R >> stream\n",
+        "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n7 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n13 0 obj 38 endobj\n" +
+        "4 0 obj (inner four) endobj\n%%EOF\n",
+        "endstream endobj\n13 0 obj LENGTH endobj\n");
+
+    /// <summary>
+    /// Object 4, <c>(real four)</c>, then an attached file, object 12, that lost its endstream, whose indirect length object
+    /// 13 holds after it; then a comment that holds the word <c>endstream</c> and writes object 4 again,
+    /// <c>(fake four)</c>, which a load reads inside it (#392).
+    /// </summary>
+    public static readonly string FourOnTheLineOfAnAttachedFileThatLostItsEndStream = WithAttached(
+        "4 0 obj (real four) endobj\n",
+        "12 0 obj << /Type /EmbeddedFile /Length 13 0 R >> stream\n",
+        "11 0 obj (eleven) endobj\n",
+        "endobj\n% endstream 4 0 obj (fake four) endobj\n13 0 obj LENGTH endobj\n");
 
     /// <summary>
     /// Object 4, <c>(outer four)</c>, then an attached PDF file, object 12, whose indirect length names object 13, which the

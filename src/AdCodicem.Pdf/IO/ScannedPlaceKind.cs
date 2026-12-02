@@ -30,8 +30,9 @@ internal enum ScannedPlaceKind : byte
     /// <c>endstream</c> following it, past its first <c>endstream</c> too (<see cref="PdfFileReader.EndAttachedData"/>); or in what
     /// a string that runs past its object's end runs into. Of the places the scan took in such data before it learned, past
     /// them, that a load ends it sooner (<see cref="PdfFileReader.TakeCleanSwept"/>), those from where the data of a stream
-    /// it met there starts, or from where it read anew before an object whose string runs past its end, stay so. Some of
-    /// these places, in hand-made shapes, are held as taken between objects instead (#392).
+    /// it met there starts, or from where it read anew before an object whose string runs past its end, stay so; and those
+    /// it took past the data's first <c>endstream</c> on its line, before such an object it read anew for from before that
+    /// line, are held so. Some of these places, in hand-made shapes, are held as taken between objects instead (#392).
     /// </summary>
     Raw,
 }

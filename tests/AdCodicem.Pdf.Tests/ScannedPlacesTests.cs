@@ -51,7 +51,7 @@ public class ScannedPlacesTests
     [InlineData("a header past an attached PDF file that lost its endstream and endobj, whose length's object after it ends its data where that object starts", "Clean")]
     [InlineData("a header past an attached PDF file that lost its endstream and endobj, its direct length ending where a word and a number follow", "Raw")]
     [InlineData("a header on the line a string that runs over a line ends, its first byte a mebibyte's sixteenth and a byte past the object that opens it", "Clean")]
-    [InlineData("a header on the line of a comment that holds the first endstream of an attached file that lost its endstream, the header of its length's object", "Clean")]
+    [InlineData("a header on the line of a comment that holds the first endstream of an attached file that lost its endstream, the header of its length's object", "Raw")]
     [InlineData("a header in the data of a stream with no length, on the line of its first endstream, in the data of a stream whose length's object is lost", "Raw")]
     [InlineData("a header glued to a sign past an xref keyword that starts its line, in a stream with no endstream, a stream glued to a sign past it", "Raw")]
     [InlineData("a header in the data of a stream with no endstream whose length's object is lost, written again where that stream's data starts", "Raw")]
@@ -126,6 +126,12 @@ public class ScannedPlacesTests
     [InlineData("a header on the line of a string that holds the first endstream of a stream with no endstream, its length's object after it", "Raw")]
     [InlineData("a header on the line of a comment that holds the first endstream of a stream with no endstream, its length's object lost", "Raw")]
     [InlineData("a header on the line after a comment that holds the first endstream of a stream with no endstream, its length's object after it", "Clean")]
+    [InlineData("a header on the line of a comment that holds the first endstream of a stream with no endstream, a string that holds endobj before its length's object", "Raw")]
+    [InlineData("a header on the line of a comment that holds the first endstream of a stream with no endstream, a string that holds endobj after it, its length's object lost", "Raw")]
+    [InlineData("a header whose string holds endobj, on the line of a comment that holds the first endstream of a stream with no endstream, its length's object after it", "Raw")]
+    [InlineData("a header past its stream's length's object, on the line of a comment that holds the first endstream of a stream with no endstream", "Raw")]
+    [InlineData("a header on the line of a comment that holds the first endstream of an attached file that lost its endstream, its length's object after it", "Raw")]
+    [InlineData("a header past its attached file's length's object, on the line of a comment that holds the first endstream of an attached file that lost its endstream", "Raw")]
     [InlineData("a header past an escaped end of line, in a string that holds the first endstream of a stream with no endstream past its length", "Raw")]
     [InlineData("a header past an end of line, after a string that holds the first endstream of a stream with no endstream past its length", "Clean")]
     [InlineData("a header in data a length an earlier object of its number gives cuts, a string a header there a comment holds runs over", null)]
@@ -180,6 +186,9 @@ public class ScannedPlacesTests
     [InlineData("a header in the data of a stream of type EmbeddedFile whose direct length runs past the end of the file", "Raw")]
     [InlineData("a header past an attached PDF file that lost its endstream and endobj, its length's object next, 56 bytes of white space before it", "Clean")]
     [InlineData("a header past an attached PDF file that lost its endstream and endobj, its length's object next, 57 bytes of white space before it", "Raw")]
+    [InlineData("a header past an attached PDF file with no end-of-file marker that lost its endstream and endobj, its length's object next", "Raw")]
+    [InlineData("a header past an attached PDF file that holds no object and lost its endstream, its length's object after it", "Clean")]
+    [InlineData("a header in an attached PDF file that lost its endstream, whose own object of its length's number ends its data at an endobj past its first header", "Raw")]
     [InlineData("a header in the data of a stream whose length's object, before it, a trailer keyword follows", "Raw")]
     [InlineData("a header in the data of a stream whose length's object, before it, a cross-reference stream follows", "Raw")]
     [InlineData("a header in the data of a stream whose length's object before it holds a length no endstream follows, another past it one that does", "Raw")]
@@ -191,8 +200,8 @@ public class ScannedPlacesTests
     [InlineData("a header glued to a sign in the data of a stream with no endstream whose length's object is lost, past a trailer keyword a string there holds", "Raw")]
     [InlineData("a header in the data of a stream whose dictionary gives a length's object, then a direct length no endstream follows", "Raw")]
     [InlineData("a header in the data of a stream whose dictionary gives a direct length no endstream follows, then a length's object", null)]
-    [InlineData("a header that holds an attached PDF file's length, met past where it ends the data before an endstream, on the line of a string the data opens", "Raw")]
-    [InlineData("a header that holds an attached PDF file's length, met past where it ends the data before an endobj, on the line of a string the data opens", "Raw")]
+    [InlineData("a header that holds an attached PDF file's length, met past where it ends the data before an endstream, on the line of a string the data opens", "Clean")]
+    [InlineData("a header that holds an attached PDF file's length, met past where it ends the data before an endobj, on the line of a string the data opens", "Clean")]
     public void A_header_is_recorded_where_the_scan_takes_it_with_how_it_took_it(string shape, string? kind)
     {
         var text = shape switch
@@ -256,6 +265,28 @@ public class ScannedPlacesTests
                 "8 0 obj\n10\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\nendobj\n4 0 obj (four) endobj\n( endstream \\\n9 0 obj (nine) endobj\n",
             "a header past an end of line, after a string that holds the first endstream of a stream with no endstream past its length" =>
                 "8 0 obj\n10\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\nendobj\n4 0 obj (four) endobj\n( endstream \n9 0 obj (nine) endobj\n",
+
+            // So it does where an object between that line and the length's object, or that ends the wait without it, holds a
+            // string that runs past its end, which leaves the places on that line before it to the sweep from where a load ends
+            // the data; and where object 9, on that line, holds such a string, the scan reading anew from before the line, the
+            // memo holds the places it noted there as taken in the data.
+            "a header on the line of a comment that holds the first endstream of a stream with no endstream, a string that holds endobj before its length's object" =>
+                "5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\nendobj\n4 0 obj (four) endobj\n% endstream 9 0 obj (nine) endobj\n10 0 obj (a endobj b) endobj\n" +
+                "8 0 obj\n10\nendobj\n",
+            "a header on the line of a comment that holds the first endstream of a stream with no endstream, a string that holds endobj after it, its length's object lost" =>
+                "5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\nendobj\n4 0 obj (four) endobj\n(a stream word)\n% endstream 9 0 obj (nine) endobj\n" +
+                "10 0 obj (a endobj b) endobj\n",
+            "a header whose string holds endobj, on the line of a comment that holds the first endstream of a stream with no endstream, its length's object after it" =>
+                "5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\nendobj\n4 0 obj (four) endobj\n% endstream 9 0 obj (a endobj b) endobj\n8 0 obj\n10\nendobj\n",
+
+            // So it does where the length's object lies on that line, before object 9, its own header in the comment too; and
+            // past an attached file's data, whose length's object, after it or on that line, ends it before an endobj.
+            "a header past its stream's length's object, on the line of a comment that holds the first endstream of a stream with no endstream" =>
+                "5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\nendobj\n4 0 obj (four) endobj\n% endstream 8 0 obj 10 endobj 9 0 obj (nine) endobj\n",
+            "a header on the line of a comment that holds the first endstream of an attached file that lost its endstream, its length's object after it" =>
+                "5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n4 0 obj (four) endobj\nendobj\n% endstream 9 0 obj (nine) endobj\n8 0 obj\n22\nendobj\n",
+            "a header past its attached file's length's object, on the line of a comment that holds the first endstream of an attached file that lost its endstream" =>
+                "5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n4 0 obj (four) endobj\nendobj\n% endstream 8 0 obj 22 endobj 9 0 obj (nine) endobj\n",
 
             // Stream 5 lost its endstream, and object 8, its length's object, is lost: a load ends its data at object 10's header,
             // past object 9's, whose number a sign glued to it keeps a load's search from stopping at. A string in the data
@@ -502,11 +533,26 @@ public class ScannedPlacesTests
             // bytes read past that length hold the header whole; where they end with its obj, it is not told, and the places stay
             // held as taken in the data, the wait never ending.
             "a header past an attached PDF file that lost its endstream and endobj, its length's object next, 56 bytes of white space before it" =>
+                "5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n%PDF-1.4\n4 0 obj (inner) endobj\n%%EOF\n" + new string(' ', 56) +
+                "8 0 obj\n38\nendobj\n9 0 obj\n(nine)\nendobj\n",
+            "a header past an attached PDF file that lost its endstream and endobj, its length's object next, 57 bytes of white space before it" =>
+                "5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n%PDF-1.4\n4 0 obj (inner) endobj\n%%EOF\n" + new string(' ', 57) +
+                "8 0 obj\n38\nendobj\n9 0 obj\n(nine)\nendobj\n",
+
+            // Data that starts with a PDF file's header holds objects of its own, one of which may have the number of its
+            // stream's length's object: an awaited length is taken only where the data ends there as a file attached whole
+            // does, with an end-of-file marker. Object 8 holds the length of an attached file that has none, and is refused:
+            // the places stay held as taken in the data. Object 8 holds the length of an attached file that holds no object,
+            // its marker at its end, and is taken; and an attached file's own object 8, which ends its data at an endobj it
+            // writes past its first header, is refused, object 8 after it taken (#392).
+            "a header past an attached PDF file with no end-of-file marker that lost its endstream and endobj, its length's object next" =>
                 "5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n%PDF-1.4\n4 0 obj (inner) endobj\n" + new string(' ', 56) +
                 "8 0 obj\n32\nendobj\n9 0 obj\n(nine)\nendobj\n",
-            "a header past an attached PDF file that lost its endstream and endobj, its length's object next, 57 bytes of white space before it" =>
-                "5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n%PDF-1.4\n4 0 obj (inner) endobj\n" + new string(' ', 57) +
-                "8 0 obj\n32\nendobj\n9 0 obj\n(nine)\nendobj\n",
+            "a header past an attached PDF file that holds no object and lost its endstream, its length's object after it" =>
+                "5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n%PDF-1.4\n%%EOF\nendobj\n9 0 obj (nine) endobj\n8 0 obj\n15\nendobj\n",
+            "a header in an attached PDF file that lost its endstream, whose own object of its length's number ends its data at an endobj past its first header" =>
+                Measured("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n[[%PDF-1.4\n1 0 obj << >> endobj\n8 0 obj 23 endobj\n9 0 obj (inner) endobj\n%%EOF\n]]"
+                    + "endobj\n8 0 obj\nLENGTH\nendobj\n"),
 
             // White space alone lies between the keyword and the end of line before it, but farther than the 64 bytes read
             // back: the keyword is not told to start its line, and ends no data.
@@ -723,8 +769,8 @@ public class ScannedPlacesTests
 
             // Attached file 5 lost its endstream; object 9, its length's object, lies on the line of a comment that holds the
             // data's first endstream, which the scan reads from that endstream on: the length it holds ends the data before an
-            // endobj, short of that line, and the scan, which met object 9 past where the memo counts places as taken in the
-            // data, holds its header as it took it, between objects (#366).
+            // endobj, short of that line, and the comment, read from there, holds object 9's header, which the memo then holds
+            // as taken in the data (#392).
             "a header on the line of a comment that holds the first endstream of an attached file that lost its endstream, the header of its length's object" =>
                 "5 0 obj\n<< /Type /EmbeddedFile /Length 9 0 R >>\nstream\n4 0 obj (four) endobj\nendobj\n% endstream 9 0 obj\n22\nendobj\n",
 
@@ -826,15 +872,15 @@ public class ScannedPlacesTests
             "a header in the data of a stream whose dictionary gives a direct length no endstream follows, then a length's object" =>
                 "8 0 obj\n16\nendobj\n5 0 obj\n<< /Length 3 /Length 8 0 R >>\nstream\n9 0 obj 1 endobj\nendstream\nendobj\n",
 
-            // Attached file 6 awaits its length's object, 9: the search for it stops at the end-of-file marker of the
-            // file it attaches. Object 12 there lost its endstream, and the scan reads its data up to the first
+            // Attached file 6 awaits its length's object, 9: the search for it stops at the first end-of-file marker of
+            // the file it attaches. Object 12 there lost its endstream, and the scan reads its data up to the first
             // endstream past it, the attached file's own, or, with none, to the end of the file. Met past where its
-            // length ends the attached file's data, before an endstream or an endobj, object 9 ends the wait, the
-            // places within held as taken in the data. Its header lies short of where the scan stops reading object
-            // 12's data, or on that end's line: the sweep for the memo's kinds, from where a load ends object 12's
-            // data, crosses the rest of the attached file's as it crosses the bytes between objects, and the string the
-            // attached file opens before its end holds the header, which is held as taken in the data where a load
-            // reads it between objects — a confirmation lost, never a wrong one (#392).
+            // length ends the attached file's data, at the end-of-file marker it ends with, before an endstream or an
+            // endobj, object 9 ends the wait, the places within held as taken in the data. Its header lies short of where
+            // the scan stops reading object 12's data, or on that end's line: the sweep for the memo's kinds starts again
+            // from where the attached file's data ends, rather than from where a load ends object 12's, and the string
+            // the attached file opens before its end, which holds that marker, holds no part of the header, held as taken
+            // between objects, where a load reads it (#392).
             "a header that holds an attached PDF file's length, met past where it ends the data before an endstream, on the line of a string the data opens" =>
                 Measured("6 0 obj\n<< /Type /EmbeddedFile /Length 9 0 R >>\nstream\n[[" + AttachedWithString + "]] endstream 9 0 obj LENGTH endobj\n13 0 obj (three) endobj\n"),
             "a header that holds an attached PDF file's length, met past where it ends the data before an endobj, on the line of a string the data opens" =>
@@ -3186,6 +3232,38 @@ public class ScannedPlacesTests
         (header.Position, header.Number, header.Generation, header.Kind).Should().Be((nine, 9, 0, Enum.Parse<ScannedPlaceKind>(kind)));
     }
 
+    [Theory]
+    [InlineData(false, "Clean")]
+    [InlineData(true, "Raw")]
+    public void An_awaited_length_of_an_attached_PDF_file_is_told_from_its_own_object_by_the_bytes_before_its_end_read_from_the_file(
+        bool shortRead, string kind)
+    {
+        // Attached PDF file 5 lost its endstream, and its length's object, 8, comes past the scan's first piece, past object
+        // 9: the bytes before where its length ends the data, its end-of-file marker, are read from the file, not from the
+        // piece the scan then holds. Read whole, they show the marker, the length is taken, and object 9's header is held as
+        // taken between objects; the source giving that read fewer bytes than asked, as a caller's may (#52), they show none,
+        // object 8 is taken for the attached file's own object of its number, its length refused, and the header stays held
+        // as taken in the data.
+        const string Data = "%PDF-1.4\n%----------------------------------------------------------------------\n%%EOF\n";
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        file.Raw("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n");
+        var end = file.Position + Data.Length;
+        file.Raw(Data + "endobj\n");
+        PadWithComments(file, (1 << 20) + 100);
+        var nine = file.Object(9, "(nine)");
+        file.Object(8, Data.Length.ToString(CultureInfo.InvariantCulture));
+        file.Table(3, rows, "/Size 3 /Root 1 0 R");
+        var source = new ShortCountSource(file.Bytes, (offset, held) => shortRead && offset == end - 64 ? 3 : held);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+
+        var memo = document.Reader.GetScanMemo();
+
+        (document.WasRepaired, source.ShortReads > 0).Should().Be((false, shortRead));
+        memo.TryGetHeaderAt(nine, out var header).Should().BeTrue();
+        header.Should().Be(new ScannedHeader(nine, 9, 0, Enum.Parse<ScannedPlaceKind>(kind)));
+    }
+
     [Fact]
     public void An_xref_keyword_past_a_sweep_ahead_that_gives_fewer_bytes_than_asked_lies_past_where_the_memo_is_whole_and_its_section_is_taken_unconfirmed()
     {
@@ -3578,15 +3656,16 @@ public class ScannedPlacesTests
     }
 
     [Theory]
-    [InlineData(100, 1, "Raw")]
-    [InlineData(99, 2, "Clean")]
+    [InlineData(129, 2, "Raw")]
+    [InlineData(128, 3, "Clean")]
     public void Whether_a_place_lies_on_the_line_of_a_data_s_first_endstream_is_read_only_short_of_the_bound_of_the_reads_for_the_memo_s_kinds(
         int run, int padding, string kind)
     {
         // As above, 151 trailer keywords that do not start their lines spend most of what the reads made for the memo's kinds
         // may read, once attached file 15 ends the wait for stream 5's length's object. The objects after it spend some more,
-        // each read once: stream 16, whose length's object, met on the line of its first endstream, ends the wait for it;
-        // attached file 20, its length's object lost, which file 24 ends the wait for; past where stream 25's direct length
+        // each read once: stream 16, whose length's object, met on the line of its first endstream, ends the wait for it,
+        // what follows on that line swept from where that length ends the data; attached file 20, its length's object lost,
+        // which file 24 ends the wait for, object 23 on the line of its first endstream; past where stream 25's direct length
         // ends its data, two xref keywords on a line, told by a sweep ahead; stream 27, whose length's object, met past two
         // objects after its endstream, ends its data short of it; stream 32, whose length's object, met after stream 35 in
         // its data, ends that data short of where stream 35's starts, at object 36's header; stream 37, whose length's
@@ -3595,10 +3674,10 @@ public class ScannedPlacesTests
         // endstream, their direct lengths ending their data before an endobj, and a comment holds each one's first endstream:
         // the memo reads, for each place past it, whether it lies on that line, once for each line. Objects 3 and 7 lie on
         // stream 6's line, a run of letters past them, and objects 11 and 12 past it; object 9 on the line after stream 13's.
-        // With a run of 100 letters and a comment of one byte of padding at the end, the reads reach exactly their bound
-        // before object 9's line is read: it is taken to lie on the comment's line, and held as taken in the data; with 99
-        // letters and two bytes, they stop a byte short of it, the line is read, and object 9's header held as taken between
-        // objects (#372).
+        // With a run of 129 letters and a comment of two bytes of padding at the end, the reads reach exactly their bound
+        // before object 9's line is read: it is taken to lie on the comment's line, and held as taken in the data; with 128
+        // letters and three bytes, they stop a byte short of it, the line is read, and object 9's header held as taken
+        // between objects (#372).
         var text = "5 0 obj\n<< /Length 8 0 R >>\nstream\n0123456789\n" + string.Concat(Enumerable.Repeat("a trailer ", 151)) + "\n" +
             "15 0 obj\n<< /Type /EmbeddedFile >>\nstream\nabc\nendstream\nendobj\n" +
             "16 0 obj\n<< /Length 17 0 R >>\nstream\n0123456789\nendobj\n18 0 obj (x) endobj\nendstream 17 0 obj\n10\nendobj 19 0 obj (y) endobj\n" +
@@ -4077,10 +4156,10 @@ public class ScannedPlacesTests
 
     /// <summary>
     /// An attached PDF file's text: an intact stream, its end-of-file marker, then object 12, which lost its endstream, and
-    /// object 4, before a string it opens.
+    /// object 4, before a string it opens that holds the end-of-file marker the text ends with.
     /// </summary>
     private const string AttachedWithString =
-        "%PDF-1.4\n11 0 obj<</Length 3>>stream\nabc\nendstream\nendobj\n%%EOF\n12 0 obj<</Length 3>>stream\nabcXYZ\nendobj\n4 0 obj 1 endobj\n(abc";
+        "%PDF-1.4\n11 0 obj<</Length 3>>stream\nabc\nendstream\nendobj\n%%EOF\n12 0 obj<</Length 3>>stream\nabcXYZ\nendobj\n4 0 obj 1 endobj\n(abc %%EOF";
 
     /// <summary>An intact stream, object 7, whose stream keyword tells the data before it holds no intact stream's.</summary>
     private const string InnerStream = "7 0 obj\n<< /Length 3 >>\nstream\nabc\nendstream\nendobj\n";

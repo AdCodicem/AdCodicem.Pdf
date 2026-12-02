@@ -568,6 +568,10 @@ public class DocumentReaderTests
         { NearbyFiles.FourPastALostEndStream("( endstream \\\n"), "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
         { NearbyFiles.FourInAnAttachedPdfFileWhoseOwnLengthObjectHoldsZero, "4 0 obj (inner", -2, 0, "4 0 obj (outer", "outer four" },
         { NearbyFiles.FourInAnAttachedPdfFileWhoseOwnLengthObjectEndsItAtItsFirstHeader, "4 0 obj (inner", -2, 0, "4 0 obj (outer", "outer four" },
+        { NearbyFiles.FourInAnAttachedPdfFileWhoseOwnLengthObjectEndsItAtAnInnerEndObj, "4 0 obj (inner", -2, 0, "4 0 obj (outer", "outer four" },
+        { NearbyFiles.FourOnTheLineOfALostEndStream("% ", "9 0 obj (see endobj) endobj\n"), "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
+        { NearbyFiles.FourPastTheLengthObjectOnTheLineOfALostEndStream, "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
+        { NearbyFiles.FourOnTheLineOfAnAttachedFileThatLostItsEndStream, "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
     };
 
     [Theory]
@@ -580,10 +584,11 @@ public class DocumentReaderTests
         // objects beside it are from their own rows, where one is; otherwise the nearest, the one before the row on a tie. A
         // row at the end of the file or past it places no object, and confirms none, whatever header lies as far from it. A
         // definition a load reads in a comment or a string, past where it ends the data of a stream that lost its endstream —
-        // on the line of that data's first endstream too, the length's object before it or after it, and past an end of line
-        // a backslash escapes in that string —, or in an attached file's data, which an object of its stream's length's number
-        // that the file writes itself does not end, or before where it ends such data, past a keyword a string there quotes,
-        // is the bytes of another, and the one between objects is served (#365, #366, #372).
+        // on the line of that data's first endstream too, the length's object before it, after it, past an object whose
+        // string runs past its end, or on that line, and past an end of line a backslash escapes in that string —, past
+        // where it ends an attached file's data too, or in an attached file's data, which an object of its stream's
+        // length's number that the file writes itself does not end, or before where it ends such data, past a keyword a
+        // string there quotes, is the bytes of another, and the one between objects is served (#365, #366, #372, #392).
         var (file, _) = NearbyFiles.FourNear(body, anchor, shift, neighborShift);
         using var document = PdfDocument.Open(file);
 
