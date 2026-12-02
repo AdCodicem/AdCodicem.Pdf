@@ -100,6 +100,49 @@ internal static class StreamEnds
     }
 
     /// <summary>
+    /// Gives where the data of a stream ends whose search for <c>endstream</c> found none before it stopped, at
+    /// <paramref name="stop"/> (#174), and says what ends it (<paramref name="kind"/>): the declared length, where it ends at
+    /// the stop or before and the object's <c>endobj</c> follows it; else the object's <c>endobj</c>, where only white space
+    /// and comments part it from the stop; else the declared length, where it ends at the stop or before; and the stop
+    /// otherwise. Where the search did not run as far as it stops, neither <c>endobj</c> is known: the declared length where
+    /// it ends at the stop or before, the stop otherwise.
+    /// </summary>
+    /// <remarks>
+    /// A load and the rebuild's scan both choose with it, each passing its own stop: a load the next object, which the index
+    /// as written or the bytes place, or the end of the data; the scan, which reads no index, the first header the bytes hold,
+    /// counted in the data a byte past its start where a length runs past it, or the end of the file.
+    /// </remarks>
+    /// <param name="declaredEnd">Where the declared length ends, or a negative value for none; <see cref="long.MaxValue"/> as well.</param>
+    /// <param name="stop">Where the search stopped.</param>
+    /// <param name="objectEnd">
+    /// Where the object's <c>endobj</c> ends the data, the end-of-line before it left out, which only white space and
+    /// comments part from <paramref name="stop"/>; a negative value for none.
+    /// </param>
+    /// <param name="endObjAfterDeclared">
+    /// Whether an <c>endobj</c> follows the declared length, white space and comments between; it counts only where the length
+    /// ends at <paramref name="stop"/> or before.
+    /// </param>
+    /// <param name="searched">Whether the search ran as far as it stops, which says what the object's <c>endobj</c> does.</param>
+    /// <param name="kind">What ends the data.</param>
+    public static long EndWithoutEndStream(
+        long declaredEnd, long stop, long objectEnd, bool endObjAfterDeclared, bool searched, out LostEndStreamEnd kind)
+    {
+        var fits = declaredEnd >= 0 && declaredEnd <= stop;
+
+        kind = searched && fits && endObjAfterDeclared ? LostEndStreamEnd.DeclaredBeforeEndObj
+            : searched && objectEnd >= 0 ? LostEndStreamEnd.EndObj
+            : fits ? LostEndStreamEnd.Declared
+            : LostEndStreamEnd.Stop;
+
+        return kind switch
+        {
+            LostEndStreamEnd.EndObj => objectEnd,
+            LostEndStreamEnd.Stop => stop,
+            _ => declaredEnd,
+        };
+    }
+
+    /// <summary>
     /// Searches one read of a search for <c>endstream</c> — the parser's bytes, or a window of the file — for the first
     /// <c>endstream</c>, and for the first object header before it: returns where the data ends in the file, the
     /// end-of-line before the keyword left out, or -1 when the read holds no <c>endstream</c>, a header comes first, whose

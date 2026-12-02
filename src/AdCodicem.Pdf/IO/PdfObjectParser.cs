@@ -1115,10 +1115,9 @@ internal ref struct PdfObjectParser
     }
 
     /// <summary>
-    /// Ends the data of a stream whose search found no <c>endstream</c> before it stopped (#174): at the declared length,
-    /// when its object's <c>endobj</c> follows it; at that <c>endobj</c>, when it ends the object before the stop; at the
-    /// declared length, when it ends before the stop; at the stop otherwise — the next object, or the end of the data. What
-    /// a search <paramref name="reused"/> from another object keeps is a length taken unread (#280).
+    /// Ends the data of a stream whose search found no <c>endstream</c> before it stopped (#174) where
+    /// <see cref="StreamEnds.EndWithoutEndStream"/> says, the stop the next object or the end of the data. What a search
+    /// <paramref name="reused"/> from another object keeps is a length taken unread (#280).
     /// </summary>
     private PdfStream FinishWithoutEndStream(
         PdfDictionary dictionary, DeclaredLength declared, int dataStart, int length, StreamEndSearch search, bool reused)
@@ -1126,9 +1125,16 @@ internal ref struct PdfObjectParser
         var span = _memory.Span;
         var endOfData = _streamData is null ? span.Length : _streamData.SourceLength - _baseOffset;
         var stop = search.NextObject is { } next ? next - _baseOffset : endOfData;
-        var fits = length >= 0 && dataStart + (long)length <= stop;
         var upToStop = (int)Math.Min(stop - dataStart, int.MaxValue);
         var missing = search.NextObject is null ? EndStreamState.MissingBeforeEndOfFile : EndStreamState.MissingBeforeNextObject;
+        var end = StreamEnds.EndWithoutEndStream(
+            length < 0 ? -1 : dataStart + (long)length,
+            stop,
+            search.ObjectEnd < 0 ? -1 : search.ObjectEnd - _baseOffset,
+            search.EndObjAfterDeclared,
+            search.Searched,
+            out var kind);
+        var kept = (int)Math.Min(end - dataStart, int.MaxValue);
 
         if (!search.Searched)
         {
@@ -1136,7 +1142,7 @@ internal ref struct PdfObjectParser
             // and the length kept is taken without reading where the data ends, weighed as a confirmed one is (#280): once
             // the lengths so taken have kept as much of the file as they may, the data ends at a place an index gives inside
             // it, or reads empty, which is said whatever the length's form.
-            var kept = fits ? length : upToStop;
+            var fits = kind == LostEndStreamEnd.Declared;
             var placed = -1L;
             var taken = _streamData is { } provider ? provider.TakeUnread(_objectNumber, _baseOffset + dataStart, kept, out placed) : kept;
 
@@ -1179,22 +1185,13 @@ internal ref struct PdfObjectParser
         }
 
         // A search made for another object, whose data starts here too — one body that many headers name —, read where the
-        // data ends for that object, not for this one: what the exit below keeps, chosen as it chooses, is weighed as a
-        // length taken unread (#280).
-        if (reused)
+        // data ends for that object, not for this one: what the exit below keeps is weighed as a length taken unread (#280).
+        if (reused && TakeSearched(declared, dataStart, kept, null, search.NextObject, out var cut))
         {
-            var kept = fits && search.EndObjAfterDeclared ? length
-                : search.ObjectEnd >= 0 ? (int)Math.Min(search.ObjectEnd - _baseOffset - dataStart, int.MaxValue)
-                : fits ? length
-                : upToStop;
-
-            if (TakeSearched(declared, dataStart, kept, null, search.NextObject, out var cut))
-            {
-                return Finish(dictionary, dataStart, cut, span.Length);
-            }
+            return Finish(dictionary, dataStart, cut, span.Length);
         }
 
-        if (fits && search.EndObjAfterDeclared)
+        if (kind == LostEndStreamEnd.DeclaredBeforeEndObj)
         {
             if (KeepLengthFault(Fault(declared, dataStart, length, null, EndStreamState.MissingBeforeEndObj, null)))
             {
@@ -1210,25 +1207,23 @@ internal ref struct PdfObjectParser
             return Finish(dictionary, dataStart, length, span.Length);
         }
 
-        if (search.ObjectEnd >= 0)
+        if (kind == LostEndStreamEnd.EndObj)
         {
-            var taken = (int)Math.Min(search.ObjectEnd - _baseOffset - dataStart, int.MaxValue);
-
-            if (KeepLengthFault(Fault(declared, dataStart, taken, null, EndStreamState.MissingBeforeEndObj, search.NextObject)))
+            if (KeepLengthFault(Fault(declared, dataStart, kept, null, EndStreamState.MissingBeforeEndObj, search.NextObject)))
             {
                 WarnLengthFault(
                     PdfDiagnosticCodes.StreamTruncated,
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"{Describe(declared)}, and no endstream follows its data {Where(search.NextObject)}: its object's endobj ends it, after {CountText.Bytes(taken)}."),
+                        $"{Describe(declared)}, and no endstream follows its data {Where(search.NextObject)}: its object's endobj ends it, after {CountText.Bytes(kept)}."),
                     dataStart);
             }
 
             _endObjAfterStream = EndObjState.Present;
-            return Finish(dictionary, dataStart, taken, span.Length);
+            return Finish(dictionary, dataStart, kept, span.Length);
         }
 
-        if (fits)
+        if (kind == LostEndStreamEnd.Declared)
         {
             if (KeepLengthFault(Fault(declared, dataStart, length, null, missing, search.NextObject)))
             {

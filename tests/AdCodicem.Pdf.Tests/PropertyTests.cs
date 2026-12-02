@@ -574,6 +574,67 @@ public class PropertyTests
     }
 
     [Fact]
+    public void A_load_and_the_scan_end_the_data_of_a_stream_with_no_endstream_alike_wherever_both_stop_at_the_same_header()
+    {
+        // A load chooses where the data of a stream that lost its endstream ends from what its search found, up to the next
+        // object the index places or the first header the bytes hold; the scan for the memo, which reads no index, up to that
+        // header, or the end of the file. Wherever both stop at the same place, the data ends where it does for both, but for
+        // a header the scan counts in the data a byte past its start, where a declared length runs past it.
+        var pieces = Gen.Frequency(
+            (24, Gen.Elements(
+                "endobj", "endobj ", "obj", "end", "%", "% c", "% endobj", "\n", "\r\n", "\r", " ", "x", "1", "12", "0", "(", ")")),
+            (1, Gen.Constant(new string('x', 9000))));
+        var cases =
+            from count in Gen.Choose(0, 30)
+            from parts in Gen.ArrayOf(pieces, count)
+            from tail in Gen.Elements(string.Empty, "\n", "\nendobj", "\nendobj\n", "\r\nendobj\r\n", " endobj ", "\n% c\nendobj\n", "\n7 0 obj\n", "x")
+            from length in Gen.Frequency((12, Gen.Choose(-1, 60)), (1, Gen.Constant(100_000)))
+            from last in Gen.Elements(false, true)
+            select (Data: string.Concat(parts) + tail, Length: length, Last: last);
+
+        Check.One(Settings, Prop.ForAll(cases.ToArbitrary(), drawn =>
+        {
+            var file = new HandWrittenFile();
+            var rows = new Dictionary<int, long>
+            {
+                [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+                [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            };
+            var head = drawn.Length < 0 ? "5 0 obj\n<< >>\nstream\n" : string.Create(CultureInfo.InvariantCulture, $"5 0 obj\n<< /Length {drawn.Length} >>\nstream\n");
+            rows[5] = file.Position;
+            file.Raw(head + drawn.Data + "\n");
+            var dataStart = rows[5] + head.Length;
+
+            if (!drawn.Last)
+            {
+                rows[6] = file.Object(6, "(six)");
+            }
+
+            file.Table(7, rows, "/Size 7 /Root 1 0 R");
+            var bytes = file.Bytes;
+
+            var first = FirstHeaderReadPartly(bytes[(int)dataStart..], []);
+            var header = first < 0 ? -1 : dataStart + first - HeaderDataStart;
+            var placed = drawn.Last ? bytes.Length : rows[6];
+            var loadStop = header >= 0 && header < placed ? header : placed;
+            var scanStop = header >= 0 ? header : bytes.Length;
+
+            if (loadStop != scanStop)
+            {
+                return;
+            }
+
+            using var document = PdfDocument.Open(bytes);
+            var loaded = dataStart + document.GetObject(new PdfObjectId(5)).AsStream().Required().RawLength;
+            var declaredEnd = drawn.Length < 0 ? long.MaxValue : dataStart + drawn.Length;
+            var counted = header >= 0 && declaredEnd != long.MaxValue && declaredEnd > header && loaded == header;
+
+            document.Reader.ScannedDataEnd(dataStart, declaredEnd, out var emptied).Should().Be(counted ? loaded + 1 : loaded, drawn.Data);
+            emptied.Should().BeFalse();
+        }));
+    }
+
+    [Fact]
     public void A_property_failure_replays_from_its_seed()
     {
         // The guarantee the remarks above claim, asserted rather than assumed: the same seed draws the

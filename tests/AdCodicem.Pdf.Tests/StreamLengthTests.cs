@@ -417,12 +417,12 @@ public class StreamLengthTests
     }
 
     [Fact]
-    public void The_search_stops_at_an_object_the_index_as_written_places_though_a_rebuilt_index_lacks_it()
+    public void The_search_stops_where_the_zeros_a_row_of_the_index_as_written_names_end_though_a_rebuilt_index_lacks_its_object()
     {
         // PDFium's urban planning report, object 695: a block of zeros erased the end of the stream's data, its endstream
-        // and the objects after it, their headers with them. The rebuilt index lacks them, and the first header the bytes
-        // still hold is object 7's; the index as written still places object 6 there, nearer, and the endstream past it is
-        // object 7's.
+        // and the objects after it, their headers with them. The rebuilt index lacks them; the index as written still places
+        // object 6 in the zeros, which end at object 7's header, the first the bytes still hold: the search stops there, and
+        // the endstream past it, object 7's, is not taken (#368).
         var data = Data(3 * Window);
         var file = Document(
             (StreamNumber, Stream(data.Length, data)),
@@ -439,10 +439,10 @@ public class StreamLengthTests
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
         stream.Data.Length.Should().Be(data.Length);
-        seven.Should().BeGreaterThan(erased, "the first header the bytes hold after the data is object 7's");
+        seven.Should().BeGreaterThan(erased, "object 6's row names the zeros before object 7's header");
         document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle()
             .Which.Message.Should().Be(
-                Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {erased}; the declared length is kept."));
+                Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {seven}; the declared length is kept."));
     }
 
     [Fact]
@@ -497,6 +497,205 @@ public class StreamLengthTests
         });
         document.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(
             Invariant($"The stream declared {data.Length + 400} bytes, and no endstream follows its data before the next object, at {twelve}: its object's endobj ends it, after {data.Length + "\nendstreax".Length} bytes."));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-40, false)]
+    [InlineData(-40, true)]
+    public void A_declared_length_that_fits_before_the_next_object_is_kept_though_that_object_s_row_is_shifted_back_into_the_data(int shift, bool pastWindow)
+    {
+        // Object 5 lost its endstream and its endobj, and its declared length ends before object 6's header. A row of object
+        // 6 shifted back into object 5's data names no header there, and bounds nothing: the data reads as with the row
+        // exact (#368).
+        var data = Data(pastWindow ? 3 * Window : 1302);
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[StreamNumber] = file.Position;
+        file.Raw(Invariant($"{StreamNumber} 0 obj\n") + Stream(data.Length, data, end: "\n"));
+        var six = file.Object(6, "(six)");
+        rows[6] = six + shift;
+        file.Table(7, rows, "/Size 7 /Root 1 0 R");
+        var bytes = file.Bytes;
+
+        using var document = PdfDocument.Open(bytes);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
+
+        document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
+        fault.Taken.Should().Be(data.Length);
+        fault.EndStream.Should().Be(EndStreamState.MissingBeforeNextObject);
+        fault.NextObject.Should().Be(six);
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
+            Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {six}; the declared length is kept."));
+    }
+
+    [Fact]
+    public void A_stream_s_own_row_shifted_into_white_space_in_its_data_bounds_nothing_of_its_search()
+    {
+        // Object 5's row points into a run of white space at the start of its own data, where a load finds no header and
+        // finds its own near it. The search for its lost endstream steps that row over, which would otherwise stop it where
+        // the run ends: it stops at object 6, and the object's endobj, which follows the declared length, keeps it.
+        var data = new string(' ', 200) + Data(300);
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [StreamNumber] = file.Object(StreamNumber, Stream(data.Length, data, end: string.Empty)),
+            [6] = file.Object(6, "(six)"),
+        };
+        var bytes = file.Bytes;
+        rows[StreamNumber] = DataStartOf(bytes, StreamNumber) + 10;
+        file.Table(7, rows, "/Size 7 /Root 1 0 R");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
+
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
+            Invariant($"The stream has no endstream: its object's endobj follows the {data.Length} bytes it declared, which are taken as its data."));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-40)]
+    [InlineData(-400)]
+    public void Rows_in_a_block_of_zeros_stop_a_lost_endstream_s_search_where_the_zeros_end_however_far_into_them_they_point(int shift)
+    {
+        // As in PDFBox's damaged report, a block of zeros erased the end of object 5's data, its endstream, object 6 and the
+        // start of object 7, a stream whose data and endstream survive. The rows of objects 6 and 7, shifted or not, name
+        // zeros a read cannot see past, or data before them: the search stops where the zeros end, before object 7's
+        // endstream, and the declared length, which fits before there, is kept whatever the shift (#368).
+        var data = Data(1302);
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [StreamNumber] = file.Object(StreamNumber, Stream(data.Length, data)),
+        };
+        rows[6] = file.Object(6, "(" + new string('p', 2000) + ")") + shift;
+        rows[7] = file.Object(7, Stream(50, Data(50))) + shift;
+        rows[8] = file.Object(8, "(eight)");
+        file.Table(9, rows, "/Size 9 /Root 1 0 R");
+        var bytes = file.Bytes;
+        var dataStart = DataStartOf(bytes, StreamNumber);
+        var zerosEnd = DataStartOf(bytes, 7) + 20;
+        Array.Clear(bytes, (int)dataStart + 1000, (int)(zerosEnd - dataStart - 1000));
+
+        using var document = PdfDocument.Open(bytes);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
+
+        document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
+        fault.NextObject.Should().Be(zerosEnd);
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(
+            Invariant($"The stream declared {data.Length} bytes, and no endstream follows them before the next object, at {zerosEnd}; the declared length is kept."));
+    }
+
+    [Fact]
+    public void A_row_that_names_white_space_running_to_the_end_of_the_file_bounds_no_search()
+    {
+        // Object 6's row names the white space that ends the file, past its table: no object starts there, and the search for
+        // object 5's lost endstream runs to the end of the file, where its declared length fits.
+        var data = Data(300);
+        var bytes = Written(data, Written(data, 0).Length - 100);
+
+        using var document = PdfDocument.Open(bytes);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
+
+        document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
+        fault.EndStream.Should().Be(EndStreamState.MissingBeforeEndOfFile);
+        fault.NextObject.Should().BeNull();
+
+        // The rows are as wide whatever they place: the file is as long, whatever object 6's places.
+        static byte[] Written(string data, long row)
+        {
+            var file = new HandWrittenFile();
+            var rows = new Dictionary<int, long>
+            {
+                [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+                [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+                [6] = row,
+            };
+            rows[StreamNumber] = file.Position;
+            file.Raw(Invariant($"{StreamNumber} 0 obj\n") + Stream(data.Length, data, end: "\nx\n"));
+            file.Table(7, rows, "/Size 7 /Root 1 0 R");
+            file.Raw(new string(' ', 200));
+            return file.Bytes;
+        }
+    }
+
+    [Fact]
+    public void A_row_that_names_white_space_the_source_stops_giving_bounds_the_search_where_it_points()
+    {
+        // The file shrinks under the document in the white space object 6's row names before its header, past what a read at
+        // the row holds: where the run ends cannot be read, and the row bounds the search for object 5's lost endstream where
+        // it points, as a sound row does. Object 5's endobj before it ends the data.
+        var data = Data(300);
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [StreamNumber] = file.Object(StreamNumber, Stream(data.Length + 400, data, end: string.Empty)),
+        };
+        var blank = file.Position;
+        rows[6] = blank;
+        file.Raw(new string(' ', 300));
+        file.Object(6, "(six)");
+        file.Table(7, rows, "/Size 7 /Root 1 0 R");
+        var source = new CutShortSource(file.Bytes);
+
+        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+        source.CutAt((int)blank + 100);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().Data.Length.Should().Be(data.Length);
+
+        document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
+        fault.NextObject.Should().Be(blank);
+    }
+
+    [Theory]
+    [InlineData(PdfFileReader.PlacedHeaderReads - 1, true)]
+    [InlineData(PdfFileReader.PlacedHeaderReads, false)]
+    public void The_search_for_a_lost_endstream_reads_64_places_the_index_gives_past_the_data_for_a_header_to_stop_at_and_no_more(int missing, bool stopsAtRow)
+    {
+        // Object 5 lost its endstream and its endobj. Object 6's row names a header a load reads, which the bytes' rule does
+        // not take, a regular byte before it: it stops the search. Rows of objects 10 on point into the data before it, and
+        // name no header: each is read, as many as the search reads, and past them no row stops the search, which runs to
+        // object 7's header, where the declared length fits (#368).
+        var data = Data(5 * PdfFileReader.PlacedHeaderReads);
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[StreamNumber] = file.Position;
+        var head = Invariant($"{StreamNumber} 0 obj\n<< /Length {data.Length + 100} >>\nstream\n");
+        file.Raw(head + data + "\nx12 0 obj\n" + Data(200) + "\n");
+        var dataStart = rows[StreamNumber] + head.Length;
+        var placed = dataStart + data.Length + "\nx".Length;
+        rows[6] = placed;
+        var seven = file.Object(7, "(seven)");
+        rows[7] = seven;
+
+        for (var row = 0; row < missing; row++)
+        {
+            rows[10 + row] = dataStart + 1 + (5 * row);
+        }
+
+        file.Table(10 + missing, rows, Invariant($"/Size {10 + missing} /Root 1 0 R"));
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
+
+        stream.Data.Length.Should().Be(stopsAtRow ? (int)(placed - dataStart) : data.Length + 100);
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Should().ContainSingle().Which.Message.Should().Be(stopsAtRow
+            ? Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {placed}; the {placed - dataStart} bytes up to that object are taken as its data.")
+            : Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows them before the next object, at {seven}; the declared length is kept."));
     }
 
     [Theory]
@@ -591,11 +790,11 @@ public class StreamLengthTests
     public void The_start_and_the_end_of_the_search_bound_an_object_header_as_white_space_does(bool atStart)
     {
         // The data starts with a header: nothing before it is read, and the search stops where it starts. Or the data ends
-        // with one, and the index as written places object 6 at the byte after its obj: the search ends there, and the
-        // header stops it where it starts, before that offset.
+        // with one, and the index as written places object 6 at the byte after its obj, where object 13's header follows:
+        // the search ends there, and the header stops it where it starts, before that offset.
         var data = Data(3 * Window);
         var file = Document(
-            (StreamNumber, Stream(data.Length + 400, atStart ? "12 0 obj\n" + data : data + "\n12 0 obj", end: string.Empty)),
+            (StreamNumber, Stream(data.Length + 400, atStart ? "12 0 obj\n" + data : data + "\n12 0 obj", end: atStart ? string.Empty : "\n13 0 obj")),
             (6, "(" + new string('p', 2000) + ")"));
         var dataStart = DataStartOf(file, StreamNumber);
         var header = atStart ? dataStart : dataStart + data.Length + 1;
@@ -1644,13 +1843,13 @@ public class StreamLengthTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_stream_past_the_window_stops_where_the_index_as_written_places_the_next_object_whether_or_not_it_was_found_elsewhere_first(bool nextReadFirst)
+    public void A_row_one_byte_into_the_next_header_bounds_no_search_whether_or_not_its_object_was_found_elsewhere_first(bool nextReadFirst)
     {
         // As the IBM QMF manual's entries do, object 16's points one byte into its header, at "6 0 obj": reading object 16
         // finds it a byte before, and corrects the index the reader reads with. The search for object 5's endstream, which
-        // it lost, is bounded by the index as the file wrote it, and stops at the same place whether object 16 was read and
-        // found first or not. Its endobj lies before that place, but a byte of object 16's header lies between: the data
-        // runs to the place the index gives, and holds the endobj, whether the object ends there unknown (#174).
+        // it lost, reads the row of the index as the file wrote it as a load does, which takes no header from a place that
+        // cuts a number: the row bounds nothing, whether object 16 was read and found first or not, and the search stops at
+        // the header the bytes hold, object 5's endobj before it ending the data (#174, #368).
         var data = Data(3 * Window);
         var file = Document((StreamNumber, Stream(data.Length + 100, data, end: "\n")), (16, "(" + new string('p', 200) + ")"));
         var header = HeaderOf(file, 16);
@@ -1668,13 +1867,12 @@ public class StreamLengthTests
 
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
-        var taken = (int)(header + 1 - DataStartOf(file, StreamNumber));
-        stream.Data.Length.Should().Be(taken);
+        stream.Data.Length.Should().Be(data.Length + 1);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
-        fault.NextObject.Should().Be(header + 1, "the index as written places object 16 there");
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid).Which.Message.Should().Be(
-            Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {header + 1}; the {taken} bytes up to that object are taken as its data."));
-        document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeFalse("the data holds an endobj, which may be the object's own");
+        fault.NextObject.Should().Be(header, "the bytes hold object 16's header there");
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated).Which.Message.Should().Be(
+            Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {header}: its object's endobj ends it, after {data.Length + 1} bytes."));
+        document.Reader.IsEndObjMissing(StreamNumber, out _).Should().BeFalse("the object ends with its own endobj");
     }
 
     [Theory]
@@ -1720,16 +1918,16 @@ public class StreamLengthTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void The_next_object_a_search_stops_at_is_where_the_index_as_written_places_it_though_a_deferred_length_corrected_an_entry(bool copiedFirst)
+    public void A_search_past_rows_that_miss_their_headers_stops_at_the_header_the_bytes_hold_though_a_deferred_length_corrected_an_entry(bool copiedFirst)
     {
         // The newest section is a cross-reference stream past the first window whose length is 7 bytes long: searching it
         // sorts the offsets of an index still empty. The older one's /Length names object 10, whose entry lies 2 bytes
         // before its header, in the endobj of object 5: the chain does not read it there, and takes the stream's data up to
         // its endstream (#182). Once the chain is read, the /Length is read and checked: object 10 is found near its entry,
-        // which is corrected behind a copy of the index as the file wrote it. Object 5 lost its endstream; its search stops
-        // where that index places the next object, 2 bytes before object 10's header, whether reading object 6 — whose entry
-        // points one byte into its header — corrected the index the reader reads with since, or not. That place cuts object
-        // 5's endobj: the data runs to it (#174).
+        // which is corrected behind a copy of the index as the file wrote it. Object 5 lost its endstream. That index places
+        // object 10 in object 5's endobj, and object 6 one byte into its header: neither row names a header, and neither
+        // bounds the search, which stops at object 10's header, whether reading object 6 corrected the index the reader reads
+        // with since, or not. Object 5's endobj before it ends the data (#174, #368).
         var data = Data(3 * Window);
         var file = LengthObjectOffItsEntry(data, out var tenAt);
 
@@ -1746,13 +1944,12 @@ public class StreamLengthTests
 
         var stream = document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required();
 
-        var taken = (int)(tenAt - 2 - DataStartOf(file, StreamNumber));
-        stream.Data.Length.Should().Be(taken);
+        stream.Data.Length.Should().Be(data.Length);
         document.Reader.TryGetStreamLengthFault(StreamNumber, out var fault).Should().BeTrue();
-        fault.NextObject.Should().Be(tenAt - 2);
-        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamLengthInvalid && d.Position == DataStartOf(file, StreamNumber))
+        fault.NextObject.Should().Be(tenAt);
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.StreamTruncated && d.Position == DataStartOf(file, StreamNumber))
             .Which.Message.Should().Be(
-                Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {tenAt - 2}; the {taken} bytes up to that object are taken as its data."));
+                Invariant($"The stream declared {data.Length + 100} bytes, and no endstream follows its data before the next object, at {tenAt}: its object's endobj ends it, after {data.Length} bytes."));
     }
 
     [Theory]
@@ -3248,7 +3445,7 @@ public class StreamLengthTests
         ("remote/opf-format-corpus/quartz-word-samhsa-prevention-pathways-fact-sheet.pdf", 72, 145068, 8458, "The stream declared 8434 bytes but ended after 8458."),
         ("remote/opf-format-corpus/jhove-hul-35-atypon-pdfplus-journal-article.pdf", 49, 249330, 1647, "The stream declared 62065 bytes but ended after 1647."),
         ("remote/opf-format-corpus/jhove-hul-35-pdfium-urban-planning-report.pdf", 695, 19901349, 202154, "The stream declared 202154 bytes, and no endstream follows them before the next object, at 20103524; the declared length is kept."),
-        ("remote/pdfbox/distiller6-zeroed-object-stream-pdfbox3947.pdf", 417, 1670741, 1302, "The stream declared 1302 bytes, and no endstream follows them before the next object, at 1672062; the declared length is kept."),
+        ("remote/pdfbox/distiller6-zeroed-object-stream-pdfbox3947.pdf", 417, 1670741, 1302, "The stream declared 1302 bytes, and no endstream follows them before the next object, at 1703936; the declared length is kept."),
         ("remote/ipres2017/t02-05-01-015-invalid-stream-length-in-dictionary.pdf", 4, 316, 68, "The stream's /Length is a real number, 61.5, not a non-negative integer; its data ends after 68 bytes."),
         ("remote/ipres2017/t02-05-01-016-stream-length-missing-in-dictionary.pdf", 4, 304, 68, "The stream has no /Length; its data ends after 68 bytes."),
         ("remote/opf-format-corpus/jhove-hul-157-tiff2pdf-1996-journal-article-scan.pdf", 16, 542577, 5555, "The stream's /Length names object 18 0, which holds a stream, not a non-negative integer; its data ends after 5555 bytes."),

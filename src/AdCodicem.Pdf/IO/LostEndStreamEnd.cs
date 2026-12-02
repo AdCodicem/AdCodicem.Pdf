@@ -1,0 +1,20 @@
+namespace AdCodicem.Pdf.IO;
+
+/// <summary>
+/// What ends the data of a stream whose search for <c>endstream</c> found none before it stopped
+/// (<see cref="StreamEnds.EndWithoutEndStream"/>).
+/// </summary>
+internal enum LostEndStreamEnd : byte
+{
+    /// <summary>The declared length, which ends where the search stopped or before, and which the object's <c>endobj</c> follows.</summary>
+    DeclaredBeforeEndObj,
+
+    /// <summary>The object's <c>endobj</c>, which only white space and comments part from where the search stopped.</summary>
+    EndObj,
+
+    /// <summary>The declared length, which ends where the search stopped or before, and which nothing else confirms.</summary>
+    Declared,
+
+    /// <summary>Where the search stopped: the declared length runs past it, or there is none.</summary>
+    Stop,
+}

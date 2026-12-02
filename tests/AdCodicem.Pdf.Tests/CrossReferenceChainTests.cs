@@ -13465,17 +13465,17 @@ public class CrossReferenceChainTests
     public void A_section_the_search_near_an_offset_takes_bounds_the_searches_for_endstream_with_its_rows()
     {
         // The newest table's /Prev names a place three bytes into the older table's xref keyword: the search near it takes
-        // that table, whose row for 6 places it where stream 5's data goes on. Stream 5 declares 100 bytes, which no
-        // endstream follows: its data is searched up to the next object the index places, 6, not to the endstream past it
-        // (#320).
+        // that table, whose row for 6 places it where stream 5's data goes on, at a header a load reads there, which the
+        // bytes' rule does not take, a regular byte before it. Stream 5 declares 100 bytes, which no endstream follows: its
+        // data is searched up to the next object the index places, 6, not to the endstream past it (#320, #368).
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long>
         {
             [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
             [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
         };
-        rows[5] = file.Object(5, "<< /Length 100 >>\nstream\nabc\nXYZ endstream");
-        rows[6] = rows[5] + "5 0 obj\n<< /Length 100 >>\nstream\nabc\n".Length;
+        rows[5] = file.Object(5, "<< /Length 100 >>\nstream\nabc\nx12 0 obj XYZ endstream");
+        rows[6] = rows[5] + "5 0 obj\n<< /Length 100 >>\nstream\nabc\nx".Length;
         var older = file.Table(7, rows, "/Size 7 /Root 1 0 R");
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 7 /Root 1 0 R /Prev {older + 3} >>\nstartxref\n{newest}\n%%EOF\n"));
@@ -13484,7 +13484,7 @@ public class CrossReferenceChainTests
         var data = document.GetObject(new PdfObjectId(5)).AsStream().Required().Data;
 
         document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.XRefOffsetAdjusted);
-        Encoding.ASCII.GetString(data.GetBytes().Span).Should().Be("abc\n");
+        Encoding.ASCII.GetString(data.GetBytes().Span).Should().Be("abc\nx");
     }
 
     [Fact]
