@@ -2498,14 +2498,14 @@ public class ReaderLimitsTests
             "a note that names the data stream it fills" => "a note about the data stream it fills\n",
             "over a mebibyte of plain text" => string.Concat(Enumerable.Repeat("plain text the attached form carries, line after line of it\n", 18_000)),
             "a header in a comment whose string runs over a header of object 12" =>
-                "% 98 0 obj (a string that runs on\n12 0 obj (attached) on to here) about the data stream the form fills\n",
+                "% 98 0 obj (a string that runs on\nsee 12 0 obj (attached) on to here) about the data stream the form fills\n",
             "a stream header in a comment whose dictionary spells endstream" =>
                 "% 98 0 obj << /Length 97 0 R /X (endstream) >> stream\nplain text the attached form carries\n",
             "a stream whose dictionary spells endstream and whose length an object in its data holds" =>
                 "98 0 obj << /Length 97 0 R /X (endstream) >> stream\n97 0 obj 3 endobj\nplain text about the data stream it fills\n",
             "a trailer keyword past the first endstream, in a comment between a header's tokens" => "4 0\n%endstream %trailer\nobj (one\n%) ",
             "a trailer keyword past the first endstream, in a comment between the tokens of a header whose string holds a header of object 12" =>
-                "4 0\n%endstream %trailer\nobj (line one\n12 0 obj (attached)\nline two)\nendobj\nplain text\n",
+                "4 0\n%endstream %trailer\nobj (line one\nsee 12 0 obj (attached)\nline two)\nendobj\nplain text\n",
             _ => "",
         };
         var data = "%FDF-1.2\n" + (writer == "the attached file itself" ? other : "") + Form + (writer == "the attached file, past its first object" ? other : "") +
@@ -2604,7 +2604,7 @@ public class ReaderLimitsTests
                 Form.Replace("%FDF-1.2\n", writer == "the attached file itself" ? "%FDF-1.2\n11 0 obj\n40\nendobj\n" : "%FDF-1.2\n", StringComparison.Ordinal) +
                 Cut + "plain text\n%",
             "a dictionary that spells endstream before it, a commented header whose string runs over a header of object 12" =>
-                Form + Cut + "% 50 0 obj (a string that runs on\n12 0 obj (attached) still the string) the end\nplain text\n",
+                Form + Cut + "% 50 0 obj (a string that runs on\nsee 12 0 obj (attached) still the string) the end\nplain text\n",
             _ => Form + "98 0 obj << /Length 97 0 R /X (endstream) >> stream\n96 0 obj << /Length 5 /Y (endstream) >> stream\nabc\n" +
                 "95 0 obj (x) endobj\nplain text\n%",
         };

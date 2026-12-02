@@ -714,13 +714,20 @@ public class DocumentReaderTests
 
     /// <summary>
     /// Object 4's row near a header of object 4 inside another object, or a comment, or past where the window's start cuts an
-    /// end-of-file marker, or on the line of a string the window's start cuts: the body, where the row points, and the
+    /// end-of-file marker, or on the line of a string the window's start cuts, or near object 4's own header whose tokens a
+    /// comment that holds a <c>trailer</c> keyword or another header parts: the body, where the row points, and the
     /// definition served, or null where the index is rebuilt, with what it serves.
     /// </summary>
     public static readonly TheoryData<string, string, long, string?, string?> HeadersInsideOtherObjects = new()
     {
         { "4 0 obj\n(four)\nendobj\n3 0 obj\n(quoted: 4 0 obj (fake))\nendobj\n", "4 0 obj (fake", 3, "4 0 obj\n(four", "four" },
-        { "3 0 obj\n(see\n4 0 obj (fake)\nin the old file)\nendobj\n4 0 obj\n(four)\nendobj\n", "4 0 obj (fake", 2, "4 0 obj\n(four", "four" },
+        { "3 0 obj\n(see\nthe 4 0 obj (fake)\nin the old file)\nendobj\n4 0 obj\n(four)\nendobj\n", "4 0 obj (fake", 2, "4 0 obj\n(four", "four" },
+        { "4 % trailer\n0 obj\n(four)\nendobj\n", "4 % trailer", 3, "4 % trailer", "four" },
+        { "4 % trailer\n0 obj\n(four)\nendobj\n", "4 % trailer", -3, "4 % trailer", "four" },
+        { "4 0 % trailer\nobj\n(four)\nendobj\n", "4 0 % trailer", 3, "4 0 % trailer", "four" },
+        { "4 0 % trailer\nobj\n(four)\nendobj\n", "4 0 % trailer", -3, "4 0 % trailer", "four" },
+        { "4\n% 9 0 obj\n0 obj\n(four)\nendobj\n", "4\n% 9 0 obj", 3, "4\n% 9 0 obj", "four" },
+        { "4\n% 9 0 obj\n0 obj\n(four)\nendobj\n", "4\n% 9 0 obj", -3, "4\n% 9 0 obj", "four" },
         { "% 4 0 obj (fake) endobj\n4 0 obj\n(four)\nendobj\n", "4 0 obj (fake", 3, "4 0 obj\n(four", "four" },
         { "% 4 0 obj (four) endobj\n", "% 4 0 obj", 0, null, null },
         { AttachedFile(41) + "4 0 obj\n(four)\nendobj\n", "4 0 obj\n(attached", 5, "4 0 obj\n(four", "four" },
@@ -746,7 +753,8 @@ public class DocumentReaderTests
         // confirmed is taken as the bytes give it, after any the scan takes between objects. A header glued to an end-of-file
         // marker that the window's start cuts is found, as the scan finds it, where its number starts within 512 bytes of the
         // row; so is one whose number lies on the line of a string the window's start cuts, whether or not the bytes searched
-        // hold the % the string holds, its number the window's first byte as well (#369).
+        // hold the % the string holds, its number the window's first byte as well (#369), and one whose tokens a comment that
+        // holds a trailer keyword or another header parts, the scan judging its number from its own line (#358).
         var (file, _) = NearbyFiles.FourNear(body, anchor, shift);
         using var document = PdfDocument.Open(file);
 
@@ -5245,7 +5253,8 @@ public class DocumentReaderTests
 
     [Theory]
     [InlineData("stream data whose direct /Length endstream confirms", false)]
-    [InlineData("a string", false)]
+    [InlineData("a string that holds the header within a line", false)]
+    [InlineData("a string that holds the header at a line's start", true)]
     [InlineData("a string that holds endobj", true)]
     [InlineData("a string the end of the file leaves open", true)]
     [InlineData("a string a comment holding the word obj comes before", true)]
@@ -5265,10 +5274,10 @@ public class DocumentReaderTests
         // tree. Where the length is not confirmed — an indirect one whose object holds a note before it, which the scan
         // reads within 64 bytes of the object's header alone —, the data ends at the next header, as a load's search ends
         // it, and the header there is taken, the last definition winning (#171); past its endstream, wherever
-        // the end of the scan's piece parts the keyword, a comment hides one again. A string that holds endobj, or one the
-        // end of the file leaves open, runs past its object's end, as one an unbalanced parenthesis runs on does, and
-        // delimits nothing: the header on the line after its start is taken as the bytes give it. So it is where a comment
-        // that holds the word obj comes between the object's header and its value.
+        // the end of the scan's piece parts the keyword, a comment hides one again. A string that holds endobj, or a header at
+        // a line's start (#357), or one the end of the file leaves open, runs past its object's end, as one an unbalanced
+        // parenthesis runs on does, and delimits nothing: the header on the line after its start is taken as the bytes give
+        // it. So it is where a comment that holds the word obj comes between the object's header and its value.
         const string Injected = "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 /Injected true >>\nendobj\n";
         var file = new HandWrittenFile();
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -5281,7 +5290,10 @@ public class DocumentReaderTests
             case "stream data whose direct /Length endstream confirms":
                 file.Object(5, $"<< /Length {length} >>\nstream\n{Injected}\nendstream");
                 break;
-            case "a string":
+            case "a string that holds the header within a line":
+                file.Object(5, "(\nquoted: " + Injected[..Injected.IndexOf("endobj", StringComparison.Ordinal)] + ")");
+                break;
+            case "a string that holds the header at a line's start":
                 file.Object(5, "(\n" + Injected[..Injected.IndexOf("endobj", StringComparison.Ordinal)] + ")");
                 break;
             case "a string that holds endobj":
@@ -5374,13 +5386,41 @@ public class DocumentReaderTests
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.TrailerRootRecovered);
     }
 
+    [Theory]
+    [InlineData("(lorem-ip")]
+    [InlineData("<")]
+    public void A_string_a_cut_leaves_open_hides_no_object_an_update_after_it_starts_a_line_with(string opening)
+    {
+        // The file is cut inside object 22's string, and an update is appended after it: object stream 9, which holds the
+        // new catalog, its data a stray parenthesis among it, as binary data holds one. The literal string runs through the
+        // update's header and dictionary and closes at that parenthesis, the hexadecimal one at the end of the dictionary,
+        // before any endobj. A string that holds an object header at a line's start runs past its object's end (#357): the
+        // update's object stream is taken, and the catalog it holds served.
+        const string Members = "1 0 )<< /Type /Catalog /Pages 2 0 R /Updated true >>";
+        var file = new HandWrittenFile();
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        file.Raw("22 0 obj\n" + opening);
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"\n9 0 obj\n<< /Type /ObjStm /N 1 /First 5 /Length {Members.Length} >>\nstream\n"));
+        file.Raw(Members + "\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Catalog.Required().ContainsKey(PdfName.Get("Updated")).Should().BeTrue();
+    }
+
     [Theory(Timeout = 60_000)]
-    [InlineData("[ true (\n{2}\n) ]", false)]
-    [InlineData("<< /Flag true /Odd ) /Note (\n{2}\n) >>", false)]
-    [InlineData("(\n{2}\nendobjects)", false)]
-    [InlineData("(\n{2}\nsendobj)", false)]
-    [InlineData("<< % objects\n/Note (\n{2}\n) >>", false)]
-    [InlineData("<< % subobj\n/Note (\n{2}\n) >>", false)]
+    [InlineData("[ true (\nsee {2}\n) ]", false)]
+    [InlineData("<< /Flag true /Odd ) /Note (\nsee {2}\n) >>", false)]
+    [InlineData("(\nsee {2}\nendobjects)", false)]
+    [InlineData("(\nsee {2}\nsendobj)", false)]
+    [InlineData("<< % objects\n/Note (\nsee {2}\n) >>", false)]
+    [InlineData("<< % subobj\n/Note (\nsee {2}\n) >>", false)]
+    [InlineData("(\n% {2}\n)", false)]
+    [InlineData("(\n{2}\n)", true)]
+    [InlineData("( \n \t{2}\n)", true)]
+    [InlineData("(\r{2}\r)", true)]
+    [InlineData("<\n{2}\n>", true)]
     [InlineData("(endobj\n{2}\n)", true)]
     [InlineData("(\n{2}\nendobj)", true)]
     [InlineData("true (\n{2}\n)", true)]
@@ -5391,10 +5431,12 @@ public class DocumentReaderTests
     [InlineData("[ (\n6 0 obj (six\n{2}\n)\n) stream ]", true)]
     public async Task A_rebuild_delimits_an_object_as_a_load_lexes_its_value(string value, bool injected)
     {
-        // Object 5's value holds, on a line of its own inside a string, a second page tree, object 2 again, marked /Injected.
+        // Object 5's value holds, on a line inside a string, a second page tree, object 2 again, marked /Injected.
         // The scan delimits object 5 as a load lexes it: a keyword or a stray parenthesis inside a container is one of its
         // tokens, and endobj inside a string a word only where no regular character runs into it, so the string, delimited,
-        // hides the header. A string that holds endobj as a word runs past its object's end and delimits nothing; a value
+        // hides the header a word comes before on its line. A string that holds endobj as a word, or a header at a line's
+        // start, past white space alone, as the next object's header ends a container a value leaves open (#357), runs past
+        // its object's end and delimits nothing; a value
         // that ends with its first token — true, a stray >>, an integer that a second one follows, then neither R nor obj —
         // leaves the string after it between objects, and one no load reads, a stray parenthesis, has what follows its
         // header read as the bytes give it: the header on its own line is taken (#171).
@@ -5525,16 +5567,17 @@ public class DocumentReaderTests
     [Fact]
     public void An_object_a_piece_cuts_is_delimited_under_a_MaxObjectLength_smaller_than_a_first_window()
     {
-        // Object 5, a string of 2 KB that holds on a line of its own a second object 9, starts a thousand bytes before the end
-        // of the scan's first piece, under a MaxObjectLength of 4 KB. The scan gave a value its piece cuts up before reading
-        // any window, as though the window it was about to read reached the bound: object 5 was not delimited, and object 9
-        // defined again. It reads from the header as far as the bound, and object 5, within it, hides the header (#171).
+        // Object 5, a string of 2 KB that holds a second object 9 on a line, after a word, starts a thousand bytes before the
+        // end of the scan's first piece, under a MaxObjectLength of 4 KB. The scan gave a value its piece cuts up before
+        // reading any window, as though the window it was about to read reached the bound: object 5 was not delimited, and
+        // object 9 defined again. It reads from the header as far as the bound, and object 5, within it, hides the header
+        // (#171).
         var file = new HandWrittenFile();
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
         file.Object(9, "(real nine)");
         file.Raw("%" + new string('-', (1024 * 1024) - 1000 - (int)file.Position) + "\n");
-        file.Object(5, "(" + new string('x', 900) + "\n9 0 obj\n(inner)\n" + new string('x', 1000) + ")");
+        file.Object(5, "(" + new string('x', 900) + "\nquoted: 9 0 obj\n(inner)\n" + new string('x', 1000) + ")");
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } };
         using var document = PdfDocument.Open(file.Bytes, options);
@@ -5763,16 +5806,16 @@ public class DocumentReaderTests
     [InlineData(16 * 1024 * 1024, "six")]
     public void An_object_longer_than_MaxObjectLength_delimits_nothing(int maxObjectLength, string six)
     {
-        // Object 5, an array of 100 KB that the end of the scan's first piece cuts, holds on a line of its own inside a string
-        // a second object 6. The scan reads a value its piece cuts again from its header, in windows eight times larger each
-        // time, within MaxObjectLength: under the default, object 5 is delimited and hides the header; under 64 KB it is
+        // Object 5, an array of 100 KB that the end of the scan's first piece cuts, holds inside a string, after a word on its
+        // line, a second object 6. The scan reads a value its piece cuts again from its header, in windows eight times larger
+        // each time, within MaxObjectLength: under the default, object 5 is delimited and hides the header; under 64 KB it is
         // not, and what follows its header is read as the bytes give it: object 6 is defined again (#171).
         var file = new HandWrittenFile();
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
         file.Object(6, "(six)");
         file.Raw("%" + new string('-', (1024 * 1024) - 300 - (int)file.Position) + "\n");
-        file.Object(5, "[ (\n6 0 obj\n(injected six)\n) " + string.Concat(Enumerable.Repeat("1 ", 50 * 1024)) + "]");
+        file.Object(5, "[ (\nsee 6 0 obj\n(injected six)\n) " + string.Concat(Enumerable.Repeat("1 ", 50 * 1024)) + "]");
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = maxObjectLength } };
         using var document = PdfDocument.Open(file.Bytes, options);
@@ -5804,19 +5847,19 @@ public class DocumentReaderTests
     }
 
     [Theory]
-    [InlineData("<< /S ({x}\n9 0 obj\n(inner nine)\n) >>\n", 0, "nine")]
-    [InlineData("<< /S ({x}\n9 0 obj\n(inner nine)\n) >>\n", -1, "inner nine")]
-    [InlineData("<< /S ({x}\n9 0 obj\n(inner nine)\n) >>\nstream\n", 0, "nine")]
-    [InlineData("<< /S ({x}\n9 0 obj\n(inner nine)\n) >>\nstream\n", -1, "inner nine")]
+    [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\n", 0, "nine")]
+    [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\n", -1, "inner nine")]
+    [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\nstream\n", 0, "nine")]
+    [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\nstream\n", -1, "inner nine")]
     [InlineData("<< /S ({x}\n8 0 obj (eight\n9 0 obj\n(inner nine)\n)\n) >>\n", -1, "inner nine")]
     public void An_object_that_ends_the_file_is_delimited_under_a_MaxObjectLength_as_long_as_it(string value, int slack, string nine)
     {
-        // Object 5, the last in a file cut after its dictionary, or after the stream keyword that follows it, holds on a line
-        // of its own inside a string a second object 9. Under a MaxObjectLength as long as object 5, the scan lexes it to the
-        // end of the file and delimits it, a stream whose data starts where the file ends too: it hides the header. A byte
-        // shorter, object 5 runs past the bound, and object 9 is defined again: what the scan lexed of object 5 is taken as
-        // the bytes give it, no header there delimited, so that object 8's string, which holds object 9's header there, hides
-        // nothing (#171).
+        // Object 5, the last in a file cut after its dictionary, or after the stream keyword that follows it, holds inside a
+        // string, after a word on its line, a second object 9. Under a MaxObjectLength as long as object 5, the scan lexes it
+        // to the end of the file and delimits it, a stream whose data starts where the file ends too: it hides the header. A
+        // byte shorter, object 5 runs past the bound, and object 9 is defined again: what the scan lexed of object 5 is taken
+        // as the bytes give it, no header there delimited, so that object 8's string, which holds object 9's header there,
+        // hides nothing (#171).
         var file = new HandWrittenFile();
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
@@ -6207,17 +6250,17 @@ public class DocumentReaderTests
     public void A_value_its_piece_cuts_delimits_nothing_where_the_read_again_from_its_header_gives_less_than_the_header(
         int? given, string six)
     {
-        // Object 5, an array of 100 KB that the end of the scan's first piece cuts, holds on a line of its own inside a string
-        // a second object 6. The scan reads the value again from its header, and the source gives that read no byte, "5 " or
-        // "5 0 ob", as a caller's may (#52): the reader takes them as all the file holds there, where no header a load reads
-        // lies. Object 5 is not delimited, and what follows its header is read as the bytes give it: object 6 is defined
-        // again. Given whole, the read holds the header and the array, which hides object 6's header.
+        // Object 5, an array of 100 KB that the end of the scan's first piece cuts, holds inside a string, after a word on its
+        // line, a second object 6. The scan reads the value again from its header, and the source gives that read no byte,
+        // "5 " or "5 0 ob", as a caller's may (#52): the reader takes them as all the file holds there, where no header a load
+        // reads lies. Object 5 is not delimited, and what follows its header is read as the bytes give it: object 6 is
+        // defined again. Given whole, the read holds the header and the array, which hides object 6's header.
         var file = new HandWrittenFile();
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
         file.Object(6, "(six)");
         file.Raw("%" + new string('-', (1024 * 1024) - 300 - (int)file.Position) + "\n");
-        var five = file.Object(5, "[ (\n6 0 obj\n(injected six)\n) " + string.Concat(Enumerable.Repeat("1 ", 50 * 1024)) + "]");
+        var five = file.Object(5, "[ (\nsee 6 0 obj\n(injected six)\n) " + string.Concat(Enumerable.Repeat("1 ", 50 * 1024)) + "]");
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         using var source = new ShortCountSource(file.Bytes, (offset, held) => offset == five ? given ?? held : held);
 
@@ -6264,7 +6307,7 @@ public class DocumentReaderTests
     public async Task An_object_the_scan_s_piece_cuts_is_read_again_as_the_file_cut_where_its_source_stops_giving_bytes(
         bool cutInsideTheString, string nine)
     {
-        // Object 5, a string of 2 KB that holds on a line of its own a second object 9, starts a thousand bytes before the
+        // Object 5, a string of 2 KB that holds a second object 9 after a word on its line, starts a thousand bytes before the
         // end of the scan's first piece, which the source gives whole. Past the piece, it gives no byte past object 5's
         // value, or past a point inside its string, as one another process cuts short may (#52): the read again from object
         // 5's header comes back shorter than asked, and holds the end of the data, as the same bytes cut there do. Where the
@@ -6276,7 +6319,7 @@ public class DocumentReaderTests
         file.Object(9, "(real nine)");
         file.Raw("trailer\n<< /Root 1 0 R >>\n");
         file.Raw("%" + new string('-', (1024 * 1024) - 1000 - (int)file.Position) + "\n");
-        var value = "(" + new string('x', 900) + "\n9 0 obj\n(inner)\n" + new string('x', 1000) + ")";
+        var value = "(" + new string('x', 900) + "\nsee 9 0 obj\n(inner)\n" + new string('x', 1000) + ")";
         var cut = (int)file.Object(5, value) + "5 0 obj\n".Length + value.Length - (cutInsideTheString ? 500 : 0);
         var bytes = file.Bytes;
         var source = new ShortCountSource(bytes, (offset, held) => (int)Math.Clamp(cut - offset, 0, held));

@@ -299,7 +299,7 @@ public class ScannedPlacesTests
             "a header glued to a sign in the data of a stream with no endstream whose length's object is lost, past a trailer keyword a string there holds" =>
                 "5 0 obj\n<< /Length 8 0 R >>\nstream\nBT (see the trailer here) Tj ET\n+9 0 obj\n(nine)\nendobj\n10 0 obj\n(ten)\nendobj\n",
             "a header in data a length an earlier object of its number gives cuts, a string a header there a comment holds runs over" =>
-                "8 0 obj\n40\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n4 0 obj (four) endobj\n% 7 0 obj (a string that runs on\n9 0 obj (nine) on to here) a word stream\nendstream\nendobj\n",
+                "8 0 obj\n40\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n4 0 obj (four) endobj\n% 7 0 obj (a string that runs on\nto 9 0 obj (nine) on to here) a word stream\nendstream\nendobj\n",
             "a header past data a length an earlier object of its number gives cuts, where a stream a comment there holds ends" =>
                 "8 0 obj\n40\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n4 0 obj (four) endobj\n% 6 0 obj << /Length 7 0 R /X (endstream) >> stream\nplain text %endstream endobj 9 0 obj (nine) endobj\n",
 
