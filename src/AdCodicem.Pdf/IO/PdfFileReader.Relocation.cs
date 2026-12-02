@@ -633,8 +633,9 @@ internal sealed partial class PdfFileReader
     /// what the window holds of each such place, and of the table at <paramref name="raw"/>, lexed: nothing is read,
     /// allocated or counted for it. The place it gives is tried next, counted toward <see cref="MaxRelocationCandidates"/> or
     /// stopped by that bound, and so is the place at <paramref name="raw"/> where it gives none: it is asked once at most for
-    /// each place the search counts, and once for the place the bound stops, each look lexing no more than the bytes searched
-    /// and the trailer of that table within them.
+    /// each place the search counts, and once for the place the bound stops. Each look lexes within the bytes searched alone:
+    /// the dictionary of each place it weighs up to the next <c>obj</c>, which a string can hide so that the look runs on to
+    /// the window's end, and the trailer of that table.
     /// </remarks>
     /// <param name="span">The bytes searched, and the byte before them where the window holds one.</param>
     /// <param name="spanStart">Where <paramref name="span"/> starts in the file.</param>

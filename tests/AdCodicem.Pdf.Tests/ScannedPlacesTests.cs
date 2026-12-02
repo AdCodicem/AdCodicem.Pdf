@@ -542,8 +542,8 @@ public class ScannedPlacesTests
                 "8 0 obj\n38\nendobj\n9 0 obj\n(nine)\nendobj\n",
 
             // Data that starts with a PDF file's header holds objects of its own, one of which may have the number of its
-            // stream's length's object: an awaited length that ends the data before an endobj is taken only where the data
-            // ends there as a file attached whole does, with an end-of-file marker. Object 8 holds the length of an attached file that has none, and is refused:
+            // stream's length's object: an awaited length that no endstream follows (an endobj or a header does) is taken only
+            // where the data ends there as a file attached whole does, with an end-of-file marker. Object 8 holds the length of an attached file that has none, and is refused:
             // the places stay held as taken in the data. Object 8 holds the length of an attached file that holds no object,
             // its marker at its end, and is taken; and an attached file's own object 8, which ends its data at an endobj it
             // writes past its first header, is refused, object 8 after it taken (#392).
