@@ -10,7 +10,8 @@ namespace AdCodicem.Pdf.IO;
 /// <param name="NextObject">
 /// Where the search stopped short of the end of the file: the first object header the file's bytes hold after the start
 /// of the data, when one comes before any <c>endstream</c> and before the next object an index places, and that object
-/// otherwise; null when neither does, and the search ran to the end of the file.
+/// otherwise — where the index places it, or past the white space and comments at its row, where a load reads it —; null
+/// when neither does, and the search ran to the end of the file.
 /// </param>
 /// <param name="EndObj">
 /// What follows the <c>endstream</c> found; <see cref="EndObjState.Unknown"/> when none was, and where the object ends

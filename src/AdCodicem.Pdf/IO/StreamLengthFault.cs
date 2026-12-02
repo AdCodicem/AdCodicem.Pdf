@@ -55,11 +55,12 @@ internal readonly record struct StreamLengthFault
     public required EndStreamState EndStream { get; init; }
 
     /// <summary>
-    /// Gets the offset of the object the search for the <c>endstream</c> stopped at — where an index places it, or where
-    /// its header starts in the file's bytes —, when it stopped at one: <see cref="EndStream"/> is then
-    /// <see cref="EndStreamState.MissingBeforeNextObject"/>, or <see cref="EndStreamState.MissingBeforeEndObj"/> when
-    /// the object's own <c>endobj</c> ended the data before it; the place an index gives an object at, inside the data,
-    /// where the data ended, where <see cref="EndStream"/> is <see cref="EndStreamState.PastPlacedObject"/>; null otherwise.
+    /// Gets the offset of the object the search for the <c>endstream</c> stopped at — where an index places it, or past
+    /// the white space and comments at its row, where a load reads it, or where its header starts in the file's bytes —,
+    /// when it stopped at one: <see cref="EndStream"/> is then <see cref="EndStreamState.MissingBeforeNextObject"/>, or
+    /// <see cref="EndStreamState.MissingBeforeEndObj"/> when the object's own <c>endobj</c> ended the data before it; the
+    /// place an index gives an object at, inside the data, where the data ended, where <see cref="EndStream"/> is
+    /// <see cref="EndStreamState.PastPlacedObject"/>; null otherwise.
     /// </summary>
     public long? NextObject { get; init; }
 

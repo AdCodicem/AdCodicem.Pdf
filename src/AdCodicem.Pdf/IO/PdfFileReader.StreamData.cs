@@ -192,12 +192,12 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Gives where the first byte at or after <paramref name="position"/> lies that is neither white space nor part of a
     /// comment, as <see cref="NextSignificant(long, int)"/> does, its reads counted in <paramref name="spent"/>, which
-    /// <paramref name="bound"/> bounds.
+    /// <paramref name="bound"/> bounds; <paramref name="inComment"/> says whether a comment a read before it left open runs
+    /// on there.
     /// </summary>
-    private long NextSignificant(long position, ref long spent, long bound, int firstRead)
+    private long NextSignificant(long position, ref long spent, long bound, int firstRead, bool inComment = false)
     {
         var size = firstRead;
-        var inComment = false;
 
         while (position < _source.Length)
         {
@@ -234,10 +234,10 @@ internal sealed partial class PdfFileReader
     /// <paramref name="inComment"/> then saying whether its last line's comment runs on past it.
     /// </summary>
     /// <remarks>
-    /// A loop of its own, whose state the JIT keeps in registers: inside <see cref="NextSignificant(long, ref long, long, int)"/>,
-    /// whose bound is a parameter, it held the comment's state in memory, a read and a write each byte, and the search past
-    /// a comment that holds <c>endstream</c> over 4 MB of white space took about a quarter longer
-    /// (<c>StreamEndSearchBenchmarks</c>).
+    /// A loop of its own, whose state the JIT keeps in registers: inside
+    /// <see cref="NextSignificant(long, ref long, long, int, bool)"/>, whose bound is a parameter, it held the comment's state
+    /// in memory, a read and a write each byte, and the search past a comment that holds <c>endstream</c> over 4 MB of white
+    /// space took about a quarter longer (<c>StreamEndSearchBenchmarks</c>).
     /// </remarks>
     private static int FirstSignificant(ReadOnlySpan<byte> span, ref bool inComment)
     {
@@ -704,7 +704,7 @@ internal sealed partial class PdfFileReader
     /// data, or past the end of one, as a load reads one from a row (<see cref="PlacedHeaderAt"/>); not where the source
     /// gives its bytes short before they tell.
     /// </summary>
-    private bool PlacedHeaderStartsAt(long position) => PlacedHeaderAt(position, [], 0, out _) == true;
+    private bool PlacedHeaderStartsAt(long position) => PlacedHeaderAt(position, [], 0, out _, out _) == true;
 
     /// <summary>
     /// Reads whether an object header starts at <paramref name="position"/>, a place an index gives past the start of a
@@ -717,14 +717,19 @@ internal sealed partial class PdfFileReader
     /// <param name="position">The place.</param>
     /// <param name="held">Bytes of the file the caller holds.</param>
     /// <param name="heldFrom">Where <paramref name="held"/> starts in the file.</param>
-    /// <param name="blank">Whether the bytes read, whole, hold only white space and comments past the place.</param>
+    /// <param name="significant">
+    /// How far past the place the first byte read lies that is neither white space nor part of a comment, 0 where the
+    /// place's own byte is one; -1 where the bytes read hold none.
+    /// </param>
+    /// <param name="inComment">Whether, the bytes read holding none, a comment they hold runs on past them.</param>
     /// <returns>
     /// Whether one starts there: not where the file ends before the bytes tell, its tokens running into the end; null where
     /// the source gives fewer of them than the file holds there before they tell.
     /// </returns>
-    private bool? PlacedHeaderAt(long position, ReadOnlySpan<byte> held, long heldFrom, out bool blank)
+    private bool? PlacedHeaderAt(long position, ReadOnlySpan<byte> held, long heldFrom, out int significant, out bool inComment)
     {
-        blank = false;
+        significant = -1;
+        inComment = false;
 
         // The place lies past the start of a stream's data, which starts at the file's first byte or after it: there is a
         // byte before it.
@@ -749,24 +754,22 @@ internal sealed partial class PdfFileReader
             return undecided;
         }
 
+        significant = FirstSignificant(bytes[1..read], ref inComment);
+
+        if (significant < 0)
+        {
+            return undecided;
+        }
+
         if (RowCutsNumber(bytes[..read]))
         {
             return false;
         }
 
-        var inComment = false;
-        var skipped = FirstSignificant(bytes[1..read], ref inComment);
-
-        if (skipped < 0)
-        {
-            blank = read == bytes.Length;
-            return undecided;
-        }
-
         // A load lexes from the place, whatever the byte before it: the token after the white space is read as one a row
         // starts, the byte before it taken for the end of a token.
-        bytes[skipped] = (byte)' ';
-        var reading = new RowLexer(bytes[..read]).Read(skipped + 1);
+        bytes[significant] = (byte)' ';
+        var reading = new RowLexer(bytes[..read]).Read(significant + 1);
         return reading == RowReading.Undecided ? undecided : reading == RowReading.Header;
     }
 
@@ -775,11 +778,18 @@ internal sealed partial class PdfFileReader
     /// nor part of a comment, as a load reads an object at a row's offset: -1 where nothing could be read
     /// (<see cref="NextSignificant(long, int)"/>). Read once for each place, counted with the searches.
     /// </summary>
-    private long PlacedStart(long place, int firstRead)
+    private long PlacedStart(long place, int firstRead) => PlacedStart(place, place, inComment: false, firstRead);
+
+    /// <summary>
+    /// Gives where the first byte past <paramref name="place"/> lies that is neither white space nor part of a comment, as
+    /// <see cref="PlacedStart(long, int)"/> does, reading on from <paramref name="from"/>, short of which the bytes past the
+    /// place are known to hold none, and where a comment runs on when <paramref name="inComment"/> says so.
+    /// </summary>
+    private long PlacedStart(long place, long from, bool inComment, int firstRead)
     {
         if (!_placedStarts.TryGetValue(place, out var start))
         {
-            start = NextSignificant(place, firstRead);
+            start = NextSignificant(from, ref _endStreamSearchBytes, EndStreamSearchPasses * _source.Length, firstRead, inComment);
             _placedStarts[place] = start;
         }
 
@@ -1101,8 +1111,9 @@ internal sealed partial class PdfFileReader
     /// <see cref="SearchIndex"/> places it, object <paramref name="number"/>'s own entry aside: the first offset it gives
     /// past there, of the first <see cref="PlacedHeaderReads"/>, at which a header starts as a load reads one from a row, or
     /// whose bytes the source gives short before they tell (<see cref="PlacedHeaderAt"/>) — where the bytes there are white
-    /// space and comments a read cannot see past, the first byte past them —; null when none of those is before the end of
-    /// the file.
+    /// space and comments a read cannot see past, the first byte past them —, or whose own byte is white space or starts a
+    /// comment, which lead to no header: the first byte past them there; null when none of those is before the end of the
+    /// file.
     /// </summary>
     /// <remarks>
     /// Offsets in an index count from the header, which <see cref="_headerOffset"/> places in the file; an offset past
@@ -1112,18 +1123,20 @@ internal sealed partial class PdfFileReader
     /// entry past the start of its data. Its entry in the index the reader reads with is not looked at: that one changes
     /// as objects are read, and the bound would change with it.
     /// <para>
-    /// A row shifted back into the data, which names no header there, bounds nothing: a length that fits before the object
-    /// it misses is not cut where it points (#368). A sound row names its header, and bounds the search at its offset; so
-    /// does one whose bytes the source gives short, which is not known to miss its header, so that a sound row bounds the
-    /// search whatever the source's reads give. A row that names white space and comments a read cannot see past — a block
-    /// of zeros that erased its object, or a row shifted back into one — bounds it where they end, where a load reads the
-    /// object it places, however far into them it points: the search stops before what the damage left of the objects
-    /// after it, an <c>endstream</c> among them. Those are read on with the searches (<see cref="PlacedStart"/>), and the
-    /// row's offset bounds the search once they may read no more. Each place is otherwise read where it lies — in
-    /// <paramref name="buffered"/>, the bytes of the data the parser holds, where they hold it —, never asked of the scan's
-    /// memo, which a document may or may not have made by then: the stop depends on the bytes and the index as written. Past
-    /// <see cref="PlacedHeaderReads"/> places that name none, the rest bound nothing either, and the first header the bytes
-    /// hold stops the search.
+    /// A row shifted back into the data, which names no header there, bounds nothing where its own byte is neither white
+    /// space nor the start of a comment: a length that fits before the object it misses is not cut where it points (#368).
+    /// A sound row names its header, and bounds the search at its offset; so does one whose bytes the source gives short,
+    /// which is not known to miss its header, so that a sound row bounds the search whatever the source's reads give. A row
+    /// whose own byte is white space or starts a comment, past which they lead to no header — a block of zeros that erased
+    /// its object's header, or a row shifted back into one, or into white space in the data, which a load cannot tell
+    /// from it — bounds it where they end, where a load reads the object it places, however far into them it points and
+    /// whatever follows them: the search stops before what the damage left of that object and of the objects after it, an
+    /// <c>endstream</c> or an <c>endobj</c> among them. Where they run past the read at the row, they are read on with the
+    /// searches (<see cref="PlacedStart(long, long, bool, int)"/>), and the row's offset bounds the search once they may
+    /// read no more. Each place is otherwise read where it lies — in <paramref name="buffered"/>, the bytes of the data the
+    /// parser holds, where they hold it —, never asked of the scan's memo, which a document may or may not have made by
+    /// then: the stop depends on the bytes and the index as written. Past <see cref="PlacedHeaderReads"/> places that name
+    /// none, the rest bound nothing either, and the first header the bytes hold stops the search.
     /// </para>
     /// </remarks>
     private long? NextObjectStart(int number, long position, ReadOnlySpan<byte> buffered)
@@ -1143,13 +1156,26 @@ internal sealed partial class PdfFileReader
             }
 
             var place = next + _headerOffset;
+            var header = PlacedHeaderAt(place, buffered, position, out var significant, out var inComment);
 
-            if (PlacedHeaderAt(place, buffered, position, out var blank) != false)
+            if (header == true && significant < 0)
             {
-                // White space that runs past a read at a row is read on in reads of the most a search reads at once: reads
-                // doubled from a few bytes would count up to twice the run, the last read's bytes past its end included.
-                var start = blank ? PlacedStart(place, EndStreamSearchChunk) : place;
+                // White space that runs past the read at the row is read on from where that read ended, in reads that double
+                // from a few bytes: they count at most about twice the run with the searches, however short it is.
+                var start = PlacedStart(place, place + PdfObjectParser.EndObjLookahead, inComment, PdfObjectParser.EndObjLookahead);
                 return start < 0 ? place : start < _source.Length ? start : null;
+            }
+
+            if (header != false)
+            {
+                return place;
+            }
+
+            // Zeros that erased a header leave its row on white space, which ends where what survives of the object starts,
+            // whatever that is: the search stops there, or runs to the end of the file where the white space does.
+            if (significant != 0)
+            {
+                return significant > 0 ? place + significant : null;
             }
 
             read++;

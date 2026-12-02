@@ -613,16 +613,10 @@ public class PropertyTests
             file.Table(7, rows, "/Size 7 /Root 1 0 R");
             var bytes = file.Bytes;
 
+            // Object 6's header, where it is written, is one the bytes hold, and its row names it: the load's search stops at
+            // the first header the bytes hold, or at the end of the file, as the scan does, in every draw.
             var first = FirstHeaderReadPartly(bytes[(int)dataStart..], []);
             var header = first < 0 ? -1 : dataStart + first - HeaderDataStart;
-            var placed = drawn.Last ? bytes.Length : rows[6];
-            var loadStop = header >= 0 && header < placed ? header : placed;
-            var scanStop = header >= 0 ? header : bytes.Length;
-
-            if (loadStop != scanStop)
-            {
-                return;
-            }
 
             using var document = PdfDocument.Open(bytes);
             var loaded = dataStart + document.GetObject(new PdfObjectId(5)).AsStream().Required().RawLength;

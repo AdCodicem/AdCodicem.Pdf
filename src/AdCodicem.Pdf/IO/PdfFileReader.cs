@@ -922,9 +922,10 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private readonly Dictionary<(long DataEnd, EndObjState EndObj), (long Position, bool Boundary)> _endStreamFollowers = new(SeededComparer.Instance);
 
     /// <summary>
-    /// Where the first significant byte lies past each offset a row names before the place it is weighed against, as
-    /// <see cref="IsPlacedAt"/> reads it: -1 where nothing could be read. Read once, however many times its stream is
-    /// parsed.
+    /// Where the first significant byte lies past each offset a row names (<see cref="PlacedStart(long, long, bool, int)"/>):
+    /// before the place it is weighed against, as <see cref="IsPlacedAt"/> reads it, and past the white space a read at a
+    /// row that bounds a search for <c>endstream</c> cannot see past, as <see cref="NextObjectStart"/> reads it; -1 where
+    /// nothing could be read. Read once, however many times its stream is parsed or searched.
     /// </summary>
     private readonly Dictionary<long, long> _placedStarts = new(SeededComparer.Instance);
 
