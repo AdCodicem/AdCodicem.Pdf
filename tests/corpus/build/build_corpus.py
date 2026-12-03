@@ -367,7 +367,7 @@ DAMAGES = {
     "junk-prefix": (damage_junk_prefix, ["xref.offset-adjusted"], False, ["file.header-offset"]),
     # A wrong /Length is only noticed when the stream is actually read: that is the lazy reader working
     # as designed, so the acceptance test reads every object before checking the diagnostics.
-    "lying-length": (damage_lying_length, ["stream.length-invalid"], False, []),
+    "lying-length": (damage_lying_length, ["stream.length-invalid"], False, ["stream.length-wrong"]),
 }
 
 

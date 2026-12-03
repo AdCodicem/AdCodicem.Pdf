@@ -1025,7 +1025,9 @@ One pull request per batch, each design question put to the maintainer after mea
    under M02, [#466] to [#469], which its third paid; its third filed five under M02, [#471] to [#475], placed in batch
    47 above as it filed them, the code they share being batch 31's, closed with it. Batch 32 filed one under M02,
    [#479], what a read the stack cut leaves reported, in batch 40, whose stack-cut reads it shares.
-5. Slice 4 ([#60]) in two pull requests, streams then fonts. Its public decisions, settled with the maintainer on
+5. Slice 4 ([#60]) in two pull requests, streams then fonts — the streams' pull request done on 2026-12-03 (journal of
+   2026-12-03), ADR 57 recording the content rules and their guard, which filed [#516] and [#517] under M02, placed in
+   batch 49; the fonts' pull request next. Its public decisions, settled with the maintainer on
    2026-12-02: the stream rules `stream.length-wrong`, `stream.endstream-missing`, `stream.decode-parms-mismatch` and
    `stream.image-entry-wrong` (warnings), `stream.end-unconfirmed` (error), and three that read stream data,
    `stream.data-lost` (error), `stream.data-malformed` (warning, a checksum that disagrees with whole data among it) and
@@ -1457,9 +1459,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#511]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/511
 [#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
 [#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
-[#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
-[#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
 [#522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/522
 [#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
 [#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524
 [#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
+[#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
+[#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
