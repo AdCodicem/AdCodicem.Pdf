@@ -176,7 +176,7 @@ internal sealed class FontCheck
             {
                 MetricsMissing.Keep(new ProbeFinding(location, string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{Subject()} lacks {Lacking(lacks)}, which a {kind.Value} font {(standard ? "that is not one of the standard 14 " : string.Empty)}must give; readers take its glyphs' widths from its program, or guess them.")));
+                    $"{Subject()} lacks {Lacking(lacks)}, which a {kind.Value} font must give; readers take its glyphs' widths from its program, or guess them.")));
             }
         }
 
@@ -212,7 +212,21 @@ internal sealed class FontCheck
         }
 
         var encoding = font.GetRaw(Encoding).Resolved();
-        JudgeSimpleEncoding(encoding, location);
+
+        // A Type 3 font's glyphs are named by its encoding's /Differences alone (Table 112).
+        if (kind == Type3 && encoding is not PdfDictionary)
+        {
+            if (EncodingInvalid.Take())
+            {
+                EncodingInvalid.Keep(new ProbeFinding(location, encoding is null or PdfNull
+                    ? $"{Subject()} has no /Encoding, which a Type3 font must give as an encoding dictionary: its codes name no glyph."
+                    : $"{Subject()} has an /Encoding that is {RuleText.Kind(encoding)}, where a Type3 font gives an encoding dictionary: its codes name no glyph."));
+            }
+        }
+        else
+        {
+            JudgeSimpleEncoding(encoding, location);
+        }
 
         if (kind != Type3 && !standard && !HasProgram(descriptor))
         {
@@ -227,7 +241,7 @@ internal sealed class FontCheck
         // A symbolic font's codes name glyphs of its own, which no method maps (ISO 32000-1, 9.10.2): left out.
         var symbolic = (descriptor.GetInteger(Flags) is { } flags && (flags & 4) != 0) || (baseFont is not null && (baseFont.Value is "Symbol" or "ZapfDingbats"));
 
-        if (font.Get(ToUnicode) is null or PdfNull && !symbolic && UnmappedName(encoding) is { } unmapped && UnicodeUnmapped.Take())
+        if (font.Get(ToUnicode) is not PdfStream && !symbolic && UnmappedName(encoding) is { } unmapped && UnicodeUnmapped.Take())
         {
             UnicodeUnmapped.Keep(new ProbeFinding(
                 location,
@@ -287,7 +301,7 @@ internal sealed class FontCheck
             }
         }
 
-        if (font.Get(ToUnicode) is null or PdfNull && !CompositeMaps(encoding, descendant))
+        if (font.Get(ToUnicode) is not PdfStream && !CompositeMaps(encoding, descendant))
         {
             if (UnicodeUnmapped.Take())
             {

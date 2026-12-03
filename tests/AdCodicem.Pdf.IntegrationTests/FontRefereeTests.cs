@@ -13,7 +13,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// it is embedded and whether it has a <c>/ToUnicode</c> map. A font the validator reports not embedded that it lists, it
 /// lists not embedded; a font it lists not embedded, no Type 3 font and not named exactly as one of the standard 14, the
 /// validator reports; and a font the validator reports unmapped that it lists has no <c>/ToUnicode</c> by its reading
-/// either. The validator's census reaches more — annotations' appearances, the interactive form's resources —, which
+/// either — poppler counts a font embedded where <c>/FontFile</c> is a reference, even to nothing, which only a
+/// damaged file writes, and the test reads files read as written. The validator's census reaches more — annotations' appearances, the interactive form's resources —, which
 /// <c>pdffonts</c> does not list, and is not held to it there. An encrypted document is left out: its object streams wait
 /// for decryption (M16), and <c>pdffonts</c> decrypts them.
 /// </remarks>
@@ -98,7 +99,9 @@ public class FontRefereeTests(RefereeContainer referee)
         {
             var columns = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-            if (columns.Length < 7 || !int.TryParse(columns[^2], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            // A font written in a resource dictionary has no object of its own: poppler gives it a generation past 100000.
+            if (columns.Length < 7 || !int.TryParse(columns[^2], NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
+                !int.TryParse(columns[^1], NumberStyles.None, CultureInfo.InvariantCulture, out var generation) || generation >= 100_000)
             {
                 continue;
             }

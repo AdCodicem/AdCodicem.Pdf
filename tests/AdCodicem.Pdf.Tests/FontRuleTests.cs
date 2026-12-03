@@ -104,6 +104,24 @@ public class FontRuleTests
     }
 
     [Theory]
+    [InlineData("/Encoding /WinAnsiEncoding", "has an /Encoding that is a name, where a Type3 font gives an encoding dictionary: its codes name no glyph.")]
+    [InlineData("", "has no /Encoding, which a Type3 font must give as an encoding dictionary: its codes name no glyph.")]
+    public void A_type_3_font_without_an_encoding_dictionary_is_a_warning(string encoding, string fault)
+    {
+        var font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> " + encoding + " /FirstChar 32 /LastChar 32 /Widths [1] >>";
+
+        Single(Validate(WithFont(font)), PdfValidationRuleIds.FontEncodingInvalid).Message.Should().Be("The font in object 5 0 " + fault);
+    }
+
+    [Fact]
+    public void A_to_unicode_that_is_no_stream_maps_nothing()
+    {
+        var font = "<< " + TrueType.Replace("/Encoding /WinAnsiEncoding", "/Encoding << /Differences [32 /g7] >> /ToUnicode /Identity-H", StringComparison.Ordinal) + " >>";
+
+        Single(Validate(WithFont(font)), PdfValidationRuleIds.FontUnicodeUnmapped);
+    }
+
+    [Theory]
     [InlineData("/Encoding /Wingdings-H", "has /Encoding /Wingdings-H, which names no predefined CMap; its codes select no glyph a reader can tell.")]
     [InlineData("", "has no /Encoding, which a Type0 font must give, a predefined CMap's name or an embedded CMap.")]
     public void A_type_0_font_whose_encoding_is_no_cmap_is_a_warning(string encoding, string fault)
