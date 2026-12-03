@@ -6646,7 +6646,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.key-missing"
+          "object.key-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -8476,7 +8477,11 @@
           "Government Policy Statement on Transport 2018",
           "Hokitika Gorge"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.metrics-missing",
+          "font.not-embedded"
+        ]
       }
     },
     {

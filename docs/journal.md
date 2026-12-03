@@ -17,7 +17,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   annotation appearances, `/AcroForm /DR`; object numbers kept, never values (#168, #309); each holder read once. The
   character names method (b) accepts are Annex D's standard Latin set and Symbol set, transcribed from pdfminer.six's
   and ReportLab's tables into `FontNames`.
-- **Corpus.** 85 documents gain font findings: 72 with fonts not embedded, 18 with text mapping to no Unicode (most a
+- **Corpus.** 87 documents gain font findings: 74 with fonts not embedded, 18 with text mapping to no Unicode (most a
   Type 3 or Type 1 font whose `/Differences` names glyphs such as `/g7`), Acrobat's `/BaseFont /ArialMT` beside a
   descriptor's `/Arial`, Word's TrueType fonts without `/Widths`, and iPRES `t02-04-01-005` and `-006`.
 - **Referee.** `pdffonts` (poppler, added to the referee container) agrees in both directions on every unencrypted file
