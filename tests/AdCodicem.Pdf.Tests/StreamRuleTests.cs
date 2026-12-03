@@ -334,6 +334,25 @@ public class StreamRuleTests
     }
 
     [Fact]
+    public void Listing_a_rebuilt_files_cross_reference_streams_reads_no_object_stream_member()
+    {
+        // No header, and the cross-reference stream at the file's first byte, where every compressed entry's place reads too:
+        // object stream 5 holds the catalog and, unreferenced, member 7, written as a stream, which reads as null and is
+        // reported once read. Listing the cross-reference streams reads none of the members.
+        const string Members = "1 0 7 34 << /Type /Catalog /Pages 2 0 R >> << /Length 3 >>\nstream\nabc\nendstream ";
+        var text = "9 0 obj\n<< /Type /XRef /Size 10 /W [1 2 1] /Root 1 0 R /Length 12 >>\nstream\n\u0001\0\0\0\u0001\0\0\0\u0001\0\0\0\nendstream\nendobj\n"
+            + "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+            + "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>\nendobj\n"
+            + "5 0 obj\n<< /Type /ObjStm /N 2 /First 9 /Length " + Members.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " >>\nstream\n" + Members + "\nendstream\nendobj\n";
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+
+        new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectStreamMemberStream);
+    }
+
+    [Fact]
     public void An_object_stream_the_trailer_reaches_is_judged_once()
     {
         Single(Validate(InObjectStream(5, "", reached: true)), PdfValidationRuleIds.StreamLengthWrong).Location.Object.Should().Be(new PdfObjectId(5));
