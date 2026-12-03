@@ -118,6 +118,51 @@ public class FileIdentifierRuleTests
             .Should().NotContain(finding => finding.RuleId.StartsWith("metadata.", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("/ID [<00> (", "metadata.id-invalid")]
+    [InlineData("/Encrypt << /Filter /Standard /V 2 /R 3 /Length 128 /P 0 /Pad (", "security.permissions-invalid")]
+    [InlineData("/Pad (", "metadata.id-missing")]
+    public void A_value_a_trailer_limit_cut_is_not_judged_nor_is_what_the_cut_trailer_lacks(string written, string judgedWhole)
+    {
+        // MaxTrailerLength cuts the trailer inside the value written in it: what lies past the cut — the rest of /ID, the
+        // encryption dictionary's other values, an /ID after the padding — is unknown (ADR 34). Read whole, each is judged.
+        var template = PdfTemplate.Sound.Replace("%PDF-1.7", "%PDF-2.0", StringComparison.Ordinal).Replace(
+            "<< /Size 4 /Root 1 0 R >>", $"<< /Size 4 /Root 1 0 R {written}{new string('x', 400)}) <01>]{(written.Contains("Encrypt", StringComparison.Ordinal) ? " >> " + SecurityRuleTests.IdEntry : string.Empty)} >>", StringComparison.Ordinal);
+        var file = PdfTemplate.Build(template.Replace("<01>] >> >>", "<01>] >>", StringComparison.Ordinal));
+        var limits = PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 128 };
+
+        SecurityRuleTests.Validate(file).Findings.Select(finding => finding.RuleId).Should().Contain(judgedWhole);
+        SecurityRuleTests.Validate(file, limits).Findings.Select(finding => finding.RuleId).Should().NotContain(judgedWhole);
+    }
+
+    [Fact]
+    public void An_id_naming_an_object_a_limit_cut_is_not_judged()
+    {
+        // Object 4 holds three elements whole, and MaxObjectLength cuts it after the first: what follows is unknown.
+        var padded = PdfTemplate.Build(PdfTemplate.Sound
+            .Replace("/Size 4 /Root 1 0 R", "/Size 5 /Root 1 0 R /ID 4 0 R", StringComparison.Ordinal)
+            .Replace("0 4\n", "0 5\n", StringComparison.Ordinal)
+            .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
+            .Replace("xref\n", "4 0 obj\n[<00> (" + new string('x', 400) + ") <01>]\nendobj\nxref\n", StringComparison.Ordinal));
+
+        SecurityRuleTests.Single(SecurityRuleTests.Validate(padded), PdfValidationRuleIds.MetadataIdInvalid);
+        SecurityRuleTests.Validate(padded, PdfReaderLimits.Default with { MaxObjectLength = 128 }).Findings
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdInvalid);
+    }
+
+    [Fact]
+    public void An_id_is_not_asked_for_where_a_limit_left_objects_out_of_an_index_rebuilt_at_opening()
+    {
+        // startxref names the header, so the index is rebuilt as the document opens; MaxIndexEntries leaves objects out of
+        // it, and a cross-reference stream among them may give the /ID.
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace("%PDF-1.7", "%PDF-2.0", StringComparison.Ordinal)
+            .Replace("startxref\n{xref:1}", "startxref\n0", StringComparison.Ordinal));
+
+        SecurityRuleTests.Validate(file).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.MetadataIdMissing);
+        SecurityRuleTests.Validate(file, PdfReaderLimits.Default with { MaxIndexEntries = 2 }).Findings
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+    }
+
     /// <summary>
     /// Writes an encrypted document whose trailer gives <paramref name="id"/>, object 6 holding an array of two strings and
     /// object 7 a string.
