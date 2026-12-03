@@ -26,7 +26,12 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   without its end marker. No corpus document breaks the `/DecodeParms` or image rules.
 - **Rounds.** Two (ADR 54). Round 1, three lenses: one blocker, found twice — the guard weighed only the last filter's
   output, so `[/FlateDecode /ASCIIHexDecode]` over megabytes of spaces decoded for minutes unweighed —, fixed by
-  weighing every step; two minors filed, two nits left. Round 2 reviewed the fix.
+  weighing every step; two minors filed under M02 — object and cross-reference streams' lengths unjudged ([#516]), a
+  `stream` keyword followed by spaces blaming a sound `/Length` ([#517]) —, two nits left. Round 2 found no blocker and
+  no major; its texts were fixed in the final pass.
+- **Mutation.** Eleven mutants over the guard's check and weighing, the discarding step and the encrypted skip: four
+  killed by the tests the pull request had, six by tests written for them, one filed under M23 ([#518]): the guard at
+  `int.MaxValue` told apart only past 2 GiB decoded.
 - **Budget.** Validating the journal allocates 7.0 MB, 2.6 MB of it the ASCII85 step's output before each Flate step:
   the budget goes from 6 to 8 MB.
 
@@ -2134,3 +2139,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#508]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/508
 [#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
 [#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
+[#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
+[#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
+[#518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/518
