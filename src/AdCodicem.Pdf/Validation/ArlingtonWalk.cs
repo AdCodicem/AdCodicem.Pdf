@@ -1420,7 +1420,6 @@ internal sealed class ArlingtonWalk
         return trailer >= 0 ? PdfValidationLocation.AtPosition(trailer) : default;
     }
 
-    /// <summary>The generated rules, in the order the profile runs them.</summary>
     /// <summary>
     /// Determines whether the document's strings may be ciphertext: it was found encrypted, or a trailer the reader read
     /// gives <c>/Encrypt</c>, whatever it reads as — damage may have left the document read as unencrypted (#514).

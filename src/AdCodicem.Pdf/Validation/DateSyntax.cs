@@ -17,8 +17,8 @@ namespace AdCodicem.Pdf.Validation;
 /// </para>
 /// <para>
 /// What it refuses is what no field reads from: words (<c>Fri, Jan 20, 1995</c>), an empty string, a year of zero. The
-/// characters a text string holds are bounded by the string, which the reader holds already; at most the first 64 are
-/// looked at, a date being 23.
+/// characters a text string holds are bounded by the string, which the reader holds already; at most its first 256 bytes
+/// and 64 characters are looked at, a date being 23.
 /// </para>
 /// </remarks>
 internal static class DateSyntax
@@ -26,11 +26,18 @@ internal static class DateSyntax
     /// <summary>The most characters a date is looked at through: ISO 32000-1's longest is 23.</summary>
     private const int Longest = 64;
 
+    /// <summary>
+    /// The most bytes looked at for those characters: four for each, so that a string of characters poppler drops costs no
+    /// more than a date, however long the file writes it.
+    /// </summary>
+    private const int Scanned = 4 * Longest;
+
     /// <summary>Determines whether <paramref name="bytes"/>, a string's bytes as the file wrote them, are a date poppler reads.</summary>
     public static bool IsDate(ReadOnlySpan<byte> bytes)
     {
         Span<byte> ascii = stackalloc byte[Longest];
         var length = 0;
+        bytes = bytes[..Math.Min(bytes.Length, Scanned)];
 
         if (bytes is [0xFE, 0xFF, ..])
         {

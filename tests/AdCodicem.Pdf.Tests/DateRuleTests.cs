@@ -63,6 +63,17 @@ public class DateRuleTests
         DateSyntax.IsDate(words).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(254, true)]
+    [InlineData(255, false)]
+    public void Only_a_string_s_first_256_bytes_are_looked_at(int dropped, bool date)
+    {
+        // Characters poppler drops cost no more than a date: of "2004" behind them, past 256 bytes, less than a year is seen.
+        var bytes = (byte[])[.. Enumerable.Repeat((byte)0x80, dropped), .. "2004"u8.ToArray()];
+
+        DateSyntax.IsDate(bytes).Should().Be(date);
+    }
+
     [Fact]
     public void A_malformed_date_of_the_document_information_is_a_warning_at_its_object()
     {
