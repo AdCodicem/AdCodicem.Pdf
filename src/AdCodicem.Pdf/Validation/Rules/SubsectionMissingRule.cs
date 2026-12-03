@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.IO.XRef;
 
 namespace AdCodicem.Pdf.Validation.Rules;
 
@@ -11,7 +12,10 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// subsection is <c>0 0</c> is, which ISO 32000-1 allows: the reader reads the file as written and rebuilds nothing for it,
 /// so the fault is a warning (ADR 45), though an update that indexes nothing may have lost what it meant to index (#222). A
 /// chain none of whose sections indexes anything is rebuilt, which <see cref="PdfValidationRuleIds.XRefChainEmpty"/> says
-/// where every section was read whole (#218); so is one whose trailer is lost too, which other rules report (#322).
+/// where every section was read whole (#218); so is one whose trailer is lost too, which other rules report (#322). A table
+/// whose <c>xref</c> keyword a dictionary follows, with no <c>trailer</c> keyword before it, holds no subsection either,
+/// and is said so in words that name no <c>trailer</c> keyword (#377); the keyword missing is
+/// <see cref="PdfValidationRuleIds.FileTrailerMissing"/>'s.
 /// Other readers part: qpdf calls the table's syntax invalid and reconstructs the file, PyMuPDF and PDFBox read it.
 /// </remarks>
 internal sealed class SubsectionMissingRule : IValidationRule
@@ -39,7 +43,7 @@ internal sealed class SubsectionMissingRule : IValidationRule
                 PdfValidationLocation.AtPosition(section.Offset),
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The cross-reference table at offset {section.Offset} holds no subsection: its trailer keyword follows its xref keyword."),
+                    $"The cross-reference table at offset {section.Offset} holds no subsection: {(section.TrailerFault == XRefTrailerFault.Missing ? "a dictionary" : "its trailer keyword")} follows its xref keyword."),
                 "Write a subsection after the xref keyword: 0 0 for a table that indexes nothing.");
         }
     }

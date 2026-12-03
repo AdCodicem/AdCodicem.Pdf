@@ -150,8 +150,9 @@ internal sealed class XRefSectionRecord
 
     /// <summary>
     /// Gets a value indicating whether a classic table holds no subsection: its <c>trailer</c> keyword follows its
-    /// <c>xref</c> keyword, where ISO 32000-1 (7.5.4) has one or more subsections follow it. It is read as indexing nothing,
-    /// as a table whose one subsection is <c>0 0</c> is (#222).
+    /// <c>xref</c> keyword, or a dictionary with no keyword before it does, the trailer then said missing
+    /// (<see cref="XRefTrailerFault.Missing"/>, #377), where ISO 32000-1 (7.5.4) has one or more subsections follow it. It
+    /// is read as indexing nothing, as a table whose one subsection is <c>0 0</c> is (#222).
     /// </summary>
     public bool NoSubsection { get; set; }
 

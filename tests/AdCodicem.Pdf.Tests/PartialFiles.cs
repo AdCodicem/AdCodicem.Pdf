@@ -362,12 +362,12 @@ internal static class PartialFiles
     /// <summary>
     /// A one-page document, sound, saved once more by an update whose table holds <paramref name="subsections"/> between its
     /// <c>xref</c> keyword and its trailer, which names the first table through <c>/Prev</c>: none, as #222 found it, or
-    /// <c>0 0</c>, which ISO 32000-1 allows.
+    /// <c>0 0</c>, which ISO 32000-1 allows. The trailer's dictionary follows <paramref name="keyword"/>: the
+    /// <c>trailer</c> keyword, or nothing where the keyword is missing.
     /// </summary>
-    public static string EmptyUpdate(string subsections) => PdfTemplate.Sound + $"""
+    public static string EmptyUpdate(string subsections, string keyword = "trailer\n") => PdfTemplate.Sound + $"""
         xref
-        {subsections}trailer
-        << /Size 4 /Root 1 0 R /Prev {"{xref:1}"} >>
+        {subsections}{keyword}<< /Size 4 /Root 1 0 R /Prev {"{xref:1}"} >>
         startxref
         {"{xref:2}"}
         %%EOF

@@ -95,9 +95,11 @@ public static class PdfDiagnosticCodes
     /// same number — indexes it. The
     /// rows read were kept, but for those it refused itself, which the message says without naming them beside the fault it
     /// names, and those whose numbers a newer section refused — none of them, where a newer section refused every number —,
-    /// and the message says which, and what was lost: the objects the lost rows would index, which no older section's row
-    /// stands for — every object neither its rows nor a section read before it indexes, where the section refused every
-    /// number: a stream whose numbering is written with references, or more than 4,096 ranges lost, its own or once joined
+    /// and the message says which, or that the table read no row (#377), and what was lost: the objects the lost rows would
+    /// index, which no older section's row stands for, nor, for a hybrid table, a row of the stream its <c>/XRefStm</c>
+    /// names, read after it, as the message says (#378) — every object neither its rows nor a section read before it
+    /// indexes, where the section refused every number: a stream whose numbering is written with references, or more than
+    /// 4,096 ranges lost, its own or once joined
     /// with those refused before, which the message says, but for a table <c>startxref</c> or a <c>/Prev</c> names whose
     /// rest cannot be known, at which the chain ends, whose message says, however many ranges it lost, that what only the
     /// rest of the table, or the sections its trailer would name, index is looked for, the same objects, unless a newer
@@ -105,17 +107,21 @@ public static class PdfDiagnosticCodes
     /// sections a lost trailer would name index, are missing from the index, rebuilt when one of them is asked for. The
     /// report is placed at the section, once, one fault in its message — the first that lost rows, else the end of the file
     /// before its trailer, else the first row it refused, which is not named beside either of the others —, and beside it
-    /// what became of the trailer, where its keyword is followed by no dictionary or its rows run into one with no keyword.
+    /// what became of the trailer, where its keyword is followed by no dictionary or its rows run into one with no keyword. A
+    /// table an <c>/XRefStm</c> read before a <c>/Prev</c> reads it again is reported by the reading that finds it read in
+    /// part: the <c>/Prev</c>'s, where only its trailer, which an <c>/XRefStm</c>'s reading does not follow, is lost (#377).
     /// </summary>
     public const string XRefSectionUnreadable = "xref.section-unreadable";
 
     /// <summary>
     /// A classic cross-reference table the chain names holds no subsection: its <c>trailer</c> keyword follows its
-    /// <c>xref</c> keyword, where ISO 32000-1 (7.5.4) has one or more subsections follow it. It was read as indexing nothing,
-    /// as a table whose one subsection is <c>0 0</c> is, and nothing is rebuilt for it (#222) — unless no section of the
-    /// chain indexes anything, which rebuilds the index as the document opens, the validator reporting it as
+    /// <c>xref</c> keyword, or a dictionary with no keyword before it does (#377), where ISO 32000-1 (7.5.4) has one or more
+    /// subsections follow it. It was read as indexing nothing, as a table whose one subsection is <c>0 0</c> is, and nothing
+    /// is rebuilt for it (#222) — unless no section of the chain indexes anything, which rebuilds the index as the document
+    /// opens, the validator reporting it as
     /// <c>xref.chain-empty</c> where every section was read whole (#218). It is reported whatever else became of the table,
-    /// its trailer keyword followed by no dictionary too, which reads it in part (#322). The report is placed at the table.
+    /// its trailer keyword followed by no dictionary too, or the keyword missing, either of which reads it in part (#322). The
+    /// report is placed at the table, once, though a <c>/Prev</c> reads again a table an <c>/XRefStm</c> read (#377).
     /// </summary>
     public const string XRefSectionEmpty = "xref.section-empty";
 

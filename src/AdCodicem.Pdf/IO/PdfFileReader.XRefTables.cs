@@ -379,8 +379,11 @@ internal sealed partial class PdfFileReader
                         // rows were lost before it with the keyword cannot be known — a damaged block may end where a
                         // subsection would start —: the table is read in part, as one whose rest is unknown, no older
                         // section's row standing for a number it does not give (#322). One the keyword follows is a token that
-                        // starts no subsection, as any other (#375).
+                        // starts no subsection, as any other (#375). One that follows the xref keyword ends a table that holds
+                        // no subsection, as the trailer keyword does there (#377).
+                        section.NoSubsection = subsections == 0;
                         var found = ReadTrailer(window.Memory, at, token.Start, windowFull, section, keyword: false);
+                        section.TrailerFault = XRefTrailerFault.Missing;
                         section.TrailerPosition = at + token.Start;
                         section.Incomplete = true;
                         section.SubsectionsUnknown = true;

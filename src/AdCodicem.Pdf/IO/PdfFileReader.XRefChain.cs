@@ -522,8 +522,15 @@ internal sealed partial class PdfFileReader
             // between its reading and here reports on it.
             if (firstReading is null)
             {
-                ReportSectionReadInPart(section, naming);
+                ReportSectionReadInPart(section, naming, streamFollows: hybrid >= 0, emptySaid: false);
                 ReportReservedRows(section, naming);
+            }
+            else if (section.Incomplete && !firstReading.Incomplete)
+            {
+                // An /XRefStm's reading of a classic table follows none of its trailer's links, and loses none to a trailer
+                // keyword no dictionary follows (#263, #322); the /Prev's reading follows them, and loses them so: the section
+                // is reported read in part then, once, what the first reading said of it not said again (#377).
+                ReportSectionReadInPart(section, naming, streamFollows: hybrid >= 0, emptySaid: true);
             }
 
             if (section.TrailerCutByLimit)
@@ -755,7 +762,7 @@ internal sealed partial class PdfFileReader
                         }
 
                         // Reported once it refused what it lost, as the chain's sections are (#210).
-                        ReportSectionReadInPart(stream, "/XRefStm");
+                        ReportSectionReadInPart(stream, "/XRefStm", streamFollows: false, emptySaid: false);
                         ReportReservedRows(stream, "/XRefStm");
                     }
                 }
@@ -2150,7 +2157,8 @@ internal sealed partial class PdfFileReader
     /// <para>
     /// The rows read are said kept but for those the section refused itself and those whose numbers a newer section refused,
     /// which stand for nothing (<see cref="KeptButFor"/>): a row the section refused is not named beside a fault that lost
-    /// rows, but is not said to be kept either, and a stream's one row it refused is said to be refused. Where a newer
+    /// rows, but is not said to be kept either, and a stream's one row it refused is said to be refused. A table that read no
+    /// row is said to have read none (#377). Where a newer
     /// section refused every number before the chain came to the section, none of them stands, and every object the sections
     /// read before do not index is looked for by rebuilding the index
     /// (<see cref="XRefSectionRecord.EveryNumberRefusedBefore"/>), whatever the section lost (#208, #210). A row the section
@@ -2161,7 +2169,15 @@ internal sealed partial class PdfFileReader
     /// <para>
     /// A classic table whose <c>trailer</c> keyword follows its <c>xref</c> keyword indexes nothing, as one whose one
     /// subsection is <c>0 0</c> does, which ISO 32000-1 allows: it is read as written and reported, the index left whole, and
-    /// nothing rebuilt for it (#222) — unless its trailer is lost too, which reads it in part (#322).
+    /// nothing rebuilt for it (#222) — unless its trailer is lost too, which reads it in part (#322). One whose <c>xref</c>
+    /// keyword a dictionary follows, with no <c>trailer</c> keyword before it, holds no subsection either, and is said so in
+    /// words that name no <c>trailer</c> keyword, the table read in part (#377).
+    /// </para>
+    /// <para>
+    /// A hybrid table's own stream, which its <c>/XRefStm</c> names, is read after it: a number the table refused is refused
+    /// to that stream's rows as to an older section's, which the message says (#378). A table read again by a <c>/Prev</c>
+    /// once an <c>/XRefStm</c> read it is reported by the second reading only where that reading alone found it read in part,
+    /// what the first said of it not said again (#377).
     /// </para>
     /// <para>
     /// A section found moved is named by both offsets, the one that names it and where it was found
@@ -2170,17 +2186,22 @@ internal sealed partial class PdfFileReader
     /// </remarks>
     /// <param name="section">The section the chain kept, read where it was named or found moved.</param>
     /// <param name="naming">What named the section: <c>startxref</c>, <c>/Prev</c> or <c>/XRefStm</c>.</param>
-    private void ReportSectionReadInPart(XRefSectionRecord section, string naming)
+    /// <param name="streamFollows">Whether the section is a classic table whose <c>/XRefStm</c> names an offset.</param>
+    /// <param name="emptySaid">
+    /// Whether the section is a table read again, whose first reading said already that it holds no subsection.
+    /// </param>
+    private void ReportSectionReadInPart(XRefSectionRecord section, string naming, bool streamFollows, bool emptySaid)
     {
         // A table that holds no subsection is said so whatever else became of it: its trailer keyword followed by no
-        // dictionary too, which reads it in part (#322).
-        if (section.NoSubsection)
+        // dictionary too, which reads it in part (#322), or no trailer keyword before the dictionary that follows its xref
+        // keyword, which does too (#377).
+        if (section.NoSubsection && !emptySaid)
         {
             _diagnostics.Repair(
                 PdfDiagnosticCodes.XRefSectionEmpty,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{SectionNamed(section, naming)} holds no subsection: its trailer keyword follows its xref keyword. It was read as indexing nothing."),
+                    $"{SectionNamed(section, naming)} holds no subsection: {(section.TrailerFault == XRefTrailerFault.Missing ? "a dictionary" : "its trailer keyword")} follows its xref keyword. It was read as indexing nothing."),
                 section.Offset);
         }
 
@@ -2260,25 +2281,34 @@ internal sealed partial class PdfFileReader
                 (null, { } trailerFault) => trailerFault,
                 _ => section.Fault ?? "the file ends before its trailer",
             };
+
+            // A table that read no row kept none, and every object, not every other, is the rebuild's where it refused every
+            // number (#377). A hybrid table's stream is read after it, and stands for no number it refused (#378).
+            var noRow = section.HighestNumber < 0;
+            var older = streamFollows ? "the rows of the stream its /XRefStm names or of an older section" : "an older section's rows";
+            var everyOther = (noRow ? ", and every object" : ", and every other object") +
+                " no section read before it indexes is looked for by rebuilding the index, rather than taken from " + older;
             said = fault + (noneStands
                 ? "; none of the rows read stands, " + EveryNumberRefused
-                : "; the rows read were kept" + KeptButFor(section) + (section.SubsectionsUnknown
+                : (noRow ? "; it read no row" : "; the rows read were kept" + KeptButFor(section)) + (section.SubsectionsUnknown
                     ? (naming == "/XRefStm" || keywordLost
-                        ? EveryOtherObject
+                        ? everyOther
                         : ", and what only the rest of the table, or the sections its trailer would name, index is looked for by rebuilding the index")
                     : (everyRefused
-                        ? EveryOtherObject
+                        ? everyOther
                         : trailerLost
                             ? (section.Fault is null
                                 ? ", and what only the sections its trailer would name index is looked for by rebuilding the index"
                                 : ", and what only the rest of that subsection, or the sections its trailer would name, index is looked for by rebuilding the index")
-                            : ", and the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from an older section's rows")));
+                            : ", and the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from " + older)));
         }
         else if (section.RefusedRow is { } refused)
         {
             // A guard that stopped the section past the row stopped the rows after it too, which its own report says. Beside
             // the rows a newer section refused, those the section refused itself after the one named — another row refused,
-            // a row for a number it gives again — are not said to be kept either.
+            // a row for a number it gives again — are not said to be kept either. A hybrid table's stream, read after it, stands
+            // for the number no more than an older section does (#378).
+            var olderRow = streamFollows ? "a row of the stream its /XRefStm names or of an older section" : "an older section's row";
             said = refused + (noneStands
                 ? (section.CutByLimit
                     ? "; none of the rows read, as far as one of the reader's limits let the section be read, stands, "
@@ -2288,8 +2318,8 @@ internal sealed partial class PdfFileReader
                         ? ", the rows after it read as far as one of the reader's limits let the section be read"
                         : ", the rows after it read") +
                     (someRefused
-                        ? ", and the other rows read kept" + KeptButFor(section) + "; its object is looked for by rebuilding the index where no row read before it indexes it, rather than taken from an older section's row"
-                        : ", and its object is looked for by rebuilding the index where no row read before it indexes it, rather than taken from an older section's row"));
+                        ? ", and the other rows read kept" + KeptButFor(section) + "; its object is looked for by rebuilding the index where no row read before it indexes it, rather than taken from " + olderRow
+                        : ", and its object is looked for by rebuilding the index where no row read before it indexes it, rather than taken from " + olderRow));
         }
         else
         {

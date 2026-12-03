@@ -685,6 +685,121 @@ public class CrossReferenceChainTests
         document.Catalog!.IsOfType(PdfName.Catalog).Should().BeTrue();
     }
 
+    private const string LostTrailerNoRow =
+        "its trailer keyword is followed by no dictionary; it read no row, and what only the sections its trailer would name index is looked for by rebuilding the index.";
+
+    private const string KeywordLostNoRow =
+        "its rows run into a dictionary with no trailer keyword before it, which was read as its trailer; it read no row, and every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows.";
+
+    [Theory]
+    [InlineData("", "trailer\n[ /Size 5 /Prev {xref:1} ]", LostTrailerNoRow)]
+    [InlineData("0 0\n", "trailer\n[ /Size 5 /Prev {xref:1} ]", LostTrailerNoRow)]
+    [InlineData("", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", KeywordLostNoRow)]
+    [InlineData("0 0\n", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", KeywordLostNoRow)]
+    [InlineData("3 1\njunk junk junk\n", "trailer\n<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", "the row for object 3, at offset {junk}, is not an offset, a generation and n or f; it read no row, and the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from an older section's rows.")]
+    public void A_table_read_in_part_that_read_no_row_is_said_to_have_read_none(string rows, string trailer, string said)
+    {
+        // startxref names a table of no subsection, of 0 0, or whose first row is no row, which loses its trailer to an array,
+        // lacks its trailer keyword, or keeps its trailer: its report does not say rows were kept (#377).
+        var file = PdfTemplate.Build(PartialFiles.FirstTrailer(rows, trailer));
+        var table = StartXRef(file);
+        var fault = said.Contains("{junk}", StringComparison.Ordinal)
+            ? said.Replace("{junk}", Invariant($"{PdfTemplate.OffsetOf(file, "junk")}"), StringComparison.Ordinal)
+            : said;
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Select(d => (d.Position, d.Message)).Should().Equal(
+            (table, Invariant($"The cross-reference table startxref names at offset {table} was read only in part: {fault}")));
+        Text(document, 3).Should().Be("object 3");
+    }
+
+    [Theory]
+    [InlineData("", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", "a dictionary")]
+    [InlineData("", "trailer\n[ /Size 5 /Prev {xref:1} ]", "its trailer keyword")]
+    [InlineData("0 0\n", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", null)]
+    public void A_table_whose_xref_keyword_a_dictionary_with_no_trailer_keyword_follows_is_said_to_hold_no_subsection(
+        string rows, string trailer, string? follows)
+    {
+        // startxref names a table whose xref keyword is followed by a dictionary with no trailer keyword before it, by the
+        // keyword, or by the subsection 0 0: the first two hold no subsection, said in words that name what follows the xref
+        // keyword (#222, #377).
+        var file = PdfTemplate.Build(PartialFiles.FirstTrailer(rows, trailer));
+        var table = StartXRef(file);
+
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections[0].NoSubsection.Should().Be(follows is not null);
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionEmpty).Select(d => (d.Position, d.Message)).Should().Equal(
+            follows is null
+                ? []
+                : [(table, Invariant($"The cross-reference table startxref names at offset {table} holds no subsection: {follows} follows its xref keyword. It was read as indexing nothing."))]);
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(false, 2)]
+    public void A_table_an_xrefstm_read_whose_trailer_the_prev_reading_it_again_loses_is_reported_read_in_part_once(bool rowed, int into)
+    {
+        // The newest table names through /XRefStm a table whose trailer keyword an array follows, which that reading loses no
+        // link to, and through /Prev a place inside its xref keyword, near which the search finds it: the /Prev's reading loses
+        // the trailer, and reports the table read in part, once; one of no subsection was said empty by the first (#263, #377).
+        var (file, table, _) = HybridFiles.NamingATableThatLosesItsTrailerAndPrevFallingInsideItsKeyword(rowed, into);
+        var unreadable = (PdfDiagnosticCodes.XRefSectionUnreadable, table, Invariant(
+            $"The cross-reference table /Prev names at offset {table + into}, found at offset {table}, was read only in part: its trailer keyword is followed by no dictionary; {(rowed ? "the rows read were kept" : "it read no row")}, and what only the sections its trailer would name index is looked for by rebuilding the index."));
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(d => d.Code is PdfDiagnosticCodes.XRefSectionEmpty or PdfDiagnosticCodes.XRefSectionUnreadable)
+            .Select(d => (d.Code, d.Position, d.Message)).Should().Equal(
+                rowed
+                    ? [unreadable]
+                    : [(PdfDiagnosticCodes.XRefSectionEmpty, table, Invariant($"The cross-reference table /XRefStm names at offset {table} holds no subsection: its trailer keyword follows its xref keyword. It was read as indexing nothing.")), unreadable]);
+        document.Catalog.GetDictionary(PdfName.Pages)!.GetArray(PdfName.Kids)!.Resolved(0).AsDictionary()!.IsOfType(PdfName.Page).Should().BeTrue();
+        document.WasRepaired.Should().Be(!rowed, "the page's row is the first table's");
+    }
+
+    [Fact]
+    public void A_table_an_xrefstm_read_in_part_is_not_reported_again_by_the_prev_reading_it_again()
+    {
+        // As above, the first table's row for object 4 no row: the /XRefStm's reading reports the table read in part, its
+        // trailer lost beside the row, and the /Prev's, which reads the same rows, does not report it again (#156, #377).
+        var (file, table, _) = HybridFiles.NamingATableThatLosesItsTrailerAndPrevFallingInsideItsKeyword(rowed: true, into: 2, lost: "junk junk junk\n");
+        var junk = PdfTemplate.OffsetOf(file, "junk");
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Select(d => (d.Position, d.Message)).Should().Equal((
+            table,
+            Invariant($"The cross-reference table /XRefStm names at offset {table} was read only in part: the row for object 4, at offset {junk}, is not an offset, a generation and n or f, and its trailer keyword is followed by no dictionary; the rows read were kept, and what only the rest of that subsection, or the sections its trailer would name, index is looked for by rebuilding the index.")));
+    }
+
+    [Theory]
+    [InlineData(4, "", "", null, "its rows run into a dictionary with no trailer keyword before it, which was read as its trailer; the rows read were kept, and every other object no section read before it indexes is looked for by rebuilding the index, rather than taken from the rows of the stream its /XRefStm names or of an older section.")]
+    [InlineData(5, "junk junk junk\n", "trailer\n", "junk", "the row for object 4, at offset {at}, is not an offset, a generation and n or f; the rows read were kept, and the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from the rows of the stream its /XRefStm names or of an older section.")]
+    [InlineData(5, "0000000010 99999 n \n", "trailer\n", "0000000010 99999", "the row for object 4, at offset {at}, gives it generation 99999, outside 0 to 65535; that row alone was refused, the rows after it read, and its object is looked for by rebuilding the index where no row read before it indexes it, rather than taken from a row of the stream its /XRefStm names or of an older section.")]
+    public void A_hybrid_table_read_in_part_says_its_own_stream_s_rows_stand_for_no_number_it_refused(
+        int count, string after, string keyword, string? at, string said)
+    {
+        // A hybrid table's rows run into its trailer's dictionary with no keyword, a row that is no row ends its subsection,
+        // or a row it refuses gives object 4, which only its own stream indexes: the stream, read after the table, gives no
+        // row for a number the table refused, which the report says, and object 4 is found by rebuilding the index (#322,
+        // #378).
+        var (file, table) = HybridFiles.TableOverItsOwnStream(count, after, keyword);
+        var fault = at is null ? said : said.Replace("{at}", Invariant($"{PdfTemplate.OffsetOf(file, at)}"), StringComparison.Ordinal);
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Select(d => (d.Code, d.Position, d.Message)).Should().Equal((
+            PdfDiagnosticCodes.XRefSectionUnreadable,
+            table,
+            Invariant($"The cross-reference table startxref names at offset {table} was read only in part: {fault}")));
+        document.WasRepaired.Should().BeFalse();
+        Text(document, 4).Should().Be("four");
+        document.WasRepaired.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("6 0 obj\n<< /Type /XRef /Size 7 /W [1 -4 2] /Root 1 0 R /Prev {xref:1} /Length 0 >>\nstream\n\nendstream\nendobj\nstartxref\n{off:6}\n%%EOF\n", "6 0 obj", "stream", "its /W gives a field a negative width")]
     [InlineData("xref\nfoo bar\ntrailer\n<< /Size 6 /Root 1 0 R /Prev {xref:1} >>\nstartxref\n{xref:2}\n%%EOF\n", "xref\nfoo", "table", "it holds the keyword foo at offset {foo}, where a subsection or the trailer should start")]

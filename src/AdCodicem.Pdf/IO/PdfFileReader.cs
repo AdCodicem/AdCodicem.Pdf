@@ -696,7 +696,11 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private bool _loadingChainValues;
 
-    /// <summary>How many times a guard was reached, reported or not: a read that reached one was cut by it.</summary>
+    /// <summary>
+    /// How many times a guard was reached, reported or not: a read that reached one was cut by it. The filters reach theirs
+    /// through the guard itself, unseen here, but for the decoding of a cross-reference stream's rows, which counts one it met
+    /// (#378).
+    /// </summary>
     private int _guardsReached;
 
     /// <summary>
