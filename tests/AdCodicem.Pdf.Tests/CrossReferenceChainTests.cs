@@ -2984,6 +2984,8 @@ public class CrossReferenceChainTests
     [InlineData("8 0 obj << /W [1 2 1] /Size 13 >> endobj\n", 8, true)]
     [InlineData("8 0 obj << /Type /Font /W [1 2 1] >> endobj\n", 8, false)]
     [InlineData("8 0 obj << /Length 1\n10 0 obj (ten) endobj\n", 8, false)]
+    [InlineData("8 0 obj << /Length 1\n10 0 obj /Type /XRef endobj\n", 8, false)]
+    [InlineData("12 0 obj << /Kids [] /Type /XRef /Size 13 /W [1 2 1] >> endobj\n", 0, false)]
     public void Only_a_place_that_may_be_a_section_is_tried_before_a_nearer_one_the_scan_takes_only_as_the_bytes_give_it(
         string afterLength, int memoBound, bool memoBoundReached)
     {
@@ -2991,19 +2993,21 @@ public class CrossReferenceChainTests
         // the scan takes only as the bytes give it, and the update's table out of reach. Past object 9, the length of that
         // data, lies an object, the word xref past an end-of-file marker on its line, which the
         // scan takes between objects and a load lexes as part of that comment, or the header of an object that gives
-        // /Type /XRef, or only a /W, at which MaxIndexEntries 8 stops the scan's memo, or which the memo holds. The word past
+        // /Type /XRef, past an empty array or not, or only a /W, at which MaxIndexEntries 8 stops the scan's memo, or which the
+        // memo holds. The word past
         // the marker, or the header, may be a section: it is tried before the word in the data, without the scan's word
         // where it lies past the memo, the memo's bound reached. The word past the marker, and the object that gives only a
         // /W, which declares no section, are dropped, and the word in the data is the section found moved, which cannot be
         // read; the header of /Type /XRef is that section, confirmed where the memo takes it between objects. An object that
         // holds no dictionary, one of another type that gives a /W, or one whose dictionary the next object's header ends,
-        // is no section: the word in the data keeps its turn, and nothing is tried past the memo (#370, ADR 34).
+        // whatever follows that header, is no section: the word in the data keeps its turn, and nothing is tried past the
+        // memo (#370, ADR 34).
         var (file, at, _, _) = UpdatePastAWordInStreamDataOfUnconfirmedLength(
             "Notes on the file format.\nThe ", "xref", "9 0 R", afterLength: afterLength);
         var options = memoBound > 0 ? new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = memoBound } } : null;
         using var document = PdfDocument.Open(file, options);
 
-        var typed = afterLength.Contains("/XRef", StringComparison.Ordinal);
+        var typed = afterLength.StartsWith("12 0 obj", StringComparison.Ordinal);
         var placed = typed ? Encoding.Latin1.GetString(file).IndexOf(afterLength, StringComparison.Ordinal) : at;
         var found = document.Reader.Structure.Sections[1];
         (found.State, found.Offset, found.Unconfirmed).Should().Be((XRefSectionState.Malformed, placed, !typed || memoBound > 0));
@@ -3051,6 +3055,23 @@ public class CrossReferenceChainTests
             (PdfDiagnosticCodes.XRefOffsetAdjusted, stream));
         document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_word_the_scan_takes_only_as_the_bytes_give_it_near_where_a_hybrid_table_s_prev_names_ranks_after_a_section_near_its_xrefstm()
+    {
+        // The file of the test above, the newest table's /Prev naming a place 20 bytes past the word, in object 4's data: the
+        // word lies within a number's reach of it, but is not what the /Prev names. The search near the place the /XRefStm
+        // names tries stream 12 before the word, and takes it, shifted; the /Prev's search takes the word, the section found
+        // moved, which cannot be read, and the index is rebuilt (#370).
+        var (file, word, stream, _, _, newest, _) = WordInDataBesideStreamTwelve("xrefstm, prev in the data");
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, newest),
+            ("/XRefStm", XRefSectionState.Relocated, stream),
+            ("/Prev", XRefSectionState.Malformed, word));
+        document.WasRepaired.Should().BeTrue();
     }
 
     [Theory]
@@ -3125,6 +3146,7 @@ public class CrossReferenceChainTests
         var newestLinks = reached switch
         {
             "xrefstm" => Invariant($"/Prev {update} /XRefStm {word + 2}"),
+            "xrefstm, prev in the data" => Invariant($"/Prev {word + 20} /XRefStm {word + 2}"),
             "xrefstm, word between objects" or "newer xrefstm, named again" => Invariant($"/Prev {word + 2} /XRefStm {stream}"),
             _ => Invariant($"/Prev {word + 2}"),
         };

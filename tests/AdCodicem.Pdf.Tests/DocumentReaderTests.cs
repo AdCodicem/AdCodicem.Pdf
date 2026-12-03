@@ -698,6 +698,7 @@ public class DocumentReaderTests
         { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: false), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
         { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: true), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
         { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: false, tail: 120), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
+        { "3 0 obj (" + new string('a', 149) + "%)4\n0 obj (near four) endobj\n%" + new string('c', 600) + "\n", "4\n0 obj (near", 512, "4\n0 obj (near", "near four" },
     };
 
     [Theory]
@@ -711,7 +712,7 @@ public class DocumentReaderTests
         // confirmed is taken as the bytes give it, after any the scan takes between objects. A header glued to an end-of-file
         // marker that the window's start cuts is found, as the scan finds it, where its number starts within 512 bytes of the
         // row; so is one whose number lies on the line of a string the window's start cuts, whether or not the bytes searched
-        // hold the % the string holds (#369).
+        // hold the % the string holds, its number the window's first byte as well (#369).
         var (file, _) = NearbyFiles.FourNear(body, anchor, shift);
         using var document = PdfDocument.Open(file);
 

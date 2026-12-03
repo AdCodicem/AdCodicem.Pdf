@@ -3245,28 +3245,32 @@ public class ScannedPlacesTests
     }
 
     [Theory]
-    [InlineData(false, "Clean")]
-    [InlineData(true, "Raw")]
+    [InlineData(false, "Clean", "", 0)]
+    [InlineData(true, "Raw", "", 0)]
+    [InlineData(true, "Raw", "junk", 0)]
+    [InlineData(false, "Raw", "", 100)]
     public void An_awaited_length_of_an_attached_PDF_file_is_told_from_its_own_object_by_the_bytes_before_its_end_read_from_the_file(
-        bool shortRead, string kind)
+        bool shortRead, string kind, string tail, int padding)
     {
         // Attached PDF file 5 lost its endstream, and its length's object, 8, comes past the scan's first piece, past object
         // 9: the bytes before where its length ends the data, its end-of-file marker, are read from the file, not from the
         // piece the scan then holds. Read whole, they show the marker, the length is taken, and object 9's header is held as
         // taken between objects; the source giving that read fewer bytes than asked, as a caller's may (#52), they show none,
         // object 8 is taken for the attached file's own object of its number, its length refused, and the header stays held
-        // as taken in the data.
-        const string Data = "%PDF-1.4\n%----------------------------------------------------------------------\n%%EOF\n";
+        // as taken in the data. So it does where the data goes on past the marker's line, which a read the source gives short
+        // ends at, and where 100 spaces follow the marker, which the bytes read do not reach.
+        var data = "%PDF-1.4\n%----------------------------------------------------------------------\n%%EOF\n" + tail + new string(' ', padding);
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
         file.Raw("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n");
-        var end = file.Position + Data.Length;
-        file.Raw(Data + "endobj\n");
+        var end = file.Position + data.Length;
+        file.Raw(data + "endobj\n");
         PadWithComments(file, (1 << 20) + 100);
         var nine = file.Object(9, "(nine)");
-        file.Object(8, Data.Length.ToString(CultureInfo.InvariantCulture));
+        file.Object(8, data.Length.ToString(CultureInfo.InvariantCulture));
         file.Table(3, rows, "/Size 3 /Root 1 0 R");
-        var source = new ShortCountSource(file.Bytes, (offset, held) => shortRead && offset == end - 64 ? 3 : held);
+        var given = tail.Length > 0 ? 64 - tail.Length : 3;
+        var source = new ShortCountSource(file.Bytes, (offset, held) => shortRead && offset == end - 64 ? given : held);
         using var document = PdfDocument.Open(source, options: null, ownsSource: true);
 
         var memo = document.Reader.GetScanMemo();
@@ -3274,6 +3278,30 @@ public class ScannedPlacesTests
         (document.WasRepaired, source.ShortReads > 0).Should().Be((false, shortRead));
         memo.TryGetHeaderAt(nine, out var header).Should().BeTrue();
         header.Should().Be(new ScannedHeader(nine, 9, 0, Enum.Parse<ScannedPlaceKind>(kind)));
+    }
+
+    [Fact]
+    public void An_awaited_length_that_ends_an_attached_PDF_file_where_its_data_starts_reads_nothing_for_its_marker()
+    {
+        // As above, attached PDF file 5's length's object, 8, comes past the scan's first piece, and holds 0: no bytes before
+        // where that length ends the data hold a marker, and none is asked of the source, which refuses a read of nothing;
+        // object 8 is taken for the attached file's own object of its number, and object 9's header stays held as taken in
+        // the data.
+        const string Data = "%PDF-1.4\n%----------------------------------------------------------------------\n%%EOF\n";
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        file.Raw("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n" + Data + "endobj\n");
+        PadWithComments(file, (1 << 20) + 100);
+        var nine = file.Object(9, "(nine)");
+        file.Object(8, "0");
+        file.Table(3, rows, "/Size 3 /Root 1 0 R");
+        using var document = PdfDocument.Open(new StrictCountingSource(file.Bytes), options: null, ownsSource: true);
+
+        var memo = document.Reader.GetScanMemo();
+
+        document.WasRepaired.Should().BeFalse();
+        memo.TryGetHeaderAt(nine, out var header).Should().BeTrue();
+        header.Should().Be(new ScannedHeader(nine, 9, 0, ScannedPlaceKind.Raw));
     }
 
     [Fact]
