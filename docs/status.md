@@ -907,6 +907,10 @@ One pull request per batch, each design question put to the maintainer after mea
        2026-11-29 for the five it filed, its own batch closed.
    48. [#484]: the seeded-comparer reading swept again against .NET 11's shared framework — opened on 2026-11-30 by
        the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code.
+   49. [#516] and [#517]: the lengths of streams the stream rules of slice 4 ([#60]) judge wrongly or not at all — an
+       object stream's or a cross-reference stream's `/Length` the file does not confirm, and a `stream` keyword whose
+       spaces before its end of line make a sound `/Length` read as wrong —, both real-file shapes, opened on 2026-12-03
+       for the two slice 4's pull request filed, no open batch sharing that code within six issues.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1453,6 +1457,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#511]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/511
 [#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
 [#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
+[#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
+[#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
 [#522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/522
 [#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
 [#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524
