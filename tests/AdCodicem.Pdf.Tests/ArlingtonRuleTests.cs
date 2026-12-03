@@ -609,7 +609,7 @@ public class ArlingtonRuleTests
         // In PDF 2.0 the form's resources are judged, and /ProcSet is deprecated there; /Encoding is not.
         var report = Validate(Declaring(
             "2.0",
-            string.Empty,
+            SecurityRuleTests.IdEntry,
             "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] /DR << /Encoding << /PDFDocEncoding 4 0 R >> /ProcSet [/PDF] >> >> >>",
             Root,
             Page,

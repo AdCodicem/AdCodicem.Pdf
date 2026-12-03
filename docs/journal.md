@@ -7,6 +7,86 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Slice 4, first pull request: the stream rules
+
+- **The session's frame.** A session the coordinating session started for slices 4 and 6 ([#60], [#62]), in parallel
+  with the reader's step-4 batches and slice 5. The maintainer settled on 2026-12-03 the two public questions left: the
+  content rules run by default, and the guard on what they decode is absolute, 1 GB (ADR 57).
+- **Rules.** `stream.length-wrong`, `stream.endstream-missing` (warnings) and `stream.end-unconfirmed` (error) read no
+  data: they judge what the reader recorded of each stream the object graph reached (`ObjectGraph.Streams`, ADR 50).
+  `stream.decode-parms-mismatch` and `stream.image-entry-wrong` (warnings) read dictionaries. `stream.data-lost` (error),
+  `stream.data-malformed` (warning) and `stream.checked-in-part` (information) decode each reachable stream once, into
+  diagnostics of their own, the last Flate step's output counted rather than kept.
+- **API.** `PdfValidatorOptions.IncludeContentRules` (true), `ValidationProfile.ContentRuleIds`,
+  `PdfValidationReport.SkippedRuleIds`, `PdfReaderLimits.MaxContentCheckLength` (an `int`, 1 GB, `int.MaxValue` bounding
+  nothing, as every other guard and `PdfLimitExceededException.Limit` are), `limit.content-check`.
+- **Corpus.** 39 documents earn stream findings: Distiller's lengths two bytes off, the iPRES content-stream cases'
+  edited lengths, tiff2pdf lengths naming the next image, corrupt or cut Flate data in real damage — every Error a
+  document qpdf faults. A Distiller 1.0 report is no longer clean: an ASCII85 image ends in a lone digit, its JPEG
+  without its end marker. No corpus document breaks the `/DecodeParms` or image rules.
+- **Rounds.** Two (ADR 54). Round 1, three lenses: one blocker, found twice — the guard weighed only the last filter's
+  output, so `[/FlateDecode /ASCIIHexDecode]` over megabytes of spaces decoded for minutes unweighed —, fixed by
+  weighing every step; two minors filed under M02 — object and cross-reference streams' lengths unjudged ([#516]), a
+  `stream` keyword followed by spaces blaming a sound `/Length` ([#517]) —, two nits left. Round 2 found no blocker and
+  no major; its texts were fixed in the final pass.
+- **Mutation.** Eleven mutants over the guard's check and weighing, the discarding step and the encrypted skip: four
+  killed by the tests the pull request had, six by tests written for them, one filed under M23 ([#518]): the guard at
+  `int.MaxValue` told apart only past 2 GiB decoded.
+- **Budget.** Validating the journal allocates 7.0 MB, 2.6 MB of it the ASCII85 step's output before each Flate step:
+  the budget goes from 6 to 8 MB.
+
+## 2026-12-03 — Slice 5, first pull request: the encryption dictionary, the trailer's `/ID`, and [#359]
+
+- **The frame.** Slice 5 ([#61]) in three pull requests, carried by a session the coordinating one started, with the
+  public decisions the maintainer settled on 2026-12-02 (`status.md`, *Next concrete step*, item 6).
+- **What changed.** Six rules: `security.encryption-invalid` (an `/Encrypt` that is no dictionary, or a value Tables 20,
+  21 and 25 do not define), `security.encryption-incoherent` (values that disagree: `/R` against `/V`, a crypt filter
+  `/CF` lacks, a method the algorithm does not use, `/OE`, `/UE`, `/Perms` absent from revision 5), and
+  `security.permissions-invalid` (Table 22's reserved bits as written), `metadata.id-missing` (with `/Encrypt` or in PDF
+  2.0) and `metadata.id-invalid`, warnings; `security.handler-unknown`, information. They judge values, the Arlington
+  rules presence and types, and read only what is clear text before M16. [#359]: after a rebuild of an encrypted
+  document, a reference to a number the rebuilt index lacks, which an object stream the rebuild could not decode may
+  hold, is left unjudged, `xref.checked-in-part` counting such references (`PdfFileReader.RebuildLeftObjectStreamUndecoded`).
+- **The corpus.** One document gains a finding: the IRS form of 1996, `/P 65516`, bits 17 to 32 clear. qpdf reads the
+  same `/R` and `/P` on the 23 encrypted documents (`SecurityRefereeTests`). The 23 damaged at `startxref` no longer call
+  missing what their encrypted object streams hold.
+- **Rounds.** One (ADR 54): three lenses — the specification, hostile input and guards, real damage over 6,128 damaged
+  variants —, no blocker and no major; 3 minors on real damage and 11 nits. The final pass fixed the texts; what changes
+  behavior is filed as [#514], placed in slice 5's third pull request, which shares these files.
+- **Mutation.** 20 mutants over the defenses among the changed lines: 8 killed by the suite, 9 by tests written for
+  them — two after a second agent overturned their first classing as equivalent —, 3 equivalent, the second agent
+  agreeing; none filed.
+- **Checks.** The whole unit suite after merging `main`, 14,613 tests, 3 skipped without seven remote documents; the site; CI and `Remote
+  corpus` on the branch.
+
+## 2026-12-03 — Batch 35: the rebuild's header walk, its scan's pieces, and the object streams' expansion in rounds
+
+- **Paid.** [#432]: a rebuild leaves out a header no load could read whole within `MaxObjectLength` and reports the
+  guard once, at the first such header; a number it lacks then throws that guard under `ThrowOnLimit`. [#388]: the
+  windows that look for a header start at their second byte. [#357]: a string that runs to a header at a line's start
+  ends there. [#358]: a header hidden on its line is judged by its own sweep, kept apart from the main one, and a walk
+  back from a piece's start is bounded by `MaxObjectLength`. [#356]: the expansion of object streams in a rebuild runs in
+  rounds, four at most, each round's decodings weighed against the decode budget, a stale round withdrawing its reports.
+  [#353]: near a cut row the search runs first, as on `main`, and the validator vouches for no definition a glued header
+  in the row's own bytes contests.
+- **Rounds.** Three (ADR 54). Round 1: three blockers, all hand-made — the sweep behind a hidden header in time the
+  square of the lines, one guard report per left-out header, and later rounds decoding a large object stream again for
+  each indirect `/Length` (2.4 s and 5.4 GB for 100 streams) — and one major on real damage, a shifted table letting a
+  glued row serve the wrong object. Each was fixed with a timing or memory test. Round 2: one major, rows shifted by
+  varying amounts (CRLF turned to LF) still served a wrong object through the glued reading; reading a glued row as
+  written was dropped, `main`'s search-first kept, and [#353]'s shape paid by the validator alone. Round 3 found no
+  blocker and no major.
+- **The differential.** The clean corpus identical to `main`; of the damaged variants, twelve differ, each a false
+  `stream.length-invalid` withdrawn.
+- **Mutation.** 101 mutants over the defenses among the changed lines: 69 killed by the tests the batch had, 17 by
+  tests written for them — three after a second agent disputed their first classing as equivalent —, 14 equivalent,
+  one filed ([#510]); the patch's coverage whole but for six lines — one only a file of tens of megabytes reaches
+  ([#510]), the others defensive branches no input takes.
+- **Filed.** [#508] (the expansion's edges), [#509] (the walk's and the cut-row diagnostic's edges), [#510] (a walk
+  back past 2 GiB and a stale round's report, which no test file can hold), all under M23.
+- **Checks.** The batch check at each round's head and at the last; CI green, the integration suite and the inlining
+  check among it; `Remote corpus` run 160 green on its branch; the site built.
+
 ## 2026-12-03 — Batch 34: the searches near a row and an offset, and where data ends without `endstream`
 
 - **The session's frame.** The maintainer asked for the whole of M02 in one session, merging each pull request once its
@@ -2079,3 +2159,11 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#504]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/504
 [#505]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/505
 [#506]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/506
+[#507]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/507
+[#508]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/508
+[#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
+[#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
+[#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
+[#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
+[#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
+[#518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/518

@@ -11,7 +11,8 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// the reader's, and the file may be valid (ADR 34) —, and the rules that would have judged it say nothing of it.
 /// This says so, as information, so that a report never passes a part it did not read for a sound one; raising the
 /// limit the reader reported lets the rest be checked. An encrypted document's object streams are encrypted with it,
-/// and wait for decryption (M16).
+/// and wait for decryption (M16): so do the references to the objects a rebuilt index lacks, which the object streams the
+/// rebuild could not decode may hold (<see cref="ObjectGraph.UnjudgedReferences"/>, #359).
 /// </remarks>
 internal sealed class CheckedInPartRule : IValidationRule
 {
@@ -104,6 +105,24 @@ internal sealed class CheckedInPartRule : IValidationRule
                             $"The cross-reference section at offset {section.Offset} names older sections, but {hidden}: they were not checked."),
                     remedy: null);
             }
+        }
+
+        // An encrypted document's rebuilt index lacks the members of the object streams it could not decode: a reference to a
+        // number it lacks may name one of them, and was left unjudged (#359).
+        var unjudged = context.Graph.UnjudgedReferences;
+
+        if (unjudged > 0)
+        {
+            var why = context.Document.IsEncrypted ? "The document is encrypted" : "The trailer the rebuilt index merged gives /Encrypt";
+            context.Report(
+                this,
+                default,
+                unjudged == 1
+                    ? why + ": 1 reference reachable from the trailer names an object the index the reader rebuilt lacks, which an object stream the rebuild could not decode may hold, that stream being readable only once decrypted; it was not judged."
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{why}: {unjudged} references reachable from the trailer name objects the index the reader rebuilt lacks, which the object streams the rebuild could not decode may hold, those streams being readable only once decrypted; they were not judged."),
+                remedy: null);
         }
 
         var findings = context.Probe.NotChecked;

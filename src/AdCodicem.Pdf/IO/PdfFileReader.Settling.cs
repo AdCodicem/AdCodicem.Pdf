@@ -146,6 +146,14 @@ internal sealed partial class PdfFileReader
     /// bound of the scan's memo, which the search reports where <paramref name="reportsBound"/> asks. Settling and the
     /// validator's probe of the cross-reference entries decide each entry through it, alike.
     /// </summary>
+    /// <remarks>
+    /// Where the offset cuts a number and the search takes a header the reader would otherwise vouch for, but that no entry
+    /// next to it in the chain's index is shifted alike to (<see cref="SharesShift"/>), the offset is read as written too: a
+    /// header of the object there, glued to the digits before it, is the one an update appended with no end of line to a file
+    /// cut after a digit names (#353), which the bytes do not tell from a row inside another header's number, and the reader
+    /// vouches for neither (<see cref="HeaderConfirmation.Glued"/>). That reading decides nothing else: where reading it would
+    /// consume more than <paramref name="reading"/> has left, the header the search takes stands as vouched for.
+    /// </remarks>
     /// <param name="number">The object's number.</param>
     /// <param name="entry">The regular entry that places it.</param>
     /// <param name="reading">
@@ -215,13 +223,23 @@ internal sealed partial class PdfFileReader
         // and finds no header there where the source gives that read short (#52), or reaches the guard on it.
         var near = HeaderAt(nearby, number, reading, out var nearGeneration, out _);
 
-        return near switch
+        if (near != number)
         {
-            HeaderReadingSpent => new HeaderPlacement(HeaderPlace.Undecided, offset, -1, atOffset, guardAtOffset),
-            HeaderPastGuard => new HeaderPlacement(HeaderPlace.PastGuard, nearby, -1, atOffset, guardAtOffset),
-            _ when near == number => new HeaderPlacement(HeaderPlace.Nearby, nearby, nearGeneration, atOffset, guardAtOffset, confirmation),
-            _ => nowhere,
-        };
+            return near switch
+            {
+                HeaderReadingSpent => new HeaderPlacement(HeaderPlace.Undecided, offset, -1, atOffset, guardAtOffset),
+                HeaderPastGuard => new HeaderPlacement(HeaderPlace.PastGuard, nearby, -1, atOffset, guardAtOffset),
+                _ => nowhere,
+            };
+        }
+
+        if (atOffset == HeaderCutsNumber && confirmation == HeaderConfirmation.Vouched &&
+            !SharesShift(GetScanMemo(), entry, nearby - offset) && HeaderAt(offset, number, reading, out _, out _) == number)
+        {
+            confirmation = HeaderConfirmation.Glued;
+        }
+
+        return new HeaderPlacement(HeaderPlace.Nearby, nearby, nearGeneration, atOffset, guardAtOffset, confirmation);
     }
 
     /// <summary>

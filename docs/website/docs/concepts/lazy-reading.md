@@ -234,9 +234,12 @@ row on a tie, a header the scan counts as found between objects, below, ranking 
 a number — `14 0 obj` named from its `4` — is read only where the search near it finds no header of the object, and then
 as written, as a header glued to the digits before it — an update appended with no end of line to a file cut after a
 digit —, which the reader cannot tell from a row that lands inside another header's number. Where the reader cannot
-vouch for the header it takes — that one, the nearest of several definitions near the row with no row beside it shifted
-alike, or a header the scan does not count so —, it serves the object all the same, and the validator reports the entry
-as `xref.entry-unconfirmed`.
+vouch for the header it takes — that one; one found near a row whose own bytes hold such a glued header of the object,
+with no row beside it shifted alike
+([#353](https://github.com/AdCodicem/AdCodicem.Pdf/issues/353)); the nearest of several definitions near the row with no
+row beside it shifted alike; or a header the scan does not count so —, it serves the object all the same, and the
+validator reports the entry as
+[`xref.entry-unconfirmed`](../reference/validation-rules.md).
 
 A section an offset names short of its first token, white space and comments between, is read where it is named, from
 that token — a cross-reference stream from its object's header, a classic table from its `xref` keyword, its rows
@@ -361,6 +364,13 @@ a direct definition under the generation its header gives and a member of an obj
 stream whose own number a later object stream lists gives no members, whatever order the rebuild met the numbers in, and
 what the rebuild read through a definition a later object stream replaced — a stream's indirect `/Length`, an object
 stream's `/N` — is read again from the map it ends with ([#348](https://github.com/AdCodicem/AdCodicem.Pdf/issues/348)).
+The rebuild takes the object streams in by rounds, each reading every object from the map the round before left, so
+that what a stream takes from a member of another object stream — its `/Length`, an object stream's `/N`, `/Type` or
+filter — is read as the rebuilt map serves it, whatever order the numbers were met in, a chain of object streams each
+decoded through a member of the stream written before it included. It runs four rounds at most, more than any writer's
+file needs, and keeps, and reports, what the last one read
+([#356](https://github.com/AdCodicem/AdCodicem.Pdf/issues/356)). A round's reads decode each object stream a bounded
+number of times, which [`MaxObjectStreamDecodePasses`](../reference/reader-limits.md) sets.
 An object found nearby takes the generation of the header found there, whatever its row gave; an entry of the chain
 otherwise keeps its row's. The rules that name an object from the map — `object.reference-missing`,
 `object.name-null-character`, `object.endobj-missing` — name it so, `5 1` for `5 1 obj`; the cross-reference rules name
@@ -388,18 +398,21 @@ a number written with signs is read with them, the first sign deciding, so that 
 `-4 0 obj` none, and digits glued to a regular character before them, or to a `(`, `<`, `/` or `%` that opens a string,
 a name or a comment, are no number ([#327](https://github.com/AdCodicem/AdCodicem.Pdf/issues/327)) — but for the
 end-of-file marker `%%EOF`, a comment that ends with itself, to which a writer that appends an update with no end of
-line glues its first header: `%%EOF1 0 obj` is object 1's. It takes only what lies outside other objects: each object it
+line glues its first header: `%%EOF1 0 obj` is object 1's; and a dictionary's `<<`, a token of its own: `<<4 0 obj` is
+object 4's header, `<<<4 0 obj`, whose last `<` opens a hex string, none
+([#353](https://github.com/AdCodicem/AdCodicem.Pdf/issues/353)). It takes only what lies outside other objects: each object it
 takes is delimited as a load reads it — its value, the strings and comments it holds, and a stream's data where an
 `endstream` confirms its length: a direct `/Length`, or an indirect one whose object the file's bytes give, one of a
 few objects before the stream in its revision, or the first object after it, or a later one after an attached file,
 whose data holds objects of its own ([What cannot be lifted](../reference/reader-limits.md#what-cannot-be-lifted),
 [#363](https://github.com/AdCodicem/AdCodicem.Pdf/issues/363)) —, and a header or a `trailer` keyword
 within is none, nor is one that starts in a comment or a string between objects, so that an attached PDF written as it
-is, an attached text that spells a trailer in a comment, or a string that quotes a header or says `trailer`, adds nothing
-to the map or the trailer ([#171](https://github.com/AdCodicem/AdCodicem.Pdf/issues/171)).
+is, an attached text that spells a trailer in a comment, or a string that quotes a header within a line or says
+`trailer`, adds nothing to the map or the trailer ([#171](https://github.com/AdCodicem/AdCodicem.Pdf/issues/171)).
 A string that runs past its object's end delimits nothing, and hides none of the objects it runs into: one that holds
-`endobj` — a parenthesis some writers leave unescaped and unbalanced runs a string into the objects after it —, or one
-the end of a cut file leaves open.
+`endobj` — a parenthesis some writers leave unescaped and unbalanced runs a string into the objects after it —, one that
+holds an object header at a line's start — a string a cut left open, which an update appended after the cut closes —
+([#357](https://github.com/AdCodicem/AdCodicem.Pdf/issues/357)), or one the end of a cut file leaves open.
 The data of a stream whose length it does not confirm — a direct `/Length` no `endstream` follows, an indirect one whose
 object it does not find there, one in an object stream for instance, or whose length no `endstream` follows — it
 reads as the bytes give it, up to the first `endstream`, taking the headers there and reading no comment, whatever that
@@ -441,14 +454,16 @@ found in the data, and a header or a section the searches near a row or an offse
 follows the header of an object it cannot delimit — its value past `MaxObjectLength`, or none a load reads — is read as the bytes give it
 too, and a header within what was read of it is taken undelimited, so that no byte is lexed for one object after
 another. Where the pieces it reads the file in start
-changes nothing of what it takes, but in three hand-made shapes
-([#358](https://github.com/AdCodicem/AdCodicem.Pdf/issues/358)), and, near the bound of what it reads to tell a stream
+changes nothing of what it takes ([#358](https://github.com/AdCodicem/AdCodicem.Pdf/issues/358)), and, near the bound of what it reads to tell a stream
 from an intact one — four times the file, its own ([Reader limits](reader-limits.md#bounds-that-stay-internal)) —, how
 it counts what it takes in the data of the streams after them: those reads count only past the bytes it holds
 ([#361](https://github.com/AdCodicem/AdCodicem.Pdf/issues/361)). It reads the file to its end — or, where a search near
 a row or an offset had the file scanned before it, and that scan kept every header it took, in the order it took them,
 which a scan past `MaxIndexEntries` places does not, nor one that reached `MaxRebuildReadPasses`, takes what that scan
-found, reading nothing again —, and holds no more numbers than
+found, reading nothing again —, and indexes no header a load could not read whole within `MaxObjectLength`, from its
+number to the byte after its `obj`: it reports `limit.object` once, where the first it leaves out starts, and with
+`ThrowOnLimit` a read of an object the rebuilt map lacks throws it there
+([#432](https://github.com/AdCodicem/AdCodicem.Pdf/issues/432)). It holds no more numbers than
 the map may: a header for
 a number it holds already takes no room, so that a million copies of one object hide nothing behind them, and the first
 number past `MaxIndexEntries` is reported once (`limit.index-entries`). A rebuild of a chain a limit had cut keeps the

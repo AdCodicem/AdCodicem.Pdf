@@ -201,9 +201,10 @@ public static class PdfValidationRuleIds
     /// <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/>, or past the last object it passed before the end of a
     /// read that a source answered with fewer bytes than asked, or, where either ends what it keeps while it awaits the
     /// object of a stream's indirect <c>/Length</c>, past that stream's data's start. Where the offset cuts a number —
-    /// a digit before it, a digit or a sign at it — and no other definition of the object lies within those bytes, the
-    /// reader takes the header written there, glued to the digits before it, which it cannot tell from an offset that
-    /// lands inside another header's number. <see cref="PdfValidationSeverity.Error"/>.
+    /// a digit before it, a digit or a sign at it — and a header of the object is written there, glued to the digits before
+    /// it, which the reader cannot tell from an offset that lands inside another header's number, the reader takes the
+    /// definition of the object it finds within those bytes, though none of the entries next to it is shifted alike to it,
+    /// or, where it finds none there, the header written at the offset. <see cref="PdfValidationSeverity.Error"/>.
     /// </summary>
     public const string XRefEntryUnconfirmed = "xref.entry-unconfirmed";
 
@@ -408,6 +409,44 @@ public static class PdfValidationRuleIds
     /// <see cref="PdfValidationSeverity.Information"/>.
     /// </summary>
     public const string StreamCheckedInPart = "stream.checked-in-part";
+
+    /// <summary>
+    /// The trailer gives no file identifier <c>/ID</c> where ISO 32000 requires one: in an encrypted document, whose key the
+    /// standard security handler computes from it, and in a file that declares PDF 2.0. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string MetadataIdMissing = "metadata.id-missing";
+
+    /// <summary>
+    /// The trailer's <c>/ID</c> is not an array of two byte strings, or, in an encrypted document, is written as a reference,
+    /// whose strings would be encrypted. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string MetadataIdInvalid = "metadata.id-invalid";
+
+    /// <summary>
+    /// The trailer's <c>/Encrypt</c> is not an encryption dictionary, or the dictionary gives a value ISO 32000 does not
+    /// define for its key: a <c>/V</c>, an <c>/R</c>, a key length, a crypt filter's method, a password string of the wrong
+    /// length. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SecurityEncryptionInvalid = "security.encryption-invalid";
+
+    /// <summary>
+    /// Values the encryption dictionary gives disagree: an <c>/R</c> another <c>/V</c> asks for, a crypt filter <c>/CF</c>
+    /// does not give, a method the algorithm does not use, a key the revision requires absent.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SecurityEncryptionIncoherent = "security.encryption-incoherent";
+
+    /// <summary>
+    /// The standard security handler's <c>/P</c> does not set its reserved bits as ISO 32000-1's Table 22 writes them, or
+    /// holds more than 32 bits. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SecurityPermissionsInvalid = "security.permissions-invalid";
+
+    /// <summary>
+    /// The encryption dictionary names a security handler ISO 32000 does not define: only a reader that has it can decrypt
+    /// the document. <see cref="PdfValidationSeverity.Information"/>.
+    /// </summary>
+    public const string SecurityHandlerUnknown = "security.handler-unknown";
 
     /// <summary>
     /// A font lacks the metrics its kind requires: a simple font's <c>/FirstChar</c>, <c>/LastChar</c> or <c>/Widths</c>,

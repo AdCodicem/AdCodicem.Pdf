@@ -271,7 +271,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// A caller's reads are read the same whatever it let go. The library's own walks of a document weigh what they decode
     /// again against <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, a guard (<see cref="BeginWalk"/>): two
     /// streams that each decode past half the budget, read from in turn, would otherwise decode a whole stream for each
-    /// object the walk reads (#181).
+    /// object the walk reads (#181). So does each round of a rebuild's taking in of the object streams, for each object its
+    /// loads read (<see cref="Expansion.Spent"/>, #356).
     /// </remarks>
     private const long ObjectStreamBudget = 32L * 1024 * 1024;
 
@@ -495,6 +496,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// (<see cref="ReachWalkDecodes"/>): once a document, wherever the walks that reach it leave a stream undecoded.
     /// </summary>
     private static readonly (PdfLimit Limit, long Position) WalkDecodesReported = (PdfLimit.ObjectStreamDecodes, long.MinValue);
+
+    /// <summary>
+    /// What the report of <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> a round of a rebuild's taking in of the
+    /// object streams reaches is held under among the guards reported (<see cref="ReachExpansionDecodes"/>): once a round,
+    /// each round's reports withdrawn as the next begins.
+    /// </summary>
+    private static readonly (PdfLimit Limit, long Position) ExpansionDecodesReported = (PdfLimit.ObjectStreamDecodes, long.MinValue + 1);
 
     /// <summary>
     /// Stands in <see cref="_limitsReached"/> for the report that the loads' nesting, or the stack beside it, cut a load:
@@ -1019,6 +1027,29 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>Whether a rebuilt index is taking in the objects its object streams hold.</summary>
     private bool _expandingObjectStreams;
+
+    /// <summary>
+    /// Whether the rebuild that made the index found an object stream it could not decode, a guard aside: the numbers its
+    /// members bear are lacking from the rebuilt index, though the stream may hold them (#359).
+    /// </summary>
+    private bool _objectStreamUndecoded;
+
+    /// <summary>
+    /// The round of the expansion of a rebuilt index's object streams under way, which notes what its loads and decodings
+    /// read, and those they make in turn, besides the object it tells or decodes (<see cref="_expansionTop"/>), and counts
+    /// the decodings its loads make (<see cref="Expansion.Spent"/>); null outside a round (<see cref="TakeInObjectStreams"/>).
+    /// </summary>
+    private Expansion? _expansion;
+
+    /// <summary>The object a round of the expansion is telling or decoding, whose own read it does not note; 0 outside one.</summary>
+    private int _expansionTop;
+
+    /// <summary>
+    /// How many times a round of the expansion read an object as null for <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>
+    /// (<see cref="Expansion.Spent"/>): an object stream whose decoding read through such a null is neither kept nor taken for
+    /// one a guard hid, as one a walk's guard cut is not (<see cref="GetObjectStream"/>).
+    /// </summary>
+    private int _expansionCuts;
     private readonly int _cacheCapacity;
     private readonly bool _ownsSource;
 
@@ -1321,6 +1352,17 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private long _rebuildReadsReportedAt = -1;
 
+    /// <summary>
+    /// Where the scan of the rebuild that made the index first left out a header no load of its object could read whole
+    /// within <see cref="PdfReaderLimits.MaxObjectLength"/> (<see cref="ReachObjectGuardAtHeader"/>), whether it reported the
+    /// guard there or a load had: what the index lacks may be such an object, and a read the guard then answers throws again
+    /// there (<see cref="NotIndexed"/>); -1 while no rebuild's scan left one out.
+    /// </summary>
+    private long _headerLeftOutAt = -1;
+
+    /// <summary>The number of the header at <see cref="_headerLeftOutAt"/>, which the guard's message names.</summary>
+    private int _headerLeftOutNumber;
+
     /// <summary>Whether the index filled as the chain was read, before any rebuild: the chain's index stops short of it.</summary>
     private bool _chainFilledIndex;
 
@@ -1367,6 +1409,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>Gets a value indicating whether the index had to be rebuilt.</summary>
     public bool WasRepaired => _repaired;
+
+    /// <summary>
+    /// Gets a value indicating whether the rebuild that made the index found an object stream it could not decode, no guard
+    /// reached: the members it holds are not in the rebuilt index, which lacks the numbers they bear, and an encrypted
+    /// document's object streams decode only once decrypted (M16, #359). False when the index was not rebuilt.
+    /// </summary>
+    internal bool RebuildLeftObjectStreamUndecoded => _repaired && _objectStreamUndecoded;
 
     /// <summary>Gets the number of indexed objects.</summary>
     public int ObjectCount => _xref.Count;
@@ -1629,6 +1678,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         if (id.Number <= 0)
         {
             return PdfNull.Instance;
+        }
+
+        // What a round of the expansion of a rebuilt index's object streams reads, besides the object it tells or decodes, is
+        // noted, so that a read the round changes afterward is made again (ExpandEachObjectStream).
+        if (_expansion is { } expansion && (_loading.Count > 0 || id.Number != _expansionTop))
+        {
+            expansion.NoteRead(id.Number);
         }
 
         // While the chain is read, what a load could do — correct an entry, rebuild the index, cache a null for an object a
@@ -2052,7 +2108,10 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// unread until a later load of it through the load rule (<see cref="LoadRegularObject"/>) decides again, or a rebuild
     /// drops the mark — a read where its entry places it that makes no such load (<see cref="ReadWhereChainPlaces"/>,
     /// <see cref="ReadObjectStreamHeaderCore"/>) leaves the mark as it is (#430); or, during one of the library's walks,
-    /// read as null for <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, until the walk ends.
+    /// read as null for <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, until the walk ends; or, during a round
+    /// of a rebuild's taking in of the object streams, read as null for the same bound — the object stream that holds it
+    /// spent for the round, or decoded through an object so read —, until the round ends, what the last round read being
+    /// let go once the object streams are taken in (#356).
     /// </summary>
     internal bool IsCutAtLimit(int number) =>
         _cutAtLimit.Contains(number) || _cutAtStop?.Contains(number) == true || _walkCut?.Contains(number) == true;
@@ -2350,10 +2409,11 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// Determines whether <paramref name="exception"/> is the one the walks' guard throws, which is kept for the walk alone
-    /// (<see cref="KeepWalkThrow"/>).
+    /// (<see cref="KeepWalkThrow"/>): not while a rebuild takes the object streams in, which weighs no walk's decodings, and
+    /// whose own reach of the guard no load keeps (<see cref="ReachExpansionDecodes"/>).
     /// </summary>
-    private static bool IsWalkGuard(PdfLimitExceededException exception) =>
-        exception.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes;
+    private bool IsWalkGuard(PdfLimitExceededException exception) =>
+        !_expandingObjectStreams && exception.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes;
 
     /// <summary>
     /// Lets go of the exceptions kept for loads and decodings that reached a guard, those kept for the walk in progress among

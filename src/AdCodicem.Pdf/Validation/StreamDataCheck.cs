@@ -104,7 +104,7 @@ internal sealed class StreamDataCheck
     {
         var diagnostics = new PdfDiagnostics { Capacity = int.MaxValue };
         var decoded = PdfFilterPipeline.Check(stream, diagnostics, out var leftEncoded, out var cutByGuard);
-        Weighed += Math.Min(stream.Data.Length, stream.Data.LimitGuard.Bound(PdfLimit.StreamLength)) + (long)decoded;
+        Weighed += Math.Min(stream.Data.Length, stream.Data.LimitGuard.Bound(PdfLimit.StreamLength)) + decoded;
 
         PdfDiagnostic? lost = null;
         PdfDiagnostic? malformed = null;

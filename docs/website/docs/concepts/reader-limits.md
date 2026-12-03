@@ -196,6 +196,16 @@ objects. Your own reads once the walk is done read every object whole, and the n
 rules that read every object of the index read those of each object stream together, so that a sound file's validation
 decodes each stream once, whatever its numbers' order.
 
+A rebuild of the index weighs its decodings too. It takes the object streams in by rounds, each loading every object
+the file writes directly, and those loads decode the object streams that hold a stream's `/Length` or an object
+stream's `/N`: streams whose lengths lie in turn in two large object streams would decode one of them for each stream.
+Each round decodes each object stream its loads read from once, and again up to `MaxObjectStreamDecodePasses` times;
+past it, the objects that stream holds read as null for the rest of the round, as a guard's cut, reported once for the
+rebuild as `limit.object-stream-decodes`. A rebuild reads a file whose index is damaged, but what it decodes follows the
+objects the file holds, which may be sound: so the bound is the same guard there
+([`MaxObjectStreamDecodePasses`](../reference/reader-limits.md#the-limits),
+[#356](https://github.com/AdCodicem/AdCodicem.Pdf/issues/356)).
+
 ## Bounds that stay internal
 
 Other bounds protect the reader itself — its stack, the chains of references it follows — and are not reached by the
@@ -215,7 +225,10 @@ numbers that cross-reference sections the reader could not read whole lost, whic
 are kept as 4,096 ranges at most — those of the sections read so far that meet joined, and those a table loses each
 joined as it is lost to the last one lost where the two meet —, past which every number the newer sections do not give
 is looked for by rebuilding the index: a valid file's sections lose none ([#208](https://github.com/AdCodicem/AdCodicem.Pdf/issues/208),
-[#210](https://github.com/AdCodicem/AdCodicem.Pdf/issues/210)). Those stay internal constants, since lifting them would
+[#210](https://github.com/AdCodicem/AdCodicem.Pdf/issues/210)). A rebuild takes the object streams in by four rounds at
+most: a round reads again what the one before read before the members it needed were taken in — a stream's `/Length`
+an object stream holds takes a second —, and no writer chains object streams so that four would not do
+([#356](https://github.com/AdCodicem/AdCodicem.Pdf/issues/356)). Those stay internal constants, since lifting them would
 let nothing more be read, and each says where it is declared why no valid file reaches it. The scan that rebuilds the
 index counts what it reads apart, and three ways. The reads that confirm a stream's direct `/Length` decide which
 streams it confirms: a valid file's own streams spend about twice the file of them, but the streams an attached file's

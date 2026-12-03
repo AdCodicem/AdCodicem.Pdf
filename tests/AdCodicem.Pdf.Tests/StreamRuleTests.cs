@@ -212,7 +212,7 @@ public class StreamRuleTests
     }
 
     [Fact]
-    public void The_streams_past_the_content_check_bound_are_left_unchecked_and_said_so()
+    public void The_streams_past_the_content_check_bound_are_left_left_and_said_so()
     {
         // Four content streams of 4,000 decoded bytes each, under a bound of 5,000: the first two are decoded, the bound
         // spent past the second, and the last two left.
@@ -240,6 +240,124 @@ public class StreamRuleTests
         var thrown = FluentActions.Invoking(() => new PdfValidator().Validate(strict)).Should().Throw<PdfLimitExceededException>().Which;
         thrown.Code.Should().Be(PdfDiagnosticCodes.LimitContentCheck);
         thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxContentCheckLength));
+    }
+
+    [Fact]
+    public void What_a_filter_before_the_last_decodes_counts_toward_the_content_check_bound()
+    {
+        // Flate data that decodes to 100,000 spaces, which ASCIIHex decodes to nothing: the last filter's output is empty,
+        // and what the Flate step passed along is what the check weighs.
+        var file = new HandWrittenFile();
+        var rows = Skeleton(file, "/Contents [4 0 R 5 0 R]");
+        var data = FlateData(new string(' ', 100_000));
+
+        for (var number = 4; number <= 5; number++)
+        {
+            rows[number] = file.Object(number, "<< /Filter [/FlateDecode /ASCIIHexDecode] /Length " + data.Length + " >>\nstream\n" + data + "\nendstream");
+        }
+
+        file.Table(6, rows, "/Size 6 /Root 1 0 R");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 50_000 } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart && finding.Message.Contains("from object 5 0 on", StringComparison.Ordinal), Describe(report));
+        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitContentCheck).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(20_000, 10_000, 1_000_000, 1)]
+    [InlineData(4_000, 10_000, 1_000_000, 2)]
+    [InlineData(4_000, 3_000, 1_000_000, 1)]
+    [InlineData(20_000, 10_000, 1_000, 0)]
+    public void The_encoded_data_read_counts_toward_the_content_check_bound_within_max_stream_length(
+        int bound, int spaces, int maxStreamLength, int left)
+    {
+        // ASCIIHex data of spaces decodes to nothing: what the check weighs is the data it reads, which MaxStreamLength cuts.
+        var file = new HandWrittenFile();
+        var rows = Skeleton(file, "/Contents [4 0 R 5 0 R 6 0 R]");
+
+        for (var number = 4; number <= 6; number++)
+        {
+            rows[number] = file.Object(number, "<< /Filter /ASCIIHexDecode /Length " + spaces + " >>\nstream\n" + new string(' ', spaces) + "\nendstream");
+        }
+
+        file.Table(7, rows, "/Size 7 /Root 1 0 R");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound, MaxStreamLength = maxStreamLength } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var report = new PdfValidator().Validate(document);
+
+        var notChecked = report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart && finding.Message.StartsWith("The content rules", StringComparison.Ordinal)).ToList();
+        notChecked.Should().HaveCount(left == 0 ? 0 : 1, Describe(report));
+
+        if (left > 0)
+        {
+            notChecked[0].Message.Should().Contain(left == 1 ? "the 1 stream from object 6 0 on" : "the 2 streams from object 5 0 on");
+        }
+    }
+
+    [Fact]
+    public void A_bound_spent_exactly_leaves_the_next_stream_unchecked()
+    {
+        // The first stream weighs its 1,000 bytes of data and nothing decoded: a bound of 1,000 is spent once it is checked.
+        var file = new HandWrittenFile();
+        var rows = Skeleton(file, "/Contents [4 0 R 5 0 R]");
+
+        for (var number = 4; number <= 5; number++)
+        {
+            rows[number] = file.Object(number, "<< /Filter /ASCIIHexDecode /Length 1000 >>\nstream\n" + new string(' ', 1000) + "\nendstream");
+        }
+
+        file.Table(6, rows, "/Size 6 /Root 1 0 R");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1000 } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        Single(new PdfValidator().Validate(document), PdfValidationRuleIds.StreamCheckedInPart).Message.Should().Contain("the 1 stream from object 5 0 on");
+    }
+
+    [Fact]
+    public void A_predictors_rows_are_judged_though_the_check_keeps_no_output()
+    {
+        // Two PNG rows of 4 bytes, the second naming filter type 9, which PNG does not define: the predictor reads the Flate
+        // step's output, which the check keeps for it.
+        var rows = new byte[] { 0, 1, 2, 3, 4, 9, 5, 6, 7, 8 };
+        var data = FlateData(Encoding.Latin1.GetString(rows));
+        var report = Validate(WithContent("<< /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 4 >> /Length " + data.Length + " >>\nstream\n" + data + "\nendstream"));
+
+        Single(report, PdfValidationRuleIds.StreamDataLost).Message.Should().Contain("PNG does not define");
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 3)]
+    public void A_hidden_ends_decodings_count_toward_the_content_check(bool checksumWrong, int decodings)
+    {
+        // Flate data followed by white space that only a hidden length says is the data's: the check decodes it once to tell
+        // whether its body ends there, and, where its checksum disagrees, once more without the white space, then once as
+        // the step: each decoding is weighed.
+        var data = Encoding.Latin1.GetBytes(FlateData(new string('q', 10_000)));
+
+        if (checksumWrong)
+        {
+            data[^1] ^= 0xFF;
+        }
+
+        var stream = new PdfStream(new PdfDictionary { [PdfName.Filter] = PdfName.FlateDecode }, new HiddenEndData([.. data, .. "  \n"u8.ToArray()]));
+
+        PdfFilterPipeline.Check(stream, new PdfDiagnostics(), out _, out _).Should().Be(decodings * 10_000L);
+    }
+
+    /// <summary>Stream data whose end a guard hides, as a search took it up to an <c>endstream</c> nothing confirmed.</summary>
+    private sealed class HiddenEndData(byte[] bytes) : PdfStreamData
+    {
+        public override int Length => bytes.Length;
+
+        internal override bool EndHidden => true;
+
+        public override ReadOnlyMemory<byte> GetBytes() => bytes;
     }
 
     [Fact]

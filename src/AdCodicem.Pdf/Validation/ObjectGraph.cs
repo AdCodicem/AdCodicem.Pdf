@@ -76,6 +76,12 @@ internal sealed class ObjectGraph
     private readonly PdfFileReader _reader;
     private readonly PageTreeWalk _pages;
 
+    /// <summary>
+    /// Whether an object the index lacks may be held all the same, in an object stream an encrypted document's rebuilt index
+    /// could not decode: a reference to one is then left unjudged, and counted in <see cref="UnjudgedReferences"/> (#359).
+    /// </summary>
+    private readonly bool _lackedMayBeHeld;
+
     /// <summary>The objects claimed and not read yet, by number: never their values, nor those of the objects that named them.</summary>
     private readonly Stack<Pending> _work = new();
     private readonly HashSet<int> _visited = new(SeededComparer.Instance);
@@ -132,6 +138,7 @@ internal sealed class ObjectGraph
         _document = document;
         _reader = document.Reader;
         _pages = pages;
+        _lackedMayBeHeld = (document.IsEncrypted || _reader.EncryptFoundAfterOpening) && _reader.RebuildLeftObjectStreamUndecoded;
         MissingReferences = new(room);
         CutChains = new(room);
         NullCharacterNames = new(room);
@@ -156,6 +163,13 @@ internal sealed class ObjectGraph
     /// What the walk keeps of them is their identifiers, 8 bytes a stream, never their dictionaries or data.
     /// </summary>
     public IReadOnlyList<PdfObjectId> Streams => _streams;
+
+    /// <summary>
+    /// Gets how many references the walk left unjudged, each to an object the index lacks, which an object stream the
+    /// rebuild could not decode may hold: the document is encrypted, and its object streams are readable only once decrypted
+    /// (M16, #359). Counted where <see cref="MissingReferences"/> would have counted them, so 0 but for such a document.
+    /// </summary>
+    public int UnjudgedReferences { get; private set; }
 
     /// <summary>Gets the most counts by holder the walk kept at once, which <see cref="MaxWaitingCounts"/> bounds.</summary>
     internal int MostWaitingCounts { get; private set; }
@@ -212,7 +226,7 @@ internal sealed class ObjectGraph
             if (value is PdfNull && _reader.GetPresence(number) == ObjectPresence.Missing)
             {
                 _missing.Add(number);
-                CountMissing(pending.Role, pending.Owner);
+                CountLacked(pending.Role, pending.Owner);
                 continue;
             }
 
@@ -375,7 +389,7 @@ internal sealed class ObjectGraph
 
         if (_missing.Contains(number))
         {
-            CountMissing(role, owner);
+            CountLacked(role, owner);
             return;
         }
 
@@ -391,7 +405,7 @@ internal sealed class ObjectGraph
         if (_reader.GetPresence(number) == ObjectPresence.Missing && _reader.GetObject(reference.Id) is PdfNull)
         {
             _missing.Add(number);
-            CountMissing(role, owner);
+            CountLacked(role, owner);
             return;
         }
 
@@ -634,6 +648,23 @@ internal sealed class ObjectGraph
         pending = new Pending(new PdfObjectId(pending.Id.Number, carried), named.Owner, named.Role);
         value = _reader.GetObject(pending.Id);
         return true;
+    }
+
+    /// <summary>
+    /// Counts a reference, written in object <paramref name="owner"/> with <paramref name="role"/>, to an object the index
+    /// lacks: one to an object the file lacks, or, where an object stream the rebuild could not decode may hold it, one left
+    /// unjudged (#359).
+    /// </summary>
+    private void CountLacked(Role role, int owner)
+    {
+        if (!_lackedMayBeHeld)
+        {
+            CountMissing(role, owner);
+        }
+        else if ((role & Role.Uncounted) == 0)
+        {
+            UnjudgedReferences = (int)Math.Min((long)UnjudgedReferences + 1, int.MaxValue);
+        }
     }
 
     private void CountMissing(Role role, int owner)

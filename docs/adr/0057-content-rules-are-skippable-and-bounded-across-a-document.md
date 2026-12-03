@@ -29,8 +29,8 @@ their sum, because no read of the reader's decodes them all.
 - `PdfValidatorOptions.IncludeContentRules`, true by default, runs them. Left out, they read no stream data, and the
   report names them in `PdfValidationReport.SkippedRuleIds`, so that a report never passes for a check it did not make.
 - What the content rules read and decode across one document is bounded by a guard, `PdfReaderLimits.MaxContentCheckLength`,
-  1 GB by default, `int.MaxValue` bounding nothing (ADR 34): the encoded bytes each stream reads and the bytes it decodes
-  to, counted together, weighed before each stream. Once it is spent, the streams left are not checked; the guard reports
+  1 GB by default, `int.MaxValue` bounding nothing (ADR 34): the encoded bytes each stream reads and the bytes each of its
+  filters decodes — a step before the last, which the last may decode to nothing, included —, counted together, weighed before each stream. Once it is spent, the streams left are not checked; the guard reports
   `limit.content-check` once, or throws under `ThrowOnLimit`, and `stream.checked-in-part` says from which stream on.
 - The content rules judge a decoding by what the filter pipeline reports of it, into diagnostics of the check's own, so
   that a stream's damage is judged whatever an earlier decoding reported in the document's ([#144]); and the output of a
@@ -59,8 +59,10 @@ their sum, because no read of the reader's decodes them all.
   8 MB.
 - The guard is an `int`, as every other guard and `PdfLimitExceededException.Limit` are: 2 GB is the most it bounds, and
   a validation that must decode more lifts it to `int.MaxValue`, which bounds nothing.
-- A stream begun within the bound is decoded whole, under `MaxDecodedStreamLength`: a validation reads and decodes at
-  most the bound and two of that one — a chain's filters before the last share one, the last keeps its own.
+- A stream begun within the bound is decoded whole, under `MaxDecodedStreamLength`: a validation counts at most the
+  bound and a few times that one — a chain's filters before the last share one, the last keeps its own, and data whose end
+  a guard hides is decoded again —; the work behind a count is a small constant times it, Flate reading data that faults
+  up to three times.
 - What is read before validating still changes nothing (ADR 50): the content rules decode the streams the object graph
   walked, in the order of their numbers, and judge each decoding afresh.
 

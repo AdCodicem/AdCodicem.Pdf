@@ -105,7 +105,13 @@ public class ValidatorTests
             PdfValidationRuleIds.StreamImageEntryWrong,
             PdfValidationRuleIds.StreamDataLost,
             PdfValidationRuleIds.StreamDataMalformed,
-            PdfValidationRuleIds.StreamCheckedInPart);
+            PdfValidationRuleIds.StreamCheckedInPart,
+            PdfValidationRuleIds.MetadataIdMissing,
+            PdfValidationRuleIds.MetadataIdInvalid,
+            PdfValidationRuleIds.SecurityEncryptionInvalid,
+            PdfValidationRuleIds.SecurityEncryptionIncoherent,
+            PdfValidationRuleIds.SecurityPermissionsInvalid,
+            PdfValidationRuleIds.SecurityHandlerUnknown);
         ValidationProfile.Structural.ToString().Should().Be("structural 1");
     }
 

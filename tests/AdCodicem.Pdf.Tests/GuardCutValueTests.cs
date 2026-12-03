@@ -3929,12 +3929,13 @@ public class GuardCutValueTests
     [Fact]
     public void A_deferred_length_the_chain_reads_again_after_a_rebuild_it_set_off_stays_the_guard_s()
     {
-        // The cross-reference stream's /Length is object 9, which holds 12 0 R, and MaxObjectLength cuts object 12's header.
-        // Object 9's row lies inside a comment, so the chain's load of it rebuilds the index, and the rebuilt index keeps a
-        // later definition of object 10, so the rebuild's finish never reads the stream. 160 objects and a cache of 64 let
-        // object 12 go before the chain reads the /Length again: that read is still the chain's own, and stops at object 12's
-        // header, so the /Length is the guard's, not one the file wrote wrong (#292). Where the finish reads the stream
-        // itself, or nothing is cached, the rebuilt index charges the guard's length to the file (#431).
+        // The cross-reference stream's /Length is object 9, which holds 12 0 R, and MaxObjectLength cuts object 12's
+        // header, which the rebuild leaves out of its index and reports there (#432). Object 9's row lies inside a comment,
+        // so the chain's load of it rebuilds the index, and the rebuilt index keeps a later definition of object 10, so the
+        // rebuild's finish never reads the stream. 160 objects and a cache of 64 let object 12 go before the chain reads
+        // the /Length again: that read is still the chain's own, and stops at object 12's header, so the /Length is the
+        // guard's, not one the file wrote wrong (#292). Where the finish reads the stream itself, or nothing is cached, the
+        // rebuilt index charges the guard's length to the file (#431).
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, long>
         {
@@ -3976,9 +3977,11 @@ public class GuardCutValueTests
         using var document = PdfDocument.Open(file.Bytes, ObjectGuard with { ObjectCacheCapacity = 64 });
 
         document.WasRepaired.Should().BeTrue();
-        document.Diagnostics.Select(entry => entry.Code).Should().Equal(
-            PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitObject, PdfDiagnosticCodes.LimitObject, PdfDiagnosticCodes.ObjectRedefined);
-        document.Diagnostics[2].Position.Should().Be(twelve);
+        document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal(
+            (PdfDiagnosticCodes.XRefRebuilt, -1L),
+            (PdfDiagnosticCodes.LimitObject, twelve),
+            (PdfDiagnosticCodes.LimitObject, fourteen),
+            (PdfDiagnosticCodes.ObjectRedefined, -1L));
     }
 
     [Fact]
