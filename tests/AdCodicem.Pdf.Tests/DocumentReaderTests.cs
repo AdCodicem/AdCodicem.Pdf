@@ -1091,6 +1091,155 @@ public class DocumentReaderTests
     }
 
     [Theory]
+    [InlineData("a bound below the first window", 1024, true, false, false)]
+    [InlineData("a bound between two windows", 100_000, true, false, false)]
+    [InlineData("a reference the bound's edge parts", 1024, true, false, false)]
+    [InlineData("the file's end in the stream's data, where the first window ends", 0, false, true, true)]
+    [InlineData("a source that gives the first window short", 0, false, false, true)]
+    public void A_rebuild_reports_MaxTrailerLength_at_a_cross_reference_stream_only_where_the_bound_and_not_the_file_s_end_or_its_source_ends_what_it_reads(
+        string shape, int bound, bool cut, bool rootMerged, bool found)
+    {
+        // A rebuild reads a cross-reference stream's header and dictionary through a window of 64 KB from the header, or of
+        // MaxTrailerLength where it is lower, grown eightfold up to MaxTrailerLength while they run past it (#355). Only the
+        // bound cuts them: /Root, past 2,000 or 120,000 spaces after /ID, or the reference the bound's edge parts, which is
+        // dropped (#279), is not merged, the guard is reported at the header, and no catalog is looked for in its place. Where
+        // the file ends where a window of 64 KB from the header ends, five bytes into the stream's data, or where the source
+        // gives that window short, the bytes read hold the end of the data, as every window does: nothing is reported, the
+        // keys read are merged, and a /Root they do not hold is looked for.
+        const string Opening = "7 0 obj\n<< /Type /XRef /Size 8 /W [1 4 2] ";
+        const string Id = "/ID [<01> <02>] ";
+        const string Closing = " /Length 56 >>\nstream\n";
+        const string Rooted = "/Root 1 0 R " + Id;
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+        };
+        var entries = shape switch
+        {
+            "a bound below the first window" => Id + new string(' ', 2_000) + "/Root 1 0 R",
+            "a bound between two windows" => Id + new string(' ', 120_000) + "/Root 1 0 R",
+            "a reference the bound's edge parts" => Id + new string(' ', bound - Opening.Length - Id.Length - "/Root 1".Length) + "/Root 1 0 R",
+            "a source that gives the first window short" => Id + new string(' ', 1_000) + "/Root 1 0 R",
+            _ => Rooted + new string(' ', PdfFileReader.XRefWindow - Opening.Length - Rooted.Length - Closing.Length - 5),
+        };
+        var stream = (int)file.CrossReferenceStream(7, 8, rows, entries);
+        var text = Encoding.Latin1.GetString(file.Bytes);
+        text = shape switch
+        {
+            "the file's end in the stream's data, where the first window ends" => text[..(stream + PdfFileReader.XRefWindow)],
+            _ => text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "%" + new string('x', PdfFileReader.XRefWindow) + "\nstartxref\n9\n%%EOF\n",
+        };
+        var limits = bound > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = bound } : PdfReaderLimits.Default;
+        var shortened = shape == "a source that gives the first window short";
+        using var source = new ShortCountSource(
+            Encoding.Latin1.GetBytes(text), (offset, held) => shortened && offset == stream && held == PdfFileReader.XRefWindow ? 100 : held);
+
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = limits }, ownsSource: false);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Trailer.ContainsKey(PdfName.ID).Should().BeTrue();
+        document.Trailer.ContainsKey(PdfName.Root).Should().Be(rootMerged || found);
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer).Select(diagnostic => diagnostic.Position)
+            .Should().Equal(cut ? [stream] : []);
+        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().Be(found && !rootMerged);
+        document.Catalog.Should().BeSameAs(cut ? null : document.GetObject(new PdfObjectId(1)) as PdfDictionary);
+    }
+
+    [Fact]
+    public void A_rebuild_looks_for_a_catalog_where_the_root_an_older_trailer_gives_leads_to_none_whatever_a_cut_cross_reference_stream_hides()
+    {
+        // Two cross-reference streams, which only a rebuild finds, startxref naming no section: the older gives /Root 2 0 R,
+        // the page tree, and the newer gives its /Root after an /Index of 9,000 pairs, past the 64 KB MaxTrailerLength lets
+        // the rebuild read. The trailer holds the older stream's /Root, which leads to no catalog: the rebuild looks for one,
+        // as for any /Root that leads to none. Only a /Root no trailer it merged gives may lie past the cut (#355).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+        };
+        file.CrossReferenceStream(7, 8, rows, "/Root 2 0 R");
+        var newest = file.CrossReferenceStream(8, 9, rows, "/Index [" + string.Concat(Enumerable.Repeat("10000 1 ", 9_000)) + "] /Root 1 0 R");
+        var text = Encoding.Latin1.GetString(file.Bytes);
+        var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n9\n%%EOF\n");
+
+        using var document = PdfDocument.Open(bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer).Select(diagnostic => diagnostic.Position)
+            .Should().Equal([newest]);
+        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().BeTrue();
+        document.Catalog.Should().BeSameAs(document.GetObject(new PdfObjectId(1)) as PdfDictionary);
+    }
+
+    [Theory]
+    [InlineData("7 0 obj\n<< /Type /XRef /Size 3 /W [1 4 2] /Root 1 0 R /ID [<01> <02>] /Length 0 >>\nstream\n\nendstream\nendobj\n")]
+    [InlineData("trailer\n<< /Size 3 /Root 1 0 R /ID [<01> <02>] >>\n")]
+    public void A_trailer_a_rebuild_finds_at_a_headerless_file_s_first_byte_is_merged(string first)
+    {
+        // A file that lost its header starts with a cross-reference stream's header, or a trailer keyword, and startxref names
+        // no section. The rebuild merges the trailer there as any other, no attached file's data lying before it (#354).
+        var text = first + "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
+            "startxref\n999\n%%EOF\n";
+
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.HeaderMissing).Should().BeTrue();
+        document.Trailer.ContainsKey(PdfName.ID).Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().BeFalse();
+        document.Catalog.Should().BeSameAs(document.GetObject(new PdfObjectId(1)) as PdfDictionary);
+    }
+
+    [Fact]
+    public void A_rebuild_the_source_failed_run_again_where_no_guard_cuts_a_cross_reference_stream_looks_for_the_catalog_the_cut_had_hidden()
+    {
+        // The chain's only section, cross-reference stream 7, gives no /Root, and places object 5 inside object 2's header:
+        // the reader takes object 1 for the catalog as the document opens. A read of object 5 rebuilds the index, merging
+        // stream 7, then stream 6, whose dictionary lies past 64 KB of white space after its header, which MaxTrailerLength
+        // cuts, then the trailer keyword at the file's start, which the source fails to give. The read throws, and the next
+        // runs the rebuild again, the source now giving stream 6's window short, which holds the end of the data: no guard
+        // cuts it, and the catalog the cut had hidden is looked for, a cut the rebuild met before its source failed standing
+        // for nothing (#167, #355).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Raw("trailer\n<< /Info 3 0 R >>\n");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+        };
+        var older = file.CrossReferenceStream(6, 8, rows, "/Root 1 0 R", header: "6 0 obj" + new string(' ', PdfFileReader.XRefWindow));
+        rows[5] = (1, rows[2].Field2 + 2, 0);
+        file.CrossReferenceStream(7, 8, rows, "/ID [<01> <02>]");
+        var bytes = file.Bytes;
+        var keyword = Encoding.Latin1.GetString(bytes).IndexOf("trailer", StringComparison.Ordinal) + "trailer".Length;
+        var (armed, failed) = (false, false);
+        using var source = new ShortCountSource(bytes, (offset, held) =>
+        {
+            if (armed && offset == keyword)
+            {
+                (armed, failed) = (false, true);
+                throw new IOException("The source failed.");
+            }
+
+            return failed && offset == older && held == PdfFileReader.XRefWindow ? 100 : held;
+        });
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        document.Reader.CatalogFoundAs.Should().Be(1);
+        armed = true;
+
+        FluentActions.Invoking(() => document.GetObject(new PdfObjectId(5))).Should().Throw<IOException>();
+        _ = document.GetObject(new PdfObjectId(5));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.HasCatalog.Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitTrailer).Should().BeFalse();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData("<< /K 1 >> ", "streamline", "")]
     [InlineData("<< /K 1 >> ", "streamX", "")]
     [InlineData("[<< /K 1 >> ", "streamline", "]")]
