@@ -1350,6 +1350,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private bool _rowsLostPast;
 
     /// <summary>
+    /// Whether the row that is no row the classic table being read last met left rows of its subsection unread, which the
+    /// lexer then reads as headers and rows (<see cref="TryReadClassicTable"/>, #433).
+    /// </summary>
+    private bool _faultLeftRows;
+
+    /// <summary>
     /// Where the index first had no room for an object number, <see cref="PdfReaderLimits.MaxIndexEntries"/> reached: the
     /// section of the chain whose row it was, or the header or object stream a rebuild found it in; -1 while it has room.
     /// </summary>

@@ -25,7 +25,10 @@ internal static class FaultedTableFiles
     /// <param name="fault">
     /// The rows of each middle table: "sound", rows for objects 4 and 5; "row", a subsection of three rows whose second, for
     /// object 5, ends in <c>x</c>, the third read as a subsection header and an <c>f</c>; "row then count", as "row", but the
-    /// third row <c>2147483647 00002 f</c>, read as a header that numbers its rows past the last object number; "header", the
+    /// third row <c>2147483647 00002 f</c>, read as a header that numbers its rows past the last object number; "row then
+    /// row", a subsection of four rows whose second, for object 5, ends in <c>x</c>, the third
+    /// <c>0000000008 00001</c>, without its <c>f</c>, read as a header of one row for object 8, whose row the fourth, a sound
+    /// row for object 5, would be, then <c>/Bad 1</c>; "header", the
     /// row for object 4, then the header <c>5 x</c> and the row for object 5; "count", the row for object 4, then the header
     /// <c>5 2147483647</c> and the row for object 5; "stray", the rows for objects 4 and 5, then <c>/Bad 1</c>; "header
     /// first", the header <c>4 x</c>, then the rows for objects 4 and 5, so that no row is read before the fault.
@@ -82,6 +85,7 @@ internal static class FaultedTableFiles
                 "sound" => Invariant($"4 2\n{four}{Row(five)}"),
                 "row" => Invariant($"4 3\n{four}{five:D10} 00000 x \n0000000000 00000 f \n"),
                 "row then count" => Invariant($"4 3\n{four}{five:D10} 00000 x \n2147483647 00002 f \n"),
+                "row then row" => Invariant($"4 4\n{four}{five:D10} 00000 x \n0000000008 00001\n{Row(five)}/Bad 1\n"),
                 "header" => Invariant($"4 1\n{four}5 x\n{Row(five)}"),
                 "count" => Invariant($"4 1\n{four}5 2147483647\n{Row(five)}"),
                 "stray" => Invariant($"4 2\n{four}{Row(five)}/Bad 1\n"),
@@ -136,7 +140,12 @@ internal static class FaultedTableFiles
     /// </param>
     /// <param name="between">What lies between the middle table and the newest table, before the last revision's objects.</param>
     /// <param name="objectsBetween">Whether the last revision's objects lie between the two tables, past <paramref name="between"/>.</param>
-    public static (byte[] File, long Oldest, long Middle, long Newest) Pdfmaker(string rest, string between = "", bool objectsBetween = false)
+    /// <param name="eight">
+    /// Whether the first revision also writes object 8 <c>(eight)</c>, which the oldest table indexes, its <c>/Size</c> then 9:
+    /// above the middle table's <c>/Size</c>, no newer table indexes it.
+    /// </param>
+    public static (byte[] File, long Oldest, long Middle, long Newest) Pdfmaker(
+        string rest, string between = "", bool objectsBetween = false, bool eight = false)
     {
         var file = new HandWrittenFile();
         var newest = new Dictionary<int, long>();
@@ -148,9 +157,10 @@ internal static class FaultedTableFiles
 
         var oldFour = file.Object(4, "(old four)");
         var oldFive = file.Object(5, "(old five)");
+        var eightRow = eight ? "8 1\n" + Row(file.Object(8, "(eight)")) : string.Empty;
         var oldest = file.Position;
         file.Raw(Invariant(
-            $"xref\n0 1\n0000000000 65535 f \n4 2\n{Row(oldFour)}{Row(oldFive)}trailer\n<< /Size 7 >>\nstartxref\n{oldest}\n%%EOF\n"));
+            $"xref\n0 1\n0000000000 65535 f \n4 2\n{Row(oldFour)}{Row(oldFive)}{eightRow}trailer\n<< /Size {(eight ? 9 : 7)} >>\nstartxref\n{oldest}\n%%EOF\n"));
         var four = file.Object(4, "(four)");
         var five = file.Object(5, "(five)");
         var middle = file.Position;

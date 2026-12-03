@@ -2250,6 +2250,36 @@ public class CrossReferenceChainTests
         new PdfValidator().Validate(document).Findings.Select(f => f.RuleId).Should().NotContain(PdfValidationRuleIds.XRefChainLoop);
     }
 
+    [Fact]
+    public void A_header_misread_past_a_table_s_fault_refuses_no_number_to_the_older_rows()
+    {
+        // The head of the free list PDFMaker writes before the trailer keyword reads, past the middle table's row that is no
+        // row, as a header of 65,535 rows whose first takes the keyword. Rows misread past the first fault are no rows of the
+        // table's: no range they lose is refused, only the numbers below the trailer's /Size and the rest of the subsection
+        // the fault ended, so that the oldest table's row for object 8, above that /Size, stands (#433).
+        var (file, _, _, _) = FaultedTableFiles.Pdfmaker("head", eight: true);
+
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.ChainIndex!.TryGet(8, out _).Should().BeTrue();
+        Text(document, 8).Should().Be("eight");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_row_misread_past_a_table_s_fault_is_not_indexed()
+    {
+        // Past the middle table's row that is no row, the next row reads as a header of one row for object 8, and the row
+        // after it as that row; a stray token follows, and the table is read on to its trailer. Rows misread past the first
+        // fault are no rows of the table's, and object 8, which no revision writes, is not indexed (#433).
+        var (file, _, _, _) = FaultedTableFiles.Revisions("row then row");
+
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.ChainIndex!.TryGet(8, out _).Should().BeFalse();
+        Text(document, 5).Should().Be("five");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("startxref\n0\n%%EOF\n")]
