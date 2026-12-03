@@ -491,13 +491,23 @@ public class DocumentReaderTests
     [InlineData("4 0 obj", "/", false)]
     [InlineData("4 0 obj", "%%EOF", true)]
     [InlineData("4 0 obj", "% %%EOF", false)]
+    [InlineData("4 0 obj", "<<", true)]
+    [InlineData("4 0 obj", "<<<", false)]
+    [InlineData("4 0 obj", "<<<<", true)]
+    [InlineData("4 0 obj", "5 0 obj\n(five)<<", true)]
+    [InlineData("4 0 obj", "5 0 obj\n(five)<<<", false)]
+    [InlineData("4 % c\n0 obj", "<<", true)]
+    [InlineData("4 0 obj", "ob", false)]
     [InlineData("4 0 obj", "((\\\n9 0 %\\\n%) trailer \\\nobj ", false)]
     [InlineData("4 0\n%endstream %trailer\nobj", "5 0 obj\n<< /Length 3 >>\nstream\n", true)]
     [InlineData("4 0 obj", "5 0 obj\n<< /Length 6 0 R >>\nstream\n9 0 obj (nine) endobj\n(endstream endobj ", true)]
     public void A_rebuild_reads_the_line_of_a_header_between_objects_as_a_load_lexes_it(string header, string before, bool found)
     {
         // The line a header starts on is lexed as a load lexes it: a header a comment or a string holds is none, nor digits a
-        // longer token holds; a string closed before the header ends before it (#171). The end-of-file marker is the one
+        // longer token holds; a string closed before the header ends before it (#171). A dictionary's << is a token of its
+        // own, the lexer pairing a run of < from its first — from the end of the object before it, where a load's lexer reads
+        // anew —, and a number starts after it, whether or not a comment parts the header's tokens; a < left alone opens a
+        // hex string, which holds the digits (#353). The end-of-file marker is the one
         // comment that ends with itself: a writer that appends an update with no end of line after it glues the update's
         // first header to it, as pdfcpu does. A string's parentheses balance, and a backslash carries it past the end of its
         // line: what the lines it crosses seem to hold, a header or a comment, is the string's. In the data of a stream whose
@@ -508,6 +518,30 @@ public class DocumentReaderTests
         using var document = PdfDocument.Open(file);
 
         document.Reader.Index.TryGet(4, out _).Should().Be(found);
+    }
+
+    [Theory]
+    [InlineData("<<", "four")]
+    [InlineData("ob", "old four")]
+    [InlineData("startxref\n123", "old four")]
+    public void A_number_glued_to_the_byte_before_it_is_the_header_the_file_s_table_names_there_and_a_rebuild_reads_it_as_a_load_lexes_it(
+        string glue, string rebuilt)
+    {
+        // Object 4 is written twice, its second header glued to what precedes it, where its row places it: a dictionary's <<,
+        // the end of a keyword a truncation cut, or the digits of a startxref a truncation left, a writer having appended an
+        // update with no end of line to the cut file. A number glued to a regular byte at the place the file's own table names
+        // is that table's header: a load reads it there, and the search near the row neither runs first nor takes the older
+        // definition a few dozen bytes before it (#353). The rebuild's scan, which has no row, reads the bytes as a load lexes them,
+        // and keeps the older definition where the lexer reads no header.
+        var before = "4 0 obj\n(old four)\nendobj\n" + glue;
+        using var atItsRow = PdfDocument.Open(NearbyFiles.FourWrittenAs("4 0 obj", before: before));
+        using var afterRebuild = PdfDocument.Open(NearbyFiles.FourWrittenAs("4 0 obj", startxrefLost: true, before: before));
+
+        atItsRow.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
+        atItsRow.WasRepaired.Should().BeFalse();
+        atItsRow.Diagnostics.Should().BeEmpty();
+        afterRebuild.GetObject(new PdfObjectId(4)).AsText().Should().Be(rebuilt);
+        afterRebuild.WasRepaired.Should().BeTrue();
     }
 
     [Fact]
@@ -727,22 +761,26 @@ public class DocumentReaderTests
     }
 
     [Theory]
-    [InlineData("4 0 obj\n(real four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, "4 0 obj\n(real", "real four")]
-    [InlineData("4 0 obj\n(real four)\nendobj\n1+4 0 obj\n(cut)\nendobj\n", "+4 0 obj", 0, "4 0 obj\n(real", "real four")]
-    [InlineData("4 0 obj\n(old four)\nendobj\nstartxref\n1234 0 obj\n(new four)\nendobj\n", "4 0 obj\n(new", 0, "4 0 obj\n(old", "old four")]
-    [InlineData("3 0 obj\n(three)\nendobj\nstartxref\n1234 0 obj\n(update four)\nendobj\n", "4 0 obj\n(update", 0, null, "update four")]
-    [InlineData("14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, null, "fourteen")]
-    [InlineData("3 0 obj\n(three)\nendobj4 0 obj\n(glued four)\nendobj\n", "4 0 obj\n(glued", 0, null, "glued four")]
-    public void A_row_that_cuts_a_number_is_read_as_written_only_where_no_other_header_of_its_object_lies_near_it(
-        string body, string anchor, long shift, string? servedAt, string served)
+    [InlineData("4 0 obj\n(real four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, 14, "4 0 obj\n(real", "real four")]
+    [InlineData("4 0 obj\n(real four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, 0, null, "fourteen")]
+    [InlineData("4 0 obj\n(real four)\nendobj\n1+4 0 obj\n(cut)\nendobj\n", "+4 0 obj", 0, 0, "4 0 obj\n(real", "real four")]
+    [InlineData("4 0 obj\n(old four)\nendobj\nstartxref\n1234 0 obj\n(new four)\nendobj\n", "4 0 obj\n(new", 0, 0, null, "new four")]
+    [InlineData("3 0 obj\n(three)\nendobj\nstartxref\n1234 0 obj\n(update four)\nendobj\n", "4 0 obj\n(update", 0, 0, null, "update four")]
+    [InlineData("14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, 14, null, "fourteen")]
+    [InlineData("3 0 obj\n(three)\nendobj4 0 obj\n(glued four)\nendobj\n", "4 0 obj\n(glued", 0, 0, null, "glued four")]
+    [InlineData("4 0 obj\n(real four)\nendobj\n15 0 obj\n(fifteen)\nendobj\n", "5 0 obj\n(fifteen", 0, 0, "4 0 obj\n(real", "real four")]
+    public void A_row_that_cuts_a_number_is_searched_near_first_only_inside_a_header_the_index_places_and_read_as_written_elsewhere(
+        string body, string anchor, long shift, int placed, string? servedAt, string served)
     {
-        // Object 4's row lands on the 4 of 14 0 obj, or on the sign of 1+4 0 obj: a load lexing from the row read the end of
-        // another number for object 4's, and served what follows as object 4 in silence. A digit before the row and a digit or
-        // a sign at it cut a number, and object 4 is looked for near the row first. Where no other header of it lies near, the
-        // row is read as written, as other readers read it: an update appended with no end of line to a file cut after the
-        // digits of its startxref is served, and so is the end of 14 0 obj, which nothing tells from it. A header glued to the
-        // endobj before it cuts no number, and is read where its row places it.
-        var (file, _) = NearbyFiles.FourNear(body, anchor, shift);
+        // A digit before object 4's row and a digit or a sign at it cut a number. Where the row lies inside the number of a
+        // header the index places — it lands on the 4 of 14 0 obj, which object 14's row names, as a row a byte off does —,
+        // or on a sign, which no writer glues an update's header with, object 4 is looked for near the row first, and the row
+        // is read as written only where no other header of it lies near (#171). Elsewhere the bytes from the row hold the
+        // header the file's table names, read there whatever other header of 4 lies near: an update appended with no end of
+        // line to a file cut after the digits of its startxref, or the end of a 14 0 obj nothing places, which nothing tells
+        // from it (#353). Where they hold no header of 4 — the row lands on the 5 of 15 0 obj —, object 4 is looked for near
+        // the row. A header glued to the endobj before it cuts no number, and is read where its row places it.
+        var (file, _) = NearbyFiles.FourNear(body, anchor, shift, placed: placed);
         using var document = PdfDocument.Open(file);
 
         document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be(served);
@@ -760,17 +798,35 @@ public class DocumentReaderTests
     }
 
     [Theory]
+    [InlineData(false, "real four")]
+    [InlineData(true, "fourteen")]
+    public void A_row_inside_a_placed_number_whose_token_a_source_gives_short_is_read_as_written(bool shortRead, string served)
+    {
+        // Object 4's row lands on the 4 of +14 0 obj, which object 14's row places: the row lies inside that header, and object
+        // 4 is found near it (#171). The source gives a read that starts at the sign no byte: the reader takes what it is
+        // given as all the file holds there (#52), sees no number the row lies in, and reads the header written at the row.
+        var (file, _) = NearbyFiles.FourNear("4 0 obj\n(real four)\nendobj\n+14 0 obj\n(fourteen)\nendobj\n", "4 0 obj\n(fourteen", 0, placed: 14);
+        var sign = PdfTemplate.OffsetOf(file, "+14 0 obj");
+        using var source = new ShortCountSource(file, (offset, held) => shortRead && offset == sign ? 0 : held);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        document.GetObject(new PdfObjectId(4)).AsText().Should().Be(served);
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData(null, "where it cuts a number")]
     [InlineData(0, "where there is no object header")]
     [InlineData(1, "where there is no object header")]
     public void A_row_whose_read_from_the_byte_before_it_comes_back_short_finds_no_header_there_and_its_object_near_it(int? given, string said)
     {
-        // Object 4's row lands on the 4 of 14 0 obj, and its own header lies 28 bytes before it. Read whole, the byte before
-        // the row and the byte at it tell that the row cuts a number. The source gives the reads that start at the byte before
-        // the row no byte, or that byte alone, as a caller's may (#52): the reader takes what it is given as all the file holds
-        // there, weighs no byte the reads did not give, and finds no header at the row. A load serves object 4 from its own
-        // header near the row either way, and the validator calls the entry shifted from what it read there.
-        var (file, row) = NearbyFiles.FourNear("4 0 obj\n(real four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1);
+        // Object 4's row lands on the 5 of 15 0 obj, and its own header lies 28 bytes before it. Read whole, the byte before
+        // the row and the byte at it tell that the row cuts a number, which holds no header of object 4. The source gives the
+        // reads that start at the byte before the row no byte, or that byte alone, as a caller's may (#52): the reader takes
+        // what it is given as all the file holds there, weighs no byte the reads did not give, and finds no header at the row.
+        // A load serves object 4 from its own header near the row either way, and the validator calls the entry shifted from
+        // what it read there.
+        var (file, row) = NearbyFiles.FourNear("4 0 obj\n(real four)\nendobj\n15 0 obj\n(fifteen)\nendobj\n", "15 0 obj", 1);
         var four = PdfTemplate.OffsetOf(file, "4 0 obj\n(real");
         using var source = new ShortCountSource(file, (offset, held) => offset == row - PdfFileReader.ByteBeforeRow && given is { } count ? count : held);
         using var document = PdfDocument.Open(source, options: null, ownsSource: false);
@@ -5636,6 +5692,70 @@ public class DocumentReaderTests
 
         document.WasRepaired.Should().BeTrue();
         text.Should().Be(nine);
+    }
+
+    [Theory]
+    [InlineData(1017, false, false, true)]
+    [InlineData(1018, false, false, false)]
+    [InlineData(1019, false, false, false)]
+    [InlineData(1017, true, false, true)]
+    [InlineData(1018, true, false, false)]
+    [InlineData(1018, true, true, true)]
+    [InlineData(1019, true, true, false)]
+    public void A_header_a_load_from_its_number_cannot_read_whole_within_MaxObjectLength_is_the_guard_s_not_the_rebuilt_index_s(
+        int beforeObj, bool acrossPiece, bool endsFile, bool indexed)
+    {
+        // Under a MaxObjectLength of 1 KB, a load of object 9 reads 1,024 bytes from its number, and reads its header where
+        // they hold its obj and the byte after it, or the end of the file there: an obj that starts 1,020 bytes past the
+        // number, or 1,021 where it ends the file, and the load's window with it. The rebuild's scan indexes no header a load
+        // cannot read so, in its piece or across a piece's start, and reports the guard there, as a load that reached it there
+        // would (#432); a load of one it indexes reads the header, and reaches the guard on the value past it, where there is
+        // one.
+        var file = new HandWrittenFile();
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var header = "9 0" + new string(' ', beforeObj) + "obj";
+        const string Trailer = "trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n";
+
+        if (endsFile)
+        {
+            file.Raw(Trailer);
+        }
+
+        // Across a piece's start, the obj starts 100 bytes past the first megabyte, the number before the second piece.
+        if (acrossPiece)
+        {
+            file.Raw("%" + new string('-', (1024 * 1024) + 100 + 3 - header.Length - (int)file.Position - 2) + "\n");
+        }
+
+        file.Raw(header + (endsFile ? string.Empty : "\n(nine)\nendobj\n" + Trailer));
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        _ = document.GetObject(new PdfObjectId(9));
+
+        (Encoding.Latin1.GetString(file.Bytes).IndexOf(header, StringComparison.Ordinal) + header.Length - 3 >= 1024 * 1024).Should().Be(acrossPiece);
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Index.TryGet(9, out _).Should().Be(indexed);
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject).Select(diagnostic => diagnostic.Position)
+            .Should().Equal(indexed && endsFile ? [] : [PdfTemplate.OffsetOf(file.Bytes, header)]);
+    }
+
+    [Fact]
+    public void A_rebuild_opened_to_throw_on_a_guard_throws_once_its_index_is_whole_where_it_leaves_out_a_header_a_load_could_not_read()
+    {
+        // Object 9's obj starts 1,022 bytes past its number, past what a load reads within a MaxObjectLength of 1 KB: the
+        // rebuild's scan leaves it out of the index, and a document opened to throw on a guard throws there, once the
+        // rebuild is done, as a load that reached the guard there would (#432).
+        var file = new HandWrittenFile();
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        file.Raw("9 0" + new string(' ', 1019) + "obj\n(nine)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
+
+        var opening = () => PdfDocument.Open(file.Bytes, options);
+
+        opening.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
     }
 
     [Theory]

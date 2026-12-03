@@ -286,7 +286,7 @@ internal sealed class CrossReferenceProbe
     {
         if (placement.Confirmation == HeaderConfirmation.Glued)
         {
-            return Invariant($"The entry of object {number} gives offset {offset}, where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; no other definition of the object lies within {PdfFileReader.NearbySearchRadius} bytes of it, and the reader takes that header.");
+            return Invariant($"The entry of object {number} gives offset {offset}, where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; the reader takes that header, the one the index names.");
         }
 
         var given = Invariant($"The entry of object {number} gives offset {Named(reader, entry, offset, inFile)}, {(inFile ? WhatLiesAt(placement) : "outside the file")}");

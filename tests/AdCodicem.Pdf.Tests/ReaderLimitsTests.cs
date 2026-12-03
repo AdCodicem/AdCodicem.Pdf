@@ -2115,6 +2115,8 @@ public class ReaderLimitsTests
     [InlineData("a word whose obj ends the first mebibyte of the data, a letter after it", "Missing")]
     [InlineData("a word that ends in obj at the end of the first mebibyte of the data", "Missing")]
     [InlineData("a word that holds obj five bytes short of the end of the first mebibyte of the data", "Missing")]
+    [InlineData("a word that holds obj four bytes short of the end of the first mebibyte of the data", "Missing")]
+    [InlineData("a word whose obj four bytes short of the end of the first mebibyte of the data an endstream ends", "Missing")]
     [InlineData("a word that ends in obj glued to an endstream that ends the first mebibyte of the data", "Missing")]
     [InlineData("a header past a first read the source gives short", "Missing")]
     [InlineData("a header in a comment line past an endstream the data quotes", "Missing")]
@@ -2129,8 +2131,9 @@ public class ReaderLimitsTests
         // mebibyte at a time, each window repeating the obj keyword the one before ended with and the byte before it, up to
         // its endstream or the end of the file: where it holds one, whether the file holds object 99 is unknown; where it holds
         // none, or no data at all, object 99 is missing. An obj keyword counts where a header precedes it, the byte before it
-        // ending a token, and no regular character follows it, whichever window holds it, and only up to the endstream; a
-        // read the source gives short of what was asked ends the search, as the end of the data. Past that endstream the scan
+        // ending a token, and no regular character follows it, whichever window holds it, judged once, by the first window
+        // that holds the byte after it (#388), and only up to the endstream; a read the source gives short of what was asked
+        // ends the search, as the end of the data. Past that endstream the scan
         // reads tokens as it does without the guard, which takes object 77 exactly where the index is marked (#389).
         const int Spelled = 24;
         const int Mebibyte = 1024 * 1024;
@@ -2163,6 +2166,10 @@ public class ReaderLimitsTests
                 new string('t', Mebibyte - "obj".Length) + "obj\n" + new string('t', 1000) + Ends,
             "a word that holds obj five bytes short of the end of the first mebibyte of the data" =>
                 new string('t', Mebibyte - 5) + "obj" + new string('t', 1000) + Ends,
+            "a word that holds obj four bytes short of the end of the first mebibyte of the data" =>
+                new string('t', Mebibyte - 4) + "objtttt\n" + new string('t', 1000) + Ends,
+            "a word whose obj four bytes short of the end of the first mebibyte of the data an endstream ends" =>
+                new string('t', Mebibyte - 4) + "objx" + Ends[1..],
             "a word that ends in obj glued to an endstream that ends the first mebibyte of the data" =>
                 new string('t', Mebibyte - 4) + "obj" + Ends[1..],
             "a header past a first read the source gives short" => new string('t', 5000) + "\n77 0 obj\n" + Ends,

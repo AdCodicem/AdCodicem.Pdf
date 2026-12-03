@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -194,17 +195,19 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Parses object <paramref name="number"/> where <paramref name="entry"/> places it, as a load looks for it: at the offset
-    /// it gives, unless that is a row the file gives that cuts a number (<see cref="RowCutsNumber"/>); else at the header the
-    /// search near the offset chooses (<see cref="TryFindObjectHeader"/>), which <paramref name="nearby"/> gives; else, where
-    /// the row cuts a number and that search finds no header of the object, at the row as written.
+    /// it gives, unless that is a row the file gives inside the number of a header the index places before it
+    /// (<see cref="CutsPlacedHeader"/>); else at the header the search near the offset chooses
+    /// (<see cref="TryFindObjectHeader"/>), which <paramref name="nearby"/> gives; else, where the row lies inside such a
+    /// number and that search finds no header of the object, at the row as written.
     /// </summary>
     /// <remarks>
     /// Offsets are commonly off by a few bytes in files from careless tools, so the neighborhood is searched before the index
-    /// is given up on entirely. A row that cuts a number may land inside the number of another object's header, the object's
-    /// own lying near it; or on a header glued to the digits before it — an update appended with no end of line to a file
-    /// cut after a digit —, which the bytes do not tell from the first. Where the search finds no other header of the
-    /// object, the row is read as written, as a reader that lexes from it reads it, and the validator says the reader cannot
-    /// vouch for it (<see cref="Validation.PdfValidationRuleIds.XRefEntryUnconfirmed"/>).
+    /// is given up on entirely. A row a byte or two off may land inside the number of another object's header, the object's
+    /// own lying near it (#171). A number glued to the byte before it at a row the file gives is otherwise the header the
+    /// file's own table names there, read as a reader that lexes from the row reads it, whatever other header of the object
+    /// lies near (#353): an update appended with no end of line to a file cut after a digit or inside a keyword. Where that
+    /// byte is a digit, the bytes do not tell the one from the other, and the validator says the reader cannot vouch for the
+    /// header it reads there (<see cref="Validation.PdfValidationRuleIds.XRefEntryUnconfirmed"/>).
     /// <para>
     /// The outermost of the loads the chain makes of its own values once it is read (<see cref="_loadingChainValues"/>)
     /// stops where a guard cuts the header at the offset itself, the guard reported or thrown: the chain ended there for
@@ -295,8 +298,8 @@ internal sealed partial class PdfFileReader
     /// <param name="value">The object read.</param>
     /// <param name="foundNumber">
     /// The number of the object found, even when <paramref name="keep"/> refuses it; <see cref="HeaderCutsNumber"/> where
-    /// <paramref name="atRow"/> and the row cuts a number, where nothing is read; <see cref="HeaderPastGuard"/> where the
-    /// guard cut the header at the offset of an object asked for by its number.
+    /// <paramref name="atRow"/> and the row lies inside the number of a header the index places before it, where nothing is
+    /// read; <see cref="HeaderPastGuard"/> where the guard cut the header at the offset of an object asked for by its number.
     /// </param>
     /// <param name="foundGeneration">The generation the header of the object read gives; 0 for a direct object.</param>
     /// <param name="headerAt">Where in the file the object read starts, past the white space and comments before it.</param>
@@ -325,9 +328,9 @@ internal sealed partial class PdfFileReader
     /// definition the reader serves, which a reading where the chain places the object may not be (#255).
     /// </param>
     /// <param name="atRow">
-    /// Whether the offset is a row the file gives, which is not read where it cuts a number (<see cref="RowCutsNumber"/>):
-    /// the byte before it is read with the first window, and a cut row gives <see cref="HeaderCutsNumber"/>, for its caller to
-    /// search near it first (<see cref="TryParseWhereEntryPlaces"/>).
+    /// Whether the offset is a row the file gives, which is not read where it lies inside the number of a header the index
+    /// places before it (<see cref="CutsPlacedHeader"/>): the byte before it is read with the first window, and such a row
+    /// gives <see cref="HeaderCutsNumber"/>, for its caller to search near it first (<see cref="TryParseWhereEntryPlaces"/>).
     /// </param>
     private bool TryParseNumberedAt(
         long offset,
@@ -377,7 +380,7 @@ internal sealed partial class PdfFileReader
 
                 if (lead > 0)
                 {
-                    if (RowCutsNumber(bytes.Span))
+                    if (RowCutsNumber(bytes.Span) && CutsPlacedHeader(offset, bytes.Span[1]))
                     {
                         foundNumber = (int)HeaderCutsNumber;
                         return false;
@@ -1530,13 +1533,72 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Determines whether a row the file gives cuts a number, <paramref name="bytes"/> starting with the byte before it: a digit
     /// before it, and a digit or a sign at it — <c>14 0 obj</c> read from its <c>4</c>. A load lexes from the row, and would
-    /// take the number's end for an object's; a valid file has white space or a delimiter before every header, as a token
-    /// starts. Such a row is read only once the search near it has found no header of the object, for a load, settling and
-    /// the validator's probe alike (<see cref="TryParseWhereEntryPlaces"/>). A place the reader found holds a header read
-    /// with what precedes it, and is not asked.
+    /// take the number's end for an object's: a valid file has white space or a delimiter before every header, as a token
+    /// starts. Such a row is read only once the search near it has found no header of the object where it lies inside the
+    /// number of a header the index places before it (<see cref="CutsPlacedHeader"/>), and as written elsewhere, for a load,
+    /// settling and the validator's probe alike (<see cref="TryParseWhereEntryPlaces"/>): the reader vouches for neither
+    /// (<see cref="HeaderConfirmation.Glued"/>). A place the reader found holds a header read with what precedes it, and is
+    /// not asked.
     /// </summary>
     private static bool RowCutsNumber(ReadOnlySpan<byte> bytes) =>
         bytes.Length > 1 && PdfCharacters.IsDigit(bytes[0]) && (PdfCharacters.IsDigit(bytes[1]) || bytes[1] is (byte)'+' or (byte)'-');
+
+    /// <summary>
+    /// Determines whether the row at <paramref name="row"/>, which cuts a number (<see cref="RowCutsNumber"/>), its byte
+    /// <paramref name="atRow"/>, lies inside the number of a header the index places before it: a sign, which no writer
+    /// glues an update's header to the digits before it with; or a digit, where the whole number the bytes give there, from
+    /// the start of its token — a run of signs, the first deciding, then digits — on past the row, is an object whose entry
+    /// in the chain's index as written gives that start, as a row a byte or two off lands inside another object's header
+    /// (#171). Elsewhere the number glued to the digits before the row is the header the file's own table names there (#353).
+    /// </summary>
+    /// <remarks>
+    /// The token's start is the offset of the index just before the row's, which the bytes up to the row, read once, show to
+    /// be one: what the index places farther than <see cref="MaxCutTokenLead"/> bytes before the row, or a source that gives
+    /// that read short, is no such header.
+    /// </remarks>
+    private bool CutsPlacedHeader(long row, byte atRow)
+    {
+        if (atRow is (byte)'+' or (byte)'-')
+        {
+            return true;
+        }
+
+        var index = _chainIndex ?? _xref;
+        var placed = index.LastOffsetBefore(row - _headerOffset);
+        var start = PositionOf(placed);
+
+        if (placed < 0 || start >= row || row - start > MaxCutTokenLead)
+        {
+            return false;
+        }
+
+        // The digits past the row are read as far as a number past any object's: eleven more than an object number holds.
+        var lead = (int)(row - start);
+        Span<byte> bytes = stackalloc byte[MaxCutTokenLead + 12];
+        var read = _source.Read(start, bytes[..(int)Math.Min(lead + 12L, _source.Length - start)]);
+
+        if (read <= lead)
+        {
+            return false;
+        }
+
+        var digits = bytes[..lead].IndexOfAnyExcept((byte)'+', (byte)'-');
+
+        if (digits < 0 || bytes[0] == (byte)'-' || bytes[digits..lead].ContainsAnyExceptInRange((byte)'0', (byte)'9'))
+        {
+            return false;
+        }
+
+        var value = 0L;
+
+        for (var at = digits; at < read && PdfCharacters.IsDigit(bytes[at]); at++)
+        {
+            value = Math.Min((value * 10) + (bytes[at] - '0'), PdfObjectId.MaxNumber + 1L);
+        }
+
+        return value is > 0 and <= PdfObjectId.MaxNumber && index.TryGet((int)value, out var other) &&
+            other.Kind == XRefEntryKind.Regular && other.Offset == placed;
+    }
 
     /// <summary>
     /// Reads object <paramref name="number"/> where an entry of the chain's index places it — at the offset it gives, or
@@ -1780,10 +1842,12 @@ internal sealed partial class PdfFileReader
     /// which the lexer reads with it as one token, the first sign deciding (ISO 32000-1, 7.3.3) — <c>4 +0 obj</c> and
     /// <c>+4 0 obj</c> are object 4's header, <c>-4 0 obj</c> none, its number below 1 (#327). The token starts where the
     /// lexer would start it: the byte before it is white space or a delimiter that ends a token, not a regular character, nor
-    /// a delimiter that starts a token the digits would belong to — <c>(</c>, <c>&lt;</c>, <c>/</c>, <c>%</c> —; so
-    /// <c>x4 0 obj</c> is no header, and no window's start cuts a number short (#171). The end-of-file marker <c>%%EOF</c>
-    /// is the one comment that ends where it does, a writer gluing the next update's first header to it: <c>%%EOF1 0 obj</c>
-    /// is object 1's header. A comment may lie between the tokens
+    /// a delimiter that starts a token the digits would belong to — <c>(</c>, a <c>&lt;</c> that opens a hex string,
+    /// <c>/</c>, <c>%</c> —; so <c>x4 0 obj</c> is no header, and no window's start cuts a number short (#171). A
+    /// dictionary's <c>&lt;&lt;</c> is a token of its own, the lexer pairing a run of <c>&lt;</c> from its first:
+    /// <c>&lt;&lt;4 0 obj</c> is object 4's header, <c>&lt;&lt;&lt;4 0 obj</c> none (#353). The end-of-file marker
+    /// <c>%%EOF</c> is the one comment that ends where it does, a writer gluing the next update's first header to it:
+    /// <c>%%EOF1 0 obj</c> is object 1's header (<see cref="GluedTokenStart"/>). A comment may lie between the tokens
     /// too (ISO 32000-1, 7.2.3), and runs to the end of its line: one ends before a token only where the white space crossed
     /// holds an end of line. There, a line that holds a <c>%</c> is read as a load reads it, lexed forward from its start,
     /// which tells a comment from a <c>%</c> a string holds: its last tokens are the numbers still wanted, the nearest
@@ -1795,9 +1859,9 @@ internal sealed partial class PdfFileReader
     /// crosses — that of the <c>obj</c> the tokens after it lead to, through comments and a generation —: the work stays
     /// linear in the bytes searched, and nothing is allocated. Those bytes bound a walk: the window of a search near an
     /// offset, or what the rebuild's scan reads. Where <paramref name="startsData"/> is false, a walk that reaches the start
-    /// of <paramref name="span"/> undecided — in white space, a token, or a line holding a <c>%</c> that starts there — says
-    /// so, for the caller to read further back, or to ask the scan's memo (<see cref="TryFindObjectHeader"/>); where it is
-    /// true, that start is the start of the data. A line whose start lies
+    /// of <paramref name="span"/> undecided — in white space, a token, a line holding a <c>%</c> that starts there, or what a
+    /// number is glued to — says so, for the caller to read further back, or to ask the scan's memo
+    /// (<see cref="TryFindObjectHeader"/>); where it is true, that start is the start of the data. A line whose start lies
     /// inside a string a line before it opened is lexed from its start all the same.
     /// </para>
     /// </remarks>
@@ -1909,10 +1973,14 @@ internal sealed partial class PdfFileReader
                 index--;
             }
 
-            if (index < 0 ? !startsData : !PdfCharacters.EndsToken(span[index]) && !EndsEndOfFileMarker(span, index))
+            if (index < 0 ? !startsData : !PdfCharacters.EndsToken(span[index]))
             {
-                return index < 0 || (!startsData && index < EndOfFileMarker.Length - 1 &&
-                    EndOfFileMarker.EndsWith(span[..(index + 1)])) ? HeaderWalk.Undecided : HeaderWalk.None;
+                var glued = index < 0 ? HeaderWalk.Undecided : GluedTokenStart(span, index, startsData);
+
+                if (glued != HeaderWalk.Header)
+                {
+                    return glued;
+                }
             }
 
             // Each token is judged by its value, however many zeros lead it, as the parser judges it: a header the parser
@@ -1940,6 +2008,39 @@ internal sealed partial class PdfFileReader
         headerStart = numbers.NumberStart;
         found = numbers.NumberFound;
         return HeaderWalk.Header;
+    }
+
+    /// <summary>
+    /// Decides whether a token starts right after the byte at <paramref name="index"/>, which ends none by itself
+    /// (<see cref="PdfCharacters.EndsToken"/>), as the lexer reads one: after the end-of-file marker <c>%%EOF</c>
+    /// (<see cref="EndsEndOfFileMarker"/>), and after a <c>&lt;</c> that closes a dictionary's <c>&lt;&lt;</c>, the lexer
+    /// pairing a run of them from its first, where a <c>&lt;</c> left alone opens a hex string (#353). Undecided where the
+    /// bytes before <paramref name="span"/>, which <paramref name="startsData"/> says may lie before it, tell: a run of
+    /// <c>&lt;</c>, or the start of a marker, that reaches its start.
+    /// </summary>
+    /// <remarks>
+    /// Kept out of <see cref="ReadHeaderBackwards"/>, which the rebuild's scan inlines in its loop: it is asked only of a
+    /// number glued to the byte before it, as no header of a valid file is.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static HeaderWalk GluedTokenStart(ReadOnlySpan<byte> span, int index, bool startsData)
+    {
+        if (EndsEndOfFileMarker(span, index))
+        {
+            return HeaderWalk.Header;
+        }
+
+        if (span[index] == (byte)'<')
+        {
+            // The run of < that ends here: an even one closes a dictionary's opening, an odd one leaves its last opening a
+            // hex string.
+            var run = index - span[..index].LastIndexOfAnyExcept((byte)'<');
+            return run > index && !startsData ? HeaderWalk.Undecided : run % 2 == 0 ? HeaderWalk.Header : HeaderWalk.None;
+        }
+
+        return !startsData && index < EndOfFileMarker.Length - 1 && EndOfFileMarker.EndsWith(span[..(index + 1)])
+            ? HeaderWalk.Undecided
+            : HeaderWalk.None;
     }
 
     /// <summary>

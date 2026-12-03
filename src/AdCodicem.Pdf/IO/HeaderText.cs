@@ -17,9 +17,10 @@ namespace AdCodicem.Pdf.IO;
 /// <list type="bullet">
 /// <item>the runs of white space or of digits that end where the read starts, four at most — each run of white space as one
 /// space, each run of digits as the digits of its value, or of <see cref="Beyond"/> for any larger one, which no number nor
-/// generation reaches however many digits follow —, and the byte before them, which no run reads: what a walk back from an
-/// <c>obj</c> reads across the read's start by digits, within the line the read starts in, then, past that line's start, as
-/// the next part gives it;</item>
+/// generation reaches however many digits follow —, and the byte before them, which no run reads — a <c>&lt;</c> as what it
+/// is to a number after it: a space where it closes a dictionary's <c>&lt;&lt;</c>, a <c>&lt;</c> where it opens a hex
+/// string (<see cref="StartsTokenAfter"/>) —: what a walk back from an <c>obj</c> reads across the read's start by digits,
+/// within the line the read starts in, then, past that line's start, as the next part gives it;</item>
 /// <item>what a walk back across the end of line before that line takes of the lines before it: two numbers at most, the
 /// nearer last, each as the digits of its value and a space, and before them a byte that says whether the farther starts a
 /// token, a space where it does and a regular character where it does not. A walk that lexed the line the read starts in
@@ -196,30 +197,32 @@ internal ref struct HeaderText
     /// </summary>
     /// <remarks>
     /// A header is <c>N G obj</c> at a token boundary, as the file's bytes hold it: white space, a delimiter that ends a
-    /// token or the start of the data before the number; a run of digits whose value the parser takes for an object number, 1 to
-    /// 2,147,483,647, and one whose value it takes for a generation, 0 to 65,535, however many zeros lead them; white
-    /// space before each of the generation and <c>obj</c>, as much as the file holds, and comments between them, as the
-    /// scan that rebuilds an index reads them (#261): where the white space crossed holds an end of line and the line it
-    /// ends holds a <c>%</c>, that line is lexed from its start as a load reads it, its last tokens are the numbers — digits
-    /// alone —, and a line that holds only a comment is passed; and white space, a delimiter or the end of the search after
-    /// <c>obj</c>. <c>endobj</c> is no header, nor <c>10 0 objx</c>, nor digits that a regular character, an opening
-    /// parenthesis or angle bracket, a solidus or a percent sign precedes — which a load lexes into a longer token, a string,
-    /// a name or a comment —, nor a sign before a number, nor digits a comment ends with, which were once taken for a
-    /// number. The scan that rebuilds an index refuses the same (#171, #189), but reads a number a run of signs precedes as
-    /// the lexer reads it, the first sign deciding (#327), and digits glued to the end-of-file marker <c>%%EOF</c>, a
-    /// writer's next update (#171): the rule reads digits alone, after a byte that ends a token, so that a stream whose data
-    /// holds <c>+4 0 obj</c> or <c>%%EOF4 0 obj</c> is searched past it, to an <c>endstream</c> or a header after it.
-    /// A header lies whole in what the search reads, from the start of the data to the next object the index places: the
-    /// stream's own header, and whatever precedes the data, is never one, and one that the next object's offset cuts is
-    /// not seen, that offset stopping the search first. The rule reads nothing but the bytes, so where it stops cannot
-    /// depend on what was read before; and what a read's start cuts of a header is carried into it, and <c>obj</c> with
-    /// the byte after it is whole in the read that decides it, so where the reads start cannot change it either: a
-    /// candidate whose <c>obj</c> ends the read, where the search goes on, is left to the next read, which repeats it. A
-    /// walk enters a line only through the white space after it, which the walk of one <c>obj</c> at most crosses, besides
-    /// the walk that carries the end of the read into the next: a line the read holds is lexed twice at most, and the line
-    /// the read starts in once, as it is read, so that what the search lexes is bounded by what it reads, a comment line
-    /// however long included. The line the search's first <c>endstream</c> lies on is lexed once more, up to the keyword, to
-    /// tell whether a comment holds it (<see cref="PendsHeader"/>): once in a search.
+    /// token, a dictionary's <c>&lt;&lt;</c> or the start of the data before the number; a run of digits whose value the
+    /// parser takes for an object number, 1 to 2,147,483,647, and one whose value it takes for a generation, 0 to 65,535,
+    /// however many zeros lead them; white space before each of the generation and <c>obj</c>, as much as the file holds,
+    /// and comments between them, as the scan that rebuilds an index reads them (#261): where the white space crossed holds
+    /// an end of line and the line it ends holds a <c>%</c>, that line is lexed from its start as a load reads it, its last
+    /// tokens are the numbers — digits alone —, and a line that holds only a comment is passed; and white space, a
+    /// delimiter or the end of the search after <c>obj</c>. <c>endobj</c> is no header, nor <c>10 0 objx</c>, nor digits
+    /// that a regular character, an opening parenthesis, an angle bracket that opens a hex string, a solidus or a percent
+    /// sign precedes — which a load lexes into a longer token, a string, a name or a comment; the lexer pairs a run of
+    /// <c>&lt;</c> from its first, each pair a dictionary's opening, which digits after it do not join (#353) —, nor a sign
+    /// before a number, nor digits a comment ends with, which were once taken for a number. The scan that rebuilds an index
+    /// refuses the same (#171, #189), but reads a number a run of signs precedes as the lexer reads it, the first sign
+    /// deciding (#327), and digits glued to the end-of-file marker <c>%%EOF</c>, a writer's next update (#171): the rule
+    /// reads digits alone, after a byte that ends a token, so that a stream whose data holds <c>+4 0 obj</c> or
+    /// <c>%%EOF4 0 obj</c> is searched past it, to an <c>endstream</c> or a header after it. A header lies whole in what
+    /// the search reads, from the start of the data to the next object the index places: the stream's own header, and
+    /// whatever precedes the data, is never one, and one that the next object's offset cuts is not seen, that offset
+    /// stopping the search first. The rule reads nothing but the bytes, so where it stops cannot depend on what was read
+    /// before; and what a read's start cuts of a header is carried into it, and <c>obj</c> with the byte after it is whole
+    /// in the read that decides it, so where the reads start cannot change it either: a candidate whose <c>obj</c> ends the
+    /// read, where the search goes on, is left to the next read, which repeats it. A walk enters a line only through the
+    /// white space after it, which the walk of one <c>obj</c> at most crosses, besides the walk that carries the end of the
+    /// read into the next: a line the read holds is lexed twice at most, and the line the read starts in once, as it is
+    /// read, so that what the search lexes is bounded by what it reads, a comment line however long included. The line the
+    /// search's first <c>endstream</c> lies on is lexed once more, up to the keyword, to tell whether a comment holds it
+    /// (<see cref="PendsHeader"/>): once in a search.
     /// <para>
     /// The rule is no guard (ADR 34): only a stream whose <c>endstream</c> does not follow its declared length is
     /// searched with it, which no valid file holds (ISO 32000-1, 7.3.8.1); a cross-reference stream whose <c>/Length</c>
@@ -387,8 +390,7 @@ internal ref struct HeaderText
                 return numbers;
             }
 
-            numbers.Take(
-                Value(index + 1, runEnd, 0, view), PositionOf(index + 1, 0, view), PdfCharacters.EndsToken(ByteAt(index, 0, view)));
+            numbers.Take(Value(index + 1, runEnd, 0, view), PositionOf(index + 1, 0, view), StartsTokenAfter(index, 0, view));
         }
 
         return numbers;
@@ -470,8 +472,14 @@ internal ref struct HeaderText
             runs++;
         }
 
-        // What is carried is read whole before it is written over.
+        // What is carried is read whole before it is written over; a < as what it is to a number after it.
         var before = ByteAt(end - 1, start, view);
+
+        if (before == (byte)'<')
+        {
+            before = StartsTokenAfter(end - 1, start, view) ? (byte)' ' : (byte)'<';
+        }
+
         _runsAt[0] = PositionOf(end - 1, start, view);
         _runs[0] = before;
         var length = 1;
@@ -495,6 +503,32 @@ internal ref struct HeaderText
         }
 
         _runsLength = length;
+    }
+
+    /// <summary>
+    /// Determines whether a token starts after the byte at <paramref name="index"/>, as the lexer reads one — in the read
+    /// from <paramref name="start"/> on, or before it, counted back, in <paramref name="view"/> —: where the byte ends a token
+    /// (<see cref="PdfCharacters.EndsToken"/>), or is a <c>&lt;</c> that closes a dictionary's <c>&lt;&lt;</c>, the lexer
+    /// pairing a run of them from its first, where one left alone opens a hex string (#353). The byte carried before the runs
+    /// stands for the run it ends: a <c>&lt;</c> for an odd one, a space for an even one (<see cref="CarryRuns"/>).
+    /// </summary>
+    private readonly bool StartsTokenAfter(int index, int start, View view)
+    {
+        if (ByteAt(index, start, view) != (byte)'<')
+        {
+            return PdfCharacters.EndsToken(ByteAt(index, start, view));
+        }
+
+        // The run is read back through what is carried to the byte before the runs, the one place a view holds a <.
+        var first = start - (view == View.Runs ? _runsLength : _leadLength);
+        var run = 1;
+
+        while (index - run >= first && ByteAt(index - run, start, view) == (byte)'<')
+        {
+            run++;
+        }
+
+        return run % 2 == 0;
     }
 
     /// <summary>

@@ -395,7 +395,9 @@ internal sealed partial class PdfFileReader
     /// The index takes object numbers as the file gives them, as many as <see cref="PdfReaderLimits.MaxIndexEntries"/>
     /// lets it; past that, a header for a number it holds still replaces its entry, so that the newest definition wins
     /// whatever came before it, and one for a number it lacks is left out. A number defined again takes no room, so a file
-    /// that repeats one header millions of times hides nothing behind them. The scan's time follows the file's length: each
+    /// that repeats one header millions of times hides nothing behind them. A header no load of its object could read whole
+    /// within <see cref="PdfReaderLimits.MaxObjectLength"/> is the guard's, which a rebuild's scan reports there, and none of
+    /// the index's (<see cref="LoadReadsHeader"/>, #432). The scan's time follows the file's length: each
     /// byte is searched, swept and walked back over a bounded number of times, and what it keeps the index's bound and the
     /// memo's (<see cref="ScanMemo"/>). A scan for a memo stops at the first place the memo can no longer hold.
     /// </para>
@@ -505,6 +507,12 @@ internal sealed partial class PdfFileReader
 
                 if (memo is null)
                 {
+                    if (!LoadReadsHeader(at, windowStart + objAt))
+                    {
+                        ReachObjectGuardAtHeader(at, number, ref reached);
+                        continue;
+                    }
+
                     IndexScannedHeader(
                         at, number, generation, redefinitions!, ref reached, piece: span, pieceStart: windowStart, pieceEndsData: endsData, objAt: windowStart + objAt);
                 }
@@ -687,11 +695,12 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <remarks>
     /// Read in windows of <see cref="ScanChunkSize"/> bytes, from <paramref name="from"/> to the byte at
-    /// <paramref name="to"/>, each overlapping the one before by a keyword and the byte after it; a walk back goes no
-    /// further than the window it lies in, and one that reaches the start of a window past <paramref name="from"/> undecided
-    /// is taken as a header, which may start before it. The scan asks only until one answers, once a rebuild, of the data
-    /// of streams it reads as intact, which their passing has already searched for their <c>endstream</c>: no more than
-    /// that data is read again, and the walks in a window read it a bounded number of times.
+    /// <paramref name="to"/>, each overlapping the one before by a keyword and the byte after it, and searched from its
+    /// second byte: a keyword at its first the window before judged, which held the byte after it (#388). A walk back goes
+    /// no further than the window it lies in, and one that reaches the start of a window past <paramref name="from"/>
+    /// undecided is taken as a header, which may start before it. The scan asks only until one answers, once a rebuild, of
+    /// the data of streams it reads as intact, which their passing has already searched for their <c>endstream</c>: no more
+    /// than that data is read again, and the walks in a window read it a bounded number of times.
     /// </remarks>
     private bool HoldsHeader(long from, long to)
     {
@@ -703,7 +712,7 @@ internal sealed partial class PdfFileReader
             var asked = (int)Math.Min(ScanChunkSize, stop - position);
             using var window = _source.GetWindow(position, asked);
             var bytes = window.Memory.Span;
-            var index = 0;
+            var index = position == from ? 0 : 1;
 
             while (index < bytes.Length && bytes[index..].IndexOf(ObjKeyword) is var found and >= 0)
             {
@@ -740,10 +749,11 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// A header starts no further back than <paramref name="tokensFrom"/>, where the last object the scan took ends and a
     /// load's lexer reads tokens anew, as from the start of the data: before it lies that object. One whose tokens run back
-    /// past <see cref="PdfReaderLimits.MaxObjectLength"/> from its <c>obj</c>, or past what one window can hold, is none: a
-    /// load reads no further. A walk stops at the first byte that is none of a header's, the keyword before it at the
-    /// furthest, and its windows, each eight times the one before, read at most about nine times the bytes it crosses, or
-    /// the stretch back to <paramref name="tokensFrom"/>: walks that start at different keywords cross different bytes, and
+    /// past <see cref="PdfReaderLimits.MaxObjectLength"/> from its <c>obj</c>, or past what one window holds with the keyword
+    /// and the byte after it — none where the keyword ends the file (#353) —, is none: a load reads no further. A walk stops
+    /// at the first byte that is none of a header's, the keyword before it at the furthest, and its windows, each eight times
+    /// the one before, read at most about nine times the bytes it crosses, or the stretch back to
+    /// <paramref name="tokensFrom"/>: walks that start at different keywords cross different bytes, and
     /// at most a few start in each piece. A window the source gives shorter than asked holds the end of the data (#52), which
     /// the keyword then lies past: the walk ends there with no header, and the scan goes on past the keyword, a memo whole
     /// only before <paramref name="tokensFrom"/>, where the header it did not read may start
@@ -758,14 +768,14 @@ internal sealed partial class PdfFileReader
     private HeaderWalk ReadHeaderFurtherBack(
         long objPosition, long tokensFrom, ScanMemo.Builder? memo, out int number, out int generation, out long at)
     {
-        var bound = Math.Min(Math.Min(_guard.Bound(PdfLimit.Object), Array.MaxLength - ObjKeyword.Length - 1L), objPosition - tokensFrom);
+        var end = Math.Min(_source.Length, objPosition + ObjKeyword.Length + 1);
+        var bound = Math.Min(Math.Min(_guard.Bound(PdfLimit.Object), Array.MaxLength - (end - objPosition)), objPosition - tokensFrom);
         var before = (long)ScanLead;
 
         while (true)
         {
             before = Math.Min(bound, before * 8);
             var start = objPosition - before;
-            var end = Math.Min(_source.Length, objPosition + ObjKeyword.Length + 1);
             using var window = _source.GetWindow(start, (int)(end - start));
 
             if (window.Length < end - start)
@@ -789,6 +799,48 @@ internal sealed partial class PdfFileReader
             {
                 return HeaderWalk.None;
             }
+        }
+    }
+
+    /// <summary>
+    /// Determines whether a load of an object from the header whose number starts at <paramref name="at"/> reads that header
+    /// whole within <see cref="PdfReaderLimits.MaxObjectLength"/>: its <c>obj</c>, at <paramref name="objPosition"/>, and the
+    /// byte after it, which tells the keyword from a longer word, or the end of the file there. A rebuild's scan indexes no
+    /// other header, whose object no load could read where the index would place it, and reports the guard there instead
+    /// (<see cref="ReachObjectGuardAtHeader"/>, #432); a scan for the memo holds it, which a search near a row that takes it
+    /// loads, reaching the guard there.
+    /// </summary>
+    private bool LoadReadsHeader(long at, long objPosition) =>
+        Math.Min(_source.Length, objPosition + ObjKeyword.Length + 1) - at <= _guard.Bound(PdfLimit.Object);
+
+    /// <summary>
+    /// Reports, for a rebuild's scan, that <see cref="PdfReaderLimits.MaxObjectLength"/> keeps the header of object
+    /// <paramref name="number"/> that starts at <paramref name="at"/> out of the index (<see cref="LoadReadsHeader"/>), once
+    /// at that header, as a load that reached the guard there reports it, and holds the exception a document opened to throw
+    /// asked for in <paramref name="reached"/>, unless one is held already: the rebuild finishes first.
+    /// </summary>
+    /// <remarks>
+    /// So a load that reached the guard at that header from a row, before the rebuild, and a rebuild that left the header
+    /// out, before any such load, report alike, whatever the order the objects are read in. The report counts among no
+    /// read's guards (<see cref="_guardsReached"/>), as the scan's own bound does (<see cref="ReachScanReadBound"/>); a
+    /// rebuild the source fails withdraws it with the rest of what it reported.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReachObjectGuardAtHeader(long at, int number, ref ExceptionDispatchInfo? reached)
+    {
+        if (_limitsReached.Contains((PdfLimit.Object, at)))
+        {
+            return;
+        }
+
+        try
+        {
+            _guard.Reach(PdfLimit.Object, _diagnostics, LimitSubject(number, _guard.Bound(PdfLimit.Object)), at);
+            _limitsReached.Add((PdfLimit.Object, at));
+        }
+        catch (PdfLimitExceededException exception)
+        {
+            reached ??= ExceptionDispatchInfo.Capture(exception);
         }
     }
 

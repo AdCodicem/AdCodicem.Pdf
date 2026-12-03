@@ -153,11 +153,21 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private const long HeaderReadingSpent = -2;
 
     /// <summary>
-    /// What <see cref="HeaderAt"/> gives, and what a placement gives for the number at the offset
-    /// (<see cref="HeaderPlacement.NumberAtOffset"/>), where an entry's row cuts a number (<see cref="RowCutsNumber"/>):
-    /// <c>14 0 obj</c> named from its <c>4</c>.
+    /// What <see cref="HeaderAt"/> gives where an entry's row lies inside the number of a header the index places before it
+    /// (<see cref="CutsPlacedHeader"/>), and what a placement gives for the number at the offset
+    /// (<see cref="HeaderPlacement.NumberAtOffset"/>) where the row cuts a number (<see cref="RowCutsNumber"/>) and no header
+    /// of its object is read there: <c>14 0 obj</c> named from its <c>4</c>.
     /// </summary>
     internal const long HeaderCutsNumber = -3;
+
+    /// <summary>
+    /// The most bytes before a row that cuts a number the start of its number's token is looked for in
+    /// (<see cref="CutsPlacedHeader"/>): a sign and the ten digits of the largest object number, so that a row whose nearest
+    /// placed neighbor lies farther back costs no read. Not a guard (ADR 34): a valid file has white space or a delimiter
+    /// before every header its rows name, and no row of it cuts a number; a header the index places farther back, its
+    /// number led by more signs or zeros, is read as the row's glued header.
+    /// </summary>
+    private const int MaxCutTokenLead = 11;
 
     /// <summary>
     /// How many bytes a reading of an entry's row reads before it, with its first window: the byte that tells a row that cuts
