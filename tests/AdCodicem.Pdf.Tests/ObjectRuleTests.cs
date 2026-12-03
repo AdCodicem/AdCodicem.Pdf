@@ -44,6 +44,69 @@ public class ObjectRuleTests
             "Object 3 holds 3 references to objects the file lacks, which read as null; the first refers to object 5 0 under /Annots[0].");
     }
 
+    [Fact]
+    public void After_a_rebuild_an_encrypted_document_s_references_to_what_it_could_not_decode_are_left_unjudged()
+    {
+        // #359: the rebuild cannot decode the encrypted object stream, so the rebuilt index lacks its members; the trailer's
+        // /Info and the catalog's /PageLabels may name two of them, and are left unjudged, xref.checked-in-part saying so.
+        var report = SecurityRuleTests.Validate(Unrebuildable(encrypted: true, decodable: false));
+
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing);
+        var finding = report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Which;
+        finding.Severity.Should().Be(PdfValidationSeverity.Information);
+        finding.Location.IsDocument.Should().BeTrue();
+        finding.Message.Should().Be(
+            "The document is encrypted: 2 references reachable from the trailer name objects the index the reader rebuilt lacks, which the object streams the rebuild could not decode may hold, those streams being readable only once decrypted; they were not judged.");
+    }
+
+    [Fact]
+    public void One_reference_left_unjudged_is_said_so()
+    {
+        var report = SecurityRuleTests.Validate(Unrebuildable(encrypted: true, decodable: false, pageLabels: false));
+
+        SecurityRuleTests.Single(report, PdfValidationRuleIds.XRefCheckedInPart).Message.Should().Be(
+            "The document is encrypted: 1 reference reachable from the trailer names an object the index the reader rebuilt lacks, which an object stream the rebuild could not decode may hold, that stream being readable only once decrypted; it was not judged.");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void A_rebuilt_index_still_lacks_what_no_undecodable_stream_of_an_encrypted_document_may_hold(bool encrypted, bool decodable)
+    {
+        // Unencrypted, the stream that cannot be decoded is broken, and what it would hold is lost; encrypted, a stream the
+        // rebuild decoded gave every member it holds.
+        var report = SecurityRuleTests.Validate(Unrebuildable(encrypted, decodable));
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().HaveCount(2);
+        report.Findings.Should().NotContain(finding => finding.Message.Contains("were not judged", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Writes a document whose <c>startxref</c> names its header, so that the index is rebuilt as it opens, with object stream
+    /// 5 — whose Flate data cannot be decoded unless <paramref name="decodable"/> — and a trailer that names objects 6 under
+    /// <c>/Info</c>, and the catalog object 7 under <c>/PageLabels</c>, which no object of the file defines.
+    /// </summary>
+    private static byte[] Unrebuildable(bool encrypted, bool decodable, bool pageLabels = true)
+    {
+        var file = new HandWrittenFile();
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R" + (pageLabels ? " /PageLabels 7 0 R" : string.Empty) + " >>");
+        file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
+        file.Object(4, SecurityRuleTests.Rc4);
+
+        if (decodable)
+        {
+            file.ObjectStream(5, [(8, "(eight)")]);
+        }
+        else
+        {
+            file.Object(5, "<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length 16 >>\nstream\n\u00ff\u00fe\u00fd\u00fc\u00fb\u00fa\u00f9\u00f8\u00f7\u00f6\u00f5\u00f4\u00f3\u00f2\u00f1\u00f0\nendstream");
+        }
+
+        file.Raw("trailer\n<< /Size 9 /Root 1 0 R /Info 6 0 R " + (encrypted ? "/Encrypt 4 0 R " : string.Empty) + SecurityRuleTests.IdEntry + " >>\nstartxref\n0\n%%EOF\n");
+        return file.Bytes;
+    }
+
     [Theory]
     [InlineData("/Annots [1 1 R]", "Object 3 refers to object 1 1 under /Annots[0], which the file lacks: the object numbered 1 carries generation 0, and the reference reads as null.")]
     [InlineData("/Annots [2 1 R 2 1 R 2 3 R]", "Object 3 holds 3 references to objects the file lacks, which read as null; the first refers to object 2 1 under /Annots[0], the object numbered 2 carrying generation 0.")]

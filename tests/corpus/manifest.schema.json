@@ -351,7 +351,13 @@
               "page-tree.parent-wrong",
               "page-tree.mediabox-invalid",
               "page-tree.resources-missing",
-              "page-tree.page-orphaned"
+              "page-tree.page-orphaned",
+              "metadata.id-missing",
+              "metadata.id-invalid",
+              "security.encryption-invalid",
+              "security.encryption-incoherent",
+              "security.permissions-invalid",
+              "security.handler-unknown"
             ]
           },
           "uniqueItems": true

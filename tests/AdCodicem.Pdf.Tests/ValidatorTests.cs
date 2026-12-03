@@ -97,7 +97,13 @@ public class ValidatorTests
             PdfValidationRuleIds.PageTreeParentWrong,
             PdfValidationRuleIds.PageTreeMediaBoxInvalid,
             PdfValidationRuleIds.PageTreeResourcesMissing,
-            PdfValidationRuleIds.PageTreePageOrphaned);
+            PdfValidationRuleIds.PageTreePageOrphaned,
+            PdfValidationRuleIds.MetadataIdMissing,
+            PdfValidationRuleIds.MetadataIdInvalid,
+            PdfValidationRuleIds.SecurityEncryptionInvalid,
+            PdfValidationRuleIds.SecurityEncryptionIncoherent,
+            PdfValidationRuleIds.SecurityPermissionsInvalid,
+            PdfValidationRuleIds.SecurityHandlerUnknown);
         ValidationProfile.Structural.ToString().Should().Be("structural 1");
     }
 

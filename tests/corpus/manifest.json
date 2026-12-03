@@ -748,6 +748,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "security.permissions-invalid"
+        ],
         "encrypted": true,
         "password": "",
         "hasExtractableText": true,

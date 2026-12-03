@@ -1,0 +1,160 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The trailer's file identifier, <c>/ID</c>, of M02's fifth slice: required of an encrypted document and of a PDF 2.0
+/// file (<c>metadata.id-missing</c>), an array of two byte strings, direct in an encrypted document
+/// (<c>metadata.id-invalid</c>).
+/// </summary>
+public class FileIdentifierRuleTests
+{
+    [Fact]
+    public void An_encrypted_document_without_an_id_is_a_warning_at_the_trailer()
+    {
+        var file = SecurityRuleTests.Encrypted(SecurityRuleTests.Rc4, trailer: string.Empty);
+
+        var finding = SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdMissing);
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "trailer"));
+        finding.Message.Should().Be(
+            "The trailer gives /Encrypt and no /ID, which ISO 32000-1 requires of an encrypted document (Table 15): the standard security handler computes the document's key from it.");
+        finding.Remedy.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Theory]
+    [InlineData("/ID null")]
+    [InlineData("/ID 9 0 R")]
+    public void An_id_that_reads_as_null_is_none(string id)
+    {
+        var report = SecurityRuleTests.Validate(SecurityRuleTests.Encrypted(SecurityRuleTests.Rc4, trailer: id));
+
+        SecurityRuleTests.Single(report, PdfValidationRuleIds.MetadataIdMissing);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdInvalid);
+    }
+
+    [Fact]
+    public void An_encrypt_entry_that_is_no_dictionary_still_asks_for_an_id()
+    {
+        // Table 15 requires /ID "if an Encrypt entry is present", whatever the entry is.
+        var report = SecurityRuleTests.Validate(SecurityRuleTests.Encrypted("42", encrypt: "/Standard", trailer: string.Empty));
+
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.MetadataIdMissing);
+    }
+
+    [Fact]
+    public void A_pdf_2_0_file_without_an_id_is_a_warning()
+    {
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace("%PDF-1.7", "%PDF-2.0", StringComparison.Ordinal));
+
+        var finding = SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdMissing);
+        finding.Message.Should().Be("The trailer gives no /ID, which ISO 32000-2 requires of a file that declares PDF 2.0 (Table 15).");
+    }
+
+    [Fact]
+    public void An_unencrypted_file_before_pdf_2_0_may_go_without_an_id()
+    {
+        SecurityRuleTests.Validate(PdfTemplate.Build(PdfTemplate.Sound)).Findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_id_an_older_section_s_trailer_gives_counts()
+    {
+        // The trailer is read as readers merge it: an update whose trailer leaves /ID out keeps the original's.
+        SecurityRuleTests.Validate(Updated(olderTrailer: SecurityRuleTests.IdEntry)).Findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_id_is_not_asked_for_where_a_limit_kept_a_trailer_unread()
+    {
+        // The older section the limit leaves unread may give it, as it does in the file above.
+        var file = Updated(olderTrailer: string.Empty);
+
+        SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdMissing);
+        SecurityRuleTests.Validate(file, PdfReaderLimits.Default with { MaxXRefSectionCount = 1 }).Findings
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+    }
+
+    [Theory]
+    [InlineData("/ID (abc)", "The trailer's /ID is a string, not an array of two byte strings.")]
+    [InlineData("/ID [<00>]", "The trailer's /ID is an array of 1 elements, not of two byte strings.")]
+    [InlineData("/ID [<00> <01> <02>]", "The trailer's /ID is an array of 3 elements, not of two byte strings.")]
+    [InlineData("/ID [<00> 5]", "The trailer's /ID holds a number as element 1, not a byte string.")]
+    [InlineData("/ID [/A <00>]", "The trailer's /ID holds a name as element 0, not a byte string.")]
+    [InlineData("/ID 6 0 R", "The trailer's /ID is written as a reference to object 6, where an encrypted document's identifier is direct, the strings of an indirect object being encrypted.")]
+    [InlineData("/ID [7 0 R <00>]", "The trailer's /ID writes element 0 as a reference, where an encrypted document's identifier is direct, the strings of an indirect object being encrypted.")]
+    public void An_id_that_is_not_two_direct_byte_strings_is_a_warning_at_the_trailer(string id, string message)
+    {
+        var file = WithObjects(SecurityRuleTests.Rc4, id);
+
+        var finding = SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdInvalid);
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "trailer"));
+        finding.Message.Should().Be(message);
+        finding.Remedy.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void An_unencrypted_document_may_write_its_id_as_references()
+    {
+        var file = PdfTemplate.Build(PdfTemplate.Sound
+            .Replace("/Size 4 /Root 1 0 R", "/Size 4 /Root 1 0 R /ID 3 0 R", StringComparison.Ordinal)
+            .Replace("<< /Type /Page /Parent", "[<00> <01>] << /Type /Page /Parent", StringComparison.Ordinal));
+
+        // Object 3 reads as the array, its dictionary a token past its value: object.endobj-missing's, not the identifier's.
+        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId.StartsWith("metadata.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_id_written_in_a_trailer_a_limit_cut_is_not_judged()
+    {
+        // The trailer, longer than the window its table was read through, is cut inside /ID: what the array holds past the
+        // cut is unknown (ADR 34). Read whole, it holds three elements.
+        var file = SecurityRuleTests.Encrypted(SecurityRuleTests.Rc4, trailer: "/ID [<00> (" + new string('x', 400) + ") <01>]");
+
+        SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdInvalid);
+        SecurityRuleTests.Validate(file, PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 160 }).Findings
+            .Should().NotContain(finding => finding.RuleId.StartsWith("metadata.", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Writes an encrypted document whose trailer gives <paramref name="id"/>, object 6 holding an array of two strings and
+    /// object 7 a string.
+    /// </summary>
+    private static byte[] WithObjects(string dictionary, string id)
+    {
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+            [4] = file.Object(4, dictionary),
+            [6] = file.Object(6, "[<00> <01>]"),
+            [7] = file.Object(7, "<00>"),
+        };
+        file.Table(8, rows, "/Size 8 /Root 1 0 R /Encrypt 4 0 R " + id);
+        return file.Bytes;
+    }
+
+    /// <summary>
+    /// Writes an encrypted document and an incremental update of it whose trailer gives no <c>/ID</c>, the original's
+    /// trailer giving <paramref name="olderTrailer"/>.
+    /// </summary>
+    private static byte[] Updated(string olderTrailer)
+    {
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+            [4] = file.Object(4, SecurityRuleTests.Rc4),
+        };
+        var original = file.Table(5, rows, "/Size 5 /Root 1 0 R /Encrypt 4 0 R " + olderTrailer);
+        rows[3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>");
+        file.Table(5, rows, "/Size 5 /Root 1 0 R /Encrypt 4 0 R /Prev " + original.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return file.Bytes;
+    }
+}

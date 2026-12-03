@@ -652,6 +652,7 @@ internal sealed partial class PdfFileReader
     private ExceptionDispatchInfo? ExpandObjectStreams(Redefinitions redefinitions)
     {
         _expandingObjectStreams = true;
+        _objectStreamUndecoded = false;
 
         try
         {
@@ -932,6 +933,10 @@ internal sealed partial class PdfFileReader
             if (contents is null && hidden)
             {
                 _objectStreamsHiddenByGuard.Add(number);
+            }
+            else if (contents is null)
+            {
+                _objectStreamUndecoded = true;
             }
         }
         catch (PdfLimitExceededException exception)
