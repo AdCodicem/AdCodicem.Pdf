@@ -27,9 +27,6 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// </remarks>
 internal sealed class IdMissingRule : IValidationRule
 {
-    /// <summary>The trailer's <c>/ID</c> key, the file identifier (Table 15).</summary>
-    internal static readonly PdfName IdKey = PdfName.Get("ID");
-
     /// <inheritdoc/>
     public string Id => PdfValidationRuleIds.MetadataIdMissing;
 
@@ -41,7 +38,7 @@ internal sealed class IdMissingRule : IValidationRule
     {
         var trailer = context.Document.Trailer;
 
-        if (trailer.GetRaw(IdKey)?.Resolve() is not (null or PdfNull) || TrailersCutByGuard(context))
+        if (trailer.GetRaw(PdfName.ID)?.Resolve() is not (null or PdfNull) || TrailersCutByGuard(context))
         {
             return;
         }

@@ -38,7 +38,7 @@ internal sealed class IdInvalidRule : IValidationRule
         var reader = document.Reader;
         var trailer = document.Trailer;
 
-        if (trailer.GetRaw(IdMissingRule.IdKey) is not { } written || reader.IsWrittenInCutTrailer(IdMissingRule.IdKey) ||
+        if (trailer.GetRaw(PdfName.ID) is not { } written || reader.IsWrittenInCutTrailer(PdfName.ID) ||
             (written is PdfReference reference && reader.LeftByGuard(reference)) || written.Resolve() is not { } value || value is PdfNull)
         {
             return;
