@@ -1035,6 +1035,12 @@ One pull request per batch, each design question put to the maintainer after mea
    `security.encryption-incoherent`, `security.permissions-invalid`, `metadata.id-missing`, `metadata.id-invalid`,
    `metadata.date-malformed`, `annotation.widget-field-missing`, `destination.target-invalid` and
    `destination.name-unresolved` (warnings), `security.handler-unknown` (information).
+   - The first pull request, security and the trailer's `/ID` with [#359], [#515]: the six
+     `security.*` and `metadata.id-*` rules over the trailer's `/Encrypt` and `/ID`, held to qpdf's `--show-encryption`
+     (`SecurityRefereeTests`); one corpus document, the IRS form Distiller 2 wrote in 1996, gains
+     `security.permissions-invalid`; after a rebuild of an encrypted document, a reference to what an object stream the
+     rebuild could not decode may hold is left unjudged, `xref.checked-in-part` counting such references. Its review, one
+     round, filed [#514] under M02, placed in the third pull request, which shares its rules' files.
 7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once. Settled with
    the maintainer on 2026-12-02: `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, written by
    hand, its line ends fixed; the schema at `docs/website/static/schemas/validation-report-1.json`; the report holds the
@@ -1438,3 +1444,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#508]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/508
 [#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
 [#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
+[#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514

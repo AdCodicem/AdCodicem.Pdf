@@ -146,7 +146,11 @@ public class FileRuleTests
     [InlineData("%PDF-1.4\n%âãÏÓ")]
     public void Every_version_of_pdf_is_accepted_whatever_follows_it_on_its_line(string header)
     {
-        Validate(PdfTemplate.SoundWith("%PDF-1.7", header)).Findings.Should().BeEmpty();
+        // A file that declares PDF 2.0 gives an /ID, which ISO 32000-2 requires of it (metadata.id-missing).
+        var template = PdfTemplate.Sound.Replace("%PDF-1.7", header, StringComparison.Ordinal)
+            .Replace("/Root 1 0 R", "/Root 1 0 R " + SecurityRuleTests.IdEntry, StringComparison.Ordinal);
+
+        Validate(PdfTemplate.Build(template)).Findings.Should().BeEmpty();
     }
 
     [Fact]
