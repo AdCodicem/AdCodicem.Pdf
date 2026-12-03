@@ -397,10 +397,10 @@ internal sealed partial class PdfFileReader
     /// lets it; past that, a header for a number it holds still replaces its entry, so that the newest definition wins
     /// whatever came before it, and one for a number it lacks is left out. A number defined again takes no room, so a file
     /// that repeats one header millions of times hides nothing behind them. A header no load of its object could read whole
-    /// within <see cref="PdfReaderLimits.MaxObjectLength"/> is the guard's, which a rebuild's scan reports there, and none of
-    /// the index's (<see cref="LoadReadsHeader"/>, #432). The scan's time follows the file's length: each
-    /// byte is searched, swept and walked back over a bounded number of times, and what it keeps the index's bound and the
-    /// memo's (<see cref="ScanMemo"/>). A scan for a memo stops at the first place the memo can no longer hold.
+    /// within <see cref="PdfReaderLimits.MaxObjectLength"/> is the guard's, which a rebuild's scan reports at the first it
+    /// leaves out, and none of the index's (<see cref="LoadReadsHeader"/>, #432). The scan's time follows the file's length:
+    /// each byte is searched, swept and walked back over a bounded number of times, and what it keeps the index's bound and
+    /// the memo's (<see cref="ScanMemo"/>). A scan for a memo stops at the first place the memo can no longer hold.
     /// </para>
     /// </remarks>
     /// <param name="memo">Receives what the scan takes; null for a rebuild's scan, which looks for no <c>xref</c> keyword.</param>
@@ -413,6 +413,7 @@ internal sealed partial class PdfFileReader
         ExceptionDispatchInfo? reached = null;
         var scan = new ScanState(memo, trailers);
         _scanGapBytes = _scanLengthBytes = _scanKindBytes = 0;
+        _scanLeftHeaderOut = false;
 
         while (scan.Resume < _source.Length)
         {
@@ -810,36 +811,44 @@ internal sealed partial class PdfFileReader
     /// Determines whether a load of an object from the header whose number starts at <paramref name="at"/> reads that header
     /// whole within <see cref="PdfReaderLimits.MaxObjectLength"/>: its <c>obj</c>, at <paramref name="objPosition"/>, and the
     /// byte after it, which tells the keyword from a longer word, or the end of the file there. A rebuild's scan indexes no
-    /// other header, whose object no load could read where the index would place it, and reports the guard there instead
-    /// (<see cref="ReachObjectGuardAtHeader"/>, #432); a scan for the memo holds it, which a search near a row that takes it
-    /// loads, reaching the guard there.
+    /// other header, whose object no load could read where the index would place it, and reports the guard at the first it
+    /// leaves out instead (<see cref="ReachObjectGuardAtHeader"/>, #432); a scan for the memo holds it, which a search near
+    /// a row that takes it loads, reaching the guard there.
     /// </summary>
     private bool LoadReadsHeader(long at, long objPosition) =>
         Math.Min(_source.Length, objPosition + ObjKeyword.Length + 1) - at <= _guard.Bound(PdfLimit.Object);
 
     /// <summary>
     /// Reports, for a rebuild's scan, that <see cref="PdfReaderLimits.MaxObjectLength"/> keeps the header of object
-    /// <paramref name="number"/> that starts at <paramref name="at"/> out of the index (<see cref="LoadReadsHeader"/>), once
-    /// at that header, as a load that reached the guard there reports it, and holds the exception a document opened to throw
-    /// asked for in <paramref name="reached"/>, unless one is held already: the rebuild finishes first.
+    /// <paramref name="number"/> that starts at <paramref name="at"/> out of the index (<see cref="LoadReadsHeader"/>), at the
+    /// first such header no report names already, once a scan, the report saying that the later ones are left out too; and
+    /// holds the exception a document opened to throw asked for in <paramref name="reached"/>: the rebuild finishes first.
     /// </summary>
     /// <remarks>
-    /// So a load that reached the guard at that header from a row, before the rebuild, and a rebuild that left the header
-    /// out, before any such load, report alike, whatever the order the objects are read in. The report counts among no
-    /// read's guards (<see cref="_guardsReached"/>), as the scan's own bound does (<see cref="ReachScanReadBound"/>); a
-    /// rebuild the source fails withdraws it with the rest of what it reported.
+    /// A file may hold such headers by the million, each left out: the one report keeps what the document holds of its
+    /// reports, and the exceptions a document opened to throw makes, from growing with them, each header up to it costing a
+    /// lookup and none after it (<see cref="_scanLeftHeaderOut"/>). A load that reached the guard at such a header from a row
+    /// before the rebuild reported it there, which the scan does not report again. The report counts among no read's guards
+    /// (<see cref="_guardsReached"/>), as the scan's own bound does (<see cref="ReachScanReadBound"/>); a rebuild the source
+    /// fails withdraws it with the rest of what it reported, and the rebuild run again reports again.
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReachObjectGuardAtHeader(long at, int number, ref ExceptionDispatchInfo? reached)
     {
-        if (_limitsReached.Contains((PdfLimit.Object, at)))
+        if (_scanLeftHeaderOut || _limitsReached.Contains((PdfLimit.Object, at)))
         {
             return;
         }
 
+        _scanLeftHeaderOut = true;
+
         try
         {
-            _guard.Reach(PdfLimit.Object, _diagnostics, LimitSubject(number, _guard.Bound(PdfLimit.Object)), at);
+            var bound = PdfLimitGuard.FormatLength(_guard.Bound(PdfLimit.Object));
+            var what = string.Create(
+                CultureInfo.InvariantCulture,
+                $"The header of object {number} runs past {bound} from its number; the rebuilt index leaves it out, and any later header as long.");
+            _guard.Reach(PdfLimit.Object, _diagnostics, what, at);
             _limitsReached.Add((PdfLimit.Object, at));
         }
         catch (PdfLimitExceededException exception)

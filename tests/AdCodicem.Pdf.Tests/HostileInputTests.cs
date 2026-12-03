@@ -1274,6 +1274,61 @@ public class HostileInputTests
         allocated.Should().BeLessThan(1024 * 1024, "a header read again replaces an entry, and allocates nothing");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rebuild_that_leaves_out_headers_a_load_cannot_read_whole_reports_the_first_and_keeps_nothing_for_the_others(bool throwOnLimit)
+    {
+        // A hundred thousand headers of object 1 whose obj lies 65 bytes past their number, past what a load reads within a
+        // MaxObjectLength of 64 bytes, and no table: the rebuild's scan leaves each out of the index (#432). It kept a report
+        // of each, and threw and caught one exception each for a document opened to throw, some 650 bytes a header. It now
+        // reports the first, which says the later ones are left out too, and throws once the index is whole.
+        const int Copies = 100_000;
+        var header = "1 0" + new string(' ', 62) + "obj\n";
+        var prefix = Encoding.ASCII.GetBytes("%PDF-1.7\n" + string.Concat(Enumerable.Repeat(header, Copies)));
+        byte[] file =
+        [
+            .. prefix,
+            .. "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"u8,
+            .. "trailer\n<< /Root 1 0 R >>\nstartxref\n999999999\n%%EOF\n"u8,
+        ];
+        var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 64 } };
+        PdfLimitExceededException? thrown = null;
+
+        var allocated = Allocations.Least(
+            () => Measure(() =>
+            {
+                try
+                {
+                    return PdfDocument.Open(file, options);
+                }
+                catch (PdfLimitExceededException exception)
+                {
+                    thrown = exception;
+                    return null;
+                }
+            }),
+            out var document);
+
+        using (document)
+        {
+            allocated.Should().BeLessThan(1024 * 1024, "a header left out after the first is neither reported nor thrown for");
+
+            if (throwOnLimit)
+            {
+                document.Should().BeNull();
+                thrown!.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
+            }
+            else
+            {
+                document!.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
+                document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitObject).Which.Should().Match<PdfDiagnostic>(entry =>
+                    entry.Position == "%PDF-1.7\n".Length &&
+                    entry.Message.StartsWith("The header of object 1 runs past 64 bytes from its number; the rebuilt index leaves it out, and any later header as long.", StringComparison.Ordinal));
+            }
+        }
+    }
+
     [Fact]
     public void Rows_a_section_refuses_count_toward_the_entries_the_index_may_hold()
     {

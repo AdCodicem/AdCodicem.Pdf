@@ -139,14 +139,13 @@ internal sealed partial class PdfFileReader
     /// Says what a load of object <paramref name="number"/> finds where <paramref name="entry"/> places it, in the order
     /// <see cref="TryParseWhereEntryPlaces"/> looks: its header at the offset the entry gives, read as
     /// <see cref="TryParseNumberedAt"/> reads it — at an offset that cuts a number too (<see cref="RowCutsNumber"/>), a
-    /// header the reader does not vouch for, unless it lies inside the number of a header the index places before it
-    /// (<see cref="CutsPlacedHeader"/>) —; else the header of that number the search near the offset chooses
-    /// (<see cref="TryFindObjectHeader"/>), which what a load parses there must confirm; else, where the offset lies inside
-    /// such a number and the search finds no header, the header at the offset as written; else none — and whether the reader
-    /// vouches for the header it takes (<see cref="HeaderConfirmation"/>). Nothing is parsed past a header, reported or
-    /// recorded: the guard a load would reach on the way is said, not reported, but the bound of the scan's memo, which the
-    /// search reports where <paramref name="reportsBound"/> asks. Settling and the validator's probe of the cross-reference
-    /// entries decide each entry through it, alike.
+    /// header the reader does not vouch for, unless the search near it comes first (<see cref="SearchesNearCutRow"/>) —; else
+    /// the header of that number the search near the offset chooses (<see cref="TryFindObjectHeader"/>), which what a load
+    /// parses there must confirm; else, where the search came first and finds no header, the header at the offset as
+    /// written; else none — and whether the reader vouches for the header it takes (<see cref="HeaderConfirmation"/>).
+    /// Nothing is parsed past a header, reported or recorded: the guard a load would reach on the way is said, not reported,
+    /// but the bound of the scan's memo, which the search reports where <paramref name="reportsBound"/> asks. Settling and the
+    /// validator's probe of the cross-reference entries decide each entry through it, alike.
     /// </summary>
     /// <param name="number">The object's number.</param>
     /// <param name="entry">The regular entry that places it.</param>
@@ -161,10 +160,12 @@ internal sealed partial class PdfFileReader
         long atOffset = 0;
         var guardAtOffset = false;
         var insidePlaced = false;
+        _cutRowSearch = default;
 
         if (IsInFile(offset))
         {
-            var found = HeaderAt(offset, number, reading, out var generation, out var start, out var cutsNumber, atRow: !entry.FoundByReader);
+            var found = HeaderAt(
+                offset, number, reading, out var generation, out var start, out var cutsNumber, atRow: !entry.FoundByReader, reportsBound: reportsBound);
 
             if (found == HeaderReadingSpent)
             {
@@ -198,7 +199,7 @@ internal sealed partial class PdfFileReader
         var nowhere = new HeaderPlacement(
             guardAtOffset ? HeaderPlace.PastGuard : HeaderPlace.NotFound, offset, -1, atOffset, guardAtOffset);
 
-        if (!TryFindObjectHeader(number, entry, reportsBound, out var nearby, out _, out var confirmation))
+        if (!FindObjectHeaderNear(number, entry, reportsBound, out var nearby, out _, out var confirmation))
         {
             if (!insidePlaced)
             {
@@ -238,9 +239,9 @@ internal sealed partial class PdfFileReader
     /// past the largest window, where a load reaches that guard; or <see cref="HeaderReadingSpent"/> where reading it further
     /// would consume more than <paramref name="reading"/> has left; and, where <paramref name="atRow"/>, whether the offset
     /// cuts a number (<see cref="RowCutsNumber"/>), the byte before it read with the first window, as a load reads it, or
-    /// <see cref="HeaderCutsNumber"/> where it lies inside the number of a header the index places before it
-    /// (<see cref="CutsPlacedHeader"/>), which then reads nothing else, as a load reads nothing there before it looks near
-    /// it. Nothing is parsed past the header, reported or recorded.
+    /// <see cref="HeaderCutsNumber"/> where the search near it comes first (<see cref="SearchesNearCutRow"/>, which reports
+    /// the bound of the scan's memo where <paramref name="reportsBound"/> asks), which then reads nothing else, as a load
+    /// reads nothing there before it looks near it. Nothing is parsed past the header, reported or recorded.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -270,7 +271,14 @@ internal sealed partial class PdfFileReader
     /// </para>
     /// </remarks>
     private long HeaderAt(
-        long offset, int expected, HeaderReading reading, out long generation, out long start, out bool cutsNumber, bool atRow = false)
+        long offset,
+        int expected,
+        HeaderReading reading,
+        out long generation,
+        out long start,
+        out bool cutsNumber,
+        bool atRow = false,
+        bool reportsBound = false)
     {
         generation = -1;
         start = offset;
@@ -368,7 +376,7 @@ internal sealed partial class PdfFileReader
             {
                 cutsNumber = RowCutsNumber(span);
 
-                if (cutsNumber && CutsPlacedHeader(offset, span[1]))
+                if (cutsNumber && SearchesNearCutRow(expected, offset, span[1], reportsBound))
                 {
                     return HeaderCutsNumber;
                 }

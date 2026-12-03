@@ -153,8 +153,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private const long HeaderReadingSpent = -2;
 
     /// <summary>
-    /// What <see cref="HeaderAt"/> gives where an entry's row lies inside the number of a header the index places before it
-    /// (<see cref="CutsPlacedHeader"/>), and what a placement gives for the number at the offset
+    /// What <see cref="HeaderAt"/> gives where an entry's row cuts a number the search near it comes first for
+    /// (<see cref="SearchesNearCutRow"/>), and what a placement gives for the number at the offset
     /// (<see cref="HeaderPlacement.NumberAtOffset"/>) where the row cuts a number (<see cref="RowCutsNumber"/>) and no header
     /// of its object is read there: <c>14 0 obj</c> named from its <c>4</c>.
     /// </summary>
@@ -1014,6 +1014,18 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// (<see cref="StartsAttachedFile"/>).
     /// </summary>
     private long _scanKindBytes;
+
+    /// <summary>
+    /// Whether the rebuild's scan running now has reported a header it left out of the index, for
+    /// <see cref="ReachObjectGuardAtHeader"/>, which reports one a scan.
+    /// </summary>
+    private bool _scanLeftHeaderOut;
+
+    /// <summary>
+    /// The search near a row that cuts a number that <see cref="SearchesNearCutRow"/> made to decide, for the search near that
+    /// row the same load or placement makes next to take (<see cref="FindObjectHeaderNear"/>); none before the row is read.
+    /// </summary>
+    private CutRowSearch _cutRowSearch;
 
     /// <summary>
     /// What the rebuild's scan for objects takes of the file, made the first time something asks for it, and kept for the

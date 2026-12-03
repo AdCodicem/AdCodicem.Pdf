@@ -2432,6 +2432,10 @@ public class CrossReferenceRuleTests
             "where the object's header is glued to the digits before it"
         },
         {
+            "3 0 obj\n(three)\nendobj\n4 0 obj\n(real four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, 28,
+            PdfValidationRuleIds.XRefEntryShifted, "where it cuts a number; the object starts 28 bytes before it"
+        },
+        {
             "4 0 obj\n(real four)\nendobj\n1+4 0 obj\n(cut)\nendobj\n", "+4 0 obj", 0, 0, PdfValidationRuleIds.XRefEntryShifted,
             "where it cuts a number; the object starts 28 bytes before it"
         },
@@ -2465,9 +2469,10 @@ public class CrossReferenceRuleTests
         // scan takes only as the bytes give them — in the data of a stream whose length is not confirmed —, the reader chose
         // it: an error (ADR 45). A row that cuts a number is said to (#171); where a header of object 4 is written there, glued
         // to the digits before it, it is the header the file's table names, taken whatever other definition lies near it
-        // (#353), which the reader cannot tell from a row inside another header's number: an error too. Where the number it
-        // cuts is another object's, the object is looked for near it, and where no header of object 4 lies near it, the
-        // entry is broken.
+        // (#353), which the reader cannot tell from a row inside another header's number: an error too — unless the row before
+        // it is shifted as far from its header as a definition of object 4 near it lies from the row, as in a table shifted
+        // whole, where that definition is taken. Where the number it cuts is another object's, the object is looked for near
+        // it, and where no header of object 4 lies near it, the entry is broken.
         var (file, row) = NearbyFiles.FourNear(body, anchor, shift, neighborShift);
 
         var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;

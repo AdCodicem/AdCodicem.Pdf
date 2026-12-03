@@ -806,6 +806,33 @@ public class DocumentReaderTests
     }
 
     [Theory]
+    [InlineData(28, 28, "real four")]
+    [InlineData(0, 28, "real four")]
+    [InlineData(0, 5, "fourteen")]
+    public void A_row_that_cuts_a_number_is_searched_near_first_where_its_neighbors_lie_as_far_from_their_headers_as_its_object_lies_from_it(
+        int before, int after, string served)
+    {
+        // Object 4's row lands on the 4 of 14 0 obj, 28 bytes past object 4's own header, as each row of a table written before
+        // 28 bytes were taken out ahead of the objects does. Where the rows before it, or the row after it, place their own
+        // objects' headers as far past them, the table is shifted whole, and object 4 is looked for near its row first, as a
+        // load read it before the glued header counted as the table's (#353); elsewhere the row is read as written.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>") + before,
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>") + before,
+        };
+        rows[4] = file.Object(4, "(real four)") + 28;
+        rows[14] = file.Object(14, "(fourteen)") + after;
+        file.Table(15, rows, "/Size 15 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetObject(new PdfObjectId(4)).AsText().Should().Be(served);
+        document.WasRepaired.Should().BeFalse();
+        document.Diagnostics.Any(report => report.Position == PdfTemplate.OffsetOf(file.Bytes, "4 0 obj\n(real")).Should().Be(served == "real four");
+    }
+
+    [Theory]
     [InlineData(false, "real four")]
     [InlineData(true, "fourteen")]
     public void A_row_inside_a_placed_number_whose_token_a_source_gives_short_is_read_as_written(bool shortRead, string served)
@@ -5745,6 +5772,8 @@ public class DocumentReaderTests
     [InlineData(1018, true, false, false)]
     [InlineData(1018, true, true, true)]
     [InlineData(1019, true, true, false)]
+    [InlineData(4000, false, false, false)]
+    [InlineData(4000, true, false, false)]
     public void A_header_a_load_from_its_number_cannot_read_whole_within_MaxObjectLength_is_the_guard_s_not_the_rebuilt_index_s(
         int beforeObj, bool acrossPiece, bool endsFile, bool indexed)
     {

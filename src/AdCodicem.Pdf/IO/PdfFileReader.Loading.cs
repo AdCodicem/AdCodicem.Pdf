@@ -195,19 +195,20 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Parses object <paramref name="number"/> where <paramref name="entry"/> places it, as a load looks for it: at the offset
-    /// it gives, unless that is a row the file gives inside the number of a header the index places before it
-    /// (<see cref="CutsPlacedHeader"/>); else at the header the search near the offset chooses
-    /// (<see cref="TryFindObjectHeader"/>), which <paramref name="nearby"/> gives; else, where the row lies inside such a
-    /// number and that search finds no header of the object, at the row as written.
+    /// it gives, unless that is a row the file gives that cuts a number the search near it comes first for
+    /// (<see cref="SearchesNearCutRow"/>); else at the header the search near the offset chooses
+    /// (<see cref="TryFindObjectHeader"/>), which <paramref name="nearby"/> gives; else, where the row cuts such a number and
+    /// that search finds no header of the object, at the row as written.
     /// </summary>
     /// <remarks>
     /// Offsets are commonly off by a few bytes in files from careless tools, so the neighborhood is searched before the index
     /// is given up on entirely. A row a byte or two off may land inside the number of another object's header, the object's
-    /// own lying near it (#171). A number glued to the byte before it at a row the file gives is otherwise the header the
-    /// file's own table names there, read as a reader that lexes from the row reads it, whatever other header of the object
-    /// lies near (#353): an update appended with no end of line to a file cut after a digit or inside a keyword. Where that
-    /// byte is a digit, the bytes do not tell the one from the other, and the validator says the reader cannot vouch for the
-    /// header it reads there (<see cref="Validation.PdfValidationRuleIds.XRefEntryUnconfirmed"/>).
+    /// own lying near it (#171), and so may each row of a table shifted whole. A number glued to the byte before it at a row
+    /// the file gives is otherwise the header the file's own table names there, read as a reader that lexes from the row
+    /// reads it, whatever other header of the object lies near (#353): an update appended with no end of line to a file cut
+    /// after a digit or inside a keyword. Where that byte is a digit, the bytes do not tell the one from the other, and the
+    /// validator says the reader cannot vouch for the header it reads there
+    /// (<see cref="Validation.PdfValidationRuleIds.XRefEntryUnconfirmed"/>).
     /// <para>
     /// The outermost of the loads the chain makes of its own values once it is read (<see cref="_loadingChainValues"/>)
     /// stops where a guard cuts the header at the offset itself, the guard reported or thrown: the chain ended there for
@@ -234,6 +235,7 @@ internal sealed partial class PdfFileReader
     {
         var offset = PositionOf(entry);
         nearby = -1;
+        _cutRowSearch = default;
 
         if (TryParseNumberedAt(
             offset,
@@ -263,7 +265,7 @@ internal sealed partial class PdfFileReader
             return false;
         }
 
-        if (TryFindObjectHeader(number, entry, reportsBound: true, out var header, out generation, out _))
+        if (FindObjectHeaderNear(number, entry, reportsBound: true, out var header, out generation, out _))
         {
             nearby = header;
             headerAt = header;
@@ -298,8 +300,8 @@ internal sealed partial class PdfFileReader
     /// <param name="value">The object read.</param>
     /// <param name="foundNumber">
     /// The number of the object found, even when <paramref name="keep"/> refuses it; <see cref="HeaderCutsNumber"/> where
-    /// <paramref name="atRow"/> and the row lies inside the number of a header the index places before it, where nothing is
-    /// read; <see cref="HeaderPastGuard"/> where the guard cut the header at the offset of an object asked for by its number.
+    /// <paramref name="atRow"/> and the row cuts a number the search near it comes first for, where nothing is read;
+    /// <see cref="HeaderPastGuard"/> where the guard cut the header at the offset of an object asked for by its number.
     /// </param>
     /// <param name="foundGeneration">The generation the header of the object read gives; 0 for a direct object.</param>
     /// <param name="headerAt">Where in the file the object read starts, past the white space and comments before it.</param>
@@ -328,9 +330,9 @@ internal sealed partial class PdfFileReader
     /// definition the reader serves, which a reading where the chain places the object may not be (#255).
     /// </param>
     /// <param name="atRow">
-    /// Whether the offset is a row the file gives, which is not read where it lies inside the number of a header the index
-    /// places before it (<see cref="CutsPlacedHeader"/>): the byte before it is read with the first window, and such a row
-    /// gives <see cref="HeaderCutsNumber"/>, for its caller to search near it first (<see cref="TryParseWhereEntryPlaces"/>).
+    /// Whether the offset is a row the file gives, which is not read where it cuts a number the search near it comes first
+    /// for (<see cref="SearchesNearCutRow"/>): the byte before it is read with the first window, and such a row gives
+    /// <see cref="HeaderCutsNumber"/>, for its caller to search near it first (<see cref="TryParseWhereEntryPlaces"/>).
     /// </param>
     private bool TryParseNumberedAt(
         long offset,
@@ -380,7 +382,7 @@ internal sealed partial class PdfFileReader
 
                 if (lead > 0)
                 {
-                    if (RowCutsNumber(bytes.Span) && CutsPlacedHeader(offset, bytes.Span[1]))
+                    if (RowCutsNumber(bytes.Span) && SearchesNearCutRow(number, offset, bytes.Span[1], reportsBound: true))
                     {
                         foundNumber = (int)HeaderCutsNumber;
                         return false;
@@ -1534,14 +1536,85 @@ internal sealed partial class PdfFileReader
     /// Determines whether a row the file gives cuts a number, <paramref name="bytes"/> starting with the byte before it: a digit
     /// before it, and a digit or a sign at it — <c>14 0 obj</c> read from its <c>4</c>. A load lexes from the row, and would
     /// take the number's end for an object's: a valid file has white space or a delimiter before every header, as a token
-    /// starts. Such a row is read only once the search near it has found no header of the object where it lies inside the
-    /// number of a header the index places before it (<see cref="CutsPlacedHeader"/>), and as written elsewhere, for a load,
-    /// settling and the validator's probe alike (<see cref="TryParseWhereEntryPlaces"/>): the reader vouches for neither
-    /// (<see cref="HeaderConfirmation.Glued"/>). A place the reader found holds a header read with what precedes it, and is
-    /// not asked.
+    /// starts. Such a row is read only once the search near it has found no header of the object where that search comes
+    /// first (<see cref="SearchesNearCutRow"/>), and as written elsewhere, for a load, settling and the validator's probe
+    /// alike (<see cref="TryParseWhereEntryPlaces"/>): the reader vouches for neither (<see cref="HeaderConfirmation.Glued"/>).
+    /// A place the reader found holds a header read with what precedes it, and is not asked.
     /// </summary>
     private static bool RowCutsNumber(ReadOnlySpan<byte> bytes) =>
         bytes.Length > 1 && PdfCharacters.IsDigit(bytes[0]) && (PdfCharacters.IsDigit(bytes[1]) || bytes[1] is (byte)'+' or (byte)'-');
+
+    /// <summary>
+    /// Determines whether the search near a row the file gives that cuts a number (<see cref="RowCutsNumber"/>), at
+    /// <paramref name="row"/>, its byte <paramref name="atRow"/>, runs before the row is read as written, for object
+    /// <paramref name="number"/>: where the row lies inside the number of a header the index places before it
+    /// (<see cref="CutsPlacedHeader"/>), and where the header of the object that search chooses
+    /// (<see cref="TryFindObjectHeader"/>) lies as far from the row as the row just before it or just after it in the chain's
+    /// index lies from its own object's header (<see cref="SharesShift"/>) — a table shifted whole, bytes taken out before
+    /// the objects it places, lands each row as far past its header, one on another header's digits. Elsewhere the number
+    /// glued to the digits before the row is the header the file's own table names there (#353).
+    /// </summary>
+    /// <remarks>
+    /// Asked only of a row that cuts a number, as no row of a valid file does. The search it makes reads the bytes near the
+    /// row, and the scan's memo where they hold a header of the object; the search near the row that follows, where the
+    /// row's own header is not read or is not the object's, takes its answer rather than make it again
+    /// (<see cref="FindObjectHeaderNear"/>), so that a table shifted whole costs each row the one search.
+    /// </remarks>
+    /// <param name="number">The object the row places.</param>
+    /// <param name="row">Where the row places it in the file.</param>
+    /// <param name="atRow">The byte at the row.</param>
+    /// <param name="reportsBound">Whether the search reports the bound of the scan's memo, as the search it decides for does.</param>
+    private bool SearchesNearCutRow(int number, long row, byte atRow, bool reportsBound)
+    {
+        if (CutsPlacedHeader(row, atRow))
+        {
+            return true;
+        }
+
+        // The row's entry, as the chain's index gives it: an offset in the file, the header's offset taken off.
+        var entry = XRefEntry.Regular(row - _headerOffset, 0);
+        var found = TryFindObjectHeader(number, entry, reportsBound, out var header, out var generation, out var confirmation);
+        _cutRowSearch = new CutRowSearch(number, row, found, header, generation, confirmation);
+        return found && SharesShift(GetScanMemo(), entry, header - row);
+    }
+
+    /// <summary>
+    /// Looks for the header of object <paramref name="number"/> near the offset <paramref name="entry"/> gives, as
+    /// <see cref="TryFindObjectHeader"/> does, for a load or a placement that read the entry's row first: where that reading
+    /// made the search to decide (<see cref="SearchesNearCutRow"/>), as this one reports the memo's bound or not, its answer
+    /// is taken, which a search made again would give — the bytes it reads, the scan's memo and the chain's index as written
+    /// do not change —, and the answer is let go either way (<see cref="_cutRowSearch"/>).
+    /// </summary>
+    /// <param name="number">The object's number.</param>
+    /// <param name="entry">The regular entry that places it.</param>
+    /// <param name="reportsBound">Whether the memo's bound is reported where a header of the number lies past it.</param>
+    /// <param name="actualOffset">Where the header chosen starts.</param>
+    /// <param name="generation">The generation the header chosen gives.</param>
+    /// <param name="confirmation">Whether the choice is vouched for, and why not where it is not.</param>
+    private bool FindObjectHeaderNear(
+        int number, XRefEntry entry, bool reportsBound, out long actualOffset, out int generation, out HeaderConfirmation confirmation)
+    {
+        var made = _cutRowSearch;
+        _cutRowSearch = default;
+
+        if (made.Number == number && made.Row == PositionOf(entry))
+        {
+            actualOffset = made.Header;
+            generation = made.Generation;
+            confirmation = made.Confirmation;
+            return made.Found;
+        }
+
+        return TryFindObjectHeader(number, entry, reportsBound, out actualOffset, out generation, out confirmation);
+    }
+
+    /// <summary>
+    /// What the search near a row that cuts a number gave <see cref="SearchesNearCutRow"/>, for
+    /// <see cref="FindObjectHeaderNear"/>: object <paramref name="Number"/>'s header at <paramref name="Header"/>, where
+    /// <paramref name="Found"/>, near the row at <paramref name="Row"/>; none for a <paramref name="Number"/> of 0.
+    /// </summary>
+    private readonly record struct CutRowSearch(
+        int Number, long Row, bool Found, long Header, int Generation, HeaderConfirmation Confirmation);
 
     /// <summary>
     /// Determines whether the row at <paramref name="row"/>, which cuts a number (<see cref="RowCutsNumber"/>), its byte
@@ -1549,7 +1622,7 @@ internal sealed partial class PdfFileReader
     /// glues an update's header to the digits before it with; or a digit, where the whole number the bytes give there, from
     /// the start of its token — a run of signs, the first deciding, then digits — on past the row, is an object whose entry
     /// in the chain's index as written gives that start, as a row a byte or two off lands inside another object's header
-    /// (#171). Elsewhere the number glued to the digits before the row is the header the file's own table names there (#353).
+    /// (#171).
     /// </summary>
     /// <remarks>
     /// The token's start is the offset of the index just before the row's, which the bytes up to the row, read once, show to
