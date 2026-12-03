@@ -147,6 +147,12 @@ public class StreamRuleTests
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
     }
 
+    [Fact]
+    public void Data_that_never_came_from_a_document_starts_past_no_white_space()
+    {
+        PdfStreamData.FromMemory(new byte[] { 0x20 }).AfterKeywordWhiteSpace.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("/X << /Length 1 >> stream  \nA\nendstream")]
     [InlineData("/X [<< /Length 1 >> stream  \nA\nendstream]")]
