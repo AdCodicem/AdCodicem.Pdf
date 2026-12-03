@@ -73,8 +73,9 @@ internal sealed partial class PdfFileReader
     private void Rebuild(PdfXRefTable? kept)
     {
         // Taken before the scan reports anything, the mark withdraws what a rebuild the source fails reported, for the rebuild
-        // run again to report it again; brought past the scan, it marks what the loads in flight report. What was reported
-        // is so copied once a rebuild (#273).
+        // run again to report it again; brought past the scan, it marks what the loads in flight report, and their finish,
+        // whose expansion of the object streams withdraws its rounds' reports to it. What was reported is so copied once a
+        // rebuild a load sets off (#273), and once more by the expansion of one run with no load in flight.
         var reports = MarkReports();
         var indexFullAt = _indexFullAt;
         _indexFull = false;
@@ -158,12 +159,19 @@ internal sealed partial class PdfFileReader
     /// guard cut gave that the scan did not find, reports the definitions met again, and looks for a catalog when
     /// <c>/Root</c> leads to none.
     /// </summary>
+    /// <param name="redefinitions">The definitions the scan met again.</param>
+    /// <param name="kept">The entries a chain a guard cut gave, kept through the rebuild; null when no guard cut it.</param>
+    /// <param name="reached">The exception a guard the scan reached held, for a document opened to throw on one; or null.</param>
+    /// <param name="finishing">
+    /// Where the document's reports stand as the finish begins, which a round of the expansion of the object streams
+    /// withdraws its reports to (<see cref="ExpandEachObjectStream"/>); null for the expansion to record it.
+    /// </param>
     /// <exception cref="PdfLimitExceededException">
     /// A guard was reached, by the scan or here, and the document was opened to throw on one: the first reached.
     /// </exception>
-    private void FinishRebuild(Redefinitions redefinitions, PdfXRefTable? kept, ExceptionDispatchInfo? reached)
+    private void FinishRebuild(Redefinitions redefinitions, PdfXRefTable? kept, ExceptionDispatchInfo? reached, ReportsMark? finishing = null)
     {
-        var expanding = ExpandObjectStreams(redefinitions);
+        var expanding = ExpandObjectStreams(ref redefinitions, finishing);
         reached ??= expanding;
 
         if (kept is not null)
@@ -283,7 +291,7 @@ internal sealed partial class PdfFileReader
 
         try
         {
-            FinishRebuild(finish.Redefinitions.Copy(), finish.Kept, reached: null);
+            FinishRebuild(finish.Redefinitions.Copy(), finish.Kept, reached: null, attempt);
         }
         catch (Exception exception) when (exception is not PdfLimitExceededException)
         {
@@ -356,11 +364,19 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Withdraws what the document reported since <paramref name="mark"/>, and forgets that it was reported: what is read
-    /// again reports it again.
+    /// again reports it again. The mark is closed, unless <paramref name="again"/> keeps it open for a withdrawal to come.
     /// </summary>
-    private void WithdrawReportsSince(ReportsMark mark)
+    private void WithdrawReportsSince(ReportsMark mark, bool again = false)
     {
-        _diagnostics.RollBack(mark.Diagnostics);
+        if (again)
+        {
+            _diagnostics.RollBackToRetry(mark.Diagnostics);
+        }
+        else
+        {
+            _diagnostics.RollBack(mark.Diagnostics);
+        }
+
         Restore(_lengthFaultsReported, mark.LengthFaults);
         Restore(_keptShortReported, mark.KeptShort);
         Restore(_syntaxReported, mark.Syntax);
@@ -447,9 +463,15 @@ internal sealed partial class PdfFileReader
     /// has none, reports <see cref="PdfReaderLimits.MaxIndexEntries"/> the first time, and holds the exception a document
     /// opened to throw asked for in <paramref name="reached"/>, unless one is held already: the rebuild finishes first.
     /// </summary>
-    private bool HasRoomInRebuild(long position, ref ExceptionDispatchInfo? reached)
+    private bool HasRoomInRebuild(long position, ref ExceptionDispatchInfo? reached) => HasRoomInRebuild(IndexHasRoom, position, ref reached);
+
+    /// <summary>
+    /// Determines whether a rebuilt index has room for one more object number, as <paramref name="room"/> says, met at
+    /// <paramref name="position"/>, as <see cref="HasRoomInRebuild(long, ref ExceptionDispatchInfo?)"/> does.
+    /// </summary>
+    private bool HasRoomInRebuild(bool room, long position, ref ExceptionDispatchInfo? reached)
     {
-        if (IndexHasRoom)
+        if (room)
         {
             return true;
         }
@@ -649,140 +671,220 @@ internal sealed partial class PdfFileReader
         return lexer.Position;
     }
 
-    private ExceptionDispatchInfo? ExpandObjectStreams(Redefinitions redefinitions)
+    /// <summary>
+    /// Takes into the rebuilt index what its object streams hold (<see cref="ExpandEachObjectStream"/>), a load reading as null,
+    /// and not keeping, an object the index does not hold yet.
+    /// </summary>
+    /// <param name="redefinitions">The definitions the scan met again, given back with those the expansion met.</param>
+    /// <param name="finishing">Where the document's reports stand as the expansion begins; null for it to record that.</param>
+    private ExceptionDispatchInfo? ExpandObjectStreams(ref Redefinitions redefinitions, ReportsMark? finishing)
     {
         _expandingObjectStreams = true;
 
+        // What a round takes in past the numbers the scan found can be dropped, for the next round to take it in again in its
+        // own order (GiveBackWhatTheRoundBeforeTook).
+        _xref.StartTentative();
+
         try
         {
-            return ExpandEachObjectStream(redefinitions);
+            return ExpandEachObjectStream(ref redefinitions, finishing);
         }
         finally
         {
             _expandingObjectStreams = false;
+            _expansion = null;
+            _xref.KeepTentative();
         }
     }
 
     /// <summary>
     /// Takes into the rebuilt index the members of each object stream the scan placed, the stream the file writes last first:
     /// a member counts where its stream's definition lies, as an object written there directly would, and the definition the
-    /// file writes last wins (<see cref="PdfDiagnosticCodes.ObjectRedefined"/>).
+    /// file writes last wins (<see cref="PdfDiagnosticCodes.ObjectRedefined"/>). Each object stream is decoded, and each
+    /// object read, as the index it leaves gives them.
     /// </summary>
     /// <remarks>
-    /// Every object the scan placed is loaded first, to tell the object streams, and the streams are then taken in from the
-    /// last written to the first: a later stream's member that replaces an earlier stream's own number leaves that number
-    /// no object stream, and its members are not taken in, whatever order the numbers were met in (#348). A stream whose
-    /// dictionary names an object the index does not hold yet — a member of a stream written before it — waits until the
-    /// others are taken in, and is then taken in, with the others that wait, in the order the streams were met in. A
-    /// stream is loaded again before it is decoded once a definition has been replaced, and so is every object read before
-    /// the expansion ends: what was read through a replaced definition — an indirect <c>/Length</c>, an <c>/N</c> — is read
-    /// again from the final index.
+    /// <para>
+    /// A round (<see cref="TakeInObjectStreams"/>) loads every object the index places in the file, to tell the object
+    /// streams, then takes the streams in from the last written to the first, each decoded as the index stands at its turn:
+    /// a later stream's member that replaces an earlier stream's own number leaves that number no object stream, and its
+    /// members are not taken in, whatever order the numbers were met in (#348).
+    /// </para>
+    /// <para>
+    /// What a round reads besides the object it tells or decodes is noted: a stream's <c>/Length</c>, an object stream's
+    /// <c>/Type</c>, <c>/N</c>, <c>/First</c>, <c>/Filter</c> and <c>/DecodeParms</c>, and what the objects they name lead
+    /// to, through objects written directly too, as reading them follows it. A round that then changes the entry of a
+    /// number it read — a member of a stream written before the one that read it, or one no stream had taken in yet, a
+    /// definition a member replaces —, or gives back to the scan's definition a number the round before took in that loads
+    /// as an object stream, read what the index it leaves does not give: what it read and reported is withdrawn, where it
+    /// filled the index with it, and the next round reads every object again from that index, and every definition a member
+    /// replaced (#356). A stream's <c>/Length</c> or an object stream's <c>/Type</c> that a member gives, and a member of a
+    /// stream written before it that an object stream's dictionary names, so take a second round. What the last round read
+    /// and reported stands, the guard it reached first is the one a document opened to throw on one throws once the index
+    /// is whole, and the definitions it met again are the ones reported.
+    /// </para>
+    /// <para>
+    /// The rounds stop at <see cref="ExpansionRounds"/>: the index the last one leaves stands. What it read is let go, to be
+    /// read again from that index (<see cref="ForgetObjectsRead"/>), and so it is where a member replaced a definition.
+    /// </para>
     /// </remarks>
-    private ExceptionDispatchInfo? ExpandEachObjectStream(Redefinitions redefinitions)
+    /// <param name="redefinitions">
+    /// The definitions the scan met again, given back with those the last round met: each round starts from a copy of them.
+    /// </param>
+    /// <param name="finishing">
+    /// Where the document's reports stand as the expansion begins, which a finish recorded already; null for the expansion
+    /// to record it, which copies what was reported (<see cref="MarkReports"/>).
+    /// </param>
+    /// <returns>The exception a document opened to throw asked for, held until the index is whole; or null.</returns>
+    private ExceptionDispatchInfo? ExpandEachObjectStream(ref Redefinitions redefinitions, ReportsMark? finishing)
     {
-        var numbers = _xref.CopyNumbers();
-        ExceptionDispatchInfo? reached = null;
-        List<(long Position, int Number)>? streams = null;
+        var reports = finishing ?? MarkReports();
+        var scanned = redefinitions;
+        var (indexFull, indexFullAt, structureFullAt) = (_indexFull, _indexFullAt, _structure.IndexFullAt);
+        var room = IndexRoomLeft;
+        var expansion = new Expansion();
 
-        foreach (var number in numbers)
+        for (var round = 1; ; round++)
         {
-            if (!_xref.TryGet(number, out var entry) || entry.Kind != XRefEntryKind.Regular)
+            ExceptionDispatchInfo? reached = null;
+            redefinitions = scanned.Copy();
+
+            var stale = TakeInObjectStreams(expansion, redefinitions, room, ref reached);
+
+            if (!stale || round == ExpansionRounds)
             {
-                continue;
+                // What the last round read through an entry it changed afterward, or before a member replaced a definition, is
+                // let go, the exceptions loads kept among it, to be read again from the index the expansion leaves.
+                if (stale || expansion.Replaced)
+                {
+                    ForgetObjectsRead();
+                }
+
+                return reached;
             }
 
-            if (IsObjectStream(number, ref reached))
-            {
-                (streams ??= []).Add((PositionOf(entry), number));
-            }
+            // The round read through entries it changed afterward: what it reported is withdrawn, where it filled the index
+            // forgotten, and what it read let go, for the next round to read and report it from the index this one leaves.
+            WithdrawReportsSince(reports, again: true);
+            ForgetWhatWasRead();
+            _indexFull = indexFull;
+            _indexFullAt = indexFullAt;
+            _structure.IndexFullAt = structureFullAt;
         }
+    }
 
-        if (streams is null)
+    /// <summary>How many rounds the expansion of a rebuilt index's object streams runs at most (<see cref="ExpandEachObjectStream"/>).</summary>
+    /// <remarks>
+    /// A round reads what the round before took in, and each costs what the first does: it loads each object the index
+    /// places in the file once, the definitions members replaced among them, and decodes each object stream once, so that
+    /// the expansion reads the file's objects four times at most, whatever they hold. ISO 32000-1 (7.5.7) keeps the object
+    /// of an object stream's <c>/Length</c> out of every object stream: what a stream's length, or an object stream's other
+    /// entries, take from a member takes a second round; a third, a member that lies in an object stream whose own entries
+    /// take a member of a stream written before it; a fourth, one step further. No writer chains object streams so, and a
+    /// rebuild reads a file whose index is damaged. A file whose rounds never settle — an object stream that lists the number
+    /// of the stream whose member its own entries name — runs them all, and its last round stands.
+    /// </remarks>
+    private const int ExpansionRounds = 4;
+
+    /// <summary>
+    /// Runs a round of the expansion (<see cref="ExpandEachObjectStream"/>): tells the object streams among the objects the
+    /// index places in the file, takes in their members from the stream written last to the first, and gives back to the
+    /// scan's definitions what the round before took in that this one does not.
+    /// </summary>
+    /// <returns>
+    /// Whether the round read a number whose entry it then changed, or gave back to the scan's definition a number that loads
+    /// as an object stream.
+    /// </returns>
+    private bool TakeInObjectStreams(Expansion expansion, Redefinitions redefinitions, int room, ref ExceptionDispatchInfo? reached)
+    {
+        expansion.Begin();
+        _expansion = expansion;
+
+        try
         {
-            return reached;
-        }
+            List<(long Position, int Number)>? streams = null;
 
-        // The order the streams were met in, kept for those taken in last.
-        var met = streams.ToArray();
-        streams.Sort(static (a, b) => b.Position.CompareTo(a.Position));
-        HashSet<int>? deferred = null;
-        Dictionary<int, long>? positions = null;
-        var replaced = false;
-
-        foreach (var stream in streams)
-        {
-            if (!IsStillObjectStream(stream.Number, replaced, ref reached))
+            foreach (var number in _xref.CopyNumbers())
             {
-                continue;
-            }
-
-            if (NamesUnindexed(((PdfStream)GetIndexedObject(stream.Number)).Dictionary, depth: 0))
-            {
-                (deferred ??= new(SeededComparer.Instance)).Add(stream.Number);
-                continue;
-            }
-
-            TakeInMembers(stream, redefinitions, ref positions, ref replaced, ref reached);
-        }
-
-        // A stream whose dictionary names an object the index did not hold yet — a member of a stream written before it,
-        // most often — is taken in once the others are, in the order the streams were met in, loaded again first: what it
-        // names is read as the index then serves it.
-        if (deferred is not null)
-        {
-            foreach (var stream in met)
-            {
-                if (!deferred.Contains(stream.Number))
+                if (!_xref.TryGet(number, out var entry))
                 {
                     continue;
                 }
 
-                if (IsStillObjectStream(stream.Number, replaced: true, ref reached))
+                if (entry.Kind == XRefEntryKind.Regular)
                 {
-                    TakeInMembers(stream, redefinitions, ref positions, ref replaced, ref reached);
+                    if (IsObjectStream(number, ref reached))
+                    {
+                        (streams ??= []).Add((PositionOf(entry), number));
+                    }
+                }
+                else if (expansion.TryGetScanned(_xref, number, out var scanned) && scanned.Kind == XRefEntryKind.Regular)
+                {
+                    ReadReplacedDefinition(number, scanned, ref reached);
+                }
+            }
+
+            if (streams is not null)
+            {
+                streams.Sort(static (a, b) => b.Position.CompareTo(a.Position));
+
+                foreach (var stream in streams)
+                {
+                    // A stream written after this one that lists its number leaves it no object stream.
+                    if (!expansion.Taken.ContainsKey(stream.Number))
+                    {
+                        TakeInMembers(stream, expansion, redefinitions, room, ref reached);
+                    }
                 }
             }
         }
-
-        if (replaced)
+        finally
         {
-            ForgetObjectsRead();
+            _expansion = null;
         }
 
-        return reached;
+        GiveBackWhatTheRoundBeforeTook(expansion, ref reached);
+        return expansion.Stale;
     }
 
     /// <summary>
-    /// Determines whether object stream <paramref name="number"/> is still one of the rebuilt index: no later stream's member
-    /// replaced its number, and, a definition having been replaced since it was loaded, it still loads as one.
+    /// Reads, in a round after the first, the definition of <paramref name="number"/> the scan found, which a member the round
+    /// before took in replaced, as the first round read it to tell whether it is an object stream: what reading it meets is
+    /// reported, whatever round the expansion ends with, and nothing of it is kept or noted by the number, which the index
+    /// no longer places there.
     /// </summary>
-    private bool IsStillObjectStream(int number, bool replaced, ref ExceptionDispatchInfo? reached)
+    private void ReadReplacedDefinition(int number, XRefEntry definition, ref ExceptionDispatchInfo? reached)
     {
-        if (!_xref.TryGet(number, out var entry) || entry.Kind != XRefEntryKind.Regular)
-        {
-            return false;
-        }
+        var top = _expansionTop;
+        _expansionTop = number;
 
-        if (!replaced)
+        try
         {
-            return true;
+            _ = TryParseObjectAt(number, PositionOf(definition), out _, out _, recordedAt: RecordedNowhere);
         }
-
-        ForgetObject(number);
-        return IsObjectStream(number, ref reached);
+        catch (PdfLimitExceededException exception)
+        {
+            // A guard reached reading it is held, as one reached telling an object is.
+            reached ??= ExceptionDispatchInfo.Capture(exception);
+        }
+        finally
+        {
+            _expansionTop = top;
+        }
     }
 
     /// <summary>
     /// Decodes object stream <paramref name="stream"/> and takes its members into the rebuilt index where they outrank what
-    /// it holds: a member counts where its stream lies, and replaces a definition written before it, directly or by a stream
-    /// taken in before it that lies before it.
+    /// the scan gave: a member counts where its stream lies, and replaces a definition written before it; a number a stream
+    /// written after it took in, or that it listed before, keeps that place.
     /// </summary>
+    /// <param name="stream">Where the object stream lies, and its number.</param>
+    /// <param name="expansion">What the round under way took in.</param>
+    /// <param name="redefinitions">Receives the definitions met again.</param>
+    /// <param name="room">How many numbers the scan did not find the index has room for.</param>
+    /// <param name="reached">Receives the exception a document opened to throw asked for, unless one is held already.</param>
     private void TakeInMembers(
-        (long Position, int Number) stream,
-        Redefinitions redefinitions,
-        ref Dictionary<int, long>? positions,
-        ref bool replaced,
-        ref ExceptionDispatchInfo? reached)
+        (long Position, int Number) stream, Expansion expansion, Redefinitions redefinitions, int room, ref ExceptionDispatchInfo? reached)
     {
         var contents = DecodeObjectStream(stream.Number, ref reached);
 
@@ -791,39 +893,186 @@ internal sealed partial class PdfFileReader
             return;
         }
 
-        (positions ??= new(SeededComparer.Instance))[stream.Number] = stream.Position;
-
         for (var index = 0; index < contents.Count; index++)
         {
             var member = contents.NumberAt(index);
 
-            if (_xref.TryGet(member, out var held))
+            // Replacing an entry takes no room.
+            if (expansion.Taken.ContainsKey(member))
             {
-                // Replacing an entry takes no room. A number the stream lists twice keeps its first place, as does the
-                // stream's own number, which lies where the stream does.
-                var heldAt = held.Kind == XRefEntryKind.Regular ? PositionOf(held)
-                    : positions.TryGetValue(held.ObjectStreamNumber, out var at) ? at : long.MaxValue;
-
-                // A definition written directly after the stream that holds no value — an update cut right after a header —
-                // is no newer object than the member, which is kept as a definition before it is (#351). Only such a number
-                // is asked, for the header the scan indexed, which its memo may already know, and at its first listing: a
-                // later one keeps that place whatever the answer, and asking again would read the definition again for each.
+                redefinitions.Add(member);
+            }
+            else if (expansion.TryGetScanned(_xref, member, out var held))
+            {
+                // The stream's own number lies where the stream does, and keeps its place. A definition written directly after
+                // the stream that holds no value — an update cut right after a header — is no newer object than the member,
+                // which is kept as a definition before it is (#351). Only such a number is asked, for the header the scan
+                // indexed, which its memo may already know, and at its first listing: a later one keeps that place whatever
+                // the answer, and asking again would read the definition again for each.
+                var heldAt = held.Kind == XRefEntryKind.Regular ? PositionOf(held) : long.MaxValue;
                 var empty = held.Kind == XRefEntryKind.Regular && stream.Position < heldAt && contents.IndexOf(member) == index &&
                     DefinitionHoldsNoValue(heldAt);
                 redefinitions.Add(member, empty);
 
                 if (stream.Position > heldAt || empty)
                 {
-                    _xref.Set(member, XRefEntry.Compressed(stream.Number, index));
-                    ForgetObject(member);
-                    replaced = true;
+                    Take(expansion, member, XRefEntry.Compressed(stream.Number, index));
+                    expansion.Replaced = true;
                 }
             }
-            else if (HasRoomInRebuild(stream.Position, ref reached))
+            else if (HasRoomInRebuild(room > expansion.Added, stream.Position, ref reached))
             {
-                _xref.Set(member, XRefEntry.Compressed(stream.Number, index));
+                Take(expansion, member, XRefEntry.Compressed(stream.Number, index));
+                expansion.Added++;
             }
         }
+    }
+
+    /// <summary>
+    /// Takes <paramref name="entry"/> into the rebuilt index for <paramref name="number"/>, in the round under way: what was
+    /// read of the number is let go where its entry changes, and the round is stale where it read the number before.
+    /// </summary>
+    private void Take(Expansion expansion, int number, XRefEntry entry)
+    {
+        expansion.NoteScanned(_xref, number);
+
+        if (!_xref.TryGet(number, out var held) || held != entry)
+        {
+            expansion.Stale |= expansion.Reads.Contains(number);
+            ForgetObject(number);
+            _xref.Set(number, entry);
+        }
+
+        expansion.Taken[number] = entry;
+        expansion.Layer.Add(number);
+    }
+
+    /// <summary>
+    /// Gives back to the scan's definitions the numbers the round before took in that the round under way does not, and
+    /// records the numbers the scan did not find in the order the round under way took them in, those it did not left out.
+    /// </summary>
+    private void GiveBackWhatTheRoundBeforeTook(Expansion expansion, ref ExceptionDispatchInfo? reached)
+    {
+        List<int>? givenBack = null;
+
+        if (expansion.Previous is { } previous)
+        {
+            foreach (var number in previous)
+            {
+                if (expansion.Taken.ContainsKey(number))
+                {
+                    continue;
+                }
+
+                expansion.Stale |= expansion.Reads.Contains(number);
+                ForgetObject(number);
+
+                if (expansion.Scanned(number) is { } scanned)
+                {
+                    _xref.Set(number, scanned);
+                    (givenBack ??= []).Add(number);
+                }
+            }
+
+            _xref.DropTentative();
+            _xref.StartTentative();
+
+            foreach (var number in expansion.Layer)
+            {
+                if (expansion.Scanned(number) is null)
+                {
+                    _xref.Set(number, expansion.Taken[number]);
+                }
+            }
+        }
+
+        expansion.Previous = expansion.Layer;
+
+        // A definition given back is one no round told since a member took its number: one that loads as an object stream
+        // takes another round.
+        if (givenBack is not null)
+        {
+            foreach (var number in givenBack)
+            {
+                expansion.Stale |= IsObjectStream(number, ref reached);
+            }
+        }
+    }
+
+    /// <summary>
+    /// What the rounds of the expansion of a rebuilt index's object streams hold (<see cref="ExpandEachObjectStream"/>): the
+    /// scan's entry of each number a round took in, the numbers the round before took in, and what the round under way took
+    /// in, read and added.
+    /// </summary>
+    private sealed class Expansion
+    {
+        /// <summary>The entry the scan gave each number a round took in, or null for a number it did not find.</summary>
+        private readonly Dictionary<int, XRefEntry?> _scanned = new(SeededComparer.Instance);
+
+        /// <summary>Gets or sets the numbers the round before took in, in the order it took them; null in the first round.</summary>
+        public List<int>? Previous { get; set; }
+
+        /// <summary>Gets what the round under way took in, by number.</summary>
+        public Dictionary<int, XRefEntry> Taken { get; private set; } = new(SeededComparer.Instance);
+
+        /// <summary>Gets the numbers the round under way took in, in the order it took them.</summary>
+        public List<int> Layer { get; private set; } = [];
+
+        /// <summary>Gets the numbers the round under way read (<see cref="NoteRead"/>).</summary>
+        public HashSet<int> Reads { get; private set; } = new(SeededComparer.Instance);
+
+        /// <summary>Gets or sets how many numbers the scan did not find the round under way took in.</summary>
+        public int Added { get; set; }
+
+        /// <summary>Gets or sets whether the round under way read what the index it leaves does not give.</summary>
+        public bool Stale { get; set; }
+
+        /// <summary>Gets or sets whether a member the round under way took in replaced a definition the scan found.</summary>
+        public bool Replaced { get; set; }
+
+        /// <summary>Starts a round, which holds nothing yet.</summary>
+        public void Begin()
+        {
+            Taken = new(SeededComparer.Instance);
+            Layer = [];
+            Reads = new(SeededComparer.Instance);
+            Added = 0;
+            Stale = false;
+            Replaced = false;
+        }
+
+        /// <summary>
+        /// Notes that the round read object <paramref name="number"/>, besides the object it tells or decodes: a load or a
+        /// decoding it makes, or one they make in turn, resolved it.
+        /// </summary>
+        public void NoteRead(int number) => Reads.Add(number);
+
+        /// <summary>Records the entry <paramref name="index"/> holds for <paramref name="number"/> as the scan's, unless one is recorded.</summary>
+        public void NoteScanned(PdfXRefTable index, int number)
+        {
+            if (!_scanned.ContainsKey(number))
+            {
+                _scanned[number] = index.TryGet(number, out var entry) ? entry : null;
+            }
+        }
+
+        /// <summary>
+        /// Gets the entry the scan gave <paramref name="number"/>: the one recorded, or, for a number no round took in, the one
+        /// <paramref name="index"/> holds.
+        /// </summary>
+        public bool TryGetScanned(PdfXRefTable index, int number, out XRefEntry entry)
+        {
+            if (_scanned.TryGetValue(number, out var recorded))
+            {
+                entry = recorded.GetValueOrDefault();
+                return recorded.HasValue;
+            }
+
+            return index.TryGet(number, out entry);
+        }
+
+        /// <summary>Gets the entry the scan gave <paramref name="number"/>, which a round took in, or null for one it did not find.</summary>
+        public XRefEntry? Scanned(int number) => _scanned[number];
     }
 
     /// <summary>
@@ -836,55 +1085,14 @@ internal sealed partial class PdfFileReader
             : HoldsNoValue(at, default, 0, pieceEndsData: false, objAt: -1);
 
     /// <summary>
-    /// Determines whether <paramref name="value"/>, an object stream's dictionary or a value it holds, names an object the
-    /// index does not hold, within the few levels a stream's dictionary nests its filters' parameters in.
-    /// </summary>
-    private bool NamesUnindexed(PdfObject value, int depth)
-    {
-        switch (value)
-        {
-            case PdfReference reference:
-                return !_xref.TryGet(reference.Id.Number, out _);
-
-            case PdfDictionary dictionary when depth < NamedDepth:
-                foreach (var (_, held) in dictionary)
-                {
-                    if (NamesUnindexed(held, depth + 1))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-
-            case PdfArray array when depth < NamedDepth:
-                foreach (var held in array)
-                {
-                    if (NamesUnindexed(held, depth + 1))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-
-            default:
-                return false;
-        }
-    }
-
-    /// <summary>
-    /// How deep the look for what an object stream's dictionary names goes: its values, the arrays and dictionaries of its
-    /// filters and their parameters, and theirs. What lies deeper decodes no stream.
-    /// </summary>
-    private const int NamedDepth = 3;
-
-    /// <summary>
     /// Determines whether object <paramref name="number"/>, which the index places in the file, is an object stream: loads
     /// it, and notes it hidden by a guard where one cut it short of a stream, as the chain's index may place members in it.
     /// </summary>
     private bool IsObjectStream(int number, ref ExceptionDispatchInfo? reached)
     {
+        var top = _expansionTop;
+        _expansionTop = number;
+
         try
         {
             var loaded = GetIndexedObject(number);
@@ -908,6 +1116,10 @@ internal sealed partial class PdfFileReader
             _objectStreamsHiddenByGuard.Add(number);
             return false;
         }
+        finally
+        {
+            _expansionTop = top;
+        }
     }
 
     /// <summary>
@@ -923,10 +1135,18 @@ internal sealed partial class PdfFileReader
         _deepest = depthBase;
         var nestingCuts = _nestingCuts;
         var transientCuts = _transientCuts;
+        var top = _expansionTop;
+        _expansionTop = number;
 
         try
         {
-            var stream = (PdfStream)GetIndexedObject(number);
+            // Told an object stream as the round began, and read again where the cache let it go since: a read the round
+            // changed since leaves the round stale, the next one telling it again.
+            if (GetIndexedObject(number) is not PdfStream stream)
+            {
+                return null;
+            }
+
             contents = ObjectStreamContents.TryCreate(this, number, stream, _diagnostics, _objectStreamReports, out var hidden);
 
             if (contents is null && hidden)
@@ -944,6 +1164,7 @@ internal sealed partial class PdfFileReader
         finally
         {
             _deepest = Math.Max(outerDeepest, _deepest);
+            _expansionTop = top;
         }
 
         // Contents decoded without an object the index did not hold yet are decoded again when first asked for.
@@ -993,9 +1214,9 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
-    /// Lets go of every object the reader kept and noted, and of the object streams it decoded, for an index whose
-    /// expansion replaced a definition after objects were read through it: each is read again from the final index. The
-    /// object streams a guard hid stay noted, as the expansion left them.
+    /// Lets go of every object the reader kept and noted, and of the object streams it decoded, for an index the last round
+    /// of the expansion changed after objects were read through it: each is read again from the final index. The object
+    /// streams a guard hid stay noted, as the expansion left them.
     /// </summary>
     private void ForgetObjectsRead()
     {

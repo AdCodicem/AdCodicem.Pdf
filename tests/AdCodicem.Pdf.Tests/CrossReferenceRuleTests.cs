@@ -3080,20 +3080,21 @@ public class CrossReferenceRuleTests
     [Fact]
     public void An_object_a_rebuild_placed_where_the_stream_s_header_now_lists_another_is_not_judged_as_written_there()
     {
-        // Object stream 3 takes its filter from object 9, which object stream 8 holds; 8 names an object the file lacks. Both
-        // wait until the others are taken in, and are then taken in as they were met (#348): 3 before 8, its filter unknown
-        // yet, its data read as written, "37 20 30 20 ...", which list object 37 at index 0. Read once 9 is known, the data
-        // decode to a header that lists object 7 there, written as a stream: object 37 is not written there at all, as a
-        // stream or otherwise.
-        const string Decoded = "7 0 << /Length 3 >> stream\nabc\nendstream";
-        var hex = string.Join(' ', Encoding.Latin1.GetBytes(Decoded).Select(each => each.ToString("X2", CultureInfo.InvariantCulture))) + ">";
+        // Object stream 3 takes its filter from object 9, which object stream 8, written before it, holds. The rebuild takes 3
+        // in first, its filter unknown yet, its data read as written, "37 20 30 20 ...", which list object 37 at index 0;
+        // read once 9 is known, the data decode to a header that lists object 7 there, written as a stream, and object 8,
+        // which leaves 8 no object stream and 9 out of the index. The rounds of the expansion never settle, and the last
+        // stands (#356): 37 at index 0 of 3, and 9 in 8. Object 37 is not written there at all, as a stream or otherwise.
+        const string Seven = "<< /Length 3 >> stream\nabc\nendstream";
+        var header = Invariant($"7 0 8 {Seven.Length + 1} ");
+        var hex = string.Join(' ', Encoding.Latin1.GetBytes(header + Seven + " (eight)").Select(each => each.ToString("X2", CultureInfo.InvariantCulture))) + ">";
         var file = new HandWrittenFile(version: "1.5");
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        file.ObjectStream(8, [(9, "/ASCIIHexDecode")]);
         file.Object(3, string.Create(
             CultureInfo.InvariantCulture,
-            $"<< /Type /ObjStm /N 1 /First 4 /Filter 9 0 R /Length {hex.Length} >>\nstream\n{hex}\nendstream"));
-        file.ObjectStream(8, [(9, "/ASCIIHexDecode")], "/Extends 99 0 R ");
+            $"<< /Type /ObjStm /N 2 /First {header.Length} /Filter 9 0 R /Length {hex.Length} >>\nstream\n{hex}\nendstream"));
         file.Raw("trailer\n<< /Root 1 0 R /Size 10 >>\n%%EOF\n");
 
         using var document = PdfDocument.Open(file.Bytes);
@@ -5635,12 +5636,14 @@ public class CrossReferenceRuleTests
     public void An_object_a_rebuild_lacks_though_the_stream_it_serves_lists_it_is_said_lacking_with_no_fault_of_that_stream(int index)
     {
         // Object stream 6 takes its /N from object 11, which the file writes directly, then again in object stream 8, past
-        // it, with one more: the chain's index serves the second, and 6 lists object 7 at index 0 or 1, where the chain
-        // places it. Row 9 lies outside the file, so the validation rebuilds the index. Its expansion takes 6 in first, the
-        // stream the file writes last, while 11 still reads as written directly, then 8, which replaces 11: 6 declared one
-        // object fewer, and 7 was not taken in. The rebuilt index lacks 7, which the definition of 6 it serves lists, 11 read
-        // from 8: the reader loses 7, and the finding says so, with no fault of that definition to give (#349).
-        (int Number, string Body)[] members = index == 0 ? [(7, "(seven)")] : [(12, "(twelve)"), (7, "(seven)")];
+        // it, with two more: the chain's index serves the second, and 6 lists object 7 at index 0 or 1, where the chain
+        // places it, then object 8. Row 9 lies outside the file, so the validation rebuilds the index. Its expansion takes 6
+        // in first, the stream the file writes last, while 11 still reads as written directly, then 8, which replaces 11: 6
+        // declared two objects fewer, and 7 was not taken in. Read through 8's 11, 6 lists 7 and 8, which leaves 8 no object
+        // stream, and 11 as written directly: the rounds of the expansion never settle, and the last stands (#356). The
+        // rebuilt index lacks 7, which the definition of 6 it serves lists, 11 read from 8: the reader loses 7, and the
+        // finding says so, with no fault of that definition to give (#349).
+        (int Number, string Body)[] members = index == 0 ? [(7, "(seven)"), (8, "(eight)")] : [(12, "(twelve)"), (7, "(seven)"), (8, "(eight)")];
         var header = new StringBuilder();
         var contents = new StringBuilder();
 
@@ -5662,7 +5665,7 @@ public class CrossReferenceRuleTests
             [11] = (2, 8, 0),
         };
         file.Object(11, Invariant($"{index}"));
-        rows[8] = (1, file.ObjectStream(8, [(11, Invariant($"{index + 1}"))]), 0);
+        rows[8] = (1, file.ObjectStream(8, [(11, Invariant($"{members.Length}"))]), 0);
         rows[6] = (1, file.Object(6, Invariant($"<< /Type /ObjStm /N 11 0 R /First {header.Length} /Length {data.Length} >>\nstream\n{data}\nendstream")), 0);
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
         using var document = PdfDocument.Open(file.Bytes);
@@ -5682,12 +5685,14 @@ public class CrossReferenceRuleTests
     public void An_object_a_rebuild_keeps_at_an_index_its_stream_does_not_list_it_at_is_lost_where_that_stream_lists_it_as_a_stream()
     {
         // Object stream 6 is written twice: first listing object 7 soundly at index 0, where the chain places it; then, past
-        // it, with its /Filter in object 12, listing object 13 at index 0 and 7 at index 1, written as a stream. The file
-        // writes 12 directly as two filters, past MaxFilterChainLength 1, then again in object stream 8 as none. Row 9 lies
-        // outside the file, so the validation rebuilds the index, which serves the second definition of 6. Its expansion
-        // decodes that definition while 12 still reads as written directly: the guard stops it, and the rebuild keeps the
-        // chain's entry of 7, at index 0. Read with 12 from 8, the definition lists 13 there, and 7 at index 1, where a load
-        // takes it, written as a stream: 7 is lost, and the finding names the index the stream lists it at (#349).
+        // it, with its /Filter in object 12, listing object 13 at index 0, 7 at index 1, written as a stream, and object 8.
+        // The file writes 12 directly as two filters, past MaxFilterChainLength 1, then again in object stream 8 as none. Row
+        // 9 lies outside the file, so the validation rebuilds the index, which serves the second definition of 6. Its
+        // expansion decodes that definition while 12 still reads as written directly: the guard stops it, and the rebuild
+        // keeps the chain's entry of 7, at index 0. Read with 12 from 8, the definition lists 8, which leaves 8 no object
+        // stream, and 12 as written directly: the rounds of the expansion never settle, and the last stands (#356). Read so,
+        // the definition lists 13 at index 0, and 7 at index 1, where a load takes it, written as a stream: 7 is lost, and
+        // the finding names the index the stream lists it at (#349).
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
         {
@@ -5700,7 +5705,7 @@ public class CrossReferenceRuleTests
         file.Object(12, "[/ASCIIHexDecode /ASCIIHexDecode]");
         rows[6] = (1, file.ObjectStream(6, [(7, "(seven)")]), 0);
         file.ObjectStream(8, [(12, "[]")]);
-        var served = file.ObjectStream(6, [(13, "(thirteen)"), (7, StreamMember)], "/Filter 12 0 R ");
+        var served = file.ObjectStream(6, [(13, "(thirteen)"), (7, StreamMember), (8, "(eight)")], "/Filter 12 0 R ");
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
         using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } });
 

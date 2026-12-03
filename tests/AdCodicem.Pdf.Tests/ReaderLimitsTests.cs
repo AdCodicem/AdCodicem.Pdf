@@ -868,9 +868,9 @@ public class ReaderLimitsTests
         // objects 10 to 33 in turn, past what it may decode again: object 28 throws the guard's exception, and so does stream
         // 61, whose /Length it is. Object 999, whose /Type names an object the index lacks, rebuilds it as it is read: the
         // rebuild lets go of what the walk kept of the loads its guard threw through, 61 among them, and loads every object,
-        // to tell the object streams apart, 61 whole. The rebuild's own search took the first's place, which reads nothing
-        // again: streams 4, 5 and 6 are each decoded three times — twice by the first search, once by the rebuild —, and
-        // opening throws the guard's exception (#181).
+        // to tell the object streams apart, 61 whole. 28 is a member of stream 4, which the rebuild takes in after telling
+        // 61: it takes the streams in again, and tells 61 again, through 4's 28 (#356). The rebuild's own search took the
+        // first's place, which reads nothing again, and opening throws the guard's exception (#181).
         const string Data = "01\nendstream\nendobj\n89";
         var file = new HandWrittenFile(version: "1.5");
         var rows = WriteStreamsCutInTurn(file, Data.Length.ToString(CultureInfo.InvariantCulture), catalog: 0);
@@ -885,12 +885,13 @@ public class ReaderLimitsTests
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
 
-        foreach (var header in (string[])["4 0 obj", "5 0 obj", "6 0 obj"])
+        var decoded = ((string[])["4 0 obj", "5 0 obj", "6 0 obj"]).Select(header =>
         {
             var at = OffsetOf(bytes, header);
-            var dataStart = at + bytes.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length;
-            source.Reads.GetValueOrDefault(dataStart).Should().Be(3, $"the first search decodes stream {header[0]} twice, and the rebuild once");
-        }
+            return source.Reads.GetValueOrDefault(at + bytes.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length);
+        });
+
+        decoded.Should().Equal([5, 4, 4], "the first search decodes each stream twice, and the rebuild, taking the streams in twice, twice more, and 4 a third time, for 28 as it tells 61 the second time");
     }
 
     [Theory]
@@ -1053,11 +1054,12 @@ public class ReaderLimitsTests
     {
         // The trailer's /Root names a string, and its /Prev names no section: the search for a catalog reads object 3, whose
         // /Type is object 5000, which the index lacks, and the index is rebuilt within the search. It takes the object streams
-        // in from the last written: 6, whose /Length is object 90, which no stream taken in holds yet, waits; 5, whose
-        // /DecodeParms is object 7, which holds a reference to an object the file lacks, is decoded and not kept; 4 is. Then
-        // 6, loaded again, reads 90 from 5, which is decoded again — the rebuild's taking in, which no walk weighs. The
-        // rebuild's own search reads objects 20 to 24, whose /Type lies in turn in streams 5 and 4, of 17 MB each, which the
-        // reader cannot keep together: within what it may decode again, it reads 24 whole, a catalog, and takes it (#181).
+        // in from the last written: 6, whose /Length is object 90, which no stream taken in holds yet, then 4, then 5, which
+        // holds 90. Told before 90 was taken in, 6 is told again, and the streams taken in again (#356): telling 6 decodes 5,
+        // and taking the streams in decodes 4 and 5 again, 5 last — the rebuild's taking in, which no walk weighs, and the
+        // reader keeps 5. The rebuild's own search reads objects 20 to 24, whose /Type lies in turn in streams 5 and 4, of
+        // 17 MB each, which the reader cannot keep together: within what it may decode again, it reads 24 whole, a catalog,
+        // and takes it (#181).
         var file = ObjectStreamDecodedAgainAsItIsTakenInFile();
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
         using var document = PdfDocument.Open(file, options);
@@ -1079,9 +1081,8 @@ public class ReaderLimitsTests
             [2] = (1, file.Object(2, Pages), 0),
             [3] = (1, file.Object(3, "<< /Type 5000 0 R >>"), 0),
         };
-        file.Object(7, "999 0 R");
+        file.PaddedObjectStream(5, [(40, "/Thing"), (42, "/Thing"), (44, "/Catalog"), (90, "9")], ObjectStreamDecoded);
         file.PaddedObjectStream(4, [(41, "/Thing"), (43, "/Thing")], ObjectStreamDecoded);
-        file.PaddedObjectStream(5, [(40, "/Thing"), (42, "/Thing"), (44, "/Catalog"), (90, "9")], ObjectStreamDecoded, "/DecodeParms 7 0 R ");
         file.Object(6, "<< /Type /ObjStm /N 1 /First 6 /Length 90 0 R >>\nstream\n100 0 (x)\nendstream");
 
         foreach (var (number, type) in (ReadOnlySpan<(int, int)>)[(20, 40), (21, 41), (22, 42), (23, 43)])
@@ -4648,12 +4649,13 @@ public class ReaderLimitsTests
     public void Under_ThrowOnLimit_an_object_stream_whose_decoding_reached_a_guard_as_a_rebuild_took_the_streams_in_is_decoded_again_when_read()
     {
         // Object stream 5's /Filter is object 7, which holds a reference to object 81, /RunLengthDecode, which object stream
-        // 4, written before 5, holds; object stream 6, written after them, takes its /Length from object 90, which 5 holds,
-        // and the table's /Prev names no section. Opened to throw, a lookup of object 5000 rebuilds the index, which takes the
-        // streams in from the last written: 5 is decoded before 4 is taken in, 81 reading as null for the time being, and its
-        // data, read as it is, holds 40 and 90; once 4 is, 6 is loaded again, which decodes 5 again through its /Filter, the
-        // runs of object 40 past MaxDecodedStreamLength: the guard throws. What a decoding throws while the rebuild takes the
-        // object streams in is not kept: read after it, object 40 decodes 5 again, and throws anew (#181).
+        // 4, written before 5, holds; the cross-reference stream places object 40 in 5, and its /Prev names no section.
+        // Opened to throw, a lookup of object 5000 rebuilds the index, which takes the streams in from the last written: 5 is
+        // decoded before 4 is taken in, 81 reading as null for the time being, and its data, read as it is, holds 40; once 4
+        // is, the streams are taken in again (#356), and 5 is decoded again through its /Filter, the runs of object 40 past
+        // MaxDecodedStreamLength: the guard throws, and hides 5, the chain's entry of 40 kept (#259). What a decoding throws
+        // while the rebuild takes the object streams in is not kept: read after it, object 40 decodes 5 again, and throws
+        // anew (#181).
         var file = FilterTakenInLateFile();
         var at = OffsetOf(file, "5 0 obj");
         var dataStart = at + file.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length;
@@ -4670,7 +4672,7 @@ public class ReaderLimitsTests
         rebuilding!.Code.Should().Be(PdfDiagnosticCodes.LimitDecodedStream);
         reading.Should().NotBeNull().And.NotBeSameAs(rebuilding);
         reading!.Code.Should().Be(PdfDiagnosticCodes.LimitDecodedStream);
-        decoded.Should().Be(2, "the rebuild decodes stream 5 as it takes it in, and again as it takes 6 in");
+        decoded.Should().Be(2, "the rebuild decodes stream 5 as it takes it in, and again once 4 gives 81");
         source.Reads.GetValueOrDefault(dataStart).Should().Be(3);
     }
 
@@ -4682,16 +4684,16 @@ public class ReaderLimitsTests
     private static byte[] FilterTakenInLateFile()
     {
         var file = new HandWrittenFile(version: "1.5");
-        var rows = new Dictionary<int, long>
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
         {
-            [1] = file.Object(1, Catalog),
-            [2] = file.Object(2, Pages),
+            [1] = (1, file.Object(1, Catalog), 0),
+            [2] = (1, file.Object(2, Pages), 0),
+            [40] = (2, 5, 0),
         };
         file.Object(7, "81 0 R");
         file.ObjectStream(4, [(81, "/RunLengthDecode")]);
-        file.ObjectStream(5, [(40, "(" + new string('\u0081', 2000) + ")"), (90, "9")], "/Filter 7 0 R ");
-        file.Object(6, "<< /Type /ObjStm /N 1 /First 6 /Length 90 0 R >>\nstream\n100 0 (x)\nendstream");
-        file.Table(3, rows, "/Size 3 /Root 1 0 R /Prev 1 0 R");
+        file.ObjectStream(5, [(40, "(" + new string('\u0081', 2000) + ")")], "/Filter 7 0 R ");
+        file.CompressedCrossReferenceStream(8, 41, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R /Prev 1 0 R");
         return file.Bytes;
     }
 

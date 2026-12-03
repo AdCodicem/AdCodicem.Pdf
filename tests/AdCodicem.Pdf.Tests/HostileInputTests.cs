@@ -2854,15 +2854,17 @@ public class HostileInputTests
     [Fact]
     public void An_object_stream_decoded_again_while_it_is_decoded_and_short_both_times_reads_as_nothing_without_failing()
     {
-        // Object stream 7 takes its first filter from object 10, which object stream 9 holds, and the parameters of its
-        // second, a Flate step, from object 5, which 7 holds and the index does not list — its row is refused, placing it in
-        // object stream 0, which is no object number —, in an index a row short of its /Size. Decoding 7 asks for 5, which
-        // rebuilds the index. 9 names an object the file lacks, so that 7 and 9 both wait for the other streams and are
-        // taken in as they were met (#348), 7 while 10 is not yet in the index: the rebuild reads 7 as far as its first
-        // filter, which names none yet, and places 5 in it. Reading 5 decodes 7 again inside the first decoding, through /ASCIIHexDecode this time,
-        // into fewer bytes than its /First: neither decoding gives anything to keep, and the second to end has nothing to
-        // take the place of. A row of a reserved type, which once left 5 out of the index, now reads as the null object
-        // (#221).
+        // Object stream 7 takes its first filter from object 10, which object stream 9, written before it, holds, and the
+        // parameters of its second, a Flate step, from object 5, which 7 holds and the index does not list — its row is
+        // refused, placing it in object stream 0, which is no object number —, in an index a row short of its /Size. Decoding
+        // 7 asks for 5, which rebuilds the index. The rebuild takes 7 in first, the stream written last, while 10 is not yet
+        // in the index: it reads 7 as far as its first filter, which names none yet, and places 5 and 6 in it. 9 then takes
+        // 10 in, which 7 read: the rebuild takes the streams in again (#356), and decoding 7 asks for 5, which decodes 7
+        // again inside the first decoding, through /ASCIIHexDecode this time, into fewer bytes than its /First: neither
+        // decoding gives anything to keep, and the second to end has nothing to take the place of. 7 now places nothing,
+        // which 5 read, and the third time the rebuild takes the streams in reads 7 as the second did, 5 out of the index:
+        // what the second reported of 7 needing itself is withdrawn, and 6 reads as null. A row of a reserved type, which
+        // once left 5 out of the index, now reads as the null object (#221).
         using var output = new MemoryStream();
         var offsets = new Dictionary<int, long>();
         void Write(string text) => output.Write(Encoding.ASCII.GetBytes(text));
@@ -2876,8 +2878,8 @@ public class HostileInputTests
         Write("%PDF-1.5\n");
         WriteObject(1, "<< /Type /Catalog /Pages 2 0 R >>");
         WriteObject(2, "<< /Type /Pages /Kids [] /Count 0 >>");
-        WriteObject(7, "<< /Type /ObjStm /N 2 /First 9 /Filter [10 0 R /FlateDecode] /DecodeParms 5 0 R /Length 47 >>\nstream\n5 0 6 19 << /Predictor 1 >>\n<< /Title (six) >>\n\nendstream");
         WriteObject(9, "<< /Type /ObjStm /N 1 /First 5 /Extends 99 0 R /Length 21 >>\nstream\n10 0 /ASCIIHexDecode\n\nendstream");
+        WriteObject(7, "<< /Type /ObjStm /N 2 /First 9 /Filter [10 0 R /FlateDecode] /DecodeParms 5 0 R /Length 47 >>\nstream\n5 0 6 19 << /Predictor 1 >>\n<< /Title (six) >>\n\nendstream");
 
         var xref = output.Position;
         using var rows = new MemoryStream();
@@ -2904,7 +2906,7 @@ public class HostileInputTests
         document.GetObject(new PdfObjectId(10)).Should().Be(PdfName.Get("ASCIIHexDecode"));
         document.Reader.ObjectStreamBytes.Should().Be(21 + 16, "only object stream 9 is kept: its data, and its header's tables and lookup");
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectStreamUnreadable, "the stream is reported once, however often it is decoded (#187)");
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference);
     }
 
     [Fact]

@@ -6014,22 +6014,46 @@ public class DocumentReaderTests
         static string? Text(PdfDocument document) => document.GetObject(new PdfObjectId(4)) is PdfString text ? text.ToText() : null;
     }
 
+    /// <summary>
+    /// Gives the dictionaries object stream 20 of
+    /// <see cref="A_rebuild_takes_no_member_from_an_object_stream_whose_number_a_later_object_stream_lists"/> is written with,
+    /// each with each order its numbers can be met in.
+    /// </summary>
+    public static TheoryData<string, string> StreamNumberListedLater()
+    {
+        var data = new TheoryData<string, string>();
+
+        foreach (var entries in (string[])["", "/Extends 99 0 R ", "/Extends [[[[99 0 R]]]] "])
+        {
+            foreach (var order in ExpansionShapes.Orders([20, 10, 6]))
+            {
+                data.Add(entries, order);
+            }
+        }
+
+        return data;
+    }
+
     [Theory]
-    [InlineData("as written")]
-    [InlineData("the later stream's number met first")]
-    public void A_rebuild_takes_no_member_from_an_object_stream_whose_number_a_later_object_stream_lists(string order)
+    [MemberData(nameof(StreamNumberListedLater))]
+    public void A_rebuild_takes_no_member_from_an_object_stream_whose_number_a_later_object_stream_lists(string entries, string order)
     {
         // Object 6 is written directly, then in object stream 10, and object stream 20, written after both, lists an object
         // 10: 10 is no object stream of the rebuilt index, and 6 is the one written directly. Object 7 is in object stream 30,
         // then in 10: 30's. Taken in as their numbers were met, 10's members kept their place once 20 replaced it, and read as
         // null; and where 20's number came first, 10 was skipped, so that the result followed the order the numbers were met
-        // in. The rebuild takes the streams in from the last written (#348). An earlier definition of 20, written first, makes
-        // its number the first met.
+        // in. The rebuild takes the streams in from the last written (#348). A stream whose dictionary names an object the
+        // file lacks, 99, waited for the others, and 10's members were taken in before 20 replaced it: object 6 read as null
+        // where the reference lay within the levels the wait looked through, and as written directly deeper (#356). An earlier
+        // definition of each number, written first in the order given, makes it the order the numbers are met in.
         var file = new HandWrittenFile(version: "1.5");
 
         if (order != "as written")
         {
-            file.Object(20, "null");
+            foreach (var number in order.Split(' '))
+            {
+                file.Object(int.Parse(number, CultureInfo.InvariantCulture), "null");
+            }
         }
 
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -6037,7 +6061,7 @@ public class DocumentReaderTests
         file.Object(6, "(six written directly)");
         file.ObjectStream(30, [(7, "(seven in 30)")]);
         file.ObjectStream(10, [(6, "(six in 10)"), (7, "(seven in 10)")]);
-        file.ObjectStream(20, [(10, "(ten in 20)")]);
+        file.ObjectStream(20, [(10, "(ten in 20)")], entries);
         file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
         using var document = PdfDocument.Open(file.Bytes);
 
@@ -6047,13 +6071,117 @@ public class DocumentReaderTests
         document.GetObject(new PdfObjectId(10)).AsText().Should().Be("ten in 20");
     }
 
+    /// <summary>Gives each shape of <see cref="ExpansionShapes"/> with each order its numbers can be met in.</summary>
+    public static TheoryData<string, string> ValuesTakenFromMembers() => ExpansionShapes.WithOrders();
+
+    [Theory]
+    [MemberData(nameof(ValuesTakenFromMembers))]
+    public void A_rebuild_reads_what_a_stream_takes_from_an_object_stream_s_member_as_the_index_it_rebuilt_serves_it(string shape, string order)
+    {
+        // Stream 20's /N, /First, /Filter or /Type, or stream 8's /Length, is a member of object stream 10, written before it
+        // or after it, directly or through object 12, written directly; and object 5, which 10 defines again, is written
+        // directly before 10. The rebuild told the object streams before it took any member in, decoded 20 before 10 took in
+        // the member 20 reads, and kept what it read: 20's members as the definition written directly gave them, or none, 8's
+        // data found by its endstream, and a fault reported of each. What a stream read is read again once the member it
+        // reads is taken in, and only what that reading reports is reported (#356).
+        using var document = PdfDocument.Open(ExpansionShapes.File(shape, order));
+
+        document.WasRepaired.Should().BeTrue();
+
+        if (shape == "a stream's /Length")
+        {
+            document.GetObject(new PdfObjectId(8)).Should().BeOfType<PdfStream>().Which.Data.Length.Should().Be(10);
+            document.Reader.TryGetStreamLengthFault(8, out _).Should().BeFalse();
+        }
+        else
+        {
+            document.GetObject(new PdfObjectId(30)).AsText().Should().Be("thirty");
+            document.GetObject(new PdfObjectId(31)).AsText().Should().Be("thirty-one");
+        }
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().BeSubsetOf(
+            [PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.ObjectRedefined]);
+    }
+
+    [Fact]
+    public void A_rebuild_takes_in_an_object_stream_whose_load_a_guard_cut_under_ThrowOnLimit_through_a_definition_it_replaces()
+    {
+        // Object stream 20 takes its /Length from object 9, written directly past MaxObjectLength, then again, as the length,
+        // in object stream 30, written after both; the table's /Prev names no section. Opened to throw, a lookup of object
+        // 5000 rebuilds the index: telling the object streams apart, the rebuild loads 20, which throws through 9, and judged
+        // it no object stream for good, so that 21, which it holds, was not indexed. Told again once 30 is taken in, 20 is
+        // read through 30's 9, and 21 is indexed; 9's definition written directly, which the index no longer serves, is read
+        // for what it meets as the first telling read it, and its guard is the one thrown (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        const string Data = "21 0 (twenty-one) ";
+        file.Object(9, "(" + new string('x', 2000) + ")");
+        file.Object(20, $"<< /Type /ObjStm /N 1 /First 5 /Length 9 0 R >>\nstream\n{Data}\nendstream");
+        file.ObjectStream(30, [(9, Data.Length.ToString(CultureInfo.InvariantCulture))]);
+        file.Table(3, rows, "/Size 3 /Root 1 0 R /Prev 1 0 R");
+        var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        FluentActions.Invoking(() => document.GetObject(new PdfObjectId(5000))).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObject);
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(21)).AsText().Should().Be("twenty-one");
+        document.GetObject(new PdfObjectId(9)).AsInteger().Should().Be(Data.Length);
+    }
+
+    [Fact]
+    public void A_guard_an_object_stream_s_load_reaches_under_ThrowOnLimit_as_the_rebuild_takes_it_in_leaves_the_index_whole()
+    {
+        // Object 6 is written directly, then in object stream 40; object 51 is written directly, then in object stream 50,
+        // after them, which takes its /Length from object 99, which the file lacks; 70 objects follow, past the 64 the cache
+        // keeps, then object stream 60, whose members fill the index at MaxIndexEntries. Opened to throw, a lookup of object
+        // 5000 rebuilds the index: 60 fills it, and 50, which the cache let go since it was told, is loaded again, its lookup
+        // of 99 throwing the guard on the full index, which hides 50. That load lay outside what caught the guard, and the
+        // expansion stopped there: 40 was never taken in, and 6 read as written directly. The rebuild finishes the index
+        // first, and throws after (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        const string Data = "51 0 (fifty-one) ";
+        file.Object(6, "(six written directly)");
+        file.ObjectStream(40, [(6, "(six in 40)")]);
+        file.Object(51, "(fifty-one written directly)");
+        file.Object(50, $"<< /Type /ObjStm /N 1 /First 5 /Length 99 0 R >>\nstream\n{Data}\nendstream");
+
+        for (var number = 100; number < 170; number++)
+        {
+            file.Object(number, "null");
+        }
+
+        file.ObjectStream(60, [(61, "(sixty-one)"), (62, "(sixty-two)")]);
+        file.Table(3, rows, "/Size 3 /Root 1 0 R /Prev 1 0 R");
+        var options = new PdfReaderOptions { ThrowOnLimit = true, ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 78 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        FluentActions.Invoking(() => document.GetObject(new PdfObjectId(5000))).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCodes.LimitIndexEntries);
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(6)).AsText().Should().Be("six in 40");
+        document.GetObject(new PdfObjectId(51)).AsText().Should().Be("fifty-one written directly");
+        document.GetObject(new PdfObjectId(61)).AsText().Should().Be("sixty-one");
+    }
+
     [Fact]
     public void A_stream_whose_length_names_an_object_a_later_object_stream_defines_again_is_read_with_the_length_the_rebuild_serves()
     {
         // Stream 8's /Length is object 9, written directly as 3, then again, as 10, in object stream 20, written after it. The
         // expansion loads stream 8, to tell whether it is an object stream, before 20 replaces 9: read through the definition
-        // it replaces, 8 stayed cached with 3 bytes of its 10. What was read through a replaced definition is read again from
-        // the rebuilt index (#348).
+        // it replaces, 8 stayed cached with 3 bytes of its 10, and its fault reported. What was read through a replaced
+        // definition is read again from the rebuilt index (#348), and what it reported withdrawn (#356).
         var file = new HandWrittenFile(version: "1.5");
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
@@ -6069,6 +6197,7 @@ public class DocumentReaderTests
         document.GetObject(new PdfObjectId(9)).AsInteger().Should().Be(10);
         stream.Data.Length.Should().Be(10);
         document.Reader.TryGetStreamLengthFault(8, out _).Should().BeFalse();
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamLengthInvalid);
     }
 
     [Theory]

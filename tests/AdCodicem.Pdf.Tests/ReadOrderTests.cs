@@ -193,6 +193,37 @@ public class ReadOrderTests
         }
     }
 
+    /// <summary>Gives each shape of <see cref="ExpansionShapes"/> with each order its numbers can be met in.</summary>
+    public static TheoryData<string, string> ValuesTakenFromMembers() => ExpansionShapes.WithOrders();
+
+    [Theory]
+    [MemberData(nameof(ValuesTakenFromMembers))]
+    public void A_rebuild_a_read_sets_off_reads_what_a_stream_takes_from_a_member_as_a_rebuild_run_first_reads_it(string shape, string order)
+    {
+        // The files of #356, a table placing object 4 at the catalog's header: reading 4 rebuilds the index while 4 is loaded,
+        // and the rebuild is finished once no load is in flight; or it runs first, by settling. Either reads again what it
+        // read before taking in the member it read, withdrawing what that reported to where its finish began, and both read
+        // the stream, and report, alike, whatever order the numbers are met in.
+        var file = ExpansionShapes.File(shape, order, chain: true);
+        using var first = PdfDocument.Open(file);
+        using var inFlight = PdfDocument.Open(file);
+        int[] read = shape == "a stream's /Length" ? [4, 8, 9] : [4, 30, 31];
+
+        first.Reader.SettleIndex();
+
+        foreach (var number in read)
+        {
+            inFlight.GetObject(new PdfObjectId(number)).ToString().Should().Be(first.GetObject(new PdfObjectId(number)).ToString());
+        }
+
+        inFlight.WasRepaired.Should().BeTrue();
+        inFlight.Diagnostics.Select(diagnostic => diagnostic.ToString())
+            .Should().Equal(first.Diagnostics.Select(diagnostic => diagnostic.ToString()));
+        first.Diagnostics.Select(diagnostic => diagnostic.Code)
+            .Should().NotContain([PdfDiagnosticCodes.StreamLengthInvalid, PdfDiagnosticCodes.ObjectStreamUnreadable, PdfDiagnosticCodes.FilterFailed]);
+        first.GetObject(new PdfObjectId(read[1])).ToString().Should().Be(shape == "a stream's /Length" ? "<<stream of 10 bytes>>" : "\"thirty\"");
+    }
+
     [Fact]
     public void A_rebuild_forgets_that_the_read_which_set_it_off_found_no_endobj()
     {

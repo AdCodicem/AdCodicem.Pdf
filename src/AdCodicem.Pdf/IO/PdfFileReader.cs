@@ -1029,6 +1029,16 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>Whether a rebuilt index is taking in the objects its object streams hold.</summary>
     private bool _expandingObjectStreams;
+
+    /// <summary>
+    /// The round of the expansion of a rebuilt index's object streams under way, which notes what its loads and decodings
+    /// read, and those they make in turn, besides the object it tells or decodes (<see cref="_expansionTop"/>); null outside
+    /// a round (<see cref="TakeInObjectStreams"/>).
+    /// </summary>
+    private Expansion? _expansion;
+
+    /// <summary>The object a round of the expansion is telling or decoding, whose own read it does not note; 0 outside one.</summary>
+    private int _expansionTop;
     private readonly int _cacheCapacity;
     private readonly bool _ownsSource;
 
@@ -1639,6 +1649,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         if (id.Number <= 0)
         {
             return PdfNull.Instance;
+        }
+
+        // What a round of the expansion of a rebuilt index's object streams reads, besides the object it tells or decodes, is
+        // noted, so that a read the round changes afterward is made again (ExpandEachObjectStream).
+        if (_expansion is { } expansion && (_loading.Count > 0 || id.Number != _expansionTop))
+        {
+            expansion.NoteRead(id.Number);
         }
 
         // While the chain is read, what a load could do — correct an entry, rebuild the index, cache a null for an object a
