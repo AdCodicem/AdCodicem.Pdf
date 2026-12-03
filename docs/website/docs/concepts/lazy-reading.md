@@ -355,7 +355,14 @@ where `startxref` says, it is reported missing and the map is rebuilt
 no `trailer` keyword before it takes that dictionary for its trailer — its `/Prev` followed, its `/Root`, `/Encrypt` and
 `/ID` kept, which a rebuild, finding trailers by their keyword, would lose —, and is read in part all the same, rows
 having perhaps been lost with the keyword: no older section's row stands for a number it does not give, and the validator
-says the trailer is missing ([#322](https://github.com/AdCodicem/AdCodicem.Pdf/issues/322)).
+says the trailer is missing, and malformed besides where the dictionary was read despite syntax errors
+([#322](https://github.com/AdCodicem/AdCodicem.Pdf/issues/322),
+[#376](https://github.com/AdCodicem/AdCodicem.Pdf/issues/376)). Where the `trailer` keyword follows that dictionary —
+the keyword starting within 64 KB of the dictionary's start —, the dictionary is something no table holds instead: the
+table cannot be read, as for any stray token among its rows, and its trailer is the keyword's dictionary, as a rebuild
+takes it ([#375](https://github.com/AdCodicem/AdCodicem.Pdf/issues/375)). A dictionary with no keyword before it that follows the
+`xref` keyword itself leaves a table that holds no subsection, said empty and read in part
+([#377](https://github.com/AdCodicem/AdCodicem.Pdf/issues/377), [`xref.section-empty`](../reference/diagnostics.md)).
 
 A rebuilt map keeps, of each number, the definition [`object.redefined`](../reference/diagnostics.md) names — the one
 the file writes last, an object stream's members counting where the stream lies, as an update appends what it changes,

@@ -31,8 +31,8 @@ internal sealed class SubsectionMissingRule : IValidationRule
     {
         foreach (var section in context.Structure.Sections)
         {
-            // A table that holds no subsection is read whole, its trailer reached; past the report's room, counted, its finding
-            // not written (#168).
+            // A table that holds no subsection is read whole or in part, and said so either way (#322, #377); past the report's
+            // room, counted, its finding not written (#168).
             if (!section.NoSubsection || !context.HasRoomFor(this))
             {
                 continue;

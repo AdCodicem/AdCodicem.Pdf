@@ -688,13 +688,17 @@ public class CrossReferenceChainTests
     private const string LostTrailerNoRow =
         "its trailer keyword is followed by no dictionary; it read no row, and what only the sections its trailer would name index is looked for by rebuilding the index.";
 
+    private const string KeywordLostNoSubsection =
+        "a dictionary follows its xref keyword with no trailer keyword, and was read as its trailer; it read no row, and every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows.";
+
     private const string KeywordLostNoRow =
         "its rows run into a dictionary with no trailer keyword before it, which was read as its trailer; it read no row, and every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows.";
 
     [Theory]
     [InlineData("", "trailer\n[ /Size 5 /Prev {xref:1} ]", LostTrailerNoRow)]
     [InlineData("0 0\n", "trailer\n[ /Size 5 /Prev {xref:1} ]", LostTrailerNoRow)]
-    [InlineData("", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", KeywordLostNoRow)]
+    [InlineData("", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", KeywordLostNoSubsection)]
+    [InlineData("", "<< /Size 5 /Root 1 0 R /Length 3 >>\nstream\nabc\nendstream", "a dictionary follows its xref keyword with no trailer keyword, and could not be read as its trailer; it read no row, and every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows.")]
     [InlineData("0 0\n", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", KeywordLostNoRow)]
     [InlineData("3 1\njunk junk junk\n", "trailer\n<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", "the row for object 3, at offset {junk}, is not an offset, a generation and n or f; it read no row, and the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from an older section's rows.")]
     public void A_table_read_in_part_that_read_no_row_is_said_to_have_read_none(string rows, string trailer, string said)
@@ -5587,6 +5591,27 @@ public class CrossReferenceChainTests
         document.Diagnostics[1].Message.Should().Be(Invariant(
             $"The cross-reference table /Prev names at offset {middle} was read only in part: the row for object 5, at offset {row}, is not an offset, a generation and n or f; {said}."));
         ShouldServeTheNewerRevisions(document, three, four);
+    }
+
+    [Theory]
+    [InlineData("3 3\njunk junk junk\ntrailer\n<< /Size 7 /Prev {oldest} >>\n", "the row for object 3, at offset {junk}, is not an offset, a generation and n or f")]
+    [InlineData("<< /Size 7 /Prev {oldest} >>\n", "a dictionary follows its xref keyword with no trailer keyword, and was read as its trailer")]
+    public void A_table_read_in_part_past_a_stream_that_refused_every_number_says_it_read_no_row_where_it_read_none(string table, string fault)
+    {
+        // The table the lost stream's /Prev names, which every number was refused to before the chain came to it, reads no row:
+        // its first row is no row, or a dictionary with no trailer keyword before it follows its xref keyword. Its report said
+        // none of the rows read stands, though it read none; it says it read no row, and objects 3 and 4 are read through a
+        // rebuild (#210, #377).
+        var (file, middle, _) = PartialFiles.PastALostStream("/X", table);
+        var said = fault.Contains("{junk}", StringComparison.Ordinal)
+            ? fault.Replace("{junk}", Invariant($"{PdfTemplate.OffsetOf(file, "junk")}"), StringComparison.Ordinal)
+            : fault;
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable && d.Position == middle).Which.Message.Should().Be(Invariant(
+            $"The cross-reference table /Prev names at offset {middle} was read only in part: {said}; it read no row, a newer section having refused every number to the older sections' rows, and every object no section read before it indexes is looked for by rebuilding the index."));
+        ShouldServeTheNewerRevisions(document, three: false, four: false);
     }
 
     [Theory]

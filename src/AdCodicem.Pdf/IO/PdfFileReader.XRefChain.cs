@@ -2266,14 +2266,16 @@ internal sealed partial class PdfFileReader
             // A trailer keyword followed by no dictionary loses the trailer, and the older sections it would name, as the end
             // of the file does; a dictionary the rows run into with no keyword is read as the trailer, though rows may have been
             // lost before it. Either is said after whatever row fault came first (#322). A trailer a guard cut is the guard's.
+            // A table that holds no subsection has no rows to run into the dictionary: it follows the xref keyword (#377).
             var trailerLost = section.TrailerFault == XRefTrailerFault.NotADictionary && !section.TrailerCutByLimit;
             var keywordLost = section.TrailerFault == XRefTrailerFault.Missing && section.TrailerPosition < _source.Length;
             var trailerSaid = trailerLost
                 ? "its trailer keyword is followed by no dictionary"
                 : keywordLost
-                    ? (section.Trailer is null
-                        ? "its rows run into a dictionary with no trailer keyword before it, which could not be read as its trailer"
-                        : "its rows run into a dictionary with no trailer keyword before it, which was read as its trailer")
+                    ? (section.NoSubsection
+                        ? "a dictionary follows its xref keyword with no trailer keyword, and "
+                        : "its rows run into a dictionary with no trailer keyword before it, which ") +
+                        (section.Trailer is null ? "could not be read as its trailer" : "was read as its trailer")
                     : null;
             var fault = (section.Fault, trailerSaid) switch
             {
@@ -2282,14 +2284,15 @@ internal sealed partial class PdfFileReader
                 _ => section.Fault ?? "the file ends before its trailer",
             };
 
-            // A table that read no row kept none, and every object, not every other, is the rebuild's where it refused every
-            // number (#377). A hybrid table's stream is read after it, and stands for no number it refused (#378).
+            // A table that read no row is said to have read none, whatever a newer section refused, and every object, not
+            // every other, is the rebuild's where it refused every number (#377). A hybrid table's stream is read after it, and
+            // stands for no number it refused (#378).
             var noRow = section.HighestNumber < 0;
             var older = streamFollows ? "the rows of the stream its /XRefStm names or of an older section" : "an older section's rows";
             var everyOther = (noRow ? ", and every object" : ", and every other object") +
                 " no section read before it indexes is looked for by rebuilding the index, rather than taken from " + older;
             said = fault + (noneStands
-                ? "; none of the rows read stands, " + EveryNumberRefused
+                ? (noRow ? "; it read no row, " : "; none of the rows read stands, ") + EveryNumberRefused
                 : (noRow ? "; it read no row" : "; the rows read were kept" + KeptButFor(section)) + (section.SubsectionsUnknown
                     ? (naming == "/XRefStm" || keywordLost
                         ? everyOther

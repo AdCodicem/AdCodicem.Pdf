@@ -835,13 +835,19 @@ internal sealed partial class PdfFileReader
     /// and the dictionary something the rows ran into, no part of a table (#375).
     /// </para>
     /// <para>
-    /// The dictionary is lexed, not parsed, and nothing is allocated for it: its brackets are counted as the parser counts
-    /// those of a dictionary it discards, those of the dictionaries it holds alone, the lexer taking its strings and
-    /// comments whole. The windows grow eightfold from <see cref="XRefProbeLength"/> bytes, and only where a token reaches
-    /// the last one's edge, up to the reach and <see cref="XRefProbeLength"/> bytes past it, which read whole a keyword that
-    /// starts within the reach: the bytes read come to less than ten times those from the dictionary to the keyword's end,
-    /// whatever the reader's limits. A dictionary that runs on past the reach is read as the trailer, as one no keyword
-    /// follows, its parse bounded by <see cref="PdfReaderLimits.MaxTrailerLength"/>.
+    /// The dictionary is lexed, not parsed, and nothing is allocated for it: its brackets are counted as the parser
+    /// counts those of a dictionary it discards, those of the dictionaries it holds alone, the lexer taking its strings
+    /// and comments whole. The windows grow eightfold from <see cref="XRefProbeLength"/> bytes, and only where a token
+    /// reaches the last one's edge, up to the reach and <see cref="XRefProbeLength"/> bytes past it, which read whole a
+    /// keyword that starts within the reach. Where the keyword is found, the bytes read come to less than ten times
+    /// those from the dictionary to the keyword's end. Where it is not, the windows grow to the reach where the
+    /// dictionary does not close, or where a token past it runs on — a string left open, say —, whatever that token
+    /// holds: the bytes read and lexed come to the last window, <see cref="TrailerKeywordReach"/> and
+    /// <see cref="XRefProbeLength"/> bytes, and the smaller windows before it, 84,288 bytes at most. Either bound holds
+    /// whatever the reader's limits, and a table's reading pays it twice at most: its rows' reading asks once, where
+    /// they run into a dictionary, and the search for its trailer past them once (<see cref="ReadTrailerPastRows"/>). A
+    /// dictionary that runs on past the reach is read as the trailer, as one no keyword follows, its parse bounded by
+    /// <see cref="PdfReaderLimits.MaxTrailerLength"/>.
     /// </para>
     /// </remarks>
     /// <param name="dictionary">Where the dictionary's <c>&lt;&lt;</c> starts, in the file.</param>
