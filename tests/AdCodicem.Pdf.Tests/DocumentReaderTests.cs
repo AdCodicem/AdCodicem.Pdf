@@ -5324,13 +5324,13 @@ public class DocumentReaderTests
                 file.Object(5, "(\n" + Injected[..Injected.IndexOf("endobj", StringComparison.Ordinal)] + ")");
                 break;
             case "a string that holds endobj":
-                file.Object(5, $"(\n{Injected})");
+                file.Object(5, $"(\nsee {Injected})");
                 break;
             case "a string the end of the file leaves open":
-                file.Raw("5 0 obj\n(\n" + Injected[..Injected.IndexOf("endobj", StringComparison.Ordinal)]);
+                file.Raw("5 0 obj\n(\nsee " + Injected[..Injected.IndexOf("endobj", StringComparison.Ordinal)]);
                 break;
             case "a string a comment holding the word obj comes before":
-                file.Object(5, "% the value of obj 5\n(\n" + Injected[..Injected.IndexOf("endobj", StringComparison.Ordinal)] + ")");
+                file.Object(5, "% the value of obj 5\n(\nsee " + Injected[..Injected.IndexOf("endobj", StringComparison.Ordinal)] + ")");
                 break;
             case "a comment between objects":
                 file.Raw("% " + Injected.Replace("\n", " ", StringComparison.Ordinal) + "\n");
@@ -5448,14 +5448,14 @@ public class DocumentReaderTests
     [InlineData("( \n \t{2}\n)", true)]
     [InlineData("(\r{2}\r)", true)]
     [InlineData("<\n{2}\n>", true)]
-    [InlineData("(endobj\n{2}\n)", true)]
-    [InlineData("(\n{2}\nendobj)", true)]
+    [InlineData("(endobj\nsee {2}\n)", true)]
+    [InlineData("(\nsee {2}\nendobj)", true)]
     [InlineData("true (\n{2}\n)", true)]
     [InlineData(">> (\n{2}\n)", true)]
     [InlineData("1 2 (\n{2}\n)", true)]
     [InlineData(") (\n{2}\n)", true)]
-    [InlineData("<< % obj\n/Note (\n{2}\n) >>", true)]
-    [InlineData("[ (\n6 0 obj (six\n{2}\n)\n) stream ]", true)]
+    [InlineData("<< % obj\n/Note (\nsee {2}\n) >>", true)]
+    [InlineData("[ (\nsee 6 0 obj (six\nsee {2}\n)\n) stream ]", true)]
     public async Task A_rebuild_delimits_an_object_as_a_load_lexes_its_value(string value, bool injected)
     {
         // Object 5's value holds, on a line inside a string, a second page tree, object 2 again, marked /Injected.
@@ -5880,7 +5880,7 @@ public class DocumentReaderTests
     [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\n", -1, "inner nine")]
     [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\nstream\n", 0, "nine")]
     [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\nstream\n", -1, "inner nine")]
-    [InlineData("<< /S ({x}\n8 0 obj (eight\n9 0 obj\n(inner nine)\n)\n) >>\n", -1, "inner nine")]
+    [InlineData("<< /S ({x}\n8 0 obj (eight\nsee 9 0 obj\n(inner nine)\n)\n) >>\n", -1, "inner nine")]
     public void An_object_that_ends_the_file_is_delimited_under_a_MaxObjectLength_as_long_as_it(string value, int slack, string nine)
     {
         // Object 5, the last in a file cut after its dictionary, or after the stream keyword that follows it, holds inside a

@@ -905,6 +905,43 @@ public class ReaderTimingTests
     }
 
     [Fact]
+    public void A_rebuild_s_scan_judges_four_times_the_headers_a_comment_parts_on_lines_a_backslash_runs_on_in_about_four_times_the_time()
+    {
+        // Each unit holds object 5's header, its number on a line whose comment holds object 9's header, "5 % 9 0 obj \",
+        // and its generation and obj on the next line, "0 obj % obj \", and no table follows. The scan's sweep moves into
+        // the comment to judge object 9's header, past object 5's number, which is then judged from its own line (#358). Every
+        // end of line comes right after a backslash, over which a string runs on: the line's start was searched back to the
+        // start of the file for each header, and the bytes swept again from there, and four times the units took 13 times as
+        // long, 8.6 s against 0.66 s. The sweep that judges such headers takes up where it stopped for the header before:
+        // four times the units take about four times as long. The measure is the ratio, the best opening of each, run in
+        // turn, timed by the processor time the thread used, which load beside the suite adds far less to than to a clock.
+        const int Small = 4096;
+        const int Large = 4 * Small;
+        var small = Units(Small);
+        var large = Units(Large);
+
+        var (smallTime, largeTime) = BestOfEach(() => Open(small), () => Open(large), processorTime: true);
+
+        largeTime.Should().BeLessThan(
+            smallTime * 8,
+            "four times the units must cost about four times the time ({0} for {1:N0} bytes, {2} for {3:N0})",
+            smallTime,
+            small.Length,
+            largeTime,
+            large.Length);
+
+        static void Open(byte[] file)
+        {
+            using var document = PdfDocument.Open(file);
+            document.WasRepaired.Should().BeTrue();
+            document.ObjectCount.Should().Be(1, "object 5's header, judged from its own line, is taken");
+        }
+
+        static byte[] Units(int count) =>
+            Encoding.Latin1.GetBytes("%PDF-1.7\n" + string.Concat(Enumerable.Repeat("5 % 9 0 obj \\\n0 obj % obj \\\n", count)) + "%%EOF\n");
+    }
+
+    [Fact]
     public void A_scan_for_the_memo_of_four_times_the_objects_before_a_table_takes_about_four_times_the_time()
     {
         // Small objects, then the table, all within the scan's first piece: the scan for the memo finds the table's xref
@@ -994,9 +1031,11 @@ public class ReaderTimingTests
     /// Gets the shortest run of each action, the two run in turn: five times each at least, and on until neither has run
     /// faster for three turns — at most forty turns, or twenty seconds —, so that both are timed warm whatever ran before.
     /// With <paramref name="collect"/>, each run starts from a collected heap, collected outside the time, so that a run that
-    /// allocates less than the collector lets the youngest generation take before it collects is not paused inside.
+    /// allocates less than the collector lets the youngest generation take before it collects is not paused inside. With
+    /// <paramref name="processorTime"/>, a run is timed by the processor time the thread used (<see cref="ThreadCpuTime"/>)
+    /// rather than by a clock.
     /// </summary>
-    private static (TimeSpan First, TimeSpan Second) BestOfEach(Action first, Action second, bool collect = false)
+    private static (TimeSpan First, TimeSpan Second) BestOfEach(Action first, Action second, bool collect = false, bool processorTime = false)
     {
         var bestFirst = TimeSpan.MaxValue;
         var bestSecond = TimeSpan.MaxValue;
@@ -1005,8 +1044,8 @@ public class ReaderTimingTests
 
         for (var turn = 0; turn < 5 || (steady < 3 && turn < 40 && spent.Elapsed < TimeSpan.FromSeconds(20)); turn++)
         {
-            var timeFirst = Time(first, collect);
-            var timeSecond = Time(second, collect);
+            var timeFirst = Time(first, collect, processorTime);
+            var timeSecond = Time(second, collect, processorTime);
             steady = timeFirst < bestFirst || timeSecond < bestSecond ? 0 : steady + 1;
             bestFirst = timeFirst < bestFirst ? timeFirst : bestFirst;
             bestSecond = timeSecond < bestSecond ? timeSecond : bestSecond;
@@ -1014,13 +1053,20 @@ public class ReaderTimingTests
 
         return (bestFirst, bestSecond);
 
-        static TimeSpan Time(Action action, bool collect)
+        static TimeSpan Time(Action action, bool collect, bool processorTime)
         {
             if (collect)
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
+            }
+
+            if (processorTime)
+            {
+                var started = ThreadCpuTime.Used;
+                action();
+                return ThreadCpuTime.Used - started;
             }
 
             var stopwatch = Stopwatch.StartNew();

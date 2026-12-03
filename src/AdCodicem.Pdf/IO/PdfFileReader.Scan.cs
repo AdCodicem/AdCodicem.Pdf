@@ -969,25 +969,44 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Determines whether <paramref name="position"/>, which the scan's sweep has passed, lies in a comment or a string between
-    /// objects, as <see cref="IsHidden"/> does: a sweep of its own from the start of its line, which an end of line no
-    /// backslash comes right before starts, as a string runs on over one after a backslash (<see cref="SweepLine"/>) — or
-    /// from where the last object the scan took ends, or where the bytes it reads as they give them end, where later.
+    /// objects, as <see cref="IsHidden"/> does: from a sweep of its own (<see cref="ScanState.BehindTo"/>), which stands in
+    /// tokens at the start of the position's line — past an end of line no backslash comes right before, as a string runs on
+    /// over one after a backslash (<see cref="SweepLine"/>) —, and where the last object the scan took ends, or where the bytes
+    /// it reads as they give them end, where later.
     /// </summary>
     /// <remarks>
     /// A sweep stands in tokens at each of those starts, whatever came before. Only a header whose tokens run across a
     /// position the sweep was taken to, past its own start, is judged so — across the comment that ends the line its number
-    /// lies on, or a line that holds nothing but a comment after it: one header at most a line —, and the bytes of that line
-    /// before it are read twice, back to its start and forward from there, from the piece where it holds them and from the
-    /// file otherwise.
+    /// lies on, or a line that holds nothing but a comment after it: one header at most a line —, and its <c>obj</c>, which
+    /// no comment nor string holds, is crossed by no later header's walk: the positions judged so come in the order of the
+    /// file. The sweep of its own takes up where it stopped for the one before, the line's start searched back no further
+    /// than there (<see cref="LineStartBefore"/>), so that each byte is searched back once and swept once more at most,
+    /// however far a line runs over ends of line a backslash comes right before (#358). It starts again where the last
+    /// object the scan took ends, or the bytes it reads as they give them end, once those lie at or past where it stands;
+    /// and, were a position to come before where it stands, from there too, the line searched back as far as it runs.
     /// </remarks>
     private bool IsHiddenOnItsLine(ReadOnlySpan<byte> span, long windowStart, long position, ref ScanState scan)
     {
         var floor = Math.Min(position, Math.Max(scan.TokensFrom, scan.RawUntil));
-        var sweptTo = LineStartBefore(span, windowStart, position, floor);
-        var line = LineState.Tokens;
-        var depth = 0;
-        Sweep(span, windowStart, position, 0, ref sweptTo, ref line, ref depth, scan.Memo, scan.TokensFrom);
-        return line != LineState.Tokens;
+
+        if (scan.BehindTo <= floor || scan.BehindTo > position)
+        {
+            scan.BehindTo = floor;
+            scan.BehindLine = LineState.Tokens;
+            scan.BehindDepth = 0;
+        }
+
+        var lineStart = LineStartBefore(span, windowStart, position, scan.BehindTo);
+
+        if (lineStart > scan.BehindTo)
+        {
+            scan.BehindTo = lineStart;
+            scan.BehindLine = LineState.Tokens;
+            scan.BehindDepth = 0;
+        }
+
+        Sweep(span, windowStart, position, 0, ref scan.BehindTo, ref scan.BehindLine, ref scan.BehindDepth, scan.Memo, scan.TokensFrom);
+        return scan.BehindLine != LineState.Tokens;
     }
 
     /// <summary>
@@ -3041,6 +3060,19 @@ internal sealed partial class PdfFileReader
 
         /// <summary>How many parentheses the string the sweep ahead stands in has open.</summary>
         public int AheadDepth;
+
+        /// <summary>
+        /// Where the sweep that judges the positions the scan's own sweep has passed has reached (<see cref="IsHiddenOnItsLine"/>):
+        /// from where the last object the scan took ends, or where the bytes it reads as they give them end, and from the start
+        /// of each line it searched back to, where it stands in tokens.
+        /// </summary>
+        public long BehindTo;
+
+        /// <summary>What the sweep behind stands in.</summary>
+        public LineState BehindLine;
+
+        /// <summary>How many parentheses the string the sweep behind stands in has open.</summary>
+        public int BehindDepth;
 
         /// <summary>
         /// Where the sweep that tells the memo's kinds past where a load ends a stream's data has reached

@@ -2587,6 +2587,8 @@ public class WindowEdgeTests
     [InlineData("3 % trailer\n0 obj", "three")]
     [InlineData("3 0 % trailer\nobj", "three")]
     [InlineData("(a\\\n3 % trailer\n0 obj", "old three")]
+    [InlineData("(a\\\n3 % trailer \\\n0 obj \\\n3 % trailer\n0 obj", "old three")]
+    [InlineData("3 % 9 0 obj \\\n0 obj << /A %%EOF (\\\n>> endobj 3 % 9 0 obj \\\n0 obj", "three")]
     public void A_header_whose_tokens_a_comment_holding_a_header_or_a_trailer_parts_is_taken_wherever_a_piece_of_the_rebuild_s_scan_starts(
         string header, string three)
     {
@@ -2595,7 +2597,9 @@ public class WindowEdgeTests
         // 3's obj then reads a header that starts before where the sweep stands, which the sweep's own state, a comment's,
         // hid. A position the sweep has passed is judged from its own line (#358), wherever the piece's start falls in the
         // header: a line a string runs on to over an end of line a backslash comes right before is the line before's too,
-        // and that string hides the number. Objects 3 and 9 are written before.
+        // and that string hides the number, the second header it runs on to as well; past an object the scan took on that
+        // line, from where that object ends, whatever a sweep from the line's start would stand in there. Objects 3 and 9
+        // are written before.
         var probe = Build(header, 2);
         var offset = probe.AsSpan().IndexOf(Encoding.Latin1.GetBytes(header));
 
