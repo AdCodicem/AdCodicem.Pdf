@@ -910,7 +910,13 @@ One pull request per batch, each design question put to the maintainer after mea
    49. [#516] and [#517]: the lengths of streams the stream rules of slice 4 ([#60]) judge wrongly or not at all — an
        object stream's or a cross-reference stream's `/Length` the file does not confirm, and a `stream` keyword whose
        spaces before its end of line make a sound `/Length` read as wrong —, both real-file shapes, opened on 2026-12-03
-       for the two slice 4's pull request filed, no open batch sharing that code within six issues.
+       for the two slice 4's pull request filed, no open batch sharing that code within six issues — done, in its pull
+       request (journal of 2026-12-03), which filed [#531] under M02, placed in batch 50, and [#532], [#533] and [#534]
+       under M23.
+   50. [#531]: a rebuilt document's object streams and cross-reference streams, which the stream length rules batch 49
+       widened do not reach once the index is rebuilt — a truncated object stream or cross-reference stream left without
+       `stream.end-unconfirmed` —, a real-file shape, opened on 2026-12-03, alone: no open batch shares the list of judged
+       streams batch 49 wrote, and batch 39, whose rebuild it follows, is under way.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1472,3 +1478,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
 [#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
 [#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
+[#531]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/531
+[#532]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/532
+[#533]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/533
+[#534]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/534

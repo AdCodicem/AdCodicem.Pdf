@@ -7,6 +7,35 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Batch 49: object and cross-reference streams' lengths, white space after a stream keyword
+
+- **Paid.** [#516] and [#517], the stream length slice 4 left (both real-file shapes from its real-damage review).
+- **#516.** `stream.length-wrong`, `stream.endstream-missing` and `stream.end-unconfirmed` judge, besides the streams
+  reachable from the trailer, the object streams the chain's index places objects in and the cross-reference streams the
+  chain read, each as its own reading found it: the probe keeps what its reading of each object stream found
+  (`ReadObjectStreamHeader`'s new `read`), a section what the chain's reading of its stream found
+  (`CrossReferenceStreamFinding`), copied when the section is found where it was moved; listed once by where the data
+  starts (`ValidationContext.JudgedStreams`). Word 2019's object stream 30 and cross-reference stream 168, Word 2010's
+  object stream 46 with edited lengths, now reported; qpdf agrees.
+- **#517.** As the maintainer settled on 2026-12-03: a reader repair, `stream.keyword-whitespace`, and a warning rule,
+  `stream.keyword-eol-wrong`. Spaces or tabs between `stream` and its end of line start the data past that end of line
+  where the declared length counted from there is confirmed — even where it is from the keyword too, a cross-reference
+  stream's last zero bytes being white space —, as qpdf reads it. The LibreOffice invoice's object 121 no longer earns
+  `stream.length-wrong` and `stream.data-malformed`.
+- **Corpus.** One remote document moves: Distiller 6's report with a zeroed block gains `stream.end-unconfirmed` on its
+  destroyed object stream 417. The thousand-tables allocation test's bound follows the section record, 248 → 256 bytes.
+- **Rounds.** Two (ADR 54), no blocker and no major. Round 1's minors: a cross-reference stream found where it was moved
+  lost its record (fixed), a near-hybrid stream's generation (fixed); the full suite then showed reading object streams
+  again in the validation broke ADR 50 under a deep load, fixed by the probe's keeping. Round 2's: a fault paired with
+  another reading's flag (fixed), the allocation bound's margin and a word (fixed).
+- **Mutation.** Seventeen mutants over the scan of the white space, its conditions, the report's dedupe, the visited
+  sets and the data-start checks: eight killed (seven by tests written for them, one the second agent's check turned
+  from equivalent: a stream nested in the dictionary left its flag on the outer one), one condition found dead and
+  removed (a guard's length, which a declared length excludes), six equivalent, checked by a second agent, two filed
+  ([#532], [#534]).
+- **Filed.** [#531] under M02 (a rebuilt document's object and cross-reference streams unjudged), batch 50; [#532],
+  [#533] and [#534] under M23.
+
 ## 2026-12-03 — Slice 5, second pull request: annotations and destinations
 
 - **What changed.** Three rules, warnings: `annotation.widget-field-missing`, `destination.target-invalid` (no page of the
@@ -2281,6 +2310,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
 [#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
 [#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
+[#531]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/531
+[#532]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/532
+[#533]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/533
+[#534]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/534
 [#518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/518
 [#525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/525
 [#526]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/526

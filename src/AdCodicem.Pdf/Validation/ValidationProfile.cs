@@ -104,6 +104,7 @@ public sealed class ValidationProfile
             new StreamLengthWrongRule(),
             new StreamEndStreamMissingRule(),
             new StreamEndUnconfirmedRule(),
+            new StreamKeywordEolWrongRule(),
             new StreamDecodeParmsMismatchRule(),
             new StreamImageEntryWrongRule(),
             new StreamDataLostRule(),

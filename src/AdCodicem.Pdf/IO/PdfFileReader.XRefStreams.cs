@@ -126,6 +126,7 @@ internal sealed partial class PdfFileReader
         bool objectRead;
         bool cutByGuard;
         var valueKindCut = false;
+        var generation = 0;
 
         // A place the section may have been moved to is a guess: what is there and does not declare itself a cross-reference
         // stream — an object of another /Type, one that gives neither /Type /XRef nor a /W, or no dictionary — leaves nothing
@@ -146,14 +147,14 @@ internal sealed partial class PdfFileReader
             // search passes over it, to try it again once every other place was (TryRelocateXRefSection).
             PdfDictionary? passedOver = null;
             objectRead = tablePrevious >= 0
-                ? TryParseNearHybridPrev(at, tablePrevious, out value, out number, out header, out numberEnd, out syntaxFault, out passedOver)
+                ? TryParseNearHybridPrev(at, tablePrevious, out value, out number, out generation, out header, out numberEnd, out syntaxFault, out passedOver)
                 : TryParseNumberedAt(
                     at,
                     AnyObject,
                     PdfLimit.Trailer,
                     out value,
                     out number,
-                    out _,
+                    out generation,
                     out header,
                     out numberEnd,
                     out syntaxFault,
@@ -252,6 +253,20 @@ internal sealed partial class PdfFileReader
         var dictionary = value is PdfStream parsed ? parsed.Dictionary : (PdfDictionary)value;
         section.Kind = XRefSectionKind.Stream;
         section.StreamObjectNumber = number;
+
+        // What the reading found of the stream's length is kept with the section, whatever reads the number later (#516); a
+        // reading the section then drops keeps nothing of it.
+        section.StreamFinding = null;
+
+        if (value is PdfStream read)
+        {
+            var hasFault = _streamLengthFaults.TryGetValue(number, out var fault) && fault.DataStart == read.Data.Position;
+
+            if (hasFault || read.Data.AfterKeywordWhiteSpace)
+            {
+                section.StreamFinding = new CrossReferenceStreamFinding(generation, read.Data.Position, hasFault ? fault : null, read.Data.AfterKeywordWhiteSpace);
+            }
+        }
 
         // The header lies where the object read starts, past however much white space the offset falls short by, and its
         // object number ends where the reading lexed it: a link that names another byte of that number, or a search near an
@@ -780,6 +795,7 @@ internal sealed partial class PdfFileReader
     /// <param name="tablePrevious">The offset the table's <c>/Prev</c> names, as written.</param>
     /// <param name="value">The object read, where it is kept.</param>
     /// <param name="number">The number of the object found, kept or not.</param>
+    /// <param name="generation">The generation the header of the object found gives.</param>
     /// <param name="header">Where the object's header starts.</param>
     /// <param name="numberEnd">Where the object's number ends, past its last digit.</param>
     /// <param name="syntaxFault">Whether the reading kept met a fault of the syntax.</param>
@@ -792,6 +808,7 @@ internal sealed partial class PdfFileReader
         long tablePrevious,
         out PdfObject value,
         out int number,
+        out int generation,
         out long header,
         out long numberEnd,
         out bool syntaxFault,
@@ -804,7 +821,7 @@ internal sealed partial class PdfFileReader
             PdfLimit.Trailer,
             out value,
             out number,
-            out _,
+            out generation,
             out header,
             out numberEnd,
             out syntaxFault,
