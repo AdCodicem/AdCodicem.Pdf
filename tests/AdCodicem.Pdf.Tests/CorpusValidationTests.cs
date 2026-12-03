@@ -217,7 +217,13 @@ public class CorpusValidationTests
         var entry = Corpus.Documents.First(document => document.Features.Contains("many-pages"));
         var bytes = Corpus.Read(entry.File);
 
-        // Per-thread, as the reading budget measures it: the suite runs in parallel.
+        // Warmed once, as the reading budget beside it is (#193): the reader's statics and the names it interns are paid by
+        // whichever test runs first, not by this one. Per-thread, as the reading budget measures it: the suite runs in parallel.
+        using (var warm = PdfDocument.Open(bytes, CorpusReadingTests.OptionsFor(entry)))
+        {
+            new PdfValidator().Validate(warm);
+        }
+
         var before = GC.GetAllocatedBytesForCurrentThread();
         PdfValidationReport report;
 

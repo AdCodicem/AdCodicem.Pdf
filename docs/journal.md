@@ -7,6 +7,20 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Slice 6: the report as JSON
+
+- **API.** `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, as settled with the maintainer on
+  2026-12-02: written member by member through `Utf8JsonWriter` (`ValidationReportJson`), no serializer reflecting over
+  the report; the stream overload indents by two spaces and ends lines with a line feed on every platform.
+- **Format.** `$schema`, `profile`, `counts`, `rules` (the rules that reported, kept or not, in the profile's order),
+  `skippedRules` and `findings`; no time, path or version of the library. The schema is
+  `docs/website/static/schemas/validation-report-1.json`, published with the site; a format that changes a member's
+  meaning is a new schema.
+- **Tests.** Every corpus report follows the schema and gives the same bytes twice; one report is held byte for byte;
+  the capacity and the skipped rules are written as the report counts them.
+- **Budgets.** The validation budget is warmed once before it is measured, as the reading budget beside it is (#193's
+  note on #62).
+
 ## 2026-12-03 — Slice 4, first pull request: the stream rules
 
 - **The session's frame.** A session the coordinating session started for slices 4 and 6 ([#60], [#62]), in parallel

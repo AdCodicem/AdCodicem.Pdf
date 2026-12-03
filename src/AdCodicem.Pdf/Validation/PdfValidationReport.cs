@@ -24,6 +24,7 @@ namespace AdCodicem.Pdf.Validation;
 public sealed class PdfValidationReport
 {
     private readonly HashSet<string> _ruleIds;
+    private readonly IReadOnlyList<string> _profileRuleIds;
 
     internal PdfValidationReport(
         ValidationProfile profile,
@@ -35,6 +36,7 @@ public sealed class PdfValidationReport
         int suppressedCount,
         IReadOnlyList<string> skippedRuleIds)
     {
+        _profileRuleIds = profile.RuleIds;
         ProfileName = profile.Name;
         ProfileVersion = profile.Version;
         Findings = new ReadOnlyCollection<PdfValidationFinding>(findings);
@@ -89,6 +91,60 @@ public sealed class PdfValidationReport
     {
         ArgumentNullException.ThrowIfNull(ruleId);
         return _ruleIds.Contains(ruleId);
+    }
+
+    /// <summary>
+    /// Gets the identifiers of the rules that reported anything, kept or not, in the order the profile runs them: the rules
+    /// <see cref="Contains"/> answers true for.
+    /// </summary>
+    internal IReadOnlyList<string> ReportingRuleIds
+    {
+        get
+        {
+            var reporting = new List<string>(_ruleIds.Count);
+
+            foreach (var id in _profileRuleIds)
+            {
+                if (_ruleIds.Contains(id))
+                {
+                    reporting.Add(id);
+                }
+            }
+
+            return reporting.AsReadOnly();
+        }
+    }
+
+    /// <summary>
+    /// Writes the report as one JSON object, as <c>validation-report-1.json</c> describes it: the schema, the profile, the
+    /// counts, the rules that reported, the rules skipped and the findings kept, in the report's order, and nothing that
+    /// depends on the time, the machine or the file's path.
+    /// </summary>
+    /// <param name="writer">Where to write; its options decide the layout and the escaping, and it is flushed, not disposed.</param>
+    /// <remarks>
+    /// The members are written in a fixed order, a location's members only where they are known. Written through a writer
+    /// with the same options, two reports that are equal give the same bytes.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>
+    public void WriteJson(System.Text.Json.Utf8JsonWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ValidationReportJson.Write(this, writer);
+        writer.Flush();
+    }
+
+    /// <summary>
+    /// Writes the report as JSON to <paramref name="stream"/>, in UTF-8 without a byte order mark, indented by two spaces,
+    /// each line ended by a line feed whatever the platform, so that the same report gives the same bytes everywhere.
+    /// </summary>
+    /// <param name="stream">Where to write; left open.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    public void WriteJson(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+
+        using var writer = new System.Text.Json.Utf8JsonWriter(stream, ValidationReportJson.Options);
+        WriteJson(writer);
     }
 
     /// <inheritdoc/>

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json",
+  "title": "AdCodicem.Pdf validation report, version 1",
+  "description": "What PdfValidationReport.WriteJson writes: the profile a document was validated against, the counts by severity, the rules that reported, the rules skipped, and the findings kept, in the report's order. Nothing in it depends on the time, the machine or the file's path. A later version of the format is a new schema, under a new name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "profile", "counts", "rules", "skippedRules", "findings"],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json"
+    },
+    "profile": {
+      "type": "object",
+      "description": "The profile the document was validated against: ValidationProfile.Name and Version.",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "description": "Every finding by severity, kept or not, and how many were not kept past PdfValidatorOptions.FindingCapacity; each stays at 2147483647 past it.",
+      "additionalProperties": false,
+      "required": ["errors", "warnings", "information", "suppressed"],
+      "properties": {
+        "errors": { "$ref": "#/$defs/count" },
+        "warnings": { "$ref": "#/$defs/count" },
+        "information": { "$ref": "#/$defs/count" },
+        "suppressed": { "$ref": "#/$defs/count" }
+      }
+    },
+    "rules": {
+      "description": "The rules that reported anything, kept or not, in the order the profile runs them.",
+      "$ref": "#/$defs/ruleIds"
+    },
+    "skippedRules": {
+      "description": "The profile's rules that did not run, in its order: its content rules when PdfValidatorOptions.IncludeContentRules left them out.",
+      "$ref": "#/$defs/ruleIds"
+    },
+    "findings": {
+      "type": "array",
+      "description": "The findings kept, in the order they were found.",
+      "items": { "$ref": "#/$defs/finding" }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "ruleId": {
+      "type": "string",
+      "description": "A rule identifier, family.name in lowercase kebab case (PdfValidationRuleIds).",
+      "pattern": "^[a-z]+(-[a-z]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "ruleIds": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ruleId" },
+      "uniqueItems": true
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ruleId", "severity", "location", "message"],
+      "properties": {
+        "ruleId": { "$ref": "#/$defs/ruleId" },
+        "severity": { "enum": ["error", "warning", "information"] },
+        "location": {
+          "type": "object",
+          "description": "Where the finding applies; empty for the document as a whole.",
+          "additionalProperties": false,
+          "properties": {
+            "object": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["number", "generation"],
+              "properties": {
+                "number": { "type": "integer", "minimum": 0 },
+                "generation": { "type": "integer", "minimum": 0 }
+              }
+            },
+            "position": { "type": "integer", "minimum": 0, "description": "A byte offset in the file; the file's length designates its end." },
+            "pageIndex": { "type": "integer", "minimum": 0, "description": "The page's index from 0, in the page tree's order." }
+          }
+        },
+        "message": { "type": "string", "minLength": 1 },
+        "remedy": { "type": "string", "minLength": 1, "description": "What repair would do; absent when the rule names none." }
+      }
+    }
+  }
+}

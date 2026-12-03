@@ -48,6 +48,18 @@ foreach (var finding in report.Findings)
 
 A finding about a page gives the page, from 0, in `finding.Location.PageIndex`; written out, it counts from 1.
 
+## Keep the report as JSON
+
+To store the verdict, or hand it to another system, write the report as JSON; the same document gives the same bytes:
+
+```csharp
+using var output = File.Create("report.json");
+report.WriteJson(output);
+```
+
+The format is described by a JSON schema, `validation-report-1.json`, published with this documentation
+([the report as JSON](../reference/validation.md#the-report-as-json)).
+
 ## Filter by rule
 
 Filter on the rule identifier, never on the message: identifiers are public API, and stay the same from one release
