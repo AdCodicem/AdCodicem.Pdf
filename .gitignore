@@ -435,7 +435,7 @@ tests/corpus/private.json
 
 # Documents we may use in tests but not redistribute, the manifest's remote entries, fetched on demand by
 # build/fetch_remote.py (ADR 32). Nothing fetched is ever committed, nor anything derived from it.
-tests/corpus/remote/
+tests/corpus/remote
 
 # Documentation site build output and dependencies
 docs/website/node_modules/
