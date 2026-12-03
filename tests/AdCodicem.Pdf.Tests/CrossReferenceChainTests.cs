@@ -2266,21 +2266,48 @@ public class CrossReferenceChainTests
         document.WasRepaired.Should().BeFalse();
     }
 
-    [Fact]
-    public void Rows_looked_at_past_a_table_s_fault_up_to_where_a_guard_cuts_the_table_are_read_as_its_rows()
+    [Theory]
+    [InlineData(-10, false)]
+    [InlineData(0, true)]
+    public void Rows_looked_at_past_a_table_s_fault_up_to_where_a_guard_cuts_the_table_are_read_as_its_rows(int shift, bool both)
     {
-        // Past the middle table's row that is no row, the misreading realigns on a subsection of two rows, which
-        // MaxXRefSectionLength cuts within its second, ten free rows before the fault making the table longer than the newest
-        // one, which the guard leaves whole. The looking ends at the guard's edge, not at a fault: the rows are read
-        // from the fault on, as where no row was looked at, and the first row of that subsection is indexed (#433).
+        // Past the middle table's row that is no row, the misreading realigns on a subsection of two rows; MaxXRefSectionLength
+        // cuts the table within the second row, or right before the next subsection's header, ten free rows before the fault
+        // making the table longer than the newest one, which the guard leaves whole. The looking ends at the guard's edge, not
+        // at a fault: the rows are read from the fault on, as where no row was looked at, and the rows of that subsection the
+        // guard leaves whole are indexed (#433).
         var (file, _, middle, _) = FaultedTableFiles.Revisions("row then a subsection", lead: 10);
-        var cut = (int)(PdfTemplate.OffsetOf(file, "7 1\n", 2) - middle - 10);
+        var cut = (int)(PdfTemplate.OffsetOf(file, "7 1\n", 2) - middle + shift);
 
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = cut } });
 
         document.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.CutByLimit);
         document.Reader.ChainIndex!.TryGet(10, out _).Should().BeTrue();
-        document.Reader.ChainIndex.TryGet(11, out _).Should().BeFalse();
+        document.Reader.ChainIndex.TryGet(11, out _).Should().Be(both);
+    }
+
+    [Fact]
+    public void Rows_looked_at_past_a_table_s_fault_up_to_a_trailer_keyword_the_end_of_the_file_cuts_are_read_as_its_rows()
+    {
+        // The table startxref names lies past it, at the end of the file, which cuts its trailer keyword to "trai". Past its row
+        // that is no row, the misreading realigns on a subsection of two rows: the looking ends at the cut keyword, not at a
+        // fault, and the rows are read from the fault on, the table kept read in part with both rows of that subsection (#433).
+        var file = new HandWrittenFile();
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var pages = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var five = file.Object(5, "(five)");
+        var table = file.Position + 27;
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{table:D10}\n%%EOF\n"));
+        file.Position.Should().Be(table);
+        file.Raw(string.Create(
+            CultureInfo.InvariantCulture,
+            $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 x \n0000000005 00000\n10 2\n{five:D10} 00000 n \n{five:D10} 00000 n \ntrai"));
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.Incomplete.Should().BeTrue();
+        document.Reader.ChainIndex!.TryGet(10, out _).Should().BeTrue();
+        document.Reader.ChainIndex.TryGet(11, out _).Should().BeTrue();
     }
 
     [Fact]
