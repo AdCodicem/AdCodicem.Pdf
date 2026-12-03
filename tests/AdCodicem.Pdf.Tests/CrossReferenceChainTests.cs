@@ -2290,7 +2290,7 @@ public class CrossReferenceChainTests
     public void Rows_looked_at_past_a_table_s_fault_up_to_a_trailer_keyword_the_end_of_the_file_cuts_are_read_as_its_rows()
     {
         // The table startxref names lies past it, at the end of the file, which cuts its trailer keyword to "trai". Past its row
-        // that is no row, the misreading realigns on a subsection of two rows: the looking ends at the cut keyword, not at a
+        // that is no row, which leaves a row of its subsection, the misreading realigns on a subsection of two rows: the looking ends at the cut keyword, not at a
         // fault, and the rows are read from the fault on, the table kept read in part with both rows of that subsection (#433).
         var file = new HandWrittenFile();
         var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -2301,7 +2301,7 @@ public class CrossReferenceChainTests
         file.Position.Should().Be(table);
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,
-            $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 x \n0000000005 00000\n10 2\n{five:D10} 00000 n \n{five:D10} 00000 n \ntrai"));
+            $"xref\n0 4\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 x \n0000000005 00000\n10 2\n{five:D10} 00000 n \n{five:D10} 00000 n \ntrai"));
 
         using var document = PdfDocument.Open(file.Bytes);
 
