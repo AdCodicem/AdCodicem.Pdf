@@ -126,8 +126,8 @@ internal static class ExpansionShapes
     }
 
     /// <summary>
-    /// Gives the dictionaries object stream 20 of <see cref="StreamNumberListedLater"/> is written with, each with each order
-    /// its numbers can be met in.
+    /// Gives the entries object stream 20's dictionary is written with in <see cref="StreamNumberListedLater"/>, each with
+    /// each order its numbers can be met in.
     /// </summary>
     public static TheoryData<string, string> StreamNumberListedLaterCases()
     {

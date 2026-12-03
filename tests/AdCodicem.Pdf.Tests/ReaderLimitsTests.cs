@@ -2260,7 +2260,7 @@ public class ReaderLimitsTests
     [InlineData("a word that ends in obj at the end of the first mebibyte of the data", "Missing")]
     [InlineData("a word that holds obj five bytes short of the end of the first mebibyte of the data", "Missing")]
     [InlineData("a word that holds obj four bytes short of the end of the first mebibyte of the data", "Missing")]
-    [InlineData("a word whose obj four bytes short of the end of the first mebibyte of the data an endstream ends", "Missing")]
+    [InlineData("a word that holds obj four bytes short of the end of the first mebibyte of the data, an endstream right after it", "Missing")]
     [InlineData("a word that ends in obj glued to an endstream that ends the first mebibyte of the data", "Missing")]
     [InlineData("a header past a first read the source gives short", "Missing")]
     [InlineData("a header in a comment line past an endstream the data quotes", "Missing")]
@@ -2277,8 +2277,8 @@ public class ReaderLimitsTests
         // none, or no data at all, object 99 is missing. An obj keyword counts where a header precedes it, the byte before it
         // ending a token, and no regular character follows it, whichever window holds it, judged once, by the first window
         // that holds the byte after it (#388), and only up to the endstream; a read the source gives short of what was asked
-        // ends the search, as the end of the data. Past that endstream the scan
-        // reads tokens as it does without the guard, which takes object 77 exactly where the index is marked (#389).
+        // ends the search, as the end of the data. Past that endstream the scan reads tokens as it does without the guard,
+        // which takes object 77 exactly where the index is marked (#389).
         const int Spelled = 24;
         const int Mebibyte = 1024 * 1024;
         const string Head = "20 0 obj\n<< /Length 0000000 >>\nstream\nabc\nendstream\nendobj\n";
@@ -2312,7 +2312,7 @@ public class ReaderLimitsTests
                 new string('t', Mebibyte - 5) + "obj" + new string('t', 1000) + Ends,
             "a word that holds obj four bytes short of the end of the first mebibyte of the data" =>
                 new string('t', Mebibyte - 4) + "objtttt\n" + new string('t', 1000) + Ends,
-            "a word whose obj four bytes short of the end of the first mebibyte of the data an endstream ends" =>
+            "a word that holds obj four bytes short of the end of the first mebibyte of the data, an endstream right after it" =>
                 new string('t', Mebibyte - 4) + "objx" + Ends[1..],
             "a word that ends in obj glued to an endstream that ends the first mebibyte of the data" =>
                 new string('t', Mebibyte - 4) + "obj" + Ends[1..],
@@ -4797,9 +4797,8 @@ public class ReaderLimitsTests
         // decoded before 4 is taken in, 81 reading as null for the time being, and its data, read as it is, holds 40; once 4
         // is, 5 is decoded again in that round, and in the next, which takes the streams in again (#356), through its
         // /Filter, the runs of object 40 past MaxDecodedStreamLength: the guard throws, and hides 5, the chain's entry of 40
-        // kept (#259). What a decoding throws
-        // while the rebuild takes the object streams in is not kept: read after it, object 40 decodes 5 again, and throws
-        // anew (#181).
+        // kept (#259). What a decoding throws while the rebuild takes the object streams in is not kept: read after it, object
+        // 40 decodes 5 again, and throws anew (#181).
         var file = FilterTakenInLateFile();
         var at = OffsetOf(file, "5 0 obj");
         var dataStart = at + file.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length;

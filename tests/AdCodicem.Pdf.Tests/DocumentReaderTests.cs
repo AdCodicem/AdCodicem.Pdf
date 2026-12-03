@@ -509,13 +509,13 @@ public class DocumentReaderTests
         // longer token holds; a string closed before the header ends before it (#171). A dictionary's << is a token of its
         // own, the lexer pairing a run of < from its first — from the end of the object before it, where a load's lexer reads
         // anew —, and a number starts after it, whether or not a comment parts the header's tokens; a < left alone opens a
-        // hex string, which holds the digits (#353). The end-of-file marker is the one
-        // comment that ends with itself: a writer that appends an update with no end of line after it glues the update's
-        // first header to it, as pdfcpu does. A string's parentheses balance, and a backslash carries it past the end of its
-        // line: what the lines it crosses seem to hold, a header or a comment, is the string's. In the data of a stream whose
-        // length is not confirmed, no comment or string opens: a header that starts there is taken whatever comments its
-        // tokens hold; and where the bytes do not give the length — an indirect one whose object the file lacks —, the data
-        // runs to its first endstream, and the line after it is read from it.
+        // hex string, which holds the digits (#353). The end-of-file marker is the one comment that ends with itself: a writer
+        // that appends an update with no end of line after it glues the update's first header to it, as pdfcpu does. A string's
+        // parentheses balance, and a backslash carries it past the end of its line: what the lines it crosses seem to hold, a
+        // header or a comment, is the string's. In the data of a stream whose length is not confirmed, no comment or string
+        // opens: a header that starts there is taken whatever comments its tokens hold; and where the bytes do not give the
+        // length — an indirect one whose object the file lacks —, the data runs to its first endstream, and the line after it
+        // is read from it.
         var file = NearbyFiles.FourWrittenAs(header, startxrefLost: true, before: before);
         using var document = PdfDocument.Open(file);
 
@@ -5293,11 +5293,11 @@ public class DocumentReaderTests
         // the scan finds in the file's bytes (#363) —, is none, nor one a comment holds; object 2 is then the file's own page
         // tree. Where the length is not confirmed — an indirect one whose object holds a note before it, which the scan
         // reads within 64 bytes of the object's header alone —, the data ends at the next header, as a load's search ends
-        // it, and the header there is taken, the last definition winning (#171); past its endstream, wherever
-        // the end of the scan's piece parts the keyword, a comment hides one again. A string that holds endobj, or a header at
-        // a line's start (#357), or one the end of the file leaves open, runs past its object's end, as one an unbalanced
-        // parenthesis runs on does, and delimits nothing: the header on the line after its start is taken as the bytes give
-        // it. So it is where a comment that holds the word obj comes between the object's header and its value.
+        // it, and the header there is taken, the last definition winning (#171); past its endstream, wherever the end of the
+        // scan's piece parts the keyword, a comment hides one again. A string that holds endobj, or a header at a line's start
+        // (#357), or one the end of the file leaves open, runs past its object's end, as one an unbalanced parenthesis runs on
+        // does, and delimits nothing: the header on the line after its start is taken as the bytes give it. So it is where a
+        // comment that holds the word obj comes between the object's header and its value.
         const string Injected = "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 /Injected true >>\nendobj\n";
         var file = new HandWrittenFile();
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -5451,15 +5451,14 @@ public class DocumentReaderTests
     [InlineData("[ (\nsee 6 0 obj (six\nsee {2}\n)\n) stream ]", true)]
     public async Task A_rebuild_delimits_an_object_as_a_load_lexes_its_value(string value, bool injected)
     {
-        // Object 5's value holds, on a line inside a string, a second page tree, object 2 again, marked /Injected.
-        // The scan delimits object 5 as a load lexes it: a keyword or a stray parenthesis inside a container is one of its
-        // tokens, and endobj inside a string a word only where no regular character runs into it, so the string, delimited,
-        // hides the header a word comes before on its line. A string that holds endobj as a word, or a header at a line's
-        // start, past white space alone, as the next object's header ends a container a value leaves open (#357), runs past
-        // its object's end and delimits nothing; a value
-        // that ends with its first token — true, a stray >>, an integer that a second one follows, then neither R nor obj —
-        // leaves the string after it between objects, and one no load reads, a stray parenthesis, has what follows its
-        // header read as the bytes give it: the header on its own line is taken (#171).
+        // Object 5's value holds, on a line inside a string, a second page tree, object 2 again, marked /Injected. The scan
+        // delimits object 5 as a load lexes it: a keyword or a stray parenthesis inside a container is one of its tokens, and
+        // endobj inside a string a word only where no regular character runs into it, so the string, delimited, hides the
+        // header a word comes before on its line. A string that holds endobj as a word, or a header at a line's start, past
+        // white space alone, as the next object's header ends a container a value leaves open (#357), runs past its object's
+        // end and delimits nothing; a value that ends with its first token — true, a stray >>, an integer that a second one
+        // follows, then neither R nor obj — leaves the string after it between objects, and one no load reads, a stray
+        // parenthesis, has what follows its header read as the bytes give it: the header on its own line is taken (#171).
         // A comment inside a container is read to its end of line, past the obj of a longer word; one that holds obj
         // as a word, which the scan may take for a header's, leaves the value undelimited too. So does the keyword stream
         // inside a container: a header within what the lexing read, object 6's, is taken undelimited, its own string, which
@@ -5807,20 +5806,27 @@ public class DocumentReaderTests
     }
 
     [Fact]
-    public void A_rebuild_opened_to_throw_on_a_guard_throws_once_its_index_is_whole_where_it_leaves_out_a_header_a_load_could_not_read()
+    public void A_rebuild_opened_to_throw_on_a_guard_throws_MaxObjectLength_where_it_leaves_out_a_header_a_load_could_not_read()
     {
         // Object 9's obj starts 1,022 bytes past its number, past what a load reads within a MaxObjectLength of 1 KB: the
-        // rebuild's scan leaves it out of the index, and a document opened to throw on a guard throws there, once the
-        // rebuild is done, as a load that reached the guard there would (#432).
+        // rebuild's scan leaves it out of the index, and a document opened to throw on a guard throws there, as a load that
+        // reached the guard there would (#432). Opened without, the scan goes on past it, and indexes object 10.
         var file = new HandWrittenFile();
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
-        file.Raw("9 0" + new string(' ', 1019) + "obj\n(nine)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
-        var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
+        var header = file.Position;
+        file.Raw("9 0" + new string(' ', 1019) + "obj\n(nine)\nendobj\n10 0 obj\n(ten)\nendobj\n");
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 };
 
-        var opening = () => PdfDocument.Open(file.Bytes, options);
+        var opening = () => PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnLimit = true, Limits = limits });
+        using var twin = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
 
         opening.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
+        twin.WasRepaired.Should().BeTrue();
+        twin.GetObject(new PdfObjectId(10)).AsText().Should().Be("ten");
+        twin.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject).Select(diagnostic => diagnostic.Position)
+            .Should().Equal(header);
     }
 
     [Theory]
@@ -6105,7 +6111,7 @@ public class DocumentReaderTests
         static string? Text(PdfDocument document) => document.GetObject(new PdfObjectId(4)) is PdfString text ? text.ToText() : null;
     }
 
-    /// <summary>Gives the dictionaries and orders of <see cref="ExpansionShapes.StreamNumberListedLater"/>.</summary>
+    /// <summary>Gives the dictionary entries and orders of <see cref="ExpansionShapes.StreamNumberListedLater"/>.</summary>
     public static TheoryData<string, string> StreamNumberListedLater() => ExpansionShapes.StreamNumberListedLaterCases();
 
     [Theory]

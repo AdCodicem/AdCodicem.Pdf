@@ -345,12 +345,12 @@ internal sealed partial class PdfFileReader
     /// a keyword starts. A header is read back from its <c>obj</c> as a load lexes it (<see cref="ReadHeaderBackwards"/>);
     /// one whose walk reaches the start of the piece undecided is read again from further back, as far as it takes: where a
     /// piece starts changes nothing of what the scan takes (#171, #358). The reads that tell a stream from an intact one
-    /// count only what they read past the bytes the scan holds
-    /// (<see cref="StartsStreamWithin"/>): where a piece ends changes what they spend of their own budget
-    /// (<see cref="MemoKindReadPasses"/>), and, once it nears its bound, how the memo counts the places in the data of the
-    /// streams after them, never what the scan takes (#361). The reads that confirm an indirect length count every byte they
-    /// search, from the piece or from the file (<see cref="FindLengthHeader"/>), and so do the sweeps for the memo's kinds
-    /// (<see cref="SweepForKinds"/>): where a piece ends changes nothing of what they spend.
+    /// count only what they read past the bytes the scan holds (<see cref="StartsStreamWithin"/>): where a piece ends
+    /// changes what they spend of their own budget (<see cref="MemoKindReadPasses"/>), and, once it nears its bound, how
+    /// the memo counts the places in the data of the streams after them, never what the scan takes (#361). The reads that
+    /// confirm an indirect length count every byte they search, from the piece or from the file
+    /// (<see cref="FindLengthHeader"/>), and so do the sweeps for the memo's kinds (<see cref="SweepForKinds"/>): where a
+    /// piece ends changes nothing of what they spend.
     /// </para>
     /// <para>
     /// Each object the scan takes is delimited as a load reads it (<see cref="DelimitObject"/>): its value, the strings
@@ -752,16 +752,16 @@ internal sealed partial class PdfFileReader
     /// load's lexer reads tokens anew, as from the start of the data: before it lies that object. The walk reads as far
     /// back as that, as a walk within one piece reads back to where that object ends in it, however long the header's line
     /// runs from there: the bytes it reads back from its <c>obj</c> are bounded by what a piece holds, or by
-    /// <see cref="PdfReaderLimits.MaxObjectLength"/> where that is more, and by what one window can hold with the keyword and the byte after it — none where the keyword ends the file (#353) —, so that a header a
-    /// piece holding the object before it reads is read wherever the piece starts (#358), and the windows the walk reads
-    /// weigh no more than the scan's other reads; one whose walk runs back past that bound is none. A walk stops at the
-    /// first byte that is none of a header's, the keyword before it at the furthest, and its windows, each eight times the
-    /// one before, read at most about nine times the bytes it crosses, or
-    /// the stretch back to <paramref name="tokensFrom"/>: walks that start at different keywords cross different bytes, and
-    /// at most a few start in each piece. A window the source gives shorter than asked holds the end of the data (#52), which
-    /// the keyword then lies past: the walk ends there with no header, and the scan goes on past the keyword, a memo whole
-    /// only before <paramref name="tokensFrom"/>, where the header it did not read may start
-    /// (<see cref="ScanMemo.Builder.EndAt"/>).
+    /// <see cref="PdfReaderLimits.MaxObjectLength"/> where that is more, and by what one window can hold with the keyword
+    /// and the byte after it — none where the keyword ends the file (#353) —, so that a header a piece holding the object
+    /// before it reads is read wherever the piece starts (#358), and the windows the walk reads weigh no more than the
+    /// scan's other reads; one whose walk runs back past that bound is none. A walk stops at the first byte that is none of
+    /// a header's, the keyword before it at the furthest, and its windows, each eight times the one before, read at most
+    /// about nine times the bytes it crosses, or the stretch back to <paramref name="tokensFrom"/>: walks that start at
+    /// different keywords cross different bytes, and at most a few start in each piece. A window the source gives shorter
+    /// than asked holds the end of the data (#52), which the keyword then lies past: the walk ends there with no header,
+    /// and the scan goes on past the keyword, a memo whole only before <paramref name="tokensFrom"/>, where the header it
+    /// did not read may start (<see cref="ScanMemo.Builder.EndAt"/>).
     /// </remarks>
     /// <param name="objPosition">Where the keyword starts in the file.</param>
     /// <param name="tokensFrom">Where the bytes the scan's last object left to read anew start.</param>
@@ -992,13 +992,14 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// A sweep stands in tokens at each of those starts, whatever came before. Only a header whose tokens run across a
     /// position the sweep was taken to, past its own start, is judged so — across the comment that ends the line its number
-    /// lies on, or a line that holds nothing but a comment after it: one header at most a line —, and its <c>obj</c>, which
-    /// no comment nor string holds, is crossed by no later header's walk: the positions judged so come in the order of the
-    /// file. The sweep of its own takes up where it stopped for the one before, the line's start searched back no further
-    /// than there (<see cref="LineStartBefore"/>), so that each byte is searched back once and swept once more at most,
-    /// however far a line runs over ends of line a backslash comes right before (#358). It starts again where the last
-    /// object the scan took ends, or the bytes it reads as they give them end, once those lie at or past where it stands;
-    /// and, were a position to come before where it stands, from there too, the line searched back as far as it runs.
+    /// lies on, or a line that holds nothing but a comment after it: one header at most a line —, and its <c>obj</c> lies
+    /// on a line that holds nothing but white space and the generation before it, which a walk reads by its tokens, so that
+    /// no later header's walk crosses it: the positions judged so come in the order of the file. The sweep of its own takes
+    /// up where it stopped for the one before, the line's start searched back no further than there
+    /// (<see cref="LineStartBefore"/>), so that each byte is searched back once and swept once more at most, however far a
+    /// line runs over ends of line a backslash comes right before (#358). It starts again where the last object the scan
+    /// took ends, or the bytes it reads as they give them end, once those lie at or past where it stands; and, were a
+    /// position to come before where it stands, from there too, the line searched back as far as it runs.
     /// </remarks>
     private bool IsHiddenOnItsLine(ReadOnlySpan<byte> span, long windowStart, long position, ref ScanState scan)
     {

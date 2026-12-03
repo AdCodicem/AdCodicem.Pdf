@@ -225,7 +225,7 @@ public class ReadOrderTests
         first.GetObject(new PdfObjectId(read[2])).ToString().Should().Be(shape == "a stream's /Length" ? "10" : "\"thirty-one\"");
     }
 
-    /// <summary>Gives the dictionaries and orders of <see cref="ExpansionShapes.StreamNumberListedLater"/>.</summary>
+    /// <summary>Gives the dictionary entries and orders of <see cref="ExpansionShapes.StreamNumberListedLater"/>.</summary>
     public static TheoryData<string, string> StreamNumberListedLater() => ExpansionShapes.StreamNumberListedLaterCases();
 
     [Theory]

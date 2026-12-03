@@ -599,8 +599,9 @@ public static class PdfDiagnosticCodes
     /// rebuild's taking in of the object streams decoded an object stream its loads read from once and as many times again
     /// as that bound lets it: the objects the stream holds read as null for the rest of the round, and are read whole once
     /// the object streams are taken in, while the members of an object stream whose <c>/Type</c>, <c>/N</c> or
-    /// <c>/First</c> the last round read through one of them stay out of the index. Reported once a document for the walks
-    /// and once for the rebuild, where the object stream first left undecoded lies.
+    /// <c>/First</c> — or, for now, <c>/Filter</c>, <c>/DecodeParms</c> or own <c>/Length</c> (#508) — the last round read
+    /// through one of them stay out of the index. Reported once a document for the walks and once for the rebuild, where
+    /// the object stream first left undecoded lies.
     /// </summary>
     public const string LimitObjectStreamDecodes = "limit.object-stream-decodes";
 

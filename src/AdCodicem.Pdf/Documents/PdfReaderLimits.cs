@@ -336,9 +336,10 @@ public sealed record PdfReaderLimits
     /// stream's <c>/N</c>, that an object stream holds —, each once, and again up to this many times, counted as each
     /// decoding starts. Past it, the objects that stream holds read as null for the rest of the round, as objects a guard
     /// cut. An object stream whose <c>/Type</c>, <c>/N</c> or <c>/First</c> one of them gives, as the round tells it or
-    /// takes it in, is one the guard keeps from serving its members: where the last round so left it, they stay out of the
-    /// index, as the members of an object stream another guard hides. What else was read through them is let go once the
-    /// object streams are taken in, so that your own reads read it whole. The budget starts again with each round.
+    /// takes it in, is one the guard keeps from serving its members — and, for now, one whose <c>/Filter</c>,
+    /// <c>/DecodeParms</c> or own <c>/Length</c> one of them gives (#508): where the last round so left it, they stay out
+    /// of the index, as the members of an object stream another guard hides. What else was read through them is let go
+    /// once the object streams are taken in, so that your own reads read it whole. The budget starts again with each round.
     /// </para>
     /// <para>
     /// A valid file can reach it: a page tree whose pages lie in turn in two object streams that each decode past 16 MB.
@@ -348,11 +349,10 @@ public sealed record PdfReaderLimits
     /// not read, but what it decodes follows the objects the file holds, which may be sound — streams whose
     /// <c>/Length</c> lie in turn in two such object streams —: its rounds are bounded here as its scan is by
     /// <see cref="MaxRebuildReadPasses"/> and what it indexes by <see cref="MaxIndexEntries"/>. Reaching it reports
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes"/>, once a document
-    /// for the walks and once for the rebuild, where the object stream it first left undecoded lies; with
-    /// <see cref="PdfReaderOptions.ThrowOnLimit"/>, each read it leaves undecoded throws, the search for a catalog and the
-    /// rebuild once they end, as for the other guards they meet, and the walk reads an object whose read threw so once,
-    /// however many of its reads lead to it.
+    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes"/>, once a document for the walks and once for
+    /// the rebuild, where the object stream it first left undecoded lies; with <see cref="PdfReaderOptions.ThrowOnLimit"/>,
+    /// each read it leaves undecoded throws, the search for a catalog and the rebuild once they end, as for the other
+    /// guards they meet, and the walk reads an object whose read threw so once, however many of its reads lead to it.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
