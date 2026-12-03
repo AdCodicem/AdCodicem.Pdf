@@ -465,4 +465,47 @@ public static class PdfValidationRuleIds
     /// the document. <see cref="PdfValidationSeverity.Information"/>.
     /// </summary>
     public const string SecurityHandlerUnknown = "security.handler-unknown";
+
+    /// <summary>
+    /// A font lacks the metrics its kind requires: a simple font's <c>/FirstChar</c>, <c>/LastChar</c> or <c>/Widths</c>,
+    /// or, but for a Type 3 font, its <c>/FontDescriptor</c>; a CIDFont's <c>/FontDescriptor</c>. The standard 14 fonts are
+    /// spared. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string FontMetricsMissing = "font.metrics-missing";
+
+    /// <summary>
+    /// A simple font's <c>/Widths</c> does not hold one width for each code from <c>/FirstChar</c> to <c>/LastChar</c>.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string FontWidthsMismatch = "font.widths-mismatch";
+
+    /// <summary>
+    /// A font's descriptor's <c>/FontName</c> is not its <c>/BaseFont</c>, the subset tag compared with the rest.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string FontDescriptorMismatch = "font.descriptor-mismatch";
+
+    /// <summary>
+    /// A font's <c>/Encoding</c> names no encoding its kind may use — a predefined encoding for a simple font, a predefined
+    /// CMap for a Type 0 font —, or is malformed. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string FontEncodingInvalid = "font.encoding-invalid";
+
+    /// <summary>
+    /// A font's <c>/Subtype</c> is missing, or names no font a resource dictionary may name.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string FontSubtypeInvalid = "font.subtype-invalid";
+
+    /// <summary>
+    /// A font embeds no program and is not one of the standard 14, by its exact name: readers draw its text with a font of
+    /// their own. <see cref="PdfValidationSeverity.Information"/>.
+    /// </summary>
+    public const string FontNotEmbedded = "font.not-embedded";
+
+    /// <summary>
+    /// A font's text maps to Unicode by no method of ISO 32000-1 9.10.2, and cannot be extracted or searched; symbolic simple
+    /// fonts are left out. <see cref="PdfValidationSeverity.Information"/>.
+    /// </summary>
+    public const string FontUnicodeUnmapped = "font.unicode-unmapped";
 }

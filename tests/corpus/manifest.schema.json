@@ -369,7 +369,14 @@
               "security.encryption-invalid",
               "security.encryption-incoherent",
               "security.permissions-invalid",
-              "security.handler-unknown"
+              "security.handler-unknown",
+              "font.subtype-invalid",
+              "font.metrics-missing",
+              "font.widths-mismatch",
+              "font.descriptor-mismatch",
+              "font.encoding-invalid",
+              "font.not-embedded",
+              "font.unicode-unmapped"
             ]
           },
           "uniqueItems": true

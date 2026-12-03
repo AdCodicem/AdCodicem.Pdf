@@ -50,6 +50,7 @@ internal sealed class ValidationContext
     private ObjectStreamDependencies? _objectStreams;
     private ArlingtonWalk? _arlington;
     private StreamDataCheck? _streamData;
+    private FontCheck? _fonts;
     private NavigationWalk? _navigation;
     private readonly List<PdfValidationFinding> _findings = [];
     private readonly HashSet<string> _ruleIds = new(StringComparer.Ordinal);
@@ -95,6 +96,12 @@ internal sealed class ValidationContext
     /// for it (ADR 57).
     /// </summary>
     public StreamDataCheck StreamData => _streamData ??= StreamDataCheck.Run(Document, Graph, Room);
+
+    /// <summary>
+    /// Gets what judging every font a <c>/Font</c> resource dictionary names found, made the first time a font rule asks for
+    /// it.
+    /// </summary>
+    public FontCheck Fonts => _fonts ??= FontCheck.Run(Document, FontCensus.Run(Document, PageTree), Room);
 
     /// <summary>
     /// Gets the walk of the document's navigation — its outline, actions, link and widget annotations, form fields and named

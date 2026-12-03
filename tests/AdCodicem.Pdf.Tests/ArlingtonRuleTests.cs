@@ -637,7 +637,10 @@ public class ArlingtonRuleTests
             $"<< /Type /FontDescriptor /FontName /Arial /Flags 32 /FontBBox [0 0 1 1] /ItalicAngle 0 /Ascent 1 /Descent 0 /CapHeight 1 /StemV 80 /FontWeight {weight} >>"));
 
         report.Contains(PdfValidationRuleIds.ObjectValueTypeWrong).Should().Be(reported);
-        report.Findings.Where(finding => finding.RuleId != PdfValidationRuleIds.ObjectValueTypeWrong).Should().BeEmpty();
+
+        // The font embeds no program, which the font rules say apart.
+        report.Findings.Where(finding => finding.RuleId is not (PdfValidationRuleIds.ObjectValueTypeWrong or PdfValidationRuleIds.FontNotEmbedded))
+            .Should().BeEmpty();
     }
 
     [Theory]

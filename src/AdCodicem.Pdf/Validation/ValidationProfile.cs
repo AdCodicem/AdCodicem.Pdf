@@ -118,6 +118,13 @@ public sealed class ValidationProfile
             new EncryptionIncoherentRule(),
             new PermissionsInvalidRule(),
             new HandlerUnknownRule(),
+            new FontSubtypeInvalidRule(),
+            new FontMetricsMissingRule(),
+            new FontWidthsMismatchRule(),
+            new FontDescriptorMismatchRule(),
+            new FontEncodingInvalidRule(),
+            new FontNotEmbeddedRule(),
+            new FontUnicodeUnmappedRule(),
         ]);
 
     /// <summary>Gets the profile's name, as reports carry it.</summary>

@@ -28,6 +28,35 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Checks.** The whole unit suite, 14,680 tests, 3 skipped without seven remote documents; CI and `Remote corpus` on the
   branch.
 
+## 2026-12-03 — Slice 4, second pull request: the font rules
+
+- **Rules.** `font.subtype-invalid`, `font.metrics-missing`, `font.widths-mismatch`, `font.descriptor-mismatch` (the
+  subset tag compared) and `font.encoding-invalid`, warnings; `font.not-embedded` (the exact standard 14 names spared)
+  and `font.unicode-unmapped` (ISO 32000-1 9.10.2's methods, symbolic simple fonts left out, `.notdef` mapping nothing),
+  information — as settled with the maintainer on 2026-12-02. No font rule is an error: qpdf does not judge fonts.
+- **Census.** Every font a `/Font` resource dictionary names: pages and nodes, forms, tiling patterns, Type 3 resources,
+  annotation appearances, `/AcroForm /DR`; object numbers kept, never values (#168, #309); each holder read once. The
+  character names method (b) accepts are Annex D's standard Latin set and Symbol set, transcribed from pdfminer.six's
+  and ReportLab's tables into `FontNames`.
+- **Corpus.** 87 documents gain font findings: 74 with fonts not embedded, 18 with text mapping to no Unicode (most a
+  Type 3 or Type 1 font whose `/Differences` names glyphs such as `/g7`), Acrobat's `/BaseFont /ArialMT` beside a
+  descriptor's `/Arial`, Word's TrueType fonts without `/Widths`, and iPRES `t02-04-01-005` and `-006`.
+- **Referee.** `pdffonts` (poppler, added to the referee container) agrees in both directions on every unencrypted file
+  read as written: each font reported not embedded or unmapped that it lists, it lists so, and each font it lists not
+  embedded, no Type 3 and not a standard 14 name, is reported (`FontRefereeTests`).
+- **Rounds.** Four (ADR 54). Rounds 1 to 3 each found a blocker, all quadratic paths on hand-made files, each measured:
+  a resource dictionary pages share read once a page and its written fonts recorded once a page; a holder read again for
+  each font written in it, out of the cache; an object of the wrong type asked again at each naming. The census now reads
+  each object once, asks each reference once a role, places a written font at the nearest object that holds it, and
+  judges a holder's fonts from one read. Round 4 found no blocker and no major; its minor, a reference under a stale
+  generation spending another's turn, was fixed in the final pass. Also fixed on the way: `/ToUnicode` that is no stream
+  maps nothing; the remote corpus's symbolic link, committed by mistake, removed and ignored.
+- **Mutation.** Twelve mutants over the census's visited sets, its `nested` flags, the Type 3 claim, the holder cache and
+  the widths' count: ten killed (three by tests written for them), one equivalent (the holder cache's kind, a number
+  being a holder in one kind only, which round 3 checked), one filed ([#527]).
+- **Filed** under M23: [#525] (a container marked read under a stale generation), [#526] (the base validating heavy
+  objects again at each naming, quadratic on hand-made shapes before the census), [#527].
+
 ## 2026-12-03 — Batch 37: the trailer keyword past a stray dictionary, every classic trailer bounded, tables read in part
 
 - **Paid.** [#375]: a classic table's rows that run into a dictionary look past it, up to 64 KB, for the `trailer`
@@ -2239,6 +2268,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
 [#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
 [#518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/518
+[#525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/525
+[#526]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/526
+[#527]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/527
 [#511]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/511
 [#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
 [#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513

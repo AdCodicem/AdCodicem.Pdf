@@ -32,10 +32,10 @@ public sealed class RefereeContainer : IAsyncLifetime
             _container = new ContainerBuilder(Image)
                 .WithBindMount(Corpus.Root, CorpusMount, AccessMode.ReadOnly)
                 .WithEntrypoint("/bin/sh", "-c")
-                // qpdf is installed at start-up rather than baked into an image, so the corpus needs no
+                // qpdf and poppler's pdffonts are installed at start-up rather than baked into an image, so the corpus needs no
                 // registry of our own and the version is visible in the logs.
-                .WithCommand("apk add --no-cache qpdf >/dev/null 2>&1 && sleep infinity")
-                .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("qpdf", "--version"))
+                .WithCommand("apk add --no-cache qpdf poppler-utils >/dev/null 2>&1 && sleep infinity")
+                .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("qpdf", "--version").UntilCommandIsCompleted("sh", "-c", "command -v pdffonts"))
                 .WithStartupCallback((_, _) => Task.CompletedTask)
                 .Build();
 
