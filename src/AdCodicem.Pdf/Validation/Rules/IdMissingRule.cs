@@ -90,7 +90,7 @@ internal sealed class IdMissingRule : IValidationRule
         context.Report(
             this,
             PdfValidationLocation.AtPosition(sections[0].TrailerLocation),
-            "The newest trailer gives no /ID, which an older trailer gives: ISO 32000-1 has an update's trailer repeat it (7.5.6), and a reader that reads the newest trailer alone has no identifier to decrypt the document with.",
+            "The newest trailer gives no /ID, which an older trailer gives: ISO 32000-1 has an update's trailer repeat it (7.5.6), and a reader that reads the newest trailer alone has no identifier, from which the standard security handler's revisions before 5 compute the key.",
             "Repeat the /ID of the trailer before in the newest trailer.");
     }
 

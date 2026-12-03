@@ -12739,9 +12739,6 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
-        "findings": [
-          "metadata.date-malformed"
-        ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": true
       }

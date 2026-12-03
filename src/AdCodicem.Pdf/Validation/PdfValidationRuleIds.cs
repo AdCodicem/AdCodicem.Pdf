@@ -448,8 +448,9 @@ public static class PdfValidationRuleIds
     public const string MetadataIdInvalid = "metadata.id-invalid";
 
     /// <summary>
-    /// A value the Arlington PDF Model types as a date is not one in any form readers accept — ISO 32000-1's
-    /// <c>D:YYYYMMDDHHmmSSOHH'mm</c>, with the parts poppler lets a writer leave off. <see cref="PdfValidationSeverity.Warning"/>.
+    /// A value the Arlington PDF Model types as a date is a string no reader reads as one — words, nothing, a year of zero —:
+    /// ISO 32000-1 writes <c>D:YYYYMMDDHHmmSSOHH'mm</c>, and the rule holds a date to what poppler reads.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>
     public const string MetadataDateMalformed = "metadata.date-malformed";
 

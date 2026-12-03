@@ -127,7 +127,7 @@ internal sealed class ArlingtonWalk
         _document = document;
         _reader = document.Reader;
         _pages = pages;
-        _encrypted = document.IsEncrypted || _reader.EncryptFoundAfterOpening;
+        _encrypted = MayBeEncrypted(document);
         Version = version;
         _applicable = version == ArlingtonVersion.None ? (byte)20 : version;
     }
@@ -496,7 +496,7 @@ internal sealed class ArlingtonWalk
         // A value the model types as a date alone — an annotation's /M, a date or a text string, may be either — is judged by
         // the forms readers accept, as the file wrote it; an encrypted document's strings are ciphertext.
         if (slot == ArlingtonType.Date && !_encrypted && (row.Types & OtherStrings) == 0 &&
-            (resolved ?? Resolve(raw)) is PdfString date && !DateSyntax.IsDate(date.Bytes.Span))
+            (resolved ?? Resolve(raw)) is PdfString date && !DateSyntax.IsDate(date.Bytes.Span) && !MayBeCiphertext(date))
         {
             Record(Rule.DateMalformed, row, work, key, element, detail: date, length: -1);
         }
@@ -1421,6 +1421,53 @@ internal sealed class ArlingtonWalk
     }
 
     /// <summary>The generated rules, in the order the profile runs them.</summary>
+    /// <summary>
+    /// Determines whether the document's strings may be ciphertext: it was found encrypted, or a trailer the reader read
+    /// gives <c>/Encrypt</c>, whatever it reads as — damage may have left the document read as unencrypted (#514).
+    /// </summary>
+    private static bool MayBeEncrypted(PdfDocument document)
+    {
+        if (document.IsEncrypted || document.Trailer.ContainsKey(PdfName.Encrypt))
+        {
+            return true;
+        }
+
+        foreach (var section in document.Reader.Structure.Sections)
+        {
+            if (section.Trailer?.ContainsKey(PdfName.Encrypt) == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="date"/> may be ciphertext of a document whose index was rebuilt: a rebuild may have
+    /// lost the trailer that gives <c>/Encrypt</c>, and a string with a byte outside printable ASCII, no text string's byte
+    /// order mark before it, is then left unjudged, as an encrypted document's dates are.
+    /// </summary>
+    private bool MayBeCiphertext(PdfString date)
+    {
+        var bytes = date.Bytes.Span;
+
+        if (!_reader.WasRepaired || bytes is [0xFE, 0xFF, ..] or [0xEF, 0xBB, 0xBF, ..])
+        {
+            return false;
+        }
+
+        foreach (var value in bytes)
+        {
+            if (value is < 0x20 or > 0x7E)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The string types beside <c>date</c> a row may allow, under which any string is a value it allows.</summary>
     private const ArlingtonTypes OtherStrings = ArlingtonTypes.String | ArlingtonTypes.StringAscii | ArlingtonTypes.StringByte | ArlingtonTypes.StringText;
 

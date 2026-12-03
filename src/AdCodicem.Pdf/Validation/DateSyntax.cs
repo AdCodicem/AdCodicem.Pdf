@@ -3,52 +3,72 @@ using System.Text;
 namespace AdCodicem.Pdf.Validation;
 
 /// <summary>
-/// Tells whether a string is a date in one of the forms readers accept: ISO 32000-1's <c>D:YYYYMMDDHHmmSSOHH'mm</c>
-/// (7.9.4) and what poppler reads besides — no <c>D:</c>, the fields after the year left off from any one on, the time
-/// zone's hour, minutes and apostrophes left off, and the year 2000 written <c>19100</c>, as writers of the last century did.
+/// Tells whether a string is a date readers read as one: what poppler's date parser accepts, ISO 32000-1's
+/// <c>D:YYYYMMDDHHmmSSOHH'mm</c> (7.9.4) among it.
 /// </summary>
 /// <remarks>
-/// A date is ASCII: one written as a text string, UTF-16BE or, in ISO 32000-2, UTF-8 behind its byte order mark (7.9.2.2),
-/// is read as the characters it holds. The year is four digits; the month from 01 to 12, the day from 01 to 31, the hour from 00 to 23, the minute and
-/// the second from 00 to 59, each present only where the one before is; the zone <c>Z</c>, <c>+</c> or <c>-</c>, then an
-/// hour from 00 to 23, an apostrophe, minutes from 00 to 59 and an apostrophe, each optional. Nothing else follows. What
-/// ISO 32000 leaves open is accepted: a day past the month's last, the 31st of April, which no reader checks.
+/// <para>
+/// poppler reads a date as a text string's characters, the non-ASCII ones dropped, which must number two at least; leaves a
+/// leading <c>D:</c> off; and reads, as C's <c>sscanf</c> does, a year of up to four digits, then the month, the day, the
+/// hour, the minute and the second of two digits each, the zone's sign and its hour and minutes, as many as are there, from
+/// the first, whatever follows them. A year it reads is a date unless it is 0 or less. A year below 1930 in a string longer
+/// than 14 characters is the 19100 a writer of the last century wrote for 2000 — two digits, then three, then the month to
+/// the second, all seven fields required. It checks no field's range: a month 42 is a date to it, as to the reader.
+/// </para>
+/// <para>
+/// What it refuses is what no field reads from: words (<c>Fri, Jan 20, 1995</c>), an empty string, a year of zero. The
+/// characters a text string holds are bounded by the string, which the reader holds already; at most the first 64 are
+/// looked at, a date being 23.
+/// </para>
 /// </remarks>
 internal static class DateSyntax
 {
-    /// <summary>Determines whether <paramref name="bytes"/>, a string's bytes as the file wrote them, are a date.</summary>
+    /// <summary>The most characters a date is looked at through: ISO 32000-1's longest is 23.</summary>
+    private const int Longest = 64;
+
+    /// <summary>Determines whether <paramref name="bytes"/>, a string's bytes as the file wrote them, are a date poppler reads.</summary>
     public static bool IsDate(ReadOnlySpan<byte> bytes)
     {
+        Span<byte> ascii = stackalloc byte[Longest];
+        var length = 0;
+
         if (bytes is [0xFE, 0xFF, ..])
         {
-            // A text string: its characters, one byte each where every one is ASCII.
-            var text = Encoding.BigEndianUnicode.GetString(bytes[2..]);
-            Span<byte> ascii = stackalloc byte[Math.Min(text.Length, 64)];
-
-            if (text.Length > ascii.Length)
+            // A UTF-16BE text string (7.9.2.2): its characters, the non-ASCII ones dropped, as poppler drops them.
+            for (var index = 2; index + 1 < bytes.Length && length < Longest; index += 2)
             {
-                return false;
-            }
+                var character = (bytes[index] << 8) | bytes[index + 1];
 
-            for (var index = 0; index < text.Length; index++)
-            {
-                if (text[index] > 0x7F)
+                if (character < 0x80)
                 {
-                    return false;
+                    ascii[length++] = (byte)character;
                 }
-
-                ascii[index] = (byte)text[index];
             }
+        }
+        else
+        {
+            // PDFDocEncoding, or ISO 32000-2's UTF-8 behind its byte order mark (7.9.2.2.1): ASCII is itself in both.
+            var text = bytes is [0xEF, 0xBB, 0xBF, ..] ? bytes[3..] : bytes;
 
-            return IsAsciiDate(ascii);
+            for (var index = 0; index < text.Length && length < Longest; index++)
+            {
+                if (text[index] < 0x80)
+                {
+                    ascii[length++] = text[index];
+                }
+            }
         }
 
-        // A text string ISO 32000-2 writes as UTF-8, behind its byte order mark (7.9.2.2.1): ASCII is itself there.
-        return IsAsciiDate(bytes is [0xEF, 0xBB, 0xBF, ..] ? bytes[3..] : bytes);
+        return Reads(ascii[..length]);
     }
 
-    private static bool IsAsciiDate(ReadOnlySpan<byte> date)
+    private static bool Reads(ReadOnlySpan<byte> date)
     {
+        if (date.Length < 2)
+        {
+            return false;
+        }
+
         if (date.StartsWith("D:"u8))
         {
             date = date[2..];
@@ -56,92 +76,72 @@ internal static class DateSyntax
 
         var at = 0;
 
-        // The year a writer of the last century wrote as 19 and the years since 1900, 2000 as 19100, which poppler reads.
-        if (date.Length > 14 && date.StartsWith("19"u8) && date[2] == '1')
+        if (!Field(date, ref at, 4, out var year))
         {
-            at = 2;
+            return false;
+        }
 
-            if (!Digits(date, ref at, 3, 100, 199))
+        // poppler's work-around for Distiller 3, which stored 2000 as 19100: two digits, three, then six fields of two.
+        if (year < 1930 && date.Length > 14)
+        {
+            at = 0;
+            ReadOnlySpan<int> widths = [2, 3, 2, 2, 2, 2, 2];
+            var century = 0;
+            var years = 0;
+
+            for (var field = 0; field < widths.Length; field++)
             {
-                return false;
+                if (!Field(date, ref at, widths[field], out var value))
+                {
+                    return false;
+                }
+
+                (century, years) = field switch
+                {
+                    0 => (value, years),
+                    1 => (century, value),
+                    _ => (century, years),
+                };
             }
-        }
-        else if (!Digits(date, ref at, 4, 0, 9999))
-        {
-            return false;
+
+            year = (century * 100) + years;
         }
 
-        // Month, day, hour, minute and second, each present only where the one before is.
-        ReadOnlySpan<int> highest = [12, 31, 23, 59, 59];
-        ReadOnlySpan<int> lowest = [1, 1, 0, 0, 0];
-
-        for (var field = 0; field < highest.Length && at < date.Length && IsDigit(date[at]); field++)
-        {
-            if (!Digits(date, ref at, 2, lowest[field], highest[field]))
-            {
-                return false;
-            }
-        }
-
-        if (at == date.Length)
-        {
-            return true;
-        }
-
-        var zone = date[at++];
-
-        if (zone is not ((byte)'Z' or (byte)'+' or (byte)'-'))
-        {
-            return false;
-        }
-
-        if (at < date.Length && IsDigit(date[at]) && !Digits(date, ref at, 2, 0, 23))
-        {
-            return false;
-        }
-
-        if (at < date.Length && date[at] == '\'')
-        {
-            at++;
-        }
-
-        if (at < date.Length && IsDigit(date[at]) && !Digits(date, ref at, 2, 0, 59))
-        {
-            return false;
-        }
-
-        if (at < date.Length && date[at] == '\'')
-        {
-            at++;
-        }
-
-        return at == date.Length;
+        return year > 0;
     }
 
-    private static bool Digits(ReadOnlySpan<byte> date, ref int at, int count, int lowest, int highest)
+    /// <summary>
+    /// Reads an integer as <c>sscanf</c>'s <c>%Nd</c> does: white space skipped, then a sign and digits, <paramref name="width"/>
+    /// characters at most; false where no digit is read.
+    /// </summary>
+    private static bool Field(ReadOnlySpan<byte> date, ref int at, int width, out int value)
     {
-        if (date.Length - at < count)
+        value = 0;
+
+        while (at < date.Length && date[at] is (byte)' ' or (byte)'\t' or (byte)'\n' or (byte)'\v' or (byte)'\f' or (byte)'\r')
         {
-            return false;
+            at++;
         }
 
-        var value = 0;
+        var end = Math.Min(date.Length, at + width);
+        var negative = false;
 
-        for (var index = 0; index < count; index++)
+        if (at < end && date[at] is (byte)'+' or (byte)'-')
         {
-            var digit = date[at + index];
-
-            if (!IsDigit(digit))
-            {
-                return false;
-            }
-
-            value = (value * 10) + (digit - '0');
+            negative = date[at] == '-';
+            at++;
         }
 
-        at += count;
-        return value >= lowest && value <= highest;
+        var digits = 0;
+
+        while (at < end && date[at] is >= (byte)'0' and <= (byte)'9')
+        {
+            value = (value * 10) + (date[at] - '0');
+            at++;
+            digits++;
+        }
+
+        value = negative ? -value : value;
+        return digits > 0;
     }
-
-    private static bool IsDigit(byte value) => value is >= (byte)'0' and <= (byte)'9';
 }

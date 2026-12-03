@@ -68,7 +68,7 @@ public class FileIdentifierRuleTests
         var finding = SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdMissing);
         finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "trailer", occurrence: 2));
         finding.Message.Should().Be(
-            "The newest trailer gives no /ID, which an older trailer gives: ISO 32000-1 has an update's trailer repeat it (7.5.6), and a reader that reads the newest trailer alone has no identifier to decrypt the document with.");
+            "The newest trailer gives no /ID, which an older trailer gives: ISO 32000-1 has an update's trailer repeat it (7.5.6), and a reader that reads the newest trailer alone has no identifier, from which the standard security handler's revisions before 5 compute the key.");
     }
 
     [Fact]

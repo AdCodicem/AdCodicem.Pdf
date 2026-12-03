@@ -9,8 +9,8 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// The model types about seventy keys as a date alone — the document information's <c>/CreationDate</c> and
 /// <c>/ModDate</c>, an annotation's <c>/CreationDate</c>, a signature's <c>/M</c>, an embedded file's dates,
 /// <c>/LastModified</c> — each a string ISO 32000-1 writes <c>D:YYYYMMDDHHmmSSOHH'mm</c> (7.9.4). A string read so is
-/// judged by the forms poppler accepts besides (<see cref="DateSyntax"/>): <c>D:</c> left off, the fields after the year
-/// left off from any one on, the time zone's minutes and apostrophes left off. A key the model also allows any text
+/// judged by what poppler's parser reads (<see cref="DateSyntax"/>), which checks no field's range and ignores what follows
+/// the fields: what it refuses is a string no field reads from, words or nothing. A key the model also allows any text
 /// string, as an annotation's <c>/M</c>, is not judged. The values judged are those the Arlington walk types, as the
 /// other rules of the model are (<see cref="ArlingtonWalk"/>).
 /// </para>

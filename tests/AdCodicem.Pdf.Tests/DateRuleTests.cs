@@ -12,64 +12,55 @@ public class DateRuleTests
 {
     [Theory]
     [InlineData("D:20261203184500+01'00'")]
-    [InlineData("D:20261203184500+01'00")]
-    [InlineData("D:20261203184500+0100")]
     [InlineData("D:20261203184500Z")]
     [InlineData("D:20261203184500Z'")]
-    [InlineData("D:20261203184500Z00'00'")]
-    [InlineData("D:20261203184500-05")]
     [InlineData("D:20261203184500")]
-    [InlineData("D:202612031845")]
-    [InlineData("D:2026120318")]
-    [InlineData("D:20261203")]
-    [InlineData("D:202612")]
     [InlineData("D:2026")]
     [InlineData("20261203184500")]
+    [InlineData("D:20261203184500 ")]
+    [InlineData("D:20261203184500Z\0")]
+    [InlineData("D:20261203184500+05:30")]
+    [InlineData("D:19991231235960Z")]
+    [InlineData("D:20044228114208")]
+    [InlineData("D:2026-12-03")]
+    [InlineData("D:26")]
+    [InlineData("D: 2026")]
     [InlineData("D:191000329144121")]
-    [InlineData("D:20260431")]
-    public void A_date_in_a_form_readers_accept_is_one(string date)
+    [InlineData("D:19150101000000+01'00'")]
+    public void A_date_poppler_reads_is_one(string date)
     {
-        // ISO 32000-1 7.9.4, the parts poppler lets a writer leave off, and the year 2000 a 1990s writer wrote as 19100; a
-        // day past the month's last is ISO 32000's to leave open, and no reader checks it.
+        // poppler reads a year, then what fields follow, checks no range and ignores what is left; a year below 1930 in a
+        // string past 14 characters is Distiller 3's 19100, read as such.
         DateSyntax.IsDate(Encoding.ASCII.GetBytes(date)).Should().BeTrue();
     }
 
     [Theory]
     [InlineData("")]
+    [InlineData("D")]
     [InlineData("D:")]
-    [InlineData("D:26")]
-    [InlineData("D:2026-12-03")]
-    [InlineData("D:20261303")]
-    [InlineData("D:20261200")]
-    [InlineData("D:20261232")]
-    [InlineData("D:2026120324")]
-    [InlineData("D:202612031860")]
-    [InlineData("D:20261203184560")]
-    [InlineData("D:20261203184500+24")]
-    [InlineData("D:20261203184500+01'60'")]
-    [InlineData("D:20261203184500X")]
-    [InlineData("D:20261203184500+01'00'x")]
-    [InlineData("D:2026120")]
-    [InlineData("D:20044228114208")]
+    [InlineData("D:0000")]
+    [InlineData("D:-2026")]
+    [InlineData("D:19x00329144121xx")]
     [InlineData("Fri, Jan 20, 1995")]
     [InlineData("Tuesday, July 28, 1998 4:00:09 PM")]
-    public void A_date_no_reader_reads_as_one_is_not(string date)
+    public void A_date_poppler_cannot_read_is_not_one(string date)
     {
+        // No year, a year of 0 or less, a 19100 whose seven fields do not all read, words.
         DateSyntax.IsDate(Encoding.ASCII.GetBytes(date)).Should().BeFalse();
     }
 
     [Fact]
-    public void A_date_written_as_a_text_string_is_read_as_its_characters()
+    public void A_date_written_as_a_text_string_is_read_as_its_ascii_characters()
     {
         var utf16 = (byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("D:20261203")];
         var utf8 = (byte[])[0xEF, 0xBB, 0xBF, .. Encoding.ASCII.GetBytes("D:20261203")];
-        var accented = (byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("D:2026é")];
-        var long16 = (byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("D:" + new string('1', 70))];
+        var accented = (byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("éD:2026")];
+        var words = (byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes("janvier")];
 
         DateSyntax.IsDate(utf16).Should().BeTrue();
         DateSyntax.IsDate(utf8).Should().BeTrue();
-        DateSyntax.IsDate(accented).Should().BeFalse();
-        DateSyntax.IsDate(long16).Should().BeFalse();
+        DateSyntax.IsDate(accented).Should().BeTrue("poppler drops a character outside ASCII before it reads");
+        DateSyntax.IsDate(words).Should().BeFalse();
     }
 
     [Fact]
@@ -112,6 +103,38 @@ public class DateRuleTests
         file.Table(6, rows, "/Size 6 /Root 1 0 R /Info 5 0 R /Encrypt 4 0 R " + SecurityRuleTests.IdEntry);
 
         SecurityRuleTests.Validate(file.Bytes).Findings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("/Encrypt 42")]
+    [InlineData("/Encrypt /Standard")]
+    public void A_document_whose_trailer_gives_an_encrypt_however_damaged_has_its_dates_unjudged(string encrypt)
+    {
+        // Damage may leave the document read as unencrypted while its strings are ciphertext (#514).
+        var file = PdfTemplate.Build(PdfTemplate.Sound
+            .Replace("/Size 4 /Root 1 0 R", "/Size 5 /Root 1 0 R /Info 4 0 R " + encrypt, StringComparison.Ordinal)
+            .Replace("0 4\n", "0 5\n", StringComparison.Ordinal)
+            .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
+            .Replace("endobj\nxref\n", "endobj\n4 0 obj\n<< /CreationDate (never) >>\nendobj\nxref\n", StringComparison.Ordinal));
+
+        SecurityRuleTests.Validate(file).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
+    }
+
+    [Theory]
+    [InlineData("<8F2A41C3>", false)]
+    [InlineData("(never)", true)]
+    public void After_a_rebuild_a_date_that_may_be_ciphertext_is_unjudged(string date, bool judged)
+    {
+        // The rebuild may have lost the trailer that gave /Encrypt: a string with bytes outside printable ASCII may be
+        // ciphertext; words are words.
+        var file = PdfTemplate.Build(PdfTemplate.Sound
+            .Replace("/Size 4 /Root 1 0 R", "/Size 5 /Root 1 0 R /Info 4 0 R", StringComparison.Ordinal)
+            .Replace("0 4\n", "0 5\n", StringComparison.Ordinal)
+            .Replace("{row:3}\n", "{row:3}\n{row:4}\n", StringComparison.Ordinal)
+            .Replace("endobj\nxref\n", "endobj\n4 0 obj\n<< /CreationDate " + date + " >>\nendobj\nxref\n", StringComparison.Ordinal)
+            .Replace("startxref\n{xref:1}", "startxref\n0", StringComparison.Ordinal));
+
+        SecurityRuleTests.Validate(file).Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed).Should().Be(judged);
     }
 
     [Fact]
