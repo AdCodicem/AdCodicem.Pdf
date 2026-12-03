@@ -870,7 +870,7 @@ One pull request per batch, each design question put to the maintainer after mea
        opening — done, in [#511] (journal of 2026-12-03), `Remote corpus` run 161 green on its branch, which filed
        [#512] under M02, placed in batch 39, and [#513] and [#522] under M23.
    37. [#375], [#376], [#377], [#378] and [#379]: the chain's tables and trailers since [#322] — done, in [#524]
-       (journal of 2026-12-03), `Remote corpus` RCRUN green on its branch, which filed [#523] under M23.
+       (journal of 2026-12-03), `Remote corpus` run 164 green on its branch, which filed [#523] under M23.
    38. [#387], [#389] and [#438]: the rebuild's scan — values a window cuts, among headers in comment lines or strings,
        regrowing every load's window, in time the square of the lines; a header a stream's data hides once the
        confirming reads are spent; the verdict on a definition that holds no value. Brought forward as the maintainer

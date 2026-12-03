@@ -5694,6 +5694,66 @@ public class ReaderLimitsTests
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(cut ? [PdfDiagnosticCodes.LimitTrailer] : Array.Empty<string>());
     }
 
+    [Fact]
+    public void A_trailer_whose_stream_keyword_ends_at_its_bound_is_read_as_a_stream_and_no_trailer()
+    {
+        // The bound holds the trailer's dictionary and the stream keyword after it whole, the keyword's last byte at its
+        // edge: the trailer reads as a stream, as with no bound, and is no trailer (#379).
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
+            "<< /Size 4 /Root 1 0 R >>\n", "<< /Size 4 /Root 1 0 R /Info 3 0 R >>\nstream\nendstream\n", StringComparison.Ordinal));
+        var start = PdfTemplate.OffsetOf(file, "trailer") + "trailer".Length;
+        var end = PdfTemplate.OffsetOf(file, "stream\nendstream") + "stream".Length;
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = (int)(end - start) } };
+
+        using var document = PdfDocument.Open(file, options);
+
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerFault.Should().Be(XRefTrailerFault.NotADictionary);
+        document.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_short_read_that_ends_a_trailer_at_its_bound_ends_the_trailer_and_reaches_no_guard(bool throwOnLimit)
+    {
+        // A read that gives fewer bytes than asked is all the file holds there (#52): the trailer it ends exactly at the bound
+        // is cut by the file, not by the bound, so no guard is reported or thrown.
+        const int Cap = 4096;
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
+            "<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R /Pad (" + new string('x', 8000) + ") /Info 3 0 R >>", StringComparison.Ordinal));
+        var position = PdfTemplate.OffsetOf(file, "trailer") + "trailer".Length - PdfTemplate.OffsetOf(file, "xref\n0 4");
+        var options = new PdfReaderOptions
+        {
+            ThrowOnLimit = throwOnLimit,
+            Limits = PdfReaderLimits.Default with { MaxTrailerLength = (int)(Cap - position) },
+        };
+
+        using var document = PdfDocument.Open(new CappedReadSource(file, Cap), options, ownsSource: true);
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
+        (section.TrailerCutByLimit, section.TrailerFault).Should().Be((false, XRefTrailerFault.Malformed));
+    }
+
+    [Fact]
+    public void A_trailer_a_short_read_ends_inside_its_table_s_window_is_read_as_far_as_that_read_gave_it()
+    {
+        // The table's window ends 50 bytes before the trailer's /Info, where a read gave fewer bytes than asked: the trailer
+        // ends there, as the file does for the reader (#52), and is not read again past it.
+        const int Cap = 4096;
+        var probe = PdfTemplate.Build(PdfTemplate.Sound);
+        var position = PdfTemplate.OffsetOf(probe, "trailer") + "trailer".Length - PdfTemplate.OffsetOf(probe, "xref\n0 4");
+        var pad = (int)(Cap - position + 50 - "\n<< /Size 4 /Root 1 0 R /Pad () /Info 3 0 R >>".Length);
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
+            "<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R /Pad (" + new string('x', pad) + ") /Info 3 0 R >>", StringComparison.Ordinal));
+
+        using var document = PdfDocument.Open(new CappedReadSource(file, Cap), options: null, ownsSource: true);
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerFault.Should().Be(XRefTrailerFault.Malformed);
+        document.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(100, 64, 0, 1)]
     [InlineData(100, 64, 64, 1)]

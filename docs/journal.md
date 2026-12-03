@@ -22,11 +22,14 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   (about 10,000 variants: no object or finding changed, 73 messages reworded as meant). No blocker, no major, no minor
   on real files: the loop stopped. Its nits fixed in texts, tests and the threat model; four hand-made edges filed.
 - **The differential.** The clean corpus identical to `main`.
-- **Mutation.** MUTATION_SUMMARY
+- **Mutation.** 48 mutants over the defenses among the changed lines: 29 killed by the tests the batch had, 15 by
+  tests written for them — three after a second agent disputed their first classing as equivalent, two of them through
+  a source that reads short —, 4 equivalent, each reason upheld by that agent. The patch's coverage whole.
 - **Filed.** [#523] under M23: a table reported read in part twice, a guard's cut before the trailer's value taken
-  for a fault, the lookahead lexing a long token whole, two stray dictionaries before the keyword.
+  for a fault, the lookahead lexing a long token whole, two stray dictionaries before the keyword, and a bound ending
+  just before a `stream` keyword after the trailer, which changes what is served unreported.
 - **Checks.** The batch check at the round's head and at the last; CI green, the integration suite and the inlining
-  check among it; `Remote corpus` RCRUN green on its branch; the site built.
+  check among it; `Remote corpus` run 164 green on its branch; the site built.
 
 ## 2026-12-03 — Batch 36: the trailers a rebuild merges from cross-reference streams and attached files, and a late `/Encrypt`
 
