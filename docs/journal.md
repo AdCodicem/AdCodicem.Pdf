@@ -7,6 +7,23 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Slice 5, second pull request: annotations and destinations
+
+- **What changed.** Three rules, warnings: `annotation.widget-field-missing`, `destination.target-invalid` (no page of the
+  tree, no view Table 151 defines, too few or wrong parameters) and `destination.name-unresolved`. One analysis reads them,
+  `NavigationWalk`: the outline, `/OpenAction`, `/AA`, the pages' annotations, actions and their `/Next`, the form's fields
+  and the named destinations, every walk iterative, each indirect object and container once. ADR 36 gains the
+  `destination` family; M02's profile table names both families.
+- **The corpus.** Six documents gain a finding, each checked against qpdf's uncompressed output, and an independent walk
+  in pikepdf over the 403 documents finds the same ones with the same counts: names no tree defines (two LaTeX articles),
+  pages given as names (two Word theses through Quartz), a page number in a local destination (wkhtmltopdf), a page
+  outside the tree (pikepdf's hand-written outline). No document has a widget outside its form.
+- **Rounds.** Two (ADR 54). Round 1: two lenses, three blockers — the walk of an indirect array many objects share,
+  `/Kids` or `/Annots`, in time the square of them (20 s for 8,000 fields) —, three minors on truncated real files — a lost
+  page tree root, name tree or `/AcroForm` flooding findings —, and nits. Round 2, over the fixes: no blocker, no major, three
+  nits on hand-made shapes, filed as [#520] under M23.
+- **Checks.** The class's tests, the corpus validation; CI and `Remote corpus` on the branch.
+
 ## 2026-12-03 — Slice 5, first pull request: the encryption dictionary, the trailer's `/ID`, and [#359]
 
 - **The frame.** Slice 5 ([#61]) in three pull requests, carried by a session the coordinating one started, with the
@@ -2136,3 +2153,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
 [#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
 [#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
+[#520]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/520
