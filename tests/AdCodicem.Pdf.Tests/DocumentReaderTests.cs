@@ -3832,16 +3832,18 @@ public class DocumentReaderTests
         document.Diagnostics.Should().Equal(direct.Diagnostics);
     }
 
-    [Fact]
-    public void A_deferred_length_that_is_no_length_leaves_the_carriage_return_before_the_endstream_to_the_end_of_line()
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public void A_deferred_length_that_is_no_length_leaves_the_carriage_return_before_the_endstream_to_the_end_of_line(string endOfLine)
     {
         // Stream 10's /Length names object 4, which holds a string; its stored block lacks a checksum byte, and a carriage
         // return and a line feed come before its endstream. The chain took the data with the carriage return, as the
         // checksum's last byte, which then disagreed; a load of the stream, its length no length, strips the end-of-line and
         // reports the checksum missing. Once the length is read, the data is decoded as the load decodes it: one report, as
-        // its direct twin's (#402).
-        using var document = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: true, dropped: 1, endOfLine: "\r\n", lengthValue: "(none)"));
-        using var direct = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: false, dropped: 1, endOfLine: "\r\n"));
+        // its direct twin's (#402). With a line feed alone, the data the chain took is the data, decoded as taken.
+        using var document = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: true, dropped: 1, endOfLine: endOfLine, lengthValue: "(none)"));
+        using var direct = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: false, dropped: 1, endOfLine: endOfLine));
         document.GetObject(new PdfObjectId(10)).AsStream().Required().Decode();
 
         Filters(document).Should().Equal(Filters(direct)).And.ContainSingle();
@@ -7200,6 +7202,12 @@ public class DocumentReaderTests
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1100 } });
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(unboundedCodes).And.NotContain(PdfDiagnosticCodes.LimitDecodedStream);
+
+        // Decoded at its length once the chain is read, the data passes the bound: that decoding is left to a load of the
+        // stream, and opening throws nothing when the caller asked for the guard to throw (#401).
+        var throwing = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1100 }, ThrowOnLimit = true };
+        using var thrown = PdfDocument.Open(file, throwing);
+        thrown.Diagnostics.Select(entry => entry.Code).Should().Equal(unboundedCodes);
     }
 
     [Theory]

@@ -87,8 +87,9 @@ internal static class PdfFilterPipeline
     /// it. The data decodes as data a guard cut does — a last group a filter holds in part, which the hidden end may have
     /// parted, is dropped, and a predictor's last row undone as far as it goes —, though it is not counted as cut by it: a
     /// group dropped so counts against <see cref="Documents.PdfReaderLimits.MaxDecodedStreamLength"/> all the same, and
-    /// against what the filters before the last share, the whole data holding at least as much. A filter after it is given
-    /// less, and may stay within the bound where the whole data would not: a decoding of data whose end is hidden that a
+    /// against what the filters before the last share, the whole data holding at least as much; a Flate step whose deflate
+    /// body ends in the data decodes whole, its own predictor and the filters after it given data whose end is the file's.
+    /// A filter after it is given less, and may stay within the bound where the whole data would not: a decoding of data whose end is hidden that a
     /// decoding of it reached the bound before keeps that verdict, with <paramref name="reachedBefore"/>.
     /// </param>
     /// <param name="reachedBefore">
@@ -219,8 +220,8 @@ internal static class PdfFilterPipeline
         // Whether the data a filter is given ends where the file's may not: data the reader cut at one of its limits —
         // MaxStreamLength, or the window a guard stopped at, cut the stream's data, or a filter before it stopped at
         // MaxDecodedStreamLength —, or data whose end the caller says a guard hides, or what a first filter that ran out
-        // where a guard hides the data's end decoded. Every filter after it is given such data, and a cut is reported once,
-        // by the guard that made it. A filter drops a last group such data holds in part, and counts it against the bound
+        // where a guard hides the data's end decoded. Every filter after it is given such data — but past a Flate step whose
+        // deflate body ended in it, which decoded whole —, and a cut is reported once, by the guard that made it. A filter drops a last group such data holds in part, and counts it against the bound
         // all the same (Ascii85Filter, AsciiHexFilter), and against what the filters before the last share.
         var cut = stream.Data.CutByGuard || endHidden;
 
@@ -525,8 +526,8 @@ internal static class PdfFilterPipeline
             ranOut = ending == FlateEnding.TailLost;
             var ended = !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMissing or FlateEnding.ChecksumMismatch;
 
-            // A deflate body that ended in the data decoded whole, however its end was cut or hidden: the filters after it are
-            // given data whose end is the file's (#401).
+            // A deflate body that ended in the data decoded whole, however its end was cut or hidden: its predictor and the
+            // filters after it are given data whose end is the file's (#401).
             cut &= !ended;
 
             if (counted)
