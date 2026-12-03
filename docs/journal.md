@@ -22,7 +22,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `/Kids` or `/Annots`, in time the square of them (20 s for 8,000 fields) —, three minors on truncated real files — a lost
   page tree root, name tree or `/AcroForm` flooding findings —, and nits. Round 2, over the fixes: no blocker, no major, three
   nits on hand-made shapes, filed as [#520] under M23.
-- **Checks.** The class's tests, the corpus validation; CI and `Remote corpus` on the branch.
+- **Mutation.** 31 mutants over the walk's defenses — its visited and opened sets, the guards on what a limit cut or the
+  file lacks, the tree's wholeness —: 13 killed by the suite, two of them by a hang; 13 by tests written for them, eight
+  after a second agent overturned their first classing as equivalent; 5 equivalent, the second agent agreeing; none filed.
+- **Checks.** The whole unit suite, 14,680 tests, 3 skipped without seven remote documents; CI and `Remote corpus` on the
+  branch.
 
 ## 2026-12-03 — Slice 5, first pull request: the encryption dictionary, the trailer's `/ID`, and [#359]
 
