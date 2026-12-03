@@ -30,7 +30,8 @@ internal static class FaultedTableFiles
     /// <c>0000000008 00001</c>, without its <c>f</c>, read as a header of one row for object 8, whose row the fourth, a sound
     /// row for object 5, would be, then <c>/Bad 1</c>; "header", the
     /// row for object 4, then the header <c>5 x</c> and the row for object 5; "count", the row for object 4, then the header
-    /// <c>5 2147483647</c> and the row for object 5; "stray", the rows for objects 4 and 5, then <c>/Bad 1</c>; "header
+    /// <c>5 2147483647</c> and the row for object 5; "stray", the rows for objects 4 and 5, then <c>/Bad 1</c>; "stray "
+    /// and some text, the rows for objects 4 and 5, then that text on a line of its own; "header
     /// first", the header <c>4 x</c>, then the rows for objects 4 and 5, so that no row is read before the fault.
     /// </param>
     /// <param name="prev">
@@ -90,6 +91,7 @@ internal static class FaultedTableFiles
                 "count" => Invariant($"4 1\n{four}5 2147483647\n{Row(five)}"),
                 "stray" => Invariant($"4 2\n{four}{Row(five)}/Bad 1\n"),
                 "header first" => Invariant($"4 x\n{four}{Row(five)}"),
+                _ when fault.StartsWith("stray ", StringComparison.Ordinal) => Invariant($"4 2\n{four}{Row(five)}{fault[6..]}\n"),
                 _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, null),
             };
             var named = (prev ?? "{previous}")
@@ -134,7 +136,8 @@ internal static class FaultedTableFiles
     /// <c>/Size 7</c>, <c>/Prev</c> the oldest table and an <c>/ID</c>; "head without f", as "head", the head of the free
     /// list written without its <c>f</c>; "head without f, info first", as "head without f", the trailer's first key an
     /// <c>/Info</c> that refers to object 2147483647, generation 2; "lost", a sound row for object 5 and the head of the
-    /// free list, then <c>/Bad 1</c>, and no trailer; "dictionary", a row for object 5 that ends in <c>x</c>, then a line
+    /// free list, then <c>/Bad 1</c>, and no trailer; "lost in a string", as "lost", a line <c>(open</c>, a string
+    /// that does not close, in place of <c>/Bad 1</c>; "dictionary", a row for object 5 that ends in <c>x</c>, then a line
     /// <c>0000000000 00002</c>, which reads as a subsection header, a dictionary <c>&lt;&lt; /A 1 &gt;&gt;</c>, which its
     /// first row starts with, and <c>/Bad 1</c>, and no trailer.
     /// </param>
@@ -171,6 +174,7 @@ internal static class FaultedTableFiles
             "head without f, info first" => Invariant(
                 $"{five:D10} 00000 x \n0000000000 65535\ntrailer\n<< /Info 2147483647 2 R /Size 7 /Prev {oldest} /ID [<0102> <0304>] >>\n"),
             "lost" => Row(five) + "0000000000 65535 f \n/Bad 1\n",
+            "lost in a string" => Row(five) + "0000000000 65535 f \n(open\n",
             "dictionary" => Invariant($"{five:D10} 00000 x \n0000000000 00002\n<< /A 1 >>\n/Bad 1\n"),
             _ => throw new ArgumentOutOfRangeException(nameof(rest), rest, null),
         });

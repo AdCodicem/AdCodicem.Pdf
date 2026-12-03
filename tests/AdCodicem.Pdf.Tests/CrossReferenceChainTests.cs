@@ -2313,6 +2313,22 @@ public class CrossReferenceChainTests
     }
 
     [Fact]
+    public void A_string_that_does_not_close_past_a_table_s_fault_carries_the_search_for_its_trailer_no_further_than_its_line()
+    {
+        // The middle table's rows end in a string that does not close, and it has no trailer: its revision ends past it, and
+        // the next revision holds a parenthesis, then a trailer keyword with no table before it. The search skips the string to
+        // the end of its line only, ends at the startxref keyword, and takes no other revision's trailer for the table's (#434).
+        var (file, _, middle, _) = FaultedTableFiles.Pdfmaker("lost in a string", "startxref\n0\n%%EOF\n%)\ntrailer\n<< /Size 7 /ID [<05> <06>] >>\n");
+
+        using var document = PdfDocument.Open(file);
+
+        var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
+        faulted.Trailer.Should().BeNull();
+        faulted.PreviousHandedOn.Should().BeFalse();
+        document.Trailer.GetRaw(PdfName.ID).Should().BeNull();
+    }
+
+    [Fact]
     public void The_search_for_a_trailer_past_rows_a_guard_cut_ends_with_the_table_s_revision()
     {
         // MaxXRefSectionLength cuts the middle table among its rows, which run, with no trailer, into the newest table written
@@ -2461,6 +2477,59 @@ public class CrossReferenceChainTests
             .Where(f => f.RuleId != PdfValidationRuleIds.XRefCheckedInPart).Select(f => (f.RuleId, f.Message, f.Location.Position));
         cutFindings.Should().Equal(new PdfValidator().Validate(whole).Findings.Select(f => (f.RuleId, f.Message, f.Location.Position)));
         cut.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.TrailerCutByLimit);
+    }
+
+    [Theory]
+    [InlineData("/startxref 1")]
+    [InlineData("/xref 1")]
+    [InlineData("/trailer 1")]
+    [InlineData("(a startxref)")]
+    [InlineData("(a (trailer) \\) xref)")]
+    public void A_keyword_within_a_name_or_a_string_past_a_table_s_fault_neither_ends_nor_starts_its_trailer(string stray)
+    {
+        // Past the middle table's rows, a name or a literal string holds the startxref, xref or trailer keyword: the search
+        // for the table's trailer skips them as the lexer reads them, finds the table's own trailer, merges its /ID and goes
+        // on through its /Prev to the oldest table (#434).
+        var (file, oldest, middle, _) = FaultedTableFiles.Revisions("stray " + stray);
+
+        using var document = PdfDocument.Open(file);
+
+        var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
+        faulted.PreviousHandedOn.Should().BeTrue();
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == oldest && section.NamedFrom == middle);
+        document.Trailer.GetRaw(PdfName.ID).Should().BeOfType<PdfArray>();
+    }
+
+    [Theory]
+    [InlineData("8 0 R", true)]
+    [InlineData("{previous}.0", false)]
+    public void A_prev_written_whole_before_a_guard_cut_a_faulted_table_s_trailer_is_judged_as_a_whole_read_judges_it(string prev, bool hidden)
+    {
+        // The faulted table's trailer runs past MaxTrailerLength, its /Prev written whole before the cut: a reference to object
+        // 8, which MaxObjectLength cuts, or a real with no fractional part. The validator says of it what it says of the whole
+        // read: the value written as the specification does not allow, and, where it leads to what a guard hides, that the
+        // older sections were not checked (#434).
+        var (file, _, middle, _) = FaultedTableFiles.Revisions(
+            "stray", prev, trailer: " /Pad (" + new string('p', 70 * 1024) + ")", eight: "(" + new string('e', 2048) + ")");
+        var limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 };
+
+        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits with { MaxTrailerLength = 1024 * 1024 } });
+        using var cut = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        cut.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.TrailerCutByLimit);
+        var judged = Judged(cut);
+        judged.Should().Equal(Judged(whole));
+        judged.Select(f => f.RuleId).Should().Equal(hidden
+            ? [PdfValidationRuleIds.FileTrailerValueWrong, PdfValidationRuleIds.XRefCheckedInPart]
+            : [PdfValidationRuleIds.FileTrailerValueWrong]);
+
+        static List<(string RuleId, string Message, long? Position)> Judged(PdfDocument document) =>
+        [
+            .. new PdfValidator().Validate(document).Findings
+                .Where(f => f.RuleId == PdfValidationRuleIds.FileTrailerValueWrong ||
+                    (f.RuleId == PdfValidationRuleIds.XRefCheckedInPart && f.Message.Contains("names older sections", StringComparison.Ordinal)))
+                .Select(f => (f.RuleId, f.Message, f.Location.Position)),
+        ];
     }
 
     [Theory]

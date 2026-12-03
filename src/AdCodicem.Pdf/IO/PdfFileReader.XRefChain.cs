@@ -416,10 +416,15 @@ internal sealed partial class PdfFileReader
                     // written whole before the cut apart too (#324), but its fault stopped its rows, not a guard: that /Prev
                     // is judged as a whole read of the table judges it, once the table is reported, as that read reports it
                     // first, and its /XRefStm, which a whole read does not follow, is not judged. Where it starts is
-                    // reached, as for a stream the chain goes on past (#208): a /Prev that names it again loops.
-                    var judged = section is { TrailerCutByLimit: true, Trailer: { } cutTrailer }
-                        ? SectionOffset(cutTrailer, PdfName.Prev, section.Offset, out _)
-                        : _previousPastGuard;
+                    // reached, as for a stream the chain goes on past (#208): a /Prev that names it again loops. A /Prev that
+                    // leads to what a guard hides is the section's to say, as a whole read's would be (#434).
+                    var judged = _previousPastGuard;
+
+                    if (section is { TrailerCutByLimit: true, Trailer: { } cutTrailer })
+                    {
+                        judged = SectionOffset(cutTrailer, PdfName.Prev, section.Offset, out var hidden);
+                        section.ChainHiddenByGuard = hidden;
+                    }
 
                     if (judged >= 0)
                     {

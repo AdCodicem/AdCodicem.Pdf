@@ -581,7 +581,8 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// <para>
     /// The rows are searched a piece at a time for the first byte no table holds, so that reaching the trailer costs a
-    /// read of them, not memory for them. A comment is skipped, as the lexer skips it. Anything else that is no part of a
+    /// read of them, not memory for them. A comment is skipped, as the lexer skips it, and so are a name and a literal string,
+    /// whose bytes start no keyword (#434), a string up to the end of its line at most. Anything else that is no part of a
     /// table — a damaged row, a stray token — is the section's fault, and the search goes on past it to the trailer
     /// keyword, which a reader that read the rows would reach as well: the trailer names the encryption, which must not be
     /// lost to damage the guard hid. <paramref name="from"/> starts a line, or a token, outside any comment.
@@ -590,7 +591,7 @@ internal sealed partial class PdfFileReader
     /// The search ends at the trailer keyword, at a dictionary no keyword introduces nor follows — one the keyword follows
     /// is something no table holds, and the keyword's dictionary the trailer (<see cref="TrailerKeywordPast"/>, #375) —, at
     /// the end of the table's revision, or at the end of the file. The revision ends at a <c>startxref</c> keyword, or
-    /// another table's <c>xref</c>, outside any comment: a token no table holds, as a reader that read the rows would take
+    /// another table's <c>xref</c>, outside any comment, name or string: a token no table holds, as a reader that read the rows would take
     /// it, so that the search never takes another revision's trailer for the table's, and ends there with none. A
     /// dictionary or the end of the file is a missing trailer, as where no guard stopped the reader, unless something no
     /// table holds came first, which is then all the section is judged by; a dictionary the rows run into is read as the
@@ -616,7 +617,8 @@ internal sealed partial class PdfFileReader
         var stray = -1L;
         var found = -1L;
         var dictionary = -1L;
-        var comment = false;
+        var skipping = Skipped.Nothing;
+        var depth = 0L;
         var revisionEnded = false;
         var piece = XRefWindow;
 
@@ -640,9 +642,13 @@ internal sealed partial class PdfFileReader
             while (at < span.Length)
             {
                 var rest = span[at..];
-                var next = comment ? rest.IndexOfAny((byte)'\r', (byte)'\n')
-                    : stray < 0 ? rest.IndexOfAnyExcept(TableBytes)
-                    : rest.IndexOfAny(TrailerSearchBytes);
+                var next = skipping switch
+                {
+                    Skipped.Comment => rest.IndexOfAny((byte)'\r', (byte)'\n'),
+                    Skipped.Name => rest.IndexOfAny(NameEndBytes),
+                    Skipped.String => rest.IndexOfAny(StringSearchBytes),
+                    _ => stray < 0 ? rest.IndexOfAnyExcept(TableBytes) : rest.IndexOfAny(TrailerSearchBytes),
+                };
 
                 if (next < 0)
                 {
@@ -652,9 +658,24 @@ internal sealed partial class PdfFileReader
 
                 at += next;
 
-                if (comment)
+                if (skipping == Skipped.String && span[at] is not ((byte)'\r' or (byte)'\n'))
                 {
-                    comment = false;
+                    // A backslash escapes the byte after it, which may start the next piece; parentheses nest, balanced
+                    // (7.3.4.2), as the lexer reads them. An end of line, escaped or not, ends what is skipped: a string
+                    // that runs over lines in damaged bytes would otherwise carry the search past the end of the revision,
+                    // and each table's search over the rest of the file.
+                    var b = span[at];
+                    at += b == (byte)'\\' && !(at + 1 < span.Length && span[at + 1] is (byte)'\r' or (byte)'\n') ? 2 : 1;
+                    depth += b == (byte)'(' ? 1 : b == (byte)')' ? -1 : 0;
+                    skipping = depth == 0 ? Skipped.Nothing : Skipped.String;
+                    continue;
+                }
+
+                if (skipping != Skipped.Nothing)
+                {
+                    // The end of a comment's or a string's line, or what ends a name, which is looked at next as anything else
+                    // is.
+                    skipping = Skipped.Nothing;
                     continue;
                 }
 
@@ -667,7 +688,16 @@ internal sealed partial class PdfFileReader
 
                 if (head[0] == (byte)'%')
                 {
-                    comment = true;
+                    skipping = Skipped.Comment;
+                    at++;
+                }
+                else if (head[0] is (byte)'/' or (byte)'(')
+                {
+                    // A name, or a literal string, is skipped as the lexer reads it, so that a keyword written within it ends
+                    // nothing and starts no trailer (#434): /startxref, (a startxref) or /trailer.
+                    NoteStray(head, start + at, ref stray, section);
+                    skipping = head[0] == (byte)'/' ? Skipped.Name : Skipped.String;
+                    depth = 1;
                     at++;
                 }
                 else if (head.StartsWith("<<"u8))
@@ -775,6 +805,22 @@ internal sealed partial class PdfFileReader
         section.Fault ??= string.Create(
             CultureInfo.InvariantCulture,
             $"it holds {DescribeToken(new PdfLexer(head).Read())} at offset {position}, where a subsection or the trailer should start");
+    }
+
+    /// <summary>What the search for a trailer past the rows is crossing (<see cref="ReadTrailerPastRows"/>).</summary>
+    private enum Skipped
+    {
+        /// <summary>Nothing: each byte is looked at.</summary>
+        Nothing,
+
+        /// <summary>A comment, up to the end of its line.</summary>
+        Comment,
+
+        /// <summary>A name, up to the white space or delimiter that ends it.</summary>
+        Name,
+
+        /// <summary>A literal string, up to the parenthesis that balances its first, or the end of a line.</summary>
+        String,
     }
 
     /// <summary>
