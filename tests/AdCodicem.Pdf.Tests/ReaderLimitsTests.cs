@@ -1756,7 +1756,7 @@ public class ReaderLimitsTests
     [Theory]
     [InlineData("decoded stream", "The /ASCIIHexDecode data decodes to more than 1 byte; decoding stopped there.")]
     [InlineData("stream length", "A stream's data runs past 1 byte; only what lies within it was read.")]
-    [InlineData("object", "Object 1 runs past 1 byte, its stream data aside; only what lies within it was read.")]
+    [InlineData("object", "The header of the object at this place runs past 1 byte; no object was read there.")]
     [InlineData("section length", "The cross-reference table runs past 1 byte before its first entry; none of its entries was read.")]
     [InlineData("section count", "The cross-reference chain has more than 1 section; the older ones were not read.")]
     [InlineData("cross-reference stream", "The object read as a cross-reference stream runs past 1 byte before it says what it is; only what lies within it was read.")]
@@ -9235,7 +9235,7 @@ public class ReaderLimitsTests
     /// </summary>
     private static string IndexState(PdfDocument document) =>
         document.WasRepaired ? "rebuilt"
-        : document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered) ? "catalog recovered"
+        : document.Reader.Structure.CatalogFoundAs > 0 ? "catalog recovered"
         : "as written";
 
     /// <summary>

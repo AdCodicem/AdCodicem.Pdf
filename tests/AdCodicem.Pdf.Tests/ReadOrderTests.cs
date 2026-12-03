@@ -2118,7 +2118,7 @@ public class ReadOrderTests
             document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitObject && entry.Position == rows[4])
                 .Select(entry => entry.ToString()).Should().Equal(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Warning limit.object at {rows[4]}: Object 4 runs past 1 KB, its stream data aside; only what lies within it was read. Raise PdfReaderLimits.MaxObjectLength to read past it."));
+                    $"Warning limit.object at {rows[4]}: The header of the object at this place runs past 1 KB; no object was read there. Raise PdfReaderLimits.MaxObjectLength to read past it."));
             document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
         }
     }

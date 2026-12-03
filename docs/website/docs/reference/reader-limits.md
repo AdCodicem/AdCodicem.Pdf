@@ -403,8 +403,9 @@ says which tokens are kept, and how the byte past the bound decides):
 - An array or a dictionary the bound leaves open is kept as far as it was read; what holds it is one the guard cut,
   reported under its code.
 - A guard reached on a header that several entries place at one offset is reported once there, naming none of the
-  objects ([#451](https://github.com/AdCodicem/AdCodicem.Pdf/issues/451)); and a `/Root` the trailer's bound hides is
-  reported as the guard alone, the catalog found as before
+  objects ([#451](https://github.com/AdCodicem/AdCodicem.Pdf/issues/451)); and a `/Root` a guard hides — the trailer's
+  bound cutting it, or another guard keeping a trailer or the object it names unread — is reported as the guard alone,
+  the catalog found as before
   ([#423](https://github.com/AdCodicem/AdCodicem.Pdf/issues/423)).
 
 ## `ThrowOnLimit`
