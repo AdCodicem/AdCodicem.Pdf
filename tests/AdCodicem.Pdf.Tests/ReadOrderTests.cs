@@ -222,6 +222,36 @@ public class ReadOrderTests
         first.Diagnostics.Select(diagnostic => diagnostic.Code)
             .Should().NotContain([PdfDiagnosticCodes.StreamLengthInvalid, PdfDiagnosticCodes.ObjectStreamUnreadable, PdfDiagnosticCodes.FilterFailed]);
         first.GetObject(new PdfObjectId(read[1])).ToString().Should().Be(shape == "a stream's /Length" ? "<<stream of 10 bytes>>" : "\"thirty\"");
+        first.GetObject(new PdfObjectId(read[2])).ToString().Should().Be(shape == "a stream's /Length" ? "10" : "\"thirty-one\"");
+    }
+
+    /// <summary>Gives the dictionaries and orders of <see cref="ExpansionShapes.StreamNumberListedLater"/>.</summary>
+    public static TheoryData<string, string> StreamNumberListedLater() => ExpansionShapes.StreamNumberListedLaterCases();
+
+    [Theory]
+    [MemberData(nameof(StreamNumberListedLater))]
+    public void A_rebuild_a_read_sets_off_takes_no_member_from_an_object_stream_whose_number_a_later_one_lists_as_a_rebuild_run_first(string entries, string order)
+    {
+        // Object stream 20, written last, lists an object 10, which leaves 10 no object stream, and object 6, written directly,
+        // is 10's member too; a table places object 4 at the catalog's header. Reading 4 rebuilds the index while 4 is loaded,
+        // and the rebuild is finished once no load is in flight; or it runs first, by settling. Both take 20 in first, and
+        // read 6, 7 and 10, and report, alike, whatever order the numbers are met in (#356).
+        var file = ExpansionShapes.StreamNumberListedLater(entries, order, chain: true);
+        using var first = PdfDocument.Open(file);
+        using var inFlight = PdfDocument.Open(file);
+
+        first.Reader.SettleIndex();
+
+        foreach (var number in (int[])[4, 6, 7, 10])
+        {
+            inFlight.GetObject(new PdfObjectId(number)).ToString().Should().Be(first.GetObject(new PdfObjectId(number)).ToString());
+        }
+
+        inFlight.WasRepaired.Should().BeTrue();
+        inFlight.Diagnostics.Select(diagnostic => diagnostic.ToString())
+            .Should().Equal(first.Diagnostics.Select(diagnostic => diagnostic.ToString()));
+        first.GetObject(new PdfObjectId(6)).AsText().Should().Be("six written directly");
+        first.GetObject(new PdfObjectId(7)).AsText().Should().Be("seven in 30");
     }
 
     [Fact]

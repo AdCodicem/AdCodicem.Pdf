@@ -327,8 +327,9 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Records where the document's reports stand, and what it holds as reported once, for
     /// <see cref="WithdrawReportsSince"/>. It copies what it records: it is taken as a rebuild's scan begins — brought past
-    /// the scan to mark the loads in flight and their finish (<see cref="BringForward"/>) —, and as each finish after one the
-    /// source failed begins: once a document, and once more for each rebuild or finish the source fails.
+    /// the scan to mark the loads in flight and their finish (<see cref="BringForward"/>) —, as the expansion of the object
+    /// streams of a rebuild run with no load in flight begins (<see cref="ExpandEachObjectStream"/>), and as each finish after
+    /// one the source failed begins: twice a document at most, and once more for each rebuild or finish the source fails.
     /// </summary>
     private ReportsMark MarkReports() => new(
         _diagnostics.GetMarkWithDecodingReports(),
@@ -713,19 +714,24 @@ internal sealed partial class PdfFileReader
     /// <para>
     /// What a round reads besides the object it tells or decodes is noted: a stream's <c>/Length</c>, an object stream's
     /// <c>/Type</c>, <c>/N</c>, <c>/First</c>, <c>/Filter</c> and <c>/DecodeParms</c>, and what the objects they name lead
-    /// to, through objects written directly too, as reading them follows it. A round that then changes the entry of a
-    /// number it read — a member of a stream written before the one that read it, or one no stream had taken in yet, a
-    /// definition a member replaces —, or gives back to the scan's definition a number the round before took in that loads
-    /// as an object stream, read what the index it leaves does not give: what it read and reported is withdrawn, where it
-    /// filled the index with it, and the next round reads every object again from that index, and every definition a member
-    /// replaced (#356). A stream's <c>/Length</c> or an object stream's <c>/Type</c> that a member gives, and a member of a
-    /// stream written before it that an object stream's dictionary names, so take a second round. What the last round read
-    /// and reported stands, the guard it reached first is the one a document opened to throw on one throws once the index
-    /// is whole, and the definitions it met again are the ones reported.
+    /// to, through objects written directly too, as reading them follows it. A stream whose decoding read a number that a
+    /// stream taken in after it then gives another entry is decoded again in the round, once, the streams so met taken in
+    /// again in their order, so that the members they give reach the index for the next round: a chain of object streams
+    /// each decoded through a member of the stream written before it is so taken in whole in one round. A round that changes
+    /// the entry of a number it read — a member of a stream written before the one that read it, or one no stream had taken
+    /// in yet, a definition a member replaces —, or gives back to the scan's definition a number the round before took in
+    /// that loads as an object stream, read what the index it leaves does not give: what it read and reported is withdrawn,
+    /// where it filled the index with it, and the next round reads every object again from that index, and every definition
+    /// a member replaced (#356). A stream's <c>/Length</c> or an object stream's <c>/Type</c> that a member gives, and a
+    /// member of a stream written before it that an object stream's dictionary names, so take a second round. What the last
+    /// round read and reported stands, the guard it reached first is the one a document opened to throw on one throws once
+    /// the index is whole, and the definitions it met again are the ones reported.
     /// </para>
     /// <para>
-    /// The rounds stop at <see cref="ExpansionRounds"/>: the index the last one leaves stands. What it read is let go, to be
-    /// read again from that index (<see cref="ForgetObjectsRead"/>), and so it is where a member replaced a definition.
+    /// The rounds stop at <see cref="ExpansionRounds"/>: the last decodes no stream again, and the index it leaves stands.
+    /// What it read is let go, to be read again from that index (<see cref="ForgetObjectsRead"/>), and so it is where a
+    /// member replaced a definition, or where its loads decoded an object stream as often as
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> lets them in a round (<see cref="GetObjectStream"/>).
     /// </para>
     /// </remarks>
     /// <param name="redefinitions">
@@ -749,13 +755,15 @@ internal sealed partial class PdfFileReader
             ExceptionDispatchInfo? reached = null;
             redefinitions = scanned.Copy();
 
-            var stale = TakeInObjectStreams(expansion, redefinitions, room, ref reached);
+            var last = round == ExpansionRounds;
+            var stale = TakeInObjectStreams(expansion, redefinitions, room, last, ref reached);
 
-            if (!stale || round == ExpansionRounds)
+            if (!stale || last)
             {
-                // What the last round read through an entry it changed afterward, or before a member replaced a definition, is
-                // let go, the exceptions loads kept among it, to be read again from the index the expansion leaves.
-                if (stale || expansion.Replaced)
+                // What the last round read through an entry it changed afterward, before a member replaced a definition, or
+                // through an object stream its loads could not decode again, is let go, the exceptions loads kept among it, to
+                // be read again from the index the expansion leaves.
+                if (stale || expansion.Replaced || expansion.Cut)
                 {
                     ForgetObjectsRead();
                 }
@@ -776,28 +784,33 @@ internal sealed partial class PdfFileReader
     /// <summary>How many rounds the expansion of a rebuilt index's object streams runs at most (<see cref="ExpandEachObjectStream"/>).</summary>
     /// <remarks>
     /// A round reads what the round before took in, and each costs what the first does: it loads each object the index
-    /// places in the file once, the definitions members replaced among them, and decodes each object stream once, so that
-    /// the expansion reads the file's objects four times at most, whatever they hold. ISO 32000-1 (7.5.7) keeps the object
-    /// of an object stream's <c>/Length</c> out of every object stream: what a stream's length, or an object stream's other
-    /// entries, take from a member takes a second round; a third, a member that lies in an object stream whose own entries
-    /// take a member of a stream written before it; a fourth, one step further. No writer chains object streams so, and a
-    /// rebuild reads a file whose index is damaged. A file whose rounds never settle — an object stream that lists the number
-    /// of the stream whose member its own entries name — runs them all, and its last round stands.
+    /// places in the file once, the definitions members replaced among them, and decodes each object stream once, and once
+    /// more where a stream it takes in afterward changes what that decoding read. The loads decode the object streams they
+    /// read from too, each once in a round and again as often as <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>
+    /// lets them (<see cref="GetObjectStream"/>): the expansion reads the file's objects four times at most, and decodes each
+    /// object stream a bounded number of times, whatever they hold. ISO 32000-1 (7.5.7) keeps the object of an object
+    /// stream's <c>/Length</c> out of every object stream: what a stream's length, or an object stream's other entries, take
+    /// from a member takes a second round, a chain of object streams each decoded through a member of the stream written
+    /// before it included; a third, an object stream whose <c>/Type</c> is a member of a stream the second round alone
+    /// tells; a fourth, one step further. No writer chains object streams so, and a rebuild reads a file whose index is
+    /// damaged. A file whose rounds never settle — an object stream that lists the number of the stream whose member its own
+    /// entries name — runs them all, and its last round stands.
     /// </remarks>
     private const int ExpansionRounds = 4;
 
     /// <summary>
     /// Runs a round of the expansion (<see cref="ExpandEachObjectStream"/>): tells the object streams among the objects the
-    /// index places in the file, takes in their members from the stream written last to the first, and gives back to the
-    /// scan's definitions what the round before took in that this one does not.
+    /// index places in the file, takes in their members from the stream written last to the first, decodes again, unless
+    /// <paramref name="last"/>, the streams whose decoding read a number a stream taken in after them changed, and gives back
+    /// to the scan's definitions what the round before took in that this one does not.
     /// </summary>
     /// <returns>
     /// Whether the round read a number whose entry it then changed, or gave back to the scan's definition a number that loads
     /// as an object stream.
     /// </returns>
-    private bool TakeInObjectStreams(Expansion expansion, Redefinitions redefinitions, int room, ref ExceptionDispatchInfo? reached)
+    private bool TakeInObjectStreams(Expansion expansion, Redefinitions redefinitions, int room, bool last, ref ExceptionDispatchInfo? reached)
     {
-        expansion.Begin();
+        expansion.Begin(decodesAgain: !last);
         _expansion = expansion;
 
         try
@@ -828,35 +841,43 @@ internal sealed partial class PdfFileReader
             {
                 streams.Sort(static (a, b) => b.Position.CompareTo(a.Position));
 
-                foreach (var stream in streams)
+                for (var place = 0; place < streams.Count; place++)
                 {
-                    // A stream written after this one that lists its number leaves it no object stream.
-                    if (!expansion.Taken.ContainsKey(stream.Number))
-                    {
-                        TakeInMembers(stream, expansion, redefinitions, room, ref reached);
-                    }
+                    TakeInMembers(streams, place, expansion, redefinitions, room, ref reached);
+                }
+
+                // Each stream once at most: the round is stale, having read what it changed, and the next reads every stream
+                // again through what these took in.
+                while (expansion.TryTakeNextAgain(out var place))
+                {
+                    TakeInMembers(streams, place, expansion, redefinitions, room, ref reached);
                 }
             }
+
+            GiveBackWhatTheRoundBeforeTook(expansion, ref reached);
         }
         finally
         {
             _expansion = null;
         }
 
-        GiveBackWhatTheRoundBeforeTook(expansion, ref reached);
         return expansion.Stale;
     }
 
     /// <summary>
     /// Reads, in a round after the first, the definition of <paramref name="number"/> the scan found, which a member the round
-    /// before took in replaced, as the first round read it to tell whether it is an object stream: what reading it meets is
-    /// reported, whatever round the expansion ends with, and nothing of it is kept or noted by the number, which the index
+    /// before took in replaced, as the first round read it to tell whether it is an object stream — the number among the loads
+    /// in flight, so that a reference back to it reads as null, whatever the index now places there —: what reading it meets
+    /// is reported, whatever round the expansion ends with, and nothing of it is kept or noted by the number, which the index
     /// no longer places there.
     /// </summary>
     private void ReadReplacedDefinition(int number, XRefEntry definition, ref ExceptionDispatchInfo? reached)
     {
         var top = _expansionTop;
         _expansionTop = number;
+        var loading = _loading.Add(number);
+        var outerDeepest = _deepest;
+        _deepest = _loading.Count;
 
         try
         {
@@ -869,24 +890,53 @@ internal sealed partial class PdfFileReader
         }
         finally
         {
+            if (loading)
+            {
+                _loading.Remove(number);
+            }
+
+            _deepest = Math.Max(outerDeepest, _deepest);
             _expansionTop = top;
+
+            // What the read kept for itself alone is let go as it ends, as a load's frame lets it go (Resolve).
+            if (_loading.Count == 0 && _keptForRead is not null)
+            {
+                ForgetKeptForRead();
+            }
+
+            if (_loading.Count == 0 && _cutKeptForRead is not null)
+            {
+                KeepLastCutReads();
+            }
         }
     }
 
     /// <summary>
-    /// Decodes object stream <paramref name="stream"/> and takes its members into the rebuilt index where they outrank what
-    /// the scan gave: a member counts where its stream lies, and replaces a definition written before it; a number a stream
-    /// written after it took in, or that it listed before, keeps that place.
+    /// Decodes the object stream at <paramref name="place"/> among <paramref name="streams"/>, unless a stream written after
+    /// it listed its number, and takes its members into the rebuilt index where they outrank what the scan gave: a member
+    /// counts where its stream lies, and replaces a definition written before it; a number a stream written after it took
+    /// in, or that it listed before, keeps that place.
     /// </summary>
-    /// <param name="stream">Where the object stream lies, and its number.</param>
+    /// <param name="streams">Where the round's object streams lie, and their numbers, the stream written last first.</param>
+    /// <param name="place">Where the stream is among <paramref name="streams"/>.</param>
     /// <param name="expansion">What the round under way took in.</param>
     /// <param name="redefinitions">Receives the definitions met again.</param>
     /// <param name="room">How many numbers the scan did not find the index has room for.</param>
     /// <param name="reached">Receives the exception a document opened to throw asked for, unless one is held already.</param>
     private void TakeInMembers(
-        (long Position, int Number) stream, Expansion expansion, Redefinitions redefinitions, int room, ref ExceptionDispatchInfo? reached)
+        List<(long Position, int Number)> streams, int place, Expansion expansion, Redefinitions redefinitions, int room, ref ExceptionDispatchInfo? reached)
     {
+        var stream = streams[place];
+
+        // A stream written after this one that lists its number leaves it no object stream.
+        if (expansion.Taken.ContainsKey(stream.Number))
+        {
+            return;
+        }
+
+        expansion.Decoding = place;
         var contents = DecodeObjectStream(stream.Number, ref reached);
+        expansion.Decoding = -1;
 
         if (contents is null)
         {
@@ -922,6 +972,14 @@ internal sealed partial class PdfFileReader
             }
             else if (HasRoomInRebuild(room > expansion.Added, stream.Position, ref reached))
             {
+                // The numbers the round before took in past the scan's stay in the index until the round gives them back:
+                // where they leave no room for one it does not hold, those this round has not taken are given back now, so
+                // that no round holds more numbers than the bound.
+                if (!IndexHasRoom && !_xref.TryGet(member, out _))
+                {
+                    GiveBackAddedBefore(expansion);
+                }
+
                 Take(expansion, member, XRefEntry.Compressed(stream.Number, index));
                 expansion.Added++;
             }
@@ -930,7 +988,8 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Takes <paramref name="entry"/> into the rebuilt index for <paramref name="number"/>, in the round under way: what was
-    /// read of the number is let go where its entry changes, and the round is stale where it read the number before.
+    /// read of the number is let go where its entry changes, the round is stale where it read the number before, and the
+    /// streams whose decoding read it are decoded again (<see cref="Expansion.Changed"/>).
     /// </summary>
     private void Take(Expansion expansion, int number, XRefEntry entry)
     {
@@ -938,7 +997,7 @@ internal sealed partial class PdfFileReader
 
         if (!_xref.TryGet(number, out var held) || held != entry)
         {
-            expansion.Stale |= expansion.Reads.Contains(number);
+            expansion.Changed(number);
             ForgetObject(number);
             _xref.Set(number, entry);
         }
@@ -974,16 +1033,7 @@ internal sealed partial class PdfFileReader
                 }
             }
 
-            _xref.DropTentative();
-            _xref.StartTentative();
-
-            foreach (var number in expansion.Layer)
-            {
-                if (expansion.Scanned(number) is null)
-                {
-                    _xref.Set(number, expansion.Taken[number]);
-                }
-            }
+            RecordAddedInOrder(expansion);
         }
 
         expansion.Previous = expansion.Layer;
@@ -1000,14 +1050,76 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
+    /// Gives back, mid-round, the numbers past the scan's the round before took in that the round under way has not taken in
+    /// yet, which leave the index no room for one more: the round is stale where it read one, which it may take in again
+    /// afterward, room counted for it again. Once a round: the index then holds the scan's numbers and the round's own.
+    /// </summary>
+    private void GiveBackAddedBefore(Expansion expansion)
+    {
+        if (expansion.Previous is not { } previous || expansion.GaveBackAdded)
+        {
+            return;
+        }
+
+        expansion.GaveBackAdded = true;
+
+        foreach (var number in previous)
+        {
+            if (!expansion.Taken.ContainsKey(number) && expansion.Scanned(number) is null)
+            {
+                expansion.Stale |= expansion.Reads.Contains(number);
+                ForgetObject(number);
+            }
+        }
+
+        RecordAddedInOrder(expansion);
+    }
+
+    /// <summary>
+    /// Records anew, tentatively, the numbers past the scan's the round under way took in, in the order it took them, and
+    /// drops the others recorded so (<see cref="PdfXRefTable.DropTentative"/>).
+    /// </summary>
+    private void RecordAddedInOrder(Expansion expansion)
+    {
+        _xref.DropTentative();
+        _xref.StartTentative();
+
+        foreach (var number in expansion.Layer)
+        {
+            if (expansion.Scanned(number) is null)
+            {
+                _xref.Set(number, expansion.Taken[number]);
+            }
+        }
+    }
+
+    /// <summary>
     /// What the rounds of the expansion of a rebuilt index's object streams hold (<see cref="ExpandEachObjectStream"/>): the
     /// scan's entry of each number a round took in, the numbers the round before took in, and what the round under way took
-    /// in, read and added.
+    /// in, read, added, decodes again and decoded.
     /// </summary>
     private sealed class Expansion
     {
         /// <summary>The entry the scan gave each number a round took in, or null for a number it did not find.</summary>
         private readonly Dictionary<int, XRefEntry?> _scanned = new(SeededComparer.Instance);
+
+        /// <summary>
+        /// The places among the round's object streams of those whose decoding read each number, by the number read; null
+        /// until one is noted, and in a round that decodes no stream again.
+        /// </summary>
+        private Dictionary<int, List<int>>? _readBy;
+
+        /// <summary>The places of the streams the round decodes again, the first place first; null until one is queued.</summary>
+        private PriorityQueue<int, int>? _again;
+
+        /// <summary>The places of the streams the round queued to decode again, each queued once in a round.</summary>
+        private HashSet<int>? _queued;
+
+        /// <summary>How many times the round's loads decoded each object stream, by its number; null until one did.</summary>
+        private Dictionary<int, long>? _decodings;
+
+        /// <summary>Whether the round decodes again the streams whose decoding read a number a later take-in changed.</summary>
+        private bool _decodesAgain;
 
         /// <summary>Gets or sets the numbers the round before took in, in the order it took them; null in the first round.</summary>
         public List<int>? Previous { get; set; }
@@ -1030,8 +1142,26 @@ internal sealed partial class PdfFileReader
         /// <summary>Gets or sets whether a member the round under way took in replaced a definition the scan found.</summary>
         public bool Replaced { get; set; }
 
-        /// <summary>Starts a round, which holds nothing yet.</summary>
-        public void Begin()
+        /// <summary>
+        /// Gets or sets whether the round under way gave back already the numbers past the scan's the round before took in
+        /// that it had not taken (<see cref="GiveBackAddedBefore"/>).
+        /// </summary>
+        public bool GaveBackAdded { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether a load of the round under way read an object as null for want of decoding its object stream
+        /// again (<see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>).
+        /// </summary>
+        public bool Cut { get; set; }
+
+        /// <summary>
+        /// Gets or sets the place among the round's object streams of the one whose members the round is taking in, while it
+        /// is decoded; -1 otherwise.
+        /// </summary>
+        public int Decoding { get; set; } = -1;
+
+        /// <summary>Starts a round, which holds nothing yet, and decodes streams again where <paramref name="decodesAgain"/> says so.</summary>
+        public void Begin(bool decodesAgain)
         {
             Taken = new(SeededComparer.Instance);
             Layer = [];
@@ -1039,13 +1169,86 @@ internal sealed partial class PdfFileReader
             Added = 0;
             Stale = false;
             Replaced = false;
+            GaveBackAdded = false;
+            Cut = false;
+            Decoding = -1;
+            _decodesAgain = decodesAgain;
+            _readBy = null;
+            _again = null;
+            _queued = null;
+            _decodings = null;
         }
 
         /// <summary>
         /// Notes that the round read object <paramref name="number"/>, besides the object it tells or decodes: a load or a
-        /// decoding it makes, or one they make in turn, resolved it.
+        /// decoding it makes, or one they make in turn, resolved it; and, while it takes a stream's members in, that the
+        /// stream's decoding did.
         /// </summary>
-        public void NoteRead(int number) => Reads.Add(number);
+        public void NoteRead(int number)
+        {
+            Reads.Add(number);
+
+            if (Decoding < 0 || !_decodesAgain)
+            {
+                return;
+            }
+
+            _readBy ??= new(SeededComparer.Instance);
+
+            if (!_readBy.TryGetValue(number, out var places))
+            {
+                places = [];
+                _readBy[number] = places;
+            }
+
+            // A decoding reads a number as often as its dictionary names it: noted once.
+            if (places.Count == 0 || places[^1] != Decoding)
+            {
+                places.Add(Decoding);
+            }
+        }
+
+        /// <summary>
+        /// Notes that the round gave <paramref name="number"/> another entry: the round is stale where it read the number,
+        /// and the streams whose decoding read it are queued to decode again, each once in a round.
+        /// </summary>
+        public void Changed(int number)
+        {
+            Stale |= Reads.Contains(number);
+
+            if (_readBy is null || !_readBy.TryGetValue(number, out var places))
+            {
+                return;
+            }
+
+            foreach (var place in places)
+            {
+                if ((_queued ??= []).Add(place))
+                {
+                    (_again ??= new()).Enqueue(place, place);
+                }
+            }
+        }
+
+        /// <summary>Takes the place of the next stream the round decodes again, the first among its streams first.</summary>
+        public bool TryTakeNextAgain(out int place)
+        {
+            place = -1;
+            return _again is not null && _again.TryDequeue(out place, out _);
+        }
+
+        /// <summary>
+        /// Determines whether the round's loads decoded object stream <paramref name="number"/> once and
+        /// <paramref name="passes"/> times again already, and may not decode it again.
+        /// </summary>
+        public bool Spent(int number, int passes) => _decodings is not null && _decodings.TryGetValue(number, out var decoded) && decoded > passes;
+
+        /// <summary>Counts a decoding of object stream <paramref name="number"/> a load of the round makes.</summary>
+        public void CountDecoding(int number)
+        {
+            _decodings ??= new(SeededComparer.Instance);
+            _decodings[number] = _decodings.GetValueOrDefault(number) + 1;
+        }
 
         /// <summary>Records the entry <paramref name="index"/> holds for <paramref name="number"/> as the scan's, unless one is recorded.</summary>
         public void NoteScanned(PdfXRefTable index, int number)

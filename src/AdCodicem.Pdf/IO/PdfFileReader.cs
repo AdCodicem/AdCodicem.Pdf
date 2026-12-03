@@ -281,7 +281,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// A caller's reads are read the same whatever it let go. The library's own walks of a document weigh what they decode
     /// again against <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, a guard (<see cref="BeginWalk"/>): two
     /// streams that each decode past half the budget, read from in turn, would otherwise decode a whole stream for each
-    /// object the walk reads (#181).
+    /// object the walk reads (#181). So does each round of a rebuild's taking in of the object streams, for each object its
+    /// loads read (<see cref="Expansion.Spent"/>, #356).
     /// </remarks>
     private const long ObjectStreamBudget = 32L * 1024 * 1024;
 
@@ -505,6 +506,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// (<see cref="ReachWalkDecodes"/>): once a document, wherever the walks that reach it leave a stream undecoded.
     /// </summary>
     private static readonly (PdfLimit Limit, long Position) WalkDecodesReported = (PdfLimit.ObjectStreamDecodes, long.MinValue);
+
+    /// <summary>
+    /// What the report of <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> a round of a rebuild's taking in of the
+    /// object streams reaches is held under among the guards reported (<see cref="ReachExpansionDecodes"/>): once a round,
+    /// each round's reports withdrawn as the next begins.
+    /// </summary>
+    private static readonly (PdfLimit Limit, long Position) ExpansionDecodesReported = (PdfLimit.ObjectStreamDecodes, long.MinValue + 1);
 
     /// <summary>
     /// Stands in <see cref="_limitsReached"/> for the report that the loads' nesting, or the stack beside it, cut a load:
@@ -1044,8 +1052,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// The round of the expansion of a rebuilt index's object streams under way, which notes what its loads and decodings
-    /// read, and those they make in turn, besides the object it tells or decodes (<see cref="_expansionTop"/>); null outside
-    /// a round (<see cref="TakeInObjectStreams"/>).
+    /// read, and those they make in turn, besides the object it tells or decodes (<see cref="_expansionTop"/>), and counts
+    /// the decodings its loads make (<see cref="Expansion.Spent"/>); null outside a round (<see cref="TakeInObjectStreams"/>).
     /// </summary>
     private Expansion? _expansion;
 
@@ -2386,10 +2394,11 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// Determines whether <paramref name="exception"/> is the one the walks' guard throws, which is kept for the walk alone
-    /// (<see cref="KeepWalkThrow"/>).
+    /// (<see cref="KeepWalkThrow"/>): not while a rebuild takes the object streams in, which weighs no walk's decodings, and
+    /// whose own reach of the guard no load keeps (<see cref="ReachExpansionDecodes"/>).
     /// </summary>
-    private static bool IsWalkGuard(PdfLimitExceededException exception) =>
-        exception.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes;
+    private bool IsWalkGuard(PdfLimitExceededException exception) =>
+        !_expandingObjectStreams && exception.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes;
 
     /// <summary>
     /// Lets go of the exceptions kept for loads and decodings that reached a guard, those kept for the walk in progress among

@@ -2914,12 +2914,12 @@ public class HostileInputTests
         // refused, placing it in object stream 0, which is no object number —, in an index a row short of its /Size. Decoding
         // 7 asks for 5, which rebuilds the index. The rebuild takes 7 in first, the stream written last, while 10 is not yet
         // in the index: it reads 7 as far as its first filter, which names none yet, and places 5 and 6 in it. 9 then takes
-        // 10 in, which 7 read: the rebuild takes the streams in again (#356), and decoding 7 asks for 5, which decodes 7
-        // again inside the first decoding, through /ASCIIHexDecode this time, into fewer bytes than its /First: neither
-        // decoding gives anything to keep, and the second to end has nothing to take the place of. 7 now places nothing,
-        // which 5 read, and the third time the rebuild takes the streams in reads 7 as the second did, 5 out of the index:
-        // what the second reported of 7 needing itself is withdrawn, and 6 reads as null. A row of a reserved type, which
-        // once left 5 out of the index, now reads as the null object (#221).
+        // 10 in, which 7 read: 7 is decoded again in that round, and in the next, which takes the streams in again (#356),
+        // and each time decoding 7 asks for 5, which decodes 7 again inside the first decoding, through /ASCIIHexDecode this
+        // time, into fewer bytes than its /First: neither decoding gives anything to keep, and the second to end has nothing
+        // to take the place of. 7 now places nothing, which 5 read, and the third time the rebuild takes the streams in reads
+        // 7 once, 5 out of the index: what the second reported of 7 needing itself is withdrawn, and 6 reads as null. A row
+        // of a reserved type, which once left 5 out of the index, now reads as the null object (#221).
         using var output = new MemoryStream();
         var offsets = new Dictionary<int, long>();
         void Write(string text) => output.Write(Encoding.ASCII.GetBytes(text));
@@ -2953,10 +2953,14 @@ public class HostileInputTests
         output.Write(rows.ToArray());
         Write(string.Create(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(output.ToArray());
+        var bytes = output.ToArray();
+        var dataStart = offsets[7] + bytes.AsSpan((int)offsets[7]).IndexOf("stream\n"u8) + "stream\n".Length;
+        using var source = new OffsetCountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
         var six = document.GetObject(new PdfObjectId(6));
 
         six.Should().BeOfType<PdfNull>();
+        source.Reads.GetValueOrDefault(dataStart).Should().Be(7, "7 is decoded once before the rebuild, three times in its first round, the third inside the second, twice in the second round, the second inside the first, and once in the third");
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(10)).Should().Be(PdfName.Get("ASCIIHexDecode"));
         document.Reader.ObjectStreamBytes.Should().Be(21 + 16, "only object stream 9 is kept: its data, and its header's tables and lookup");

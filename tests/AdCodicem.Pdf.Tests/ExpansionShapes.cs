@@ -126,6 +126,89 @@ internal static class ExpansionShapes
     }
 
     /// <summary>
+    /// Gives the dictionaries object stream 20 of <see cref="StreamNumberListedLater"/> is written with, each with each order
+    /// its numbers can be met in.
+    /// </summary>
+    public static TheoryData<string, string> StreamNumberListedLaterCases()
+    {
+        var data = new TheoryData<string, string>();
+
+        foreach (var entries in (string[])["", "/Extends 99 0 R ", "/Extends [[[[99 0 R]]]] "])
+        {
+            foreach (var order in Orders([20, 10, 6]))
+            {
+                data.Add(entries, order);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// Writes object 6 directly, object stream 30 holding 7, object stream 10 holding 6 and 7, and object stream 20, its
+    /// dictionary holding <paramref name="entries"/>, holding an object 10, their numbers met in <paramref name="order"/>; where
+    /// <paramref name="chain"/> is true, a classic table indexes the catalog, its page tree, and object 4 at the catalog's
+    /// header, so that reading 4 rebuilds the index; otherwise the file has no index to read.
+    /// </summary>
+    public static byte[] StreamNumberListedLater(string entries, string order, bool chain = false)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+
+        if (order != "as written")
+        {
+            foreach (var number in order.Split(' '))
+            {
+                file.Object(int.Parse(number, CultureInfo.InvariantCulture), "null");
+            }
+        }
+
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[4] = rows[1];
+        file.Object(6, "(six written directly)");
+        file.ObjectStream(30, [(7, "(seven in 30)")]);
+        file.ObjectStream(10, [(6, "(six in 10)"), (7, "(seven in 10)")]);
+        file.ObjectStream(20, [(10, "(ten in 20)")], entries);
+
+        if (chain)
+        {
+            file.Table(5, rows, "/Size 5 /Root 1 0 R");
+        }
+        else
+        {
+            file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        }
+
+        return file.Bytes;
+    }
+
+    /// <summary>
+    /// Writes a chain of <paramref name="length"/> object streams, 41 and on, each but the first written taking its /N from
+    /// a member of the stream written before it, 61 and on: 40 + <paramref name="length"/>, written first, lists
+    /// 59 + <paramref name="length"/> under a direct /N; each stream 40 + k after it takes /N from 60 + k and lists
+    /// 59 + k; and 41, written last, takes /N from 61 and lists 30 and 31. The file has no index to read.
+    /// </summary>
+    public static byte[] Chain(int length)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        file.ObjectStream(40 + length, [(59 + length, length == 2 ? "2" : "1")]);
+
+        for (var k = length - 1; k > 1; k--)
+        {
+            file.Object(40 + k, Stream([(59 + k, k == 2 ? "2" : "1")], string.Create(CultureInfo.InvariantCulture, $"/N {60 + k} 0 R")));
+        }
+
+        file.Object(41, Stream([(30, "(thirty)"), (31, "(thirty-one)")], "/N 61 0 R"));
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        return file.Bytes;
+    }
+
+    /// <summary>
     /// Gives the numbers of <paramref name="shape"/> whose order matters: the object the stream takes a value from, or the
     /// one that leads to it, and the two streams.
     /// </summary>

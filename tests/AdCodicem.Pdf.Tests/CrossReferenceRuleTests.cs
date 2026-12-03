@@ -5641,13 +5641,13 @@ public class CrossReferenceRuleTests
     public void An_object_a_rebuild_lacks_though_the_stream_it_serves_lists_it_is_said_lacking_with_no_fault_of_that_stream(int index)
     {
         // Object stream 6 takes its /N from object 11, which the file writes directly, then again in object stream 8, past
-        // it, with two more: the chain's index serves the second, and 6 lists object 7 at index 0 or 1, where the chain
-        // places it, then object 8. Row 9 lies outside the file, so the validation rebuilds the index. Its expansion takes 6
-        // in first, the stream the file writes last, while 11 still reads as written directly, then 8, which replaces 11: 6
-        // declared two objects fewer, and 7 was not taken in. Read through 8's 11, 6 lists 7 and 8, which leaves 8 no object
-        // stream, and 11 as written directly: the rounds of the expansion never settle, and the last stands (#356). The
-        // rebuilt index lacks 7, which the definition of 6 it serves lists, 11 read from 8: the reader loses 7, and the
-        // finding says so, with no fault of that definition to give (#349).
+        // it, with two more, and its /Type from object 15, which object stream 14 holds: the chain's index serves the second
+        // 11, and 6 lists object 7 at index 0 or 1, where the chain places it, then object 8. Row 9 lies outside the file, so
+        // the validation rebuilds the index. Its expansion tells 6 once 14 took 15 in; read through 8's 11, 6 lists 7 and 8,
+        // which leaves 8 no object stream, and 11 as written directly, which declares two objects fewer: the rounds of the
+        // expansion never settle, and the last stands (#356), which decodes 6 while 11 still reads as written directly, then
+        // takes 8 in, which replaces 11. The rebuilt index lacks 7, which the definition of 6 it serves lists, 11 read from 8:
+        // the reader loses 7, and the finding says so, with no fault of that definition to give (#349).
         (int Number, string Body)[] members = index == 0 ? [(7, "(seven)"), (8, "(eight)")] : [(12, "(twelve)"), (7, "(seven)"), (8, "(eight)")];
         var header = new StringBuilder();
         var contents = new StringBuilder();
@@ -5668,10 +5668,12 @@ public class CrossReferenceRuleTests
             [7] = (2, 6, index),
             [9] = (1, 999_999, 0),
             [11] = (2, 8, 0),
+            [15] = (2, 14, 0),
         };
         file.Object(11, Invariant($"{index}"));
+        rows[14] = (1, file.ObjectStream(14, [(15, "/ObjStm")]), 0);
         rows[8] = (1, file.ObjectStream(8, [(11, Invariant($"{members.Length}"))]), 0);
-        rows[6] = (1, file.Object(6, Invariant($"<< /Type /ObjStm /N 11 0 R /First {header.Length} /Length {data.Length} >>\nstream\n{data}\nendstream")), 0);
+        rows[6] = (1, file.Object(6, Invariant($"<< /Type 15 0 R /N 11 0 R /First {header.Length} /Length {data.Length} >>\nstream\n{data}\nendstream")), 0);
         file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
         using var document = PdfDocument.Open(file.Bytes);
 

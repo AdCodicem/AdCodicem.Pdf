@@ -2350,6 +2350,15 @@ internal sealed partial class PdfFileReader
             return null;
         }
 
+        // A round of a rebuild's taking in of the object streams decodes each stream its loads read from once, and again
+        // within the guard: past it, the object reads as null for the rest of the round, which is not kept (#356).
+        if (_expansion is { } expansion && expansion.Spent(number, _guard.Bound(PdfLimit.ObjectStreamDecodes)))
+        {
+            notYet = true;
+            ReachExpansionDecodes(expansion, number, wanted);
+            return null;
+        }
+
         // Marked while it is decoded: an object it holds, asked for meanwhile, reads as null rather than
         // recursing, and is not kept as null.
         _objectStreamsLoading.Add(number);
@@ -2387,6 +2396,8 @@ internal sealed partial class PdfFileReader
             // of its stream, before or inside its dictionary, is hidden by that guard.
             if (loaded is PdfStream stream)
             {
+                // Counted before it is made: a decoding that throws costs the round as one that gives contents.
+                _expansion?.CountDecoding(number);
                 keeping = DecodingStep.Decoding;
                 contents = ObjectStreamContents.TryCreate(this, number, stream, _diagnostics, _objectStreamReports, out hidden);
                 keeping = DecodingStep.None;
@@ -2490,8 +2501,9 @@ internal sealed partial class PdfFileReader
     /// past which nothing it let go is decoded again before it ends.
     /// </summary>
     /// <remarks>
-    /// A rebuild's taking in of the object streams is not weighed: what it reads makes the index the reader keeps, which no
-    /// walk may change. Within the budget, a decoding is counted once done (<see cref="CountWalkDecoding"/>); one that read a
+    /// A rebuild's taking in of the object streams is not weighed with the walk's: what it reads makes the index the reader
+    /// keeps, which no walk may change, and it weighs each round's loads apart (<see cref="Expansion.Spent"/>), whatever
+    /// read set it off. Within the budget, a decoding is counted once done (<see cref="CountWalkDecoding"/>); one that read a
     /// value the guard cut is counted too, though it gave nothing, so that the next object asked of the stream is cut here,
     /// the budget being spent, rather than decode the stream again.
     /// </remarks>
@@ -2571,6 +2583,39 @@ internal sealed partial class PdfFileReader
                 $"The {_walkName} decoded again the object streams the reader let go as much as {weighed}, {CountText.Bytes(_walkFirstBytes)}: object stream {number} was not decoded again, and the objects it holds read as null until the {_walkName} ends."),
             _xref.TryGet(number, out var entry) && entry.Kind == XRefEntryKind.Regular ? EntryPosition(entry) : -1);
         _limitsReached.Add(WalkDecodesReported);
+    }
+
+    /// <summary>
+    /// Reads object <paramref name="wanted"/> as null for the rest of the round of a rebuild's taking in of the object streams
+    /// under way, its loads having decoded object stream <paramref name="number"/>, which holds it, once and
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> times again (<see cref="Expansion.Spent"/>): as an object a
+    /// guard cut, what is read through it not kept, and let go once the object streams are taken in
+    /// (<see cref="ExpandEachObjectStream"/>). Reports it once a round, where the stream lies; for a document opened to throw
+    /// on a guard, each time.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">The document was opened to throw on a guard.</exception>
+    private void ReachExpansionDecodes(Expansion expansion, int number, int wanted)
+    {
+        // Counted as a re-entry first, so that no load the exception passes through keeps it.
+        _reentries++;
+        _guardsReached++;
+        _cutAtLimit.Add(wanted);
+        expansion.Cut = true;
+
+        if (_limitsReached.Contains(ExpansionDecodesReported))
+        {
+            return;
+        }
+
+        var passes = _guard.Bound(PdfLimit.ObjectStreamDecodes);
+        _guard.Reach(
+            PdfLimit.ObjectStreamDecodes,
+            _diagnostics,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The loads of a round of the rebuild's taking in of the object streams decoded object stream {number} once and {(passes == 1 ? "once again" : $"{passes} times again")}: it was not decoded again in that round, and the objects it holds read as null there, then whole once the object streams were taken in."),
+            _xref.TryGet(number, out var entry) && entry.Kind == XRefEntryKind.Regular ? EntryPosition(entry) : -1);
+        _limitsReached.Add(ExpansionDecodesReported);
     }
 
     /// <summary>

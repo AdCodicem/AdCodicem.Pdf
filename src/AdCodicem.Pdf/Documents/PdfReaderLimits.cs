@@ -197,7 +197,11 @@ public sealed record PdfReaderLimits
     /// document can cost, which follows its index: about 24 seconds and 3 GB near the default. While the cross-reference
     /// chain is read, the numbers whose rows it refused, which the bound counts with the index, are held apart as well, each
     /// with an int that tells which section refused it: about 60 bytes a number allocated in all as that set grows, let go
-    /// once the chain is read. It bounds apart, as many again, the rows the chain reads and does not take — rows a newer
+    /// once the chain is read. While a rebuild takes in what the object streams hold, by rounds, it holds apart, for each
+    /// member it takes in, the entry the scan gave the member's number and what the round under way and the one before
+    /// took in: about 120 bytes a member, up to twice that allocated as they grow, let go once the object streams are taken
+    /// in; no round holds more numbers in the index than the bound. It bounds apart, as many again, the rows the chain
+    /// reads and does not take — rows a newer
     /// section superseded, or that the chain refused, each counted once —, whose places are kept for the document's life to
     /// prove an <c>endstream</c> the stream's own where a guard cut or left out its <c>/Length</c>: 8 bytes a place once
     /// sorted, and up to about four times that allocated while they are gathered and sorted. Past it, none more is kept, the
@@ -298,9 +302,11 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Gets how many times what one of the library's walks of a document first decoded of its object streams it may decode
-    /// again of those the reader let go. Defaults to 4: a walk decodes each object stream once while those it reads from in
-    /// turn fit the reader's budget for decoded object streams, while two streams that each decode past half that budget,
-    /// whose objects the walk reads in turn, would have it decode a whole stream again for each object.
+    /// again of those the reader let go, and how many times each round of a rebuild's taking in of the object streams may
+    /// decode again each object stream its loads read from. Defaults to 4: a walk decodes each object stream once while
+    /// those it reads from in turn fit the reader's budget for decoded object streams, while two streams that each decode
+    /// past half that budget, whose objects the walk reads in turn, would have it decode a whole stream again for each
+    /// object.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -312,25 +318,35 @@ public sealed record PdfReaderLimits
     /// decoded and the reader let go may be decoded again, together, up to this many times what their first decodings in
     /// that walk weighed — their decoded data, and their headers' tables. Past it, every object a stream the walk decoded
     /// and the reader let go holds reads as null until the walk ends, as an object a guard cut, and the walk goes on. A
-    /// stream the walk has not decoded yet is decoded, and a rebuild's taking in of the object streams is not weighed. A
-    /// search for a catalog that finds none among the objects it read reads those the guard cut again, stream by stream,
-    /// each stream decoded once more at most, and takes the first of them, in the index's order, that reads as a catalog —
-    /// read whole this time, or cut again, as the first search takes one —, before it would rebuild the index for want of
-    /// one; where this reading finds none, the index is rebuilt as it would have been without it. It does not read them
-    /// again within another walk, nor once a load rebuilt the index on the way, whose own search for a catalog takes over.
-    /// What reads as null for the guard is not kept. An object whose load read through it is kept until the walk ends only,
-    /// and an object stream whose decoding did is not kept at all, nor decoded again before the walk ends, so that your own
-    /// reads, once the walk is done, read the objects whole; and the budget starts again with the next walk.
+    /// stream the walk has not decoded yet is decoded, and what a rebuild a walk sets off decodes is not weighed with the
+    /// walk's. A search for a catalog that finds none among the objects it read reads those the guard cut again, stream by
+    /// stream, each stream decoded once more at most, and takes the first of them, in the index's order, that reads as a
+    /// catalog — read whole this time, or cut again, as the first search takes one —, before it would rebuild the index for
+    /// want of one; where this reading finds none, the index is rebuilt as it would have been without it. It does not read
+    /// them again within another walk, nor once a load rebuilt the index on the way, whose own search for a catalog takes
+    /// over. What reads as null for the guard is not kept. An object whose load read through it is kept until the walk ends
+    /// only, and an object stream whose decoding did is not kept at all, nor decoded again before the walk ends, so that
+    /// your own reads, once the walk is done, read the objects whole; and the budget starts again with the next walk.
     /// </para>
     /// <para>
-    /// A valid file can reach it: a page tree whose pages lie in turn in two object streams that each decode past 16 MB.
-    /// Validating such a file checks in part what lies past the cut, as for any guard; reading its pages yourself is not
-    /// bounded by it, and decodes a stream again for each page. Which objects read as null depends on what the reader kept
-    /// before the walk began: two validations of such a file may differ. Reaching it reports
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes"/>, once a document, where the object stream it
-    /// first left undecoded lies; with <see cref="PdfReaderOptions.ThrowOnLimit"/>, each read it leaves undecoded throws,
-    /// the search for a catalog once it ends, as for the other guards it meets, and the walk reads an object whose read
-    /// threw so once, however many of its reads lead to it.
+    /// A rebuild of the index takes in what the object streams hold by rounds, each of which loads every object the file
+    /// writes directly, and decodes the object streams its loads read from — a stream's <c>/Length</c>, or an object
+    /// stream's <c>/N</c>, that an object stream holds —, each once, and again up to this many times, counted as each
+    /// decoding starts. Past it, the objects that stream holds read as null for the rest of the round, as objects a guard
+    /// cut: an object stream whose <c>/Type</c>, <c>/N</c> or <c>/First</c> one of them gives is one the guard keeps from
+    /// serving its members, and what was read through them is let go once the object streams are taken in, so that your
+    /// own reads read them whole. The budget starts again with each round.
+    /// </para>
+    /// <para>
+    /// A valid file can reach it: a page tree whose pages lie in turn in two object streams that each decode past 16 MB,
+    /// or, rebuilt, streams whose <c>/Length</c> lie so. Validating such a file checks in part what lies past the cut, as
+    /// for any guard; reading its pages yourself is not bounded by it, and decodes a stream again for each page. Which
+    /// objects read as null depends on what the reader kept before the walk began: two validations of such a file may
+    /// differ. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes"/>, once a document
+    /// for the walks and once for the rebuild, where the object stream it first left undecoded lies; with
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/>, each read it leaves undecoded throws, the search for a catalog and the
+    /// rebuild once they end, as for the other guards they meet, and the walk reads an object whose read threw so once,
+    /// however many of its reads lead to it.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>

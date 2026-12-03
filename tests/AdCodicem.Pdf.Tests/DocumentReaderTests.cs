@@ -6043,25 +6043,8 @@ public class DocumentReaderTests
         static string? Text(PdfDocument document) => document.GetObject(new PdfObjectId(4)) is PdfString text ? text.ToText() : null;
     }
 
-    /// <summary>
-    /// Gives the dictionaries object stream 20 of
-    /// <see cref="A_rebuild_takes_no_member_from_an_object_stream_whose_number_a_later_object_stream_lists"/> is written with,
-    /// each with each order its numbers can be met in.
-    /// </summary>
-    public static TheoryData<string, string> StreamNumberListedLater()
-    {
-        var data = new TheoryData<string, string>();
-
-        foreach (var entries in (string[])["", "/Extends 99 0 R ", "/Extends [[[[99 0 R]]]] "])
-        {
-            foreach (var order in ExpansionShapes.Orders([20, 10, 6]))
-            {
-                data.Add(entries, order);
-            }
-        }
-
-        return data;
-    }
+    /// <summary>Gives the dictionaries and orders of <see cref="ExpansionShapes.StreamNumberListedLater"/>.</summary>
+    public static TheoryData<string, string> StreamNumberListedLater() => ExpansionShapes.StreamNumberListedLaterCases();
 
     [Theory]
     [MemberData(nameof(StreamNumberListedLater))]
@@ -6075,24 +6058,7 @@ public class DocumentReaderTests
         // file lacks, 99, waited for the others, and 10's members were taken in before 20 replaced it: object 6 read as null
         // where the reference lay within the levels the wait looked through, and as written directly deeper (#356). An earlier
         // definition of each number, written first in the order given, makes it the order the numbers are met in.
-        var file = new HandWrittenFile(version: "1.5");
-
-        if (order != "as written")
-        {
-            foreach (var number in order.Split(' '))
-            {
-                file.Object(int.Parse(number, CultureInfo.InvariantCulture), "null");
-            }
-        }
-
-        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
-        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
-        file.Object(6, "(six written directly)");
-        file.ObjectStream(30, [(7, "(seven in 30)")]);
-        file.ObjectStream(10, [(6, "(six in 10)"), (7, "(seven in 10)")]);
-        file.ObjectStream(20, [(10, "(ten in 20)")], entries);
-        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
-        using var document = PdfDocument.Open(file.Bytes);
+        using var document = PdfDocument.Open(ExpansionShapes.StreamNumberListedLater(entries, order));
 
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(6)).AsText().Should().Be("six written directly");
@@ -6128,6 +6094,79 @@ public class DocumentReaderTests
             document.GetObject(new PdfObjectId(31)).AsText().Should().Be("thirty-one");
         }
 
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().BeSubsetOf(
+            [PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.ObjectRedefined]);
+    }
+
+    [Fact]
+    public void No_round_of_a_rebuild_s_taking_in_of_the_object_streams_holds_more_numbers_than_MaxIndexEntries()
+    {
+        // Object stream 20, written last, takes its /N from object 60, which object stream 10 holds with 61; the index has
+        // room for two numbers past the scan's. The first round decodes 20 before 10 takes 60 and 61 in, which fill the
+        // room; the second decodes 20 through 60 and takes 70 and 71 in while 60 and 61 were still indexed, the index holding
+        // two numbers past the bound until the round gave them back. A table places object 4 at the catalog's header, so that
+        // reading 4 rebuilds the index while the document watches it (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[4] = rows[1];
+        file.ObjectStream(10, [(60, "2"), (61, "(sixty-one)")]);
+        const string Data = "70 0 71 5 (a1) (a2)";
+        file.Object(20, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 60 0 R /First 10 /Length {Data.Length} >>\nstream\n{Data}\nendstream"));
+        file.Table(5, rows, "/Size 5 /Root 1 0 R");
+        using var source = new WatchingSource(file.Bytes);
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } }, ownsSource: false);
+        source.Watch = () => document.ObjectCount;
+
+        document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfNull>();
+
+        document.WasRepaired.Should().BeTrue();
+        source.Most.Should().Be(6);
+        document.ObjectCount.Should().Be(6);
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+    }
+
+    [Theory]
+    [InlineData("3")]
+    [InlineData("10")]
+    public void A_rebuild_reads_a_replaced_definition_that_names_its_own_number_as_the_round_that_told_it_read_it(string member)
+    {
+        // Stream 9's /Length names 9 itself, and object stream 20, written after it, holds an object 9: telling 9, the rebuild
+        // read its length as null, 9 being loaded, and 20's 9, which replaces it, took a second round, which read 9's
+        // definition again outside a load of 9, its length 20's 9 this time: what it reported depended on that member, and on
+        // whether a second round ran (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        file.Object(9, "<< /Length 9 0 R >>\nstream\n0123456789\nendstream");
+        file.ObjectStream(20, [(9, member)]);
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetObject(new PdfObjectId(9)).AsInteger().Should().Be(int.Parse(member, CultureInfo.InvariantCulture));
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+            .Which.Message.Should().Contain("names object 9 0, which could not be read");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void A_rebuild_takes_in_a_chain_of_object_streams_each_decoded_through_a_member_of_the_stream_written_before_it(int length)
+    {
+        // Each object stream of the chain takes its /N from a member of the stream written before it, the first written
+        // giving its own: taken in from the last written, each stream was decoded before the member it reads, and the
+        // rounds took the chain in one stream a round, so that a chain longer than they are lost the members of the stream
+        // written last, 30 and 31, and kept what a round that read through them reported. A stream whose decoding read what
+        // a stream taken in after it changed is decoded again in the round (#356).
+        using var document = PdfDocument.Open(ExpansionShapes.Chain(length));
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(30)).AsText().Should().Be("thirty");
+        document.GetObject(new PdfObjectId(31)).AsText().Should().Be("thirty-one");
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().BeSubsetOf(
             [PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.ObjectRedefined]);
     }
@@ -6494,6 +6533,30 @@ public class DocumentReaderTests
         read.Should().Be(nine);
         Nine(PdfFileSource.FromMemory(bytes.AsMemory(0, cut))).Should().Be(nine);
         source.ShortReads.Should().BePositive();
+    }
+
+    /// <summary>A file in memory that notes, at each read, the most a value it watches gave.</summary>
+    private sealed class WatchingSource(byte[] data) : PdfFileSource
+    {
+        /// <summary>Gets or sets what each read asks; null to ask nothing.</summary>
+        public Func<int>? Watch { get; set; }
+
+        /// <summary>Gets the most <see cref="Watch"/> gave.</summary>
+        public int Most { get; private set; }
+
+        public override long Length => data.Length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            if (Watch is { } watch)
+            {
+                Most = Math.Max(Most, watch());
+            }
+
+            var count = (int)Math.Min(buffer.Length, data.Length - offset);
+            data.AsSpan((int)offset, count).CopyTo(buffer);
+            return count;
+        }
     }
 
     private sealed class CountingSource : PdfFileSource
