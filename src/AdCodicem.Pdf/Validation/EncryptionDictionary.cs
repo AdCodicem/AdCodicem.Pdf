@@ -17,8 +17,9 @@ namespace AdCodicem.Pdf.Validation;
 /// <c>xref.checked-in-part</c> or the reader's <c>limit.*</c> report says so (ADR 34).
 /// </para>
 /// <para>
-/// The encryption dictionary and the strings it holds are never encrypted (7.6.1): they read as written in an encrypted
-/// document too, as the reader reads them before M16 decrypts anything. A value whose type is not the one the Arlington
+/// The encryption dictionary and the strings written in it are never encrypted (7.6.1): they read as written in an encrypted
+/// document too, as the reader reads them before M16 decrypts anything. A string the dictionary reaches through a reference
+/// is an indirect object's, which 7.6.1 does not exempt, and is judged as the reader reads it. A value whose type is not the one the Arlington
 /// model gives its key is <c>object.value-type-wrong</c>'s, a required key absent <c>object.key-missing</c>'s: the security
 /// rules judge what a value of the right type says, and read none of another type.
 /// </para>

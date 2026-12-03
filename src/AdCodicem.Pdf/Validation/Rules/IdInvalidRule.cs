@@ -68,12 +68,12 @@ internal sealed class IdInvalidRule : IValidationRule
 
         if (array.Count != 2)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"is an array of {array.Count} elements, not of two byte strings");
+            return string.Create(CultureInfo.InvariantCulture, $"is an array of {array.Count} element{(array.Count == 1 ? string.Empty : "s")}, not of two byte strings");
         }
 
         if (encrypted && written is PdfReference named)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"is written as a reference to object {named.Target().Number}, where an encrypted document's identifier is direct, the strings of an indirect object being encrypted");
+            return string.Create(CultureInfo.InvariantCulture, $"is written as a reference to object {named.Target().Number}, where the trailer gives /Encrypt: ISO 32000-2 then makes the identifier direct, an indirect object's strings being encrypted");
         }
 
         for (var element = 0; element < 2; element++)
@@ -87,7 +87,7 @@ internal sealed class IdInvalidRule : IValidationRule
 
             if (encrypted && raw is PdfReference)
             {
-                return string.Create(CultureInfo.InvariantCulture, $"writes element {element} as a reference, where an encrypted document's identifier is direct, the strings of an indirect object being encrypted");
+                return string.Create(CultureInfo.InvariantCulture, $"writes element {element} as a reference, where the trailer gives /Encrypt: ISO 32000-2 then makes the identifier direct, an indirect object's strings being encrypted");
             }
         }
 

@@ -78,12 +78,12 @@ public class FileIdentifierRuleTests
 
     [Theory]
     [InlineData("/ID (abc)", "The trailer's /ID is a string, not an array of two byte strings.")]
-    [InlineData("/ID [<00>]", "The trailer's /ID is an array of 1 elements, not of two byte strings.")]
+    [InlineData("/ID [<00>]", "The trailer's /ID is an array of 1 element, not of two byte strings.")]
     [InlineData("/ID [<00> <01> <02>]", "The trailer's /ID is an array of 3 elements, not of two byte strings.")]
     [InlineData("/ID [<00> 5]", "The trailer's /ID holds a number as element 1, not a byte string.")]
     [InlineData("/ID [/A <00>]", "The trailer's /ID holds a name as element 0, not a byte string.")]
-    [InlineData("/ID 6 0 R", "The trailer's /ID is written as a reference to object 6, where an encrypted document's identifier is direct, the strings of an indirect object being encrypted.")]
-    [InlineData("/ID [7 0 R <00>]", "The trailer's /ID writes element 0 as a reference, where an encrypted document's identifier is direct, the strings of an indirect object being encrypted.")]
+    [InlineData("/ID 6 0 R", "The trailer's /ID is written as a reference to object 6, where the trailer gives /Encrypt: ISO 32000-2 then makes the identifier direct, an indirect object's strings being encrypted.")]
+    [InlineData("/ID [7 0 R <00>]", "The trailer's /ID writes element 0 as a reference, where the trailer gives /Encrypt: ISO 32000-2 then makes the identifier direct, an indirect object's strings being encrypted.")]
     public void An_id_that_is_not_two_direct_byte_strings_is_a_warning_at_the_trailer(string id, string message)
     {
         var file = WithObjects(SecurityRuleTests.Rc4, id);
