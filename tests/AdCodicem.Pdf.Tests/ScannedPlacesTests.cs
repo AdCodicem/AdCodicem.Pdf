@@ -299,7 +299,7 @@ public class ScannedPlacesTests
             "a header glued to a sign in the data of a stream with no endstream whose length's object is lost, past a trailer keyword a string there holds" =>
                 "5 0 obj\n<< /Length 8 0 R >>\nstream\nBT (see the trailer here) Tj ET\n+9 0 obj\n(nine)\nendobj\n10 0 obj\n(ten)\nendobj\n",
             "a header in data a length an earlier object of its number gives cuts, a string a header there a comment holds runs over" =>
-                "8 0 obj\n40\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n4 0 obj (four) endobj\n% 7 0 obj (a string that runs on\n9 0 obj (nine) on to here) a word stream\nendstream\nendobj\n",
+                "8 0 obj\n40\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n4 0 obj (four) endobj\n% 7 0 obj (a string that runs on\nto 9 0 obj (nine) on to here) a word stream\nendstream\nendobj\n",
             "a header past data a length an earlier object of its number gives cuts, where a stream a comment there holds ends" =>
                 "8 0 obj\n40\nendobj\n5 0 obj\n<< /Length 8 0 R >>\nstream\n4 0 obj (four) endobj\n% 6 0 obj << /Length 7 0 R /X (endstream) >> stream\nplain text %endstream endobj 9 0 obj (nine) endobj\n",
 
@@ -2135,12 +2135,12 @@ public class ScannedPlacesTests
 
         if (stops == "a header of 4 in a string, its bound, then a short read")
         {
-            // Object 6's string holds the header on a line of its own; of the eighteen definitions of 5 after it, the last,
+            // Object 6's string holds the header after a word on its line; of the eighteen definitions of 5 after it, the last,
             // the place past the bound, ends 4 bytes past the piece.
             var fives = string.Concat(Enumerable.Range(0, 18).Select(index => string.Create(CultureInfo.InvariantCulture, $"5 0 obj\n({index})\nendobj\n")));
-            var padding = (int)(Cap + 4 - file.Position - fives.Length - "6 0 obj\n(\n4 0 obj\n)\nendobj\n".Length);
-            inString = file.Position + "6 0 obj\n(".Length + padding + 1;
-            file.Object(6, "(" + new string('x', padding) + "\n4 0 obj\n)");
+            var padding = (int)(Cap + 4 - file.Position - fives.Length - "6 0 obj\n(\nsee 4 0 obj\n)\nendobj\n".Length);
+            inString = file.Position + "6 0 obj\n(".Length + padding + "\nsee ".Length;
+            file.Object(6, "(" + new string('x', padding) + "\nsee 4 0 obj\n)");
             file.Raw(fives);
         }
         else if (boundFirst)

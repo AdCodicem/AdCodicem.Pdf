@@ -249,10 +249,10 @@ internal static class NearbyFiles
 
     /// <summary>
     /// A file that starts with <paramref name="junk"/>, before its header, then holds the catalog, an empty page tree, and
-    /// <paramref name="body"/>, written as it is, indexed by a classic table: object 4's row gives where
-    /// <paramref name="anchor"/> starts in the body, <paramref name="shift"/> bytes on; the rows of objects 3 and 5, where
-    /// the body writes their first headers at a line's start, <paramref name="neighborShift"/> bytes on, or none where it
-    /// writes none. Gives the file and the position of the row's offset in it, counted from the file's first byte.
+    /// <paramref name="body"/>, written as it is, indexed by a classic table: object 4's row gives, <paramref name="shift"/>
+    /// bytes on, where <paramref name="anchor"/> starts in the body; the rows of objects 3 and 5, where the body writes their
+    /// first headers at a line's start, <paramref name="neighborShift"/> bytes on, or none where it writes none. Gives the
+    /// file and the position of the row's offset in it, counted from the file's first byte.
     /// </summary>
     public static (byte[] File, long Row) FourNear(string body, string anchor, long shift, long neighborShift = 0, string junk = "")
     {

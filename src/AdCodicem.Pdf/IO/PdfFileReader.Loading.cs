@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -47,14 +48,16 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Answers null for an object the index holds no entry for; or, for a document opened to throw on a guard, throws each
-    /// time a guard that stopped the index short of the file leaves one out — <see cref="PdfReaderLimits.MaxIndexEntries"/>
-    /// filled it, or <see cref="PdfReaderLimits.MaxRebuildReadPasses"/> kept the scan of the rebuild that made it from
-    /// reading data that holds a header —, as an object read again past its guard throws again, where the guard was
-    /// reported. The exception is a new one each time, which no load or decoding keeps (<see cref="IsKeptByNoTable"/>).
+    /// time a guard that left objects out of the index may have left this one out — <see cref="PdfReaderLimits.MaxIndexEntries"/>
+    /// filled it, <see cref="PdfReaderLimits.MaxRebuildReadPasses"/> kept the scan of the rebuild that made it from reading
+    /// data that holds a header, or <see cref="PdfReaderLimits.MaxObjectLength"/> kept that scan from indexing a header no
+    /// load could read whole (<see cref="_headerLeftOutAt"/>) —, as an object read again past its guard throws again, where
+    /// the guard was reported. The exception is a new one each time, which no load or decoding keeps
+    /// (<see cref="IsKeptByNoTable"/>).
     /// </summary>
     /// <exception cref="PdfLimitExceededException">
-    /// The index is full, or a rebuild's scan left data that holds a header unread, and the document was opened to throw on
-    /// a guard.
+    /// The index is full, or a rebuild's scan left data that holds a header unread or a header out, and the document was
+    /// opened to throw on a guard.
     /// </exception>
     private PdfNull NotIndexed()
     {
@@ -72,6 +75,10 @@ internal sealed partial class PdfFileReader
             else if (_rebuildReadsBoundedAt >= 0)
             {
                 _guard.Reach(PdfLimit.RebuildReads, null, RebuildReadsMessage(), _rebuildReadsReportedAt);
+            }
+            else if (_headerLeftOutAt >= 0)
+            {
+                _guard.Reach(PdfLimit.Object, null, HeaderLeftOutMessage(), _headerLeftOutAt);
             }
         }
         catch (PdfLimitExceededException exception)
@@ -201,10 +208,10 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// Offsets are commonly off by a few bytes in files from careless tools, so the neighborhood is searched before the index
     /// is given up on entirely. A row that cuts a number may land inside the number of another object's header, the object's
-    /// own lying near it; or on a header glued to the digits before it — an update appended with no end of line to a file
-    /// cut after a digit —, which the bytes do not tell from the first. Where the search finds no other header of the
-    /// object, the row is read as written, as a reader that lexes from it reads it, and the validator says the reader cannot
-    /// vouch for it (<see cref="Validation.PdfValidationRuleIds.XRefEntryUnconfirmed"/>).
+    /// own lying near it (#171); or on a header glued to the digits before it — an update appended with no end of line to a
+    /// file cut after a digit —, which the bytes do not tell from the first (#353). The row is read as written, as a reader
+    /// that lexes from it reads it, only where the search finds no other header of the object; the validator says where the
+    /// reader cannot vouch for the header it takes so (<see cref="PlaceHeader"/>).
     /// <para>
     /// The outermost of the loads the chain makes of its own values once it is read (<see cref="_loadingChainValues"/>)
     /// stops where a guard cuts the header at the offset itself, the guard reported or thrown: the chain ended there for
@@ -1780,10 +1787,12 @@ internal sealed partial class PdfFileReader
     /// which the lexer reads with it as one token, the first sign deciding (ISO 32000-1, 7.3.3) — <c>4 +0 obj</c> and
     /// <c>+4 0 obj</c> are object 4's header, <c>-4 0 obj</c> none, its number below 1 (#327). The token starts where the
     /// lexer would start it: the byte before it is white space or a delimiter that ends a token, not a regular character, nor
-    /// a delimiter that starts a token the digits would belong to — <c>(</c>, <c>&lt;</c>, <c>/</c>, <c>%</c> —; so
-    /// <c>x4 0 obj</c> is no header, and no window's start cuts a number short (#171). The end-of-file marker <c>%%EOF</c>
-    /// is the one comment that ends where it does, a writer gluing the next update's first header to it: <c>%%EOF1 0 obj</c>
-    /// is object 1's header. A comment may lie between the tokens
+    /// a delimiter that starts a token the digits would belong to — <c>(</c>, a <c>&lt;</c> that opens a hex string,
+    /// <c>/</c>, <c>%</c> —; so <c>x4 0 obj</c> is no header, and no window's start cuts a number short (#171). A
+    /// dictionary's <c>&lt;&lt;</c> is a token of its own, the lexer pairing a run of <c>&lt;</c> from its first:
+    /// <c>&lt;&lt;4 0 obj</c> is object 4's header, <c>&lt;&lt;&lt;4 0 obj</c> none (#353). The end-of-file marker
+    /// <c>%%EOF</c> is the one comment that ends where it does, a writer gluing the next update's first header to it:
+    /// <c>%%EOF1 0 obj</c> is object 1's header (<see cref="GluedTokenStart"/>). A comment may lie between the tokens
     /// too (ISO 32000-1, 7.2.3), and runs to the end of its line: one ends before a token only where the white space crossed
     /// holds an end of line. There, a line that holds a <c>%</c> is read as a load reads it, lexed forward from its start,
     /// which tells a comment from a <c>%</c> a string holds: its last tokens are the numbers still wanted, the nearest
@@ -1795,9 +1804,9 @@ internal sealed partial class PdfFileReader
     /// crosses — that of the <c>obj</c> the tokens after it lead to, through comments and a generation —: the work stays
     /// linear in the bytes searched, and nothing is allocated. Those bytes bound a walk: the window of a search near an
     /// offset, or what the rebuild's scan reads. Where <paramref name="startsData"/> is false, a walk that reaches the start
-    /// of <paramref name="span"/> undecided — in white space, a token, or a line holding a <c>%</c> that starts there — says
-    /// so, for the caller to read further back, or to ask the scan's memo (<see cref="TryFindObjectHeader"/>); where it is
-    /// true, that start is the start of the data. A line whose start lies
+    /// of <paramref name="span"/> undecided — in white space, a token, a line holding a <c>%</c> that starts there, or what a
+    /// number is glued to — says so, for the caller to read further back, or to ask the scan's memo
+    /// (<see cref="TryFindObjectHeader"/>); where it is true, that start is the start of the data. A line whose start lies
     /// inside a string a line before it opened is lexed from its start all the same.
     /// </para>
     /// </remarks>
@@ -1909,10 +1918,14 @@ internal sealed partial class PdfFileReader
                 index--;
             }
 
-            if (index < 0 ? !startsData : !PdfCharacters.EndsToken(span[index]) && !EndsEndOfFileMarker(span, index))
+            if (index < 0 ? !startsData : !PdfCharacters.EndsToken(span[index]))
             {
-                return index < 0 || (!startsData && index < EndOfFileMarker.Length - 1 &&
-                    EndOfFileMarker.EndsWith(span[..(index + 1)])) ? HeaderWalk.Undecided : HeaderWalk.None;
+                var glued = index < 0 ? HeaderWalk.Undecided : GluedTokenStart(span, index, startsData);
+
+                if (glued != HeaderWalk.Header)
+                {
+                    return glued;
+                }
             }
 
             // Each token is judged by its value, however many zeros lead it, as the parser judges it: a header the parser
@@ -1940,6 +1953,39 @@ internal sealed partial class PdfFileReader
         headerStart = numbers.NumberStart;
         found = numbers.NumberFound;
         return HeaderWalk.Header;
+    }
+
+    /// <summary>
+    /// Decides whether a token starts right after the byte at <paramref name="index"/>, which ends none by itself
+    /// (<see cref="PdfCharacters.EndsToken"/>), as the lexer reads one: after the end-of-file marker <c>%%EOF</c>
+    /// (<see cref="EndsEndOfFileMarker"/>), and after a <c>&lt;</c> that closes a dictionary's <c>&lt;&lt;</c>, the lexer
+    /// pairing a run of them from its first, where a <c>&lt;</c> left alone opens a hex string (#353). Undecided where the
+    /// bytes before <paramref name="span"/>, which <paramref name="startsData"/> says may lie before it, tell: a run of
+    /// <c>&lt;</c>, or the start of a marker, that reaches its start.
+    /// </summary>
+    /// <remarks>
+    /// Kept out of <see cref="ReadHeaderBackwards"/>, which the rebuild's scan inlines in its loop: it is asked only of a
+    /// number glued to the byte before it, as no header of a valid file is.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static HeaderWalk GluedTokenStart(ReadOnlySpan<byte> span, int index, bool startsData)
+    {
+        if (EndsEndOfFileMarker(span, index))
+        {
+            return HeaderWalk.Header;
+        }
+
+        if (span[index] == (byte)'<')
+        {
+            // The run of < that ends here: an even one closes a dictionary's opening, an odd one leaves its last opening a
+            // hex string.
+            var run = index - span[..index].LastIndexOfAnyExcept((byte)'<');
+            return run > index && !startsData ? HeaderWalk.Undecided : run % 2 == 0 ? HeaderWalk.Header : HeaderWalk.None;
+        }
+
+        return !startsData && index < EndOfFileMarker.Length - 1 && EndOfFileMarker.EndsWith(span[..(index + 1)])
+            ? HeaderWalk.Undecided
+            : HeaderWalk.None;
     }
 
     /// <summary>
@@ -2056,8 +2102,9 @@ internal sealed partial class PdfFileReader
 
         if (contents is null)
         {
-            // A stream that cannot be read yet — its own dictionary being read, or a walk having decoded again as much as
-            // it may — says nothing of the object: it is read again when asked again.
+            // A stream that cannot be read yet — its own dictionary being read, a walk or a round of a rebuild's taking in
+            // of the object streams having decoded it again as much as it may, or its decoding having read through what
+            // either cut — says nothing of the object: it is read again when asked again.
             if (notYet)
             {
                 return PdfNull.Instance;
@@ -2132,7 +2179,11 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Gives what object stream <paramref name="number"/> holds, decoding it the first time, or null when it cannot
     /// serve its objects — for good, or, when <paramref name="notYet"/> says so, only while its own dictionary is
-    /// being read, or while a walk of the library's own that may not decode it again is in progress (#181).
+    /// being read, while a walk of the library's own that may not decode it again is in progress (#181), for the rest of a
+    /// round of a rebuild's taking in of the object streams whose loads decoded it once and
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> times again (#356), or where its decoding read an object
+    /// the walk's or the round's guard so read as null: that decoding is neither kept nor taken for one a guard hid, and the
+    /// stream is decoded again when next asked for.
     /// </summary>
     private ObjectStreamContents? GetObjectStream(int number, int wanted, out bool notYet)
     {
@@ -2176,10 +2227,21 @@ internal sealed partial class PdfFileReader
             return null;
         }
 
+        // A round of a rebuild's taking in of the object streams decodes each stream its loads read from once, and again
+        // within the guard: past it, the object reads as null for the rest of the round, which is not kept (#356).
+        if (_expansion is { } expansion && expansion.Spent(number, _guard.Bound(PdfLimit.ObjectStreamDecodes)))
+        {
+            notYet = true;
+            _expansionCuts++;
+            ReachExpansionDecodes(expansion, number, wanted);
+            return null;
+        }
+
         // Marked while it is decoded: an object it holds, asked for meanwhile, reads as null rather than
         // recursing, and is not kept as null.
         _objectStreamsLoading.Add(number);
         var before = (Reentries: _reentries, Repaired: _repaired, WalkCuts: _walkCuts, NestingCuts: _nestingCuts, TransientCuts: _transientCuts, Deepest: _deepest);
+        var expansionCuts = _expansionCuts;
         _deepest = depthBase;
 
         // What a guard's exception is kept as, by the filter below, where it sets out: the stream's own load, its decoding,
@@ -2213,6 +2275,8 @@ internal sealed partial class PdfFileReader
             // of its stream, before or inside its dictionary, is hidden by that guard.
             if (loaded is PdfStream stream)
             {
+                // Counted before it is made: a decoding that throws costs the round as one that gives contents.
+                _expansion?.CountDecoding(number);
                 keeping = DecodingStep.Decoding;
                 contents = ObjectStreamContents.TryCreate(this, number, stream, _diagnostics, _objectStreamReports, out hidden);
                 keeping = DecodingStep.None;
@@ -2224,8 +2288,11 @@ internal sealed partial class PdfFileReader
 
             // What was read through an object a walk's guard read as null is the walk's: the stream is hidden by no guard,
             // and is decoded again, whole, when asked for once the walk ends — not before, counted as decoded
-            // (CountWalkDecoding).
-            var whole = before.WalkCuts == _walkCuts;
+            // (CountWalkDecoding). What was read through one a round of the expansion read as null is the round's alike: the
+            // stream is decoded again when asked for, within the round's count, and whole once the object streams are taken
+            // in, where a mark of a guard's would outlive the round.
+            var roundWhole = expansionCuts == _expansionCuts;
+            var whole = before.WalkCuts == _walkCuts && roundWhole;
 
             if (contents is null && hidden && whole)
             {
@@ -2242,10 +2309,19 @@ internal sealed partial class PdfFileReader
             CountWalkDecoding(number, contents, whole);
 
             // Nor does the walk read the object from what it gave, which may lack what the guard read as null: the object
-            // is one the guard cut, until the walk ends.
+            // is one the guard cut, until the walk ends — or, for the round's cut, for the rest of the round, as the object a
+            // spent stream holds (ReachExpansionDecodes).
             if (!whole)
             {
-                (_walkCut ??= new(SeededComparer.Instance)).Add(wanted);
+                if (roundWhole)
+                {
+                    (_walkCut ??= new(SeededComparer.Instance)).Add(wanted);
+                }
+                else
+                {
+                    _cutAtLimit.Add(wanted);
+                }
+
                 notYet = true;
                 return null;
             }
@@ -2316,8 +2392,9 @@ internal sealed partial class PdfFileReader
     /// past which nothing it let go is decoded again before it ends.
     /// </summary>
     /// <remarks>
-    /// A rebuild's taking in of the object streams is not weighed: what it reads makes the index the reader keeps, which no
-    /// walk may change. Within the budget, a decoding is counted once done (<see cref="CountWalkDecoding"/>); one that read a
+    /// A rebuild's taking in of the object streams is not weighed with the walk's: what it reads makes the index the reader
+    /// keeps, which no walk may change, and it weighs each round's loads apart (<see cref="Expansion.Spent"/>), whatever
+    /// read set it off. Within the budget, a decoding is counted once done (<see cref="CountWalkDecoding"/>); one that read a
     /// value the guard cut is counted too, though it gave nothing, so that the next object asked of the stream is cut here,
     /// the budget being spent, rather than decode the stream again.
     /// </remarks>
@@ -2397,6 +2474,39 @@ internal sealed partial class PdfFileReader
                 $"The {_walkName} decoded again the object streams the reader let go as much as {weighed}, {CountText.Bytes(_walkFirstBytes)}: object stream {number} was not decoded again, and the objects it holds read as null until the {_walkName} ends."),
             _xref.TryGet(number, out var entry) && entry.Kind == XRefEntryKind.Regular ? EntryPosition(entry) : -1);
         _limitsReached.Add(WalkDecodesReported);
+    }
+
+    /// <summary>
+    /// Reads object <paramref name="wanted"/> as null for the rest of the round of a rebuild's taking in of the object streams
+    /// under way, its loads having decoded object stream <paramref name="number"/>, which holds it, once and
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> times again (<see cref="Expansion.Spent"/>): as an object a
+    /// guard cut, what is read through it not kept, and let go once the object streams are taken in
+    /// (<see cref="ExpandEachObjectStream"/>). Reports it once a round, where the stream lies; for a document opened to throw
+    /// on a guard, each time.
+    /// </summary>
+    /// <exception cref="PdfLimitExceededException">The document was opened to throw on a guard.</exception>
+    private void ReachExpansionDecodes(Expansion expansion, int number, int wanted)
+    {
+        // Counted as a re-entry first, so that no load the exception passes through keeps it.
+        _reentries++;
+        _guardsReached++;
+        _cutAtLimit.Add(wanted);
+        expansion.Cut = true;
+
+        if (_limitsReached.Contains(ExpansionDecodesReported))
+        {
+            return;
+        }
+
+        var passes = _guard.Bound(PdfLimit.ObjectStreamDecodes);
+        _guard.Reach(
+            PdfLimit.ObjectStreamDecodes,
+            _diagnostics,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The loads of a round of the rebuild's taking in of the object streams decoded object stream {number} once and {(passes == 1 ? "once again" : $"{passes} times again")}: it was not decoded again in that round, and the objects it holds read as null there, then whole once the object streams were taken in."),
+            _xref.TryGet(number, out var entry) && entry.Kind == XRefEntryKind.Regular ? EntryPosition(entry) : -1);
+        _limitsReached.Add(ExpansionDecodesReported);
     }
 
     /// <summary>
