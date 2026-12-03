@@ -32,8 +32,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   Also nits: a length past `MaxStreamLength` now withdraws its reports too, plus texts and test gaps. Round 2: no
   findings.
 - **Mutation.** 27 mutants over the retake's gate, its `MaxStreamLength` check, the apart guard, the row check, the
-  guard-report loop, `RowsRead`, the `limit.*` skip and `cut &= !ended`. 20 killed, 6 killed by tests written for
-  them, 1 equivalent (the gate's hidden end, which a skipped length alone makes), checked by a second agent.
+  guard-report loop, `RowsRead`, the `limit.*` skip and `cut &= !ended`: 20 killed, 6 killed by tests written for them,
+  1 equivalent — the gate's hidden end, which no cross-reference stream's data carries, the chain parsing it with its
+  lengths deferred —, checked by a second agent; the condition stays, defensive.
 - **Filed.** Nothing.
 
 ## 2026-12-03 — Batch 49: object and cross-reference streams' lengths, white space after a stream keyword
