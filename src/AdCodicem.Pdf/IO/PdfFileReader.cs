@@ -1029,6 +1029,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private bool _expandingObjectStreams;
 
     /// <summary>
+    /// Whether the rebuild that made the index found an object stream it could not decode, a guard aside: the numbers its
+    /// members bear are lacking from the rebuilt index, though the stream may hold them (#359).
+    /// </summary>
+    private bool _objectStreamUndecoded;
+
+    /// <summary>
     /// The round of the expansion of a rebuilt index's object streams under way, which notes what its loads and decodings
     /// read, and those they make in turn, besides the object it tells or decodes (<see cref="_expansionTop"/>), and counts
     /// the decodings its loads make (<see cref="Expansion.Spent"/>); null outside a round (<see cref="TakeInObjectStreams"/>).
@@ -1403,6 +1409,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>Gets a value indicating whether the index had to be rebuilt.</summary>
     public bool WasRepaired => _repaired;
+
+    /// <summary>
+    /// Gets a value indicating whether the rebuild that made the index found an object stream it could not decode, no guard
+    /// reached: the members it holds are not in the rebuilt index, which lacks the numbers they bear, and an encrypted
+    /// document's object streams decode only once decrypted (M16, #359). False when the index was not rebuilt.
+    /// </summary>
+    internal bool RebuildLeftObjectStreamUndecoded => _repaired && _objectStreamUndecoded;
 
     /// <summary>Gets the number of indexed objects.</summary>
     public int ObjectCount => _xref.Count;

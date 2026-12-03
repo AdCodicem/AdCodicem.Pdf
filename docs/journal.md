@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Slice 5, first pull request: the encryption dictionary, the trailer's `/ID`, and [#359]
+
+- **The frame.** Slice 5 ([#61]) in three pull requests, carried by a session the coordinating one started, with the
+  public decisions the maintainer settled on 2026-12-02 (`status.md`, *Next concrete step*, item 6).
+- **What changed.** Six rules: `security.encryption-invalid` (an `/Encrypt` that is no dictionary, or a value Tables 20,
+  21 and 25 do not define), `security.encryption-incoherent` (values that disagree: `/R` against `/V`, a crypt filter
+  `/CF` lacks, a method the algorithm does not use, `/OE`, `/UE`, `/Perms` absent from revision 5), and
+  `security.permissions-invalid` (Table 22's reserved bits as written), `metadata.id-missing` (with `/Encrypt` or in PDF
+  2.0) and `metadata.id-invalid`, warnings; `security.handler-unknown`, information. They judge values, the Arlington
+  rules presence and types, and read only what is clear text before M16. [#359]: after a rebuild of an encrypted
+  document, a reference to a number the rebuilt index lacks, which an object stream the rebuild could not decode may
+  hold, is left unjudged, `xref.checked-in-part` counting such references (`PdfFileReader.RebuildLeftObjectStreamUndecoded`).
+- **The corpus.** One document gains a finding: the IRS form of 1996, `/P 65516`, bits 17 to 32 clear. qpdf reads the
+  same `/R` and `/P` on the 23 encrypted documents (`SecurityRefereeTests`). The 23 damaged at `startxref` no longer call
+  missing what their encrypted object streams hold.
+- **Rounds.** One (ADR 54): three lenses — the specification, hostile input and guards, real damage over 6,128 damaged
+  variants —, no blocker and no major; 3 minors on real damage and 11 nits. The final pass fixed the texts; what changes
+  behavior is filed as [#514], placed in slice 5's third pull request, which shares these files.
+- **Mutation.** 20 mutants over the defenses among the changed lines: 8 killed by the suite, 9 by tests written for
+  them — two after a second agent overturned their first classing as equivalent —, 3 equivalent, the second agent
+  agreeing; none filed.
+- **Checks.** The whole unit suite after merging `main`, 14,613 tests, 3 skipped without seven remote documents; the site; CI and `Remote
+  corpus` on the branch.
+
 ## 2026-12-03 — Batch 35: the rebuild's header walk, its scan's pieces, and the object streams' expansion in rounds
 
 - **Paid.** [#432]: a rebuild leaves out a header no load could read whole within `MaxObjectLength` and reports the
@@ -2111,3 +2135,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#508]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/508
 [#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
 [#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
+[#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
