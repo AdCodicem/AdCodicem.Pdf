@@ -309,6 +309,25 @@ does not list — one only a destination names —, or the `/Parent` of a page u
 What no hand-written rule reports stays the generated rules': a catalog without `/Type` or without `/Pages`, a node or
 a page without `/Type` or of the wrong one — `/Pagez`, a page typed `/Font`.
 
+### Annotations and destinations
+
+These rules read the document's navigation once (`NavigationWalk`): the outline from the catalog's `/Outlines`, each
+item's `/First` and `/Next` (12.3.3); the catalog's `/OpenAction` and `/AA`; each page's `/AA` and `/Annots`, and each
+annotation's `/Dest`, `/A` and `/AA` (12.5); each action's `/Next` (12.6.2); the interactive form's fields from
+`/Fields` and each field's `/Kids` and `/AA` (12.7.3); and the named destinations of the catalog's `/Dests` and of its
+`/Names` dictionary's `/Dests` name tree (7.9.6). A go-to action's `/D` is judged; a remote or embedded go-to's goes to
+another file, and is not. Each indirect object is read once, a set of the numbers met ending every loop a file writes.
+What one of the reader's limits cut or left out — the object a destination names, a page tree, form or name tree read in
+part — leaves what it would have said unjudged; a reference to an object the file lacks is `object.reference-missing`'s;
+an encrypted document's named destinations, strings and the name tree's string keys being ciphertext before M16, are not
+judged.
+
+| Rule | Severity | Meaning | Reads |
+|---|---|---|---|
+| `annotation.widget-field-missing` | Warning | A widget annotation a page lists by reference belongs to no field of the interactive form: neither the form's `/Fields` nor a field's `/Kids` lists it (12.7.3.1, 12.5.6.19), or the catalog gives no `/AcroForm`. A viewer draws it, and no form logic reaches it. | The pages' `/Annots` and the form's fields |
+| `destination.target-invalid` | Warning | A destination goes to no page of the page tree, or to no view ISO 32000 defines (12.3.2.2, Table 151): an empty array; a first element that is a reference to an object the tree does not list, a page number — which only a destination in another file gives —, or another value; no view, or one other than `/XYZ`, `/Fit`, `/FitH`, `/FitV`, `/FitR`, `/FitB`, `/FitBH` and `/FitBV`; fewer parameters than the view takes, or one that is neither a number nor `null`. Parameters past those the view takes are read as viewers read them, and not judged. A named destination that resolves to such a destination, or to no array or dictionary with a `/D`, is reported through its name. | Each destination the navigation reaches |
+| `destination.name-unresolved` | Warning | A named destination — a name or a string — names nothing the catalog's `/Dests` or its `/Dests` name tree defines: a viewer goes nowhere. A name is looked for among the tree's string keys, and a string among `/Dests`' names, by their bytes, as viewers look. | The named destinations the navigation reaches, and the definitions read once |
+
 ### Metadata
 
 | Rule | Severity | Meaning | Reads |
@@ -393,7 +412,7 @@ worth its noise:
 ## Families
 
 The structural profile's rules take one of these families, as M02 adds them slice by slice: `file`, `xref`,
-`object`, `page-tree`, `stream`, `font`, `resource`, `annotation`, `metadata`, `security`. The PDF/A and
+`object`, `page-tree`, `stream`, `font`, `resource`, `annotation`, `destination`, `metadata`, `security`. The PDF/A and
 PDF/UA profiles of the `AdCodicem.Pdf.Conformance` package (M20) take families of their own.
 
 [#51]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/51
