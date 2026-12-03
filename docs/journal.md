@@ -28,6 +28,20 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Checks.** The whole unit suite, 14,680 tests, 3 skipped without seven remote documents; CI and `Remote corpus` on the
   branch.
 
+## 2026-12-03 — Slice 6: the report as JSON
+
+- **API.** `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, as settled with the maintainer on
+  2026-12-02: written member by member through `Utf8JsonWriter` (`ValidationReportJson`), no serializer reflecting over
+  the report; the stream overload indents by two spaces and ends lines with a line feed on every platform.
+- **Format.** `$schema`, `profile`, `counts`, `rules` (the rules that reported, kept or not, in the profile's order),
+  `skippedRules` and `findings`; no time, path or version of the library. The schema is
+  `docs/website/static/schemas/validation-report-1.json`, published with the site; a format that changes a member's
+  meaning is a new schema.
+- **Tests.** Every corpus report follows the schema and gives the same bytes twice; one report is held byte for byte;
+  the capacity and the skipped rules are written as the report counts them.
+- **Budgets.** The validation budget is warmed once before it is measured, as the reading budget beside it is (#193's
+  note on #62).
+
 ## 2026-12-03 — Slice 4, second pull request: the font rules
 
 - **Rules.** `font.subtype-invalid`, `font.metrics-missing`, `font.widths-mismatch`, `font.descriptor-mismatch` (the
