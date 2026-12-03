@@ -85,6 +85,228 @@ public class StreamRuleTests
     }
 
     [Theory]
+    [InlineData(" \n")]
+    [InlineData("\t \r\n")]
+    [InlineData("  \r")]
+    public void White_space_after_the_stream_keyword_that_the_length_proves_no_data_is_a_repair_and_a_warning(string afterKeyword)
+    {
+        using var document = PdfDocument.Open(WithContent("<< /Length 5 >>\nstream" + afterKeyword + Content + "\nendstream"));
+        var report = new PdfValidator().Validate(document);
+
+        var finding = Single(report, PdfValidationRuleIds.StreamKeywordEolWrong);
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning, "the length says where the data starts, and the stream reads as meant (ADR 45)");
+        finding.Location.Object.Should().Be(new PdfObjectId(4));
+        finding.Message.Should().Be(
+            "The stream keyword of object 4 0 is followed by white space before its end of line; the reader took the data from past the end of line, where its /Length ends before endstream.");
+        report.Findings.Should().ContainSingle(Describe(report));
+
+        var repair = document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace).Subject;
+        repair.Severity.Should().Be(PdfDiagnosticSeverity.Repair);
+        var stream = (PdfStream)document.Reader.GetObject(new PdfObjectId(4));
+        Encoding.Latin1.GetString(stream.Data.GetBytes().Span).Should().Be(Content);
+        finding.Location.Position.Should().Be(stream.Data.Position);
+    }
+
+    [Theory]
+    [InlineData("<< /Length 3 >>\nstream \n", PdfValidationRuleIds.StreamLengthWrong)]
+    [InlineData("<< /Length 7 >>\nstream \n", null)]
+    [InlineData("<< /Length 5 >>\nstream x\n", PdfValidationRuleIds.StreamLengthWrong)]
+    public void White_space_after_the_stream_keyword_that_the_length_does_not_prove_no_data_is_the_datas_start(string start, string? ruleId)
+    {
+        // A length that fits from past the end of line no better, or that counts the white space in, leaves the data where
+        // the keyword ends, as one a regular byte follows does.
+        using var document = PdfDocument.Open(WithContent(start + Content + "\nendstream"));
+        var report = new PdfValidator().Validate(document);
+
+        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
+
+        if (ruleId is null)
+        {
+            report.Findings.Should().BeEmpty();
+        }
+        else
+        {
+            Single(report, ruleId);
+        }
+    }
+
+    [Theory]
+    [InlineData("stream   ")]
+    [InlineData("stream \r")]
+    [InlineData("stream\t")]
+    public void White_space_after_the_stream_keyword_that_runs_to_the_end_of_the_file_is_read_as_the_data(string tail)
+    {
+        // The file ends inside the run, or on the carriage return after it: no end of line follows to start data past.
+        var bytes = PdfTemplate.Build(PdfTemplate.SoundEndingWith("4 0 obj\n<< /Length 5 >>\n" + tail));
+        using var document = PdfDocument.Open(bytes);
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
+    }
+
+    [Theory]
+    [InlineData("/X << /Length 1 >> stream  \nA\nendstream")]
+    [InlineData("/X [<< /Length 1 >> stream  \nA\nendstream]")]
+    public void White_space_after_a_nested_streams_keyword_is_not_the_outer_streams(string nested)
+    {
+        // A stream written inside the dictionary, which no reader takes for one, is parsed with it: its keyword's white space
+        // says nothing of the stream the object is.
+        var report = Validate(WithContent("<< /Length 5 " + nested + " >>\nstream\n" + Content + "\nendstream"));
+
+        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+    }
+
+    [Fact]
+    public void White_space_after_the_stream_keyword_is_reported_once_however_often_the_stream_is_read()
+    {
+        // Seventy objects read between two readings of the stream push it out of the smallest cache, 64 objects.
+        const int Others = 70;
+        var file = new HandWrittenFile();
+        var rows = Skeleton(file, "/Contents 4 0 R");
+        rows[4] = file.Object(4, "<< /Length 5 >>\nstream \n" + Content + "\nendstream");
+
+        for (var other = 5; other < 5 + Others; other++)
+        {
+            rows[other] = file.Object(other, "(x)");
+        }
+
+        file.Table(5 + Others, rows, "/Size " + (5 + Others).ToString(System.Globalization.CultureInfo.InvariantCulture) + " /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ObjectCacheCapacity = 0 });
+
+        for (var read = 0; read < 3; read++)
+        {
+            document.Reader.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfStream>();
+
+            for (var other = 5; other < 5 + Others; other++)
+            {
+                document.Reader.GetObject(new PdfObjectId(other));
+            }
+        }
+
+        new PdfValidator().Validate(document).Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_length_a_guard_cut_does_not_move_where_the_data_starts_past_white_space_after_the_keyword()
+    {
+        // Object 5 holds 5, then a string MaxObjectLength cuts: the 5 is a place to look for endstream at, never a length
+        // that says where the data starts.
+        var file = new HandWrittenFile();
+        var rows = Skeleton(file, "/Contents 4 0 R");
+        rows[4] = file.Object(4, "<< /Length 5 0 R >>\nstream \n" + Content + "\nendstream");
+        rows[5] = file.Object(5, "5 (" + new string('x', 1100) + ")");
+        file.Table(6, rows, "/Size 6 /Root 1 0 R");
+
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        var report = new PdfValidator().Validate(document);
+
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
+        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+    }
+
+    [Fact]
+    public void A_cross_reference_stream_the_trailer_reaches_is_judged_once()
+    {
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Extra 4 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+        };
+        var regular = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+        foreach (var (number, at) in rows)
+        {
+            regular[number] = (1, at, 0);
+        }
+
+        file.CrossReferenceStream(4, 5, regular, "/Root 1 0 R /Length 30", length: false);
+
+        Single(Validate(file.Bytes), PdfValidationRuleIds.StreamLengthWrong).Location.Object.Should().Be(new PdfObjectId(4));
+    }
+
+    [Fact]
+    public void An_object_stream_the_trailer_reaches_is_judged_once()
+    {
+        Single(Validate(InObjectStream(5, "", reached: true)), PdfValidationRuleIds.StreamLengthWrong).Location.Object.Should().Be(new PdfObjectId(5));
+    }
+
+    [Theory]
+    [InlineData(-7, "")]
+    [InlineData(5, "")]
+    [InlineData(0, " ")]
+    public void An_object_streams_length_and_keyword_are_judged_as_any_streams(int lengthOff, string afterKeyword)
+    {
+        // An object stream no reference from the trailer reaches: the index places the catalog, the page tree and the page in it.
+        var report = Validate(InObjectStream(lengthOff, afterKeyword));
+
+        var finding = Single(report, lengthOff == 0 ? PdfValidationRuleIds.StreamKeywordEolWrong : PdfValidationRuleIds.StreamLengthWrong);
+        finding.Location.Object.Should().Be(new PdfObjectId(5));
+        report.Findings.Should().ContainSingle(Describe(report));
+    }
+
+    [Theory]
+    [InlineData(-5, "", PdfValidationRuleIds.StreamLengthWrong)]
+    [InlineData(5, "", PdfValidationRuleIds.StreamLengthWrong)]
+    [InlineData(null, " ", PdfValidationRuleIds.StreamKeywordEolWrong)]
+    public void A_cross_reference_streams_length_and_keyword_are_judged_as_any_streams(int? lengthOff, string afterKeyword, string ruleId)
+    {
+        var file = new HandWrittenFile();
+        var rows = Skeleton(file, "");
+        var regular = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+        foreach (var (number, at) in rows)
+        {
+            regular[number] = (1, at, 0);
+        }
+
+        // Each row is seven bytes, the stream's own and object 0's among the five.
+        var entries = lengthOff is { } off ? "/Root 1 0 R /Length " + (35 + off).ToString(System.Globalization.CultureInfo.InvariantCulture) : "/Root 1 0 R";
+        file.CrossReferenceStream(4, 5, regular, entries, length: lengthOff is null, afterKeyword: afterKeyword);
+
+        var report = Validate(file.Bytes);
+
+        var finding = Single(report, ruleId);
+        finding.Location.Object.Should().Be(new PdfObjectId(4));
+        report.Findings.Should().ContainSingle(Describe(report));
+    }
+
+    [Theory]
+    [InlineData(-3, false)]
+    [InlineData(2, false)]
+    [InlineData(-3, true)]
+    [InlineData(2, true)]
+    public void A_cross_reference_stream_found_where_it_was_moved_is_judged_as_where_it_is_named(int shift, bool whiteSpace)
+    {
+        // A table's /Prev names the stream a few bytes off: the chain finds it near, and keeps what its reading found.
+        var file = new HandWrittenFile();
+        var rows = Skeleton(file, "");
+        var regular = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+        foreach (var (number, at) in rows)
+        {
+            regular[number] = (1, at, 0);
+        }
+
+        var stream = whiteSpace
+            ? file.CrossReferenceStream(4, 5, regular, "/Root 1 0 R", afterKeyword: " ")
+            : file.CrossReferenceStream(4, 5, regular, "/Root 1 0 R /Length 30", length: false);
+        file.Table(5, rows, "/Size 5 /Root 1 0 R /Prev " + (stream + shift).ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var report = new PdfValidator().Validate(document);
+
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefOffsetAdjusted);
+        var finding = Single(report, whiteSpace ? PdfValidationRuleIds.StreamKeywordEolWrong : PdfValidationRuleIds.StreamLengthWrong);
+        finding.Location.Object.Should().Be(new PdfObjectId(4));
+    }
+
+    [Theory]
     [InlineData("/Filter /ASCIIHexDecode /DecodeParms [<< >> << >>]", "its /DecodeParms holds 2 entries, for 1 filter.")]
     [InlineData("/DecodeParms << /Predictor 12 >>", "its /DecodeParms is given without a filter to apply it to.")]
     [InlineData("/Filter [] /DecodeParms << >>", "its /DecodeParms is given without a filter to apply it to.")]
@@ -419,6 +641,38 @@ public class StreamRuleTests
         var rows = Skeleton(file, "/Contents 4 0 R");
         rows[4] = file.Object(4, body);
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
+        return file.Bytes;
+    }
+
+    /// <summary>
+    /// A one-page document whose catalog, page tree and page lie in object stream 5, its <c>/Length</c> off by
+    /// <paramref name="lengthOff"/> and its <c>stream</c> keyword followed by <paramref name="afterKeyword"/> before the end
+    /// of line, indexed by cross-reference stream 6; the catalog names the object stream when <paramref name="reached"/>.
+    /// </summary>
+    private static byte[] InObjectStream(int lengthOff, string afterKeyword, bool reached = false)
+    {
+        var members = new[]
+        {
+            (1, reached ? "<< /Type /Catalog /Pages 2 0 R /Extra 5 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>"),
+            (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+        };
+        var header = new StringBuilder();
+        var contents = new StringBuilder();
+
+        foreach (var (member, body) in members)
+        {
+            header.Append(System.Globalization.CultureInfo.InvariantCulture, $"{member} {contents.Length} ");
+            contents.Append(body).Append(' ');
+        }
+
+        var data = header.ToString() + contents;
+        var file = new HandWrittenFile();
+        var at = file.Object(
+            5,
+            System.FormattableString.Invariant(
+                $"<< /Type /ObjStm /N 3 /First {header.Length} /Length {data.Length + lengthOff} >>\nstream{afterKeyword}\n{data}\nendstream"));
+        file.CrossReferenceStream(6, 7, new() { [1] = (2, 5, 0), [2] = (2, 5, 1), [3] = (2, 5, 2), [5] = (1, at, 0) }, "/Root 1 0 R");
         return file.Bytes;
     }
 

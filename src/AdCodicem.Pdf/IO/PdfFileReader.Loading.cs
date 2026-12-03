@@ -1588,6 +1588,10 @@ internal sealed partial class PdfFileReader
     /// Where the header of the definition read starts, past the white space before it: the place a load takes the entry to
     /// give, which a row a few bytes early does not.
     /// </param>
+    /// <param name="read">
+    /// The stream read where the entry places it, of whatever type, or null where none was: what its reading found of its
+    /// length and where its data starts are read off it at once, whatever is read later (#516).
+    /// </param>
     /// <param name="holdersReadAsNull">
     /// The object streams whose objects the header's values read as null, wherever a value leads: those the walk of the
     /// streams' dependencies finds not to decode alike in every read order, so that the header reads the same whatever was
@@ -1595,14 +1599,14 @@ internal sealed partial class PdfFileReader
     /// </param>
     internal ObjectStreamHeaderResult ReadObjectStreamHeader(
         int number, XRefEntry entry, out int[] numbers, out string? fault, out int[] streamMembers, out long headerAt,
-        IReadOnlySet<int>? holdersReadAsNull = null)
+        out PdfStream? read, IReadOnlySet<int>? holdersReadAsNull = null)
     {
         var outer = _holdersReadAsNull;
         _holdersReadAsNull = holdersReadAsNull;
 
         try
         {
-            return ReadObjectStreamHeaderCore(number, entry, out numbers, out fault, out streamMembers, out headerAt);
+            return ReadObjectStreamHeaderCore(number, entry, out numbers, out fault, out streamMembers, out headerAt, out read);
         }
         finally
         {
@@ -1612,7 +1616,7 @@ internal sealed partial class PdfFileReader
 
     /// <summary>Reads object stream <paramref name="number"/>'s header, as <see cref="ReadObjectStreamHeader"/> does.</summary>
     private ObjectStreamHeaderResult ReadObjectStreamHeaderCore(
-        int number, XRefEntry entry, out int[] numbers, out string? fault, out int[] streamMembers, out long headerAt)
+        int number, XRefEntry entry, out int[] numbers, out string? fault, out int[] streamMembers, out long headerAt, out PdfStream? read)
     {
         numbers = [];
         fault = null;
@@ -1620,6 +1624,7 @@ internal sealed partial class PdfFileReader
 
         var guards = _guardsReached;
         var found = TryParseWhereEntryPlaces(number, entry, RecordedAtFor(number, entry), out var value, out _, out _, out headerAt, out _);
+        read = found ? value as PdfStream : null;
 
         // A dictionary one of the reader's limits cut is the limit's, not the file's: what it would have said is unknown. A
         // stream's dictionary was read whole, and is the file's; what a limit cut of its data is weighed as it is decoded.

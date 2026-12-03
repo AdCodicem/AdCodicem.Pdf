@@ -3,8 +3,8 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamLengthWrong"/>: the <c>/Length</c> of every stream reachable from the trailer gives
-/// the length of its data.
+/// <see cref="PdfValidationRuleIds.StreamLengthWrong"/>: the <c>/Length</c> of every stream the document reads gives the
+/// length of its data: those reachable from the trailer, the object streams its index uses, and its cross-reference streams.
 /// </summary>
 /// <remarks>
 /// A <c>/Length</c> that is missing, is not an integer a stream can have, names an object that gives none, or gives another
@@ -25,11 +25,9 @@ internal sealed class StreamLengthWrongRule : IValidationRule
     /// <inheritdoc/>
     public void Check(ValidationContext context)
     {
-        var reader = context.Document.Reader;
-
-        foreach (var id in context.Graph.Streams)
+        foreach (var stream in context.JudgedStreams)
         {
-            if (reader.TryGetStreamLengthFault(id.Number, out var fault) &&
+            if (stream.LengthFault is { } fault && stream.Id is var id &&
                 StreamLengthJudge.Judge(fault) == StreamLengthVerdict.LengthWrong &&
                 context.HasRoomFor(this))
             {

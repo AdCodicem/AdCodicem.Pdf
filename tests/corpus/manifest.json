@@ -7496,6 +7496,7 @@
           "xref.object-stream-broken",
           "object.key-missing",
           "object.value-type-wrong",
+          "stream.end-unconfirmed",
           "font.not-embedded"
         ],
         "hasExtractableText": true,

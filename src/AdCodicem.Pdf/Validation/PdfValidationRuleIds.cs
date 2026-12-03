@@ -374,6 +374,13 @@ public static class PdfValidationRuleIds
     public const string StreamEndUnconfirmed = "stream.end-unconfirmed";
 
     /// <summary>
+    /// A stream's <c>stream</c> keyword is followed by spaces or tabs before its end of line, which ISO 32000-1 (7.3.8.1)
+    /// does not allow: its <c>/Length</c>, counted from past the end of line, ends before its <c>endstream</c>, and the reader
+    /// took the data from there, as qpdf does. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string StreamKeywordEolWrong = "stream.keyword-eol-wrong";
+
+    /// <summary>
     /// A stream's <c>/DecodeParms</c> does not match its <c>/Filter</c>: given without a filter, an array of another length
     /// than the filters, an element that is neither a dictionary nor null, or a parameter whose value the filter does not
     /// allow, which decoding replaced. <see cref="PdfValidationSeverity.Warning"/>.

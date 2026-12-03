@@ -10,9 +10,11 @@ namespace AdCodicem.Pdf.Validation;
 /// </summary>
 /// <remarks>
 /// The reader records such a stream only where it reported it — as <c>stream.length-invalid</c> or
-/// <c>stream.truncated</c> —, as its reading kept it last, by object number: the rules ask it of the streams the object
-/// graph walked (<see cref="ObjectGraph.Streams"/>), so that what the caller read before validating, of those streams or of
-/// others, changes nothing (ADR 50) — but where the reader's searches for <c>endstream</c>, or the lengths it takes without
+/// <c>stream.truncated</c> —, as its reading kept it last, by object number: the rules ask it of the streams the validation
+/// lists (<see cref="ValidationContext.JudgedStreams"/>) — those the object graph walked, the object streams the index
+/// places objects in, as the probe's reading found them, and the cross-reference streams the chain read, as their reading for the
+/// chain recorded them —, so that what the caller read before validating, of those streams or of others, changes nothing
+/// (ADR 50) — but where the reader's searches for <c>endstream</c>, or the lengths it takes without
 /// reading where the data ends, had read as much of the file as they may, which only objects that share a stretch of the
 /// file make them do: what the reader recorded then depends on which object was read first, as the walks' reads do (#280). A length a guard cut or left out of the index is the guard's, and the reader records
 /// it only where the data's end is the file's fault still: an <c>endstream</c> missing.

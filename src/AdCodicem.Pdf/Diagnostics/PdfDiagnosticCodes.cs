@@ -272,6 +272,17 @@ public static class PdfDiagnosticCodes
     public const string StreamTruncated = "stream.truncated";
 
     /// <summary>
+    /// A <c>stream</c> keyword is followed by spaces or tabs before its end of line, which ISO 32000-1 (7.3.8.1) does not
+    /// allow, and the declared <c>/Length</c>, counted from past that end of line, ends where an <c>endstream</c> follows:
+    /// the data is taken from past the end of line, as qpdf takes it — a repair, placed where the keyword ends. So it is
+    /// where the length counted from the keyword is followed by an <c>endstream</c> too, as it is where the data ends in
+    /// white space, which a cross-reference stream's zero bytes are. Where the length counted from past the end of line is
+    /// not confirmed, the white space is read as the data's start, and the length judged as any other
+    /// (<see cref="StreamLengthInvalid"/>).
+    /// </summary>
+    public const string StreamKeywordWhiteSpace = "stream.keyword-whitespace";
+
+    /// <summary>
     /// An object stream's dictionary names an object the stream holds — as its <c>/Type</c>, <c>/Length</c>, <c>/N</c>,
     /// <c>/First</c>, a filter or one of its parameters —, which cannot be read before the stream is: the stream was
     /// decoded without it.
