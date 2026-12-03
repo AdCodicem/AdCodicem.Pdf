@@ -345,7 +345,8 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Gets a value indicating whether the trailer lacks <c>/Root</c> where <see cref="PdfReaderLimits.MaxTrailerLength"/> cut
     /// a cross-reference stream's dictionary the rebuild merged: the newest revision's <c>/Root</c> may lie past the cut, and
-    /// no catalog is looked for in its place, as none is where a guard cut the chain's trailers (#355).
+    /// the rebuild looks for no catalog in its place (#355) — where a guard cut the chain's trailers, the opening looks for
+    /// one among the objects the chain indexed all the same (<see cref="RecoverCatalog"/>), a disagreement left open.
     /// </summary>
     private bool RootHiddenInRebuild => _trailerCutInRebuild && Trailer.GetRaw(PdfName.Root) is null;
 

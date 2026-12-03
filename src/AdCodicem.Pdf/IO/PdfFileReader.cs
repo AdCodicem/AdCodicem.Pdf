@@ -1151,7 +1151,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>
     /// Whether <see cref="PdfReaderLimits.MaxTrailerLength"/> cut a cross-reference stream's dictionary the last rebuild's
     /// scan merged the trailer keys of (<see cref="MergeCrossReferenceStreamTrailer"/>): a <c>/Root</c> the merged trailer
-    /// lacks may lie past the cut (<see cref="RootHiddenByGuard"/>).
+    /// lacks may lie past the cut (<see cref="RootHiddenInRebuild"/>).
     /// </summary>
     private bool _trailerCutInRebuild;
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
@@ -898,6 +899,68 @@ public class FileRuleTests
         document.Reader.ObjectsLeftOutByGuard.Should().Be(!member, "a regular object a guard cut may be an object stream past the cut; a member is none");
         report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_document_rebuilt_as_it_opens_whose_root_a_cut_cross_reference_stream_hides_is_not_judged_for_its_catalog(bool raised)
+    {
+        // startxref names no section, and the only cross-reference stream's dictionary lies past 64 KB of white space after
+        // its header. MaxTrailerLength cuts the rebuild's reading of it: the trailer it merged lacks /Root, which may lie past
+        // the cut, the reader looks for no catalog in its place, and the rule judges none. Raised, /Root leads to the catalog
+        // (#355, ADR 34).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+        };
+        file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R", header: "7 0 obj" + new string(' ', PdfFileReader.XRefWindow));
+        var text = Encoding.Latin1.GetString(file.Bytes);
+        var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n9\n%%EOF\n");
+        var limits = raised ? PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } : PdfReaderLimits.Default;
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits });
+
+        var report = new PdfValidator().Validate(document);
+
+        document.Reader.Structure.ChainRead.Should().BeFalse();
+        document.Reader.HasCatalog.Should().Be(raised);
+        document.Reader.RootLeadsPastGuard.Should().Be(!raised);
+        document.Reader.ObjectsLeftOutByGuard.Should().BeFalse();
+        report.Contains(PdfValidationRuleIds.FileRootInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+    }
+
+    [Fact]
+    public void A_root_a_rebuild_after_opening_hides_past_a_cut_cross_reference_stream_is_said_to_be_looked_for_nowhere_else()
+    {
+        // The chain's only section, cross-reference stream 7, gives no /Root, and places object 5 inside object 2's header:
+        // the reader takes object 1 for the catalog as the document opens. A read of object 5 rebuilds the index, which merges
+        // stream 7 and stream 6, an older one the chain does not name, whose dictionary lies past 64 KB of white space after
+        // its header: MaxTrailerLength cuts it, the trailer the rebuild merged lacks /Root, which may lie past the cut, and
+        // the rebuild looks for no catalog in its place. The finding says so, rather than that no object the reader could
+        // read is a catalog (#355).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+        };
+        file.CrossReferenceStream(6, 8, rows, "/Root 1 0 R", header: "6 0 obj" + new string(' ', PdfFileReader.XRefWindow));
+        rows[5] = (1, rows[2].Field2 + 2, 0);
+        file.CrossReferenceStream(7, 8, rows, "/ID [<01> <02>]");
+        using var document = PdfDocument.Open(file.Bytes);
+        document.Reader.CatalogFoundAs.Should().Be(1);
+        _ = document.GetObject(new PdfObjectId(5));
+
+        var report = new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Structure.ChainRead.Should().BeTrue();
+        document.Reader.HasCatalog.Should().BeFalse();
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer);
+        Single(report, PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
+            "The trailer has no /Root. The reader rebuilt the index, whose trailer lacks /Root where one of the reader's limits cut the dictionary of a cross-reference stream it merged, which may give it past the cut; the reader looks for no catalog in its place.");
     }
 
     [Theory]

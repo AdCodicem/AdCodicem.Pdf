@@ -644,10 +644,10 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// A header or a dictionary that runs past the guard is kept as far as it was read, a token the guard's edge parts
     /// dropped, and the guard is reported at the header, as the chain reports it (<see cref="PdfDiagnosticCodes.LimitTrailer"/>,
-    /// #355): once, a cut the chain reported there not reported again, and counted among no read's guards
-    /// (<see cref="_guardsReached"/>), as the scan's own reports are (<see cref="ReachObjectGuardAtHeader"/>). The keys
-    /// before the cut are merged, and the older trailers stand for what the guard hid; where none gives <c>/Root</c>, it may
-    /// lie past the cut, and no catalog is looked for (<see cref="RootHiddenInRebuild"/>).
+    /// #355): once for each stream, a cut the chain reported at the same byte not reported again, and counted among no
+    /// read's guards (<see cref="_guardsReached"/>), as the scan's own reports are (<see cref="ReachObjectGuardAtHeader"/>).
+    /// The keys before the cut are merged, and the older trailers stand for what the guard hid; where none gives
+    /// <c>/Root</c>, it may lie past the cut, and no catalog is looked for (<see cref="RootHiddenInRebuild"/>).
     /// </remarks>
     /// <param name="position">Where the stream's header starts.</param>
     /// <param name="reached">

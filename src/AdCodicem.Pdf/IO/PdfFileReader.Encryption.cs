@@ -103,8 +103,8 @@ internal sealed partial class PdfFileReader
     /// Resolves again, once a rebuild after opening is finished, the <c>/Encrypt</c> the trailer the document opened with
     /// gave, which left the document unencrypted, and reports it where it now encrypts it
     /// (<see cref="EncryptResolvedAfterOpening"/>, <see cref="PdfDiagnosticCodes.TrailerEncryptLate"/>): a reference whose
-    /// object the chain's index marked free, or lacked, and the rebuilt index finds (#354). Nothing before the document has
-    /// opened, and nothing for a value that is no reference, which no index changes.
+    /// object the index the document opened with did not give as a dictionary, which the rebuilt index finds (#354). Nothing
+    /// before the document has opened, and nothing for a value that is no reference, which no index changes.
     /// </summary>
     /// <remarks>
     /// Resolved from the finished index, the answer is the same whatever read set the rebuild off, a validation's start among

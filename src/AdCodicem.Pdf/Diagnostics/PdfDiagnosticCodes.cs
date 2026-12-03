@@ -435,8 +435,8 @@ public static class PdfDiagnosticCodes
     /// A rebuild of the index after the document opened — set off by a read, or by the start of a validation — merged into
     /// the trailer an <c>/Encrypt</c> the trailer the document opened with did not give; or, once finished, resolved the one
     /// it gave, which left the document unencrypted (<see cref="TrailerEncryptInvalid"/>), to a dictionary or to an object
-    /// one of the reader's limits kept it from reading — an object the index the document opened with marked free or
-    /// lacked, which the rebuilt index finds (#354). Whether a document is encrypted is decided once, as it opens
+    /// one of the reader's limits kept it from reading — an object the index the document opened with did not give as a
+    /// dictionary, which the rebuilt index finds (#354). Whether a document is encrypted is decided once, as it opens
     /// (<see cref="Documents.PdfDocument.IsEncrypted"/>): it stays read as it opened, as unencrypted, and the validator
     /// treats its object streams as encrypted (#154). Reported once, by the rebuild that merged or resolved it.
     /// </summary>

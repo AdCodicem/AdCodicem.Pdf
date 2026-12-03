@@ -3273,10 +3273,12 @@ internal sealed partial class PdfFileReader
         public long EndStreamAt;
 
         /// <summary>
-        /// For a rebuild's scan, where the data of the attached files whose lengths it could not confirm end, as far as the
-        /// file's bytes tell (<see cref="AttachedDataEnd"/>): a <c>trailer</c> keyword or a cross-reference stream the scan
-        /// takes before there, past such a file's data start, is that file's own, and the rebuild merges none of them (#354).
-        /// 0 before any; only ever moved forward.
+        /// For a rebuild's scan, the furthest end it gave the data of an attached file whose length it could not confirm
+        /// (<see cref="AttachedDataEnd"/>): the first <c>endstream</c>, from that data's first one on, that an end-of-file
+        /// marker precedes, wherever it lies; the data's first <c>endstream</c> where none does; or the end of the file where
+        /// the data has none. The rebuild merges no <c>trailer</c> keyword and no cross-reference stream the scan takes before
+        /// there, which it takes past that data's start, whatever file they belong to (#354). 0 before any; only ever moved
+        /// forward.
         /// </summary>
         public long AttachedUntil;
 

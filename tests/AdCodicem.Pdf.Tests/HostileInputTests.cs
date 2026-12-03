@@ -3383,7 +3383,7 @@ public class HostileInputTests
     [InlineData("a table", "/Length 5", false)]
     [InlineData("a cross-reference stream, its end-of-file marker lost", "/Length 5", false)]
     [InlineData("a cross-reference stream after a content stream, its end-of-file marker lost", "/Length 5", true)]
-    public void An_encrypted_file_attached_whole_whose_length_a_rebuild_cannot_confirm_lends_the_document_none_of_its_trailers(
+    public void The_trailers_of_an_encrypted_file_attached_whole_whose_length_a_rebuild_cannot_confirm_are_merged_only_past_where_its_bytes_end_its_data(
         string inner, string dictionary, bool encrypted)
     {
         // Stream 3 holds an encrypted PDF whose trailer is a cross-reference stream or a classic one, written as it is under a
