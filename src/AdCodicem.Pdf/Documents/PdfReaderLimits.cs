@@ -166,7 +166,10 @@ public sealed record PdfReaderLimits
     /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitTrailer"/>, and ends the cross-reference chain at the section cut: an
     /// older section, or a key, past the cut is unknown, and what only older sections index reads as null until the limit
     /// is raised — but for the trailer of a classic table an <c>/XRefStm</c> names, whose links the chain never follows
-    /// (#263), the chain going on through the table that names it. It bounds, apart, the white space and comments an offset
+    /// (#263), the chain going on through the table that names it. A rebuild reads the dictionary of each cross-reference
+    /// stream whose trailer keys it merges within it too, and reports a cut there once, at the stream's header: the keys past
+    /// the cut are not merged, older trailers standing for them, and a <c>/Root</c> none gives is the guard's, no catalog
+    /// looked for in its place (#355). It bounds, apart, the white space and comments an offset
     /// that names a cross-reference section falls short by: a cross-reference stream is read from its object's header, so
     /// that its dictionary is cut only where it alone runs past the bound, and a classic table from its <c>xref</c>
     /// keyword, so that its rows are bounded by <see cref="MaxXRefSectionLength"/> alone. White space and comments that run

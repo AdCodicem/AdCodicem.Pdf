@@ -79,6 +79,7 @@ internal sealed partial class PdfFileReader
         var reports = MarkReports();
         var indexFullAt = _indexFullAt;
         _indexFull = false;
+        _trailerCutInRebuild = false;
         _rebuildReadsBoundedAt = _rebuildReadsReportedAt = _headerLeftOutAt = -1;
         _xref.Clear();
         ForgetWhatWasRead();
@@ -86,12 +87,12 @@ internal sealed partial class PdfFileReader
 
         try
         {
-            // Indexing and loading objects can reach a guard; the scan for trailers, which loads nothing, cannot. A document
-            // opened to throw on one throws once the index is whole, not half-way through rebuilding it: one abandoned mid-way
-            // would leave the document unable to find the objects it had not reached. The first guard reached is the one
-            // thrown.
+            // Indexing and loading objects can reach a guard, and so can merging the trailers, which loads nothing, where a
+            // cross-reference stream's dictionary runs past MaxTrailerLength. A document opened to throw on one throws once
+            // the index is whole, not half-way through rebuilding it: one abandoned mid-way would leave the document unable to
+            // find the objects it had not reached. The first guard reached is the one thrown.
             var reached = IndexScannedObjects(redefinitions, out var trailers);
-            MergeScannedTrailers(trailers);
+            MergeScannedTrailers(trailers, ref reached);
             ReportEncryptFoundLate();
 
             // A rebuild a load sets off runs with that load, and those it is part of, still in flight: the objects they are
@@ -152,12 +153,16 @@ internal sealed partial class PdfFileReader
         _cutAtStop = null;
         _endObjMissing.Clear();
         _streamLengthFaults.Clear();
+
+        // What the rebuilt index makes of the trailer's /Encrypt is decided again once it is finished.
+        _encryptResolvedLate = false;
     }
 
     /// <summary>
     /// Finishes a rebuild from the index its scan made: takes in what the object streams hold, keeps the entries a chain a
-    /// guard cut gave that the scan did not find, reports the definitions met again, and looks for a catalog when
-    /// <c>/Root</c> leads to none.
+    /// guard cut gave that the scan did not find, reports the definitions met again, looks for a catalog when
+    /// <c>/Root</c> leads to none, and, after opening, resolves again an <c>/Encrypt</c> that left the document unencrypted
+    /// (<see cref="ResolveEncryptAfterRebuild"/>).
     /// </summary>
     /// <param name="redefinitions">The definitions the scan met again.</param>
     /// <param name="kept">The entries a chain a guard cut gave, kept through the rebuild; null when no guard cut it.</param>
@@ -204,14 +209,16 @@ internal sealed partial class PdfFileReader
             usable = true;
         }
 
-        // A /Root a guard cut, or left out of the rebuilt index, is taken as read, and no other is looked for. Searched even
-        // when the expansion reached a guard; the first guard reached is the one thrown.
-        if (!usable && !RootCutByGuard() && !RootLeftOutByGuard())
+        // A /Root a guard cut, or left out of the rebuilt index, is taken as read, and no other is looked for; nor where the
+        // trailer lacks one past the guard's cut of a trailer merged. Searched even when the expansion reached a guard; the
+        // first guard reached is the one thrown.
+        if (!usable && !RootCutByGuard() && !RootLeftOutByGuard() && !RootHiddenInRebuild)
         {
             var searching = FindCatalog();
             reached ??= searching;
         }
 
+        ResolveEncryptAfterRebuild(ref reached);
         reached?.Throw();
     }
 
@@ -500,7 +507,9 @@ internal sealed partial class PdfFileReader
     /// <para>
     /// The keywords and streams merged are those the scan takes (<see cref="ScanForObjects"/>): a <c>trailer</c> keyword a
     /// load lexes as one, outside the objects the scan delimits and the comments between them, and a stream whose header the
-    /// scan takes — none inside a stream's data, a string or a comment, nor at the end of a name (#171).
+    /// scan takes — none inside a stream's data, a string or a comment, nor at the end of a name (#171). Nor any the scan takes
+    /// in the data of an attached file whose length it could not confirm, which it reads as the bytes give it: they are that
+    /// file's own, up to where the file's bytes say its data ends (<see cref="AttachedDataEnd"/>, #354).
     /// </para>
     /// <para>
     /// What follows a keyword is parsed as the dictionary alone, and nothing is loaded (#171): a stream it introduces gives
@@ -510,8 +519,11 @@ internal sealed partial class PdfFileReader
     /// noted; any other value there is none too, and what the parse met of it is all that is noted; and the references the
     /// dictionary holds are read only as the trailer's keys that hold them are. A cross-reference stream's dictionary is
     /// parsed so too, after its header, and what its parse meets is not noted: the stream is an object, read when asked for.
-    /// The merge so reaches no guard, and merges the same trailers whatever reads are in flight as it runs — the object one
-    /// is loading reads as null meanwhile — and whether the document was opened to throw on a guard or not.
+    /// What follows a keyword is read through a window of 64 KB, a longer trailer cut at its edge unreported (#49); a
+    /// cross-reference stream's header and dictionary up to <see cref="PdfReaderLimits.MaxTrailerLength"/>, as the chain
+    /// reads them, the guard reported where it cuts them (<see cref="MergeCrossReferenceStreamTrailer"/>, #355). The merge
+    /// so reaches no other guard, and merges the same trailers whatever reads are in flight as it runs — the object one is
+    /// loading reads as null meanwhile — and whether the document was opened to throw on a guard or not.
     /// </para>
     /// <para>
     /// A nested stream ends the parse only within the nesting the parser follows: past its 128 levels, or where the stack
@@ -526,7 +538,12 @@ internal sealed partial class PdfFileReader
     /// after a keyword is merged, not only the keys a trailer defines.
     /// </para>
     /// </remarks>
-    private void MergeScannedTrailers(ScannedTrailers trailers)
+    /// <param name="trailers">Where the trailers the scan met lie.</param>
+    /// <param name="reached">
+    /// The exception a guard reached held, for a document opened to throw on one: one a cross-reference stream's
+    /// dictionary reaches is held unless one is held already (<see cref="MergeCrossReferenceStreamTrailer"/>).
+    /// </param>
+    private void MergeScannedTrailers(ScannedTrailers trailers, ref ExceptionDispatchInfo? reached)
     {
         var keywords = trailers.Keywords;
         var streams = trailers.Streams;
@@ -538,7 +555,7 @@ internal sealed partial class PdfFileReader
         {
             if (stream >= 0 && (keyword < 0 || streams[stream] > keywords[keyword]))
             {
-                MergeCrossReferenceStreamTrailer(streams[stream--]);
+                MergeCrossReferenceStreamTrailer(streams[stream--], ref reached);
             }
             else
             {
@@ -620,15 +637,57 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Merges into the trailer the trailer keys of the cross-reference stream whose header starts at
-    /// <paramref name="position"/> (<see cref="MergeScannedTrailers"/>).
+    /// <paramref name="position"/> (<see cref="MergeScannedTrailers"/>), its header and dictionary read as the chain reads a
+    /// cross-reference stream's: through a window of 64 KB from the header, grown while they run past it, up to
+    /// <see cref="PdfReaderLimits.MaxTrailerLength"/>.
     /// </summary>
-    private void MergeCrossReferenceStreamTrailer(long position)
+    /// <remarks>
+    /// A header or a dictionary that runs past the guard is kept as far as it was read, a token the guard's edge parts
+    /// dropped, and the guard is reported at the header, as the chain reports it (<see cref="PdfDiagnosticCodes.LimitTrailer"/>,
+    /// #355): once for each stream, a cut the chain reported at the same byte not reported again, and counted among no
+    /// read's guards (<see cref="_guardsReached"/>), as the scan's own reports are (<see cref="ReachObjectGuardAtHeader"/>).
+    /// The keys before the cut are merged, and the older trailers stand for what the guard hid; where none gives
+    /// <c>/Root</c>, it may lie past the cut, and no catalog is looked for (<see cref="RootHiddenInRebuild"/>).
+    /// </remarks>
+    /// <param name="position">Where the stream's header starts.</param>
+    /// <param name="reached">
+    /// The exception a guard reached held, for a document opened to throw on one: the guard reached here is held unless one
+    /// is held already, and the rebuild finishes first.
+    /// </param>
+    private void MergeCrossReferenceStreamTrailer(long position, ref ExceptionDispatchInfo? reached)
     {
-        using var window = _source.GetWindow(position, XRefWindow);
-        var cut = window.Length == XRefWindow && position + window.Length < _source.Length;
-        var parser = new PdfObjectParser(window.Memory, position, this, null, endsData: !cut, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth, guard: _guard);
+        var maxWindow = _guard.Bound(PdfLimit.Trailer);
+        var windowSize = Math.Min(XRefWindow, maxWindow);
+        PdfObjectParser parser;
+        bool read;
+        PdfObject value;
 
-        if (!parser.TryReadIndirectObject(out _, out var value) || value is not PdfDictionary dictionary)
+        while (true)
+        {
+            using var window = _source.GetWindow(position, windowSize);
+            var cut = window.Length == windowSize && position + window.Length < _source.Length;
+            parser = new PdfObjectParser(
+                window.Memory, position, this, null, endsData: !cut, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth, guard: _guard,
+                guardEdge: windowSize >= maxWindow);
+            read = parser.TryReadIndirectObject(out _, out value);
+
+            if (!parser.IsTruncated || !cut)
+            {
+                break;
+            }
+
+            if (windowSize < maxWindow)
+            {
+                windowSize = (int)Math.Min((long)windowSize * 8, maxWindow);
+                continue;
+            }
+
+            _trailerCutInRebuild = true;
+            ReachTrailerGuardInRebuild(position, read && !parser.ValueKindCut ? value : null, ref reached);
+            break;
+        }
+
+        if (!read || value is not PdfDictionary dictionary)
         {
             return;
         }
@@ -648,6 +707,32 @@ internal sealed partial class PdfFileReader
         if (_rebuiltTrailerPosition < 0)
         {
             _rebuiltTrailerPosition = position;
+        }
+    }
+
+    /// <summary>
+    /// Reports that <see cref="PdfReaderLimits.MaxTrailerLength"/> cut the header or the dictionary of the cross-reference
+    /// stream whose header starts at <paramref name="position"/>, as the merge read it (<see cref="MergeCrossReferenceStreamTrailer"/>),
+    /// and holds the exception a document opened to throw asked for in <paramref name="reached"/>, unless one is held already.
+    /// </summary>
+    /// <param name="position">Where the stream's header starts.</param>
+    /// <param name="read">What the reading made of the value before the cut; null where nothing said what the object is.</param>
+    /// <param name="reached">The exception a guard reached held, for a document opened to throw on one.</param>
+    private void ReachTrailerGuardInRebuild(long position, PdfObject? read, ref ExceptionDispatchInfo? reached)
+    {
+        if (_limitsReached.Contains((PdfLimit.Trailer, position)))
+        {
+            return;
+        }
+
+        try
+        {
+            _guard.Reach(PdfLimit.Trailer, _diagnostics, LimitSubject(AnyObject, _guard.Bound(PdfLimit.Trailer), read), position);
+            _limitsReached.Add((PdfLimit.Trailer, position));
+        }
+        catch (PdfLimitExceededException exception)
+        {
+            reached ??= ExceptionDispatchInfo.Capture(exception);
         }
     }
 

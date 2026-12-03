@@ -538,7 +538,11 @@ internal sealed partial class PdfFileReader
 
                 if (extent.CrossReferenceStream)
                 {
-                    trailers.Streams.Add(at);
+                    if (at >= scan.AttachedUntil)
+                    {
+                        trailers.Streams.Add(at);
+                    }
+
                     scan.ValuesFloor = scan.ValuesPassed;
                 }
 
@@ -899,7 +903,11 @@ internal sealed partial class PdfFileReader
             return true;
         }
 
-        trailers.Keywords.Add(windowStart + end);
+        if (windowStart + keyword >= scan.AttachedUntil)
+        {
+            trailers.Keywords.Add(windowStart + end);
+        }
+
         scan.ValuesFloor = scan.ValuesPassed;
         return memo?.TryAddTrailer(windowStart + keyword, scan.TokensFrom) ?? true;
     }
@@ -1290,8 +1298,8 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <remarks>
     /// Those first bytes alone are read, as at a length's object, counted with neither the reads that confirm lengths nor
-    /// those made for the memo's kinds: one read for each stream with an indirect <c>/Length</c>, in a rebuild's scan as in a
-    /// memo's (<see cref="ConfirmStream"/>), and, in a memo's, for each other stream it does not confirm — none for a stream
+    /// those made for the memo's kinds: one read for each stream with an indirect <c>/Length</c>, and for each other stream
+    /// the scan does not confirm, in a rebuild's scan as in a memo's (<see cref="ConfirmStream"/>) — none for a stream
     /// whose dictionary says <c>/Type /EmbeddedFile</c>, attached already —; and for each length's object a memo's scan
     /// meets awaiting an attached file's whose length ends the data, no <c>endstream</c> following, elsewhere than past an
     /// end-of-file marker (<see cref="EndAttachedData"/>).
@@ -1322,6 +1330,107 @@ internal sealed partial class PdfFileReader
 
         held = held[start..];
         return held.StartsWith("%PDF-"u8) || held.StartsWith("%FDF-"u8);
+    }
+
+    /// <summary>
+    /// Gives where the data of the attached file that starts at <paramref name="dataStart"/>, whose length the scan could not
+    /// confirm, ends as far as the file's bytes tell: at the first <c>endstream</c> at or past <paramref name="firstEnd"/>,
+    /// the data's first, that an end-of-file marker precedes, white space alone between, as a file attached whole ends
+    /// (<see cref="EndsWithEndOfFileMarker"/>); at its first <c>endstream</c> where none does, or at the end of the file
+    /// where it has none. The bytes the scan holds are searched first, then the file, in reads that grow from
+    /// <see cref="XRefWindow"/> to <see cref="ScanChunkSize"/>, each twice the one before.
+    /// </summary>
+    /// <remarks>
+    /// The data of each attached file the scan meets starts past the last one's, so its first <c>endstream</c> lies at or past
+    /// that one's: a search that starts within what the last read (<see cref="ScanState.AttachedSearchedTo"/>) takes its
+    /// answer, the bytes there holding no other such <c>endstream</c>, and each byte of the file is so searched once a scan,
+    /// however many attached files a file holds. An attached file that itself holds one written whole ends where that one
+    /// does, and one whose end-of-file marker is lost — a file cut short — at its first <c>endstream</c>: what the scan takes
+    /// past there is taken as the document's.
+    /// </remarks>
+    /// <param name="dataStart">Where the attached file's data starts.</param>
+    /// <param name="firstEnd">Where the data's first <c>endstream</c> starts, or the file's length where none does.</param>
+    /// <param name="span">The piece the scan holds.</param>
+    /// <param name="windowStart">Where the piece starts in the file.</param>
+    /// <param name="scan">Where the scan stands.</param>
+    private long AttachedDataEnd(long dataStart, long firstEnd, ReadOnlySpan<byte> span, long windowStart, ref ScanState scan)
+    {
+        if (firstEnd <= scan.AttachedSearchedTo)
+        {
+            return scan.AttachedEnd >= firstEnd ? scan.AttachedEnd : firstEnd;
+        }
+
+        var position = firstEnd;
+
+        if (position >= windowStart && position - windowStart < span.Length)
+        {
+            if (FindAttachedEnd(span, windowStart, dataStart, (int)(position - windowStart), ref scan))
+            {
+                return scan.AttachedEnd;
+            }
+
+            position = Math.Max(position, windowStart + span.Length - (StreamEnds.EndStreamKeyword.Length - 1));
+        }
+
+        var size = XRefWindow;
+
+        while (position < _source.Length)
+        {
+            var asked = (int)Math.Min(size, _source.Length - position);
+            using var window = _source.GetWindow(position, asked);
+
+            if (FindAttachedEnd(window.Memory.Span, position, dataStart, 0, ref scan))
+            {
+                return scan.AttachedEnd;
+            }
+
+            if (window.Length < asked || position + window.Length >= _source.Length)
+            {
+                break;
+            }
+
+            position += window.Length - (StreamEnds.EndStreamKeyword.Length - 1);
+            size = Math.Min(2 * size, ScanChunkSize);
+        }
+
+        scan.AttachedEnd = -1;
+        scan.AttachedSearchedTo = _source.Length;
+        return firstEnd;
+    }
+
+    /// <summary>
+    /// Finds in <paramref name="bytes"/>, from <paramref name="from"/> on, the first <c>endstream</c> that ends the data of the
+    /// attached file that starts at <paramref name="dataStart"/> (<see cref="AttachedDataEnd"/>), and records it in
+    /// <paramref name="scan"/>.
+    /// </summary>
+    /// <param name="bytes">The bytes searched.</param>
+    /// <param name="bytesStart">Where <paramref name="bytes"/> start in the file.</param>
+    /// <param name="dataStart">Where the attached file's data starts.</param>
+    /// <param name="from">Where the search starts in <paramref name="bytes"/>.</param>
+    /// <param name="scan">Where the scan stands.</param>
+    private bool FindAttachedEnd(ReadOnlySpan<byte> bytes, long bytesStart, long dataStart, int from, ref ScanState scan)
+    {
+        while (from < bytes.Length)
+        {
+            var found = bytes[from..].IndexOf(StreamEnds.EndStreamKeyword);
+
+            if (found < 0)
+            {
+                return false;
+            }
+
+            var keyword = bytesStart + from + found;
+
+            if (EndsWithEndOfFileMarker(bytes, bytesStart, dataStart, keyword))
+            {
+                scan.AttachedEnd = scan.AttachedSearchedTo = keyword;
+                return true;
+            }
+
+            from += found + 1;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -2271,9 +2380,11 @@ internal sealed partial class PdfFileReader
             return new ObjectExtent(ExtentKind.Stream, keywordEnd, dataStart, bounds.CrossReferenceStream);
         }
 
+        // A rebuild's scan tells an attached file's data too, whose trailers are none of the document's (ScanState.AttachedUntil).
         if (scan.Memo is null)
         {
-            return new ObjectExtent(ExtentKind.UnconfirmedStream, -1, dataStart, bounds.CrossReferenceStream);
+            return new ObjectExtent(
+                ExtentKind.UnconfirmedStream, -1, dataStart, bounds.CrossReferenceStream, attached || (!indirect && StartsAttachedFile(span, windowStart, dataStart)));
         }
 
         // The data of an attached file holds objects of its own, which no stream the scan awaits the length's object of
@@ -3162,6 +3273,25 @@ internal sealed partial class PdfFileReader
         public long EndStreamAt;
 
         /// <summary>
+        /// For a rebuild's scan, the furthest end it gave the data of an attached file whose length it could not confirm
+        /// (<see cref="AttachedDataEnd"/>): the first <c>endstream</c>, from that data's first one on, that an end-of-file
+        /// marker precedes, wherever it lies; the data's first <c>endstream</c> where none does; or the end of the file where
+        /// the data has none. The rebuild merges no <c>trailer</c> keyword and no cross-reference stream the scan takes before
+        /// there, which it takes past that data's start, whatever file they belong to (#354). 0 before any; only ever moved
+        /// forward.
+        /// </summary>
+        public long AttachedUntil;
+
+        /// <summary>
+        /// How far the last search for where an attached file's data ends read (<see cref="AttachedDataEnd"/>): to the
+        /// <c>endstream</c> it found, or to the end of the file; -1 before any search.
+        /// </summary>
+        public long AttachedSearchedTo;
+
+        /// <summary>The <c>endstream</c> the last search for where an attached file's data ends found, or -1 for none.</summary>
+        public long AttachedEnd;
+
+        /// <summary>
         /// Where the line that holds <see cref="RawUntil"/> ends, its first end of line at or past there
         /// (<see cref="IsOnRawLine"/>); -1 until the search finds it.
         /// </summary>
@@ -3254,6 +3384,7 @@ internal sealed partial class PdfFileReader
         public ScanState(ScanMemo.Builder? memo, ScannedTrailers trailers)
         {
             EndStreamAt = LengthObject = PendingObject = PendingFrom = PendingLineTo = KindSweptTo = KindAheadTo = KindCleanAt = RawLineEnd = -1;
+            AttachedSearchedTo = AttachedEnd = -1;
             Memo = memo;
             Trailers = trailers;
         }
@@ -3334,6 +3465,12 @@ internal sealed partial class PdfFileReader
 
                     RawUntil = Math.Max(RawUntil, end);
                     KindUntil = Math.Max(KindUntil, extent.End < 0 ? end : extent.Attached ? extent.End : Math.Min(extent.End, end));
+
+                    if (extent.Attached && Memo is null)
+                    {
+                        AttachedUntil = Math.Max(AttachedUntil, reader.AttachedDataEnd(extent.DataStart, end, span, windowStart, ref this));
+                    }
+
                     (RawLineEnd, RawLineSearched) = (-1, RawUntil);
                     ObjFrom = TrailerFrom = XRefFrom = TokensFrom = extent.DataStart;
                     SweptTo = Math.Max(SweptTo, RawUntil);

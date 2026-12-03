@@ -1155,6 +1155,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private long _rebuiltTrailerPosition = -1;
 
     /// <summary>
+    /// Whether <see cref="PdfReaderLimits.MaxTrailerLength"/> cut a cross-reference stream's dictionary the last rebuild's
+    /// scan merged the trailer keys of (<see cref="MergeCrossReferenceStreamTrailer"/>): a <c>/Root</c> the merged trailer
+    /// lacks may lie past the cut (<see cref="RootHiddenInRebuild"/>).
+    /// </summary>
+    private bool _trailerCutInRebuild;
+
+    /// <summary>
     /// How many places have been tried for sections of the chain that were not where it named them, each counted once, at
     /// its first reading: a place read and passed over, tried again once every other place was, is not counted again
     /// (<see cref="XRefSectionRecord.MayBeTablesOwn"/>).
@@ -2080,9 +2087,10 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// Gets a value indicating whether the trailer's <c>/Root</c>, as the reader holds it now, names an object one of the
-    /// reader's limits cut or left out of the index, which the reader takes as read rather than look for another.
+    /// reader's limits cut or left out of the index, which the reader takes as read rather than look for another; or is
+    /// lacking where one of them cut a trailer the rebuild merged, which may hold it past the cut.
     /// </summary>
-    internal bool RootLeadsPastGuard => RootCutByGuard() || RootLeftOutByGuard();
+    internal bool RootLeadsPastGuard => RootCutByGuard() || RootLeftOutByGuard() || RootHiddenInRebuild;
 
     /// <summary>
     /// Gets a value indicating whether one of the reader's limits left objects out of the index: a guard stopped it short of
