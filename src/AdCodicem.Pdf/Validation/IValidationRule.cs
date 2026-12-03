@@ -14,6 +14,12 @@ internal interface IValidationRule
     /// <summary>Gets the severity the rule reports at.</summary>
     PdfValidationSeverity Severity { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the rule decodes stream data — a content rule, which
+    /// <see cref="PdfValidatorOptions.IncludeContentRules"/> leaves out (ADR 57). False for every rule that reads only objects.
+    /// </summary>
+    bool ReadsContent => false;
+
     /// <summary>Checks the document, reporting what it finds into <paramref name="context"/>.</summary>
     void Check(ValidationContext context);
 }

@@ -68,8 +68,27 @@ internal static class FlateFilter
         out FlateEnding ending,
         out int faultAt,
         out bool limited,
+        int maxLength) =>
+        TryDecode(data, discard: false, out decoded, out _, out repaired, out ending, out faultAt, out limited, maxLength);
+
+    /// <summary>
+    /// Decodes a Flate stream as <see cref="TryDecode(ReadOnlyMemory{byte}, out byte[], out bool, out FlateEnding, out int, out bool, int)"/>
+    /// does, and with <paramref name="discard"/> counts what it decodes to without keeping it: <paramref name="decoded"/> is
+    /// then empty, and <paramref name="length"/> says how long it would be — the validator's check of a stream's data, which
+    /// reads nothing of what it decodes to (ADR 57).
+    /// </summary>
+    public static bool TryDecode(
+        ReadOnlyMemory<byte> data,
+        bool discard,
+        out byte[] decoded,
+        out int length,
+        out bool repaired,
+        out FlateEnding ending,
+        out int faultAt,
+        out bool limited,
         int maxLength)
     {
+        length = 0;
         repaired = false;
         ending = FlateEnding.Whole;
         faultAt = 0;
@@ -81,13 +100,13 @@ internal static class FlateFilter
             return true;
         }
 
-        if (TryInflate(data, zlibHeader: true, maxLength, out decoded, out ending, out faultAt, out limited))
+        if (TryInflate(data, zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out limited))
         {
             return true;
         }
 
         // A raw deflate stream, or a zlib header that was mangled.
-        var raw = TryInflate(data, zlibHeader: false, maxLength, out decoded, out ending, out faultAt, out limited);
+        var raw = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out limited);
         var skipped = SkipLeadingWhitespace(data);
         repaired = raw;
 
@@ -103,8 +122,9 @@ internal static class FlateFilter
             // and read again, to the same bytes, if raw deflate read further.
             var rawFault = faultAt;
             decoded = [];
+            length = 0;
 
-            if (TryInflate(data[skipped..], zlibHeader: true, maxLength, out decoded, out ending, out faultAt, out limited) &&
+            if (TryInflate(data[skipped..], zlibHeader: true, maxLength, discard, out decoded, out length, out ending, out faultAt, out limited) &&
                 (!raw || ending != FlateEnding.Corrupt || skipped + faultAt >= rawFault))
             {
                 faultAt = ending == FlateEnding.Corrupt ? skipped + faultAt : 0;
@@ -114,7 +134,7 @@ internal static class FlateFilter
 
             if (raw)
             {
-                _ = TryInflate(data, zlibHeader: false, maxLength, out decoded, out ending, out faultAt, out limited);
+                _ = TryInflate(data, zlibHeader: false, maxLength, discard, out decoded, out length, out ending, out faultAt, out limited);
             }
         }
 
@@ -124,6 +144,7 @@ internal static class FlateFilter
         }
 
         decoded = [];
+        length = 0;
         ending = FlateEnding.Whole;
         faultAt = 0;
         return false;
@@ -146,7 +167,9 @@ internal static class FlateFilter
         ReadOnlyMemory<byte> data,
         bool zlibHeader,
         int maxLength,
+        bool discard,
         out byte[] result,
+        out int length,
         out FlateEnding ending,
         out int faultAt,
         out bool limited)
@@ -155,7 +178,7 @@ internal static class FlateFilter
         faultAt = 0;
 
         using var input = new FlateInput(data);
-        var output = new PdfBoundedOutput(Math.Max(1024, data.Length * 4L), maxLength);
+        var output = new PdfBoundedOutput(Math.Max(1024, data.Length * 4L), maxLength, discard);
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
 
         try
@@ -180,6 +203,7 @@ internal static class FlateFilter
             }
 
             result = output.ToArray();
+            length = output.Count;
 
             // Data corrupt before anything decoded is read another way, or left encoded.
             return ending != FlateEnding.Corrupt || output.Count > 0;

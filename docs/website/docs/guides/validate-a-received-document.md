@@ -85,6 +85,19 @@ keep are the first ones a report of every finding would give, and the counts are
 `ErrorCount`, `WarningCount` and `InformationCount` count every finding, kept or not, so `HasErrors` is right however
 small the bound.
 
+## Validate without decoding streams
+
+By default the validator decodes every stream the document reaches, to say whether its filters decode it. To validate
+the structure alone — faster, and in memory that follows the objects rather than the streams — leave the content rules
+out; the report names them in `SkippedRuleIds`:
+
+```csharp
+var validator = new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false });
+```
+
+What the content rules decode across a document is bounded by `PdfReaderLimits.MaxContentCheckLength`, 1 GB by
+default; past it, a finding says which streams were not checked.
+
 ## Check a large document whole
 
 Validation reads under the document's [reader limits](../reference/reader-limits.md). When a finding says, as

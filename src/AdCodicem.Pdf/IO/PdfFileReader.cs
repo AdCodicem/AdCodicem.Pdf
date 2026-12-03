@@ -2040,6 +2040,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     internal int FilterChainBound => _guard.Bound(PdfLimit.FilterChain);
 
+    /// <summary>Gets the guards the document is read under, which the validator's content rules weigh what they decode against.</summary>
+    internal PdfLimitGuard Guard => _guard;
+
     /// <summary>
     /// Gets where the index first had no room for an object number, <see cref="PdfReaderLimits.MaxIndexEntries"/> reached —
     /// as the document opened, or in a rebuild run since —, or -1 while it had room for every number it met.

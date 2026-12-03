@@ -63,6 +63,7 @@ An immutable record.
 |---|---|---|
 | `Profile` | `ValidationProfile.Structural` | The profile documents are validated against; null is refused with an `ArgumentNullException` |
 | `FindingCapacity` | 1,000 | The most findings a report keeps; beyond it, findings are counted, not kept, and the walks that find them do not write them, so that the findings validation holds follow the capacity rather than the file. Zero keeps none and still counts them; a negative value is refused with an `ArgumentOutOfRangeException` |
+| `IncludeContentRules` | `true` | Whether the profile's content rules run: those that decode stream data (`ValidationProfile.ContentRuleIds`). Left out, they read no stream data, and the report names them in `SkippedRuleIds`; what they decode across a document is bounded by `PdfReaderLimits.MaxContentCheckLength` ([ADR 57](/project/adr/content-rules-are-skippable-and-bounded-across-a-document)) |
 
 The report is the same whatever the capacity, but for how many findings it keeps: the first ones, in the order a
 report of every finding would give them, with every finding counted
@@ -78,6 +79,7 @@ An ordered set of rules with a name and a version.
 | `Name` | The profile's name |
 | `Version` | The profile's version |
 | `RuleIds` | The identifiers of its rules, in the order they run |
+| `ContentRuleIds` | The identifiers of its content rules, in the order they run: those that decode stream data, which `IncludeContentRules` leaves out — the structural profile's `stream.data-lost`, `stream.data-malformed` and `stream.checked-in-part` |
 | `ToString()` | `Name Version`, such as `structural 1` |
 
 The PDF/A and PDF/UA profiles will come with the `AdCodicem.Pdf.Conformance` package. You cannot yet write rules of
@@ -91,6 +93,7 @@ your own.
 | `Findings` | The findings kept, in the order they were found — rules run in the profile's order —, so two validations of the same document give the same report |
 | `ErrorCount`, `WarningCount`, `InformationCount` | Every finding, by severity, kept or not; a count stays at 2,147,483,647, the greatest an `int` holds, past it, which billions of faulty values reach: a file of tens of kilobytes whose object streams decode to gigabytes can give them |
 | `SuppressedCount` | How many findings were counted but not kept, past `FindingCapacity`; it is counted apart, and it too stays at 2,147,483,647 past it, however many findings were kept |
+| `SkippedRuleIds` | The profile's rules that did not run, in its order: its content rules when `IncludeContentRules` left them out, none otherwise |
 | `HasErrors`, `HasWarnings` | Whether any finding is an error, or a warning |
 | `Contains(ruleId)` | Whether a rule reported anything |
 | `ToString()` | `profile version: errors n, warnings n, information n` |

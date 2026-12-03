@@ -292,7 +292,8 @@
               "limit.rebuild-reads",
               "limit.object-stream-decodes",
               "limit.nesting-depth",
-              "limit.nested-loads"
+              "limit.nested-loads",
+              "limit.content-check"
             ]
           },
           "uniqueItems": true
@@ -352,6 +353,14 @@
               "page-tree.mediabox-invalid",
               "page-tree.resources-missing",
               "page-tree.page-orphaned",
+              "stream.length-wrong",
+              "stream.endstream-missing",
+              "stream.end-unconfirmed",
+              "stream.decode-parms-mismatch",
+              "stream.image-entry-wrong",
+              "stream.data-lost",
+              "stream.data-malformed",
+              "stream.checked-in-part",
               "metadata.id-missing",
               "metadata.id-invalid",
               "security.encryption-invalid",
@@ -534,6 +543,12 @@
           "type": "integer",
           "description": "How many objects may be loaded while loading another.",
           "exclusiveMinimum": 64,
+          "maximum": 2147483647
+        },
+        "maxContentCheckLength": {
+          "type": "integer",
+          "description": "How many bytes a validation's content rules may read and decode across the document.",
+          "exclusiveMinimum": 1073741824,
           "maximum": 2147483647
         }
       }

@@ -14,14 +14,24 @@ namespace AdCodicem.Pdf.IO.Filters;
 internal sealed class PdfBoundedOutput
 {
     private readonly int _maxLength;
+    private readonly bool _discard;
     private byte[] _buffer;
     private int _count;
 
     /// <summary>Starts with room for <paramref name="estimate"/> bytes, or for the bound if that is less.</summary>
-    public PdfBoundedOutput(long estimate, int maxLength)
+    /// <param name="estimate">How many bytes the output is likely to hold.</param>
+    /// <param name="maxLength">The most it may hold.</param>
+    /// <param name="discard">
+    /// Whether the output counts what is written without keeping it, for a decoding whose output nothing reads — the
+    /// validator's check of a stream's data, which weighs what it decodes to and what decoding met (ADR 57). It then holds
+    /// no array, <see cref="ToArray"/> gives an empty one, and only <see cref="TryWrite"/> is to be called: Flate's output,
+    /// the one a check counts, is written so alone.
+    /// </param>
+    public PdfBoundedOutput(long estimate, int maxLength, bool discard = false)
     {
         _maxLength = Math.Max(maxLength, 0);
-        _buffer = new byte[Size(Math.Max(estimate, 0))];
+        _discard = discard;
+        _buffer = discard ? [] : new byte[Size(Math.Max(estimate, 0))];
     }
 
     /// <summary>Gets the number of bytes written.</summary>
@@ -35,7 +45,11 @@ internal sealed class PdfBoundedOutput
     {
         var fits = Math.Min(bytes.Length, _maxLength - _count);
 
-        if (fits > 0)
+        if (fits > 0 && _discard)
+        {
+            _count += fits;
+        }
+        else if (fits > 0)
         {
             Reserve(fits);
             bytes[..fits].CopyTo(_buffer.AsSpan(_count));
@@ -79,7 +93,7 @@ internal sealed class PdfBoundedOutput
     }
 
     /// <summary>Returns what was written: the buffer itself when it is exactly full, a copy otherwise.</summary>
-    public byte[] ToArray() => _count == _buffer.Length ? _buffer : _buffer.AsSpan(0, _count).ToArray();
+    public byte[] ToArray() => _discard || _count == _buffer.Length ? _buffer : _buffer.AsSpan(0, _count).ToArray();
 
     private void Reserve(int more)
     {

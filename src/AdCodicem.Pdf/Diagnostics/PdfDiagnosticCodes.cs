@@ -608,6 +608,14 @@ public static class PdfDiagnosticCodes
     public const string LimitObjectStreamDecodes = "limit.object-stream-decodes";
 
     /// <summary>
+    /// A validation's content rules read and decoded as many bytes of the document's streams as
+    /// <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/> lets them: the streams left were not checked, which the
+    /// report says as information (<c>stream.checked-in-part</c>). Reported once a validation, where the data of the first
+    /// stream left unchecked starts.
+    /// </summary>
+    public const string LimitContentCheck = "limit.content-check";
+
+    /// <summary>
     /// An object nests its arrays and dictionaries deeper than <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>, or
     /// deeper than the thread's stack leaves the parser room for: the container past the bound reads as null — an array
     /// element, or a dictionary's key dropped — and the object is one a guard cut. Reported once for each place.

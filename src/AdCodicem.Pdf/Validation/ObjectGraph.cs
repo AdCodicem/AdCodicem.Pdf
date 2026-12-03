@@ -106,6 +106,9 @@ internal sealed class ObjectGraph
     private readonly HashSet<int> _unwalked = new(SeededComparer.Instance);
     private readonly SortedDictionary<int, int> _missingReferences = [];
 
+    /// <summary>The streams the walk read and walked, sorted by number once it is done.</summary>
+    private readonly List<PdfObjectId> _streams = [];
+
     /// <summary>
     /// Whether the chain of references from an object whose value is a reference reaches no value, by the object's number,
     /// told once the object is read; its keys are the links of chains, which hold no reference of their own to judge: a chain
@@ -153,6 +156,13 @@ internal sealed class ObjectGraph
 
     /// <summary>Gets the objects whose value <c>endobj</c> does not follow.</summary>
     public ProbeFindings MissingEndObj { get; }
+
+    /// <summary>
+    /// Gets the streams reachable from the trailer that the walk read and walked, in the order of their numbers, each under
+    /// the generation it carries: the streams the stream rules judge, whatever the caller read before validating (ADR 50).
+    /// What the walk keeps of them is their identifiers, 8 bytes a stream, never their dictionaries or data.
+    /// </summary>
+    public IReadOnlyList<PdfObjectId> Streams => _streams;
 
     /// <summary>
     /// Gets how many references the walk left unjudged, each to an object the index lacks, which an object stream the
@@ -233,8 +243,15 @@ internal sealed class ObjectGraph
                 }
             }
 
+            if (value is PdfStream)
+            {
+                _streams.Add(pending.Id);
+            }
+
             Scan(value, number, RoleOf(number));
         }
+
+        _streams.Sort(static (left, right) => left.Number.CompareTo(right.Number));
     }
 
     /// <summary>

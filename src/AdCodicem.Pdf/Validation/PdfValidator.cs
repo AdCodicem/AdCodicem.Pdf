@@ -77,6 +77,7 @@ public sealed class PdfValidator
 
         var profile = Options.Profile;
         var context = new ValidationContext(document, Options.FindingCapacity);
+        var skipped = Options.IncludeContentRules ? (IReadOnlyList<string>)[] : profile.ContentRuleIds;
 
         // The rules are one of the library's walks: what they decode again of the object streams the reader let go is
         // weighed against PdfReaderLimits.MaxObjectStreamDecodePasses (#181).
@@ -86,7 +87,15 @@ public sealed class PdfValidator
         {
             for (var index = 0; index < profile.Rules.Count; index++)
             {
-                profile.Rules[index].Check(context);
+                var rule = profile.Rules[index];
+
+                // A content rule left out reads no stream data, and the report names it (ADR 57).
+                if (rule.ReadsContent && !Options.IncludeContentRules)
+                {
+                    continue;
+                }
+
+                rule.Check(context);
             }
         }
         finally
@@ -94,6 +103,6 @@ public sealed class PdfValidator
             document.Reader.EndWalk();
         }
 
-        return context.ToReport(profile);
+        return context.ToReport(profile, skipped);
     }
 }

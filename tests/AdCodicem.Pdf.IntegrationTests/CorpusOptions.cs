@@ -29,6 +29,7 @@ internal static class CorpusOptions
                 MaxObjectStreamDecodePasses = raised.MaxObjectStreamDecodePasses ?? limits.MaxObjectStreamDecodePasses,
                 MaxNestingDepth = raised.MaxNestingDepth ?? limits.MaxNestingDepth,
                 MaxNestedLoads = raised.MaxNestedLoads ?? limits.MaxNestedLoads,
+                MaxContentCheckLength = raised.MaxContentCheckLength ?? limits.MaxContentCheckLength,
             };
         }
 
