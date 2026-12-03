@@ -360,7 +360,13 @@
               "stream.image-entry-wrong",
               "stream.data-lost",
               "stream.data-malformed",
-              "stream.checked-in-part"
+              "stream.checked-in-part",
+              "metadata.id-missing",
+              "metadata.id-invalid",
+              "security.encryption-invalid",
+              "security.encryption-incoherent",
+              "security.permissions-invalid",
+              "security.handler-unknown"
             ]
           },
           "uniqueItems": true

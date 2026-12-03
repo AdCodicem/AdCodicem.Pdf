@@ -5199,7 +5199,7 @@ public class CrossReferenceRuleTests
                 .WithObject(5, Encryption)
                 .BuildWithXRefStream(rootNumber: 1, compressedObjects: packed == 2 ? [2, 3] : [3]),
             "/Type /XRef",
-            "/Type /XRef /Encrypt 5 0 R");
+            "/Type /XRef /Encrypt 5 0 R " + SecurityRuleTests.IdEntry);
         using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnEncrypted = false });
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
@@ -5223,7 +5223,7 @@ public class CrossReferenceRuleTests
             [5] = (1, file.Object(5, Encryption), 0),
             [6] = (1, file.ObjectStream(6, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>")]), 0),
         };
-        file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /Encrypt 5 0 R");
+        file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /Encrypt 5 0 R " + SecurityRuleTests.IdEntry);
         using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
 
         var finding = new PdfValidator().Validate(document).Findings.Should().ContainSingle().Which;
@@ -5249,7 +5249,7 @@ public class CrossReferenceRuleTests
             [4] = (1, file.ObjectStream(4, [(2, "<< /Type /Pages /Kids [] /Count 0 >>")]), 0),
             [5] = (1, file.Object(5, Encryption), 0),
         };
-        file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /Encrypt 5 0 R");
+        file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /Encrypt 5 0 R " + SecurityRuleTests.IdEntry);
         rows.Remove(5);
         rows[9] = (1, 999_999, 0);
         file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R");
@@ -5300,7 +5300,7 @@ public class CrossReferenceRuleTests
     }
 
     /// <summary>An encryption dictionary of the standard handler: the reader decrypts nothing until M16.</summary>
-    private const string Encryption = "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>";
+    private static readonly string Encryption = SecurityRuleTests.Rc4;
 
     /// <summary>A document whose index is a cross-reference stream, objects 2 and 3 packed in object stream 4.</summary>
     private static byte[] XRefStreamFile() => XRefStreamBuilder().BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3]);

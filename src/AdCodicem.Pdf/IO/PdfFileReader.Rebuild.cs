@@ -755,6 +755,9 @@ internal sealed partial class PdfFileReader
             ExceptionDispatchInfo? reached = null;
             redefinitions = scanned.Copy();
 
+            // The round that stands says whether an object stream could not be decoded, not a stale one before it (#359).
+            _objectStreamUndecoded = false;
+
             var last = round == ExpansionRounds;
             var stale = TakeInObjectStreams(expansion, redefinitions, room, last, ref reached);
 
@@ -1368,6 +1371,10 @@ internal sealed partial class PdfFileReader
             if (contents is null && hidden)
             {
                 _objectStreamsHiddenByGuard.Add(number);
+            }
+            else if (contents is null)
+            {
+                _objectStreamUndecoded = true;
             }
         }
         catch (PdfLimitExceededException exception)

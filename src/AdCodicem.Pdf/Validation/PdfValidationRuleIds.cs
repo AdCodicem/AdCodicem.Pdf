@@ -409,4 +409,42 @@ public static class PdfValidationRuleIds
     /// <see cref="PdfValidationSeverity.Information"/>.
     /// </summary>
     public const string StreamCheckedInPart = "stream.checked-in-part";
+
+    /// <summary>
+    /// The trailer gives no file identifier <c>/ID</c> where ISO 32000 requires one: in an encrypted document, whose key the
+    /// standard security handler computes from it, and in a file that declares PDF 2.0. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string MetadataIdMissing = "metadata.id-missing";
+
+    /// <summary>
+    /// The trailer's <c>/ID</c> is not an array of two byte strings, or, in an encrypted document, is written as a reference,
+    /// whose strings would be encrypted. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string MetadataIdInvalid = "metadata.id-invalid";
+
+    /// <summary>
+    /// The trailer's <c>/Encrypt</c> is not an encryption dictionary, or the dictionary gives a value ISO 32000 does not
+    /// define for its key: a <c>/V</c>, an <c>/R</c>, a key length, a crypt filter's method, a password string of the wrong
+    /// length. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SecurityEncryptionInvalid = "security.encryption-invalid";
+
+    /// <summary>
+    /// Values the encryption dictionary gives disagree: an <c>/R</c> another <c>/V</c> asks for, a crypt filter <c>/CF</c>
+    /// does not give, a method the algorithm does not use, a key the revision requires absent.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SecurityEncryptionIncoherent = "security.encryption-incoherent";
+
+    /// <summary>
+    /// The standard security handler's <c>/P</c> does not set its reserved bits as ISO 32000-1's Table 22 writes them, or
+    /// holds more than 32 bits. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SecurityPermissionsInvalid = "security.permissions-invalid";
+
+    /// <summary>
+    /// The encryption dictionary names a security handler ISO 32000 does not define: only a reader that has it can decrypt
+    /// the document. <see cref="PdfValidationSeverity.Information"/>.
+    /// </summary>
+    public const string SecurityHandlerUnknown = "security.handler-unknown";
 }

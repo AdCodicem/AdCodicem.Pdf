@@ -109,6 +109,12 @@ public sealed class ValidationProfile
             new StreamDataLostRule(),
             new StreamDataMalformedRule(),
             new StreamCheckedInPartRule(),
+            new IdMissingRule(),
+            new IdInvalidRule(),
+            new EncryptionInvalidRule(),
+            new EncryptionIncoherentRule(),
+            new PermissionsInvalidRule(),
+            new HandlerUnknownRule(),
         ]);
 
     /// <summary>Gets the profile's name, as reports carry it.</summary>
