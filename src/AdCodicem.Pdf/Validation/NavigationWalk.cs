@@ -481,11 +481,6 @@ internal sealed class NavigationWalk
             return;
         }
 
-        if (form is PdfReference formNamed && _reader.IsCutAtLimit(formNamed.Target().Number))
-        {
-            _fieldsPartial = true;
-        }
-
         if (!Open(acroForm.GetRaw(Fields), ref _fieldsPartial, out var listed) || listed is not PdfArray roots)
         {
             return;
@@ -522,11 +517,6 @@ internal sealed class NavigationWalk
                 continue;
             }
 
-            // Asked once the field is read, which may be the read a guard cut.
-            if (value is PdfReference read && _reader.IsCutAtLimit(read.Target().Number))
-            {
-                _fieldsPartial = true;
-            }
 
             // A widget merged with its field has its /AA walked as an annotation's, from its page.
             if (value is PdfReference named && field.GetRaw(PdfName.Subtype)?.Resolve() is not PdfName { Value: "Widget" })
@@ -566,7 +556,6 @@ internal sealed class NavigationWalk
             }
             else if (dests.Resolve() is PdfDictionary dictionary)
             {
-                _namedPartial |= dests is PdfReference named && _reader.IsCutAtLimit(named.Target().Number);
 
                 foreach (var (key, value) in dictionary)
                 {
@@ -614,11 +603,6 @@ internal sealed class NavigationWalk
                 continue;
             }
 
-            // Asked once the node is read, which may be the read a guard cut.
-            if (value is PdfReference read && _reader.IsCutAtLimit(read.Target().Number))
-            {
-                _namedPartial = true;
-            }
 
             if (Open(node.GetRaw(PdfName.Names), ref _namedPartial, out var pairsValue) && pairsValue is PdfArray pairs)
             {

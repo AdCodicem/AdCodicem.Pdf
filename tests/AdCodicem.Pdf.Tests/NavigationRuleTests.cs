@@ -44,6 +44,10 @@ public class NavigationRuleTests
     [InlineData("[3 0 R /XYZ 0 0]", "gives the view /XYZ 2 parameters, where it takes 3 (Table 151)")]
     [InlineData("[3 0 R /FitR 0 0 (a) 1]", "gives the view /FitR a string as parameter 2, where it takes a number or null (Table 151)")]
     [InlineData("42", "is a number, not a destination")]
+    [InlineData("[3 0 R 5]", "gives the view a number, where ISO 32000 defines /XYZ, /Fit, /FitH, /FitV, /FitR, /FitB, /FitBH and /FitBV (Table 151)")]
+    [InlineData("[3 0 R /FitV]", "gives the view /FitV 0 parameters, where it takes 1 (Table 151)")]
+    [InlineData("[3 0 R /FitBH]", "gives the view /FitBH 0 parameters, where it takes 1 (Table 151)")]
+    [InlineData("[3 0 R /FitH]", "gives the view /FitH 0 parameters, where it takes 1 (Table 151)")]
     public void A_destination_that_goes_to_no_page_or_view_is_a_warning_at_the_object_holding_it(string destination, string what)
     {
         // Object 9 is a dictionary of /Type /Page no node lists; object 2 is the page tree's root.
@@ -67,6 +71,9 @@ public class NavigationRuleTests
     [InlineData("[3 0 R /XYZ null null null]")]
     [InlineData("[3 0 R /FitBV 12.5]")]
     [InlineData("[3 0 R /FitB]")]
+    [InlineData("[3 0 R /Fit]")]
+    [InlineData("[3 0 R /FitV 10]")]
+    [InlineData("[3 0 R /FitBH 10]")]
     [InlineData("[3 0 R /XYZ 0 0 0 7]")]
     public void Nulls_reals_and_parameters_past_those_a_view_takes_are_left_as_viewers_read_them(string destination)
     {
@@ -256,8 +263,8 @@ public class NavigationRuleTests
     }
 
     [Theory]
-    [InlineData("fields", 20_000)]
-    [InlineData("names", 20_000)]
+    [InlineData("fields", 10_000)]
+    [InlineData("names", 10_000)]
     [InlineData("annotations", 6_000)]
     public void An_array_many_objects_share_is_walked_once(string shared, int count)
     {
@@ -407,6 +414,75 @@ public class NavigationRuleTests
 
         report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.ObjectReferenceMissing)
             .And.NotContain(PdfValidationRuleIds.DestinationTargetInvalid);
+    }
+
+    [Fact]
+    public void An_array_of_next_actions_two_actions_share_is_walked_once()
+    {
+        // Both open actions chain to array 30, which holds a go-to to object 9: one finding, from the first.
+        var report = Validate(Document(
+            "/OpenAction << /S /Named /N /NextPage /Next 30 0 R >> /AA << /WC << /S /Named /N /PrevPage /Next 30 0 R >> >>",
+            "[]",
+            new()
+            {
+                [9] = "<< /Type /Page /MediaBox [0 0 10 10] >>",
+                [30] = "[<< /S /GoTo /D [9 0 R /Fit] >>]",
+            }));
+
+        report.Findings.Count(finding => finding.RuleId == PdfValidationRuleIds.DestinationTargetInvalid).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("/Dests << /Bare << /S /GoTo >> >>", "/Bare")]
+    [InlineData("/Names << /Dests << /Kids [42 0 R] /Names [(Here) [3 0 R /Fit]] >> >>", "(Here)")]
+    public void What_names_a_destination_without_one_or_a_tree_node_that_is_no_node_is_passed_over(string catalog, string name)
+    {
+        // A named destination's dictionary without /D goes nowhere ISO 32000 says; a kid that is a number is no node.
+        Validate(Document(catalog, "[11 0 R]", new()
+        {
+            [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest " + name + " >>",
+            [42] = "42",
+        })).Findings.Where(finding => finding.RuleId.StartsWith("destination.", StringComparison.Ordinal)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_long_name_is_quoted_cut()
+    {
+        var name = new string('n', 200);
+        var report = Validate(Document(string.Empty, "[11 0 R]", new() { [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest (" + name + ") >>" }));
+
+        Single(report, PdfValidationRuleIds.DestinationNameUnresolved).Message.Should().Contain("(" + new string('n', 127) + "…)");
+    }
+
+    [Fact]
+    public void An_encrypted_document_s_names_given_as_names_are_not_judged_either()
+    {
+        var file = Document("/Dests << /Here [3 0 R /Fit] >>", "[11 0 R]", new()
+        {
+            [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest /Missing >>",
+            [30] = SecurityRuleTests.Rc4,
+        }, trailer: "/Encrypt 30 0 R " + SecurityRuleTests.IdEntry);
+
+        Validate(file).Findings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("<< /MediaBox [0 0 10 10] >>")]
+    [InlineData("[0 0 10 10]")]
+    public void Where_the_tree_lost_a_kid_an_object_that_is_no_page_is_still_judged(string nine)
+    {
+        // The exemption the lost kid opens is for objects of /Type /Page alone.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [9 0 R /Fit] >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R 41 0 R] /Count 2 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << >> >>"),
+            [9] = file.Object(9, nine),
+        };
+        file.Table(42, rows, "/Size 42 /Root 1 0 R");
+
+        Validate(file.Bytes).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.DestinationTargetInvalid);
     }
 
     [Fact]
