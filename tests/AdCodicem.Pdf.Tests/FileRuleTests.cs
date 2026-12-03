@@ -276,6 +276,21 @@ public class FileRuleTests
     }
 
     [Fact]
+    public void Rows_that_run_into_a_dictionary_the_trailer_keyword_follows_have_their_table_malformed_and_their_trailer_found()
+    {
+        // The rows run into a dictionary before the trailer keyword and its dictionary: the dictionary is something no table
+        // holds, which xref.section-malformed judges, and the keyword's dictionary the trailer, neither missing nor
+        // malformed (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R >>\n"));
+
+        var report = Validate(file);
+
+        report.Findings.Where(finding => finding.RuleId is PdfValidationRuleIds.FileTrailerMissing or PdfValidationRuleIds.FileTrailerMalformed or PdfValidationRuleIds.XRefSectionMalformed)
+            .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
+                (PdfValidationRuleIds.XRefSectionMalformed, PdfTemplate.OffsetOf(file, "xref\n")));
+    }
+
+    [Fact]
     public void A_table_the_file_ends_in_misses_its_trailer()
     {
         // startxref names a table written after it, which the file ends in before any trailer.

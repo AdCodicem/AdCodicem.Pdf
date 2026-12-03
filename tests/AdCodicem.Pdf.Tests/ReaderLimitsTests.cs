@@ -5636,12 +5636,14 @@ public class ReaderLimitsTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_trailer_its_table_s_window_holds_is_cut_by_its_own_bound_as_one_past_that_window_is(bool fileGoesOn)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_trailer_its_table_s_window_holds_is_cut_by_its_own_bound_as_one_past_that_window_is(bool fileGoesOn, bool throwOnLimit)
     {
         // The trailer runs past MaxTrailerLength and closes inside the table's window, which holds the end of the file, or
-        // which a comment past the trailer runs past: it was read whole there, whatever its length (#379).
+        // which a comment past the trailer runs past: it was read whole there, whatever its length. Under ThrowOnLimit, the
+        // bound reached throws, as past the window (#379).
         var file = Trailed($"/Pad ({new string('x', 2048)}) /Info 6 0 R");
 
         if (fileGoesOn)
@@ -5651,7 +5653,18 @@ public class ReaderLimitsTests
             file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, pointer), "%" + new string('x', 70 * 1024) + "\n", text.AsSpan(pointer)));
         }
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 } });
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 }, ThrowOnLimit = throwOnLimit };
+
+        if (throwOnLimit)
+        {
+            var opening = () => PdfDocument.Open(file, options);
+            var thrown = opening.Should().Throw<PdfLimitExceededException>().Which;
+            thrown.Code.Should().Be(PdfDiagnosticCodes.LimitTrailer);
+            thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxTrailerLength));
+            return;
+        }
+
+        using var document = PdfDocument.Open(file, options);
 
         var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
         section.TrailerCutByLimit.Should().BeTrue();
