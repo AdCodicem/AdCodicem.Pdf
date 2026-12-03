@@ -2689,6 +2689,112 @@ public class GuardCutValueTests
     }
 
     [Fact]
+    public void Rows_a_stream_the_search_tries_and_drops_for_its_table_noted_are_given_back()
+    {
+        // The search near the newest table's /Prev comes to stream 10, an older revision's, reads it, and drops it for its
+        // table, which names it through /XRefStm, where it is read again. Its 24 rows for objects 20 to 43, which the newest
+        // revision rewrites, are rows not taken; noted by the dropped reading and not given back, they were counted twice,
+        // past MaxIndexEntries at the index's numbers (#437).
+        var (file, entries) = StreamDroppedForItsTable(superseded: 24, proof: false);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = entries }, ThrowOnLimit = true };
+
+        using var document = PdfDocument.Open(file, options);
+
+        document.Reader.Index.Count.Should().Be(entries);
+        document.GetObject(new PdfObjectId(20)).AsText().Should().Be("new");
+    }
+
+    [Fact]
+    public void A_row_of_a_stream_read_again_where_a_place_the_search_dropped_read_it_proves_an_endstream()
+    {
+        // As above, stream 10's superseded row of object 4 places it right past stream 8, whose /Length object 9
+        // MaxObjectLength cuts. The dropped reading of stream 10 is no reading of the section: its reading again through the
+        // table's /XRefStm notes that row, which proves stream 8's endstream the stream's own (#437).
+        var (file, _) = StreamDroppedForItsTable(superseded: 0, proof: true);
+
+        using var document = PdfDocument.Open(file, ObjectGuard);
+
+        document.Reader.Structure.Sections.Should().Contain(section => section.NamedBy == "/XRefStm" && section.Kind == XRefSectionKind.Stream);
+        var stream = document.GetObject(new PdfObjectId(8)).AsStream().Required();
+        stream.Data.CutByGuard.Should().BeFalse();
+        stream.GetRawBytes().ToArray().Should().Equal("BT ET"u8.ToArray());
+    }
+
+    /// <summary>
+    /// A one-page document saved three times. The oldest table indexes the catalog, its page tree and page, and object 5.
+    /// The middle revision writes, where <paramref name="proof"/> says so, object 9, a length past <see cref="ObjectGuard"/>,
+    /// and stream 8, whose <c>/Length 9 0 R</c>; object 4 <c>(four)</c>, right past them; object 7; objects 20 on,
+    /// <paramref name="superseded"/> of them, <c>(old)</c>; cross-reference stream 10, which indexes 4, itself and objects
+    /// 20 on and names the oldest table through <c>/Prev</c>; and its table, which indexes object 7 and names the oldest
+    /// table through <c>/Prev</c> and stream 10 through <c>/XRefStm</c>. The newest revision writes objects 4 and 5 and
+    /// objects 20 on, <c>(new)</c>, and stream 11, which indexes them, objects 8 and 9 and itself, and a table that names
+    /// stream 11 through <c>/XRefStm</c> and, through <c>/Prev</c>, the place 12 bytes into stream 10's object, so that a
+    /// search near it reads stream 10 and drops it for its table. With the count of object numbers the index holds.
+    /// </summary>
+    private static (byte[] File, int Entries) StreamDroppedForItsTable(int superseded, bool proof)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var pages = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>");
+        var oldFive = file.Object(5, "(old five)");
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \n{page:D10} 00000 n \n5 1\n{oldFive:D10} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        file.Raw("%" + new string('-', 1200) + "\n");
+        var nine = proof ? file.Object(9, new string(' ', 2000) + "5") : 0;
+        var eight = proof ? file.Object(8, "<< /Length 9 0 R >>\nstream\nBT ET\nendstream") : 0;
+        var four = file.Object(4, "(four)");
+        var seven = file.Object(7, "(seven)");
+        var olderRows = new List<(int Type, long Field2, int Field3)> { (1, four, 0), (1, 0, 0) };
+
+        for (var each = 0; each < superseded; each++)
+        {
+            olderRows.Add((1, file.Object(20 + each, "(old)"), 0));
+        }
+
+        var older = file.Position;
+        olderRows[1] = (1, older, 0);
+        var size = 20 + superseded;
+        var olderData = Rows(olderRows);
+        file.Object(10, Invariant($"<< /Type /XRef /Size {size} /W [1 4 2] /Index [4 1 10 1 20 {superseded}] /Prev {oldest} /Length {olderData.Length} >>\nstream\n{olderData}\nendstream"));
+        var previous = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n7 1\n{seven:D10} 00000 n \ntrailer\n<< /Size {size} /Root 1 0 R /Prev {oldest} /XRefStm {older} >>\nstartxref\n{previous}\n%%EOF\n"));
+        var newRows = new List<(int Type, long Field2, int Field3)>
+        {
+            (1, file.Object(4, "(new four)"), 0), (1, file.Object(5, "(new five)"), 0), (1, eight, 0), (1, nine, 0),
+        };
+
+        for (var each = 0; each < superseded; each++)
+        {
+            newRows.Add((1, file.Object(20 + each, "(new)"), 0));
+        }
+
+        var stream = file.Position;
+        newRows.Insert(4, (1, stream, 0));
+        var newData = Rows(newRows);
+        file.Object(11, Invariant($"<< /Type /XRef /Size {size} /W [1 4 2] /Index [4 2 8 2 11 1 20 {superseded}] /Length {newData.Length} >>\nstream\n{newData}\nendstream"));
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size {size} /Root 1 0 R /Prev {older + 12} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+
+        // Objects 0 to 5, 7 to 11, and 20 on.
+        return (file.Bytes, 11 + superseded);
+
+        static string Rows(List<(int Type, long Field2, int Field3)> rows)
+        {
+            var data = new StringBuilder();
+
+            foreach (var (type, field2, field3) in rows)
+            {
+                data.Append((char)type).Append((char)((field2 >> 24) & 0xFF)).Append((char)((field2 >> 16) & 0xFF))
+                    .Append((char)((field2 >> 8) & 0xFF)).Append((char)(field2 & 0xFF))
+                    .Append((char)((field3 >> 8) & 0xFF)).Append((char)(field3 & 0xFF));
+            }
+
+            return data.ToString();
+        }
+    }
+
+    [Fact]
     public void A_row_not_taken_that_names_no_header_proves_no_endstream()
     {
         // Stream 4's data spells endstream and endobj, and goes on; an older row of object 6, which an update supersedes,

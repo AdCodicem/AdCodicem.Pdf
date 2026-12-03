@@ -2376,6 +2376,31 @@ public class CrossReferenceChainTests
     }
 
     [Fact]
+    public void A_backslash_that_ends_the_file_within_a_string_past_a_table_s_fault_ends_the_search_for_its_trailer()
+    {
+        // The table startxref names lies past it and names through /Prev a faulted table that ends the file, its rows ending in
+        // a stray token, then a string whose last byte, the file's, is a backslash. The search for the faulted table's trailer
+        // reaches the end of the file there and ends with none, rather than looking at that backslash again and again (#434).
+        var file = new HandWrittenFile();
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var pages = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var newest = file.Position + 27;
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{newest:D10}\n%%EOF\n"));
+        var newestTable = string.Create(
+            CultureInfo.InvariantCulture,
+            $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev ########## >>\n");
+        var faulted = newest + newestTable.Length;
+        file.Raw(newestTable.Replace("##########", faulted.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 2\n0000000000 65535 f \n{catalog:D10} 00000 n \n/Bad (open\\"));
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var section = document.Reader.Structure.Sections.Should().ContainSingle(each => each.Offset == faulted).Which;
+        section.State.Should().Be(XRefSectionState.Malformed);
+        section.Trailer.Should().BeNull();
+    }
+
+    [Fact]
     public void A_string_that_does_not_close_past_a_table_s_fault_carries_the_search_for_its_trailer_no_further_than_its_line()
     {
         // The middle table's rows end in a string that does not close, and it has no trailer: its revision ends past it, and
