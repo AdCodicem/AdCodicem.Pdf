@@ -68,6 +68,18 @@ public class ObjectRuleTests
             "The document is encrypted: 1 reference reachable from the trailer names an object the index the reader rebuilt lacks, which an object stream the rebuild could not decode may hold, that stream being readable only once decrypted; it was not judged.");
     }
 
+    [Fact]
+    public void A_kid_left_unjudged_is_the_page_tree_s_and_not_counted_among_the_references()
+    {
+        // A kid is page-tree.kid-invalid's to judge, as a kid naming nothing is: the count holds the trailer's /Info and the
+        // catalog's /PageLabels alone.
+        var file = Unrebuildable(encrypted: true, decodable: false);
+        var text = System.Text.Encoding.Latin1.GetString(file).Replace("/Kids [3 0 R] /Count 1", "/Kids [3 0 R 9 0 R] /Count 1", StringComparison.Ordinal);
+
+        SecurityRuleTests.Single(SecurityRuleTests.Validate(System.Text.Encoding.Latin1.GetBytes(text)), PdfValidationRuleIds.XRefCheckedInPart)
+            .Message.Should().StartWith("The document is encrypted: 2 references");
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]

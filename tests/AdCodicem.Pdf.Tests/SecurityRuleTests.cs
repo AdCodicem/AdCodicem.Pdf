@@ -155,6 +155,8 @@ public class SecurityRuleTests
     [InlineData("-3", "gives /P -3: it sets bit 1 or 2, reserved as 0 (Table 22).")]
     [InlineData("-193", "gives /P -193: it sets bit 1 or 2, reserved as 0, and clears bit 7 or 8, reserved as 1 (Table 22).")]
     [InlineData("0", "gives /P 0: it clears bit 7 or 8, reserved as 1, and clears some of bits 13 to 32, reserved as 1 (Table 22).")]
+    [InlineData("4294967295", "gives /P 4294967295: it sets bit 1 or 2, reserved as 0 (Table 22).")]
+    [InlineData("-2147483648", "gives /P -2147483648: it clears bit 7 or 8, reserved as 1, and clears some of bits 13 to 32, reserved as 1 (Table 22).")]
     [InlineData("4294967296", "gives /P 4294967296, which no 32-bit quantity holds (7.6.3.2).")]
     [InlineData("-2147483649", "gives /P -2147483649, which no 32-bit quantity holds (7.6.3.2).")]
     public void Permissions_that_break_table_22_are_a_warning_at_the_encryption_dictionary(string permissions, string message)
