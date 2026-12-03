@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Batch 36: the trailers a rebuild merges from cross-reference streams and attached files, and a late `/Encrypt`
+
+- **Paid.** [#355]: a rebuild reads a cross-reference stream's dictionary as the chain does, in windows growing to
+  `MaxTrailerLength`, and reports `limit.trailer` where the guard cuts it, a cut the chain reported at the same byte not
+  again; where the cut hides `/Root`, the rebuild looks for no catalog in its place and `file.root-invalid` treats the
+  missing `/Root` as the guard's. [#354]: an `/Encrypt` the index the document opened with did not give as a dictionary,
+  which a finished rebuild resolves to one, is reported as `trailer.encrypt-late`, `IsEncrypted` staying as decided at
+  opening (shape 1 was paid by [#458]); no trailer the scan takes inside an attached file's data whose length it cannot
+  confirm is merged, up to where that file's bytes end it.
+- **Rounds.** One (ADR 54), four lenses. One major on real damage — a file cut between an attached PDF's own `%%EOF` and
+  the outer `endstream` still merging that file's trailer — was refuted to a minor: withholding the trailer gives no
+  better answer, since the rebuild indexes the attached file's objects as the document's either way, an older defect a
+  cut anywhere in the attached data shows (about 324,600 cut points of a corpus file), filed under M02 ([#512]) and
+  placed in batch 39. No blocker, no other major: the loop stopped, its minors and nits fixed in texts and tests.
+- **The differential.** 2,780 damaged variants of the committed documents identical to `main`; of 304 outer files
+  embedding corpus PDFs raw, every difference an improvement (the attached file's `/Encrypt`, `/ID` and `/Info` no
+  longer merged).
+- **Mutation.** MUTATION_SUMMARY
+- **Filed.** [#512] under M02 (the attached file a cut serves as the document), [#513] (the attached files' ends, the
+  catalog search after a guard's cut, the rebuild's trailer guard reported per stream) and [#S11] (a memo's replay
+  merging an attached file's trailers, ADR 50) under M23.
+- **Checks.** The batch check at the round's head and at the last; CI green, the integration suite and the inlining
+  check among it; `Remote corpus` run 161 green on its branch; the site built.
+
 ## 2026-12-03 — Slice 5, first pull request: the encryption dictionary, the trailer's `/ID`, and [#359]
 
 - **The frame.** Slice 5 ([#61]) in three pull requests, carried by a session the coordinating one started, with the
@@ -2136,3 +2160,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
 [#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
 [#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
+[#511]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/511
+[#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
+[#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
+[#S11]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/S11
