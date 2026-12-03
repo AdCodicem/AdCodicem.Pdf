@@ -167,6 +167,54 @@ internal static class PartialFiles
         """;
 
     /// <summary>
+    /// Two catalogs: catalog 1, whose page tree holds one page, and catalog 3, whose page tree holds two; then a table that
+    /// indexes objects 1 to 7, whose rows run into <paramref name="between"/> before the trailer keyword and its dictionary,
+    /// whose <c>/Root</c> names catalog 1.
+    /// </summary>
+    public static string BeforeTrailerKeyword(string between) => """
+        %PDF-1.7
+        1 0 obj
+        << /Type /Catalog /Pages 2 0 R >>
+        endobj
+        2 0 obj
+        << /Type /Pages /Kids [4 0 R] /Count 1 >>
+        endobj
+        3 0 obj
+        << /Type /Catalog /Pages 5 0 R >>
+        endobj
+        4 0 obj
+        << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>
+        endobj
+        5 0 obj
+        << /Type /Pages /Kids [6 0 R 7 0 R] /Count 2 >>
+        endobj
+        6 0 obj
+        << /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Resources << >> >>
+        endobj
+        7 0 obj
+        << /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Resources << >> >>
+        endobj
+        xref
+        0 8
+        {free}
+        {row:1}
+        {row:2}
+        {row:3}
+        {row:4}
+        {row:5}
+        {row:6}
+        {row:7}
+
+        """ + between + """
+        trailer
+        << /Size 8 /Root 1 0 R >>
+        startxref
+        {xref:1}
+        %%EOF
+
+        """;
+
+    /// <summary>
     /// #207's shape where <c>startxref</c> names a whole table, of <paramref name="rows"/>, followed by
     /// <paramref name="trailer"/>, whose <c>/Prev</c> names an older table that indexes the catalog, the page tree and object 4,
     /// and gives <c>/Root</c>.
@@ -314,12 +362,12 @@ internal static class PartialFiles
     /// <summary>
     /// A one-page document, sound, saved once more by an update whose table holds <paramref name="subsections"/> between its
     /// <c>xref</c> keyword and its trailer, which names the first table through <c>/Prev</c>: none, as #222 found it, or
-    /// <c>0 0</c>, which ISO 32000-1 allows.
+    /// <c>0 0</c>, which ISO 32000-1 allows. The trailer's dictionary follows <paramref name="keyword"/>: the
+    /// <c>trailer</c> keyword, or nothing where the keyword is missing.
     /// </summary>
-    public static string EmptyUpdate(string subsections) => PdfTemplate.Sound + $"""
+    public static string EmptyUpdate(string subsections, string keyword = "trailer\n") => PdfTemplate.Sound + $"""
         xref
-        {subsections}trailer
-        << /Size 4 /Root 1 0 R /Prev {"{xref:1}"} >>
+        {subsections}{keyword}<< /Size 4 /Root 1 0 R /Prev {"{xref:1}"} >>
         startxref
         {"{xref:2}"}
         %%EOF

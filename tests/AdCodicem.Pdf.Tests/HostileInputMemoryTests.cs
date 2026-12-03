@@ -183,6 +183,33 @@ public class HostileInputMemoryTests
         GC.Collect();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_trailer_its_table_s_window_holds_costs_what_its_bound_lets_the_reader_parse(bool fileGoesOn)
+    {
+        // A table of 60,000 rows, which its window grows to 4 MB to hold, then a trailer of 2 MB, half a million strings, that
+        // closes inside that window, which holds the end of the file too or not. Parsed whole there, the trailer cost the
+        // opening 47 MB; the parse stops at MaxTrailerLength from the trailer's start, which cuts it and reports the guard, as
+        // past the window, and the opening allocates 5.5 MB, 2.4 MB of them what the same file without /Pad costs (#379).
+        var table = new StringBuilder("xref\n0 60000\n{free}\n{row:1}\n{row:2}\n{row:3}\n");
+        table.Insert(table.Length, "0000000000 65535 f \n", 60_000 - 4);
+        var pad = new StringBuilder();
+        pad.Insert(0, "(a) ", 500_000);
+        var file = PdfTemplate.Build(
+            PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] + table +
+            "trailer\n<< /Size 60000 /Root 1 0 R /Pad [" + pad + "] >>\n" + (fileGoesOn ? "%" + new string('x', 4 * 1024 * 1024) + "\n" : string.Empty) +
+            "startxref\n{xref:1}\n%%EOF\n");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        using var document = PdfDocument.Open(file);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
+        document.Catalog.Should().NotBeNull("the trailer's /Root lies before the cut");
+        allocated.Should().BeLessThan(16L * 1024 * 1024);
+    }
+
     private static long Retained()
     {
         Collect();

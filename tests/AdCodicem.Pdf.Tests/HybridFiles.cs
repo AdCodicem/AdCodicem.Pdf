@@ -4002,6 +4002,45 @@ internal static class HybridFiles
         return (file.Bytes, oldest, older, previous, newest);
     }
 
+    /// <summary>
+    /// A one-page document saved twice: the first table, at <c>Table</c>, gives the page's row, object 3, or none, as
+    /// <paramref name="rowed"/> says — then <paramref name="lost"/>, where it is given, as the row of object 4 —, and its
+    /// trailer keyword is followed by an array; the newest, at <c>Newest</c>, indexes the catalog and the page tree, and names
+    /// the first table through <c>/XRefStm</c>, and through <c>/Prev</c> <paramref name="into"/> bytes into its <c>xref</c>
+    /// keyword.
+    /// </summary>
+    public static (byte[] File, long Table, long Newest) NamingATableThatLosesItsTrailerAndPrevFallingInsideItsKeyword(
+        bool rowed, int into, string lost = "")
+    {
+        var file = new HandWrittenFile();
+        var (catalog, pages, page) = Page(file);
+        var table = file.Position;
+        var rows = lost.Length > 0 ? "3 2\n" + Row(page) + lost : rowed ? "3 1\n" + Row(page) : string.Empty;
+        file.Raw("xref\n" + rows + "trailer\n[ /Size 4 ]\n");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 3\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}trailer\n<< /Size 4 /Root 1 0 R /XRefStm {table} /Prev {table + into} >>\nstartxref\n{newest}\n%%EOF\n"));
+        return (file.Bytes, table, newest);
+    }
+
+    /// <summary>
+    /// A one-page document saved once in a hybrid file: object 4, <c>(four)</c>, which only cross-reference stream 5, at
+    /// <c>Stream</c>, indexes, with the stream itself; then the classic table, at <c>Table</c>, which <c>startxref</c> names,
+    /// of a subsection <c>0 <paramref name="count"/></c> giving the rows of objects 0 to 3, then <paramref name="after"/>, then
+    /// <paramref name="keyword"/> before the trailer, which gives <c>/Root</c> and names the stream through <c>/XRefStm</c>.
+    /// </summary>
+    public static (byte[] File, long Table) TableOverItsOwnStream(int count, string after, string keyword)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, page) = Page(file);
+        var four = file.Object(4, "(four)");
+        var stream = file.Position;
+        var rows = StreamRows((1, four, 0), (1, stream, 0));
+        file.Object(5, Invariant($"<< /Type /XRef /Size 6 /W [1 4 2] /Index [4 2] /Length {rows.Length} >>\nstream\n{rows}\nendstream"));
+        var table = file.Position;
+        file.Raw(Invariant($"xref\n0 {count}\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}{after}{keyword}<< /Size 6 /Root 1 0 R /XRefStm {stream} >>\nstartxref\n{table}\n%%EOF\n"));
+        return (file.Bytes, table);
+    }
+
     /// <summary>Writes the catalog, the page tree and its page, objects 1 to 3, and gives where each starts.</summary>
     private static (long Catalog, long Pages, long Page) Page(HandWrittenFile file) => (
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),

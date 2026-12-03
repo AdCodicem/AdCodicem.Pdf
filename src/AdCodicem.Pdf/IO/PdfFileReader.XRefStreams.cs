@@ -660,7 +660,14 @@ internal sealed partial class PdfFileReader
             break;
         }
 
-        section.CutByLimit |= !decodedWhole;
+        // The filters reach their guards through the guard itself, unseen by the reader's count: a decoding one stopped is
+        // counted here, so that a chain that indexed nothing once a guard was met is the guard's, not said empty (#378).
+        if (!decodedWhole)
+        {
+            _guardsReached++;
+            section.CutByLimit = true;
+        }
+
         var position = 0;
 
         // A declared count is the file's claim: the index makes room for no more rows than the data holds.
