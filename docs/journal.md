@@ -23,6 +23,18 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Referee.** `pdffonts` (poppler, added to the referee container) agrees in both directions on every unencrypted file
   read as written: each font reported not embedded or unmapped that it lists, it lists so, and each font it lists not
   embedded, no Type 3 and not a standard 14 name, is reported (`FontRefereeTests`).
+- **Rounds.** Four (ADR 54). Rounds 1 to 3 each found a blocker, all quadratic paths on hand-made files, each measured:
+  a resource dictionary pages share read once a page and its written fonts recorded once a page; a holder read again for
+  each font written in it, out of the cache; an object of the wrong type asked again at each naming. The census now reads
+  each object once, asks each reference once a role, places a written font at the nearest object that holds it, and
+  judges a holder's fonts from one read. Round 4 found no blocker and no major; its minor, a reference under a stale
+  generation spending another's turn, was fixed in the final pass. Also fixed on the way: `/ToUnicode` that is no stream
+  maps nothing; the remote corpus's symbolic link, committed by mistake, removed and ignored.
+- **Mutation.** Twelve mutants over the census's visited sets, its `nested` flags, the Type 3 claim, the holder cache and
+  the widths' count: ten killed (three by tests written for them), one equivalent (the holder cache's kind, a number
+  being a holder in one kind only, which round 3 checked), one filed ([#527]).
+- **Filed** under M23: [#525] (a container marked read under a stale generation), [#526] (the base validating heavy
+  objects again at each naming, quadratic on hand-made shapes before the census), [#527].
 
 ## 2026-12-03 — Slice 4, first pull request: the stream rules
 
@@ -2184,3 +2196,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
 [#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
 [#518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/518
+[#525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/525
+[#526]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/526
+[#527]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/527

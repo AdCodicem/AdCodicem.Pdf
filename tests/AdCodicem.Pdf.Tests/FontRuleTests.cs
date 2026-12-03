@@ -355,6 +355,30 @@ public class FontRuleTests
     }
 
     [Fact]
+    public void Only_a_type_3_fonts_resources_are_read_and_a_font_written_inside_one_written_in_place_is_not_recorded()
+    {
+        // TrueType font 5 writes /Resources, which only a Type 3 font has: they are not read, and font 6 is not judged. Type 3
+        // font /T, written in place, writes in its own resources a font under the same key, lacking its /Subtype: that one
+        // has no object to be found again from, and the outer font is judged once.
+        var file = new HandWrittenFile();
+        var type3 = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /LastChar 32 /Widths [1] /Resources << /Font << /T << /Type /Font /BaseFont /Helvetica >> >> >> >>";
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /T " + type3 + " /S 5 0 R >> >> >>"),
+            [5] = file.Object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Resources << /Font << /X 6 0 R >> >> >>"),
+            [6] = file.Object(6, "<< /Type /Font /BaseFont /Helvetica >>"),
+        };
+        file.Table(7, rows, "/Size 7 /Root 1 0 R");
+
+        var report = Validate(file.Bytes);
+
+        report.Contains(PdfValidationRuleIds.FontSubtypeInvalid).Should().BeFalse(string.Join("; ", report.Findings));
+        Single(report, PdfValidationRuleIds.FontMetricsMissing).Message.Should().StartWith("The font /T written in object 3 0 lacks /FirstChar");
+    }
+
+    [Fact]
     public void A_form_that_draws_itself_is_read_once()
     {
         var file = new HandWrittenFile();
