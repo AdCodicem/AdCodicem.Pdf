@@ -2594,7 +2594,8 @@ public class CrossReferenceChainTests
         // guard cut is the guard's, the chain ending there. Where it lies before them — in the one byte the window holds
         // before them, or farther back —, the header is not tried, whatever it holds: the section is reported missing and
         // the index rebuilt as the document opens. Under the lowered bound, the dashes of the comment at the place named are
-        // cut, and reported first (#197, #208, #281, #327).
+        // cut, and reported first, and the rebuild, which merges stream 5's trailer keys, reads its dictionary as the chain
+        // does, the guard reported at its header (#197, #208, #281, #327, #355).
         var entries = stream switch
         {
             "readable" => "/Type /XRef /Size 9 /Index [4 2 7 1] /W [1 4 2]",
@@ -2651,6 +2652,12 @@ public class CrossReferenceChainTests
         {
             expected.Add((PdfDiagnosticCodes.XRefSectionMissing, named));
             expected.Add((PdfDiagnosticCodes.XRefRebuilt, -1L));
+
+            if (stream == "cut")
+            {
+                expected.Add((PdfDiagnosticCodes.LimitTrailer, at));
+            }
+
             expected.Add((PdfDiagnosticCodes.ObjectRedefined, -1L));
 
             document.Reader.Structure.Sections.Select(section => (section.State, section.Kind, section.Offset)).Should().Equal(

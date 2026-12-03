@@ -197,8 +197,8 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="PdfReaderOptions.Limits"/> kept the reader from reading. An <c>/Encrypt</c> that names an
     /// object the file lacks, or one that is null, or that is a value of another type, leaves the document unencrypted
     /// (<see cref="PdfDiagnosticCodes.TrailerEncryptInvalid"/>). A rebuild after opening, set off by a read or by the start of
-    /// a validation, that merges an <c>/Encrypt</c> the trailer the document opened with did not give changes nothing of it
-    /// (<see cref="PdfDiagnosticCodes.TrailerEncryptLate"/>, #154).
+    /// a validation, that merges an <c>/Encrypt</c> the trailer the document opened with did not give, or that resolves the
+    /// one it gave to a dictionary, changes nothing of it (<see cref="PdfDiagnosticCodes.TrailerEncryptLate"/>, #154, #354).
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     public bool IsEncrypted

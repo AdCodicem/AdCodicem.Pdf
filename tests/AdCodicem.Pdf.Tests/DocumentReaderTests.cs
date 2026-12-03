@@ -1049,17 +1049,20 @@ public class DocumentReaderTests
     }
 
     [Theory]
-    [InlineData("7 0{gap}obj", false)]
-    [InlineData("7 0{gap}obj", true)]
-    [InlineData("7 0 obj{gap}", false)]
-    [InlineData("7 0 obj{gap}", true)]
-    public void A_cross_reference_stream_a_rebuild_merges_gives_its_trailer_keys_only_where_its_window_holds_its_header_and_the_start_of_its_dictionary(
-        string header, bool past)
+    [InlineData("7 0{gap}obj", false, false)]
+    [InlineData("7 0{gap}obj", true, false)]
+    [InlineData("7 0{gap}obj", true, true)]
+    [InlineData("7 0 obj{gap}", false, false)]
+    [InlineData("7 0 obj{gap}", true, false)]
+    [InlineData("7 0 obj{gap}", true, true)]
+    public void A_cross_reference_stream_a_rebuild_merges_gives_its_trailer_keys_as_far_as_MaxTrailerLength_reads_its_header_and_dictionary(
+        string header, bool past, bool raised)
     {
         // A rebuild merges the trailer keys of each cross-reference stream its scan finds, reading the stream's header and
-        // dictionary through a window of 64 KB from the header, as it reads what follows a trailer keyword (#49, #154). White
-        // space that carries the obj keyword, or the dictionary, past the window's edge leaves nothing of the stream to
-        // merge: the catalog is then searched for, as for a trailer that lacks /Root. One space there leaves the keys merged.
+        // dictionary as the chain reads them, from the header up to MaxTrailerLength (#154, #355). White space that carries
+        // the obj keyword, or the dictionary, past 64 KB leaves nothing of the stream to merge, and the guard is reported at
+        // the header: the trailer lacks /Root, which may lie past the cut, and no catalog is looked for in its place. One
+        // space there, or the guard raised, leaves the keys merged.
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
         {
@@ -1067,16 +1070,24 @@ public class DocumentReaderTests
             [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
         };
         var gap = new string(' ', past ? PdfFileReader.XRefWindow : 1);
-        file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /ID [<01> <02>]", header: header.Replace("{gap}", gap, StringComparison.Ordinal));
+        var stream = file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /ID [<01> <02>]", header: header.Replace("{gap}", gap, StringComparison.Ordinal));
         var text = Encoding.Latin1.GetString(file.Bytes);
         var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n9\n%%EOF\n");
+        var limits = raised ? PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } : PdfReaderLimits.Default;
 
-        using var document = PdfDocument.Open(bytes);
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits });
 
+        var cut = past && !raised;
         document.WasRepaired.Should().BeTrue();
-        document.Trailer.ContainsKey(PdfName.ID).Should().Be(!past);
-        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().Be(past);
-        document.Catalog.Should().BeSameAs(document.GetObject(new PdfObjectId(1)) as PdfDictionary);
+        document.Trailer.ContainsKey(PdfName.ID).Should().Be(!cut);
+        document.Trailer.ContainsKey(PdfName.Root).Should().Be(!cut);
+        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().BeFalse();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer)
+            .Select(diagnostic => (diagnostic.Position, diagnostic.Message)).Should().Equal(
+                cut
+                    ? [(stream, "The object read as a cross-reference stream runs past 64 KB before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
+                    : []);
+        document.Catalog.Should().BeSameAs(cut ? null : document.GetObject(new PdfObjectId(1)) as PdfDictionary);
     }
 
     [Theory]

@@ -97,7 +97,9 @@ internal sealed class RootInvalidRule : IValidationRule
     /// found no catalog at all: a catalog it found, through that trailer's <c>/Root</c> or by searching, is the file's
     /// enough for the rebuild's own report, and the rules that judge what made the chain unreadable say why (#132). A
     /// <c>/Root</c> one of the reader's limits cut is taken as read, and where one of them left objects out of the rebuilt
-    /// index — the index filled, or an object stream it cut — the catalog may be among them: neither is judged.
+    /// index — the index filled, or an object stream it cut — the catalog may be among them: neither is judged. Nor is a
+    /// <c>/Root</c> the rebuilt trailer lacks where one of them cut a cross-reference stream's dictionary the rebuild merged:
+    /// it may lie past the cut (#355).
     /// </summary>
     private void CheckRebuiltTrailer(ValidationContext context, PdfFileReader reader)
     {

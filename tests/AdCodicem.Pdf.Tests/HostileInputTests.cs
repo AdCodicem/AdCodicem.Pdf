@@ -3311,6 +3311,177 @@ public class HostileInputTests
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptLate);
     }
 
+    [Theory]
+    [InlineData("a read", "")]
+    [InlineData("a validation", "")]
+    [InlineData("a read", "cut")]
+    [InlineData("a read", "cut, throwing")]
+    public void An_encrypt_entry_whose_object_the_opening_index_marks_free_is_reported_late_where_a_rebuild_after_opening_finds_it(
+        string rebuiltBy, string guard)
+    {
+        // The cross-reference stream gives /Encrypt 9 0 R and marks object 9 free, which the file writes, an encryption
+        // dictionary — or past 300 spaces, which MaxObjectLength, lowered to 128, cuts —, and places object 5 inside object
+        // 2's header. The document opens unencrypted, its /Encrypt reading as null, and a read of object 5, or a
+        // validation's start, rebuilds the index, which finds object 9. Nothing said the rebuild had found the encryption,
+        // and the validator checked object streams that may be encrypted as plaintext: the rebuild, once finished, reports
+        // it as it reports an /Encrypt it merges, whatever set it off, the document still read as it opened. A guard that
+        // throws, reached reading object 9, leaves the read that set the rebuild off, the rebuild finished (#354).
+        const string Encrypt = "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>";
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+        };
+        file.Object(9, (guard.Length > 0 ? new string(' ', 300) : string.Empty) + Encrypt);
+        rows[5] = (1, rows[2].Field2 + 2, 0);
+        file.CrossReferenceStream(7, 10, rows, "/Root 1 0 R /Encrypt 9 0 R /ID [<01> <02>]");
+        var limits = guard.Length > 0 ? PdfReaderLimits.Default with { MaxObjectLength = 128 } : PdfReaderLimits.Default;
+        var options = new PdfReaderOptions { Limits = limits, ThrowOnLimit = guard == "cut, throwing" };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+        document.IsEncrypted.Should().BeFalse();
+        document.Reader.EncryptFoundAfterOpening.Should().BeFalse();
+
+        var rebuilding = () =>
+        {
+            if (rebuiltBy == "a read")
+            {
+                _ = document.GetObject(new PdfObjectId(5));
+            }
+            else
+            {
+                _ = new PdfValidator().Validate(document);
+            }
+        };
+
+        if (options.ThrowOnLimit)
+        {
+            rebuilding.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObject);
+        }
+        else
+        {
+            rebuilding();
+        }
+
+        document.WasRepaired.Should().BeTrue();
+        document.IsEncrypted.Should().BeFalse();
+        document.Reader.EncryptFoundAfterOpening.Should().BeTrue();
+        document.Reader.EncryptResolvedAfterOpening.Should().BeTrue();
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptInvalid);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptLate).Which.Message.Should().Be(
+            "The trailer's /Encrypt names object 9, which gave no encryption dictionary as the document opened and leads through the rebuilt index to " +
+            (guard.Length > 0 ? "an object one of the reader's limits kept it from reading" : "a dictionary") +
+            "; the document is still read as unencrypted, as it opened.");
+    }
+
+    [Theory]
+    [InlineData("a cross-reference stream", "/Type /EmbeddedFile /Length 9 0 R", false)]
+    [InlineData("a cross-reference stream", "/Length 5", false)]
+    [InlineData("a cross-reference stream after a content stream", "/Type /EmbeddedFile /Length 9 0 R", false)]
+    [InlineData("a cross-reference stream after a stream past the scan's window", "/Length 9 0 R", false)]
+    [InlineData("a table", "/Length 5", false)]
+    [InlineData("a cross-reference stream, its end-of-file marker lost", "/Length 5", false)]
+    [InlineData("a cross-reference stream after a content stream, its end-of-file marker lost", "/Length 5", true)]
+    public void An_encrypted_file_attached_whole_whose_length_a_rebuild_cannot_confirm_lends_the_document_none_of_its_trailers(
+        string inner, string dictionary, bool encrypted)
+    {
+        // Stream 3 holds an encrypted PDF whose trailer is a cross-reference stream or a classic one, written as it is under a
+        // length the rebuild's scan cannot confirm — an indirect one that names no object, or a direct one too short —, and
+        // startxref names no section. The scan reads the data as the bytes give it, and took the attached file's trailer for
+        // the document's, merged under the document's, which lacks /Encrypt: the document opened encrypted. The attached
+        // file's trailers are its own up to the endstream its end-of-file marker precedes, past a stream of its own too,
+        // and past the window the scan holds. Where that marker is lost, the data ends at its first endstream, and what lies
+        // past it is taken as the document's (#354).
+        const string Encrypt = "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>";
+        var attached = new HandWrittenFile(version: "1.5");
+        var objects = new Dictionary<int, long>
+        {
+            [1] = attached.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = attached.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [4] = attached.Object(4, Encrypt),
+        };
+
+        if (inner.Contains("after a", StringComparison.Ordinal))
+        {
+            objects[5] = attached.Object(5, "<< /Length 5 >>\nstream\nhello\nendstream");
+        }
+
+        if (inner.Contains("past the scan's window", StringComparison.Ordinal))
+        {
+            objects[6] = attached.Object(6, "<< /Length 2097152 >>\nstream\n" + new string('x', 2 * 1024 * 1024) + "\nendstream");
+        }
+
+        if (inner == "a table")
+        {
+            attached.Table(7, objects, "/Size 7 /Root 1 0 R /Encrypt 4 0 R /ID [<01> <02>]");
+        }
+        else
+        {
+            var rows = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+            foreach (var (number, at) in objects)
+            {
+                rows[number] = (1, at, 0);
+            }
+
+            attached.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /Encrypt 4 0 R /ID [<01> <02>]");
+        }
+
+        var data = Encoding.Latin1.GetString(attached.Bytes);
+
+        if (inner.EndsWith("lost", StringComparison.Ordinal))
+        {
+            data = data[..data.LastIndexOf("startxref", StringComparison.Ordinal)];
+        }
+
+        var file = new HandWrittenFile();
+        var placed = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [3] = file.Object(3, "<< " + dictionary + " >>\nstream\n" + data + "endstream"),
+        };
+        file.Table(4, placed, "/Size 4 /Root 1 0 R");
+        var text = Encoding.Latin1.GetString(file.Bytes);
+        var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n999999999\n%%EOF\n");
+
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+
+        document.WasRepaired.Should().BeTrue();
+        document.IsEncrypted.Should().Be(encrypted);
+        document.Trailer.GetRaw(PdfName.Size).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(4);
+
+        if (!encrypted)
+        {
+            document.Trailer.Keys.Select(key => key.Value).Should().BeEquivalentTo("Size", "Root");
+        }
+    }
+
+    [Fact]
+    public void Attached_files_a_rebuild_cannot_confirm_the_length_of_are_ended_in_time_however_many_endstream_keywords_follow_them()
+    {
+        // Four thousand streams whose data starts with a PDF header and whose /Length names no object, each in the data of
+        // the one before, which the rebuild's scan reads as the bytes give it, then 200,000 endstream keywords that no
+        // end-of-file marker precedes, and a trailer. The data of each attached file ends at its first endstream, none ending
+        // it otherwise: the search for that end reads the keywords once, not once for each file (#354).
+        var builder = new StringBuilder("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+
+        for (var number = 10; number < 4_010; number++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n<< /Length 9999 0 R >>\nstream\n%PDF-1.4\n");
+        }
+
+        builder.Insert(builder.Length, "endstream\n", 200_000);
+        builder.Append("trailer\n<< /Size 4010 /Root 1 0 R >>\n%%EOF\n");
+        var bytes = Encoding.Latin1.GetBytes(builder.ToString());
+
+        using var document = Measure(() => PdfDocument.Open(bytes));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(1));
+    }
+
     [Fact]
     public void Enumerating_the_diagnostics_across_a_read_that_rebuilds_the_index_gives_the_entries_it_began_with()
     {

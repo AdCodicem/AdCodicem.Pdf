@@ -23,9 +23,9 @@ public class ReaderLimitsTests
     /// <summary>The data of attached file 20 in <see cref="MissedLengths"/>, which spells object 77.</summary>
     private const string MissedData = "77 0 obj (inner) endobj\n";
 
-    /// <summary>A guard for each bound of <see cref="PdfReaderLimits"/>, the trailer's reached two ways.</summary>
+    /// <summary>A guard for each bound of <see cref="PdfReaderLimits"/>, the trailer's reached three ways.</summary>
     public static TheoryData<string> Guards =>
-        ["decoded stream", "stream length", "object", "section length", "section count", "trailer", "cross-reference stream", "index entries", "filter chain", "rebuild reads", "object-stream decodes", "nesting depth", "nested loads"];
+        ["decoded stream", "stream length", "object", "section length", "section count", "trailer", "cross-reference stream", "rebuilt cross-reference stream", "index entries", "filter chain", "rebuild reads", "object-stream decodes", "nesting depth", "nested loads"];
 
     [Fact]
     public void The_defaults_are_the_bounds_the_reader_kept_before_they_were_options()
@@ -9148,6 +9148,7 @@ public class ReaderLimitsTests
             "section count" => ManySections(),
             "trailer" => LongTrailer(),
             "cross-reference stream" => LongXRefStreamDictionary(),
+            "rebuilt cross-reference stream" => LongXRefStreamDictionaryARebuildMerges(),
             "index entries" => ManyObjects(),
             "filter chain" => LongFilterChain(),
             "rebuild reads" => ManySpelledStreams(),
@@ -9404,6 +9405,40 @@ public class ReaderLimitsTests
                 OffsetOf(file, "<< /Type /XRef") - "4 0 obj\n".Length,
                 ThrowsOnOpening: true,
                 ReportsNothingElse: false);
+        }
+
+        private static Case LongXRefStreamDictionaryARebuildMerges()
+        {
+            // Two cross-reference streams, which only a rebuild finds, startxref naming no section: the newest gives /Root
+            // after an /Index of 9,000 pairs. Past the 64 KB a trailer is read to by default, its /Root is out of reach, and
+            // the older stream's, which names another catalog, stands (#355).
+            var file = new HandWrittenFile(version: "1.5");
+            var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+            {
+                [1] = (1, file.Object(1, Catalog), 0),
+                [2] = (1, file.Object(2, Pages), 0),
+                [3] = (1, file.Object(3, "<< /Type /Catalog /Pages 2 0 R /Lang (en) >>"), 0),
+            };
+            file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R");
+            var newest = file.CrossReferenceStream(8, 9, rows, "/Index [" + string.Concat(Enumerable.Repeat("10000 1 ", 9_000)) + "] /Root 3 0 R");
+            var text = Encoding.Latin1.GetString(file.Bytes);
+            var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n9\n%%EOF\n");
+
+            return new Case(
+                nameof(PdfReaderLimits.MaxTrailerLength),
+                PdfDiagnosticCodes.LimitTrailer,
+                bytes,
+                PdfReaderLimits.Default,
+                PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 },
+                document => string.Create(CultureInfo.InvariantCulture, $"{document.Trailer.GetRaw(PdfName.Root)}"),
+                "3 0 R",
+                "The dictionary of the object read as a cross-reference stream runs past 64 KB; only what lies within it was read.",
+                newest,
+                ThrowsOnOpening: true,
+                ReportsNothingElse: false)
+            {
+                WholeReports = [PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt],
+            };
         }
 
         private static Case ManyObjects()

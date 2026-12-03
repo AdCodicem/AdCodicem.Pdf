@@ -5234,13 +5234,17 @@ public class CrossReferenceRuleTests
             "The document is encrypted: the 2 objects its index places in object streams were not checked, those streams being readable only once decrypted.");
     }
 
-    [Fact]
-    public void Objects_a_document_packs_in_object_streams_are_said_to_be_unchecked_where_a_rebuild_after_opening_finds_its_encryption()
+    [Theory]
+    [InlineData("", "The trailer the rebuilt index merged gives /Encrypt")]
+    [InlineData(" /Encrypt 5 0 R", "The trailer's /Encrypt leads through the rebuilt index to what encrypts the document")]
+    public void Objects_a_document_packs_in_object_streams_are_said_to_be_unchecked_where_a_rebuild_after_opening_finds_its_encryption(
+        string newer, string why)
     {
-        // The newer cross-reference stream gives no /Prev and no /Encrypt, and places object 9 past the end of the file: the
-        // document opens as unencrypted, and the validation's settling rebuilds the index, which merges the older stream's
-        // /Encrypt. The document stays read as it opened (#154), but its object streams may be encrypted: they are said to
-        // be unchecked, as an encrypted document's are, the finding saying why.
+        // The newer cross-reference stream gives no /Prev, marks object 5 free and places object 9 past the end of the file;
+        // it gives no /Encrypt, or one that names object 5. The document opens as unencrypted, and the validation's settling
+        // rebuilds the index, which merges the older stream's /Encrypt, or finds object 5, the encryption dictionary. The
+        // document stays read as it opened (#154, #354), but its object streams may be encrypted: they are said to be
+        // unchecked, as an encrypted document's are, the finding saying why.
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
         {
@@ -5252,7 +5256,7 @@ public class CrossReferenceRuleTests
         file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /Encrypt 5 0 R");
         rows.Remove(5);
         rows[9] = (1, 999_999, 0);
-        file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R");
+        file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R" + newer);
         using var document = PdfDocument.Open(file.Bytes);
         document.IsEncrypted.Should().BeFalse();
 
@@ -5260,9 +5264,11 @@ public class CrossReferenceRuleTests
 
         document.WasRepaired.Should().BeTrue();
         document.IsEncrypted.Should().BeFalse();
+        document.Reader.EncryptFoundAfterOpening.Should().BeTrue();
+        document.Reader.EncryptResolvedAfterOpening.Should().Be(newer.Length > 0);
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptLate);
         report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Which.Message.Should().Be(
-            "The trailer the rebuilt index merged gives /Encrypt: the 1 object its index places in an object stream was not checked, that stream being readable only once decrypted.");
+            why + ": the 1 object its index places in an object stream was not checked, that stream being readable only once decrypted.");
     }
 
     [Fact]
