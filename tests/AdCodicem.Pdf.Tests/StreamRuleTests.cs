@@ -236,6 +236,48 @@ public class StreamRuleTests
         Single(Validate(file.Bytes), PdfValidationRuleIds.StreamLengthWrong).Location.Object.Should().Be(new PdfObjectId(4));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stream_the_file_ends_inside_is_judged_once_the_index_is_rebuilt(bool objectStream)
+    {
+        // The file ends inside the object stream that holds the catalog, or inside the cross-reference stream: no chain, the
+        // index rebuilt by scanning the file, which serves the stream the chain would have read.
+        byte[] whole;
+        int stream;
+
+        if (objectStream)
+        {
+            whole = InObjectStream(0, "");
+            stream = 5;
+        }
+        else
+        {
+            var file = new HandWrittenFile();
+            var rows = Skeleton(file, "");
+            var regular = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+            foreach (var (number, at) in rows)
+            {
+                regular[number] = (1, at, 0);
+            }
+
+            file.CrossReferenceStream(4, 5, regular, "/Root 1 0 R");
+            whole = file.Bytes;
+            stream = 4;
+        }
+
+        var dataStart = Encoding.Latin1.GetString(whole).IndexOf(stream + " 0 obj", StringComparison.Ordinal);
+        dataStart = Encoding.Latin1.GetString(whole).IndexOf("stream\n", dataStart, StringComparison.Ordinal) + "stream\n".Length;
+        using var document = PdfDocument.Open(whole.AsSpan(0, dataStart + 20).ToArray());
+        var report = new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        var finding = Single(report, PdfValidationRuleIds.StreamEndUnconfirmed);
+        finding.Location.Object.Should().Be(new PdfObjectId(stream));
+        finding.Location.Position.Should().Be(dataStart);
+    }
+
     [Fact]
     public void An_object_stream_the_trailer_reaches_is_judged_once()
     {

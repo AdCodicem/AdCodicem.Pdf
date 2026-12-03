@@ -98,8 +98,9 @@ internal sealed class CrossReferenceProbe
     /// <summary>
     /// Gets the object streams the chain's index places objects in, and gives an entry in use in the file, whose reading here
     /// found a length the file did not confirm or data past white space after the <c>stream</c> keyword, in the order of
-    /// their numbers, each under the generation its entry gives: the stream length rules judge them too (#516). None for an
-    /// encrypted document, whose object streams the probe does not read.
+    /// their numbers, each under the generation its entry gives: the stream length rules judge them too (#516); then those
+    /// the rebuilt index alone places objects in, likewise (#531). None for an encrypted document, whose object streams the
+    /// probe does not read.
     /// </summary>
     public List<JudgedStream> ObjectStreams { get; } = [];
 
@@ -534,17 +535,7 @@ internal sealed class CrossReferenceProbe
 
         var result = reader.ReadObjectStreamHeader(stream, entry, out var numbers, out var fault, out var streamMembers, out var headerAt, out var read, _holdersReadAsNull);
 
-        // What the reading found of the stream's length, and where its data starts, are kept now: a later reading of the
-        // number changes nothing of what the stream rules judge (ADR 50).
-        if (read is not null)
-        {
-            var hasFault = reader.TryGetStreamLengthFault(stream, out var lengthFault) && lengthFault.DataStart == read.Data.Position;
-
-            if (hasFault || read.Data.AfterKeywordWhiteSpace)
-            {
-                ObjectStreams.Add(new JudgedStream(new PdfObjectId(stream, entry.Generation), read.Data.Position, hasFault ? lengthFault : null, read.Data.AfterKeywordWhiteSpace));
-            }
-        }
+        KeepObjectStream(reader, new PdfObjectId(stream, entry.Generation), read);
         long[]? places = null;
 
         switch (result)
@@ -659,6 +650,37 @@ internal sealed class CrossReferenceProbe
     /// guard stopped the chain short, the entry that places the member may lie past where it stopped: the finding says the
     /// part of the file's index the reader read does not place it.
     /// </summary>
+    /// <summary>
+    /// Keeps what the reading of object stream <paramref name="id"/>, <paramref name="read"/>, found of its length and where
+    /// its data starts, now: a later reading of the number changes nothing of what the stream rules judge (ADR 50).
+    /// </summary>
+    private void KeepObjectStream(PdfFileReader reader, PdfObjectId id, PdfStream? read)
+    {
+        if (read is null)
+        {
+            return;
+        }
+
+        var hasFault = reader.TryGetStreamLengthFault(id.Number, out var lengthFault) && lengthFault.DataStart == read.Data.Position;
+
+        if (hasFault || read.Data.AfterKeywordWhiteSpace)
+        {
+            ObjectStreams.Add(new JudgedStream(id, read.Data.Position, hasFault ? lengthFault : null, read.Data.AfterKeywordWhiteSpace));
+        }
+    }
+
+    /// <summary>
+    /// Reads the header of object stream <paramref name="stream"/>, which the rebuilt index alone places objects in, where its
+    /// <paramref name="entry"/> places it, and keeps what the reading found of its length (#531).
+    /// </summary>
+    private ObjectStreamHeaderResult ReadRebuiltObjectStream(
+        PdfFileReader reader, int stream, XRefEntry entry, out int[] numbers, out int[] streamMembers)
+    {
+        var result = reader.ReadObjectStreamHeader(stream, entry, out numbers, out _, out streamMembers, out _, out var read, _holdersReadAsNull);
+        KeepObjectStream(reader, new PdfObjectId(stream, entry.Generation), read);
+        return result;
+    }
+
     private void CheckMembersOnlyARebuildPlaces(PdfDocument document, PdfFileReader reader)
     {
         if (!reader.WasRepaired || document.IsEncrypted || reader.EncryptFoundAfterOpening)
@@ -693,7 +715,7 @@ internal sealed class CrossReferenceProbe
         foreach (var (stream, objects) in packed)
         {
             if (!reader.Index.TryGet(stream, out var entry) || entry.Kind != XRefEntryKind.Regular ||
-                reader.ReadObjectStreamHeader(stream, entry, out var numbers, out _, out var streamMembers, out _, out _, _holdersReadAsNull) is
+                ReadRebuiltObjectStream(reader, stream, entry, out var numbers, out var streamMembers) is
                     ObjectStreamHeaderResult.NotFound or ObjectStreamHeaderResult.CutByLimit or ObjectStreamHeaderResult.NotAnObjectStream)
             {
                 continue;

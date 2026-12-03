@@ -93,6 +93,7 @@ internal sealed partial class PdfFileReader
             // find the objects it had not reached. The first guard reached is the one thrown.
             var reached = IndexScannedObjects(redefinitions, out var trailers);
             MergeScannedTrailers(trailers, ref reached);
+            _scannedCrossReferenceStreams = trailers.Streams;
             ReportEncryptFoundLate();
 
             // A rebuild a load sets off runs with that load, and those it is part of, still in flight: the objects they are
