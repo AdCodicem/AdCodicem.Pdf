@@ -212,7 +212,7 @@ internal sealed partial class PdfFileReader
     {
         var taken = deferred.Read;
 
-        if (taken.Data.CutByGuard || taken.Data.EndHidden || length > _guard.Bound(PdfLimit.StreamLength))
+        if (taken.Data.CutByGuard || taken.Data.EndHidden)
         {
             return;
         }
@@ -221,6 +221,14 @@ internal sealed partial class PdfFileReader
         // data the stream was decoded from, and only their messages tell them apart (#144).
         var first = new PdfDiagnostics { Capacity = int.MaxValue };
         _ = Filters.PdfFilterPipeline.Decode(taken, first);
+
+        // Data past MaxStreamLength is the guard's to cut, where a load of the stream reaches it, as for a guard on decoding.
+        if (length > _guard.Bound(PdfLimit.StreamLength))
+        {
+            _ = _diagnostics.WithdrawDecodingReports(first);
+            return;
+        }
+
         var apart = new PdfDiagnostics { Capacity = int.MaxValue };
         var decoded = Filters.PdfFilterPipeline.Decode(new PdfStream(taken.Dictionary, new FileStreamData(this, taken.Data.Position, length, _guard.Apart())), apart);
 

@@ -2065,26 +2065,34 @@ public class DocumentReaderTests
     }
 
     [Theory]
-    [InlineData("/Foo        ", true, true)]
-    [InlineData("[1]         ", true, true)]
-    [InlineData("/Foo        ", false, false)]
-    public void An_object_stream_whose_filters_decode_nothing_of_its_data_serves_its_objects_only_where_its_header_reads_as_written(
-        string filter, bool compressed, bool unreadable)
+    [InlineData("/Foo        ", true, 0, "Object stream 4 has data its filters could not decode; none of its objects can be read from it.")]
+    [InlineData("[1]         ", true, 0, "Object stream 4 has data its filters could not decode; none of its objects can be read from it.")]
+    [InlineData("/Foo        ", true, 90, "Object stream 4 has data its filters could not decode; none of its objects can be read from it.")]
+    [InlineData("/Foo        ", false, 0, null)]
+    [InlineData("/Foo        ", false, -1, "Object stream 4 has a header that holds something other than an object number and an offset after 1 of the 2 objects its /N declares; only the first 1 of its 2 objects can be read from it.")]
+    public void An_object_stream_whose_filters_decode_nothing_of_its_data_is_reported_so_where_it_lists_none_of_its_objects(
+        string filter, bool compressed, int headerChange, string? report)
     {
-        // Object stream 4 names a filter the library does not know, or an element of /Filter that names none, in place of
-        // /FlateDecode. Its data compressed, its header does not read as written: the stream is reported as one whose data
-        // could not be decoded, not as a header fault (#403). Its data plain, as a filter labels wrongly, its header reads
-        // whole, and its objects are served.
+        // Object stream 4's data is compressed under a filter the library does not know, or an element of /Filter that names
+        // none: read as the filters left it, it lists none of its objects — nor holds as many bytes as /First, the header
+        // padded —, and the stream is reported as one whose data could not be decoded, not as a header fault (#403). Its
+        // data plain, its header reads, and its objects are served, as a filter labeled wrongly gives them; a header that
+        // breaks after its first pair serves that pair's object, and is reported as any header fault.
         var written = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
-            .BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3], compressObjectStream: compressed, objectStreamEntries: compressed ? null : "/Filter /FlateDecode");
+            .BuildWithXRefStream(
+                rootNumber: 1,
+                compressedObjects: [2, 3],
+                objectStreamHeader: header => headerChange switch { > 0 => header + new string(' ', headerChange), < 0 => header[..6] + "x ", _ => header },
+                compressObjectStream: compressed,
+                objectStreamEntries: compressed ? null : "/Filter /FlateDecode");
         using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(written).Replace("/Filter /FlateDecode", "/Filter " + filter, StringComparison.Ordinal)));
 
-        (document.GetObject(new PdfObjectId(2)) is PdfDictionary).Should().Be(!unreadable);
+        (document.GetObject(new PdfObjectId(2)) is PdfDictionary).Should().Be(!compressed);
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.ObjectStreamUnreadable).Select(entry => entry.Message).Should().Equal(
-            unreadable ? ["Object stream 4 has data its filters could not decode; none of its objects can be read from it."] : []);
+            report is null ? [] : [report]);
     }
 
     [Fact]
@@ -3771,6 +3779,25 @@ public class DocumentReaderTests
         document.Diagnostics[0].Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
         document.GetObject(new PdfObjectId(5)).AsStream().Required().Decode();
         Faults(document).Should().Equal(expected);
+
+        static string[] Faults(PdfDocument document) =>
+            [.. document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.FilterFailed).Select(entry => entry.Message)];
+    }
+
+    [Fact]
+    public void A_deferred_length_past_max_stream_length_leaves_what_its_data_holds_to_a_load_of_the_stream()
+    {
+        // As above, under a MaxStreamLength the 97 bytes the length gives pass: the reports of the decoding the chain made,
+        // up to the spelled endstream, are withdrawn once the length is read, and a load of the stream reports its data as
+        // the guard cuts it, as its direct twin's (#401).
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 50 } };
+        using var document = PdfDocument.Open(ChainFiles.AloneOverAStrayHexByteBeforeASpelledEndStream(deferred: true, lengthPast: true), options);
+        using var direct = PdfDocument.Open(ChainFiles.AloneOverAStrayHexByteBeforeASpelledEndStream(deferred: false, lengthPast: true), options);
+
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.FilterFailed);
+        document.GetObject(new PdfObjectId(5)).AsStream().Required().Decode();
+        direct.GetObject(new PdfObjectId(5)).AsStream().Required().Decode();
+        Faults(document).Should().Equal(Faults(direct)).And.ContainSingle();
 
         static string[] Faults(PdfDocument document) =>
             [.. document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.FilterFailed).Select(entry => entry.Message)];

@@ -301,8 +301,8 @@ public static class PdfDiagnosticCodes
     /// can start at, whose offset is not past the one before it, or whose member would start at or past the end of the
     /// decoded data, unless a guard cut it. The header is read as far as it goes, whatever its <c>/N</c> claims: the objects
     /// listed before the fault, if any, are read; the others cannot be read from it. Data its filters decode nothing of is
-    /// read as it was written; where its header does not read whole, the fault is the data's — it could not be decoded —,
-    /// and none of its objects is read. The report is placed where the object stream's data
+    /// read as the filters before the one that stopped left it; where it lists none of the objects before its fault, or its
+    /// <c>/First</c> lies past it, the fault is the data's: it could not be decoded. The report is placed where the object stream's data
     /// starts, and names the object stream and its fault.
     /// </summary>
     public const string ObjectStreamUnreadable = "object-stream.unreadable";

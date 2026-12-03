@@ -138,8 +138,8 @@ internal readonly struct ObjectStreamHeader
 
     /// <summary>
     /// Says that an object stream's filters decoded nothing of its data — a filter the library does not know, an element of
-    /// <c>/Filter</c> that names none, Flate data corrupt before its first byte decodes — and that the data, read as it was
-    /// written, holds no header that reads whole, as <see cref="NoCount"/> says its fault.
+    /// <c>/Filter</c> that names none, Flate data corrupt before its first byte decodes — and that the data, read as the
+    /// filters before the one that stopped left it, lists none of its objects, as <see cref="NoCount"/> says its fault.
     /// </summary>
     public const string DataUndecoded = "has data its filters could not decode";
 
