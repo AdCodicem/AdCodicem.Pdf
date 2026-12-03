@@ -189,7 +189,7 @@ public class ScannedPlacesTests
     [InlineData("a header past an attached PDF file with no end-of-file marker that lost its endstream and endobj, its length's object next", "Raw")]
     [InlineData("a header past an attached PDF file that holds no object and lost its endstream, its length's object after it", "Clean")]
     [InlineData("a header in an attached PDF file that lost its endstream, whose own object of its length's number ends its data at an endobj past its first header", "Raw")]
-    [InlineData("a header in an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, an endstream following, its length's object after it", "Raw")]
+    [InlineData("a header in an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, an endstream following, its length's object after it", null)]
     [InlineData("a header in an attached PDF file that ends with 70 bytes of white space past its end-of-file marker, an endstream following, its length's object after it", "Raw")]
     [InlineData("a header in the data of a stream whose length's object, before it, a trailer keyword follows", "Raw")]
     [InlineData("a header in the data of a stream whose length's object, before it, a cross-reference stream follows", "Raw")]
@@ -556,9 +556,10 @@ public class ScannedPlacesTests
                 Measured("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n[[%PDF-1.4\n1 0 obj << >> endobj\n8 0 obj 23 endobj\n9 0 obj (inner) endobj\n%%EOF\n]]"
                     + "endobj\n8 0 obj\nLENGTH\nendobj\n"),
 
-            // An endstream where an awaited length ends such data takes the length whatever the data ends with past its
-            // marker — a byte, or white space longer than the bytes read before that end —, the places within held as taken
-            // in the data (#392).
+            // An endstream within 64 bytes past an attached file's end-of-file marker, no header between, ends no revision:
+            // the search passes the marker, whatever lies between, finds the length's object after the data and confirms the
+            // stream, no place in it taken (#391). Farther, the marker ends the revision, and an endstream where an awaited
+            // length ends such data takes the length, the places within held as taken in the data (#392).
             "a header in an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, an endstream following, its length's object after it" =>
                 Measured("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n[[%PDF-1.4\n1 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n" +
                     "9 0 obj (inner) endobj\n%%EOF\u001a]]\nendstream endobj\n8 0 obj LENGTH endobj\n"),
@@ -3806,7 +3807,7 @@ public class ScannedPlacesTests
     {
         // An attached PDF file, object 6, whose length object 30 holds right before it, an endstream following that length: the
         // search confirms it, and the memo takes no place in its data. Five attached files before it, whose length's object
-        // the file lacks, each have the search read to the end of the file, past a comment of padding: they spend its budget,
+        // the file lacks, each have the search read up to object 6's data, past a comment of padding: they spend its budget,
         // four times the file, and object 6 is not confirmed. The memo then learns from object 30 where its data ends, and
         // holds every place in it as taken there — object 4, past the file's own stream and the data's first endstream,
         // among them (#363, #366).
@@ -3818,8 +3819,9 @@ public class ScannedPlacesTests
             text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n<< /Type /EmbeddedFile /Length 99 0 R >>\nstream\nxyz\nendstream\nendobj\n");
         }
 
-        text.Append(CultureInfo.InvariantCulture, $"30 0 obj\n{Data.Length}\nendobj\n6 0 obj\n<< /Type /EmbeddedFile /Length 30 0 R >>\nstream\n")
-            .Append(Data).Append("endstream\nendobj\n%").Append('p', 200_000).Append('\n');
+        text.Append('%').Append('p', 200_000).Append('\n')
+            .Append(CultureInfo.InvariantCulture, $"30 0 obj\n{Data.Length}\nendobj\n6 0 obj\n<< /Type /EmbeddedFile /Length 30 0 R >>\nstream\n")
+            .Append(Data).Append("endstream\nendobj\n");
         var written = text.ToString();
         var (file, four) = Sound(written, written.IndexOf("4 0 obj (inner)", StringComparison.Ordinal));
         using var document = PdfDocument.Open(file);

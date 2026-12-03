@@ -3661,6 +3661,55 @@ public class HostileInputTests
         }
     }
 
+    [Theory]
+    [InlineData("among its objects")]
+    [InlineData("past its trailer")]
+    [InlineData("past its startxref")]
+    [InlineData("past its end-of-file marker")]
+    [InlineData("inside the endstream after it")]
+    public void A_file_cut_inside_an_encrypted_file_it_attaches_whole_serves_its_own_catalog_unencrypted(string cut)
+    {
+        // Stream 3, an embedded file whose direct length an endstream would confirm, holds an encrypted PDF written as it is,
+        // and the file is cut inside that data. The rebuild's scan took the attached file's catalog for the document's, and
+        // merged its trailer: the document opened encrypted. What follows the attached file's header up to the end of the cut
+        // file is that file's: none of its headers is taken, and none of its trailers merged (#512).
+        var attached = new HandWrittenFile();
+        var objects = new Dictionary<int, long>
+        {
+            [1] = attached.Object(1, "<< /Type /Catalog /Pages 2 0 R /Inner true >>"),
+            [2] = attached.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [4] = attached.Object(4, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>"),
+        };
+        attached.Table(5, objects, "/Size 5 /Root 1 0 R /Encrypt 4 0 R /ID [<01> <02>]");
+        var data = Encoding.Latin1.GetString(attached.Bytes);
+        var file = new HandWrittenFile();
+        var placed = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [3] = file.Object(3, string.Create(CultureInfo.InvariantCulture, $"<< /Type /EmbeddedFile /Length {data.Length} >>\nstream\n{data}\nendstream")),
+        };
+        file.Table(4, placed, "/Size 4 /Root 1 0 R");
+        var dataStart = (int)placed[3] + Encoding.Latin1.GetString(file.Bytes)[(int)placed[3]..].IndexOf("%PDF-", StringComparison.Ordinal);
+        var end = dataStart + cut switch
+        {
+            "among its objects" => (int)objects[4],
+            "past its trailer" => data.LastIndexOf("startxref", StringComparison.Ordinal),
+            "past its startxref" => data.LastIndexOf("%%EOF", StringComparison.Ordinal),
+            "past its end-of-file marker" => data.Length,
+            _ => data.Length + "\nendst".Length,
+        };
+        using var sound = PdfDocument.Open(file.Bytes);
+
+        using var document = PdfDocument.Open(file.Bytes.AsMemory(0, end), new PdfReaderOptions { ThrowOnEncrypted = false });
+
+        document.WasRepaired.Should().BeTrue();
+        document.IsEncrypted.Should().BeFalse();
+        document.Trailer.GetRaw(PdfName.Encrypt).Should().BeNull();
+        document.GetObject(1).ToString().Should().Be(sound.GetObject(1).ToString());
+        document.ObjectNumbers.Should().BeEquivalentTo([1, 2, 3]);
+    }
+
     [Fact]
     public void A_trailer_in_the_data_of_a_stream_whose_length_a_rebuild_cannot_confirm_is_merged_where_that_data_starts_no_attached_file()
     {
