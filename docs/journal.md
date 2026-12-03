@@ -26,9 +26,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   blocker and no major.
 - **The differential.** The clean corpus identical to `main`; of the damaged variants, twelve differ, each a false
   `stream.length-invalid` withdrawn.
-- **Mutation.** 101 mutants over the defenses among the changed lines: 69 killed by the tests the batch had, 14 by
-  tests written for them, 17 equivalent, one filed ([#510]); the patch's coverage whole but for six lines — one only a
-  file of tens of megabytes reaches ([#510]), the others defensive branches no input takes.
+- **Mutation.** 101 mutants over the defenses among the changed lines: 69 killed by the tests the batch had, 17 by
+  tests written for them — three after a second agent disputed their first classing as equivalent —, 14 equivalent,
+  one filed ([#510]); the patch's coverage whole but for six lines — one only a file of tens of megabytes reaches
+  ([#510]), the others defensive branches no input takes.
 - **Filed.** [#508] (the expansion's edges), [#509] (the walk's and the cut-row diagnostic's edges), [#510] (a walk
   back past 2 GiB and a stale round's report, which no test file can hold), all under M23.
 - **Checks.** The batch check at each round's head and at the last; CI green, the integration suite and the inlining
