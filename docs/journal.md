@@ -34,7 +34,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   insertion shifted now read to their own `endstream`, two object streams list every object again, six damaged
   `endstream` keywords no longer appended to their data.
 - **Mutation.** 109 mutants over the defenses among the changed lines: 50 killed by the tests the batch
-  had, 39 by tests written for them, 19 equivalent (checked by a second agent), one filed ([#506]); the patch's
+  had, 46 by tests written for them — seven of them after a second agent disputed their first classing as
+  equivalent —, 12 equivalent, one filed ([#506]); the patch's
   coverage whole but for two branches no input takes (a `?.` on a memo every caller holds, a switch's default arm).
 - **Filed.** [#503] (the memo's hand-made shapes left), [#504] (the ranking near a section past a runaway string),
   [#505] (the lost `endstream`'s search: reads at rows uncounted, a redo it need not make, two edges), all under M23.
