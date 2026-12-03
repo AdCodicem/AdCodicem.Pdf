@@ -2654,30 +2654,71 @@ public class WindowEdgeTests
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
     }
 
-    [Fact]
-    public void A_header_judged_from_its_own_line_is_taken_where_the_source_gives_the_search_for_the_line_s_start_short()
+    [Theory]
+    [InlineData(0, true, "three")]
+    [InlineData(66_000, false, "three")]
+    [InlineData(66_000, true, "old three")]
+    public void A_header_judged_from_its_own_line_is_judged_from_where_the_source_gives_the_search_for_the_line_s_start_short(
+        int stringLength, bool shortRead, string three)
     {
         // Object 3's header has its tokens parted by a comment that holds a trailer keyword, and starts 100 bytes past the
-        // start of the rebuild's scan's second piece, at the end of a comment line a mebibyte long: the search for the start
-        // of the header's line reads back from the file, 64 KB at a time, and the source gives its first read short. A read
-        // given short ends the search where it starts (#52), from where the header is judged as from its line's start.
+        // start of the rebuild's scan's second piece, after a comment line a mebibyte long, or at the end of a line that a
+        // string of 66,000 bytes holding a % opens: the search for the start of the header's line reads back from the file,
+        // 64 KB at a time. Where the source gives its first read short, the search ends where that read starts (#52), and
+        // the header is judged from there as from its line's start: inside the string, whose % then hides it.
         const string Header = "3 % trailer\n0 obj";
-        var probe = Build(2);
+        var before = stringLength == 0 ? string.Empty : "(" + new string('a', stringLength) + "% b) ";
+        var probe = Build(2, before);
         var offset = probe.AsSpan().IndexOf(Encoding.Latin1.GetBytes(Header));
-        var file = Build((1024 * 1024) + 100 - offset + 2);
+        var file = Build((1024 * 1024) + 100 - offset + 2, before);
         var at = file.AsSpan().IndexOf(Encoding.Latin1.GetBytes(Header));
-        using var source = new ShortCountSource(file, (read, held) => read == at - PdfFileReader.EndStreamSearchChunk - 1 ? held / 2 : held);
+        using var source = new ShortCountSource(
+            file, (read, held) => shortRead && read == at - PdfFileReader.EndStreamSearchChunk - 1 ? held / 2 : held);
         using var document = PdfDocument.Open(source, options: null, ownsSource: false);
 
-        source.ShortReads.Should().BeGreaterThan(0);
+        (source.ShortReads > 0).Should().Be(shortRead);
         document.WasRepaired.Should().BeTrue();
-        document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+        document.GetObject(new PdfObjectId(3)).AsText().Should().Be(three);
         document.GetObject(new PdfObjectId(9)).AsText().Should().Be("real nine");
 
-        static byte[] Build(int padding) => Encoding.Latin1.GetBytes(
+        static byte[] Build(int padding, string before) => Encoding.Latin1.GetBytes(
             "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
             + "3 0 obj\n(old three)\nendobj\n9 0 obj\n(real nine)\nendobj\n%" + new string('-', Math.Max(0, padding - 2)) + "\n"
-            + Header + "\n(three)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+            + before + Header + "\n(three)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+    }
+
+    [Fact]
+    public void A_header_judged_from_its_own_line_is_read_from_the_end_of_line_the_file_starts_with()
+    {
+        // The file starts with an end of line, then object 3's header, its tokens parted by a comment that holds a trailer
+        // keyword, and no %PDF- line: the search for the start of the header's line reads back to the file's first byte,
+        // which ends the line before it (#358).
+        var file = Encoding.Latin1.GetBytes(
+            "\n3 % trailer\n0 obj\n(three)\nendobj\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+            + "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file);
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+    }
+
+    [Fact]
+    public void A_header_judged_from_its_own_line_is_read_from_the_bytes_the_scan_s_piece_holds_up_to_its_first_byte()
+    {
+        // The file starts with a string of 65,536 bytes that holds a %, then object 3's header, its tokens parted by a
+        // comment that holds a trailer keyword, and no %PDF- line: the search for the start of the header's line reads back
+        // to the file's first byte, which the scan's first piece holds, and judges the header from there, the string closed
+        // before it. A source that would give that read short again, read from the file, changes nothing (#52, #358).
+        var file = Encoding.Latin1.GetBytes(
+            "(" + new string('a', 65_531) + "% b) 3 % trailer\n0 obj\n(three)\nendobj\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+            + "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var at = file.AsSpan().IndexOf("3 % trailer"u8);
+        using var source = new ShortCountSource(file, (read, held) => read == 0 && held == at ? held / 2 : held);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        at.Should().Be(PdfFileReader.EndStreamSearchChunk + 1);
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
     }
 
     private static string Shorten(string text) => text.Length <= 200 ? text : text[..100] + " … " + text[^100..];

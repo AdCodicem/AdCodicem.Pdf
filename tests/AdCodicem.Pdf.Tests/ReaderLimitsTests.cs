@@ -411,6 +411,21 @@ public class ReaderLimitsTests
         document.GetObject(new PdfObjectId(16)).Should().BeOfType<PdfStream>().Which.Data.Length.Should().Be(10);
     }
 
+    [Fact]
+    public void The_objects_a_rebuild_s_last_round_reads_as_its_cut_are_no_guard_s_once_the_object_streams_are_taken_in()
+    {
+        // Streams 10 to 15 take their /Length from object streams 3 and 4 in turn, which the reader cannot keep together: the
+        // rebuild's second and last round reads 104 and 205 as its cut, past MaxObjectStreamDecodePasses at 1, a round that
+        // changes no entry it read. Once the object streams are taken in, neither is one a guard cut (#356).
+        var file = ObjectStreamsDecodedInTurn(150, "1");
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        document.Reader.IsCutAtLimit(104).Should().BeFalse();
+        document.Reader.IsCutAtLimit(205).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(8, false)]
     [InlineData(2000, true)]
@@ -2298,6 +2313,8 @@ public class ReaderLimitsTests
     [InlineData("a word that ends in obj glued to an endstream that ends the first mebibyte of the data", "Missing")]
     [InlineData("a header past a first read the source gives short", "Missing")]
     [InlineData("a header in a comment line past an endstream the data quotes", "Missing")]
+    [InlineData("a number the second window's first byte and an odd run of < come before", "Missing")]
+    [InlineData("a number the second window's first byte and an even run of < come before", "Unindexed")]
     public async Task Data_a_rebuild_s_scan_reads_as_intact_past_the_read_guard_is_searched_for_a_header_up_to_its_endstream_or_the_end_of_the_file(
         string data, string presence)
     {
@@ -2352,6 +2369,10 @@ public class ReaderLimitsTests
                 new string('t', Mebibyte - 4) + "obj" + Ends[1..],
             "a header past a first read the source gives short" => new string('t', 5000) + "\n77 0 obj\n" + Ends,
             "a header in a comment line past an endstream the data quotes" => "quoted endstream\n% 77 0 obj\n(seventy-seven)\nendobj\n" + Ends,
+            "a number the second window's first byte and an odd run of < come before" =>
+                new string('t', Mebibyte - 3) + "<<<77 0 obj\n" + new string('t', 1000) + Ends,
+            "a number the second window's first byte and an even run of < come before" =>
+                new string('t', Mebibyte - 3) + "<<77 0 obj\n" + new string('t', 1000) + Ends,
             _ => string.Empty,
         });
 

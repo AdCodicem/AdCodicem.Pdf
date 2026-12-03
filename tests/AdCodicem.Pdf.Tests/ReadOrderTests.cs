@@ -1030,6 +1030,47 @@ public class ReadOrderTests
     }
 
     [Fact]
+    public void A_rebuild_run_again_after_the_source_failed_its_scan_names_the_header_it_leaves_out_under_MaxObjectLength_again()
+    {
+        // Object 8 puts its obj 1,022 bytes past its number, past what a load reads within a MaxObjectLength of 1 KB, and a
+        // comment line of a mebibyte follows it; object 7's row places the catalog's header. A load of 7 rebuilds the index,
+        // whose scan leaves 8 out and names the guard there, then fails at its second piece: what it reported is withdrawn.
+        // The next load of 7 runs the rebuild again, which names the guard at 8 again (#432).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [3] = file.Object(3, "(" + new string('x', 700) + ")"),
+        };
+        rows[7] = rows[1];
+        rows[8] = file.Position;
+        file.Raw("8 0" + new string(' ', 1019) + "obj\n(8)\nendobj\n%" + new string('-', 1024 * 1024) + "\n");
+        file.Table(9, rows, "/Size 9 /Root 1 0 R");
+        var bytes = file.Bytes;
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
+        long secondPiece;
+
+        using (var counting = new OffsetCountingSource(bytes))
+        using (var probe = PdfDocument.Open(counting, options, ownsSource: false))
+        {
+            _ = probe.GetObject(new PdfObjectId(7));
+            secondPiece = counting.Reads.Keys.Single(offset => offset is > (1024 * 1024) - 200 and < 1024 * 1024);
+        }
+
+        using var source = new FailingSource(bytes);
+        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        source.Fail(secondPiece, 1);
+
+        FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
+        _ = document.GetObject(new PdfObjectId(7));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject).Select(diagnostic => diagnostic.Position)
+            .Should().Equal(rows[8]);
+    }
+
+    [Fact]
     public void A_rebuild_whose_finish_the_source_fails_is_finished_whole_by_the_next_read()
     {
         // Object stream 6 holds objects 10 and 11; object stream 8 holds 7, and its /Length is object 5, whose row leads

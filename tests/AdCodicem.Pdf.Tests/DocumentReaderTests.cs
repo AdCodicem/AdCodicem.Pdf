@@ -5449,6 +5449,8 @@ public class DocumentReaderTests
     [InlineData(") (\n{2}\n)", true)]
     [InlineData("<< % obj\n/Note (\nsee {2}\n) >>", true)]
     [InlineData("[ (\nsee 6 0 obj (six\nsee {2}\n)\n) stream ]", true)]
+    // A header whose number is the string's first byte starts no line there.
+    [InlineData("(2\n0 obj\n<< /Type /Pages /Kids [] /Count 0 /Injected true >>\n)", false)]
     public async Task A_rebuild_delimits_an_object_as_a_load_lexes_its_value(string value, bool injected)
     {
         // Object 5's value holds, on a line inside a string, a second page tree, object 2 again, marked /Injected. The scan
@@ -5874,6 +5876,61 @@ public class DocumentReaderTests
         document.GetObject(new PdfObjectId(2)).Should().BeOfType<PdfDictionary>();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rebuild_names_the_first_header_it_leaves_out_under_MaxObjectLength_at_the_file_s_first_byte_where_it_lies(bool throwOnLimit)
+    {
+        // Object 8's header is the file's first byte, which no %PDF- line precedes, and object 9's lies further on, each
+        // putting its obj 1,022 bytes past its number, past what a load reads within a MaxObjectLength of 1 KB; object 7's
+        // row places object 2's header, more than the search near a row reaches from either. A load of 7 rebuilds the
+        // index, which leaves both headers out and names the guard at the first alone, at offset 0; opened to throw on a
+        // guard, a lookup of an object the index lacks throws there (#432).
+        var text = new StringBuilder("8 0" + new string(' ', 1019) + "obj\n(8)\nendobj\n");
+        var rows = new Dictionary<int, long>();
+        rows[3] = Append(text, "3 0 obj\n(" + new string('x', 700) + ")\nendobj\n");
+        rows[1] = Append(text, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        rows[2] = Append(text, "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        rows[4] = Append(text, "4 0 obj\n(" + new string('x', 700) + ")\nendobj\n");
+        rows[7] = rows[2];
+        text.Append("9 0" + new string(' ', 1019) + "obj\n(9)\nendobj\n");
+        var table = Append(text, "xref\n0 10\n0000000000 65535 f \n");
+
+        for (var number = 1; number < 10; number++)
+        {
+            text.Append(rows.TryGetValue(number, out var row) ? string.Create(CultureInfo.InvariantCulture, $"{row:D10} 00000 n \n") : "0000000000 00000 f \n");
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n");
+        var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()), options);
+
+        if (throwOnLimit)
+        {
+            foreach (var number in (int[])[7, 9, 5000])
+            {
+                var thrown = FluentActions.Invoking(() => document.GetObject(new PdfObjectId(number))).Should().Throw<PdfLimitExceededException>().Which;
+                (thrown.LimitName, thrown.Position).Should().Be((nameof(PdfReaderLimits.MaxObjectLength), 0L));
+            }
+        }
+        else
+        {
+            document.GetObject(new PdfObjectId(7)).Should().BeOfType<PdfNull>();
+            document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject).Select(diagnostic => diagnostic.Position)
+                .Should().Equal(0L);
+        }
+
+        document.WasRepaired.Should().BeTrue();
+
+        // Appends text, and gives where it starts.
+        static long Append(StringBuilder text, string appended)
+        {
+            var at = text.Length;
+            text.Append(appended);
+            return at;
+        }
+    }
+
     /// <summary>
     /// A file whose objects 8 and 9 put their <c>obj</c> 1,022 bytes past their number, which its table places exactly, and
     /// whose row of object 7 places object 1's header; with where its table places each object.
@@ -5949,6 +6006,8 @@ public class DocumentReaderTests
     [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\nstream\n", 0, "nine")]
     [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) >>\nstream\n", -1, "inner nine")]
     [InlineData("<< /S ({x}\n8 0 obj (eight\nsee 9 0 obj\n(inner nine)\n)\n) >>\n", -1, "inner nine")]
+    // A comment that holds the word obj ends the file inside the dictionary, which it leaves undelimited.
+    [InlineData("<< /S ({x}\nsee 9 0 obj\n(inner nine)\n) % obj", 100, "inner nine")]
     public void An_object_that_ends_the_file_is_delimited_under_a_MaxObjectLength_as_long_as_it(string value, int slack, string nine)
     {
         // Object 5, the last in a file cut after its dictionary, or after the stream keyword that follows it, holds inside a
@@ -6197,6 +6256,30 @@ public class DocumentReaderTests
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
     }
 
+    [Fact]
+    public void A_rebuild_s_index_is_full_only_where_the_round_that_leaves_it_fills_it()
+    {
+        // Object stream 20, written last, takes its /N from 50, which object stream 30 holds, and lists object stream 10's
+        // number; 10, written first, holds 70 and 71; the index has room for two numbers past the scan's. The first round
+        // takes 50 and 70 in, has no room for 71, then decodes 20 again, which gives 10 another entry; the second takes 50
+        // alone in, and gives 70 back: the index it leaves is not full, and no guard is reported (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        file.ObjectStream(10, [(70, "(seventy)"), (71, "(seventy-one)")]);
+        file.ObjectStream(30, [(50, "1")]);
+        const string Data = "10 0 (ten in 20)";
+        file.Object(20, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 50 0 R /First 5 /Length {Data.Length} >>\nstream\n{Data}\nendstream"));
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 7 } });
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(10)).AsText().Should().Be("ten in 20");
+        document.GetObject(new PdfObjectId(70)).Should().BeOfType<PdfNull>();
+        document.Reader.ObjectsLeftOutByGuard.Should().BeFalse();
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+    }
+
     [Theory]
     [InlineData("3")]
     [InlineData("10")]
@@ -6237,6 +6320,39 @@ public class DocumentReaderTests
         document.GetObject(new PdfObjectId(31)).AsText().Should().Be("thirty-one");
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().BeSubsetOf(
             [PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.ObjectRedefined]);
+    }
+
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    public void A_rebuild_tells_a_chain_of_object_streams_each_typed_by_a_member_of_the_one_before_one_stream_a_round(int length, bool taken)
+    {
+        // Object stream 50 has a direct /Type and holds 70, /ObjStm; each stream 50 + k after it takes its /Type from 69 + k,
+        // which the stream before it holds, and the last holds 30, which stream 9's /Length reads. Each round tells one
+        // stream more, whose /Type the round before took in: a chain of three is told whole in the expansion's fourth and
+        // last round, which lets go of what it read before it took 30 in, stream 9 read again whole after; the last stream of
+        // a chain of four, which a fifth round would tell, is left out of the index the rounds leave (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        file.Object(9, "<< /Length 30 0 R >>\nstream\nxx endstream yy\nendstream");
+        file.ObjectStream(50, [(70, "/ObjStm")]);
+
+        for (var k = 1; k <= length; k++)
+        {
+            var data = k == length ? "30 0 15 " : string.Create(CultureInfo.InvariantCulture, $"{70 + k} 0 /ObjStm ");
+            var first = data.IndexOf(' ', data.IndexOf(' ', StringComparison.Ordinal) + 1) + 1;
+            file.Object(
+                50 + k,
+                string.Create(CultureInfo.InvariantCulture, $"<< /Type {69 + k} 0 R /N 1 /First {first} /Length {data.Length} >>\nstream\n{data}\nendstream"));
+        }
+
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        (document.GetObject(new PdfObjectId(30)) is PdfInteger { Value: 15 }).Should().Be(taken);
+        document.GetObject(new PdfObjectId(9)).AsStream().Required().GetRawBytes().Length.Should().Be(taken ? 15 : 3);
     }
 
     [Fact]
