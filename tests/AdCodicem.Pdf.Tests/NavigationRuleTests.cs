@@ -377,6 +377,38 @@ public class NavigationRuleTests
         Single(report, PdfValidationRuleIds.DestinationNameUnresolved).Message.Should().Contain($"the named destination ({shown})");
     }
 
+    [Theory]
+    [InlineData("[11 0 R]", "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [9 0 R /Fit] /Pad (PAD) >>", "")]
+    [InlineData("[<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest 11 0 R >>]", "[9 0 R /Fit (PAD)]", "")]
+    [InlineData("[<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest /There >>]", "[9 0 R /Fit (PAD)]", "/Dests << /There 11 0 R >>")]
+    [InlineData("[<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [11 0 R /Fit] >>]", "<< /Type /Page /Pad (PAD) >>", "")]
+    public void A_destination_through_an_object_a_limit_cut_is_not_judged(string annotations, string eleven, string catalog)
+    {
+        // Object 11 — the annotation, the destination, the named destination's value, the page — runs past MaxObjectLength:
+        // what it holds past the cut is unknown (ADR 34). Read whole, each goes to object 9, no page of the tree.
+        var pad = new string('x', 300);
+        var file = Document(catalog, annotations, new()
+        {
+            [9] = "<< /Type /Page /MediaBox [0 0 10 10] >>",
+            [11] = eleven.Replace("PAD", pad, StringComparison.Ordinal),
+        });
+
+        var whole = Validate(file).Findings.Select(finding => finding.RuleId);
+        var cut = Validate(file, PdfReaderLimits.Default with { MaxObjectLength = 200 }).Findings.Select(finding => finding.RuleId);
+
+        whole.Should().Contain(PdfValidationRuleIds.DestinationTargetInvalid);
+        cut.Should().NotContain(PdfValidationRuleIds.DestinationTargetInvalid);
+    }
+
+    [Fact]
+    public void A_destination_to_an_object_the_file_lacks_is_the_missing_reference_s()
+    {
+        var report = Validate(Document(string.Empty, "[11 0 R]", new() { [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [99 0 R /Fit] >>" }));
+
+        report.Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.ObjectReferenceMissing)
+            .And.NotContain(PdfValidationRuleIds.DestinationTargetInvalid);
+    }
+
     [Fact]
     public void A_widget_merged_with_its_field_has_its_actions_walked_once()
     {
