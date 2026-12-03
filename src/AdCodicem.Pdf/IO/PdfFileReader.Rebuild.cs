@@ -1223,7 +1223,7 @@ internal sealed partial class PdfFileReader
 
             foreach (var place in places)
             {
-                if ((_queued ??= []).Add(place))
+                if ((_queued ??= new HashSet<int>(SeededComparer.Instance)).Add(place))
                 {
                     (_again ??= new()).Enqueue(place, place);
                 }
