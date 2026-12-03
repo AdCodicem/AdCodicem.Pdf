@@ -1216,6 +1216,57 @@ public class StreamLengthTests
         document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(2);
     }
 
+    [Theory]
+    [InlineData("X\n", 0, 2)]
+    [InlineData("{0}\n", 76, 0)]
+    public void The_line_between_a_declared_length_and_its_object_s_endobj_is_read_within_a_damaged_endstream_s_bounds_alone(
+        string line, int run, int counted)
+    {
+        // The data runs past the window, no endstream follows its declared length, and a line parts that length from its
+        // object's endobj: a byte and its end of line, read for what is left of a damaged endstream though they hold none, and
+        // counted with the searches; or 76 bytes and its end of line, more than damage in place leaves, which are not read.
+        // Either way the data runs to the endobj, and a source that gives nothing of that line counts that much fewer.
+        var between = line.Replace("{0}", new string('x', run), StringComparison.Ordinal);
+        var data = Data(3 * Window);
+        var file = EndObjAfterLine(data, between, 0, out _);
+        var declaredEnd = DataStartOf(file, StreamNumber) + data.Length;
+        using var whole = PdfDocument.Open(file);
+        using var none = PdfDocument.Open(
+            new ShortCountSource(file, (offset, held) => offset == declaredEnd && held == between.Length ? 0 : held), options: null, ownsSource: true);
+
+        foreach (var document in (PdfDocument[])[whole, none])
+        {
+            document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(data.Length + between.Length - 1);
+        }
+
+        (whole.Reader.EndStreamSearchBytes - none.Reader.EndStreamSearchBytes).Should().Be(counted);
+    }
+
+    [Fact]
+    public void A_search_past_a_row_that_the_endstream_it_finds_ends_at_is_made_again_up_to_the_row()
+    {
+        // Object 5's data runs past the window, its declared length short of its endstream, and object 6's row points right
+        // past that keyword, where it names no header: the endstream ends at the row, and proves nothing of it, whatever
+        // header follows. The search is made again up to the row, and reads the data past the window once more, to the same
+        // endstream.
+        var data = Data(3 * Window);
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [StreamNumber] = file.Object(StreamNumber, Stream(50, data)),
+        };
+        rows[6] = file.Object(6, "(six)") - "\nendobj\n".Length;
+        rows[7] = file.Object(7, "(seven)");
+        file.Table(8, rows, "/Size 8 /Root 1 0 R");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        document.GetObject(new PdfObjectId(StreamNumber)).AsStream().Required().RawLength.Should().Be(data.Length);
+
+        document.Reader.EndStreamSearchBytes.Should().BeGreaterThanOrEqualTo(2L * (data.Length - Window));
+    }
+
     [Fact]
     public void What_is_left_of_a_damaged_endstream_the_bytes_held_end_with_is_read_from_them()
     {

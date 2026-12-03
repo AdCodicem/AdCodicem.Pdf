@@ -3075,6 +3075,95 @@ public class CrossReferenceChainTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_section_past_a_raw_table_is_tried_first_though_the_raw_table_s_prev_names_a_section_the_chain_read_between_them(bool stream)
+    {
+        // Past a table the chain has not read, the update writes its section, then object 5, whose string runs past its object
+        // to the end of the file, and a table the rebuild's scan takes only as the bytes give it, whose /Prev names the update's
+        // section. The update's section is a table, which the newest table's /Prev names, its own /Prev naming the place 2
+        // bytes past the last table; or cross-reference stream 12, which a newer table's /XRefStm read from the second digit of
+        // its number, the newest table naming that place through /XRefStm. The search near the place passes the update's
+        // section over, which the chain read, and tries the table it has not read, which the scan takes between objects,
+        // before the raw table: it is taken, shifted (#370).
+        var (file, oldest, tried, section, newest, newer) = RawTableNamingASectionTheChainRead(stream);
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(found => (found.NamedBy, found.State, found.Offset)).Should().Equal(
+            stream
+                ?
+                [
+                    ("startxref", XRefSectionState.Read, newer), ("/XRefStm", XRefSectionState.Read, section + 1), ("/Prev", XRefSectionState.Read, newest),
+                    ("/XRefStm", XRefSectionState.Relocated, tried), ("/Prev", XRefSectionState.Read, oldest),
+                ]
+                : [("startxref", XRefSectionState.Read, newest), ("/Prev", XRefSectionState.Read, section), ("/Prev", XRefSectionState.Relocated, tried)]);
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Writes a document saved three times or more. The first revision writes the catalog, an empty page tree and object 3,
+    /// and a table, at <c>Oldest</c>; where <paramref name="stream"/>, 600 bytes of comment and a table that indexes
+    /// nothing follow, at <c>Tried</c>, which is <c>Oldest</c> otherwise. The update writes object 3 again, then its
+    /// section, at <c>Section</c>: a table that indexes it, or, where <paramref name="stream"/>, cross-reference stream 12,
+    /// which indexes it and itself; then object 5, whose string runs past its object to the end of the file, and a table
+    /// whose <c>/Prev</c> names that section. The newest table, at <c>Newest</c>, names the update's table through
+    /// <c>/Prev</c>, which names in turn the place 2 bytes past the last table; or, where <paramref name="stream"/>, it names
+    /// that place through <c>/XRefStm</c> and the first table through <c>/Prev</c>, and a newer table, at <c>Newer</c> or
+    /// -1, names it through <c>/Prev</c> and through <c>/XRefStm</c> the stream's second byte.
+    /// </summary>
+    private static (byte[] File, long Oldest, long Tried, long Section, long Newest, long Newer) RawTableNamingASectionTheChainRead(bool stream)
+    {
+        const string Unknown = "0000000000";
+        var text = new StringBuilder("%PDF-1.7\n");
+        var catalog = Append(text, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        var pages = Append(text, "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var three = Append(text, "3 0 obj\n(three old)\nendobj\n");
+        var oldest = Append(text, Invariant($"xref\n0 4\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \n{three:D10} 00000 n \ntrailer\n<< /Size 13 /Root 1 0 R >>\nstartxref\n"));
+        text.Append(Invariant($"{oldest}\n%%EOF\n"));
+        var tried = oldest;
+
+        if (stream)
+        {
+            text.Append('%').Append('-', 598).Append('\n');
+            tried = Append(text, "xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R >>\n");
+        }
+
+        var newThree = Append(text, "3 0 obj (three new) endobj\n");
+        var section = text.Length;
+
+        if (stream)
+        {
+            var rows = UndecodedStreamFiles.StreamRows((1, newThree, 0), (1, section, 0));
+            text.Append(Invariant($"12 0 obj\n<< /Type /XRef /Size 13 /W [1 4 2] /Index [3 1 12 1] /Root 1 0 R /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n"));
+        }
+        else
+        {
+            text.Append(Invariant($"xref\n0 1\n0000000000 65535 f \n3 1\n{newThree:D10} 00000 n \ntrailer\n<< /Size 13 /Root 1 0 R /Prev {Unknown} >>\n"));
+        }
+
+        Append(text, "5 0 obj << /Title (Report (draft) >> endobj\n");
+        var raw = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R /Prev {section} >>\nstartxref\n"));
+        text.Append(Invariant($"{raw}\n%%EOF\n"));
+        var links = stream ? Invariant($"/Prev {oldest} /XRefStm {raw + 2}") : Invariant($"/Prev {section}");
+        var newest = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R {links} >>\nstartxref\n"));
+        text.Append(Invariant($"{newest}\n%%EOF\n"));
+        var newer = -1L;
+
+        if (stream)
+        {
+            newer = Append(text, Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R /Prev {newest} /XRefStm {section + 1} >>\nstartxref\n"));
+            text.Append(Invariant($"{newer}\n%%EOF\n"));
+        }
+        else
+        {
+            var at = text.ToString().IndexOf("/Prev " + Unknown, (int)section, StringComparison.Ordinal) + "/Prev ".Length;
+            text.Remove(at, Unknown.Length).Insert(at, Invariant($"{raw + 2:D10}"));
+        }
+
+        return (Encoding.Latin1.GetBytes(text.ToString()), oldest, tried, section, newest, newer);
+    }
+
+    [Theory]
     [InlineData("prev")]
     [InlineData("newer xrefstm")]
     [InlineData("newer xrefstm, row")]

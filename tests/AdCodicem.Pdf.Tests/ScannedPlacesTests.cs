@@ -3305,6 +3305,61 @@ public class ScannedPlacesTests
     }
 
     [Fact]
+    public void An_awaited_length_of_an_attached_PDF_file_whose_data_ends_near_the_file_s_start_is_told_by_the_data_alone()
+    {
+        // Attached PDF file 1, the file's first object, lost its endstream, and its data ends within 64 bytes of the file's
+        // start; its length's object, 4, comes past object 9. The bytes before where the length ends the data are the data's
+        // alone, which end with its end-of-file marker, nothing before the file's start: the length is taken, and object 9's
+        // header is held as taken between objects.
+        var file = new HandWrittenFile();
+        file.Raw("1 0 obj\n<< /Length 4 0 R >>\nstream\n%PDF-1.4\n%%EOF\nendobj\n");
+        var nine = file.Object(9, "(nine)");
+        file.Object(4, "15");
+        var rows = new Dictionary<int, long>
+        {
+            [2] = file.Object(2, "<< /Type /Catalog /Pages 3 0 R >>"),
+            [3] = file.Object(3, Pages),
+        };
+        file.Table(4, rows, "/Size 4 /Root 2 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var memo = document.Reader.GetScanMemo();
+
+        memo.TryGetHeaderAt(nine, out var header).Should().BeTrue();
+        header.Should().Be(new ScannedHeader(nine, 9, 0, ScannedPlaceKind.Clean));
+    }
+
+    [Fact]
+    public void An_awaited_length_of_an_attached_file_whose_five_bytes_are_an_end_of_file_marker_reads_those_five_bytes_alone()
+    {
+        // Attached file 5 lost its endstream, its data an end-of-file marker alone, and its length's object, 8, comes past the
+        // scan's first piece: the five bytes before where the length ends the data are read from the file, and show the
+        // marker, nothing more read there; the length is taken, and object 9's header is held as taken between objects.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        file.Raw("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n");
+        var dataStart = file.Position;
+        file.Raw("%%EOF\nendobj\n");
+        PadWithComments(file, (1 << 20) + 100);
+        var nine = file.Object(9, "(nine)");
+        file.Object(8, "5");
+        file.Table(3, rows, "/Size 3 /Root 1 0 R");
+        var asked = 0;
+        var source = new ShortCountSource(file.Bytes, (offset, held) =>
+        {
+            asked = offset == dataStart ? Math.Max(asked, held) : asked;
+            return held;
+        });
+        using var document = PdfDocument.Open(source, options: null, ownsSource: true);
+
+        var memo = document.Reader.GetScanMemo();
+
+        asked.Should().Be(5);
+        memo.TryGetHeaderAt(nine, out var header).Should().BeTrue();
+        header.Should().Be(new ScannedHeader(nine, 9, 0, ScannedPlaceKind.Clean));
+    }
+
+    [Fact]
     public void An_xref_keyword_past_a_sweep_ahead_that_gives_fewer_bytes_than_asked_lies_past_where_the_memo_is_whole_and_its_section_is_taken_unconfirmed()
     {
         // Past the catalog and the page tree, a megabyte of comment lines, then the end-of-file marker, and on its line the
