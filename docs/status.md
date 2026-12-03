@@ -1035,7 +1035,7 @@ One pull request per batch, each design question put to the maintainer after mea
    `security.encryption-incoherent`, `security.permissions-invalid`, `metadata.id-missing`, `metadata.id-invalid`,
    `metadata.date-malformed`, `annotation.widget-field-missing`, `destination.target-invalid` and
    `destination.name-unresolved` (warnings), `security.handler-unknown` (information).
-   - The first pull request, security and the trailer's `/ID` with [#359], on `claude/m02-slice-5`: the six
+   - The first pull request, security and the trailer's `/ID` with [#359], [#515]: the six
      `security.*` and `metadata.id-*` rules over the trailer's `/Encrypt` and `/ID`, held to qpdf's `--show-encryption`
      (`SecurityRefereeTests`); one corpus document, the IRS form Distiller 2 wrote in 1996, gains
      `security.permissions-invalid`; after a rebuild of an encrypted document, a reference to what an object stream the
