@@ -448,6 +448,12 @@ public static class PdfValidationRuleIds
     public const string MetadataIdInvalid = "metadata.id-invalid";
 
     /// <summary>
+    /// A value the Arlington PDF Model types as a date is not one in any form readers accept — ISO 32000-1's
+    /// <c>D:YYYYMMDDHHmmSSOHH'mm</c>, with the parts poppler lets a writer leave off. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string MetadataDateMalformed = "metadata.date-malformed";
+
+    /// <summary>
     /// The trailer's <c>/Encrypt</c> is not an encryption dictionary, or the dictionary gives a value ISO 32000 does not
     /// define for its key: a <c>/V</c>, an <c>/R</c>, a key length, a crypt filter's method, a password string of the wrong
     /// length. <see cref="PdfValidationSeverity.Warning"/>.

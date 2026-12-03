@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Validation.Rules;
@@ -38,12 +39,23 @@ internal sealed class IdMissingRule : IValidationRule
     {
         var trailer = context.Document.Trailer;
 
-        if (trailer.GetRaw(PdfName.ID)?.Resolve() is not (null or PdfNull) || TrailersCutByGuard(context))
+        var reader = context.Document.Reader;
+        var written = trailer.GetRaw(PdfName.ID);
+        var encrypted = trailer.GetRaw(PdfName.Encrypt)?.Resolve() is not (null or PdfNull) || context.Document.IsEncrypted;
+
+        // An /ID that names an object a guard cut or left out may be one; a trailer a rebuild merged from none the file
+        // holds — a truncated file that lost them — is the rebuild's own, with nothing the file wrote to judge.
+        if (TrailersCutByGuard(context) || (written is PdfReference guarded && reader.LeftByGuard(guarded)) ||
+            (!context.Structure.ChainRead && reader.TrailerLocation < 0))
         {
             return;
         }
 
-        var encrypted = trailer.GetRaw(PdfName.Encrypt)?.Resolve() is not (null or PdfNull) || context.Document.IsEncrypted;
+        if (written?.Resolve() is not (null or PdfNull))
+        {
+            CheckNewestTrailer(context, encrypted);
+            return;
+        }
         var pdf20 = ArlingtonWalk.DeclaredVersion(context.Document) == 20;
 
         if (!encrypted && !pdf20)
@@ -51,7 +63,6 @@ internal sealed class IdMissingRule : IValidationRule
             return;
         }
 
-        var reader = context.Document.Reader;
         context.Report(
             this,
             reader.TrailerLocation >= 0 ? PdfValidationLocation.AtPosition(reader.TrailerLocation) : default,
@@ -59,6 +70,28 @@ internal sealed class IdMissingRule : IValidationRule
                 ? "The trailer gives /Encrypt and no /ID, which ISO 32000-1 requires of an encrypted document (Table 15): the standard security handler computes the document's key from it."
                 : "The trailer gives no /ID, which ISO 32000-2 requires of a file that declares PDF 2.0 (Table 15).",
             "Write an /ID of two byte strings in the trailer; an encrypted document's must be the one its key was computed with.");
+    }
+
+    /// <summary>
+    /// Reports an encrypted document whose newest trailer leaves out the <c>/ID</c> an older one gives: an update's trailer
+    /// repeats every entry of the one before but <c>/Prev</c> (7.5.6), and a reader that reads the newest trailer alone, as
+    /// poppler does, has no identifier to compute the key with.
+    /// </summary>
+    private void CheckNewestTrailer(ValidationContext context, bool encrypted)
+    {
+        var sections = context.Structure.Sections;
+
+        if (!encrypted || !context.Structure.ChainRead || sections.Count < 2 || sections[0] is not { State: XRefSectionState.Read, Trailer: { } newest } ||
+            newest.GetRaw(PdfName.ID) is not null)
+        {
+            return;
+        }
+
+        context.Report(
+            this,
+            PdfValidationLocation.AtPosition(sections[0].TrailerLocation),
+            "The newest trailer gives no /ID, which an older trailer gives: ISO 32000-1 has an update's trailer repeat it (7.5.6), and a reader that reads the newest trailer alone has no identifier to decrypt the document with.",
+            "Repeat the /ID of the trailer before in the newest trailer.");
     }
 
     /// <summary>

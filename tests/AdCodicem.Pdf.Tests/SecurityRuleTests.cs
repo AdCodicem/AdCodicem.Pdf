@@ -155,6 +155,73 @@ public class SecurityRuleTests
         findings[0].Message.Should().Be("The encryption dictionary, object 4, " + message);
     }
 
+    [Theory]
+    [InlineData("/V 1 /R 2", "/P -4", "/P -3392", "gives /R 2 and /P -3392, which clears some of bits 9 to 12: restrictions only revision 3 or later expresses (Table 21).")]
+    public void Revision_2_with_restrictions_only_revision_3_expresses_is_incoherent(string sound, string permissions, string written, string message)
+    {
+        var dictionary = Rc440.Replace(sound, sound, StringComparison.Ordinal).Replace(permissions, written, StringComparison.Ordinal);
+
+        Single(Validate(Encrypted(dictionary)), PdfValidationRuleIds.SecurityEncryptionIncoherent).Message.Should().Be("The encryption dictionary, object 4, " + message);
+    }
+
+    [Theory]
+    [InlineData("1.7", "/V 4 /R 4", "/AESV2", "/AESV4", PdfValidationRuleIds.SecurityEncryptionInvalid)]
+    [InlineData("2.0", "/V 5 /R 6", "/AESV3", "/AESV4", PdfValidationRuleIds.SecurityEncryptionIncoherent)]
+    public void A_method_is_judged_once_and_against_the_version_iso_ts_32003_pairs_it_with(string version, string pair, string sound, string written, string rule)
+    {
+        // An /AESV4 a PDF 1.7 file gives is undefined, security.encryption-invalid's alone; under a /V of 5 it is ISO/TS
+        // 32003's method for a /V of 6.
+        var dictionary = (pair == "/V 4 /R 4" ? Aes128 : Aes256).Replace(sound, written, StringComparison.Ordinal);
+
+        Validate(Encrypted(dictionary, version: version)).Findings.Where(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal))
+            .Select(finding => finding.RuleId).Distinct().Should().Equal(rule);
+    }
+
+    [Fact]
+    public void An_encryption_dictionary_the_end_of_the_file_cuts_is_not_judged()
+    {
+        // The dictionary is the file's last object, cut inside /P: what the cut left — /P -1 of /P -1028 — is no value the
+        // writer gave.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+        };
+        file.Table(5, rows, "/Size 5 /Root 1 0 R /Encrypt 4 0 R " + IdEntry);
+        file.Raw("4 0 obj\n" + Rc4[..(Rc4.IndexOf("/P -1028", StringComparison.Ordinal) + 4)]);
+
+        Validate(file.Bytes).Findings.Should().NotContain(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("/CF 7 0 R", "<< /Pad (PAD) /StdCF << /CFM /AESV2 >> >>")]
+    [InlineData("/O 7 0 R", "<414243 PAD>")]
+    public void A_value_the_dictionary_names_in_an_object_a_limit_cut_is_not_judged(string entry, string seven)
+    {
+        var pad = new string('4', 400);
+        var dictionary = Aes128.Replace("/CF << /StdCF << /Type /CryptFilter /CFM /AESV2 /AuthEvent /DocOpen /Length 16 >> >>", entry.StartsWith("/CF", StringComparison.Ordinal) ? entry : "/CF << /StdCF << /Type /CryptFilter /CFM /AESV2 /AuthEvent /DocOpen /Length 16 >> >>", StringComparison.Ordinal);
+        dictionary = entry.StartsWith("/O", StringComparison.Ordinal) ? dictionary.Replace("/O " + Bytes32, entry, StringComparison.Ordinal) : dictionary;
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+            [4] = file.Object(4, dictionary),
+            [7] = file.Object(7, seven.Replace("PAD", pad, StringComparison.Ordinal)),
+        };
+        file.Table(8, rows, "/Size 8 /Root 1 0 R /Encrypt 4 0 R " + IdEntry);
+
+        // Whole, /O is 202 bytes, which is judged; /CF gives /StdCF, which is coherent.
+        var whole = Validate(file.Bytes).Findings.Select(finding => finding.RuleId).ToList();
+        whole.Contains(PdfValidationRuleIds.SecurityEncryptionInvalid).Should().Be(entry.StartsWith("/O", StringComparison.Ordinal));
+        whole.Should().NotContain(PdfValidationRuleIds.SecurityEncryptionIncoherent);
+        Validate(file.Bytes, PdfReaderLimits.Default with { MaxObjectLength = 128 }).Findings
+            .Should().NotContain(finding => finding.RuleId.StartsWith("security.", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Identity_and_the_crypt_filters_cf_gives_are_coherent()
     {

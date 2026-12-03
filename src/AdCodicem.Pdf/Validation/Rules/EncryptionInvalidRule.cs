@@ -91,24 +91,24 @@ internal sealed class EncryptionInvalidRule : IValidationRule
             CheckStandard(context, encryption, subject);
         }
 
-        if (encryption.Dictionary.GetRaw(EncryptionDictionary.CF)?.Resolve() is not PdfDictionary filters)
+        if (encryption.Value(encryption.Dictionary, EncryptionDictionary.CF) is not PdfDictionary filters)
         {
             return;
         }
 
-        foreach (var (name, value) in filters)
+        foreach (var (name, _) in filters)
         {
-            if (value.Resolve() is not PdfDictionary filter)
+            if (encryption.Value(filters, name) is not PdfDictionary filter)
             {
                 continue;
             }
 
-            if (EncryptionDictionary.Name(filter, Cfm) is { } method && !IsMethod(method, encryption.Pdf20))
+            if (encryption.Name(filter, Cfm) is { } method && !IsMethod(method, encryption.Pdf20))
             {
                 Report(context, encryption, $"{subject} gives the crypt filter {FileQuote(name)} the method {FileQuote(method)}, which ISO 32000 does not define.");
             }
 
-            if (EncryptionDictionary.Name(filter, AuthEvent) is { Value: not ("DocOpen" or "EFOpen") } authEvent)
+            if (encryption.Name(filter, AuthEvent) is { Value: not ("DocOpen" or "EFOpen") } authEvent)
             {
                 Report(context, encryption, $"{subject} gives the crypt filter {FileQuote(name)} the /AuthEvent {FileQuote(authEvent)}, where ISO 32000 defines /DocOpen and /EFOpen.");
             }
@@ -137,7 +137,7 @@ internal sealed class EncryptionInvalidRule : IValidationRule
 
     private void CheckLength(ValidationContext context, EncryptionDictionary encryption, string subject, PdfName key, int expected, long revision)
     {
-        if (encryption.Dictionary!.GetRaw(key)?.Resolve() is PdfString value && value.Bytes.Length != expected)
+        if (encryption.Value(encryption.Dictionary, key) is PdfString value && value.Bytes.Length != expected)
         {
             Report(
                 context,
@@ -155,7 +155,8 @@ internal sealed class EncryptionInvalidRule : IValidationRule
         }
     }
 
-    private static bool IsMethod(PdfName method, bool pdf20) => Array.IndexOf(Methods, method.Value) >= 0 || (pdf20 && method.Value == "AESV4");
+    /// <summary>Determines whether <paramref name="method"/> is a crypt filter method ISO 32000 defines (Table 25).</summary>
+    internal static bool IsMethod(PdfName method, bool pdf20) => Array.IndexOf(Methods, method.Value) >= 0 || (pdf20 && method.Value == "AESV4");
 
     private static string FileQuote(PdfName name) => IO.FileQuote.Name(name);
 

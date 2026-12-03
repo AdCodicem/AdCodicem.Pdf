@@ -59,10 +59,36 @@ public class FileIdentifierRuleTests
     }
 
     [Fact]
-    public void An_id_an_older_section_s_trailer_gives_counts()
+    public void An_update_whose_trailer_leaves_out_the_id_an_older_one_gives_is_a_warning_at_the_newest_trailer()
     {
-        // The trailer is read as readers merge it: an update whose trailer leaves /ID out keeps the original's.
-        SecurityRuleTests.Validate(Updated(olderTrailer: SecurityRuleTests.IdEntry)).Findings.Should().BeEmpty();
+        // An update's trailer repeats every entry of the one before but /Prev (7.5.6): poppler reads the newest trailer alone,
+        // and cannot decrypt without the identifier.
+        var file = Updated(olderTrailer: SecurityRuleTests.IdEntry);
+
+        var finding = SecurityRuleTests.Single(SecurityRuleTests.Validate(file), PdfValidationRuleIds.MetadataIdMissing);
+        finding.Location.Position.Should().Be(PdfTemplate.OffsetOf(file, "trailer", occurrence: 2));
+        finding.Message.Should().Be(
+            "The newest trailer gives no /ID, which an older trailer gives: ISO 32000-1 has an update's trailer repeat it (7.5.6), and a reader that reads the newest trailer alone has no identifier to decrypt the document with.");
+    }
+
+    [Fact]
+    public void An_unencrypted_update_may_leave_the_id_to_an_older_trailer()
+    {
+        var file = Updated(olderTrailer: SecurityRuleTests.IdEntry, encrypt: string.Empty);
+
+        SecurityRuleTests.Validate(file).Findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_trailer_a_rebuild_made_from_none_the_file_holds_is_not_judged()
+    {
+        // A PDF 2.0 file truncated past its table and trailer: the rebuild's trailer holds what it found, no /ID among it, and
+        // the truncation is the fault (file.startxref-missing).
+        var whole = PdfTemplate.Build(PdfTemplate.Sound.Replace("%PDF-1.7", "%PDF-2.0", StringComparison.Ordinal)
+            .Replace("/Root 1 0 R", "/Root 1 0 R " + SecurityRuleTests.IdEntry, StringComparison.Ordinal));
+        var cut = whole.AsSpan(0, (int)PdfTemplate.OffsetOf(whole, "xref")).ToArray();
+
+        SecurityRuleTests.Validate(cut).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
     }
 
     [Fact]
@@ -207,7 +233,7 @@ public class FileIdentifierRuleTests
     /// Writes an encrypted document and an incremental update of it whose trailer gives no <c>/ID</c>, the original's
     /// trailer giving <paramref name="olderTrailer"/>.
     /// </summary>
-    private static byte[] Updated(string olderTrailer)
+    private static byte[] Updated(string olderTrailer, string encrypt = "/Encrypt 4 0 R")
     {
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long>
@@ -217,9 +243,9 @@ public class FileIdentifierRuleTests
             [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
             [4] = file.Object(4, SecurityRuleTests.Rc4),
         };
-        var original = file.Table(5, rows, "/Size 5 /Root 1 0 R /Encrypt 4 0 R " + olderTrailer);
+        var original = file.Table(5, rows, "/Size 5 /Root 1 0 R " + encrypt + " " + olderTrailer);
         rows[3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>");
-        file.Table(5, rows, "/Size 5 /Root 1 0 R /Encrypt 4 0 R /Prev " + original.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        file.Table(5, rows, "/Size 5 /Root 1 0 R " + encrypt + " /Prev " + original.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return file.Bytes;
     }
 }
