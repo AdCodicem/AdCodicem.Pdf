@@ -2710,17 +2710,20 @@ public class CrossReferenceRuleTests
         finding.Message.Should().StartWith(message);
     }
 
-    [Fact]
-    public void An_object_stream_whose_filters_decode_nothing_of_its_data_is_reported_as_one_whose_data_could_not_be_decoded()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    public void An_object_stream_whose_filters_decode_nothing_of_its_data_is_reported_as_one_whose_data_could_not_be_decoded(int padding)
     {
-        // Object stream 4 names /Foo, a filter the library does not know, in place of /FlateDecode: its compressed data,
-        // read as written, holds no header, and the finding says the data could not be decoded, as the reader does (#403).
+        // Object stream 7 names /Foo, a filter the library does not know, in place of /FlateDecode: its compressed data, read
+        // as written, lists none of its objects — nor holds as many bytes as /First, its header padded —, and the finding
+        // says the data could not be decoded, as the reader does (#403).
         var written = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
             .WithObject(5, "2")
             .WithObject(6, "<< /Title (six) >>")
-            .BuildWithXRefStream(rootNumber: 1, compressedObjects: [5, 6], compressObjectStream: true);
+            .BuildWithXRefStream(rootNumber: 1, compressedObjects: [5, 6], objectStreamHeader: header => header + new string(' ', padding), compressObjectStream: true);
         var file = Replace(written, "/Filter /FlateDecode", "/Filter /Foo        ");
 
         var finding = Single(Validate(file), PdfValidationRuleIds.XRefObjectStreamBroken);
