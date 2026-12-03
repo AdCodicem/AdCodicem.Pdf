@@ -2694,12 +2694,13 @@ public class GuardCutValueTests
         // The search near the newest table's /Prev comes to stream 10, an older revision's, reads it, and drops it for its
         // table, which names it through /XRefStm, where it is read again. Its 24 rows for objects 20 to 43, which the newest
         // revision rewrites, are rows not taken; noted by the dropped reading and not given back, they were counted twice,
-        // past MaxIndexEntries at the index's numbers (#437).
+        // past MaxIndexEntries at the index's numbers, and the bound on them reported (#437).
         var (file, entries) = StreamDroppedForItsTable(superseded: 24, proof: false);
-        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = entries }, ThrowOnLimit = true };
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = entries } };
 
         using var document = PdfDocument.Open(file, options);
 
+        document.Diagnostics.Should().NotContain(entry => entry.Message.StartsWith("The cross-reference sections hold more than", StringComparison.Ordinal));
         document.Reader.Index.Count.Should().Be(entries);
         document.GetObject(new PdfObjectId(20)).AsText().Should().Be("new");
     }
