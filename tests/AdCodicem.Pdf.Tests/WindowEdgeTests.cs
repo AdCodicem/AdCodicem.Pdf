@@ -2476,6 +2476,9 @@ public class WindowEdgeTests
     [InlineData("5 0 obj\n12 0 R\nendobj\n4 0 obj\n(written again)\nendobj\n")]
     [InlineData("5 0 obj\n<< /A 1 % >> /B 2\n/S (\nsee 4 0 obj (in a string)\n) >>\nendobj\n")]
     [InlineData("5 0 obj\n% objects\n<< /Length 24 >>\nstream\n4 0 obj (in data) endobj\nendstream\nendobj\n")]
+    // The comment that holds the word objects inside the stream's dictionary, or between the dictionary and stream.
+    [InlineData("5 0 obj\n<< % objects\n/Length 24 >>\nstream\n4 0 obj (in data) endobj\nendstream\nendobj\n")]
+    [InlineData("5 0 obj\n<< /Length 24 >> % objects\nstream\n4 0 obj (in data) endobj\nendstream\nendobj\n")]
     public void An_object_the_end_of_a_piece_of_the_rebuild_s_scan_cuts_is_read_as_one_it_holds_whole(string objects)
     {
         // Object 5 — a stream whose data, which its length an endstream confirms, spells a header, the length direct or
@@ -2649,6 +2652,32 @@ public class WindowEdgeTests
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(5)).AsText().Should().Be("five");
         document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
+    }
+
+    [Fact]
+    public void A_header_judged_from_its_own_line_is_taken_where_the_source_gives_the_search_for_the_line_s_start_short()
+    {
+        // Object 3's header has its tokens parted by a comment that holds a trailer keyword, and starts 100 bytes past the
+        // start of the rebuild's scan's second piece, at the end of a comment line a mebibyte long: the search for the start
+        // of the header's line reads back from the file, 64 KB at a time, and the source gives its first read short. A read
+        // given short ends the search where it starts (#52), from where the header is judged as from its line's start.
+        const string Header = "3 % trailer\n0 obj";
+        var probe = Build(2);
+        var offset = probe.AsSpan().IndexOf(Encoding.Latin1.GetBytes(Header));
+        var file = Build((1024 * 1024) + 100 - offset + 2);
+        var at = file.AsSpan().IndexOf(Encoding.Latin1.GetBytes(Header));
+        using var source = new ShortCountSource(file, (read, held) => read == at - PdfFileReader.EndStreamSearchChunk - 1 ? held / 2 : held);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        source.ShortReads.Should().BeGreaterThan(0);
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+        document.GetObject(new PdfObjectId(9)).AsText().Should().Be("real nine");
+
+        static byte[] Build(int padding) => Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+            + "3 0 obj\n(old three)\nendobj\n9 0 obj\n(real nine)\nendobj\n%" + new string('-', Math.Max(0, padding - 2)) + "\n"
+            + Header + "\n(three)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
     }
 
     private static string Shorten(string text) => text.Length <= 200 ? text : text[..100] + " … " + text[^100..];

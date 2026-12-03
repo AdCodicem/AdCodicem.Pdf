@@ -411,6 +411,40 @@ public class ReaderLimitsTests
         document.GetObject(new PdfObjectId(16)).Should().BeOfType<PdfStream>().Which.Data.Length.Should().Be(10);
     }
 
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(2000, true)]
+    public void A_rebuild_reads_a_replaced_definition_its_loads_nesting_or_the_thread_s_stack_cuts_and_serves_the_member_whole(int chain, bool smallStack)
+    {
+        // Stream 9 takes its /Length from stream 50, the first of a chain of streams each taking its /Length from the
+        // next, and object stream 20, written after it, holds an object 9, which stream 9000's /Length reads: the
+        // rebuild's second round reads 9's definition again, which MaxNestedLoads, or a small thread's stack under raised
+        // bounds, cuts deep in the chain. What that read kept for itself is let go as it ends: 9 reads as 20's member,
+        // and the chain whole (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, Catalog);
+        file.Object(2, Pages);
+        file.Object(9, "<< /Length 50 0 R >>\nstream\n0123456789\nendstream");
+
+        for (var k = 0; k < chain; k++)
+        {
+            file.Object(50 + k, string.Create(CultureInfo.InvariantCulture, $"<< /Length {51 + k} 0 R >>\nstream\n0123456789\nendstream"));
+        }
+
+        file.Object(50 + chain, "10");
+        file.Object(9000, "<< /Length 9 0 R >>\nstream\n0123456789\nendstream");
+        file.ObjectStream(20, [(9, "10")]);
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = smallStack ? 100_000 : 3 } };
+        using var document = Stacks.Run(smallStack ? Stacks.Small : Stacks.Large, () => PdfDocument.Open(file.Bytes, options));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().IntersectWith(
+            [PdfDiagnosticCodes.LimitNestedLoads, PdfDiagnosticCodes.LimitNestingDepth], "a load or a parse is cut where the stack runs short");
+        Stacks.Run(Stacks.Large, () => document.GetObject(new PdfObjectId(9))).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(10);
+        Stacks.Run(Stacks.Large, () => document.GetObject(new PdfObjectId(50 + chain - 1)).AsStream().Required().Data.Length).Should().Be(10);
+    }
+
     /// <summary>
     /// Starts a file of version 1.5 with no index, its catalog and an empty page tree, and writes into it what
     /// <see cref="ObjectStreamsDecodedInTurn(HandWrittenFile, int, string)"/> does.
