@@ -32,7 +32,8 @@ public sealed class PdfValidationReport
         int errorCount,
         int warningCount,
         int informationCount,
-        int suppressedCount)
+        int suppressedCount,
+        IReadOnlyList<string> skippedRuleIds)
     {
         ProfileName = profile.Name;
         ProfileVersion = profile.Version;
@@ -42,6 +43,7 @@ public sealed class PdfValidationReport
         WarningCount = warningCount;
         InformationCount = informationCount;
         SuppressedCount = suppressedCount;
+        SkippedRuleIds = skippedRuleIds;
     }
 
     /// <summary>Gets the name of the profile the document was validated against, such as <c>structural</c>.</summary>
@@ -49,6 +51,13 @@ public sealed class PdfValidationReport
 
     /// <summary>Gets the version of that profile.</summary>
     public int ProfileVersion { get; }
+
+    /// <summary>
+    /// Gets the identifiers of the profile's rules that did not run, in the profile's order: its content rules when
+    /// <see cref="PdfValidatorOptions.IncludeContentRules"/> left them out, none otherwise. A rule skipped found nothing
+    /// because it looked at nothing.
+    /// </summary>
+    public IReadOnlyList<string> SkippedRuleIds { get; }
 
     /// <summary>Gets the findings kept, in the order they were found.</summary>
     public IReadOnlyList<PdfValidationFinding> Findings { get; }

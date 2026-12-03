@@ -19,6 +19,7 @@ public sealed class ValidationProfile
         ArgumentNullException.ThrowIfNull(rules);
 
         var ids = new string[rules.Count];
+        var content = new List<string>();
         var distinct = new HashSet<string>(StringComparer.Ordinal);
 
         for (var index = 0; index < rules.Count; index++)
@@ -29,12 +30,18 @@ public sealed class ValidationProfile
             {
                 throw new ArgumentException($"The rule '{ids[index]}' appears twice in the profile '{name}'.", nameof(rules));
             }
+
+            if (rules[index].ReadsContent)
+            {
+                content.Add(ids[index]);
+            }
         }
 
         Name = name;
         Version = version;
         Rules = rules;
         RuleIds = new ReadOnlyCollection<string>(ids);
+        ContentRuleIds = content.AsReadOnly();
     }
 
     /// <summary>
@@ -94,6 +101,14 @@ public sealed class ValidationProfile
             new PageTreeMediaBoxInvalidRule(),
             new PageTreeResourcesMissingRule(),
             new PageTreePageOrphanedRule(),
+            new StreamLengthWrongRule(),
+            new StreamEndStreamMissingRule(),
+            new StreamEndUnconfirmedRule(),
+            new StreamDecodeParmsMismatchRule(),
+            new StreamImageEntryWrongRule(),
+            new StreamDataLostRule(),
+            new StreamDataMalformedRule(),
+            new StreamCheckedInPartRule(),
         ]);
 
     /// <summary>Gets the profile's name, as reports carry it.</summary>
@@ -107,6 +122,13 @@ public sealed class ValidationProfile
 
     /// <summary>Gets the identifiers of the rules the profile runs, in the order it runs them.</summary>
     public IReadOnlyList<string> RuleIds { get; }
+
+    /// <summary>
+    /// Gets the identifiers of the profile's content rules, in the order it runs them: those that decode stream data, which
+    /// <see cref="PdfValidatorOptions.IncludeContentRules"/> leaves out (ADR 57). The structural profile's are
+    /// <c>stream.data-lost</c>, <c>stream.data-malformed</c> and <c>stream.checked-in-part</c>.
+    /// </summary>
+    public IReadOnlyList<string> ContentRuleIds { get; }
 
     /// <summary>Gets the rules, in the order they run.</summary>
     internal IReadOnlyList<IValidationRule> Rules { get; }

@@ -145,6 +145,9 @@ public sealed record CorpusReaderLimits
 
     /// <summary>How many objects may be loaded while loading another.</summary>
     public int? MaxNestedLoads { get; init; }
+
+    /// <summary>How many bytes a validation's content rules may read and decode across the document.</summary>
+    public int? MaxContentCheckLength { get; init; }
 }
 
 /// <summary>One entry of the corpus manifest.</summary>

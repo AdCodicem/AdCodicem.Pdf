@@ -66,6 +66,13 @@ any PDF, whatever it claims to conform to, and lives in the core package, with t
 ([ADR 36](/project/adr/validation-lives-in-the-core-conformance-in-a-satellite)). Conformance — PDF/A, PDF/UA — is a
 profile too, and comes with its own package, since what it checks only matters to documents that claim it.
 
+Some rules read content: the structural profile's `stream.data-lost`, `stream.data-malformed` and
+`stream.checked-in-part` decode every stream the trailer reaches, to say whether its filters decode it. They cost what
+the streams decode to, rather than what the index holds, so they can be left out, and a report says which rules it
+skipped; what they decode across a document is bounded by a reader guard of its own
+([ADR 57](/project/adr/content-rules-are-skippable-and-bounded-across-a-document)). Every other rule reads objects
+only, and a stream's length is judged from what the reader found as it read the object, without its data.
+
 ## Object shapes: the Arlington PDF Model
 
 Four rules check every object the trailer reaches against the
@@ -172,7 +179,7 @@ reader settled on.
 
 The object and page tree rules walk what the trailer reaches, once: the page tree through its `/Kids`, and every
 object a reference leads to, each walked a single time and read through the document's cache — stream
-dictionaries, never stream data. They keep what they found wrong, counted by object, a set of the object numbers
+dictionaries, never stream data, which only the content rules decode. They keep what they found wrong, counted by object, a set of the object numbers
 they met, and of what they have still to walk numbers rather than values: the object graph keeps the number of each
 object a reference named and it has not read yet, never a value of the object that named it, and the page tree walk
 keeps, of each node on its path, the `/Count` it gives and its array of kids, never the node

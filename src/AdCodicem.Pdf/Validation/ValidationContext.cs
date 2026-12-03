@@ -49,6 +49,7 @@ internal sealed class ValidationContext
     private ObjectGraph? _graph;
     private ObjectStreamDependencies? _objectStreams;
     private ArlingtonWalk? _arlington;
+    private StreamDataCheck? _streamData;
     private readonly List<PdfValidationFinding> _findings = [];
     private readonly HashSet<string> _ruleIds = new(StringComparer.Ordinal);
     private int _errors;
@@ -87,6 +88,12 @@ internal sealed class ValidationContext
     /// the first time a rule asks for it.
     /// </summary>
     public ArlingtonWalk Arlington => _arlington ??= ArlingtonWalk.Run(Document, PageTree);
+
+    /// <summary>
+    /// Gets what decoding the data of every stream reachable from the trailer found, made the first time a content rule asks
+    /// for it (ADR 57).
+    /// </summary>
+    public StreamDataCheck StreamData => _streamData ??= StreamDataCheck.Run(Document, Graph, Room);
 
     /// <summary>Gets which object streams need themselves to be read, worked out the first time a rule asks for it.</summary>
     public ObjectStreamDependencies ObjectStreams => _objectStreams ??= ObjectStreamDependencies.Run(Document, Room);
@@ -148,8 +155,10 @@ internal sealed class ValidationContext
     }
 
     /// <summary>Closes the validation, handing what was found to a report.</summary>
-    public PdfValidationReport ToReport(ValidationProfile profile) =>
-        new(profile, _findings, _ruleIds, _errors, _warnings, _information, _suppressed);
+    /// <param name="profile">The profile the rules came from.</param>
+    /// <param name="skipped">The profile's rules that did not run; none when null.</param>
+    public PdfValidationReport ToReport(ValidationProfile profile, IReadOnlyList<string>? skipped = null) =>
+        new(profile, _findings, _ruleIds, _errors, _warnings, _information, _suppressed, skipped ?? []);
 
     /// <summary>
     /// Counts <paramref name="findings"/> findings of <paramref name="rule"/>, kept or not, under its identifier and at its

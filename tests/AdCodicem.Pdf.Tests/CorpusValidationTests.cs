@@ -120,7 +120,8 @@ public class CorpusValidationTests
 
         var report = Validate(entry);
 
-        report.Findings.Select(finding => finding.RuleId).Distinct().Should().BeEquivalentTo(
+        // Every rule that reported, kept or not: a document whose faults pass the report's capacity names them all.
+        ValidationProfile.Structural.RuleIds.Where(report.Contains).Should().BeEquivalentTo(
             entry.Expect.Findings,
             $"{entry.Name} declares {Describe(entry.Expect.Findings)} and the validator reported {Describe(report)}");
     }
@@ -230,9 +231,10 @@ public class CorpusValidationTests
         // Opening the thousand-page journal and validating it — every entry of its index probed, its page tree
         // walked, every object reachable from its trailer resolved once, every object of its index inspected for a
         // page the tree leaves out, the 6,008 objects and values the trailer reaches typed and checked against the
-        // Arlington model — measured 3.8 MB, about 2 KB for each of its 2,006 objects, of which the Arlington walk takes
-        // 0.5 MB: proportional to the objects, not to their content, since no stream's data is read. The budget leaves
-        // headroom and fails loudly on a regression.
+        // Arlington model — measured 4.4 MB on .NET 11, about 2 KB for each of its 2,006 objects, proportional to the objects,
+        // not to their content. The content rules decode its 1,000 content streams, 5.4 MB of content (ADR 57), and add
+        // 2.6 MB: the last Flate step's output is counted, not kept, but the ASCII85 step before it hands Flate its decoded
+        // data, about 1 KB a stream, which the step allocates. The budget leaves headroom and fails loudly on a regression.
         report.Findings.Should().BeEmpty();
         allocated.Should().BeLessThan(
             ValidationBudget,
@@ -417,7 +419,7 @@ public class CorpusValidationTests
     }
 
     /// <summary>What validating the thousand-page journal may allocate, opening included.</summary>
-    private const long ValidationBudget = 6 * 1024 * 1024;
+    private const long ValidationBudget = 8 * 1024 * 1024;
 
     private static string Describe(string[] findings) =>
         findings.Length == 0 ? "no finding" : string.Join(", ", findings);

@@ -168,6 +168,38 @@ missing `/Count` is judged only where it says it is one, how many pages lie belo
 has its `/Count` judged. A cut leaves the tree read in part, and `page-tree.page-orphaned` does not
 run.
 
+### Streams
+
+| Rule | Severity | Meaning | Reads |
+|---|---|---|---|
+| `stream.length-wrong` | Warning | A stream's `/Length` is missing, is not an integer a stream can have, names an object that gives none, or gives another length than the data's (7.3.8.2), where an `endstream` ends the data: the reader takes the data up to that keyword, as every reader does. A length a guard cut or left out of the index is the guard's, judged by no stream rule. One finding per stream, at its object and where its data starts. | What the reader found of each reachable stream's length as it read the object; no data |
+| `stream.endstream-missing` | Warning | A stream's data is not followed by `endstream`, but the length it declares is one its object's `endobj` follows: the reader takes that length, which the file confirms. | As `stream.length-wrong` |
+| `stream.end-unconfirmed` | Error | Nothing the file holds confirms where a stream's data ends — no `endstream`, and no declared length its object's `endobj` follows —, or the data ends short of the length that confirmed it, at an object an index places inside it: the reader takes a length it cannot vouch is the stream's, up to the next object, the end of the file, or a declared length nothing confirms. A missing `endstream` is the file's fault even where a guard cut or left out the `/Length`. | As `stream.length-wrong` |
+| `stream.decode-parms-mismatch` | Warning | A stream's `/DecodeParms` does not match its `/Filter` (Table 5): given without a filter, an array whose length is not the number of filters, one dictionary for several filters, a value or an element that is neither a dictionary nor null, or a parameter whose value its filter does not allow, which decoding replaced as other readers do (`filter.parameters-invalid`). A filter named by an inline image's abbreviation is read as the filter it names, and not judged; an image filter's own parameters are its decoder's. One finding per stream, naming its first fault. | Each reachable stream's dictionary and its filters' parameters; no data |
+| `stream.image-entry-wrong` | Warning | An image XObject lacks an entry its filter requires, or gives one a value its filter does not allow (8.9.5, Table 89): `/BitsPerComponent` or `/ColorSpace` missing where neither `/ImageMask true` nor `JPXDecode` supplies it; a depth other than 1, 2, 4, 8 or 16, other than 1 for a mask, a `CCITTFaxDecode` or a `JBIG2Decode` image, other than 8 for a `DCTDecode` image; a `/ColorSpace` on a mask. The filter that decides is the last. `/Width` and `/Height`, and a value of the wrong kind, are the object-shape rules'. One finding per image. | Each reachable image's dictionary; no data |
+| `stream.data-lost` | Error | A stream's data does not decode whole: Flate data cut short or corrupt, an end marker missing inside a unit, bytes that encode nothing passed over, an ASCII85 group past four bytes, predicted rows that do not fit — each a warning of `filter.failed` in the document's diagnostics. What decoded before the fault is kept, and what it was to give is lost or may be wrong. A content rule. One finding per stream, quoting what decoding met first. | Each reachable stream's data, decoded once ([below](#what-the-content-rules-decode)) |
+| `stream.data-malformed` | Warning | A stream's data decodes whole but is not as its filters write it: a Flate checksum that disagrees with whole data (`filter.checksum-mismatch`), data that is not zlib, an end marker missing after a whole unit — a repair of `filter.failed` —, or a filter no reader decodes (`filter.unsupported`). A content rule. One finding per stream. | As `stream.data-lost` |
+| `stream.checked-in-part` | Information | A stream's data was not decoded whole because one of the reader's limits stopped it — `MaxDecodedStreamLength`, `MaxStreamLength`, `MaxFilterChainLength`, or a value its filters read that a guard cut —, or the streams left once the content rules decoded as much as `MaxContentCheckLength` lets them were not checked, one finding naming the first. Raising the limit lets the rest be checked. A content rule. | As `stream.data-lost` |
+
+The stream rules judge the streams the object rules' walk reaches from the trailer, in the order of their numbers;
+cross-reference and object streams are the `xref` family's. The length rules read no data: the reader settled where each
+stream's data ends as it read the object, and records what it found of every stream whose length the file did not
+confirm, which the rules ask of the streams the walk reached, whatever the caller read before validating
+([ADR 50](/project/adr/validation-settles-the-reader-before-its-rules)).
+
+#### What the content rules decode
+
+`stream.data-lost`, `stream.data-malformed` and `stream.checked-in-part` are the profile's content rules
+(`ValidationProfile.ContentRuleIds`): they decode each reachable stream's data once, through every filter but an image
+filter, which leaves the image encoded as decoding does. `PdfValidatorOptions.IncludeContentRules = false` leaves them
+out: they read no data, and the report names them in `SkippedRuleIds`. Each decoding is judged by what it met, whatever
+an earlier decoding reported in the document's diagnostics, and keeps none of what the stream decodes to but where a
+predictor reads it. What they read and decode across the document — each stream's encoded data and what it decodes to —
+is weighed against `PdfReaderLimits.MaxContentCheckLength` (1 GB) before each stream: once it is spent, the streams left
+are not decoded, `limit.content-check` is reported once, or thrown under `ThrowOnLimit`, and `stream.checked-in-part`
+names the first stream left ([ADR 57](/project/adr/content-rules-are-skippable-and-bounded-across-a-document)). An
+encrypted document's streams wait for decryption (M16), and the content rules say nothing of them.
+
 ### Object shapes, from the Arlington PDF Model
 
 `object.key-missing`, `object.value-type-wrong`, `object.type-value-wrong` and `object.key-deprecated` are generated,
