@@ -1053,6 +1053,12 @@ One pull request per batch, each design question put to the maintainer after mea
      `security.permissions-invalid`; after a rebuild of an encrypted document, a reference to what an object stream the
      rebuild could not decode may hold is left unjudged, `xref.checked-in-part` counting such references. Its review, one
      round, filed [#514] under M02, placed in the third pull request, which shares its rules' files.
+   - The second pull request, annotations and destinations, on `claude/m02-slice-5`: `annotation.widget-field-missing`,
+     `destination.target-invalid` and `destination.name-unresolved`, read by one navigation walk (`NavigationWalk`) over
+     the outline, `/OpenAction`, `/AA`, the pages' annotations, actions and their `/Next`, the form's fields and the
+     named destinations; the `destination` family added to ADR 36's. Six documents gain a finding, each checked against
+     qpdf's uncompressed output and an independent walk: names no tree defines (two LaTeX articles), pages given as names
+     (two Word theses through Quartz), a page number in a local destination (wkhtmltopdf), a page outside the tree.
 7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once — done on
    2026-12-03 (journal of 2026-12-03). Settled with
    the maintainer on 2026-12-02: `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, written by
