@@ -312,8 +312,8 @@ internal sealed partial class PdfFileReader
             // misreading of the rows after it stops, which may have taken the table's own trailer keyword for a row's token.
             var firstFault = -1;
 
-            // Past a row that is no row of a table that would be read on past a fault, where its subsection has rows left, which
-            // the lexer then reads as headers and rows, the rows are only looked at (#433): misread, a row would be indexed under
+            // Past a row that is no row whose subsection has rows left, which the lexer then reads as headers and rows, the rows
+            // are only looked at (#433): misread, a row would be indexed under
             // a wrong number and a header's range refused, the free-list head PDFMaker writes before the trailer keyword read as
             // a header of 65,535 rows. Where the looking ends in the table's trailer, or anywhere but a fault, the misreading
             // realigned on a real subsection, and the rows are read from there on. A row that is no row ending its subsection
@@ -506,7 +506,7 @@ internal sealed partial class PdfFileReader
                 _faultLeftRows = false;
                 truncated = !ReadSubsection(ref lexer, span, (int)first, rowCount, section, at, ref firstFault);
 
-                if (_faultLeftRows && !looked && !truncated && !candidate && section.NamedBy == "/Prev")
+                if (_faultLeftRows && !looked && !truncated)
                 {
                     looking = true;
                     looked = true;
