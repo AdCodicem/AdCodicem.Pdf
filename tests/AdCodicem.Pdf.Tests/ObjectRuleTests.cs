@@ -80,6 +80,27 @@ public class ObjectRuleTests
             .Message.Should().StartWith("The document is encrypted: 2 references");
     }
 
+    [Fact]
+    public void A_stream_a_stale_round_of_the_expansion_could_not_decode_leaves_nothing_unjudged()
+    {
+        // Object stream 5 takes its /N from a member of stream 9, written before it: the first round of the rebuild's expansion
+        // decodes 5 before it holds that member, and cannot; the round is stale, and the next decodes both. Objects 6 and 7
+        // are lacked, as the file lacks them (#359).
+        var file = new HandWrittenFile();
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels 7 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>");
+        file.Object(4, SecurityRuleTests.Rc4);
+        file.ObjectStream(9, [(8, "1")]);
+        file.Object(5, "<< /Type /ObjStm /N 8 0 R /First 5 /Length 15 >>\nstream\n11 0 (eleven)\nendstream");
+        file.Raw("trailer\n<< /Size 12 /Root 1 0 R /Info 6 0 R /Encrypt 4 0 R " + SecurityRuleTests.IdEntry + " >>\nstartxref\n0\n%%EOF\n");
+
+        var report = SecurityRuleTests.Validate(file.Bytes);
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().HaveCount(2);
+        report.Findings.Should().NotContain(finding => finding.Message.Contains("were not judged", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]

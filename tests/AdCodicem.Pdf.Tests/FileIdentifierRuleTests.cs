@@ -136,6 +136,26 @@ public class FileIdentifierRuleTests
     }
 
     [Fact]
+    public void An_id_is_not_asked_for_where_a_limit_cut_the_trailer_of_a_table_read_in_a_stream_s_place()
+    {
+        // The table's /XRefStm names a classic table, read in the stream's place, whose trailer MaxTrailerLength cuts: it may
+        // give the /ID past the cut.
+        var file = new HandWrittenFile(version: "2.0");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+        };
+        var named = file.Table(4, rows, "/Size 4 /Pad (" + new string('x', 400) + ")");
+        file.Table(4, rows, "/Size 4 /Root 1 0 R /XRefStm " + named.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        SecurityRuleTests.Validate(file.Bytes).Findings.Select(finding => finding.RuleId).Should().Contain(PdfValidationRuleIds.MetadataIdMissing);
+        SecurityRuleTests.Validate(file.Bytes, PdfReaderLimits.Default with { MaxTrailerLength = 300, MaxXRefSectionLength = 160 }).Findings
+            .Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataIdMissing);
+    }
+
+    [Fact]
     public void An_id_naming_an_object_a_limit_cut_is_not_judged()
     {
         // Object 4 holds three elements whole, and MaxObjectLength cuts it inside the first: what follows is unknown.
