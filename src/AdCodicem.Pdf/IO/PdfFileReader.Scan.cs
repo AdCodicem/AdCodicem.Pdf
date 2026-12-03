@@ -344,13 +344,13 @@ internal sealed partial class PdfFileReader
     /// keyword that runs past the bytes searched is the next piece's to find whole, each search resuming as far back as such
     /// a keyword starts. A header is read back from its <c>obj</c> as a load lexes it (<see cref="ReadHeaderBackwards"/>);
     /// one whose walk reaches the start of the piece undecided is read again from further back, as far as it takes: where a
-    /// piece starts changes nothing of what the scan takes (#171), but for three hand-made shapes (#358). The reads that
-    /// tell a stream from an intact one count only what they read past the bytes the scan holds
-    /// (<see cref="StartsStreamWithin"/>): where a piece ends changes what they spend of their own budget
-    /// (<see cref="MemoKindReadPasses"/>), and, once it nears its bound, how the memo counts the places in the data of the
-    /// streams after them, never what the scan takes (#361). The reads that confirm an indirect length count every byte they
-    /// search, from the piece or from the file (<see cref="FindLengthHeader"/>), and so do the sweeps for the memo's kinds
-    /// (<see cref="SweepForKinds"/>): where a piece ends changes nothing of what they spend.
+    /// piece starts changes nothing of what the scan takes (#171, #358). The reads that tell a stream from an intact one
+    /// count only what they read past the bytes the scan holds (<see cref="StartsStreamWithin"/>): where a piece ends
+    /// changes what they spend of their own budget (<see cref="MemoKindReadPasses"/>), and, once it nears its bound, how
+    /// the memo counts the places in the data of the streams after them, never what the scan takes (#361). The reads that
+    /// confirm an indirect length count every byte they search, from the piece or from the file
+    /// (<see cref="FindLengthHeader"/>), and so do the sweeps for the memo's kinds (<see cref="SweepForKinds"/>): where a
+    /// piece ends changes nothing of what they spend.
     /// </para>
     /// <para>
     /// Each object the scan takes is delimited as a load reads it (<see cref="DelimitObject"/>): its value, the strings
@@ -358,10 +358,11 @@ internal sealed partial class PdfFileReader
     /// <c>/Length</c>, or an indirect one whose object the file's bytes give, one of the last values the scan passed or a
     /// header past the data's first <c>endstream</c> (<see cref="ConfirmIndirectLength"/>, #363). What lies within is the
     /// object's, and the scan goes on past it: a header or a keyword there — an attached file's own objects written as
-    /// they are, a trailer its text spells, a string that quotes a header — is none (#171). A string that runs past its
-    /// object's end — an unbalanced parenthesis left unescaped, which runs it into the next objects, or the end of a cut
-    /// file — delimits nothing (<see cref="IsRunaway"/>). A stream whose length the scan does not confirm, as far as the
-    /// bytes tell (<see cref="ConfirmStream"/>) — no length, a direct one no <c>endstream</c> follows, an indirect one
+    /// they are, a trailer its text spells, a string that quotes a header within a line — is none (#171). A string that
+    /// runs past its object's end — an unbalanced parenthesis left unescaped, which runs it into the next objects, an
+    /// object header at a line's start within it (#357), or the end of a cut file — delimits nothing
+    /// (<see cref="IsRunaway"/>). A stream whose length the scan does not confirm, as far as the bytes tell
+    /// (<see cref="ConfirmStream"/>) — no length, a direct one no <c>endstream</c> follows, an indirect one
     /// whose object it does not find or whose length no <c>endstream</c> follows — has its data read as the bytes give it
     /// up to its first <c>endstream</c>, comments unread, the headers and keywords there taken
     /// (<see cref="ScannedPlaceKind.Raw"/>), whatever its length says: a length the scan cannot confirm may be no length
@@ -395,9 +396,11 @@ internal sealed partial class PdfFileReader
     /// The index takes object numbers as the file gives them, as many as <see cref="PdfReaderLimits.MaxIndexEntries"/>
     /// lets it; past that, a header for a number it holds still replaces its entry, so that the newest definition wins
     /// whatever came before it, and one for a number it lacks is left out. A number defined again takes no room, so a file
-    /// that repeats one header millions of times hides nothing behind them. The scan's time follows the file's length: each
-    /// byte is searched, swept and walked back over a bounded number of times, and what it keeps the index's bound and the
-    /// memo's (<see cref="ScanMemo"/>). A scan for a memo stops at the first place the memo can no longer hold.
+    /// that repeats one header millions of times hides nothing behind them. A header no load of its object could read whole
+    /// within <see cref="PdfReaderLimits.MaxObjectLength"/> is the guard's, which a rebuild's scan reports at the first it
+    /// leaves out, and none of the index's (<see cref="LoadReadsHeader"/>, #432). The scan's time follows the file's length:
+    /// each byte is searched, swept and walked back over a bounded number of times, and what it keeps the index's bound and
+    /// the memo's (<see cref="ScanMemo"/>). A scan for a memo stops at the first place the memo can no longer hold.
     /// </para>
     /// </remarks>
     /// <param name="memo">Receives what the scan takes; null for a rebuild's scan, which looks for no <c>xref</c> keyword.</param>
@@ -505,6 +508,12 @@ internal sealed partial class PdfFileReader
 
                 if (memo is null)
                 {
+                    if (!LoadReadsHeader(at, windowStart + objAt))
+                    {
+                        ReachObjectGuardAtHeader(at, number, ref reached);
+                        continue;
+                    }
+
                     IndexScannedHeader(
                         at, number, generation, redefinitions!, ref reached, piece: span, pieceStart: windowStart, pieceEndsData: endsData, objAt: windowStart + objAt);
                 }
@@ -687,11 +696,12 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <remarks>
     /// Read in windows of <see cref="ScanChunkSize"/> bytes, from <paramref name="from"/> to the byte at
-    /// <paramref name="to"/>, each overlapping the one before by a keyword and the byte after it; a walk back goes no
-    /// further than the window it lies in, and one that reaches the start of a window past <paramref name="from"/> undecided
-    /// is taken as a header, which may start before it. The scan asks only until one answers, once a rebuild, of the data
-    /// of streams it reads as intact, which their passing has already searched for their <c>endstream</c>: no more than
-    /// that data is read again, and the walks in a window read it a bounded number of times.
+    /// <paramref name="to"/>, each overlapping the one before by a keyword and the byte after it, and searched from its
+    /// second byte: a keyword at its first the window before judged, which held the byte after it (#388). A walk back goes
+    /// no further than the window it lies in, and one that reaches the start of a window past <paramref name="from"/>
+    /// undecided is taken as a header, which may start before it. The scan asks only until one answers, once a rebuild, of
+    /// the data of streams it reads as intact, which their passing has already searched for their <c>endstream</c>: no more
+    /// than that data is read again, and the walks in a window read it a bounded number of times.
     /// </remarks>
     private bool HoldsHeader(long from, long to)
     {
@@ -703,7 +713,7 @@ internal sealed partial class PdfFileReader
             var asked = (int)Math.Min(ScanChunkSize, stop - position);
             using var window = _source.GetWindow(position, asked);
             var bytes = window.Memory.Span;
-            var index = 0;
+            var index = position == from ? 0 : 1;
 
             while (index < bytes.Length && bytes[index..].IndexOf(ObjKeyword) is var found and >= 0)
             {
@@ -739,15 +749,19 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <remarks>
     /// A header starts no further back than <paramref name="tokensFrom"/>, where the last object the scan took ends and a
-    /// load's lexer reads tokens anew, as from the start of the data: before it lies that object. One whose tokens run back
-    /// past <see cref="PdfReaderLimits.MaxObjectLength"/> from its <c>obj</c>, or past what one window can hold, is none: a
-    /// load reads no further. A walk stops at the first byte that is none of a header's, the keyword before it at the
-    /// furthest, and its windows, each eight times the one before, read at most about nine times the bytes it crosses, or
-    /// the stretch back to <paramref name="tokensFrom"/>: walks that start at different keywords cross different bytes, and
-    /// at most a few start in each piece. A window the source gives shorter than asked holds the end of the data (#52), which
-    /// the keyword then lies past: the walk ends there with no header, and the scan goes on past the keyword, a memo whole
-    /// only before <paramref name="tokensFrom"/>, where the header it did not read may start
-    /// (<see cref="ScanMemo.Builder.EndAt"/>).
+    /// load's lexer reads tokens anew, as from the start of the data: before it lies that object. The walk reads as far
+    /// back as that, as a walk within one piece reads back to where that object ends in it, however long the header's line
+    /// runs from there: the bytes it reads back from its <c>obj</c> are bounded by what a piece holds, or by
+    /// <see cref="PdfReaderLimits.MaxObjectLength"/> where that is more, and by what one window can hold with the keyword
+    /// and the byte after it — none where the keyword ends the file (#353) —, so that a header a piece holding the object
+    /// before it reads is read wherever the piece starts (#358), and the windows the walk reads weigh no more than the
+    /// scan's other reads; one whose walk runs back past that bound is none. A walk stops at the first byte that is none of
+    /// a header's, the keyword before it at the furthest, and its windows, each eight times the one before, read at most
+    /// about nine times the bytes it crosses, or the stretch back to <paramref name="tokensFrom"/>: walks that start at
+    /// different keywords cross different bytes, and at most a few start in each piece. A window the source gives shorter
+    /// than asked holds the end of the data (#52), which the keyword then lies past: the walk ends there with no header,
+    /// and the scan goes on past the keyword, a memo whole only before <paramref name="tokensFrom"/>, where the header it
+    /// did not read may start (<see cref="ScanMemo.Builder.EndAt"/>).
     /// </remarks>
     /// <param name="objPosition">Where the keyword starts in the file.</param>
     /// <param name="tokensFrom">Where the bytes the scan's last object left to read anew start.</param>
@@ -758,14 +772,14 @@ internal sealed partial class PdfFileReader
     private HeaderWalk ReadHeaderFurtherBack(
         long objPosition, long tokensFrom, ScanMemo.Builder? memo, out int number, out int generation, out long at)
     {
-        var bound = Math.Min(Math.Min(_guard.Bound(PdfLimit.Object), Array.MaxLength - ObjKeyword.Length - 1L), objPosition - tokensFrom);
+        var end = Math.Min(_source.Length, objPosition + ObjKeyword.Length + 1);
+        var bound = Math.Min(Math.Min(Math.Max(_guard.Bound(PdfLimit.Object), ScanChunkSize), Array.MaxLength - (end - objPosition)), objPosition - tokensFrom);
         var before = (long)ScanLead;
 
         while (true)
         {
             before = Math.Min(bound, before * 8);
             var start = objPosition - before;
-            var end = Math.Min(_source.Length, objPosition + ObjKeyword.Length + 1);
             using var window = _source.GetWindow(start, (int)(end - start));
 
             if (window.Length < end - start)
@@ -790,6 +804,72 @@ internal sealed partial class PdfFileReader
                 return HeaderWalk.None;
             }
         }
+    }
+
+    /// <summary>
+    /// Determines whether a load of an object from the header whose number starts at <paramref name="at"/> reads that header
+    /// whole within <see cref="PdfReaderLimits.MaxObjectLength"/>: its <c>obj</c>, at <paramref name="objPosition"/>, and the
+    /// byte after it, which tells the keyword from a longer word, or the end of the file there. A rebuild's scan indexes no
+    /// other header, whose object no load could read where the index would place it, and reports the guard at the first it
+    /// leaves out instead (<see cref="ReachObjectGuardAtHeader"/>, #432); a scan for the memo holds it, which a search near
+    /// a row that takes it loads, reaching the guard there.
+    /// </summary>
+    private bool LoadReadsHeader(long at, long objPosition) =>
+        Math.Min(_source.Length, objPosition + ObjKeyword.Length + 1) - at <= _guard.Bound(PdfLimit.Object);
+
+    /// <summary>
+    /// Reports, for a rebuild's scan, that <see cref="PdfReaderLimits.MaxObjectLength"/> keeps the header of object
+    /// <paramref name="number"/> that starts at <paramref name="at"/> out of the index (<see cref="LoadReadsHeader"/>), at the
+    /// first such header the scan meets, once a rebuild, the report saying that the later ones are left out too; and holds
+    /// the exception a document opened to throw asked for in <paramref name="reached"/>: the rebuild finishes first.
+    /// </summary>
+    /// <remarks>
+    /// A file may hold such headers by the million, each left out: the one report keeps what the document holds of its
+    /// reports, and the exceptions a document opened to throw makes, from growing with them, each header after the first
+    /// costing a comparison (<see cref="_headerLeftOutAt"/>, kept for the index's life, a lookup of an object the index lacks
+    /// answered with the guard then, <see cref="NotIndexed"/>). A load that reached the guard at the first such header from a
+    /// row before the rebuild reported it there, which the scan does not report again, nor any later header: which headers
+    /// the document names does not depend on what was read before. The report counts among no read's guards
+    /// (<see cref="_guardsReached"/>), as the scan's own bound does (<see cref="ReachScanReadBound"/>); a rebuild the source
+    /// fails withdraws it with the rest of what it reported, and the rebuild run again reports again.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ReachObjectGuardAtHeader(long at, int number, ref ExceptionDispatchInfo? reached)
+    {
+        if (_headerLeftOutAt >= 0)
+        {
+            return;
+        }
+
+        _headerLeftOutAt = at;
+        _headerLeftOutNumber = number;
+
+        if (_limitsReached.Contains((PdfLimit.Object, at)))
+        {
+            return;
+        }
+
+        try
+        {
+            _guard.Reach(PdfLimit.Object, _diagnostics, HeaderLeftOutMessage(), at);
+            _limitsReached.Add((PdfLimit.Object, at));
+        }
+        catch (PdfLimitExceededException exception)
+        {
+            reached ??= ExceptionDispatchInfo.Capture(exception);
+        }
+    }
+
+    /// <summary>
+    /// Says that <see cref="PdfReaderLimits.MaxObjectLength"/> kept the header at <see cref="_headerLeftOutAt"/>, and any
+    /// later one as long, out of the rebuilt index.
+    /// </summary>
+    private string HeaderLeftOutMessage()
+    {
+        var bound = PdfLimitGuard.FormatLength(_guard.Bound(PdfLimit.Object));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"The header of object {_headerLeftOutNumber} runs past {bound} from its number; the rebuilt index leaves it out, and any later header as long.");
     }
 
     /// <summary>
@@ -877,7 +957,9 @@ internal sealed partial class PdfFileReader
     /// (<see cref="ScanState.RawUntil"/>), nothing is, whatever that length says: a direct one, or an indirect one whose
     /// object a scan for a memo reads in the file's bytes, which it looks for here first
     /// (<see cref="EndDataAtLengthObject"/>), changes only how the memo holds what the scan takes
-    /// (<see cref="ScanState.KindUntil"/>).
+    /// (<see cref="ScanState.KindUntil"/>). A position the sweep has passed — the start of a header whose tokens a comment
+    /// that holds another header or a <c>trailer</c> keyword parts, the sweep moved into that comment for it — is judged from
+    /// its own line (<see cref="IsHiddenOnItsLine"/>), the sweep left where it stands (#358).
     /// </summary>
     private bool IsHidden(ReadOnlySpan<byte> span, long windowStart, long position, ref ScanState scan)
     {
@@ -891,8 +973,100 @@ internal sealed partial class PdfFileReader
             return false;
         }
 
+        if (position < scan.SweptTo)
+        {
+            return IsHiddenOnItsLine(span, windowStart, position, ref scan);
+        }
+
         Sweep(span, windowStart, position, scan.RawUntil, ref scan.SweptTo, ref scan.Line, ref scan.StringDepth, scan.Memo, scan.TokensFrom);
         return scan.Line != LineState.Tokens;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="position"/>, which the scan's sweep has passed, lies in a comment or a string between
+    /// objects, as <see cref="IsHidden"/> does: from a sweep of its own (<see cref="ScanState.BehindTo"/>), which stands in
+    /// tokens at the start of the position's line — past an end of line no backslash comes right before, as a string runs on
+    /// over one after a backslash (<see cref="SweepLine"/>) —, and where the last object the scan took ends, or where the bytes
+    /// it reads as they give them end, where later.
+    /// </summary>
+    /// <remarks>
+    /// A sweep stands in tokens at each of those starts, whatever came before. Only a header whose tokens run across a
+    /// position the sweep was taken to, past its own start, is judged so — across the comment that ends the line its number
+    /// lies on, or a line that holds nothing but a comment after it: one header at most a line —, and its <c>obj</c> lies
+    /// on a line that holds nothing but white space and the generation before it, which a walk reads by its tokens, so that
+    /// no later header's walk crosses it: the positions judged so come in the order of the file. The sweep of its own takes
+    /// up where it stopped for the one before, the line's start searched back no further than there
+    /// (<see cref="LineStartBefore"/>), so that each byte is searched back once and swept once more at most, however far a
+    /// line runs over ends of line a backslash comes right before (#358). It starts again where the last object the scan
+    /// took ends, or the bytes it reads as they give them end, once those lie at or past where it stands; and, were a
+    /// position to come before where it stands, from there too, the line searched back as far as it runs.
+    /// </remarks>
+    private bool IsHiddenOnItsLine(ReadOnlySpan<byte> span, long windowStart, long position, ref ScanState scan)
+    {
+        var floor = Math.Min(position, Math.Max(scan.TokensFrom, scan.RawUntil));
+
+        if (scan.BehindTo <= floor || scan.BehindTo > position)
+        {
+            scan.BehindTo = floor;
+            scan.BehindLine = LineState.Tokens;
+            scan.BehindDepth = 0;
+        }
+
+        var lineStart = LineStartBefore(span, windowStart, position, scan.BehindTo);
+
+        if (lineStart > scan.BehindTo)
+        {
+            scan.BehindTo = lineStart;
+            scan.BehindLine = LineState.Tokens;
+            scan.BehindDepth = 0;
+        }
+
+        Sweep(span, windowStart, position, 0, ref scan.BehindTo, ref scan.BehindLine, ref scan.BehindDepth, scan.Memo, scan.TokensFrom);
+        return scan.BehindLine != LineState.Tokens;
+    }
+
+    /// <summary>
+    /// Gives where the line that holds <paramref name="position"/> starts, no further back than <paramref name="floor"/>: past
+    /// the last end of line before it that no backslash comes right before. The bytes are searched back from it, in the piece
+    /// where it holds them, from the file otherwise, a read of <see cref="EndStreamSearchChunk"/> bytes at a time; a read the
+    /// source gives short (#52) ends the search where it starts.
+    /// </summary>
+    private long LineStartBefore(ReadOnlySpan<byte> span, long windowStart, long position, long floor)
+    {
+        var end = position;
+
+        while (end > floor)
+        {
+            // Each read holds the byte before it where the file does, which tells an end of line a backslash comes right
+            // before.
+            var start = Math.Max(floor, end - EndStreamSearchChunk);
+            var from = Math.Max(0, start - 1);
+            var held = from >= windowStart && end - windowStart <= span.Length;
+            using var window = held ? PdfWindow.Empty : _source.GetWindow(from, (int)(end - from));
+            var bytes = held ? span[(int)(from - windowStart)..(int)(end - windowStart)] : window.Memory.Span;
+
+            if (bytes.Length < end - from)
+            {
+                return start;
+            }
+
+            var first = (int)(start - from);
+            var index = bytes.Length;
+
+            while (bytes[first..index].LastIndexOfAny((byte)'\r', (byte)'\n') is var found and >= 0)
+            {
+                index = first + found;
+
+                if (index == 0 || bytes[index - 1] != (byte)'\\')
+                {
+                    return from + index + 1;
+                }
+            }
+
+            end = start;
+        }
+
+        return floor;
     }
 
     /// <summary>
@@ -2531,9 +2705,12 @@ internal sealed partial class PdfFileReader
             return ObjectBounds.Undelimited(keyword.End);
         }
 
-        if (!SkipGap(ref lexer, bytes))
+        switch (SkipGap(ref lexer, bytes, endsData))
         {
-            return ObjectBounds.Undelimited(lexer.Position);
+            case GapEnd.Cut:
+                return ObjectBounds.Cut;
+            case GapEnd.Word:
+                return ObjectBounds.Undelimited(lexer.Position);
         }
 
         var first = lexer.Read();
@@ -2580,9 +2757,12 @@ internal sealed partial class PdfFileReader
 
         while (valueEnd < 0)
         {
-            if (!SkipGap(ref lexer, bytes))
+            switch (SkipGap(ref lexer, bytes, endsData))
             {
-                return ObjectBounds.Undelimited(lexer.Position);
+                case GapEnd.Cut:
+                    return ObjectBounds.Cut;
+                case GapEnd.Word:
+                    return ObjectBounds.Undelimited(lexer.Position);
             }
 
             var token = lexer.Read();
@@ -2735,9 +2915,12 @@ internal sealed partial class PdfFileReader
     {
         token = default;
 
-        if (!SkipGap(ref lexer, bytes))
+        switch (SkipGap(ref lexer, bytes, endsData))
         {
-            return LookAhead.Other;
+            case GapEnd.Cut:
+                return LookAhead.Cut;
+            case GapEnd.Word:
+                return LookAhead.Other;
         }
 
         if (lexer.Position >= bytes.Length)
@@ -2765,12 +2948,51 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Determines whether <paramref name="token"/> is a string that runs past its object's end, which then delimits nothing:
     /// one that holds the keyword <c>endobj</c> — a parenthesis some writers leave unescaped and unbalanced runs a string
-    /// into the objects after it, as far as a later stray one closes it, which a load reads as one string too —, or one the
-    /// end of the data leaves open.
+    /// into the objects after it, as far as a later stray one closes it, which a load reads as one string too —, one that
+    /// holds an object header at a line's start (<see cref="HoldsHeaderAtLineStart"/>), as the next object's header ends an
+    /// array or a dictionary an object left open (#230) — a string a cut leaves open, an update appended after it, closes
+    /// where the update's first object holds a stray parenthesis or a <c>&gt;</c>, in its binary data or at the end of its
+    /// dictionary, before any <c>endobj</c> (#357) —, or one the end of the data leaves open.
     /// </summary>
     private static bool IsRunaway(PdfToken token) =>
         token.Kind is PdfTokenKind.LiteralString or PdfTokenKind.HexString &&
-        (token.Text.Length != token.End - token.Start - 2 || HoldsKeyword(token.Text, StreamEnds.EndObjKeyword));
+        (token.Text.Length != token.End - token.Start - 2 || HoldsKeyword(token.Text, StreamEnds.EndObjKeyword) || HoldsHeaderAtLineStart(token.Text));
+
+    /// <summary>
+    /// Determines whether <paramref name="text"/>, a string's, holds an object header at a line's start: past an end of line
+    /// and the white space after it, a number, a generation and <c>obj</c>, read back from the keyword as the scan reads a
+    /// header between objects (<see cref="ReadHeaderBackwards"/>), the string's first byte standing for the start of the data.
+    /// </summary>
+    /// <remarks>
+    /// Only a string that holds an end of line is searched, from its first. Each walk back stops at the first byte that is
+    /// none of a header's, the letters of the <c>obj</c> before it at the furthest, and the white space before a header's
+    /// number, read back to its end of line, lies before no other header's number: the text is read a bounded number of
+    /// times, and nothing is allocated.
+    /// </remarks>
+    private static bool HoldsHeaderAtLineStart(ReadOnlySpan<byte> text)
+    {
+        var from = text.IndexOfAny((byte)'\r', (byte)'\n');
+
+        while (from >= 0 && text[from..].IndexOf(ObjKeyword) is var found and >= 0)
+        {
+            var keyword = from + found;
+
+            if (ReadHeaderBackwards(text, keyword, startsData: true, signsBeforeUnknown: false, out _, out _, out var start, out _) == HeaderWalk.Header)
+            {
+                for (var index = start - 1; index >= 0 && PdfCharacters.IsWhitespace(text[index]); index--)
+                {
+                    if (text[index] is (byte)'\r' or (byte)'\n')
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            from = keyword + ObjKeyword.Length;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Determines whether <paramref name="keyword"/> lies in <paramref name="bytes"/> as a word of its own, which no regular
@@ -2854,6 +3076,19 @@ internal sealed partial class PdfFileReader
 
         /// <summary>How many parentheses the string the sweep ahead stands in has open.</summary>
         public int AheadDepth;
+
+        /// <summary>
+        /// Where the sweep that judges the positions the scan's own sweep has passed has reached (<see cref="IsHiddenOnItsLine"/>):
+        /// from where the last object the scan took ends, or where the bytes it reads as they give them end, and from the start
+        /// of each line it searched back to, where it stands in tokens.
+        /// </summary>
+        public long BehindTo;
+
+        /// <summary>What the sweep behind stands in.</summary>
+        public LineState BehindLine;
+
+        /// <summary>How many parentheses the string the sweep behind stands in has open.</summary>
+        public int BehindDepth;
 
         /// <summary>
         /// Where the sweep that tells the memo's kinds past where a load ends a stream's data has reached
@@ -3249,10 +3484,12 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Skips the white space and comments before the next token, as a load's lexer does, but stops at a comment that holds
     /// the word <c>obj</c>, leaving the position on its <c>%</c>: a header a comment holds, which the scan may take, is
-    /// then lexed from its own header rather than for each object before it whose lexing would cross it.
+    /// then lexed from its own header rather than for each object before it whose lexing would cross it. An <c>obj</c>
+    /// that reaches the end of bytes that do not end the data (<paramref name="endsData"/>) may run on into a longer word:
+    /// the bytes are cut there, for the caller to read on, wherever a piece or a window ends (#358).
     /// </summary>
-    /// <returns>False where a comment that holds the word stopped it.</returns>
-    private static bool SkipGap(ref PdfLexer lexer, ReadOnlySpan<byte> bytes)
+    /// <returns>Where the skip ended: before a token, at a comment that holds the word, or where the bytes are cut.</returns>
+    private static GapEnd SkipGap(ref PdfLexer lexer, ReadOnlySpan<byte> bytes, bool endsData)
     {
         var at = lexer.Position;
 
@@ -3289,11 +3526,18 @@ internal sealed partial class PdfFileReader
                     break;
                 }
 
-                if (bytes[at..].StartsWith(ObjKeyword) && !PdfCharacters.IsRegular(bytes[at - 1]) &&
-                    (at + ObjKeyword.Length == bytes.Length || !PdfCharacters.IsRegular(bytes[at + ObjKeyword.Length])))
+                if (bytes[at..].StartsWith(ObjKeyword) && !PdfCharacters.IsRegular(bytes[at - 1]))
                 {
-                    lexer.Position = comment;
-                    return false;
+                    if (at + ObjKeyword.Length == bytes.Length && !endsData)
+                    {
+                        return GapEnd.Cut;
+                    }
+
+                    if (at + ObjKeyword.Length == bytes.Length || !PdfCharacters.IsRegular(bytes[at + ObjKeyword.Length]))
+                    {
+                        lexer.Position = comment;
+                        return GapEnd.Word;
+                    }
                 }
 
                 at++;
@@ -3301,11 +3545,24 @@ internal sealed partial class PdfFileReader
         }
 
         lexer.Position = at;
-        return true;
+        return GapEnd.Token;
     }
 
     /// <summary>The bytes a comment's reading stops at: its end of line, and the first letter of <c>obj</c>.</summary>
     private static ReadOnlySpan<byte> CommentStops => "\r\no"u8;
+
+    /// <summary>Where a skip of white space and comments ended (<see cref="SkipGap"/>).</summary>
+    private enum GapEnd
+    {
+        /// <summary>Before the next token, or at the end of the bytes.</summary>
+        Token,
+
+        /// <summary>At a comment that holds the word <c>obj</c>.</summary>
+        Word,
+
+        /// <summary>At an <c>obj</c> in a comment that reaches the end of bytes that do not end the data.</summary>
+        Cut,
+    }
 
     /// <summary>What the token after a value is, as far as it can change where the value ends (<see cref="ReadRegularToken"/>).</summary>
     private enum LookAhead

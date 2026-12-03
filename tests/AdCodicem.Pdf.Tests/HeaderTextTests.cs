@@ -21,6 +21,20 @@ public class HeaderTextTests
     [InlineData("/12\n\n\n\n\n0 obj", -1, new[] { 0, 4 })]
     [InlineData(")12\n\n\n\n\n0 obj", 1, new[] { 0, 4 })]
     [InlineData("]12\n\n\n\n\n0 obj", 1, new[] { 0, 4 })]
+    [InlineData("<<12\n\n\n\n\n0 obj", 2, new[] { 0, 1 })]
+    [InlineData("<<12\n\n\n\n\n0 obj", 2, new[] { 0, 2 })]
+    [InlineData("<<12\n\n\n\n\n0 obj", 2, new[] { 0, 4 })]
+    [InlineData("<<<12\n\n\n\n\n0 obj", -1, new[] { 0, 1 })]
+    [InlineData("<<<12\n\n\n\n\n0 obj", -1, new[] { 0, 2 })]
+    [InlineData("<<<12\n\n\n\n\n0 obj", -1, new[] { 0, 3 })]
+    [InlineData("<<<12\n\n\n\n\n0 obj", -1, new[] { 0, 5 })]
+    [InlineData("<<<<12 0 obj", 4, new[] { 0, 1, 2, 3 })]
+    [InlineData("<<<<<12 0 obj", -1, new[] { 0, 1, 2, 3, 4 })]
+    [InlineData("x<<12\n% c\n0 obj", 3, new[] { 0, 3 })]
+    [InlineData("x<<12\n0 obj", 3, new[] { 0, 6 })]
+    [InlineData("x<<<12\n0 obj", -1, new[] { 0, 7 })]
+    [InlineData("x\n<<12 0 obj", 4, new[] { 0, 4 })]
+    [InlineData("x\n<<<12 0 obj", -1, new[] { 0, 5 })]
     [InlineData("12\nxx\n0 obj", -1, new[] { 0, 3 })]
     [InlineData("12 % a comment\n0 obj", 0, new[] { 0, 6 })]
     [InlineData("12 % a comment that runs on\n0 obj", 0, new[] { 0, 6, 12, 18 })]
@@ -57,7 +71,9 @@ public class HeaderTextTests
         // byte after it are whole in one read: the header, or none, is the one a single read of the data finds. Two runs of
         // ten digits, the most a run is carried as, fill the room carried for them and are carried whole, before the read or
         // before the line it starts in. The zeros after a run's first digit count in its value, whether the read that holds
-        // the digit holds them or the next: 100000 is no generation.
+        // the digit holds them or the next: 100000 is no generation. A number starts after a dictionary's <<, the lexer pairing
+        // a run of < from its first, wherever the reads part the run, and not after a < left alone, which opens a hex string
+        // (#353).
         var expected = header < 0 ? -1 : DataStart + header;
 
         FirstHeader(data, starts).Should().Be(expected);

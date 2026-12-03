@@ -201,9 +201,10 @@ public static class PdfValidationRuleIds
     /// <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/>, or past the last object it passed before the end of a
     /// read that a source answered with fewer bytes than asked, or, where either ends what it keeps while it awaits the
     /// object of a stream's indirect <c>/Length</c>, past that stream's data's start. Where the offset cuts a number —
-    /// a digit before it, a digit or a sign at it — and no other definition of the object lies within those bytes, the
-    /// reader takes the header written there, glued to the digits before it, which it cannot tell from an offset that
-    /// lands inside another header's number. <see cref="PdfValidationSeverity.Error"/>.
+    /// a digit before it, a digit or a sign at it — and a header of the object is written there, glued to the digits before
+    /// it, which the reader cannot tell from an offset that lands inside another header's number, the reader takes the
+    /// definition of the object it finds within those bytes, though none of the entries next to it is shifted alike to it,
+    /// or, where it finds none there, the header written at the offset. <see cref="PdfValidationSeverity.Error"/>.
     /// </summary>
     public const string XRefEntryUnconfirmed = "xref.entry-unconfirmed";
 

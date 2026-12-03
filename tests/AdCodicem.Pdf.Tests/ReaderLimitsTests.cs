@@ -301,6 +301,298 @@ public class ReaderLimitsTests
     }
 
     [Theory]
+    [InlineData(6, false)]
+    [InlineData(40, false)]
+    [InlineData(40, true)]
+    public void A_rebuild_s_loads_decode_each_object_stream_a_bounded_number_of_times_however_many_streams_take_their_length_from_it(int streams, bool throwOnLimit)
+    {
+        // Object streams 3 and 4 decode to 17 MB each, which the reader cannot keep together, and the streams after them, 10
+        // and on, take their /Length in turn from a member of each; the file has no index. The rebuild's second round loads
+        // each stream again, its /Length taken in now, and decoded 3 and 4 in turn for each, unweighed: the decodings grew
+        // with the streams. Each round's loads decode each object stream once, and again within MaxObjectStreamDecodePasses:
+        // past it, the length reads as the guard's cut, and the streams read whole once the object streams are taken in
+        // (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, Catalog);
+        file.Object(2, Pages);
+        var members = Enumerable.Range(0, streams).Select(k => (Number: k % 2 == 0 ? 100 + k : 200 + k, Body: "10")).ToArray();
+        file.PaddedObjectStream(3, [.. members.Where(member => member.Number < 200)], ObjectStreamDecoded);
+        file.PaddedObjectStream(4, [.. members.Where(member => member.Number >= 200)], ObjectStreamDecoded);
+
+        for (var k = 0; k < streams; k++)
+        {
+            file.Object(10 + k, string.Create(CultureInfo.InvariantCulture, $"<< /Length {members[k].Number} 0 R >>\nstream\n0123456789\nendstream"));
+        }
+
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var bytes = file.Bytes;
+        using var source = new OffsetCountingSource(bytes);
+        var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+        PdfDocument? opened = null;
+        var opening = () => opened = PdfDocument.Open(source, options, ownsSource: false);
+
+        if (throwOnLimit)
+        {
+            opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        }
+        else
+        {
+            opening();
+        }
+
+        var decoded = ((string[])["3 0 obj", "4 0 obj"]).Select(header =>
+        {
+            var at = OffsetOf(bytes, header);
+            return source.Reads.GetValueOrDefault(at + bytes.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length);
+        });
+
+        decoded.Should().Equal([4, 4], "each round takes 3 and 4 in, and the second round's loads decode each twice at most");
+
+        if (opened is { } document)
+        {
+            using (document)
+            {
+                document.Diagnostics.Select(entry => entry.Code).Should().Equal(
+                    PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitObjectStreamDecodes);
+                document.GetObject(new PdfObjectId(10 + streams - 1)).Should().BeOfType<PdfStream>().Which.Data.Length.Should().Be(10);
+                document.GetObject(new PdfObjectId(10 + streams - 2)).Should().BeOfType<PdfStream>().Which.Data.Length.Should().Be(10);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("/Type", "/ObjStm")]
+    [InlineData("/N", "1")]
+    [InlineData("/First", "5")]
+    public void An_object_stream_whose_header_value_a_rebuild_s_round_reads_as_its_cut_hides_its_members_by_the_guard(string key, string value)
+    {
+        // Object stream 5, written last, takes its value from object 150, which object stream 3 holds; the rebuild's second
+        // round has read 150 as the guard's cut by the time it tells 5, and takes 5 in. Its member is left out of the index
+        // for the guard's reasons, whichever value it is (#356).
+        var file = ObjectStreamsDecodedInTurn(150, value);
+        const string Data = "91 0 (ninety-one) ";
+        var entries = key switch
+        {
+            "/Type" => "/Type 150 0 R /N 1 /First 5",
+            "/N" => "/Type /ObjStm /N 150 0 R /First 5",
+            _ => "/Type /ObjStm /N 1 /First 150 0 R",
+        };
+        file.Object(5, string.Create(CultureInfo.InvariantCulture, $"<< {entries} /Length {Data.Length} >>\nstream\n{Data}\nendstream"));
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(
+            PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        document.Reader.ObjectsLeftOutByGuard.Should().BeTrue();
+        document.GetObject(new PdfObjectId(91)).Should().BeSameAs(PdfNull.Instance);
+    }
+
+    [Fact]
+    public void An_object_stream_a_load_of_a_rebuild_s_round_decodes_through_its_cut_is_neither_hidden_nor_kept_and_reads_whole_after()
+    {
+        // Object stream 5 takes its /N from object 150, which object stream 3 holds, and stream 16 its /Length from object 91,
+        // which 5 holds. The rebuild's second round has read 150 as the guard's cut by the time it loads 16, and decodes 5
+        // without it: that decoding is neither kept nor taken for one a guard hid, and the round takes 5 in through 3's own
+        // decoding. Object 91 and stream 16 read whole after (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, Catalog);
+        file.Object(2, Pages);
+        const string Data = "91 0 10 ";
+        file.Object(5, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 150 0 R /First 5 /Length {Data.Length} >>\nstream\n{Data}\nendstream"));
+        ObjectStreamsDecodedInTurn(file, 150, "1");
+        file.Object(16, "<< /Length 91 0 R >>\nstream\n0123456789\nendstream");
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(
+            PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        document.Reader.ObjectsLeftOutByGuard.Should().BeFalse();
+        document.GetObject(new PdfObjectId(91)).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(10);
+        document.GetObject(new PdfObjectId(16)).Should().BeOfType<PdfStream>().Which.Data.Length.Should().Be(10);
+    }
+
+    [Fact]
+    public void The_objects_a_rebuild_s_last_round_reads_as_its_cut_are_no_guard_s_once_the_object_streams_are_taken_in()
+    {
+        // Streams 10 to 15 take their /Length from object streams 3 and 4 in turn, which the reader cannot keep together: the
+        // rebuild's second and last round reads 104 and 205 as its cut, past MaxObjectStreamDecodePasses at 1, a round that
+        // changes no entry it read. Once the object streams are taken in, neither is one a guard cut (#356).
+        var file = ObjectStreamsDecodedInTurn(150, "1");
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        document.Reader.IsCutAtLimit(104).Should().BeFalse();
+        document.Reader.IsCutAtLimit(205).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_object_a_rebuild_s_round_reads_as_its_cut_is_not_kept_and_a_reference_to_another_generation_of_it_is_reported_as_the_file_opens()
+    {
+        // Streams 10 to 15 take their /Length from object streams 3 and 4 in turn, which the reader cannot keep together, 14
+        // and 15 through generation 1 of objects 104 and 205, which 3 and 4 hold under generation 0: the rebuild's second
+        // round reads 104 and 205 as its cut, past MaxObjectStreamDecodePasses at 1. What it read as its cut is not kept for
+        // the objects: read again from the index the expansion leaves, each reference names an object the file lacks, which
+        // the opening reports (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, Catalog);
+        file.Object(2, Pages);
+        file.PaddedObjectStream(3, [(100, "10"), (102, "10"), (104, "10")], ObjectStreamDecoded);
+        file.PaddedObjectStream(4, [(201, "10"), (203, "10"), (205, "10")], ObjectStreamDecoded);
+        string[] lengths = ["100 0", "201 0", "102 0", "203 0", "104 1", "205 1"];
+
+        for (var k = 0; k < lengths.Length; k++)
+        {
+            file.Object(10 + k, string.Create(CultureInfo.InvariantCulture, $"<< /Length {lengths[k]} R >>\nstream\n0123456789\nendstream"));
+        }
+
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
+            PdfDiagnosticCodes.XRefSectionMissing,
+            PdfDiagnosticCodes.XRefRebuilt,
+            PdfDiagnosticCodes.LimitObjectStreamDecodes,
+            PdfDiagnosticCodes.ObjectGenerationMismatch,
+            PdfDiagnosticCodes.StreamLengthInvalid,
+            PdfDiagnosticCodes.ObjectGenerationMismatch,
+            PdfDiagnosticCodes.StreamLengthInvalid);
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamLengthInvalid).Select(diagnostic => diagnostic.Message)
+            .Should().SatisfyRespectively(
+                message => message.Should().Contain("names object 104 1, which the file lacks"),
+                message => message.Should().Contain("names object 205 1, which the file lacks"));
+    }
+
+    [Fact]
+    public void What_a_rebuild_s_round_threw_its_cut_through_is_read_again_in_the_round_and_a_stream_taken_in_after_reads_it()
+    {
+        // Streams 10 to 15 take their /Length from object streams 3 and 4 in turn, which the reader cannot keep together, and
+        // object stream 40, written before them, its /First from object 104, which 3 holds; a table indexes the catalog, its
+        // page tree and object 4 at the catalog's header, so that reading 4 rebuilds the index. The rebuild's second round
+        // throws on its cut loading stream 14's /Length, 104, and takes 40 in after 3, whose decoding it keeps: the
+        // exception is kept by none of the loads it passed through, as the walks' guard's would be, and 40 reads its /First
+        // from 3. The guard is thrown once the index is whole, and 40's member reads whole after (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, Catalog),
+            [2] = file.Object(2, Pages),
+        };
+        rows[4] = rows[1];
+        const string Data = "60 0      (sixty)";
+        file.Object(40, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 1 /First 104 0 R /Length {Data.Length} >>\nstream\n{Data}\nendstream"));
+        ObjectStreamsDecodedInTurn(file, 150, "1");
+        file.Table(5, rows, "/Size 5 /Root 1 0 R");
+        var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        var reading = () => document.GetObject(new PdfObjectId(4));
+
+        reading.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        document.GetObject(new PdfObjectId(60)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("sixty");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void A_rebuild_s_round_decodes_an_object_stream_again_once_however_many_numbers_its_decoding_read_a_later_stream_changes(int chain)
+    {
+        // Object stream 6, written last, takes its /N from object 20, the first of a chain of objects written directly, each
+        // naming the next; object stream 5, written after the chain, holds each of its objects again. The rebuild's first
+        // round takes 6 in first, through the chain, then 5, which gives each number of the chain another entry: 6 is decoded
+        // again once in that round, whatever the chain's length, then once in the second (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, Catalog);
+        file.Object(2, Pages);
+        var members = Enumerable.Range(0, chain)
+            .Select(k => (Number: 20 + k, Body: k == chain - 1 ? "1" : string.Create(CultureInfo.InvariantCulture, $"{21 + k} 0 R")))
+            .ToArray();
+
+        foreach (var (number, body) in members)
+        {
+            file.Object(number, body);
+        }
+
+        file.ObjectStream(5, members);
+        const string Data = "90 0 (ninety)";
+        var six = (int)file.Object(6, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 20 0 R /First 5 /Length {Data.Length} >>\nstream\n{Data}\nendstream"));
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var bytes = file.Bytes;
+        using var source = new OffsetCountingSource(bytes);
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+
+        source.Reads.GetValueOrDefault(six + bytes.AsSpan(six).IndexOf("stream\n"u8) + "stream\n".Length).Should().Be(
+            3, "6 is decoded as the first round takes it in, once again in that round, and once as the second takes it in");
+        document.GetObject(new PdfObjectId(90)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("ninety");
+    }
+
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(2000, true)]
+    public void A_rebuild_reads_a_replaced_definition_its_loads_nesting_or_the_thread_s_stack_cuts_and_serves_the_member_whole(int chain, bool smallStack)
+    {
+        // Stream 9 takes its /Length from stream 50, the first of a chain of streams each taking its /Length from the
+        // next, and object stream 20, written after it, holds an object 9, which stream 9000's /Length reads: the
+        // rebuild's second round reads 9's definition again, which MaxNestedLoads, or a small thread's stack under raised
+        // bounds, cuts deep in the chain. What that read kept for itself is let go as it ends: 9 reads as 20's member,
+        // and the chain whole (#356).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, Catalog);
+        file.Object(2, Pages);
+        file.Object(9, "<< /Length 50 0 R >>\nstream\n0123456789\nendstream");
+
+        for (var k = 0; k < chain; k++)
+        {
+            file.Object(50 + k, string.Create(CultureInfo.InvariantCulture, $"<< /Length {51 + k} 0 R >>\nstream\n0123456789\nendstream"));
+        }
+
+        file.Object(50 + chain, "10");
+        file.Object(9000, "<< /Length 9 0 R >>\nstream\n0123456789\nendstream");
+        file.ObjectStream(20, [(9, "10")]);
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = smallStack ? 100_000 : 3 } };
+        using var document = Stacks.Run(smallStack ? Stacks.Small : Stacks.Large, () => PdfDocument.Open(file.Bytes, options));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().IntersectWith(
+            [PdfDiagnosticCodes.LimitNestedLoads, PdfDiagnosticCodes.LimitNestingDepth], "a load or a parse is cut where the stack runs short");
+        Stacks.Run(Stacks.Large, () => document.GetObject(new PdfObjectId(9))).Should().BeOfType<PdfInteger>().Which.Value.Should().Be(10);
+        Stacks.Run(Stacks.Large, () => document.GetObject(new PdfObjectId(50 + chain - 1)).AsStream().Required().Data.Length).Should().Be(10);
+    }
+
+    /// <summary>
+    /// Starts a file of version 1.5 with no index, its catalog and an empty page tree, and writes into it what
+    /// <see cref="ObjectStreamsDecodedInTurn(HandWrittenFile, int, string)"/> does.
+    /// </summary>
+    private static HandWrittenFile ObjectStreamsDecodedInTurn(int member, string value)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, Catalog);
+        file.Object(2, Pages);
+        ObjectStreamsDecodedInTurn(file, member, value);
+        return file;
+    }
+
+    /// <summary>
+    /// Writes object streams 3 and 4, which decode to <see cref="ObjectStreamDecoded"/> bytes each, past half the budget the
+    /// reader keeps them in, 3 holding <paramref name="member"/> as <paramref name="value"/>, and streams 10 to 15, which take
+    /// their <c>/Length</c> from 3 and 4 in turn: a round of a rebuild's taking in of the object streams that loads them
+    /// decodes each twice, and, past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> at 1, reads what 3 and 4
+    /// hold as the guard's cut for the rest of the round from stream 14 on.
+    /// </summary>
+    private static void ObjectStreamsDecodedInTurn(HandWrittenFile file, int member, string value)
+    {
+        file.PaddedObjectStream(3, [(100, "10"), (102, "10"), (104, "10"), (member, value)], ObjectStreamDecoded);
+        file.PaddedObjectStream(4, [(201, "10"), (203, "10"), (205, "10")], ObjectStreamDecoded);
+        int[] lengths = [100, 201, 102, 203, 104, 205];
+
+        for (var k = 0; k < lengths.Length; k++)
+        {
+            file.Object(10 + k, string.Create(CultureInfo.InvariantCulture, $"<< /Length {lengths[k]} 0 R >>\nstream\n0123456789\nendstream"));
+        }
+    }
+
+    [Theory]
     [InlineData("/N", "2")]
     [InlineData("/First", "8")]
     [InlineData("/Type", "/ObjStm")]
@@ -868,9 +1160,9 @@ public class ReaderLimitsTests
         // objects 10 to 33 in turn, past what it may decode again: object 28 throws the guard's exception, and so does stream
         // 61, whose /Length it is. Object 999, whose /Type names an object the index lacks, rebuilds it as it is read: the
         // rebuild lets go of what the walk kept of the loads its guard threw through, 61 among them, and loads every object,
-        // to tell the object streams apart, 61 whole. The rebuild's own search took the first's place, which reads nothing
-        // again: streams 4, 5 and 6 are each decoded three times — twice by the first search, once by the rebuild —, and
-        // opening throws the guard's exception (#181).
+        // to tell the object streams apart, 61 whole. 28 is a member of stream 4, which the rebuild takes in after telling
+        // 61: it takes the streams in again, and tells 61 again, through 4's 28 (#356). The rebuild's own search took the
+        // first's place, which reads nothing again, and opening throws the guard's exception (#181).
         const string Data = "01\nendstream\nendobj\n89";
         var file = new HandWrittenFile(version: "1.5");
         var rows = WriteStreamsCutInTurn(file, Data.Length.ToString(CultureInfo.InvariantCulture), catalog: 0);
@@ -885,12 +1177,13 @@ public class ReaderLimitsTests
 
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
 
-        foreach (var header in (string[])["4 0 obj", "5 0 obj", "6 0 obj"])
+        var decoded = ((string[])["4 0 obj", "5 0 obj", "6 0 obj"]).Select(header =>
         {
             var at = OffsetOf(bytes, header);
-            var dataStart = at + bytes.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length;
-            source.Reads.GetValueOrDefault(dataStart).Should().Be(3, $"the first search decodes stream {header[0]} twice, and the rebuild once");
-        }
+            return source.Reads.GetValueOrDefault(at + bytes.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length);
+        });
+
+        decoded.Should().Equal([5, 4, 4], "the first search decodes each stream twice, and the rebuild, taking the streams in twice, twice more, and 4 a third time, for 28 as it tells 61 the second time");
     }
 
     [Theory]
@@ -1053,11 +1346,12 @@ public class ReaderLimitsTests
     {
         // The trailer's /Root names a string, and its /Prev names no section: the search for a catalog reads object 3, whose
         // /Type is object 5000, which the index lacks, and the index is rebuilt within the search. It takes the object streams
-        // in from the last written: 6, whose /Length is object 90, which no stream taken in holds yet, waits; 5, whose
-        // /DecodeParms is object 7, which holds a reference to an object the file lacks, is decoded and not kept; 4 is. Then
-        // 6, loaded again, reads 90 from 5, which is decoded again — the rebuild's taking in, which no walk weighs. The
-        // rebuild's own search reads objects 20 to 24, whose /Type lies in turn in streams 5 and 4, of 17 MB each, which the
-        // reader cannot keep together: within what it may decode again, it reads 24 whole, a catalog, and takes it (#181).
+        // in from the last written: 6, whose /Length is object 90, which no stream taken in holds yet, then 4, then 5, which
+        // holds 90. Told before 90 was taken in, 6 is told again, and the streams taken in again (#356): telling 6 decodes 5,
+        // and taking the streams in decodes 4 and 5 again, 5 last — the rebuild's taking in, which no walk weighs, and the
+        // reader keeps 5. The rebuild's own search reads objects 20 to 24, whose /Type lies in turn in streams 5 and 4, of
+        // 17 MB each, which the reader cannot keep together: within what it may decode again, it reads 24 whole, a catalog,
+        // and takes it (#181).
         var file = ObjectStreamDecodedAgainAsItIsTakenInFile();
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
         using var document = PdfDocument.Open(file, options);
@@ -1079,9 +1373,8 @@ public class ReaderLimitsTests
             [2] = (1, file.Object(2, Pages), 0),
             [3] = (1, file.Object(3, "<< /Type 5000 0 R >>"), 0),
         };
-        file.Object(7, "999 0 R");
+        file.PaddedObjectStream(5, [(40, "/Thing"), (42, "/Thing"), (44, "/Catalog"), (90, "9")], ObjectStreamDecoded);
         file.PaddedObjectStream(4, [(41, "/Thing"), (43, "/Thing")], ObjectStreamDecoded);
-        file.PaddedObjectStream(5, [(40, "/Thing"), (42, "/Thing"), (44, "/Catalog"), (90, "9")], ObjectStreamDecoded, "/DecodeParms 7 0 R ");
         file.Object(6, "<< /Type /ObjStm /N 1 /First 6 /Length 90 0 R >>\nstream\n100 0 (x)\nendstream");
 
         foreach (var (number, type) in (ReadOnlySpan<(int, int)>)[(20, 40), (21, 41), (22, 42), (23, 43)])
@@ -2115,9 +2408,13 @@ public class ReaderLimitsTests
     [InlineData("a word whose obj ends the first mebibyte of the data, a letter after it", "Missing")]
     [InlineData("a word that ends in obj at the end of the first mebibyte of the data", "Missing")]
     [InlineData("a word that holds obj five bytes short of the end of the first mebibyte of the data", "Missing")]
+    [InlineData("a word that holds obj four bytes short of the end of the first mebibyte of the data", "Missing")]
+    [InlineData("a word that holds obj four bytes short of the end of the first mebibyte of the data, an endstream right after it", "Missing")]
     [InlineData("a word that ends in obj glued to an endstream that ends the first mebibyte of the data", "Missing")]
     [InlineData("a header past a first read the source gives short", "Missing")]
     [InlineData("a header in a comment line past an endstream the data quotes", "Missing")]
+    [InlineData("a number the second window's first byte and an odd run of < come before", "Missing")]
+    [InlineData("a number the second window's first byte and an even run of < come before", "Unindexed")]
     public async Task Data_a_rebuild_s_scan_reads_as_intact_past_the_read_guard_is_searched_for_a_header_up_to_its_endstream_or_the_end_of_the_file(
         string data, string presence)
     {
@@ -2129,9 +2426,10 @@ public class ReaderLimitsTests
         // mebibyte at a time, each window repeating the obj keyword the one before ended with and the byte before it, up to
         // its endstream or the end of the file: where it holds one, whether the file holds object 99 is unknown; where it holds
         // none, or no data at all, object 99 is missing. An obj keyword counts where a header precedes it, the byte before it
-        // ending a token, and no regular character follows it, whichever window holds it, and only up to the endstream; a
-        // read the source gives short of what was asked ends the search, as the end of the data. Past that endstream the scan
-        // reads tokens as it does without the guard, which takes object 77 exactly where the index is marked (#389).
+        // ending a token, and no regular character follows it, whichever window holds it, judged once, by the first window
+        // that holds the byte after it (#388), and only up to the endstream; a read the source gives short of what was asked
+        // ends the search, as the end of the data. Past that endstream the scan reads tokens as it does without the guard,
+        // which takes object 77 exactly where the index is marked (#389).
         const int Spelled = 24;
         const int Mebibyte = 1024 * 1024;
         const string Head = "20 0 obj\n<< /Length 0000000 >>\nstream\nabc\nendstream\nendobj\n";
@@ -2163,10 +2461,18 @@ public class ReaderLimitsTests
                 new string('t', Mebibyte - "obj".Length) + "obj\n" + new string('t', 1000) + Ends,
             "a word that holds obj five bytes short of the end of the first mebibyte of the data" =>
                 new string('t', Mebibyte - 5) + "obj" + new string('t', 1000) + Ends,
+            "a word that holds obj four bytes short of the end of the first mebibyte of the data" =>
+                new string('t', Mebibyte - 4) + "objtttt\n" + new string('t', 1000) + Ends,
+            "a word that holds obj four bytes short of the end of the first mebibyte of the data, an endstream right after it" =>
+                new string('t', Mebibyte - 4) + "objx" + Ends[1..],
             "a word that ends in obj glued to an endstream that ends the first mebibyte of the data" =>
                 new string('t', Mebibyte - 4) + "obj" + Ends[1..],
             "a header past a first read the source gives short" => new string('t', 5000) + "\n77 0 obj\n" + Ends,
             "a header in a comment line past an endstream the data quotes" => "quoted endstream\n% 77 0 obj\n(seventy-seven)\nendobj\n" + Ends,
+            "a number the second window's first byte and an odd run of < come before" =>
+                new string('t', Mebibyte - 3) + "<<<77 0 obj\n" + new string('t', 1000) + Ends,
+            "a number the second window's first byte and an even run of < come before" =>
+                new string('t', Mebibyte - 3) + "<<77 0 obj\n" + new string('t', 1000) + Ends,
             _ => string.Empty,
         });
 
@@ -2491,14 +2797,14 @@ public class ReaderLimitsTests
             "a note that names the data stream it fills" => "a note about the data stream it fills\n",
             "over a mebibyte of plain text" => string.Concat(Enumerable.Repeat("plain text the attached form carries, line after line of it\n", 18_000)),
             "a header in a comment whose string runs over a header of object 12" =>
-                "% 98 0 obj (a string that runs on\n12 0 obj (attached) on to here) about the data stream the form fills\n",
+                "% 98 0 obj (a string that runs on\nsee 12 0 obj (attached) on to here) about the data stream the form fills\n",
             "a stream header in a comment whose dictionary spells endstream" =>
                 "% 98 0 obj << /Length 97 0 R /X (endstream) >> stream\nplain text the attached form carries\n",
             "a stream whose dictionary spells endstream and whose length an object in its data holds" =>
                 "98 0 obj << /Length 97 0 R /X (endstream) >> stream\n97 0 obj 3 endobj\nplain text about the data stream it fills\n",
             "a trailer keyword past the first endstream, in a comment between a header's tokens" => "4 0\n%endstream %trailer\nobj (one\n%) ",
             "a trailer keyword past the first endstream, in a comment between the tokens of a header whose string holds a header of object 12" =>
-                "4 0\n%endstream %trailer\nobj (line one\n12 0 obj (attached)\nline two)\nendobj\nplain text\n",
+                "4 0\n%endstream %trailer\nobj (line one\nsee 12 0 obj (attached)\nline two)\nendobj\nplain text\n",
             _ => "",
         };
         var data = "%FDF-1.2\n" + (writer == "the attached file itself" ? other : "") + Form + (writer == "the attached file, past its first object" ? other : "") +
@@ -2597,7 +2903,7 @@ public class ReaderLimitsTests
                 Form.Replace("%FDF-1.2\n", writer == "the attached file itself" ? "%FDF-1.2\n11 0 obj\n40\nendobj\n" : "%FDF-1.2\n", StringComparison.Ordinal) +
                 Cut + "plain text\n%",
             "a dictionary that spells endstream before it, a commented header whose string runs over a header of object 12" =>
-                Form + Cut + "% 50 0 obj (a string that runs on\n12 0 obj (attached) still the string) the end\nplain text\n",
+                Form + Cut + "% 50 0 obj (a string that runs on\nsee 12 0 obj (attached) still the string) the end\nplain text\n",
             _ => Form + "98 0 obj << /Length 97 0 R /X (endstream) >> stream\n96 0 obj << /Length 5 /Y (endstream) >> stream\nabc\n" +
                 "95 0 obj (x) endobj\nplain text\n%",
         };
@@ -4641,12 +4947,13 @@ public class ReaderLimitsTests
     public void Under_ThrowOnLimit_an_object_stream_whose_decoding_reached_a_guard_as_a_rebuild_took_the_streams_in_is_decoded_again_when_read()
     {
         // Object stream 5's /Filter is object 7, which holds a reference to object 81, /RunLengthDecode, which object stream
-        // 4, written before 5, holds; object stream 6, written after them, takes its /Length from object 90, which 5 holds,
-        // and the table's /Prev names no section. Opened to throw, a lookup of object 5000 rebuilds the index, which takes the
-        // streams in from the last written: 5 is decoded before 4 is taken in, 81 reading as null for the time being, and its
-        // data, read as it is, holds 40 and 90; once 4 is, 6 is loaded again, which decodes 5 again through its /Filter, the
-        // runs of object 40 past MaxDecodedStreamLength: the guard throws. What a decoding throws while the rebuild takes the
-        // object streams in is not kept: read after it, object 40 decodes 5 again, and throws anew (#181).
+        // 4, written before 5, holds; the cross-reference stream places object 40 in 5, and its /Prev names no section.
+        // Opened to throw, a lookup of object 5000 rebuilds the index, which takes the streams in from the last written: 5 is
+        // decoded before 4 is taken in, 81 reading as null for the time being, and its data, read as it is, holds 40; once 4
+        // is, 5 is decoded again in that round, and in the next, which takes the streams in again (#356), through its
+        // /Filter, the runs of object 40 past MaxDecodedStreamLength: the guard throws, and hides 5, the chain's entry of 40
+        // kept (#259). What a decoding throws while the rebuild takes the object streams in is not kept: read after it, object
+        // 40 decodes 5 again, and throws anew (#181).
         var file = FilterTakenInLateFile();
         var at = OffsetOf(file, "5 0 obj");
         var dataStart = at + file.AsSpan(at).IndexOf("stream\n"u8) + "stream\n".Length;
@@ -4663,8 +4970,8 @@ public class ReaderLimitsTests
         rebuilding!.Code.Should().Be(PdfDiagnosticCodes.LimitDecodedStream);
         reading.Should().NotBeNull().And.NotBeSameAs(rebuilding);
         reading!.Code.Should().Be(PdfDiagnosticCodes.LimitDecodedStream);
-        decoded.Should().Be(2, "the rebuild decodes stream 5 as it takes it in, and again as it takes 6 in");
-        source.Reads.GetValueOrDefault(dataStart).Should().Be(3);
+        decoded.Should().Be(3, "the rebuild decodes stream 5 as it takes it in, again once 4 gives 81, and in the second round");
+        source.Reads.GetValueOrDefault(dataStart).Should().Be(4);
     }
 
     /// <summary>
@@ -4675,16 +4982,16 @@ public class ReaderLimitsTests
     private static byte[] FilterTakenInLateFile()
     {
         var file = new HandWrittenFile(version: "1.5");
-        var rows = new Dictionary<int, long>
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
         {
-            [1] = file.Object(1, Catalog),
-            [2] = file.Object(2, Pages),
+            [1] = (1, file.Object(1, Catalog), 0),
+            [2] = (1, file.Object(2, Pages), 0),
+            [40] = (2, 5, 0),
         };
         file.Object(7, "81 0 R");
         file.ObjectStream(4, [(81, "/RunLengthDecode")]);
-        file.ObjectStream(5, [(40, "(" + new string('\u0081', 2000) + ")"), (90, "9")], "/Filter 7 0 R ");
-        file.Object(6, "<< /Type /ObjStm /N 1 /First 6 /Length 90 0 R >>\nstream\n100 0 (x)\nendstream");
-        file.Table(3, rows, "/Size 3 /Root 1 0 R /Prev 1 0 R");
+        file.ObjectStream(5, [(40, "(" + new string('\u0081', 2000) + ")")], "/Filter 7 0 R ");
+        file.CompressedCrossReferenceStream(8, 41, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R /Prev 1 0 R");
         return file.Bytes;
     }
 

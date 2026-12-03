@@ -1274,6 +1274,61 @@ public class HostileInputTests
         allocated.Should().BeLessThan(1024 * 1024, "a header read again replaces an entry, and allocates nothing");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_rebuild_that_leaves_out_headers_a_load_cannot_read_whole_reports_the_first_and_keeps_nothing_for_the_others(bool throwOnLimit)
+    {
+        // A hundred thousand headers of object 1 whose obj lies 65 bytes past their number, past what a load reads within a
+        // MaxObjectLength of 64 bytes, and no table: the rebuild's scan leaves each out of the index (#432). It kept a report
+        // of each, and threw and caught one exception each for a document opened to throw, some 650 bytes a header. It now
+        // reports the first, which says the later ones are left out too, and throws once the index is whole.
+        const int Copies = 100_000;
+        var header = "1 0" + new string(' ', 62) + "obj\n";
+        var prefix = Encoding.ASCII.GetBytes("%PDF-1.7\n" + string.Concat(Enumerable.Repeat(header, Copies)));
+        byte[] file =
+        [
+            .. prefix,
+            .. "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"u8,
+            .. "trailer\n<< /Root 1 0 R >>\nstartxref\n999999999\n%%EOF\n"u8,
+        ];
+        var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 64 } };
+        PdfLimitExceededException? thrown = null;
+
+        var allocated = Allocations.Least(
+            () => Measure(() =>
+            {
+                try
+                {
+                    return PdfDocument.Open(file, options);
+                }
+                catch (PdfLimitExceededException exception)
+                {
+                    thrown = exception;
+                    return null;
+                }
+            }),
+            out var document);
+
+        using (document)
+        {
+            allocated.Should().BeLessThan(1024 * 1024, "a header left out after the first is neither reported nor thrown for");
+
+            if (throwOnLimit)
+            {
+                document.Should().BeNull();
+                thrown!.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
+            }
+            else
+            {
+                document!.Catalog.Required().IsOfType(PdfName.Catalog).Should().BeTrue();
+                document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitObject).Which.Should().Match<PdfDiagnostic>(entry =>
+                    entry.Position == "%PDF-1.7\n".Length &&
+                    entry.Message.StartsWith("The header of object 1 runs past 64 bytes from its number; the rebuilt index leaves it out, and any later header as long.", StringComparison.Ordinal));
+            }
+        }
+    }
+
     [Fact]
     public void Rows_a_section_refuses_count_toward_the_entries_the_index_may_hold()
     {
@@ -2854,15 +2909,17 @@ public class HostileInputTests
     [Fact]
     public void An_object_stream_decoded_again_while_it_is_decoded_and_short_both_times_reads_as_nothing_without_failing()
     {
-        // Object stream 7 takes its first filter from object 10, which object stream 9 holds, and the parameters of its
-        // second, a Flate step, from object 5, which 7 holds and the index does not list — its row is refused, placing it in
-        // object stream 0, which is no object number —, in an index a row short of its /Size. Decoding 7 asks for 5, which
-        // rebuilds the index. 9 names an object the file lacks, so that 7 and 9 both wait for the other streams and are
-        // taken in as they were met (#348), 7 while 10 is not yet in the index: the rebuild reads 7 as far as its first
-        // filter, which names none yet, and places 5 in it. Reading 5 decodes 7 again inside the first decoding, through /ASCIIHexDecode this time,
-        // into fewer bytes than its /First: neither decoding gives anything to keep, and the second to end has nothing to
-        // take the place of. A row of a reserved type, which once left 5 out of the index, now reads as the null object
-        // (#221).
+        // Object stream 7 takes its first filter from object 10, which object stream 9, written before it, holds, and the
+        // parameters of its second, a Flate step, from object 5, which 7 holds and the index does not list — its row is
+        // refused, placing it in object stream 0, which is no object number —, in an index a row short of its /Size. Decoding
+        // 7 asks for 5, which rebuilds the index. The rebuild takes 7 in first, the stream written last, while 10 is not yet
+        // in the index: it reads 7 as far as its first filter, which names none yet, and places 5 and 6 in it. 9 then takes
+        // 10 in, which 7 read: 7 is decoded again in that round, and in the next, which takes the streams in again (#356),
+        // and each time decoding 7 asks for 5, which decodes 7 again inside the first decoding, through /ASCIIHexDecode this
+        // time, into fewer bytes than its /First: neither decoding gives anything to keep, and the second to end has nothing
+        // to take the place of. 7 now places nothing, which 5 read, and the third time the rebuild takes the streams in reads
+        // 7 once, 5 out of the index: what the second reported of 7 needing itself is withdrawn, and 6 reads as null. A row
+        // of a reserved type, which once left 5 out of the index, now reads as the null object (#221).
         using var output = new MemoryStream();
         var offsets = new Dictionary<int, long>();
         void Write(string text) => output.Write(Encoding.ASCII.GetBytes(text));
@@ -2876,8 +2933,8 @@ public class HostileInputTests
         Write("%PDF-1.5\n");
         WriteObject(1, "<< /Type /Catalog /Pages 2 0 R >>");
         WriteObject(2, "<< /Type /Pages /Kids [] /Count 0 >>");
-        WriteObject(7, "<< /Type /ObjStm /N 2 /First 9 /Filter [10 0 R /FlateDecode] /DecodeParms 5 0 R /Length 47 >>\nstream\n5 0 6 19 << /Predictor 1 >>\n<< /Title (six) >>\n\nendstream");
         WriteObject(9, "<< /Type /ObjStm /N 1 /First 5 /Extends 99 0 R /Length 21 >>\nstream\n10 0 /ASCIIHexDecode\n\nendstream");
+        WriteObject(7, "<< /Type /ObjStm /N 2 /First 9 /Filter [10 0 R /FlateDecode] /DecodeParms 5 0 R /Length 47 >>\nstream\n5 0 6 19 << /Predictor 1 >>\n<< /Title (six) >>\n\nendstream");
 
         var xref = output.Position;
         using var rows = new MemoryStream();
@@ -2896,15 +2953,19 @@ public class HostileInputTests
         output.Write(rows.ToArray());
         Write(string.Create(CultureInfo.InvariantCulture, $"\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(output.ToArray());
+        var bytes = output.ToArray();
+        var dataStart = offsets[7] + bytes.AsSpan((int)offsets[7]).IndexOf("stream\n"u8) + "stream\n".Length;
+        using var source = new OffsetCountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
         var six = document.GetObject(new PdfObjectId(6));
 
         six.Should().BeOfType<PdfNull>();
+        source.Reads.GetValueOrDefault(dataStart).Should().Be(7, "7 is decoded once before the rebuild, three times in its first round, the third inside the second, twice in the second round, the second inside the first, and once in the third");
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(10)).Should().Be(PdfName.Get("ASCIIHexDecode"));
         document.Reader.ObjectStreamBytes.Should().Be(21 + 16, "only object stream 9 is kept: its data, and its header's tables and lookup");
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectStreamUnreadable, "the stream is reported once, however often it is decoded (#187)");
-        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamSelfReference);
     }
 
     [Fact]

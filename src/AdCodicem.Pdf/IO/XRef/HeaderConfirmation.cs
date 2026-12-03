@@ -28,8 +28,10 @@ internal enum HeaderConfirmation : byte
     PastScan,
 
     /// <summary>
-    /// The header at a row that cuts a number (<see cref="PdfFileReader.HeaderCutsNumber"/>), read as written where the search
-    /// near the row finds no header of the object.
+    /// A row that cuts a number (<see cref="PdfFileReader.HeaderCutsNumber"/>) holds, read as written, a header of the object
+    /// glued to the digits before it, which the bytes do not tell from the end of another object's number: the header taken,
+    /// where the search near the row finds no header of the object; or the reason the reader does not vouch for the one that
+    /// search takes, which it would otherwise (<see cref="PdfFileReader.PlaceHeader"/>).
     /// </summary>
     Glued,
 }
