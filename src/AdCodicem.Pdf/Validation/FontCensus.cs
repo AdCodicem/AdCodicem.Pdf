@@ -37,6 +37,7 @@ internal sealed class FontCensus
     private static readonly PdfName[] AppearanceStates = [PdfName.Get("N"), PdfName.Get("R"), PdfName.Get("D")];
 
     private readonly PdfFileReader _reader;
+    /// <summary>The objects read: holders, resource dictionaries and their sub-dictionaries, annotations, streams named.</summary>
     private readonly HashSet<int> _read = new(SeededComparer.Instance);
     private readonly Stack<(int Number, FontHolder Kind)> _work = new();
     private readonly SortedDictionary<int, PdfObjectId> _fonts = [];
@@ -102,21 +103,21 @@ internal sealed class FontCensus
         while (_work.TryPop(out var item))
         {
             var holder = Load(_reader, item.Number);
-
-            switch (item.Kind)
+            var dictionary = holder switch
             {
-                case FontHolder.Page:
-                    ReadResources(item.Number, FontHolder.Resources, ResourcesOf(holder, FontHolder.Resources));
-                    ReadAnnotations(holder);
-                    break;
+                PdfStream stream => stream.Dictionary,
+                PdfDictionary plain => plain,
+                _ => null,
+            };
 
-                case FontHolder.Catalog:
-                    ReadResources(item.Number, FontHolder.Catalog, ResourcesOf(holder, FontHolder.Catalog));
-                    break;
+            var resources = item.Kind == FontHolder.Catalog
+                ? dictionary.GetRaw(AcroForm).AsDictionary().GetRaw(DefaultResources)
+                : dictionary.GetRaw(PdfName.Resources);
+            ReadResources(item.Number, item.Kind == FontHolder.Page ? FontHolder.Resources : item.Kind, resources, nested: false);
 
-                default:
-                    ReadResources(item.Number, item.Kind, ResourcesOf(holder, item.Kind));
-                    break;
+            if (item.Kind == FontHolder.Page)
+            {
+                ReadAnnotations(dictionary);
             }
         }
     }
@@ -139,15 +140,48 @@ internal sealed class FontCensus
             : dictionary.GetDictionary(PdfName.Resources);
     }
 
-    /// <summary>Records the fonts a resource dictionary names, and claims the forms, patterns and Type 3 fonts that hold more.</summary>
-    private void ReadResources(int owner, FontHolder kind, PdfDictionary? resources)
+    /// <summary>
+    /// Records the fonts a resource dictionary names, and claims the forms, patterns and Type 3 fonts that hold more: each
+    /// dictionary written as an object read once, whatever names it — the <c>/Resources</c>, and its <c>/Font</c>,
+    /// <c>/XObject</c> and <c>/Pattern</c> —, so that pages that share one cost it once.
+    /// </summary>
+    /// <param name="owner">The object that holds <paramref name="raw"/> as <paramref name="kind"/> says.</param>
+    /// <param name="kind">Where <paramref name="owner"/> holds it.</param>
+    /// <param name="raw">The resource dictionary as written: a reference, a dictionary, or anything else.</param>
+    /// <param name="nested">
+    /// Whether the dictionary is a Type 3 font's written inside another resource dictionary: the fonts written in it have no
+    /// object to be found again from, and are not recorded; those it names as objects are.
+    /// </param>
+    private void ReadResources(int owner, FontHolder kind, PdfObject? raw, bool nested)
     {
-        if (resources is null)
+        if (raw is PdfReference resourcesReference)
+        {
+            if (!First(resourcesReference.Id.Number))
+            {
+                return;
+            }
+
+            owner = resourcesReference.Id.Number;
+            kind = FontHolder.ResourcesObject;
+        }
+
+        if (raw.AsDictionary() is not { } resources)
         {
             return;
         }
 
-        if (resources.GetRaw(PdfName.Font).AsDictionary() is { } fonts)
+        var fontsRaw = resources.GetRaw(PdfName.Font);
+        var fontsOwner = owner;
+        var fontsKind = kind;
+
+        if (fontsRaw is PdfReference fontsReference)
+        {
+            fontsOwner = fontsReference.Id.Number;
+            fontsKind = FontHolder.FontDictionary;
+            fontsRaw = First(fontsOwner) ? fontsRaw : null;
+        }
+
+        if (fontsRaw.AsDictionary() is { } fonts)
         {
             foreach (var (key, value) in fonts)
             {
@@ -157,50 +191,78 @@ internal sealed class FontCensus
                     if (!_fonts.ContainsKey(reference.Id.Number) && _reader.GetObject(reference.Id) is PdfDictionary font)
                     {
                         _fonts[reference.Id.Number] = reference.Id;
-                        ClaimType3(reference.Id.Number, font);
+
+                        if (font.GetName(PdfName.Subtype) == Type3 && First(reference.Id.Number))
+                        {
+                            _work.Push((reference.Id.Number, FontHolder.Resources));
+                        }
                     }
                 }
-                else if (value is PdfDictionary)
+                else if (value is PdfDictionary written && !nested)
                 {
-                    _written.Add(new FontEntry(default, owner, kind, key));
+                    _written.Add(new FontEntry(default, fontsOwner, fontsKind, key));
+
+                    // A Type 3 font written here holds resources of its own, read in place: what they name as objects.
+                    if (written.GetName(PdfName.Subtype) == Type3)
+                    {
+                        ReadResources(fontsOwner, fontsKind, written.GetRaw(PdfName.Resources), nested: true);
+                    }
                 }
             }
         }
 
-        ClaimStreams(resources.GetRaw(PdfName.XObject).AsDictionary(), FontHolder.Resources, IsForm);
-        ClaimStreams(resources.GetRaw(Pattern).AsDictionary(), FontHolder.Resources, IsTilingPattern);
+        ClaimStreams(resources.GetRaw(PdfName.XObject), IsForm);
+        ClaimStreams(resources.GetRaw(Pattern), IsTilingPattern);
     }
 
-    /// <summary>Claims each stream <paramref name="entries"/> names that <paramref name="holds"/> says holds resources.</summary>
-    private void ClaimStreams(PdfDictionary? entries, FontHolder kind, Func<PdfStream, bool> holds)
+    /// <summary>
+    /// Claims each stream a dictionary of named resources names that <paramref name="holds"/> says holds resources, the
+    /// dictionary and each object it names read once.
+    /// </summary>
+    private void ClaimStreams(PdfObject? raw, Func<PdfStream, bool> holds)
     {
-        if (entries is null)
+        if (raw is PdfReference reference && !First(reference.Id.Number))
+        {
+            return;
+        }
+
+        if (raw.AsDictionary() is not { } entries)
         {
             return;
         }
 
         foreach (var (_, value) in entries)
         {
-            if (value is PdfReference reference && !_read.Contains(reference.Id.Number) &&
-                _reader.GetObject(reference.Id) is PdfStream stream && holds(stream))
+            if (value is PdfReference each && First(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream stream && holds(stream))
             {
-                Claim(reference.Id.Number, kind);
+                _work.Push((each.Id.Number, FontHolder.Resources));
             }
         }
     }
 
-    /// <summary>Claims the appearance streams of each annotation <paramref name="page"/> lists.</summary>
-    private void ReadAnnotations(PdfObject page)
+    /// <summary>Claims the appearance streams of each annotation <paramref name="page"/> lists, each object read once.</summary>
+    private void ReadAnnotations(PdfDictionary? page)
     {
-        if ((page as PdfDictionary).GetRaw(PdfName.Annots).AsArray() is not { } annotations)
+        var raw = page.GetRaw(PdfName.Annots);
+
+        if ((raw is PdfReference annotsReference && !First(annotsReference.Id.Number)) || raw.AsArray() is not { } annotations)
         {
             return;
         }
 
         for (var index = 0; index < annotations.Count; index++)
         {
-            if (annotations.Resolved(index) is not PdfDictionary annotation ||
-                annotation.GetRaw(Appearance).AsDictionary() is not { } appearance)
+            var element = annotations[index];
+
+            if (element is PdfReference annotationReference && !First(annotationReference.Id.Number))
+            {
+                continue;
+            }
+
+            var appearanceRaw = element.AsDictionary().GetRaw(Appearance);
+
+            if ((appearanceRaw is PdfReference appearanceReference && !First(appearanceReference.Id.Number)) ||
+                appearanceRaw.AsDictionary() is not { } appearance)
             {
                 continue;
             }
@@ -213,15 +275,8 @@ internal sealed class FontCensus
                         ClaimAppearance(reference);
                         break;
 
-                    case var states when states.AsDictionary() is { } byState:
-                        foreach (var (_, value) in byState)
-                        {
-                            if (value is PdfReference each)
-                            {
-                                ClaimAppearance(each);
-                            }
-                        }
-
+                    case PdfDictionary byState:
+                        ClaimStates(byState);
                         break;
                 }
             }
@@ -231,7 +286,7 @@ internal sealed class FontCensus
     /// <summary>Claims an appearance stream, or each stream a dictionary of appearance states written as an object names.</summary>
     private void ClaimAppearance(PdfReference reference)
     {
-        if (_read.Contains(reference.Id.Number))
+        if (!First(reference.Id.Number))
         {
             return;
         }
@@ -239,37 +294,37 @@ internal sealed class FontCensus
         switch (_reader.GetObject(reference.Id))
         {
             case PdfStream:
-                Claim(reference.Id.Number, FontHolder.Resources);
+                _work.Push((reference.Id.Number, FontHolder.Resources));
                 break;
 
             case PdfDictionary states:
-                foreach (var (_, value) in states)
-                {
-                    if (value is PdfReference each && !_read.Contains(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream)
-                    {
-                        Claim(each.Id.Number, FontHolder.Resources);
-                    }
-                }
-
+                ClaimStates(states);
                 break;
         }
     }
 
-    private void ClaimType3(int number, PdfDictionary font)
+    /// <summary>Claims each appearance stream a dictionary of appearance states names.</summary>
+    private void ClaimStates(PdfDictionary states)
     {
-        if (font.GetName(PdfName.Subtype) == Type3)
+        foreach (var (_, value) in states)
         {
-            Claim(number, FontHolder.Resources);
+            if (value is PdfReference each && First(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream)
+            {
+                _work.Push((each.Id.Number, FontHolder.Resources));
+            }
         }
     }
 
     private void Claim(int number, FontHolder kind)
     {
-        if (number > 0 && _read.Add(number))
+        if (First(number))
         {
             _work.Push((number, kind));
         }
     }
+
+    /// <summary>Marks object <paramref name="number"/> read, and says whether it was not yet.</summary>
+    private bool First(int number) => number > 0 && _read.Add(number);
 
     /// <summary>Reads object <paramref name="number"/> under the generation it carries.</summary>
     internal static PdfObject Load(PdfFileReader reader, int number) =>

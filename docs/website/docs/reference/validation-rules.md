@@ -218,8 +218,9 @@ The font rules judge every font a `/Font` resource dictionary names wherever the
 nodes of the page tree, the form XObjects and tiling patterns they use, Type 3 fonts' own resources, the appearance
 streams of the pages' annotations, and the interactive form's default resources (`/AcroForm /DR`). Each font is judged
 once, in the order of its number, then those written in a resource dictionary, by the object that holds it; a Type 0
-font's CIDFont is judged with it. The census keeps object numbers, never values, and reads each holder once whatever names
-it, so that a form that draws itself is read once. The rules read dictionaries and arrays, never a font program.
+font's CIDFont is judged with it. The census keeps object numbers, never values, and reads each object once whatever names
+it — a resource dictionary pages share, a form that draws itself —; a font written in a resource dictionary is placed at
+the nearest object that holds it. A font a graphics state's `/Font` names is not judged. The rules read dictionaries and arrays, never a font program.
 
 ### Object shapes, from the Arlington PDF Model
 

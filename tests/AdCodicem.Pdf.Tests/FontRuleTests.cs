@@ -214,7 +214,66 @@ public class FontRuleTests
 
         var finding = Single(Validate(file.Bytes), PdfValidationRuleIds.FontSubtypeInvalid);
         finding.Location.Object.Should().Be(new PdfObjectId(3));
-        finding.Message.Should().StartWith("The font /F0 written in the resources of object 3 0 has /Subtype /Type7");
+        finding.Message.Should().StartWith("The font /F0 written in object 3 0 has /Subtype /Type7");
+    }
+
+    [Fact]
+    public void A_resource_dictionary_pages_share_is_read_once_and_its_fonts_placed_where_they_are_written()
+    {
+        // 200 pages share resources 4, whose /Font writes 50 fonts without /Subtype in place; their /XObject and the pages'
+        // /Annots name objects 5 and 6 each time: one finding a font, at object 4, and every shared object read once.
+        var file = new HandWrittenFile();
+        var kids = string.Join(" ", Enumerable.Range(100, 200).Select(number => number + " 0 R"));
+        var fonts = string.Join(" ", Enumerable.Range(0, 50).Select(index => "/F" + index + " << /Type /Font /BaseFont /Helvetica >>"));
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [" + kids + "] /Count 200 >>"),
+            [4] = file.Object(4, "<< /Font << " + fonts + " >> /XObject << /Im 5 0 R >> >>"),
+            [5] = file.Object(5, "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Length 1 >>\nstream\n\0\nendstream"),
+            [6] = file.Object(6, "<< /Type /Annot /Subtype /Square /Rect [0 0 1 1] /AP << /N 7 0 R >> >>"),
+            [7] = file.Object(7, "<< /On 8 0 R /Off 8 0 R >>"),
+            [8] = file.Object(8, "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /Font << /G 9 0 R >> >> /Length 0 >>\nstream\n\nendstream"),
+            [9] = file.Object(9, "<< /Type /Font /BaseFont /Courier >>"),
+        };
+
+        for (var number = 100; number < 300; number++)
+        {
+            rows[number] = file.Object(number, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources 4 0 R /Annots [6 0 R 6 0 R] >>");
+        }
+
+        file.Table(300, rows, "/Size 300 /Root 1 0 R");
+
+        var findings = Validate(file.Bytes).Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.FontSubtypeInvalid).ToList();
+
+        findings.Should().HaveCount(51);
+        findings.Take(1).Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(9));
+        findings.Skip(1).Should().OnlyContain(finding => finding.Location.Object == new PdfObjectId(4));
+        findings[1].Message.Should().StartWith("The font /F0 written in object 4 0 ");
+    }
+
+    [Fact]
+    public void A_font_dictionary_written_as_an_object_places_the_fonts_it_writes_there()
+    {
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font 4 0 R >> >>"),
+            [4] = file.Object(4, "<< /F0 << /Type /Font /Subtype /Type7 /BaseFont /Helvetica >> >>"),
+        };
+        file.Table(5, rows, "/Size 5 /Root 1 0 R");
+
+        Single(Validate(file.Bytes), PdfValidationRuleIds.FontSubtypeInvalid).Message.Should().StartWith("The font /F0 written in object 4 0 has /Subtype /Type7");
+    }
+
+    [Fact]
+    public void Codes_past_what_a_long_spans_give_widths_of_another_count()
+    {
+        var font = "<< " + TrueType.Replace("/FirstChar 32 /LastChar 34", "/FirstChar -9223372036854775808 /LastChar 9223372036854775807", StringComparison.Ordinal) + " >>";
+
+        Single(Validate(WithFont(font)), PdfValidationRuleIds.FontWidthsMismatch).Message.Should().Contain("for the 18446744073709551616 codes");
     }
 
     [Fact]

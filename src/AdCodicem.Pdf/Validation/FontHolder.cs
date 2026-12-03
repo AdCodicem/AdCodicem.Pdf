@@ -14,4 +14,10 @@ internal enum FontHolder
 
     /// <summary>The catalog: the interactive form's default resources, <c>/AcroForm /DR</c>.</summary>
     Catalog,
+
+    /// <summary>A resource dictionary written as an object: the font is under its <c>/Font</c>.</summary>
+    ResourcesObject,
+
+    /// <summary>A <c>/Font</c> dictionary written as an object: the font is its entry.</summary>
+    FontDictionary,
 }

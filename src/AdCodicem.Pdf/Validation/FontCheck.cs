@@ -48,6 +48,10 @@ internal sealed class FontCheck
 
     private readonly PdfFileReader _reader;
 
+    /// <summary>The font being judged, and the object that holds it when it is written in a resource dictionary.</summary>
+    private FontEntry _current;
+    private PdfObjectId _holder;
+
     private FontCheck(PdfDocument document, int room)
     {
         _reader = document.Reader;
@@ -88,35 +92,47 @@ internal sealed class FontCheck
 
         foreach (var entry in census.Fonts)
         {
-            if (check.Read(entry, out var font, out var location, out var subject))
+            if (check.Read(entry, out var font, out var location))
             {
-                check.Judge(font, location, subject);
+                check.Judge(font, location);
             }
         }
 
         return check;
     }
 
-    /// <summary>Reads the font <paramref name="entry"/> names again, and says where a finding on it is placed and how it is named.</summary>
-    private bool Read(FontEntry entry, out PdfDictionary font, out PdfValidationLocation location, out string subject)
+    /// <summary>Says how the font being judged is named, built only for a finding the report has room for.</summary>
+    private string Subject() => _current.IsWritten
+        ? string.Create(CultureInfo.InvariantCulture, $"The font {FileQuote.Name(_current.Key!)} written in object {_holder.Number} {_holder.Generation}")
+        : string.Create(CultureInfo.InvariantCulture, $"The font in object {_current.Id.Number} {_current.Id.Generation}");
+
+    /// <summary>Reads the font <paramref name="entry"/> names again, and says where a finding on it is placed.</summary>
+    private bool Read(FontEntry entry, out PdfDictionary font, out PdfValidationLocation location)
     {
+        _current = entry;
+
         if (!entry.IsWritten)
         {
             font = (_reader.GetObject(entry.Id) as PdfDictionary)!;
             location = PdfValidationLocation.OfObject(entry.Id);
-            subject = string.Create(CultureInfo.InvariantCulture, $"The font in object {entry.Id.Number} {entry.Id.Generation}");
             return font is not null;
         }
 
         var holder = FontCensus.Load(_reader, entry.Holder);
-        font = (FontCensus.ResourcesOf(holder, entry.Kind).GetRaw(PdfName.Font).AsDictionary().GetRaw(entry.Key!) as PdfDictionary)!;
+        var fonts = entry.Kind switch
+        {
+            FontHolder.FontDictionary => holder.AsDictionary(),
+            FontHolder.ResourcesObject => holder.AsDictionary().GetRaw(PdfName.Font).AsDictionary(),
+            _ => FontCensus.ResourcesOf(holder, entry.Kind).GetRaw(PdfName.Font).AsDictionary(),
+        };
+        font = (fonts.GetRaw(entry.Key!) as PdfDictionary)!;
         var id = _reader.TryGetCarriedGeneration(entry.Holder, out var generation) ? new PdfObjectId(entry.Holder, generation) : new PdfObjectId(entry.Holder);
+        _holder = id;
         location = PdfValidationLocation.OfObject(id);
-        subject = string.Create(CultureInfo.InvariantCulture, $"The font {FileQuote.Name(entry.Key!)} written in the resources of object {id.Number} {id.Generation}");
         return font is not null;
     }
 
-    private void Judge(PdfDictionary font, PdfValidationLocation location, string subject)
+    private void Judge(PdfDictionary font, PdfValidationLocation location)
     {
         var subtype = font.GetRaw(PdfName.Subtype).Resolved();
 
@@ -125,10 +141,10 @@ internal sealed class FontCheck
             if (SubtypeInvalid.Take())
             {
                 SubtypeInvalid.Keep(new ProbeFinding(location, subtype is PdfName other
-                ? $"{subject} has /Subtype {FileQuote.Name(other)}, which names no font a resource dictionary may name; readers draw its text as they guess."
+                ? $"{Subject()} has /Subtype {FileQuote.Name(other)}, which names no font a resource dictionary may name; readers draw its text as they guess."
                 : subtype is null or PdfNull
-                    ? $"{subject} has no /Subtype, which tells a font's kinds apart; readers draw its text as they guess."
-                    : $"{subject} has a /Subtype that is {RuleText.Kind(subtype)}, not the name of a kind of font; readers draw its text as they guess."));
+                    ? $"{Subject()} has no /Subtype, which tells a font's kinds apart; readers draw its text as they guess."
+                    : $"{Subject()} has a /Subtype that is {RuleText.Kind(subtype)}, not the name of a kind of font; readers draw its text as they guess."));
             }
             return;
         }
@@ -138,57 +154,42 @@ internal sealed class FontCheck
 
         if (kind == Type0)
         {
-            JudgeComposite(font, location, subject, standard);
+            JudgeComposite(font, location);
         }
         else
         {
-            JudgeSimple(font, kind, baseFont, location, subject, standard);
+            JudgeSimple(font, kind, baseFont, location, standard);
         }
     }
 
-    private void JudgeSimple(PdfDictionary font, PdfName kind, PdfName? baseFont, PdfValidationLocation location, string subject, bool standard)
+    private void JudgeSimple(PdfDictionary font, PdfName kind, PdfName? baseFont, PdfValidationLocation location, bool standard)
     {
         var descriptor = font.GetRaw(FontDescriptor).AsDictionary();
 
         // ISO 32000-1 (Table 111) spares the standard 14 the metrics; a Type 3 font needs no descriptor before PDF 2.0.
         if (!standard || kind != Type1)
         {
-            var missing = new List<string>(4);
+            var lacks = (Absent(font, FirstChar) ? 1 : 0) | (Absent(font, LastChar) ? 2 : 0) | (Absent(font, Widths) ? 4 : 0) |
+                (kind != Type3 && descriptor is null ? 8 : 0);
 
-            foreach (var key in (ReadOnlySpan<PdfName>)[FirstChar, LastChar, Widths])
+            if (lacks != 0 && MetricsMissing.Take())
             {
-                if (font.Get(key) is null or PdfNull)
-                {
-                    missing.Add("/" + key.Value);
-                }
-            }
-
-            if (kind != Type3 && descriptor is null)
-            {
-                missing.Add("/FontDescriptor");
-            }
-
-            if (missing.Count > 0)
-            {
-                if (MetricsMissing.Take())
-                {
-                    MetricsMissing.Keep(new ProbeFinding(location, string.Create(
+                MetricsMissing.Keep(new ProbeFinding(location, string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{subject} lacks {Join(missing)}, which a {kind.Value} font {(standard ? "that is not one of the standard 14 " : string.Empty)}must give; readers take its glyphs' widths from its program, or guess them.")));
-                }
+                    $"{Subject()} lacks {Lacking(lacks)}, which a {kind.Value} font {(standard ? "that is not one of the standard 14 " : string.Empty)}must give; readers take its glyphs' widths from its program, or guess them.")));
             }
         }
 
         if (font.GetInteger(FirstChar) is { } first && font.GetInteger(LastChar) is { } last && font.GetRaw(Widths).AsArray() is { } widths)
         {
-            var expected = last - first + 1;
+            var expected = (Int128)last - first + 1;
 
             if (last < first)
             {
                 if (WidthsMismatch.Take())
                 {
                     WidthsMismatch.Keep(new ProbeFinding(location, string.Create(
-                    CultureInfo.InvariantCulture, $"{subject} has /FirstChar {first} past its /LastChar {last}: no code has a width.")));
+                    CultureInfo.InvariantCulture, $"{Subject()} has /FirstChar {first} past its /LastChar {last}: no code has a width.")));
                 }
             }
             else if (widths.Count != expected)
@@ -197,7 +198,7 @@ internal sealed class FontCheck
                 {
                     WidthsMismatch.Keep(new ProbeFinding(location, string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{subject} has {CountText.Of(widths.Count, "width", "widths")} for the {CountText.Of(expected, "code", "codes")} /FirstChar {first} to /LastChar {last} names; {(widths.Count < expected ? "the codes past them have no width" : "the widths past them name no code")}.")));
+                    $"{Subject()} has {CountText.Of(widths.Count, "width", "widths")} for the {(expected == 1 ? "1 code" : string.Create(CultureInfo.InvariantCulture, $"{expected} codes"))} /FirstChar {first} to /LastChar {last} names; {(widths.Count < expected ? "the codes past them have no width" : "the widths past them name no code")}.")));
                 }
             }
         }
@@ -206,20 +207,20 @@ internal sealed class FontCheck
         {
             if (DescriptorMismatch.Take())
             {
-                DescriptorMismatch.Keep(new ProbeFinding(location, $"{subject} has /BaseFont {FileQuote.Name(baseFont)}, but its descriptor's /FontName is {FileQuote.Name(fontName)}; a reader that looks the font up by one finds another."));
+                DescriptorMismatch.Keep(new ProbeFinding(location, $"{Subject()} has /BaseFont {FileQuote.Name(baseFont)}, but its descriptor's /FontName is {FileQuote.Name(fontName)}; a reader that looks the font up by one finds another."));
             }
         }
 
         var encoding = font.GetRaw(Encoding).Resolved();
-        JudgeSimpleEncoding(encoding, location, subject);
+        JudgeSimpleEncoding(encoding, location);
 
         if (kind != Type3 && !standard && !HasProgram(descriptor))
         {
             if (NotEmbedded.Take())
             {
                 NotEmbedded.Keep(new ProbeFinding(location, baseFont is null
-                ? $"{subject} embeds no program, and names none of the standard 14: readers draw its text with a font of their own."
-                : $"{subject}, {FileQuote.Name(baseFont)}, embeds no program and is not one of the standard 14: readers draw its text with a font of their own."));
+                ? $"{Subject()} embeds no program, and names none of the standard 14: readers draw its text with a font of their own."
+                : $"{Subject()}, {FileQuote.Name(baseFont)}, embeds no program and is not one of the standard 14: readers draw its text with a font of their own."));
             }
         }
 
@@ -230,13 +231,12 @@ internal sealed class FontCheck
         {
             UnicodeUnmapped.Keep(new ProbeFinding(
                 location,
-                $"{subject} has no /ToUnicode, and its encoding's /Differences names {FileQuote.Name(unmapped)}, outside the standard Latin set and the Symbol font: its text does not map to Unicode, and cannot be extracted or searched."));
+                $"{Subject()} has no /ToUnicode, and its encoding's /Differences names {FileQuote.Name(unmapped)}, outside the standard Latin set and the Symbol font: its text does not map to Unicode, and cannot be extracted or searched."));
         }
     }
 
-    private void JudgeComposite(PdfDictionary font, PdfValidationLocation location, string subject, bool standard)
+    private void JudgeComposite(PdfDictionary font, PdfValidationLocation location)
     {
-        _ = standard;
         var encoding = font.GetRaw(Encoding).Resolved();
         var predefined = encoding is PdfName name && FontNames.CMaps.Contains(name.Value);
 
@@ -244,7 +244,7 @@ internal sealed class FontCheck
         {
             if (EncodingInvalid.Take())
             {
-                EncodingInvalid.Keep(new ProbeFinding(location, $"{subject} has /Encoding {FileQuote.Name(unknown)}, which names no predefined CMap; its codes select no glyph a reader can tell."));
+                EncodingInvalid.Keep(new ProbeFinding(location, $"{Subject()} has /Encoding {FileQuote.Name(unknown)}, which names no predefined CMap; its codes select no glyph a reader can tell."));
             }
         }
         else if (encoding is not (PdfName or PdfStream))
@@ -252,8 +252,8 @@ internal sealed class FontCheck
             if (EncodingInvalid.Take())
             {
                 EncodingInvalid.Keep(new ProbeFinding(location, encoding is null or PdfNull
-                ? $"{subject} has no /Encoding, which a Type0 font must give, a predefined CMap's name or an embedded CMap."
-                : $"{subject} has an /Encoding that is {RuleText.Kind(encoding)}, neither a predefined CMap's name nor an embedded CMap."));
+                ? $"{Subject()} has no /Encoding, which a Type0 font must give, a predefined CMap's name or an embedded CMap."
+                : $"{Subject()} has an /Encoding that is {RuleText.Kind(encoding)}, neither a predefined CMap's name nor an embedded CMap."));
             }
         }
 
@@ -271,7 +271,7 @@ internal sealed class FontCheck
         {
             if (MetricsMissing.Take())
             {
-                MetricsMissing.Keep(new ProbeFinding(location, $"{subject} has a CIDFont that lacks /FontDescriptor, which a CIDFont must give; readers guess its glyphs' metrics."));
+                MetricsMissing.Keep(new ProbeFinding(location, $"{Subject()} has a CIDFont that lacks /FontDescriptor, which a CIDFont must give; readers guess its glyphs' metrics."));
             }
         }
 
@@ -282,8 +282,8 @@ internal sealed class FontCheck
             if (NotEmbedded.Take())
             {
                 NotEmbedded.Keep(new ProbeFinding(location, baseFont is null
-                ? $"{subject} embeds no program for its CIDFont: readers draw its text with a font of their own."
-                : $"{subject}, {FileQuote.Name(baseFont)}, embeds no program for its CIDFont: readers draw its text with a font of their own."));
+                ? $"{Subject()} embeds no program for its CIDFont: readers draw its text with a font of their own."
+                : $"{Subject()}, {FileQuote.Name(baseFont)}, embeds no program for its CIDFont: readers draw its text with a font of their own."));
             }
         }
 
@@ -291,12 +291,12 @@ internal sealed class FontCheck
         {
             if (UnicodeUnmapped.Take())
             {
-                UnicodeUnmapped.Keep(new ProbeFinding(location, $"{subject} has no /ToUnicode, and neither a predefined CMap other than Identity nor a CIDFont of the Adobe-GB1, -CNS1, -Japan1 or -Korea1 collection: its text does not map to Unicode, and cannot be extracted or searched."));
+                UnicodeUnmapped.Keep(new ProbeFinding(location, $"{Subject()} has no /ToUnicode, and neither a predefined CMap other than Identity nor a CIDFont of the Adobe-GB1, -CNS1, -Japan1 or -Korea1 collection: its text does not map to Unicode, and cannot be extracted or searched."));
             }
         }
     }
 
-    private void JudgeSimpleEncoding(PdfObject? encoding, PdfValidationLocation location, string subject)
+    private void JudgeSimpleEncoding(PdfObject? encoding, PdfValidationLocation location)
     {
         switch (encoding)
         {
@@ -306,7 +306,7 @@ internal sealed class FontCheck
             case PdfName name when !FontNames.Encodings.Contains(name.Value):
                 if (EncodingInvalid.Take())
                 {
-                    EncodingInvalid.Keep(new ProbeFinding(location, $"{subject} has /Encoding {FileQuote.Name(name)}, which names none of MacRomanEncoding, MacExpertEncoding and WinAnsiEncoding; readers take the font's own encoding."));
+                    EncodingInvalid.Keep(new ProbeFinding(location, $"{Subject()} has /Encoding {FileQuote.Name(name)}, which names none of MacRomanEncoding, MacExpertEncoding and WinAnsiEncoding; readers take the font's own encoding."));
                 }
                 return;
 
@@ -320,8 +320,8 @@ internal sealed class FontCheck
                     if (EncodingInvalid.Take())
                     {
                         EncodingInvalid.Keep(new ProbeFinding(location, baseEncoding is PdfName wrong
-                        ? $"{subject} has an encoding whose /BaseEncoding {FileQuote.Name(wrong)} names none of MacRomanEncoding, MacExpertEncoding and WinAnsiEncoding."
-                        : $"{subject} has an encoding whose /BaseEncoding is {RuleText.Kind(baseEncoding)}, not the name of an encoding."));
+                        ? $"{Subject()} has an encoding whose /BaseEncoding {FileQuote.Name(wrong)} names none of MacRomanEncoding, MacExpertEncoding and WinAnsiEncoding."
+                        : $"{Subject()} has an encoding whose /BaseEncoding is {RuleText.Kind(baseEncoding)}, not the name of an encoding."));
                     }
                     return;
                 }
@@ -330,7 +330,7 @@ internal sealed class FontCheck
                 {
                     if (EncodingInvalid.Take())
                     {
-                        EncodingInvalid.Keep(new ProbeFinding(location, $"{subject} has an encoding whose /Differences {fault}"));
+                        EncodingInvalid.Keep(new ProbeFinding(location, $"{Subject()} has an encoding whose /Differences {fault}"));
                     }
                 }
 
@@ -339,7 +339,7 @@ internal sealed class FontCheck
             default:
                 if (EncodingInvalid.Take())
                 {
-                    EncodingInvalid.Keep(new ProbeFinding(location, $"{subject} has an /Encoding that is {RuleText.Kind(encoding)}, neither the name of an encoding nor an encoding dictionary."));
+                    EncodingInvalid.Keep(new ProbeFinding(location, $"{Subject()} has an /Encoding that is {RuleText.Kind(encoding)}, neither the name of an encoding nor an encoding dictionary."));
                 }
                 return;
         }
@@ -355,7 +355,7 @@ internal sealed class FontCheck
 
         for (var index = 0; index < array.Count; index++)
         {
-            var element = array[index];
+            var element = array.Resolved(index);
 
             if (index == 0 && element is not PdfInteger)
             {
@@ -391,7 +391,7 @@ internal sealed class FontCheck
         for (var index = 0; index < differences.Count; index++)
         {
             // .notdef draws no character, and leaves none to map.
-            if (differences[index] is PdfName name && name.Value != ".notdef" && !FontNames.Characters.Contains(name.Value))
+            if (differences.Resolved(index) is PdfName name && name.Value != ".notdef" && !FontNames.Characters.Contains(name.Value))
             {
                 return name;
             }
@@ -427,10 +427,26 @@ internal sealed class FontCheck
         return false;
     }
 
-    private static string Join(List<string> keys) => keys.Count switch
+    private static bool Absent(PdfDictionary font, PdfName key) => font.Get(key) is null or PdfNull;
+
+    /// <summary>Names the keys <paramref name="lacks"/> flags: 1 <c>/FirstChar</c>, 2 <c>/LastChar</c>, 4 <c>/Widths</c>, 8 <c>/FontDescriptor</c>.</summary>
+    private static string Lacking(int lacks)
     {
-        1 => keys[0],
-        2 => keys[0] + " and " + keys[1],
-        _ => string.Join(", ", keys[..^1]) + " and " + keys[^1],
-    };
+        var keys = new List<string>(4);
+
+        foreach (var (flag, key) in (ReadOnlySpan<(int, string)>)[(1, "/FirstChar"), (2, "/LastChar"), (4, "/Widths"), (8, "/FontDescriptor")])
+        {
+            if ((lacks & flag) != 0)
+            {
+                keys.Add(key);
+            }
+        }
+
+        return keys.Count switch
+        {
+            1 => keys[0],
+            2 => keys[0] + " and " + keys[1],
+            _ => string.Join(", ", keys[..^1]) + " and " + keys[^1],
+        };
+    }
 }
