@@ -172,6 +172,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private const int MaxNearbyHeaders = (2 * NearbySearchRadius / 8) + 1;
 
     /// <summary>
+    /// The fewest bytes an object's header puts before its <c>obj</c> keyword, <c>1 0 </c>: a digit of its number, one of its
+    /// generation, and the white space that ends each, as a number glued to a keyword or to another makes no header.
+    /// </summary>
+    private const int HeaderBeforeObj = 4;
+
+    /// <summary>
     /// How many times the file's length a pass that reads the header of every entry of an index consumes at most, over all
     /// the headers it reads, past the first <see cref="HeaderCheckWindow"/> bytes of each: <see cref="SettleIndex"/>'s, which
     /// rebuilds the index past it, in one pass over the file, rather than read on; and each validation's probe of the
@@ -922,11 +928,19 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private readonly Dictionary<(long DataEnd, EndObjState EndObj), (long Position, bool Boundary)> _endStreamFollowers = new(SeededComparer.Instance);
 
     /// <summary>
-    /// Where the first significant byte lies past each offset a row names before the place it is weighed against, as
-    /// <see cref="IsPlacedAt"/> reads it: -1 where nothing could be read. Read once, however many times its stream is
-    /// parsed.
+    /// Where the first significant byte lies past each offset a row names (<see cref="PlacedStart(long, long, bool, int)"/>):
+    /// before the place it is weighed against, as <see cref="IsPlacedAt"/> reads it, and past the white space and comments
+    /// that run past a read at a row, as a search for <c>endstream</c> reads them (<see cref="NextObjectStart"/>); -1 where
+    /// nothing could be read. Read once, however many times its stream is parsed or searched.
     /// </summary>
     private readonly Dictionary<long, long> _placedStarts = new(SeededComparer.Instance);
+
+    /// <summary>
+    /// Whether an object header starts at each place where white space and comments a search for <c>endstream</c> read on
+    /// past a row end (<see cref="HeaderAtPlacedStart"/>): null where the source gave its bytes short before they told. Read
+    /// once, however many searches pass the row.
+    /// </summary>
+    private readonly Dictionary<long, bool?> _headersAtPlacedStarts = new(SeededComparer.Instance);
 
     /// <summary>
     /// Where the first significant byte lies past each place a search ended data at, the <c>endstream</c> keyword it found:
@@ -980,7 +994,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// the bytes swept for comments and strings past where a load ends such data (<see cref="SweepForKinds"/>), every byte
     /// counted, those the window holds included; the bytes searched for the end of the line where the scan stops reading such
     /// data as the bytes give it (<see cref="IsOnRawLine"/>), and those read before an <c>xref</c> or a <c>trailer</c>
-    /// keyword to tell whether it starts its line (<see cref="StartsLine"/>), every byte counted too. First reads that tell
+    /// keyword to tell whether it starts its line (<see cref="StartsLine"/>), every byte counted too; and the look of
+    /// <see cref="StreamEnds.DamagedEndStreamRead"/> bytes at most past a declared length for what a damaged <c>endstream</c>
+    /// left (<see cref="ScannedDataEnd"/>), counted, made whatever was counted before it. First reads that tell
     /// a place at once are not among them: of 64 bytes at most after a length the scan took from the file's bytes, read no
     /// further (<see cref="SignificantPastLength"/>), at an <c>endstream</c>, where an <c>endobj</c> may follow a length or
     /// such an <c>endstream</c>, where the next object's header may follow an attached file's length instead
@@ -2612,6 +2628,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _endStreamFollowers.TrimExcess();
         _placedStarts.Clear();
         _placedStarts.TrimExcess();
+        _headersAtPlacedStarts.Clear();
+        _headersAtPlacedStarts.TrimExcess();
         _endStreamKeywords.Clear();
         _endStreamKeywords.TrimExcess();
         _unreadTaken = null;

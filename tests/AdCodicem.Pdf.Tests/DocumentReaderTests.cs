@@ -568,6 +568,15 @@ public class DocumentReaderTests
         { NearbyFiles.FourPastALostEndStream("( endstream \\\n"), "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
         { NearbyFiles.FourInAnAttachedPdfFileWhoseOwnLengthObjectHoldsZero, "4 0 obj (inner", -2, 0, "4 0 obj (outer", "outer four" },
         { NearbyFiles.FourInAnAttachedPdfFileWhoseOwnLengthObjectEndsItAtItsFirstHeader, "4 0 obj (inner", -2, 0, "4 0 obj (outer", "outer four" },
+        { NearbyFiles.FourInAnAttachedPdfFileWhoseOwnLengthObjectEndsItAtAnInnerEndObj, "4 0 obj (inner", -2, 0, "4 0 obj (outer", "outer four" },
+        { NearbyFiles.FourOnTheLineOfALostEndStream("% ", "9 0 obj (see endobj) endobj\n"), "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
+        { NearbyFiles.FourPastTheLengthObjectOnTheLineOfALostEndStream, "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
+        { NearbyFiles.FourOnTheLineOfAnAttachedFileThatLostItsEndStream, "4 0 obj (fake", -2, 0, "4 0 obj (real", "real four" },
+        { NearbyFiles.FourInAnAttachedPdfFileThatEndsPastItsEndOfFileMarker("\u001a"), "4 0 obj (inner", 10, 0, "4 0 obj (outer", "outer four" },
+        {
+            NearbyFiles.FourInAnAttachedPdfFileThatEndsPastItsEndOfFileMarker("\n" + new string(' ', 70)), "4 0 obj (inner", 10, 0,
+            "4 0 obj (outer", "outer four"
+        },
     };
 
     [Theory]
@@ -580,10 +589,11 @@ public class DocumentReaderTests
         // objects beside it are from their own rows, where one is; otherwise the nearest, the one before the row on a tie. A
         // row at the end of the file or past it places no object, and confirms none, whatever header lies as far from it. A
         // definition a load reads in a comment or a string, past where it ends the data of a stream that lost its endstream —
-        // on the line of that data's first endstream too, the length's object before it or after it, and past an end of line
-        // a backslash escapes in that string —, or in an attached file's data, which an object of its stream's length's number
-        // that the file writes itself does not end, or before where it ends such data, past a keyword a string there quotes,
-        // is the bytes of another, and the one between objects is served (#365, #366, #372).
+        // on the line of that data's first endstream too, the length's object before it, after it, past an object whose
+        // string runs past its end, or on that line, and past an end of line a backslash escapes in that string —, past
+        // where it ends an attached file's data too, or in an attached file's data, which an object of its stream's
+        // length's number that the file writes itself does not end, or before where it ends such data, past a keyword a
+        // string there quotes, is the bytes of another, and the one between objects is served (#365, #366, #372, #392).
         var (file, _) = NearbyFiles.FourNear(body, anchor, shift, neighborShift);
         using var document = PdfDocument.Open(file);
 
@@ -670,8 +680,8 @@ public class DocumentReaderTests
 
     /// <summary>
     /// Object 4's row near a header of object 4 inside another object, or a comment, or past where the window's start cuts an
-    /// end-of-file marker: the body, where the row points, and the definition served, or null where the index is rebuilt,
-    /// with what it serves.
+    /// end-of-file marker, or on the line of a string the window's start cuts: the body, where the row points, and the
+    /// definition served, or null where the index is rebuilt, with what it serves.
     /// </summary>
     public static readonly TheoryData<string, string, long, string?, string?> HeadersInsideOtherObjects = new()
     {
@@ -685,6 +695,10 @@ public class DocumentReaderTests
         { "%%EOF4 0 obj\n(four)\nendobj\n%" + new string('p', 600) + "\n", "4 0 obj\n(four", 512, "4 0 obj\n(four", "four" },
         { "%%EOF4 0 obj\n(four)\nendobj\n%" + new string('p', 600) + "\n", "4 0 obj\n(four", 511, "4 0 obj\n(four", "four" },
         { "%%EOF4 0 obj\n(four)\nendobj\n%" + new string('p', 600) + "\n", "4 0 obj\n(four", 513, null, "four" },
+        { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: false), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
+        { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: true), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
+        { NearbyFiles.FourOnTheLineOfAStringThatHoldsAPercentSign(far: false, tail: 120), "4\n0 obj (near", 400, "4\n0 obj (near", "near four" },
+        { "3 0 obj (" + new string('a', 149) + "%)4\n0 obj (near four) endobj\n%" + new string('c', 600) + "\n", "4\n0 obj (near", 512, "4\n0 obj (near", "near four" },
     };
 
     [Theory]
@@ -697,7 +711,8 @@ public class DocumentReaderTests
         // header, or the index is rebuilt where there is none (#171). One in the data of a stream whose length is not
         // confirmed is taken as the bytes give it, after any the scan takes between objects. A header glued to an end-of-file
         // marker that the window's start cuts is found, as the scan finds it, where its number starts within 512 bytes of the
-        // row.
+        // row; so is one whose number lies on the line of a string the window's start cuts, whether or not the bytes searched
+        // hold the % the string holds, its number the window's first byte as well (#369).
         var (file, _) = NearbyFiles.FourNear(body, anchor, shift);
         using var document = PdfDocument.Open(file);
 

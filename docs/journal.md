@@ -7,6 +7,42 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Batch 34: the searches near a row and an offset, and where data ends without `endstream`
+
+- **The session's frame.** The maintainer asked for the whole of M02 in one session, merging each pull request once its
+  CI is green, asking only questions that bear on the public API, and the review (#137) launched in a fresh session.
+  At its start, on 2026-12-02, they settled where new debt goes: a real-file shape stays under M02 and is paid here, a
+  hand-made one goes under M23. They also settled slices 4 to 6's public decisions (the rule identifiers and
+  severities, the content-rules option, the JSON report), recorded in *Next concrete step*, items 5 to 7.
+- **Paid.** [#368]: a row that names no header bounds a lost `endstream`'s search where it points, as before, unless the
+  search made past it stops at the row's own object; a row on a run of NULs limits the search where the zeros end and
+  ends data no declared length fits at the row; a declared length that fits is kept where what lies before the
+  object's `endobj` is what a damaged `endstream` left. [#371]: one rule, `StreamEnds.EndWithoutEndStream`, for the
+  parser and the rebuild's scan, held to each other by a property test. [#369]: the search near a row asks the memo
+  where a walk back is left undecided by the window's start. [#370]: the search near a section's offset ranks a section
+  the scan takes between objects ahead of a nearer place it takes only as the bytes give it, a raw table keeping its
+  turn where its `/Prev` names that section. [#392]: shapes 1 to 4 and 7 of the memo's kinds.
+- **Rounds.** Five (ADR 54). Round 1: one major — a short block of zeros erasing the next header let the search swallow
+  the erased object, found by the corpus differential and one lens alike — and seven minors. Rounds 2 to 4 each found
+  majors on real damage in the stop of a lost `endstream`'s search: an erased indirect `/Length`, a damaged `endstream`
+  keyword, non-zero overwrites. Each came from a passed row letting the object's `endobj` (#174's ranking) take junk
+  where `main`, stopping at the stale row, had kept the right length. Round 4's fix inverted the default: a row bounds
+  the search unless its own object follows. Round 5 found no blocker and no major.
+- **The differential.** A dump of every committed document's objects, diagnostics and findings, and of 4,700 damaged
+  variants (truncations, insertions, deletions, zero, 0xFF and space overwrites, shifted `startxref`): the clean corpus
+  identical to `main`; 84 damaged variants differ, all better or the same in substance — 75 streams whose rows an
+  insertion shifted now read to their own `endstream`, two object streams list every object again, six damaged
+  `endstream` keywords no longer appended to their data.
+- **Mutation.** 109 mutants over the defenses among the changed lines: 50 killed by the tests the batch
+  had, 46 by tests written for them — seven of them after a second agent disputed their first classing as
+  equivalent —, 12 equivalent, one filed ([#506]); the patch's
+  coverage whole but for two branches no input takes (a `?.` on a memo every caller holds, a switch's default arm).
+- **Filed.** [#503] (the memo's hand-made shapes left), [#504] (the ranking near a section past a runaway string),
+  [#505] (the lost `endstream`'s search: reads at rows uncounted, a redo it need not make, two edges), all under M23.
+- **Checks.** The batch check at each round's head; at the last, the whole unit suite passed, 24 skipped without the
+  remote documents; CI green, the integration suite and the inlining check among it; `Remote corpus` run 159 green on its
+  branch; the site built.
+
 ## 2026-11-30 — Runtime async
 
 - **The question.** Asked whether .NET 11's runtime async would speed the library up, the answer was not yet: `src/`
@@ -2039,3 +2075,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
+[#503]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/503
+[#504]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/504
+[#505]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/505
+[#506]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/506

@@ -40,12 +40,32 @@ internal static class NearbyFiles
     /// <summary>
     /// A stream, object 7, that lost its endstream, whose indirect length object 6 holds after it; then object 4,
     /// <c>(real four)</c>; then a line that opens with <paramref name="opening"/>, a comment or a string, holds the word
-    /// <c>endstream</c> and writes object 4 again, <c>(fake four)</c>, which a load reads inside it; then object 6 and an
-    /// intact stream (#365).
+    /// <c>endstream</c> and writes object 4 again, <c>(fake four)</c>, which a load reads inside it; then
+    /// <paramref name="between"/>, then object 6 and an intact stream (#365).
     /// </summary>
-    public static string FourOnTheLineOfALostEndStream(string opening) =>
+    public static string FourOnTheLineOfALostEndStream(string opening, string between = "") =>
         "7 0 obj << /Length 6 0 R >> stream\n0123456789\nendobj\n4 0 obj (real four) endobj\n" + opening
-        + "endstream 4 0 obj (fake four) endobj\n6 0 obj 10 endobj\n8 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n";
+        + "endstream 4 0 obj (fake four) endobj\n" + between + "6 0 obj 10 endobj\n8 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n";
+
+    /// <summary>
+    /// A stream, object 7, that lost its endstream; then object 4, <c>(real four)</c>; then a comment that holds the word
+    /// <c>endstream</c>, then object 6, which holds the stream's indirect length, and object 4 again, <c>(fake four)</c>,
+    /// which a load reads inside it; then an intact stream (#392).
+    /// </summary>
+    public const string FourPastTheLengthObjectOnTheLineOfALostEndStream =
+        "7 0 obj << /Length 6 0 R >> stream\n0123456789\nendobj\n4 0 obj (real four) endobj\n" +
+        "% endstream 6 0 obj 10 endobj 4 0 obj (fake four) endobj\n8 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n";
+
+    /// <summary>
+    /// Object 3, a string that holds a <c>%</c> 150 bytes past where it opens and <paramref name="tail"/> bytes before it
+    /// closes, then on the string's line the number of object 4's header, <c>(near four)</c>, its generation on the next
+    /// line; then a comment, and, where <paramref name="far"/>, object 4 again, <c>(far four)</c>, 850 bytes past the
+    /// first, past a comment (#369). A row 400 bytes past the first header is searched from past the string's start, and
+    /// from before its <c>%</c> for a <paramref name="tail"/> of 102 bytes or fewer.
+    /// </summary>
+    public static string FourOnTheLineOfAStringThatHoldsAPercentSign(bool far, int tail = 50) =>
+        "3 0 obj (" + new string('a', 149) + "%" + new string('b', tail) + ") endobj 4\n0 obj (near four) endobj\n%" +
+        (far ? new string('c', 821) + "\n4 0 obj (far four) endobj\n%" : string.Empty) + new string('c', 600) + "\n";
 
     /// <summary>
     /// Object 4, <c>(real four)</c>, then a stream, object 7, that lost its endstream and whose length's object the file
@@ -78,6 +98,40 @@ internal static class NearbyFiles
         "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n4 0 obj (inner four) endobj\n7 0 obj << /Length 13 0 R >> stream\nendstream endobj\n" +
         "13 0 obj 0 endobj\n%%EOF\n",
         "endstream endobj\n13 0 obj LENGTH endobj\n");
+
+    /// <summary>
+    /// Object 4, <c>(outer four)</c>, then an attached PDF file, object 12, whose indirect length object 13 holds after it,
+    /// and which writes objects of its own: 1, 7, a stream, 13, which holds a length that ends its data at the endobj of 1,
+    /// then 4, <c>(inner four)</c> (#392).
+    /// </summary>
+    public static readonly string FourInAnAttachedPdfFileWhoseOwnLengthObjectEndsItAtAnInnerEndObj = WithAttached(
+        "4 0 obj (outer four) endobj\n",
+        "12 0 obj << /Type /EmbeddedFile /Length 13 0 R >> stream\n",
+        "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n7 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n13 0 obj 38 endobj\n" +
+        "4 0 obj (inner four) endobj\n%%EOF\n",
+        "endstream endobj\n13 0 obj LENGTH endobj\n");
+
+    /// <summary>
+    /// Object 4, <c>(outer four)</c>, then an attached PDF file, object 12, whose indirect length object 13 holds after it,
+    /// and which writes objects of its own: 1, a stream, then 4, <c>(inner four)</c>, then its end-of-file marker and
+    /// <paramref name="tail"/> (#392).
+    /// </summary>
+    public static string FourInAnAttachedPdfFileThatEndsPastItsEndOfFileMarker(string tail) => WithAttached(
+        "4 0 obj (outer four) endobj\n",
+        "12 0 obj << /Type /EmbeddedFile /Length 13 0 R >> stream\n",
+        "%PDF-1.4\n1 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n4 0 obj (inner four) endobj\n%%EOF" + tail,
+        "\nendstream endobj\n13 0 obj LENGTH endobj\n");
+
+    /// <summary>
+    /// Object 4, <c>(real four)</c>, then an attached file, object 12, that lost its endstream, whose indirect length object
+    /// 13 holds after it; then a comment that holds the word <c>endstream</c> and writes object 4 again,
+    /// <c>(fake four)</c>, which a load reads inside it (#392).
+    /// </summary>
+    public static readonly string FourOnTheLineOfAnAttachedFileThatLostItsEndStream = WithAttached(
+        "4 0 obj (real four) endobj\n",
+        "12 0 obj << /Type /EmbeddedFile /Length 13 0 R >> stream\n",
+        "11 0 obj (eleven) endobj\n",
+        "endobj\n% endstream 4 0 obj (fake four) endobj\n13 0 obj LENGTH endobj\n");
 
     /// <summary>
     /// Object 4, <c>(outer four)</c>, then an attached PDF file, object 12, whose indirect length names object 13, which the
@@ -966,16 +1020,18 @@ internal static class NearbyFiles
     /// <summary>
     /// The same document, whose object 4 is no stream: its body, which the update writes before its table, is
     /// <paramref name="before"/>, <paramref name="word"/>, which starts at <c>Word</c>, and <paramref name="after"/>, and the
-    /// newest table's <c>/Prev</c> names the place 2 bytes past where the word starts, at <c>Named</c>.
+    /// newest table's <c>/Prev</c> names the place 2 bytes past where the word starts, at <c>Named</c>. A comment line of
+    /// <paramref name="gap"/> bytes, where it is not 0, lies between object 4 and the update's table.
     /// </summary>
-    public static (byte[] File, long Word, long Named, long Update) UpdatePastAWordInAnObject(string before, string word, string after) =>
-        UpdatePastAWord(before, word, after, inStreamData: false);
+    public static (byte[] File, long Word, long Named, long Update) UpdatePastAWordInAnObject(string before, string word, string after, int gap = 0) =>
+        UpdatePastAWord(before, word, after, inStreamData: false, gap);
 
     /// <summary>
     /// Writes the document <see cref="UpdatePastAWordInStreamData"/> and <see cref="UpdatePastAWordInAnObject"/> describe,
     /// object 4 an embedded file whose data holds the word, or an object whose body does.
     /// </summary>
-    private static (byte[] File, long Word, long Named, long Update) UpdatePastAWord(string before, string word, string after, bool inStreamData)
+    private static (byte[] File, long Word, long Named, long Update) UpdatePastAWord(
+        string before, string word, string after, bool inStreamData, int gap = 0)
     {
         var file = new HandWrittenFile();
         var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -985,6 +1041,7 @@ internal static class NearbyFiles
         var oldest = file.Table(7, new() { [1] = catalog, [2] = pages, [3] = three, [6] = six }, "/Size 7 /Root 1 0 R");
         Gap(file, 1200);
         var (four, at) = inStreamData ? EmbeddedFile(file, 4, before, word, after) : Body(file, 4, before, word, after);
+        Gap(file, gap);
         var update = file.Position;
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,

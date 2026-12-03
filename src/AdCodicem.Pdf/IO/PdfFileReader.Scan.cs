@@ -383,9 +383,8 @@ internal sealed partial class PdfFileReader
     /// stream of <c>/Type /EmbeddedFile</c>, or data that starts with a file's header (<see cref="StartsAttachedFile"/>) —
     /// holds objects of its own: no length's object is read inside it, it ends the wait for another stream's, and its
     /// places stay held as taken in it but where its own length's object, met outside it, shows where it ends
-    /// (<see cref="EndAttachedData"/>). Some places of hand-made shapes near a lost <c>endstream</c> — in such data, or in
-    /// a comment or a string past where a load ends a stream's data — stay held as taken between objects all the same
-    /// (#392). An object the scan
+    /// (<see cref="EndAttachedData"/>). Near a lost <c>endstream</c>, some places of hand-made shapes stay held as the scan
+    /// took them, the scan not learning where a load ends the data (#503). An object the scan
     /// cannot delimit has what follows its header read as the bytes give it, and the headers within what its delimiting
     /// read are taken undelimited, so that no byte is lexed for one object after another. Between objects, a comment or
     /// a string runs to the end of its line, and a header or a keyword that starts inside one is none
@@ -1120,7 +1119,8 @@ internal sealed partial class PdfFileReader
     /// those made for the memo's kinds: one read for each stream with an indirect <c>/Length</c>, in a rebuild's scan as in a
     /// memo's (<see cref="ConfirmStream"/>), and, in a memo's, for each other stream it does not confirm — none for a stream
     /// whose dictionary says <c>/Type /EmbeddedFile</c>, attached already —; and for each length's object a memo's scan
-    /// meets awaiting an attached file's whose length would end the data by its first place (<see cref="EndAttachedData"/>).
+    /// meets awaiting an attached file's whose length ends the data, no <c>endstream</c> following, elsewhere than past an
+    /// end-of-file marker (<see cref="EndAttachedData"/>).
     /// None for data that starts at the end of the file, which holds no header. A header after longer white space is not
     /// told, and the data is read as another stream's: the search for its length's object stops at the first header past
     /// its first <c>endstream</c>, and the memo counts its places as another stream's.
@@ -1157,8 +1157,10 @@ internal sealed partial class PdfFileReader
     /// to <paramref name="revisedTo"/> (<see cref="TakeCleanSwept"/>) — those from <paramref name="rawFrom"/> on, past the
     /// data's first <c>endstream</c> on its line, which it took as between objects, held as taken in the data first, for
     /// that sweep to tell (<see cref="ScanState.PendingLineTo"/>) —, and, where the scan still reads that data at
-    /// <paramref name="position"/>, those it takes from that end on, up to where it next reads data as the bytes give them
-    /// (<see cref="ScanState.KindUntil"/>, which that end lowers and never raises) — but, either way, a place a comment or a
+    /// <paramref name="position"/>, or meets there the length's object it awaited past the data's first <c>endstream</c> on
+    /// its line (<see cref="IsOnAwaitedRawLine"/>), those it takes from that end on, up to where it next reads data as the
+    /// bytes give them (<see cref="ScanState.KindUntil"/>, which that end lowers and never raises), that object's header
+    /// among them — but, either way, a place a comment or a
     /// string between objects holds there, swept from that end as a scan between objects sweeps the bytes, which stays
     /// held as taken in the data (<see cref="KindAt"/>). The scan itself reads on as
     /// before, the data as the bytes give it up to its first <c>endstream</c>: read from the file's bytes, the length may
@@ -1196,7 +1198,8 @@ internal sealed partial class PdfFileReader
         TakeCleanSwept(span, windowStart, end, revisedTo, scan.Memo, scan.TokensFrom);
 
         // As where the scan passes a stream: that end lies past the data's first endstream only where a source reads short.
-        if (position < scan.KindUntil)
+        // An awaited length's object on that endstream's line leaves what follows it there to the sweep from that end.
+        if (position < scan.KindUntil || IsOnAwaitedRawLine(span, windowStart, position, ref scan))
         {
             LowerKindUntil(end, ref scan);
         }
@@ -1208,25 +1211,31 @@ internal sealed partial class PdfFileReader
     /// indirect <c>/Length</c> names, only where the bytes where that length ends the data end the stream: an
     /// <c>endstream</c>, the data intact, every place the memo took within it held as taken there — those past its first
     /// <c>endstream</c>, which the scan's own sweep told, too (<see cref="ScanMemo.Builder.TakeRaw"/>) —, and those the scan
-    /// takes in it after held so (<see cref="ScanState.KindUntil"/>, raised to there); or the end of the stream's object,
-    /// the <c>endstream</c> lost (<see cref="EndsObjectAt"/>), the places within the data held so as well, and those past
-    /// it held as taken between objects, as past where a load ends a stream's data (<see cref="EndDataWithLength"/>). A
-    /// length's object met past the data's start (<paramref name="after"/>), which the scan awaited, is taken only where it
-    /// lies past where its length ends the data, and, for data that starts with a file's header, which holds objects of its
-    /// own, where that end lies past the first place the memo took past the data's start: one inside the data, or whose
-    /// length ends it sooner — a 0, the file's header comments read as white space before its first object —, is taken for
-    /// the attached file's own (<see cref="EndsByFirstPlace"/>). False where the length is not taken.
+    /// takes in it after held so; or the end of the stream's object, the <c>endstream</c> lost (<see cref="EndsObjectAt"/>),
+    /// the places within the data held so as well, and those past it held as taken between objects, as past where a load
+    /// ends a stream's data (<see cref="EndDataWithLength"/>) — an awaited length's those the scan noted past the data's
+    /// first <c>endstream</c> on its line too (<see cref="ScanState.PendingLineTo"/>). Either way, the memo counts places as
+    /// taken in the data up to that end at least (<see cref="ScanState.KindUntil"/>, raised to there wherever the scan
+    /// stands), and, past the <c>endstream</c> lost, up to there alone where the scan still reads the data, or meets an
+    /// awaited length's object past the data's first <c>endstream</c> on its line. A length's object met past the data's start
+    /// (<paramref name="after"/>), which the scan awaited, is taken only where it lies past where its length ends the data,
+    /// and, the <c>endstream</c> lost, for data that starts with a file's header, which holds objects of its own, an
+    /// <c>endobj</c> or a header following each, only where the data ends there as such a file does, with an end-of-file
+    /// marker and white space (<see cref="EndsWithEndOfFileMarker"/>): any other is taken for the attached file's own object
+    /// of its stream's length's number (#392). An <c>endstream</c> there takes it whatever the data ends with, as a file
+    /// attached whole may end with bytes or long padding past its marker. False where the length is not taken.
     /// </summary>
     /// <remarks>
     /// The bytes where the length ends the data are read once, a first read as past a length (<see cref="SignificantPastLength"/>),
     /// and an <c>endobj</c> behind white space longer than it read on with the reads made for the memo's kinds
-    /// (<see cref="IsEndObjAt"/>); the data's first bytes again where an awaited length would end it by its first place.
+    /// (<see cref="IsEndObjAt"/>); for an awaited length no <c>endstream</c> follows, the bytes before that end, and the
+    /// data's first bytes again where those end otherwise than an attached file does.
     /// </remarks>
     private bool EndAttachedData(ReadOnlySpan<byte> span, long windowStart, long dataStart, long length, long position, bool after, ref ScanState scan)
     {
         var declaredEnd = DeclaredEnd(dataStart, length);
 
-        if (declaredEnd >= _source.Length || (after && (position < declaredEnd || EndsByFirstPlace(span, windowStart, dataStart, declaredEnd, scan.Memo!))))
+        if (declaredEnd >= _source.Length || (after && position < declaredEnd))
         {
             return false;
         }
@@ -1240,24 +1249,27 @@ internal sealed partial class PdfFileReader
         if (StreamEnds.ReadEnd(held, declaredEnd + held.Length >= _source.Length).Kind == StreamEndKind.EndStream)
         {
             scan.Memo!.TakeRaw(dataStart, declaredEnd);
-            scan.KindUntil = position < declaredEnd ? Math.Max(scan.KindUntil, declaredEnd) : scan.KindUntil;
+            RaiseKindUntil(declaredEnd, ref scan);
             return true;
         }
 
-        if (!EndsObjectAt(span, windowStart, declaredEnd))
+        // An endobj or a header follows an attached file's own objects too: with the endstream lost, only the end-of-file
+        // marker the file ends with tells its stream's length from its own object of that number.
+        if ((after && !EndsWithEndOfFileMarker(span, windowStart, dataStart, declaredEnd) && StartsAttachedFile(span, windowStart, dataStart)) ||
+            !EndsObjectAt(span, windowStart, declaredEnd))
         {
             return false;
         }
 
+        // An awaited length revises, with the places in the data, those the scan noted on the line of its first endstream.
+        var rawFrom = after ? scan.PendingUntil : position;
+        var revisedTo = after ? Math.Min(position, Math.Max(scan.PendingUntil, scan.PendingLineTo)) : position;
         scan.Memo!.TakeRaw(dataStart, declaredEnd);
-        TakeCleanSwept(span, windowStart, declaredEnd, after ? Math.Min(position, scan.PendingUntil) : position, scan.Memo, scan.TokensFrom);
+        scan.Memo.TakeRaw(Math.Max(rawFrom, declaredEnd), revisedTo);
+        TakeCleanSwept(span, windowStart, declaredEnd, revisedTo, scan.Memo, scan.TokensFrom);
+        RaiseKindUntil(declaredEnd, ref scan);
 
-        if (position < declaredEnd)
-        {
-            scan.KindUntil = Math.Max(scan.KindUntil, declaredEnd);
-        }
-
-        if (position < scan.KindUntil)
+        if (position < scan.KindUntil || (after && IsOnAwaitedRawLine(span, windowStart, position, ref scan)))
         {
             LowerKindUntil(declaredEnd, ref scan);
         }
@@ -1266,17 +1278,52 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
-    /// Determines whether <paramref name="declaredEnd"/>, where a length ends the data that starts at
-    /// <paramref name="dataStart"/>, lies at or before the first place <paramref name="memo"/> holds past that start, the
-    /// data starting with a file's header (<see cref="StartsAttachedFile"/>): an attached file holds objects of its own, and
-    /// its own object of its stream's length's number, whose 0 its header comments pass for white space before its first
-    /// object, or whose length is that of its header, ends it there. That object is told by where its value ends the data
-    /// alone: one whose value ends it past that place is not, and the right length of such data that holds no header,
-    /// whose first place lies past its end, is taken for one (#392).
+    /// Determines whether the data that starts at <paramref name="dataStart"/> ends, before <paramref name="declaredEnd"/>,
+    /// with an end-of-file marker <c>%%EOF</c> and white space alone after it, within the
+    /// <see cref="PdfObjectParser.EndObjLookahead"/> bytes before there — from the window the scan holds where it holds
+    /// them —, as a file attached whole ends; false where those bytes, or a read the source gives short of them, end
+    /// otherwise.
     /// </summary>
-    private bool EndsByFirstPlace(ReadOnlySpan<byte> span, long windowStart, long dataStart, long declaredEnd, ScanMemo.Builder memo) =>
-        memo.TryGetPlaces(memo.IndexAtOrAfter(dataStart), long.MaxValue, out var first, out _, out _) && declaredEnd <= first &&
-        StartsAttachedFile(span, windowStart, dataStart);
+    private bool EndsWithEndOfFileMarker(ReadOnlySpan<byte> span, long windowStart, long dataStart, long declaredEnd)
+    {
+        Span<byte> bytes = stackalloc byte[PdfObjectParser.EndObjLookahead];
+        var start = Math.Max(dataStart, declaredEnd - bytes.Length);
+        var wanted = (int)(declaredEnd - start);
+
+        // Data too short to hold the marker is not read: a source may refuse a read of nothing (#167).
+        if (wanted < EndOfFileMarker.Length)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<byte> held = start >= windowStart && start - windowStart + wanted <= span.Length
+            ? span.Slice((int)(start - windowStart), wanted)
+            : bytes[.._source.Read(start, bytes[..wanted])];
+
+        if (held.Length < wanted)
+        {
+            return false;
+        }
+
+        var end = held.Length;
+
+        while (end > 0 && PdfCharacters.IsWhitespace(held[end - 1]))
+        {
+            end--;
+        }
+
+        return held[..end].EndsWith(EndOfFileMarker);
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="position"/>, where the scan meets the length's object of the stream it awaits it
+    /// for (<see cref="ScanState.PendingFrom"/>), lies past that data's first <c>endstream</c> on its line
+    /// (<see cref="IsOnRawLine"/>), that <c>endstream</c> where the scan stops reading the data as the bytes give them
+    /// (<see cref="ScanState.RawUntil"/>): the places the scan takes after it on that line are then told by the sweep from
+    /// where that length ends the data (<see cref="KindAt"/>).
+    /// </summary>
+    private bool IsOnAwaitedRawLine(ReadOnlySpan<byte> span, long windowStart, long position, ref ScanState scan) =>
+        scan.PendingUntil == scan.RawUntil && position >= scan.RawUntil && IsOnRawLine(span, windowStart, position, ref scan);
 
     /// <summary>
     /// Determines whether the bytes at <paramref name="declaredEnd"/>, where a length ends an attached file's data, end the
@@ -1317,6 +1364,20 @@ internal sealed partial class PdfFileReader
     private static void LowerKindUntil(long end, ref ScanState scan)
     {
         if (end < scan.KindUntil)
+        {
+            scan.KindUntil = end;
+            scan.KindSweptTo = scan.KindAheadTo = -1;
+        }
+    }
+
+    /// <summary>
+    /// Raises where the memo stops counting places as taken in the data (<see cref="ScanState.KindUntil"/>) to
+    /// <paramref name="end"/>, where a load ends an attached file's data, wherever the scan stands: the places it takes
+    /// before there are the attached file's, and the sweeps for the memo's kinds start again from there.
+    /// </summary>
+    private static void RaiseKindUntil(long end, ref ScanState scan)
+    {
+        if (end > scan.KindUntil)
         {
             scan.KindUntil = end;
             scan.KindSweptTo = scan.KindAheadTo = -1;
@@ -1508,8 +1569,8 @@ internal sealed partial class PdfFileReader
     /// <see cref="ScanState.RawUntil"/> past such an end (<see cref="IsOnRawLine"/>), as taken between objects only where a
     /// sweep of its own from where that load ends the data shows no comment nor string between objects there holding it
     /// (<see cref="SweepForKind"/>), as a scan between objects would take it. While the scan awaits the length's object of
-    /// a stream that is no attached file's, that end not known yet, a place on that line is noted, for that sweep to tell
-    /// once the scan learns it (<see cref="ScanState.PendingLineTo"/>).
+    /// a stream, an attached file's too, that end not known yet, a place on that line is noted, for that sweep to tell once
+    /// the scan learns it (<see cref="ScanState.PendingLineTo"/>).
     /// </summary>
     /// <param name="span">The window the scan holds.</param>
     /// <param name="windowStart">Where the window starts in the file.</param>
@@ -1529,7 +1590,7 @@ internal sealed partial class PdfFileReader
             return SweepForKind(span, windowStart, at, ref scan, ahead);
         }
 
-        if (scan.PendingFrom >= 0 && !scan.PendingAttached && scan.PendingUntil == scan.RawUntil && IsOnRawLine(span, windowStart, at, ref scan))
+        if (scan.PendingFrom >= 0 && scan.PendingUntil == scan.RawUntil && IsOnRawLine(span, windowStart, at, ref scan))
         {
             scan.PendingLineTo = at + 1;
         }
@@ -2933,10 +2994,13 @@ internal sealed partial class PdfFileReader
 
         /// <summary>
         /// One byte past where the last place starts that the scan took past <see cref="PendingUntil"/>, on the line that
-        /// holds it, while it awaits the length's object of a stream that is no attached file's, whose first
-        /// <c>endstream</c> starts there (<see cref="KindAt"/>); -1 for none. The scan learning, past them, where a load
-        /// ends that data before there, those places are swept from that end with the places in the data
-        /// (<see cref="EndDataWithLength"/>, <see cref="EndAwaitedData"/>).
+        /// holds it, while it awaits the length's object of a stream whose first <c>endstream</c> starts there
+        /// (<see cref="KindAt"/>); -1 for none. The scan learning, past them, where a load ends that data before there,
+        /// those places are swept from that end with the places in the data (<see cref="EndDataWithLength"/>,
+        /// <see cref="EndAwaitedData"/>, <see cref="EndAttachedData"/>) — but for an attached file's data whose wait ends
+        /// without its length, which leaves them as they are. An object whose string runs past its end, which the scan
+        /// reads anew for from before that line, leaves them held as taken in the data, no sweep reaching them
+        /// (<see cref="Passed"/>).
         /// </summary>
         public long PendingLineTo;
 
@@ -2992,8 +3056,20 @@ internal sealed partial class PdfFileReader
 
                 case ExtentKind.RunawayString:
                     // The objects a runaway string runs into are the file's: neither the string nor one it opens on its line
-                    // hides them, and what they hold is not the data of a stream whose length's object the scan awaits.
-                    (PendingUntil, PendingLineTo) = (Math.Min(PendingUntil, TokensFrom), -1);
+                    // hides them, and what they hold is not the data of a stream whose length's object the scan awaits. The
+                    // places noted past that data's first endstream on its line lie before them, and stay to be told from
+                    // where a load ends the data; but where the scan reads anew for that object from before that line, the
+                    // sweep that tells them stops short of them, and they are held as taken in the data (#392).
+                    if (TokensFrom < PendingUntil)
+                    {
+                        if (PendingFrom >= 0 && PendingLineTo > PendingUntil)
+                        {
+                            Memo!.TakeRaw(PendingUntil, PendingLineTo);
+                        }
+
+                        (PendingUntil, PendingLineTo) = (TokensFrom, -1);
+                    }
+
                     RawUntil = Math.Max(RawUntil, extent.End);
                     KindUntil = Math.Max(KindUntil, extent.End);
                     (RawLineEnd, RawLineSearched) = (-1, RawUntil);

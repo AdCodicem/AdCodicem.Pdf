@@ -51,8 +51,14 @@ weighed as below.
 
 Stopping at the next object keeps a later object's `endstream` from ending this stream, which is what a stretch of
 zeros that erased the end of one and the objects after it would otherwise do, or an object whose entry the index lost.
-The next object the index places stops it at the offset the index gives, a header there in a comment or in another
-stream's data included: the index designates it, and telling would take a scan of the file for each stream.
+The next object the index places stops it where a load reads that object from its row: at the offset the index gives
+where a header starts there, white space and comments before it or not, a header there in a comment or in another
+stream's data included — the index designates it, and telling would take a scan of the file for each stream —; and,
+where a stretch of zeros erased that header, where the zeros end, a declared length that ends before there kept, data
+no declared length fits ending at the row. A row that names no header — one shifted back into the data, say — is
+passed, so that it cuts nothing a declared length fits past it, but only where the search past it stops at that row's
+own object: anywhere else, the row bounds the search where it points
+([#368](https://github.com/AdCodicem/AdCodicem.Pdf/issues/368)).
 Text in a damaged stream's data that reads as an object header stops the search as well: an object number and a
 generation the parser takes, however many zeros lead them, white space between the three tokens, however much, white
 space, a delimiter that ends a token — `)`, `>`, `[`, `]`, `{`, `}` — or the start of the search before them, and white
@@ -89,8 +95,11 @@ read by its digits, makes a header (above): past the stream's `endobj`, a line `
 With no `endstream` before the stop, the object's `endobj` plays its part. A declared length that ends before the stop,
 and that the object's `endobj` follows as an `endstream` would, is kept: the stream lost only its `endstream`. Otherwise,
 the object's own `endobj`, when only white space and comments separate it from the stop, ends the data, the end-of-line
-before it left out. Both are reported as `stream.truncated`. Without one, a declared length that ends before the stop is
-kept, and whether the object ends with its `endobj` is not judged; and the data otherwise runs to the stop, a declared
+before it left out. Both are reported as `stream.truncated` — but where what parts a declared length that ends before the
+stop from that `endobj` is what is left of an `endstream` damaged in place, a line that keeps the keyword's first bytes,
+its last, or both: the declared length is then kept, and reported as `stream.length-invalid`. Without one, a declared
+length that ends before the stop is kept, and whether the object ends with its `endobj` is not judged; and the data
+otherwise runs to the stop — to the row, where the search stopped past zeros or white space at it —, a declared
 length past it cut there, the object judged to lack its `endobj` unless what is taken holds one — what is taken ends
 where the stopping header starts, so that an `endobj` a comment between that header's tokens holds plays no part,
 wherever the reader's reads part the data. Both are reported as

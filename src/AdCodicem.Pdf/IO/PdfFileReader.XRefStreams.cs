@@ -310,7 +310,7 @@ internal sealed partial class PdfFileReader
                 return file is null ? CutByValue(section, past, dictionary, absolute, checkOnly) : XRefSectionState.Malformed;
             }
 
-            var where = search.NextObject is { } next
+            var where = search.DataStop is { } next
                 ? string.Create(CultureInfo.InvariantCulture, $"before the next object, at {next}")
                 : "before the end of the file";
             section.Fault = string.Create(

@@ -59,7 +59,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#470]; its third, [#321] and [#333], with [#466] to [#469] — a hybrid stream named again two revisions late, an
   older stream told by its table, a revision's own stream told from an older one's by its table's rows —, in [#476];
   the thirty-second, the tests' own debt — what remained of [#158], with [#223], [#336], [#342] and [#426]: the parser
-  target re-aimed, properties over their named domains, time bounds on the thread's processor time —, in [#480].
+  target re-aimed, properties over their named domains, time bounds on the thread's processor time —, in [#480];
+  the thirty-fourth, [#368] to [#371] and [#392] — the searches near a row and a section's offset, where a stream's
+  data ends without `endstream`, and the scan memo's kinds near a lost one —, in [#502].
   Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
@@ -79,7 +81,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   M03 and [#311] under M23, the nineteenth [#331] under M03 and [#343] under M23, the thirty-third's first pull request
   [#390] under M23, the twenty-fifth's second [#399] under M23; [#367] and [#373], which the
   twenty-first filed under M02, moved to M03 and M23 on 2026-11-17; the move to .NET 11 filed [#482] under M23 and
-  [#483] under M03, and filed [#491], which the pull request after it paid.
+  [#483] under M03, and filed [#491], which the pull request after it paid. Since 2026-12-02, as the maintainer chose, a
+  debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
+  does: the thirty-fourth filed [#503] to [#506] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -851,7 +855,8 @@ One pull request per batch, each design question put to the maintainer after mea
        [#389] under M02 and [#390] under M23; then [#363], [#365], [#366] and [#372] in [#394], merged on 2026-11-19, `Remote
        corpus` run 125 green on its branch (journal of 2026-11-19), which filed [#391] to [#393] under M02.
    34. [#368], [#369], [#370], [#371] and [#392]: the searches near a row and near an offset, where a stream's data ends
-       without `endstream`, and the memo's kinds near a lost one.
+       without `endstream`, and the memo's kinds near a lost one — done, in [#502] (journal of 2026-12-03), `Remote
+       corpus` run 159 green on its branch, which filed [#503] to [#506] under M23.
    35. [#353], [#357], [#358], [#356], [#388] and [#432]: the rebuild's header walk, where its scan's pieces start and
        what their edges take, and the order of the object streams' expansion.
    36. [#354] and [#355]: the trailer a rebuild merges from a cross-reference stream, and the encryption decided at
@@ -1007,12 +1012,31 @@ One pull request per batch, each design question put to the maintainer after mea
    under M02, [#466] to [#469], which its third paid; its third filed five under M02, [#471] to [#475], placed in batch
    47 above as it filed them, the code they share being batch 31's, closed with it. Batch 32 filed one under M02,
    [#479], what a read the stack cut leaves reported, in batch 40, whose stack-cut reads it shares.
-5. Slice 4 ([#60]) in two pull requests, streams then fonts, after the decisions it waits on: the severity of a font
-   that is not embedded, the standard 14's aliases, where text is "meant to be extractable", how the rules that need
-   content are left out and shown so, and the tools that referee both families.
-6. Slice 5 ([#61]) in three: security and the trailer's `/ID`, annotations and destinations, metadata — with
-   PDFDocEncoding ([#36]) and an XMP reader, or the `/Info`–XMP check moved, to settle first.
-7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated.
+5. Slice 4 ([#60]) in two pull requests, streams then fonts. Its public decisions, settled with the maintainer on
+   2026-12-02: the stream rules `stream.length-wrong`, `stream.endstream-missing`, `stream.decode-parms-mismatch` and
+   `stream.image-entry-wrong` (warnings), `stream.end-unconfirmed` (error), and three that read stream data,
+   `stream.data-lost` (error), `stream.data-malformed` (warning, a checksum that disagrees with whole data among it) and
+   `stream.checked-in-part` (information); the font rules `font.metrics-missing`, `font.widths-mismatch`,
+   `font.descriptor-mismatch` (the subset tag compared), `font.encoding-invalid` and `font.subtype-invalid` (warnings),
+   `font.not-embedded` (information, the exact standard 14 names) and `font.unicode-unmapped` (information: no method
+   of ISO 32000-1 9.10.2, symbolic simple fonts left out), the AcroForm `/DR` fonts judged too; the rules that read
+   stream data left out by `PdfValidatorOptions.IncludeContentRules`, listed by `ValidationProfile.ContentRuleIds` and
+   shown in `PdfValidationReport.SkippedRuleIds`, recorded in an ADR with a document-wide guard on what they decode;
+   an encrypted document left to M16, the content rules silent on it. Referees: qpdf for streams, poppler's `pdffonts`
+   and `pdfimages` for fonts and images.
+6. Slice 5 ([#61]) in three pull requests: security and the trailer's `/ID` (with [#359], a reference into an
+   undecodable object stream left unjudged), annotations and destinations, metadata dates. Settled with the maintainer
+   on 2026-12-02: the `/Info`–XMP check moves to M20's `pdfa-metadata`, so M02 opens no XML surface and needs no
+   [#36]; dates in the forms poppler accepts; `/ID` required only with `/Encrypt` or in PDF 2.0; `/P` judged by Table 22
+   as written; a `destination` family added to ADR 36's; the rules `security.encryption-invalid`,
+   `security.encryption-incoherent`, `security.permissions-invalid`, `metadata.id-missing`, `metadata.id-invalid`,
+   `metadata.date-malformed`, `annotation.widget-field-missing`, `destination.target-invalid` and
+   `destination.name-unresolved` (warnings), `security.handler-unknown` (information).
+7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once. Settled with
+   the maintainer on 2026-12-02: `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, written by
+   hand, its line ends fixed; the schema at `docs/website/static/schemas/validation-report-1.json`; the report holds the
+   schema, the profile, the counts, the rules that reported, the rules skipped and the findings, and no time, path or
+   version.
 8. The threat model's first version, `docs/threat-model.md`, for the reader and the validator ([#135]) — done on
    2026-10-01 (journal of 2026-10-01).
 9. M01's review after the fact ([#136]) — done on 2026-10-01 (journal of 2026-10-01, `docs/reviews/M01.md`). The
@@ -1402,3 +1426,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/446
 [#485]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/485
 [#486]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/486
+[#502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/502
+[#503]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/503
+[#504]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/504
+[#505]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/505
+[#506]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/506

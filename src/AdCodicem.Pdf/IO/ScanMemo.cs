@@ -393,7 +393,9 @@ internal sealed class ScanMemo
         /// <summary>
         /// Holds the places the scan took at <paramref name="from"/> or past it and before <paramref name="to"/> as taken in the
         /// data (<see cref="ScannedPlaceKind.Raw"/>): the data of an attached file, up to where its length ends it, an
-        /// <c>endstream</c> or its object's end following, which the scan learned only once past them. A run that holds
+        /// <c>endstream</c> or its object's end following, which the scan learned only once past them; or the places it took
+        /// past a stream's first <c>endstream</c> on its line, held so before a sweep tells them, or for good where none
+        /// will (<see cref="PdfFileReader.KindAt"/>). A run that holds
         /// places on both sides of either bound keeps its kind for all of them, as <see cref="TryGetPlaces"/> says.
         /// </summary>
         public void TakeRaw(long from, long to)

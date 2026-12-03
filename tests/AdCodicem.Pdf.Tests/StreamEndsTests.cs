@@ -40,6 +40,23 @@ public class StreamEndsTests
         at.Should().Be(header < 0 ? -1 : DataStart + header);
     }
 
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("\r", false)]
+    [InlineData("\r\n", false)]
+    [InlineData("\r\n\nendstream\r", false)]
+    [InlineData("endstream{0}endstream\r", false)]
+    [InlineData("\r\nXendstream\r", true)]
+    public void What_is_left_of_a_damaged_endstream_is_a_line_that_keeps_the_keyword_s_ends(string between, bool damaged)
+    {
+        // Nothing, or an end of line alone, is no line; a line that starts with an end of line is none either; one whose first
+        // and last nine bytes are the keyword's holds more bytes than damage in place leaves, 74; one that ends with the whole
+        // keyword after another byte keeps its last bytes.
+        var bytes = Encoding.Latin1.GetBytes(between.Replace("{0}", new string('x', 56), StringComparison.Ordinal));
+
+        StreamEnds.IsDamagedEndStream(bytes).Should().Be(damaged);
+    }
+
     [Fact]
     public void A_header_that_starts_at_the_first_byte_of_the_file_stops_the_search_as_one_further_on_does()
     {
