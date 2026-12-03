@@ -52,6 +52,11 @@ internal sealed class FontCheck
     private FontEntry _current;
     private PdfObjectId _holder;
 
+    /// <summary>The <c>/Font</c> dictionary of the holder whose written fonts are being judged, and that holder.</summary>
+    private PdfDictionary? _fonts;
+    private int _fontsHolder;
+    private FontHolder _fontsKind;
+
     private FontCheck(PdfDocument document, int room)
     {
         _reader = document.Reader;
@@ -118,14 +123,22 @@ internal sealed class FontCheck
             return font is not null;
         }
 
-        var holder = FontCensus.Load(_reader, entry.Holder);
-        var fonts = entry.Kind switch
+        // The census gives the fonts a holder writes one after another: the holder's /Font is read once for all of them, and
+        // kept until the next holder's, one at a time (#168).
+        if (entry.Holder != _fontsHolder || entry.Kind != _fontsKind)
         {
-            FontHolder.FontDictionary => holder.AsDictionary(),
-            FontHolder.ResourcesObject => holder.AsDictionary().GetRaw(PdfName.Font).AsDictionary(),
-            _ => FontCensus.ResourcesOf(holder, entry.Kind).GetRaw(PdfName.Font).AsDictionary(),
-        };
-        font = (fonts.GetRaw(entry.Key!) as PdfDictionary)!;
+            var holder = FontCensus.Load(_reader, entry.Holder);
+            _fonts = entry.Kind switch
+            {
+                FontHolder.FontDictionary => holder.AsDictionary(),
+                FontHolder.ResourcesObject => holder.AsDictionary().GetRaw(PdfName.Font).AsDictionary(),
+                _ => FontCensus.ResourcesOf(holder, entry.Kind).GetRaw(PdfName.Font).AsDictionary(),
+            };
+            _fontsHolder = entry.Holder;
+            _fontsKind = entry.Kind;
+        }
+
+        font = (_fonts.GetRaw(entry.Key!) as PdfDictionary)!;
         var id = _reader.TryGetCarriedGeneration(entry.Holder, out var generation) ? new PdfObjectId(entry.Holder, generation) : new PdfObjectId(entry.Holder);
         _holder = id;
         location = PdfValidationLocation.OfObject(id);

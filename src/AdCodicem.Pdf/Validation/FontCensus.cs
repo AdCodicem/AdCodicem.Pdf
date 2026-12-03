@@ -163,6 +163,9 @@ internal sealed class FontCensus
 
             owner = resourcesReference.Id.Number;
             kind = FontHolder.ResourcesObject;
+
+            // Its written fonts can be found again from it, wherever it is named.
+            nested = false;
         }
 
         if (raw.AsDictionary() is not { } resources)
@@ -233,7 +236,10 @@ internal sealed class FontCensus
 
         foreach (var (_, value) in entries)
         {
-            if (value is PdfReference each && First(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream stream && holds(stream))
+            // Marked read only once it is known to hold resources: an image is asked again where another dictionary names it,
+            // a stream or a font named in another role read in that role.
+            if (value is PdfReference each && !_read.Contains(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream stream &&
+                holds(stream) && First(each.Id.Number))
             {
                 _work.Push((each.Id.Number, FontHolder.Resources));
             }
@@ -308,7 +314,7 @@ internal sealed class FontCensus
     {
         foreach (var (_, value) in states)
         {
-            if (value is PdfReference each && First(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream)
+            if (value is PdfReference each && !_read.Contains(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream && First(each.Id.Number))
             {
                 _work.Push((each.Id.Number, FontHolder.Resources));
             }

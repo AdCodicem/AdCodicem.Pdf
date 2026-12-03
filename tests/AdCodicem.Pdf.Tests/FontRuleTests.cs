@@ -284,6 +284,48 @@ public class FontRuleTests
         Single(Validate(WithFont(font)), PdfValidationRuleIds.FontWidthsMismatch).Message.Should().Contain("for the 18446744073709551616 codes");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_shared_resource_dictionary_is_read_whole_whichever_role_meets_it_first(bool typeThreeFirst)
+    {
+        // Resources 10 write a font without /Subtype in place; one page names them through a Type 3 font it writes in place,
+        // the other as its own: the font is found, and placed at object 10, whichever page is read first.
+        var file = new HandWrittenFile();
+        var viaType3 = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /T << /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /FirstChar 32 /LastChar 32 /Widths [1] /Resources 10 0 R >> >> >> >>";
+        var direct = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources 10 0 R >>";
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            [3] = file.Object(3, typeThreeFirst ? direct : viaType3),
+            [4] = file.Object(4, typeThreeFirst ? viaType3 : direct),
+            [10] = file.Object(10, "<< /Font << /F0 << /Type /Font /BaseFont /Helvetica >> >> >>"),
+        };
+        file.Table(11, rows, "/Size 11 /Root 1 0 R");
+
+        Single(Validate(file.Bytes), PdfValidationRuleIds.FontSubtypeInvalid).Location.Object.Should().Be(new PdfObjectId(10));
+    }
+
+    [Fact]
+    public void An_object_named_first_in_a_role_that_holds_no_resources_is_read_in_the_one_that_does()
+    {
+        // Type 3 font 11 is named first under /XObject, where it is no form, then under /Font: its resources name font 12.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /T 11 0 R >> >> >>"),
+            [4] = file.Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /X 11 0 R >> >> >>"),
+            [11] = file.Object(11, "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /FirstChar 32 /LastChar 32 /Widths [1] /Resources << /Font << /F 12 0 R >> >> >>"),
+            [12] = file.Object(12, "<< /Type /Font /BaseFont /Helvetica >>"),
+        };
+        file.Table(13, rows, "/Size 13 /Root 1 0 R");
+
+        Single(Validate(file.Bytes), PdfValidationRuleIds.FontSubtypeInvalid).Location.Object.Should().Be(new PdfObjectId(12));
+    }
+
     [Fact]
     public void A_form_that_draws_itself_is_read_once()
     {
