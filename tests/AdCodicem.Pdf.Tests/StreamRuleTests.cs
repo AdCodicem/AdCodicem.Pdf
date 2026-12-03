@@ -113,6 +113,7 @@ public class StreamRuleTests
     [InlineData("/Filter [/ASCIIHexDecode /ASCIIHexDecode] /DecodeParms [null << >>]")]
     [InlineData("/Filter /ASCIIHexDecode /DecodeParms [<< >>]")]
     [InlineData("/Filter /ASCIIHexDecode /DecodeParms null")]
+    [InlineData("/Filter (ASCIIHexDecode) /DecodeParms << >>")]
     public void Decode_parameters_written_as_the_specification_allows_are_sound(string entries)
     {
         var data = entries.Contains("[/ASCIIHexDecode /ASCIIHexDecode]", StringComparison.Ordinal) ? "3230>" : "20>";

@@ -24,7 +24,8 @@ internal sealed class PdfBoundedOutput
     /// <param name="discard">
     /// Whether the output counts what is written without keeping it, for a decoding whose output nothing reads — the
     /// validator's check of a stream's data, which weighs what it decodes to and what decoding met (ADR 57). It then holds
-    /// no array, <see cref="ToArray"/> gives an empty one, and <see cref="TryRepeat"/> is not to be called.
+    /// no array, <see cref="ToArray"/> gives an empty one, and only <see cref="TryWrite"/> is to be called: Flate's output,
+    /// the one a check counts, is written so alone.
     /// </param>
     public PdfBoundedOutput(long estimate, int maxLength, bool discard = false)
     {
@@ -63,11 +64,7 @@ internal sealed class PdfBoundedOutput
     {
         var fits = Math.Min(count, _maxLength - _count);
 
-        if (fits > 0 && _discard)
-        {
-            _count += fits;
-        }
-        else if (fits > 0)
+        if (fits > 0)
         {
             Reserve(fits);
             _buffer.AsSpan(_count, fits).Fill(value);
