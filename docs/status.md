@@ -88,7 +88,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#483] under M03, and filed [#491], which the pull request after it paid. Since 2026-12-02, as the maintainer chose, a
   debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
   does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23,
-  the thirty-sixth [#513] and [#S11] under M23.
+  the thirty-sixth [#513] and [#522] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -867,7 +867,7 @@ One pull request per batch, each design question put to the maintainer after mea
        `Remote corpus` run 160 green on its branch, which filed [#508] to [#510] under M23.
    36. [#354] and [#355]: the trailer a rebuild merges from a cross-reference stream, and the encryption decided at
        opening — done, in [#511] (journal of 2026-12-03), `Remote corpus` run 161 green on its branch, which filed
-       [#512] under M02, placed in batch 39, and [#513] and [#S11] under M23.
+       [#512] under M02, placed in batch 39, and [#513] and [#522] under M23.
    37. [#375], [#376], [#377], [#378] and [#379]: the chain's tables and trailers since [#322].
    38. [#387], [#389] and [#438]: the rebuild's scan — values a window cuts, among headers in comment lines or strings,
        regrowing every load's window, in time the square of the lines; a header a stream's data hides once the
@@ -1451,5 +1451,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#511]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/511
 [#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
 [#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
-[#S11]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/S11
+[#522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/522
 [#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514

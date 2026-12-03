@@ -24,9 +24,12 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **The differential.** 2,780 damaged variants of the committed documents identical to `main`; of 304 outer files
   embedding corpus PDFs raw, every difference an improvement (the attached file's `/Encrypt`, `/ID` and `/Info` no
   longer merged).
-- **Mutation.** MUTATION_SUMMARY
+- **Mutation.** 95 mutants over the defenses among the changed lines: 43 killed by the tests the batch had, 31 by
+  tests written for them, 20 equivalent, each reason upheld by a second agent, and one, S11, which only a test asserting
+  a defect kills: a rebuild replaying a scan memo merges an attached file's trailers that a scanning rebuild leaves out
+  (ADR 50), filed ([#522]). The patch's coverage whole.
 - **Filed.** [#512] under M02 (the attached file a cut serves as the document), [#513] (the attached files' ends, the
-  catalog search after a guard's cut, the rebuild's trailer guard reported per stream) and [#S11] (a memo's replay
+  catalog search after a guard's cut, the rebuild's trailer guard reported per stream) and [#522] (a memo's replay
   merging an attached file's trailers, ADR 50) under M23.
 - **Checks.** The batch check at the round's head and at the last; CI green, the integration suite and the inlining
   check among it; `Remote corpus` run 161 green on its branch; the site built.
@@ -2163,4 +2166,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#511]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/511
 [#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
 [#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
-[#S11]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/S11
+[#522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/522
