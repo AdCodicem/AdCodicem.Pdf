@@ -3578,7 +3578,7 @@ public class HostileInputTests
     [InlineData("a table", "/Length 5", false)]
     [InlineData("a cross-reference stream, its end-of-file marker lost", "/Length 5", false)]
     [InlineData("a cross-reference stream after a content stream, its end-of-file marker lost", "/Length 5", true)]
-    [InlineData("a cross-reference stream past a stream past the scan's window, a source giving nothing where the search for its end reads", "/Length 9 0 R", true)]
+    [InlineData("a cross-reference stream past a stream past the scan's window, a source giving nothing where the search for its end reads", "/Length 9 0 R", false)]
     public void The_trailers_of_an_encrypted_file_attached_whole_whose_length_a_rebuild_cannot_confirm_are_merged_only_past_where_its_bytes_end_its_data(
         string inner, string dictionary, bool encrypted)
     {
@@ -3588,8 +3588,9 @@ public class HostileInputTests
         // the document's, merged under the document's, which lacks /Encrypt: the document opened encrypted. The attached
         // file's trailers are its own up to the endstream its end-of-file marker precedes, past a stream of its own too,
         // and past the window the scan holds. Where that marker is lost, the data ends at its first endstream, and what lies
-        // past it is taken as the document's; and so where the source gives nothing where the search for that marker reads
-        // past the window, a read shorter than asked holding the end of the data, as every read does (#52, #354).
+        // past it is taken as the document's. Where the source gives nothing where the search for that marker reads past the
+        // window, a read shorter than asked holding the end of the data, as every read does (#52, #354), the walk that counts
+        // the data's nesting from its start reads the marker where the source gives it.
         const string Encrypt = "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>";
         var attached = new HandWrittenFile(version: "1.5");
         var objects = new Dictionary<int, long>
@@ -3708,6 +3709,154 @@ public class HostileInputTests
         document.Trailer.GetRaw(PdfName.Encrypt).Should().BeNull();
         document.GetObject(1).ToString().Should().Be(sound.GetObject(1).ToString());
         document.ObjectNumbers.Should().BeEquivalentTo([1, 2, 3]);
+    }
+
+    [Theory]
+    [InlineData("an attached PDF file that ends with its end-of-file marker", "past the data")]
+    [InlineData("an attached PDF file that ends with a Ctrl-Z past its end-of-file marker", "past the data")]
+    [InlineData("an attached PDF file that ends with junk past its end-of-file marker", "past the data")]
+    [InlineData("an attached PDF file that ends with 600 NUL bytes past its end-of-file marker", "past the data")]
+    [InlineData("a text that starts with a PDF file's header", "past the data")]
+    [InlineData("an attached PDF file that ends with a Ctrl-Z past its end-of-file marker", "inside the data")]
+    [InlineData("an attached PDF file whose header a comment longer than a first read follows", "inside the data")]
+    public void A_file_cut_past_or_inside_data_that_starts_with_a_file_header_serves_the_document_s_objects_alone(string shape, string cut)
+    {
+        // Stream 8, whose length object 9 lies ten values before it, holds data that starts with a file header; the document's
+        // objects 14 to 18 follow it, and the file is cut before 18 or inside the data. Cut past data whose end the rebuild's
+        // scan did not recognize, the file was taken for cut inside it, and 14 to 17 were served as none (#512).
+        var data = shape switch
+        {
+            "an attached PDF file that ends with its end-of-file marker" => Attached("%PDF-1.4\n", ""),
+            "an attached PDF file that ends with a Ctrl-Z past its end-of-file marker" => Attached("%PDF-1.4\n", "\u001a"),
+            "an attached PDF file that ends with junk past its end-of-file marker" => Attached("%PDF-1.4\n", "some junk bytes\n"),
+            "an attached PDF file that ends with 600 NUL bytes past its end-of-file marker" => Attached("%PDF-1.4\n", new string('\0', 600)),
+            "a text that starts with a PDF file's header" => "%PDF-1.7 is the version this note talks about.",
+            _ => Attached("%PDF-1.4\n%" + new string('x', 100) + "\n", ""),
+        };
+        var dictionary = string.Create(
+            CultureInfo.InvariantCulture, $"<< {(shape.StartsWith("a text", StringComparison.Ordinal) ? "/Subtype /Text" : "/Type /EmbeddedFile")} /Length 9 0 R >>\nstream\n");
+        var file = new HandWrittenFile(version: "1.4");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Outer true >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [9] = file.Object(9, data.Length.ToString(CultureInfo.InvariantCulture)),
+        };
+
+        for (var number = 20; number < 30; number++)
+        {
+            rows[number] = file.Object(number, string.Create(CultureInfo.InvariantCulture, $"<< /Filler {number} >>"));
+        }
+
+        var dataStart = file.Position + "8 0 obj\n".Length + dictionary.Length;
+        rows[8] = file.Object(8, dictionary + data + "\nendstream");
+
+        for (var number = 14; number < 18; number++)
+        {
+            rows[number] = file.Object(number, string.Create(CultureInfo.InvariantCulture, $"(outer {number})"));
+        }
+
+        var end = cut == "past the data" ? file.Position : dataStart + data.IndexOf("xref", StringComparison.Ordinal);
+        rows[18] = file.Object(18, "(outer 18)");
+        file.Table(30, rows, "/Size 30 /Root 1 0 R");
+        using var sound = PdfDocument.Open(file.Bytes);
+
+        using var document = PdfDocument.Open(file.Bytes.AsMemory(0, (int)end));
+
+        int[] filled = [1, 2, 8, 9, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29];
+        int[] expected = cut == "past the data" ? [.. filled, 14, 15, 16, 17] : filled;
+        document.WasRepaired.Should().BeTrue();
+        document.ObjectNumbers.Should().BeEquivalentTo(expected);
+
+        foreach (var number in expected)
+        {
+            Described(document.GetObject(number)).Should().StartWith(Described(sound.GetObject(number)).Split(" +data")[0], $"object {number}");
+        }
+
+        // A PDF file whose catalog says it is attached: content stream 4, then object 13 and its table, then end.
+        static string Attached(string header, string end)
+        {
+            var pdf = new HandWrittenFile(version: "1.4");
+            var text = Encoding.Latin1.GetString(pdf.Bytes);
+            var rows = new Dictionary<int, long>
+            {
+                [1] = pdf.Object(1, "<< /Type /Catalog /Pages 2 0 R /Inner true >>"),
+                [2] = pdf.Object(2, "<< /Type /Pages /Kids [] /Count 0 /InnerPages true >>"),
+                [4] = pdf.Object(4, "<< /Length 16 >>\nstream\nBT (inner) Tj ET\nendstream"),
+                [13] = pdf.Object(13, "(inner thirteen)"),
+            };
+            pdf.Table(14, rows, "/Size 14 /Root 1 0 R");
+            return header + Encoding.Latin1.GetString(pdf.Bytes)[text.Length..] + end;
+        }
+
+        static string Described(PdfObject? value) => value switch
+        {
+            PdfStream stream => Described(stream.Dictionary) + " +data" + stream.GetRawBytes().Length.ToString(CultureInfo.InvariantCulture),
+            PdfDictionary dictionary => string.Join(' ', dictionary.Select(entry => entry.Key + " " + entry.Value)),
+            null => "none",
+            _ => value.ToString() ?? "",
+        };
+    }
+
+    [Theory]
+    [InlineData("its endstream, then the document's objects")]
+    [InlineData("its endstream, then the end of the file")]
+    [InlineData("the document's objects, none a stream")]
+    [InlineData("the document's update")]
+    public void A_file_whose_attached_file_was_cut_inside_one_of_its_streams_serves_the_document_s_catalog(string after)
+    {
+        // Stream 8, whose length names no object, holds a PDF file cut inside its stream 24, whose direct length runs past
+        // what follows: the endstream of 8, or the document's objects, or an update appended to the cut file; the file ends
+        // before its last startxref. Stream 23 before it takes its length from object 25. The rebuild's scan, finding no end that the attached file's bytes give, took the file
+        // for cut inside that data, and served none of the document's objects past it, nor its update's catalog, or took the
+        // attached file's objects for the document's (#512).
+        const string Truncated = "%PDF-1.4\n21 0 obj\n<< /Type /Catalog /Pages 22 0 R /Inner true >>\nendobj\n" +
+            "22 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n23 0 obj\n<< /Length 25 0 R >>\nstream\r\nq Q\r\nendstream\nendobj\n" +
+            "25 0 obj\n3\nendobj\n24 0 obj\n<< /Length 400 /Length1 1000 >>\nstream\n";
+        var data = Truncated + new string('x', 100) + "\n";
+        var file = new HandWrittenFile(version: "1.4");
+        var catalogFirst = after is "its endstream, then the end of the file" or "the document's update";
+
+        if (catalogFirst)
+        {
+            file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Outer true >>");
+            file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        }
+
+        if (after.StartsWith("its endstream", StringComparison.Ordinal))
+        {
+            file.Object(8, "<< /Type /EmbeddedFile /Length 99 0 R >>\nstream\n" + data + "endstream");
+        }
+        else
+        {
+            file.Raw("8 0 obj\n<< /Type /EmbeddedFile /Length 99 0 R >>\nstream\n" + data);
+        }
+
+        if (after != "its endstream, then the end of the file")
+        {
+            file.Object(1, after == "the document's update" ? "<< /Type /Catalog /Pages 2 0 R /Outer true /Updated true >>" : "<< /Type /Catalog /Pages 2 0 R /Outer true >>");
+            file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+
+            if (after != "the document's objects, none a stream")
+            {
+                file.Object(5, "<< /Length 3 >>\nstream\nq Q\nendstream");
+            }
+
+            file.Raw("trailer\n<< /Size 9 /Root 1 0 R >>\n");
+        }
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var catalog = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject;
+        document.WasRepaired.Should().BeTrue();
+        catalog.GetRaw(PdfName.Get("Outer")).Should().Be(PdfBoolean.True);
+        catalog.ContainsKey(PdfName.Get("Updated")).Should().Be(after == "the document's update");
+        document.GetObject(8).Should().BeOfType<PdfStream>();
+
+        if (after.StartsWith("its endstream", StringComparison.Ordinal))
+        {
+            document.ObjectNumbers.Should().NotContain([21, 22, 23, 24, 25]);
+        }
     }
 
     [Fact]

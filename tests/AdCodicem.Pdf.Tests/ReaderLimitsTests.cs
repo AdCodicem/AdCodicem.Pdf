@@ -3309,56 +3309,110 @@ public class ReaderLimitsTests
     }
 
     [Theory]
-    [InlineData("a later attached PDF file that writes its own object of the length's number, its value ending the data at that file's endstream")]
-    [InlineData("a revision's last stream that lost its endstream, the update writing its length's object past a stream of its own")]
-    [InlineData("an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, its length's object after it")]
-    [InlineData("an attached PDF file that ends with a second end-of-file marker, its length's object after it")]
-    [InlineData("an attached PDF file that ends with junk past its end-of-file marker, its length's object after it")]
-    [InlineData("an attached PDF file whose content stream shows an end-of-file marker, its length's object after it")]
-    public void A_file_a_guard_sends_into_a_rebuild_serves_its_objects_as_its_index_does_where_the_search_for_a_length_s_object_meets_another_file_or_revision(string shape)
+    [InlineData("an attached PDF file that attaches one of its own past its first endstream, its length's object after it", "a guard")]
+    [InlineData("an attached PDF file that attaches one of its own past its first endstream, its length's object after it", "a startxref off by seven bytes")]
+    [InlineData("an attached FDF file, then an attached PDF file, then their lengths' objects", "a guard")]
+    [InlineData("an attached FDF file, then an attached PDF file, then their lengths' objects", "a startxref off by seven bytes")]
+    [InlineData("a revision's last stream that lost its endstream, the update writing its length's object past a stream of its own", "a guard")]
+    [InlineData("an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, its length's object after it", "a guard")]
+    [InlineData("an attached PDF file that ends with a second end-of-file marker, its length's object after it", "a guard")]
+    [InlineData("an attached PDF file that ends with junk past its end-of-file marker, its length's object after it", "a guard")]
+    [InlineData("an attached PDF file whose content stream shows an end-of-file marker, its length's object after it", "a guard")]
+    public void A_rebuilt_file_serves_its_objects_as_its_index_does_where_the_search_for_a_length_s_object_meets_another_file_or_revision(string shape, string damage)
     {
         // Object 8 is a stream whose indirect /Length names object 9, which the rebuild's scan finds among none of the values
-        // before the stream; MaxXRefSectionLength cuts the table. Every object is served as the index serves it (#391).
+        // before the stream; MaxXRefSectionLength cuts the table, or the startxref names no section. Every object is served as
+        // the index serves it (#391).
         var file = shape switch
         {
-            "a later attached PDF file that writes its own object of the length's number, its value ending the data at that file's endstream" => LaterFile(),
+            "an attached PDF file that attaches one of its own past its first endstream, its length's object after it" => Nested(),
+            "an attached FDF file, then an attached PDF file, then their lengths' objects" => Siblings(),
             "a revision's last stream that lost its endstream, the update writing its length's object past a stream of its own" => LostEndStream(),
             _ => Attached(shape),
         };
 
         using var intact = PdfDocument.Open(file);
-        using var rebuilt = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } });
+        using var rebuilt = damage == "a guard"
+            ? PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 16 } })
+            : PdfDocument.Open(StartXRefMoved(file, 7));
 
         rebuilt.WasRepaired.Should().BeTrue();
-        rebuilt.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionLength);
+        rebuilt.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitXRefSectionLength).Should().Be(damage == "a guard");
 
         foreach (var number in intact.ObjectNumbers.Union(rebuilt.ObjectNumbers).ToList())
         {
             Served(rebuilt, number).Should().Be(Served(intact, number), "the rebuild serves object {0} as the index does", number);
         }
 
-        // Object 9 comes ten values before attached file 8; attached file 14, past object 13, writes its own object 9, whose
-        // value ends 8's data at 14's own stream's endstream.
-        static byte[] LaterFile()
+        // Attached file 8 writes content stream 4, then attached file 5, then object 13 and its table, as the file it
+        // attaches does; object 9, 8's length, follows 8.
+        static byte[] Nested()
         {
-            const string Data = "%PDF-1.4\n%%EOF";
-            var pdf = new HandWrittenFile();
-            var rows = new Dictionary<int, long> { [1] = pdf.Object(1, Catalog), [2] = pdf.Object(2, Pages), [9] = pdf.Object(9, Data.Length.ToString(CultureInfo.InvariantCulture)) };
-            Fillers(pdf, rows);
-            rows[8] = pdf.Position;
-            pdf.Raw("8 0 obj\n<< /Type /EmbeddedFile /Length 9 0 R >>\nstream\n");
-            var dataStart = pdf.Position;
-            pdf.Raw(Data + "\nendstream\nendobj\n");
-            rows[13] = pdf.Object(13, "(thirteen)");
-            const string Head = "%PDF-1.4\n9 0 obj LLLLLLLLLL endobj\n5 0 obj << /Length 3 >> stream\nabc";
-            const string Inner = Head + "\nendstream endobj\n%%EOF";
-            var header = string.Create(CultureInfo.InvariantCulture, $"14 0 obj\n<< /Type /EmbeddedFile /Length {Inner.Length} >>\nstream\n");
-            var length = pdf.Position + header.Length + Head.Length - dataStart;
-            rows[14] = pdf.Position;
-            pdf.Raw(header + Inner.Replace("LLLLLLLLLL", length.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal) + "\nendstream\nendobj\n");
-            rows[15] = pdf.Object(15, "(fifteen)");
-            pdf.Table(30, rows, "/Size 30 /Root 1 0 R");
+            var inner = AttachablePdf("C", null);
+            var data = AttachablePdf("A", inner);
+            var pdf = new HandWrittenFile(version: "1.4");
+            var rows = new Dictionary<int, long>
+            {
+                [1] = pdf.Object(1, Catalog),
+                [2] = pdf.Object(2, Pages),
+                [8] = pdf.Object(8, "<< /Type /EmbeddedFile /Length 9 0 R >>\nstream\n" + data + "\nendstream"),
+                [9] = pdf.Object(9, data.Length.ToString(CultureInfo.InvariantCulture)),
+                [13] = pdf.Object(13, "(thirteen)"),
+            };
+            pdf.Table(14, rows, "/Size 14 /Root 1 0 R");
             return pdf.Bytes;
+        }
+
+        // Attached files 8, an FDF file whose length object 10 is, and 11, a PDF file whose length object 12 is, written in a
+        // row, then 10 and 12.
+        static byte[] Siblings()
+        {
+            const string Fdf = "%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [] >> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+            var data = AttachablePdf("B", null);
+            var pdf = new HandWrittenFile(version: "1.4");
+            var rows = new Dictionary<int, long>
+            {
+                [1] = pdf.Object(1, Catalog),
+                [2] = pdf.Object(2, Pages),
+                [8] = pdf.Object(8, "<< /Type /EmbeddedFile /Length 10 0 R >>\nstream\n" + Fdf + "\nendstream"),
+                [11] = pdf.Object(11, "<< /Type /EmbeddedFile /Length 12 0 R >>\nstream\n" + data + "\nendstream"),
+                [10] = pdf.Object(10, Fdf.Length.ToString(CultureInfo.InvariantCulture)),
+                [12] = pdf.Object(12, data.Length.ToString(CultureInfo.InvariantCulture)),
+                [13] = pdf.Object(13, "(thirteen)"),
+            };
+            pdf.Table(14, rows, "/Size 14 /Root 1 0 R");
+            return pdf.Bytes;
+        }
+
+        // A PDF file whose catalog says it is file tag's: content stream 4, then attached file 5 where attached is given,
+        // then object 13 and its table.
+        static string AttachablePdf(string tag, string? attached)
+        {
+            var pdf = new HandWrittenFile(version: "1.4");
+            var rows = new Dictionary<int, long>
+            {
+                [1] = pdf.Object(1, $"<< /Type /Catalog /Pages 2 0 R /Inner ({tag}) >>"),
+                [2] = pdf.Object(2, $"<< /Type /Pages /Kids [] /Count 0 /InnerPages ({tag}) >>"),
+                [4] = pdf.Object(4, string.Create(CultureInfo.InvariantCulture, $"<< /Length 15 >>\nstream\nBT ({tag}) Tj ET   \nendstream")),
+            };
+
+            if (attached is not null)
+            {
+                rows[5] = pdf.Object(5, string.Create(CultureInfo.InvariantCulture, $"<< /Type /EmbeddedFile /Length {attached.Length} >>\nstream\n{attached}\nendstream"));
+            }
+
+            rows[13] = pdf.Object(13, $"(inner thirteen {tag})");
+            pdf.Table(14, rows, "/Size 14 /Root 1 0 R");
+            return Encoding.Latin1.GetString(pdf.Bytes);
+        }
+
+        static byte[] StartXRefMoved(byte[] bytes, int by)
+        {
+            var text = Encoding.Latin1.GetString(bytes);
+            var at = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
+            var end = text.IndexOf('\n', at);
+            var offset = long.Parse(text[at..end], CultureInfo.InvariantCulture) + by;
+            return Encoding.Latin1.GetBytes(text[..at] + offset.ToString(CultureInfo.InvariantCulture) + text[end..]);
         }
 
         // Content stream 8, the first revision's last object, lost its endstream; the update writes stream 12, then object 9

@@ -1437,12 +1437,14 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Gives where the scan passes the data of the attached file that starts at <paramref name="dataStart"/>
     /// (<see cref="StartsAttachedFile"/>), whose length it could not confirm, where the file's bytes say where that file
-    /// ends: past the first <c>endstream</c>, from the data's first one on, that an end-of-file marker precedes
-    /// (<see cref="AttachedDataEnd"/>), where the <c>startxref</c> before that marker, read from the data's start, names a
-    /// section of the attached file (<see cref="NamesOwnSection"/>); or, where no such <c>endstream</c> follows and no
-    /// direct length ends the data within the file (<paramref name="unbounded"/>), at the end of the file, cut inside that
-    /// data (<see cref="IsCutInAttachedFile"/>). -1 where they do not say: the data is then read as the bytes give it
-    /// (<see cref="ScanState.Passed"/>).
+    /// ends: past the first <c>endstream</c>, from the data's first one on, that an end-of-file marker precedes, white space
+    /// alone between (<see cref="AttachedDataEnd"/>), or, where that one is none of the attached file's, past the one its
+    /// nesting gives (<see cref="NestedFileEnd"/>), where the <c>startxref</c> before that marker, read from the data's
+    /// start, names a section of the attached file (<see cref="NamesOwnSection"/>), or where the nesting ends the data at
+    /// an <c>endstream</c> no marker precedes, short of a stream's length, the attached file cut inside that stream; or,
+    /// where the nesting runs the data to the end of the file and no direct length ends it within the file
+    /// (<paramref name="unbounded"/>), at the end of the file, cut inside that data (<see cref="IsCutInAttachedFile"/>). -1
+    /// where they do not say: the data is then read as the bytes give it (<see cref="ScanState.Passed"/>).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -1453,14 +1455,14 @@ internal sealed partial class PdfFileReader
     /// </para>
     /// <para>
     /// The marker alone does not end the data: the attached file may have lost its own end, and the first marker an
-    /// <c>endstream</c> follows past there be a later attached file's, the document's objects lying between. A
-    /// <c>startxref</c> that names a section of the file attached at <paramref name="dataStart"/> is that file's, which a
-    /// later attached file's, read from another start, names only by a coincidence. An attached file whose marker no
-    /// <c>startxref</c> precedes within the bytes read, or whose <c>startxref</c> names no section — an FDF file, a file
-    /// whose offsets a damage moved — has its data read as before.
+    /// <c>endstream</c> follows past there be a later attached file's, the document's objects lying between, or a file
+    /// the attached file attaches in turn. A <c>startxref</c> that names a section of the file attached at
+    /// <paramref name="dataStart"/> is that file's, which another file's, read from another start, names only by a
+    /// coincidence. An attached file whose marker no <c>startxref</c> precedes within the bytes read, or whose
+    /// <c>startxref</c> names no section — an FDF file, a file whose offsets a damage moved — has its data read as before.
     /// </para>
     /// <para>
-    /// The reads are those of <see cref="AttachedDataEnd"/>, which a scan makes once for each byte of the file, the
+    /// The reads are those of <see cref="AttachedDataEnd"/> and <see cref="NestedFileEnd"/>, the
     /// <see cref="PdfObjectParser.EndObjLookahead"/> bytes before the marker and at the section named, and the tail of the
     /// file once a scan; their bounds are not guards (ADR 34): past them, the data is read as before, a confirmation lost,
     /// never a wrong one.
@@ -1482,12 +1484,294 @@ internal sealed partial class PdfFileReader
         var firstEnd = FindEndStream(dataStart, held, ref scan);
         var end = AttachedDataEnd(dataStart, firstEnd, span, windowStart, ref scan);
 
-        if (scan.AttachedEnd >= firstEnd)
+        if (scan.AttachedEnd >= firstEnd && NamesOwnSection(dataStart, end, span, windowStart))
         {
-            return NamesOwnSection(dataStart, end) ? end + StreamEnds.EndStreamKeyword.Length : -1;
+            return end + StreamEnds.EndStreamKeyword.Length;
         }
 
-        return unbounded && IsCutInAttachedFile(dataStart, ref scan) ? _source.Length : -1;
+        end = NestedFileEnd(dataStart, span, windowStart, ref scan, out var marker);
+
+        if (end >= 0)
+        {
+            return marker < 0 || NamesOwnSection(dataStart, marker + EndOfFileMarker.Length, span, windowStart) ? end + StreamEnds.EndStreamKeyword.Length : -1;
+        }
+
+        return end == NestUnended && unbounded && IsCutInAttachedFile(dataStart, span, windowStart, ref scan) ? _source.Length : -1;
+    }
+
+    /// <summary><see cref="NestedFileEnd"/> where the data runs to the end of the file.</summary>
+    private const long NestUnended = -1;
+
+    /// <summary><see cref="NestedFileEnd"/> where a read the source gives short, or the reads' bound, ends the walk.</summary>
+    private const long NestUntold = -2;
+
+    /// <summary>
+    /// <see cref="NestedFileEnd"/> where an object header or a stream lies short of the end of a stream of the data
+    /// (<see cref="LosesStream"/>), or where the data's first <c>endstream</c> follows no object header.
+    /// </summary>
+    private const long NestLost = -3;
+
+    /// <summary>
+    /// How many bytes each read of <see cref="NestedFileEnd"/> holds past the last keyword it tries: those a keyword that
+    /// starts there looks on to — a <c>stream</c> keyword, the white space and the file header past it, the byte past a
+    /// keyword; the next read tries those that start past there.
+    /// </summary>
+    private const int NestLookAhead = 80;
+
+    /// <summary>
+    /// How many bytes before a <c>stream</c> keyword <see cref="AwaitedDataEnd"/> searches for its dictionary's
+    /// <c>/Length</c>.
+    /// </summary>
+    private const int NestLengthLookBehind = 128;
+
+    /// <summary>
+    /// How many bytes of the read before each read of <see cref="NestedFileEnd"/> repeats, before those it tries first: those
+    /// a keyword that starts there looks back on — the dictionary before a <c>stream</c> keyword
+    /// (<see cref="NestLengthLookBehind"/>), the white space and the keyword before a file header, the byte before a keyword.
+    /// </summary>
+    private const int NestLookBehind = 256;
+
+    /// <summary>
+    /// Gives where the data of the attached file that starts at <paramref name="dataStart"/> ends as its nesting says: the
+    /// first <c>endstream</c> that brings to 0 a count that starts at 1, that each data start of a file the data attaches in
+    /// turn adds 1 to (<see cref="CountAttachedStarts"/>), and that each <c>endstream</c> takes 1 from that an end-of-file
+    /// marker precedes since the <c>endstream</c> before it, or the data's start, no object header's <c>obj</c> between
+    /// them (<see cref="HoldsObjToken"/>), whatever else lies between — a Ctrl-Z, junk, padding of any length —, as a file
+    /// attached whole ends, or that comes short of the end a stream's direct length gives (<see cref="LosesStream"/>), the
+    /// end of the data of a file cut inside that stream; <paramref name="marker"/> is where the last such marker starts, -1
+    /// where none precedes that <c>endstream</c>. <see cref="NestLost"/> where an object header or a <c>stream</c> keyword
+    /// comes short of that end: a file cut inside one of its streams, the bytes past there the document's or another
+    /// file's, its data's end lost; and where the data's first <c>endstream</c>, no marker before it, follows no object
+    /// header, as text that starts with a file header's bytes does, which holds no object an attached file could lend the
+    /// document. <see cref="NestUnended"/> where none does up to the end of the file; <see cref="NestUntold"/> where a read the source
+    /// gives short, or the reads the walks of a scan may make together (<see cref="ScanState.NestRead"/>, at most
+    /// <see cref="LengthSearchReadPasses"/> readings of the file), end the walk.
+    /// </summary>
+    /// <remarks>
+    /// The end of a file the attached file attaches whole, raw, is then none of its own, nor a marker the attached file's
+    /// incremental update follows, nor a first-page trailer's: an object header follows those. The bytes come from the piece
+    /// the scan holds where it holds a read whole, from the file otherwise, in reads that grow from <see cref="XRefWindow"/>
+    /// to <see cref="ScanChunkSize"/>, each twice the one before, each repeating <see cref="NestLookBehind"/> bytes of the
+    /// one before, so that where the reads end changes nothing. A walk reads from the data's start to its end; the data so
+    /// ended is passed, and the next walk starts past it, but where the attached file's <c>startxref</c> names none of its
+    /// sections, the data is read as the bytes give it, and the walk from a nested file's start reads again what the one
+    /// before read: the reads' bound keeps a file of nested starts to a few readings of it. Not a guard
+    /// (<see cref="AttachedFileEnd"/>).
+    /// </remarks>
+    /// <param name="dataStart">Where the attached file's data starts.</param>
+    /// <param name="span">The piece the scan holds.</param>
+    /// <param name="windowStart">Where the piece starts in the file.</param>
+    /// <param name="scan">Where the scan stands.</param>
+    /// <param name="marker">Where the end-of-file marker before the <c>endstream</c> found starts, or -1.</param>
+    private long NestedFileEnd(long dataStart, ReadOnlySpan<byte> span, long windowStart, ref ScanState scan, out long marker)
+    {
+        marker = -1;
+        var holdsHeader = false;
+        var depth = 1L;
+        var pending = -1L;
+        var open = -1L;
+        var first = true;
+        var position = dataStart;
+        var from = 0;
+        var size = XRefWindow;
+
+        while (scan.NestRead < LengthSearchReadBound)
+        {
+            var asked = (int)Math.Min(size, _source.Length - position);
+            var held = position >= windowStart && position - windowStart + asked <= span.Length;
+            using var window = held ? PdfWindow.Empty : _source.GetWindow(position, asked);
+            var bytes = held ? span.Slice((int)(position - windowStart), asked) : window.Memory.Span;
+            scan.NestRead += bytes.Length;
+            var last = position + asked >= _source.Length;
+
+            if (bytes.Length < asked)
+            {
+                return NestUntold;
+            }
+
+            var done = last ? bytes.Length : bytes.Length - NestLookAhead;
+
+            while (true)
+            {
+                var found = bytes[from..].IndexOf(StreamEnds.EndStreamKeyword);
+                var ends = found >= 0 && from + found < done;
+                var to = ends ? from + found : Math.Max(from, done);
+                depth += CountAttachedStarts(bytes, from, to);
+
+                if (LosesStream(bytes, position, from, to, ends, ref open, out var early))
+                {
+                    return NestLost;
+                }
+
+                var since = bytes[from..Math.Min(bytes.Length, to + EndOfFileMarker.Length - 1)].LastIndexOf(EndOfFileMarker);
+
+                if (since >= 0 && from + since < to)
+                {
+                    pending = position + from + since;
+                }
+
+                var after = pending >= position ? (int)(pending - position) + EndOfFileMarker.Length : from;
+
+                if (pending >= 0 && HoldsObjToken(bytes, after, to))
+                {
+                    pending = -1;
+                }
+
+                holdsHeader = holdsHeader || (first && HoldsObjToken(bytes, from, to));
+
+                if (!ends)
+                {
+                    break;
+                }
+
+                if ((pending >= 0 || early) && --depth == 0)
+                {
+                    marker = pending;
+                    return position + to;
+                }
+
+                if (first && !holdsHeader && pending < 0)
+                {
+                    return NestLost;
+                }
+
+                pending = -1;
+                first = false;
+                from = to + StreamEnds.EndStreamKeyword.Length;
+            }
+
+            if (last)
+            {
+                return NestUnended;
+            }
+
+            position += Math.Max(from, done) - NestLookBehind;
+            from = NestLookBehind;
+            size = Math.Min(2 * size, ScanChunkSize);
+        }
+
+        return NestUntold;
+    }
+
+    /// <summary>
+    /// Determines whether, between <paramref name="from"/> and <paramref name="to"/> in <paramref name="bytes"/>, read from
+    /// <paramref name="position"/>, an object header's <c>obj</c> or a <c>stream</c> keyword comes more than
+    /// <see cref="PdfObjectParser.EndObjLookahead"/> bytes short of the end a stream of the attached data awaits, its direct
+    /// length's (<paramref name="open"/>, -1 where none is awaited), which the data of a stream its writer wrote whole holds
+    /// only by a coincidence; <paramref name="early"/> tells whether, where <paramref name="ends"/>, the <c>endstream</c> at
+    /// <paramref name="to"/> does. Each <c>stream</c> keyword, a whole token, then awaits the end of its own data
+    /// (<see cref="AwaitedDataEnd"/>), and an <c>endstream</c> ends what is awaited.
+    /// </summary>
+    private bool LosesStream(ReadOnlySpan<byte> bytes, long position, int from, int to, bool ends, ref long open, out bool early)
+    {
+        var at = from;
+        early = false;
+
+        while (true)
+        {
+            var keyword = FindToken(bytes, "stream"u8, at, to);
+            var until = Math.Max(at, keyword < 0 ? to : keyword);
+            var due = open - PdfObjectParser.EndObjLookahead;
+
+            if (open >= 0 && ((keyword >= 0 && position + keyword < due) || HoldsObjToken(bytes, at, (int)Math.Clamp(due - position, at, until))))
+            {
+                return true;
+            }
+
+            if (keyword < 0)
+            {
+                early = ends && open >= 0 && position + to < due;
+                break;
+            }
+
+            open = AwaitedDataEnd(bytes, position, keyword);
+            at = keyword + "stream"u8.Length;
+        }
+
+        open = ends ? -1 : open;
+        return false;
+    }
+
+    /// <summary>
+    /// Gives where the data of the stream whose <c>stream</c> keyword starts at <paramref name="keyword"/> in
+    /// <paramref name="bytes"/>, read from <paramref name="position"/>, ends as the direct <c>/Length</c> of its dictionary
+    /// says, within the <see cref="NestLengthLookBehind"/> bytes before the keyword and past the last <c>obj</c> there, or
+    /// -1: where it has none there, an indirect one, or where a file header follows the keyword, white space alone between,
+    /// the data of a file attached in turn, whose own streams the walk tells.
+    /// </summary>
+    private long AwaitedDataEnd(ReadOnlySpan<byte> bytes, long position, int keyword)
+    {
+        var dataStart = keyword + "stream"u8.Length;
+        dataStart += bytes[dataStart] == (byte)'\r' && dataStart + 1 < bytes.Length && bytes[dataStart + 1] == (byte)'\n' ? 2 : 1;
+        var next = dataStart;
+
+        while (next < bytes.Length && next - dataStart < PdfObjectParser.EndObjLookahead && PdfCharacters.IsWhitespace(bytes[next]))
+        {
+            next++;
+        }
+
+        if (bytes[next..].StartsWith("%PDF-"u8) || bytes[next..].StartsWith("%FDF-"u8))
+        {
+            return -1;
+        }
+
+        var dictionary = bytes[Math.Max(0, keyword - NestLengthLookBehind)..keyword];
+        var lastObj = dictionary.LastIndexOf(ObjKeyword);
+        dictionary = dictionary[(lastObj < 0 ? 0 : lastObj + ObjKeyword.Length)..];
+
+        for (var end = dictionary.Length; dictionary[..end].LastIndexOf("/Length"u8) is var key and >= 0; end = key)
+        {
+            var keyEnd = key + "/Length"u8.Length;
+
+            if (keyEnd < dictionary.Length && !PdfCharacters.IsRegular(dictionary[keyEnd]))
+            {
+                var lexer = new PdfLexer(dictionary, keyEnd);
+                var length = lexer.Read();
+                return length.Kind == PdfTokenKind.Integer && length.Integer >= 0 && lexer.Read().Kind != PdfTokenKind.Integer
+                    ? position + dataStart + Math.Min(length.Integer, _source.Length)
+                    : -1;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Counts the file headers <c>%PDF-</c> and <c>%FDF-</c> that start between <paramref name="from"/> and
+    /// <paramref name="to"/> in <paramref name="bytes"/> where a <c>stream</c> keyword, a whole token, then white space alone
+    /// within the <see cref="PdfObjectParser.EndObjLookahead"/> bytes before them, precede them, as an attached file's data
+    /// starts (<see cref="StartsAttachedFile"/>): the keyword whose start or the byte before it <paramref name="bytes"/> do
+    /// not hold is not told.
+    /// </summary>
+    private static int CountAttachedStarts(ReadOnlySpan<byte> bytes, int from, int to)
+    {
+        var count = 0;
+
+        for (var at = from; at < to && bytes[at..to].IndexOf((byte)'%') is var found and >= 0; at += found + 1)
+        {
+            var header = at + found;
+
+            if (!bytes[header..].StartsWith("%PDF-"u8) && !bytes[header..].StartsWith("%FDF-"u8))
+            {
+                continue;
+            }
+
+            var keywordEnd = header;
+
+            while (keywordEnd > 0 && header - keywordEnd < PdfObjectParser.EndObjLookahead && PdfCharacters.IsWhitespace(bytes[keywordEnd - 1]))
+            {
+                keywordEnd--;
+            }
+
+            var keyword = keywordEnd - "stream"u8.Length;
+
+            if (keywordEnd < header && keyword > 0 && bytes[keyword..keywordEnd].SequenceEqual("stream"u8) && !PdfCharacters.IsRegular(bytes[keyword - 1]))
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -1517,18 +1801,23 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
-    /// Determines whether the <c>startxref</c> before the end-of-file marker that precedes the <c>endstream</c> at
-    /// <paramref name="endStream"/> (<see cref="EndsWithEndOfFileMarker"/>), within the
-    /// <see cref="PdfObjectParser.EndObjLookahead"/> bytes before it, names, read from <paramref name="dataStart"/>, a
-    /// section of the file attached there (<see cref="NamesAttachedSection"/>): the end of that file, not of a later one.
+    /// Determines whether the <c>startxref</c> before the last end-of-file marker within the
+    /// <see cref="PdfObjectParser.EndObjLookahead"/> bytes before <paramref name="until"/>, an <c>endstream</c> that marker
+    /// precedes with white space alone between (<see cref="AttachedDataEnd"/>) or that marker's end
+    /// (<see cref="NestedFileEnd"/>), within those bytes, names, read from <paramref name="dataStart"/>, a section of the
+    /// file attached there (<see cref="NamesAttachedSection"/>): the end of that file, not of another one. The bytes come
+    /// from the piece the scan holds where it holds them, from the file otherwise.
     /// </summary>
-    private bool NamesOwnSection(long dataStart, long endStream)
+    private bool NamesOwnSection(long dataStart, long until, ReadOnlySpan<byte> span, long windowStart)
     {
         Span<byte> bytes = stackalloc byte[PdfObjectParser.EndObjLookahead];
-        var start = Math.Max(dataStart, endStream - bytes.Length);
-        var wanted = (int)(endStream - start);
-        var held = bytes[.._source.Read(start, bytes[..wanted])];
-        var keyword = held.LastIndexOf(StartXRefKeyword);
+        var start = Math.Max(dataStart, until - bytes.Length);
+        var wanted = (int)(until - start);
+        ReadOnlySpan<byte> held = start >= windowStart && start - windowStart + wanted <= span.Length
+            ? span.Slice((int)(start - windowStart), wanted)
+            : bytes[.._source.Read(start, bytes[..wanted])];
+        var marker = held.LastIndexOf(EndOfFileMarker);
+        var keyword = held[..Math.Max(0, marker)].LastIndexOf(StartXRefKeyword);
 
         if (held.Length < wanted || keyword < 0 || (keyword > 0 && PdfCharacters.IsRegular(held[keyword - 1])))
         {
@@ -1536,23 +1825,22 @@ internal sealed partial class PdfFileReader
         }
 
         // The marker, a comment to the lexer, and white space alone follow the offset.
-        var lexer = new PdfLexer(held, keyword + StartXRefKeyword.Length);
+        var lexer = new PdfLexer(held[..(marker + EndOfFileMarker.Length)], keyword + StartXRefKeyword.Length);
         var offset = lexer.Read();
         return offset.Kind == PdfTokenKind.Integer && lexer.Read().Kind == PdfTokenKind.EndOfInput &&
-            NamesAttachedSection(dataStart, offset.Integer, start + keyword);
+            NamesAttachedSection(dataStart, offset.Integer, start + keyword, span, windowStart);
     }
 
     /// <summary>
     /// Determines whether the file is cut inside the data of the attached file that starts at <paramref name="dataStart"/>,
-    /// which no <c>endstream</c> an end-of-file marker precedes ends: the last <c>startxref</c> of the file, within its last
-    /// <see cref="TailSearchLength"/> bytes, the one a reader opens the file from, lies before that start, or there is none,
-    /// or none an offset the end of the file does not cut follows, the document's own lost with the file's end; or it names,
-    /// read from that start, a section
-    /// of the attached file (<see cref="NamesAttachedSection"/>), the file cut past the attached file's own <c>startxref</c>. A
-    /// <c>startxref</c> of the document's names, read from there, no section but by a coincidence: the document's end is
-    /// the file's, and its objects past the attached data are its own.
+    /// whose end its nesting does not give (<see cref="NestedFileEnd"/>): the last <c>startxref</c> of the file, within its
+    /// last <see cref="TailSearchLength"/> bytes, the one a reader opens the file from, lies before that start, or there is
+    /// none, or none an offset the end of the file does not cut follows, the document's own lost with the file's end; or it
+    /// names, read from that start, a section of the attached file (<see cref="NamesAttachedSection"/>), the file
+    /// cut past the attached file's own <c>startxref</c>. A <c>startxref</c> of the document's names, read from there, no
+    /// section but by a coincidence: the document's end is the file's, and its objects past the attached data are its own.
     /// </summary>
-    private bool IsCutInAttachedFile(long dataStart, ref ScanState scan)
+    private bool IsCutInAttachedFile(long dataStart, ReadOnlySpan<byte> span, long windowStart, ref ScanState scan)
     {
         if (scan.TailStartXRefAt == ScanState.TailUnread)
         {
@@ -1565,7 +1853,37 @@ internal sealed partial class PdfFileReader
         }
 
         return scan.TailStartXRefAt < dataStart || scan.TailStartXRefOffset < 0 ||
-            NamesAttachedSection(dataStart, scan.TailStartXRefOffset, scan.TailStartXRefAt);
+            NamesAttachedSection(dataStart, scan.TailStartXRefOffset, scan.TailStartXRefAt, span, windowStart);
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="bytes"/> hold an <c>obj</c> keyword that starts at <paramref name="from"/> or past it
+    /// and before <paramref name="to"/>, a whole token, as an object header's is, not the end of an <c>endobj</c>
+    /// (<see cref="FindToken"/>).
+    /// </summary>
+    private static bool HoldsObjToken(ReadOnlySpan<byte> bytes, int from, int to) => FindToken(bytes, ObjKeyword, from, to) >= 0;
+
+    /// <summary>
+    /// Gives where the first <paramref name="keyword"/> that starts at <paramref name="from"/> or past it and before
+    /// <paramref name="to"/> in <paramref name="bytes"/>, a whole token, starts, or -1: no regular byte before it, the
+    /// bytes' first aside, and one that is not after it — which one the bytes end with lacks.
+    /// </summary>
+    private static int FindToken(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> keyword, int from, int to)
+    {
+        var searched = bytes[..Math.Min(bytes.Length, to + keyword.Length - 1)];
+
+        for (; from < to && searched[from..].IndexOf(keyword) is var found and >= 0; from += found + 1)
+        {
+            var at = from + found;
+            var end = at + keyword.Length;
+
+            if ((at == 0 || !PdfCharacters.IsRegular(bytes[at - 1])) && end < bytes.Length && !PdfCharacters.IsRegular(bytes[end]))
+            {
+                return at;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -1602,9 +1920,11 @@ internal sealed partial class PdfFileReader
     /// Determines whether <paramref name="offset"/>, read from <paramref name="dataStart"/> as an attached file's offsets
     /// are, names a cross-reference section of that file before its <c>startxref</c> at <paramref name="before"/>: an
     /// <c>xref</c> keyword, or the header of a cross-reference stream, within the <see cref="PdfObjectParser.EndObjLookahead"/>
-    /// bytes there.
+    /// bytes there, from the piece the scan holds where it holds them, from the file otherwise. An offset of 0 names the
+    /// file's header, as a linearized file's first-page trailer writes it: the first-page section that follows the file's
+    /// linearization dictionary, where its first object is one, and no section otherwise.
     /// </summary>
-    private bool NamesAttachedSection(long dataStart, long offset, long before)
+    private bool NamesAttachedSection(long dataStart, long offset, long before, ReadOnlySpan<byte> span, long windowStart)
     {
         if (offset < 0 || offset >= before - dataStart)
         {
@@ -1613,7 +1933,10 @@ internal sealed partial class PdfFileReader
 
         var position = dataStart + offset;
         Span<byte> bytes = stackalloc byte[PdfObjectParser.EndObjLookahead];
-        var held = bytes[.._source.Read(position, bytes[..(int)Math.Min(bytes.Length, _source.Length - position)])];
+        var wanted = (int)Math.Min(bytes.Length, _source.Length - position);
+        ReadOnlySpan<byte> held = position >= windowStart && position - windowStart + wanted <= span.Length
+            ? span.Slice((int)(position - windowStart), wanted)
+            : bytes[.._source.Read(position, bytes[..wanted])];
         var lexer = new PdfLexer(held);
         var first = lexer.Read();
 
@@ -1623,7 +1946,16 @@ internal sealed partial class PdfFileReader
         }
 
         var generation = lexer.Read();
-        return first.Kind == PdfTokenKind.Integer && generation.Kind == PdfTokenKind.Integer && lexer.Read().IsKeyword(ObjKeyword);
+
+        if (first.Kind != PdfTokenKind.Integer || generation.Kind != PdfTokenKind.Integer || !lexer.Read().IsKeyword(ObjKeyword))
+        {
+            return false;
+        }
+
+        // Read from another file's start, a first-page trailer's 0 names that file's header, which an object follows too.
+        var opening = lexer.Read().Kind;
+        var key = lexer.Read();
+        return offset > 0 || (opening == PdfTokenKind.DictionaryStart && key.Kind == PdfTokenKind.Name && key.Text.SequenceEqual("Linearized"u8));
     }
 
     /// <summary>
@@ -2700,8 +3032,8 @@ internal sealed partial class PdfFileReader
     /// the first header decides, and one of another number, whose object holds no length, or that the search cannot read
     /// back gives -1: the next object, past the stream, is the length's, or the search would cross into what other
     /// streams and other revisions hold. -1 too where the end of a revision of the file lies between
-    /// <paramref name="from"/> and such a header (<see cref="FirstRevisionEnd"/>), or, in an attached file's data, a later
-    /// attached file's data's start (<see cref="FirstAttachedDataStart"/>) — whose objects are its own —, where none
+    /// <paramref name="from"/> and such a header (<see cref="FirstRevisionEnd"/>) — <paramref name="from"/> lies in a later
+    /// revision than the data where a damage took a revision's last stream's own <c>endstream</c> (#391) —, where none
     /// lies within <see cref="LengthHeaderSearchLength"/> bytes of <paramref name="from"/>, where a read the source gives
     /// short ends the search, or once the reads that confirm indirect lengths have read as much as they may.
     /// </summary>
@@ -2733,17 +3065,15 @@ internal sealed partial class PdfFileReader
             var bytes = held ? span.Slice((int)(position - windowStart), asked) : window.Memory.Span;
             _scanLengthBytes += bytes.Length;
 
-            // A keyword the read before held whole was tried there; a revision's end the read before cut is read whole here,
-            // and so is the start of a later attached file's data.
+            // A keyword the read before held whole was tried there; a revision's end the read before cut is read whole here.
             var index = (int)(next - position);
             var revisionEnd = FirstRevisionEnd(bytes, position);
-            var laterFile = attached ? FirstAttachedDataStart(bytes) : -1;
 
             while (index < bytes.Length && bytes[index..].IndexOf(ObjKeyword) is var found and >= 0)
             {
                 index += found;
 
-                if ((revisionEnd >= 0 && index > revisionEnd) || (laterFile >= 0 && index > laterFile))
+                if (revisionEnd >= 0 && index > revisionEnd)
                 {
                     return -1;
                 }
@@ -2766,7 +3096,7 @@ internal sealed partial class PdfFileReader
                 index++;
             }
 
-            if (revisionEnd >= 0 || laterFile >= 0 || bytes.Length < asked || position + bytes.Length >= limit)
+            if (revisionEnd >= 0 || bytes.Length < asked || position + bytes.Length >= limit)
             {
                 break;
             }
@@ -2776,56 +3106,6 @@ internal sealed partial class PdfFileReader
         }
 
         return -1;
-    }
-
-    /// <summary>
-    /// Gives where, in <paramref name="bytes"/>, a read of the search for an attached file's length's object
-    /// (<see cref="FindLengthHeader"/>), the first file's header <c>%PDF-</c> or <c>%FDF-</c> starts that starts a stream's
-    /// data: a <c>stream</c> keyword, a whole token, then white space alone before it, as a later attached file's data
-    /// starts (<see cref="StartsAttachedFile"/>); -1 where none does.
-    /// </summary>
-    /// <remarks>
-    /// Its objects are its own: one of the length's number there would confirm the length wherever its value ends the data
-    /// before an <c>endstream</c>, which the search then stops short of (#391). A writer puts an attached file's length
-    /// object right after its stream, not past a later one, and the search reads only as far as
-    /// <see cref="LengthHeaderSearchLength"/>.
-    /// </remarks>
-    private static int FirstAttachedDataStart(ReadOnlySpan<byte> bytes)
-    {
-        var first = -1;
-
-        foreach (var header in (ReadOnlySpan<int>)[0, 1])
-        {
-            var signature = header == 0 ? "%PDF-"u8 : "%FDF-"u8;
-
-            for (var from = 0; from < bytes.Length && bytes[from..].IndexOf(signature) is var found and >= 0; from += found + 1)
-            {
-                var at = from + found;
-
-                if (first >= 0 && at >= first)
-                {
-                    break;
-                }
-
-                var keywordEnd = at;
-
-                while (keywordEnd > 0 && PdfCharacters.IsWhitespace(bytes[keywordEnd - 1]))
-                {
-                    keywordEnd--;
-                }
-
-                var keyword = keywordEnd - "stream"u8.Length;
-
-                if (keywordEnd < at && keyword >= 0 && bytes[keyword..keywordEnd].SequenceEqual("stream"u8) &&
-                    (keyword == 0 || !PdfCharacters.IsRegular(bytes[keyword - 1])))
-                {
-                    first = at;
-                    break;
-                }
-            }
-        }
-
-        return first;
     }
 
     /// <summary>
@@ -2883,24 +3163,7 @@ internal sealed partial class PdfFileReader
         ReadOnlySpan<byte> following = held ? bytes.Slice(markerEnd, wanted) : after[.._source.Read(position + markerEnd, after[..wanted])];
         _scanLengthBytes += held || !counted ? 0 : wanted;
         var endStream = following.IndexOf(StreamEnds.EndStreamKeyword);
-
-        if (endStream < 0)
-        {
-            return true;
-        }
-
-        // A header's obj, a whole token, not the end of an endobj.
-        for (var from = 0; following[from..endStream].IndexOf(ObjKeyword) is var found and >= 0; from += found + 1)
-        {
-            var at = from + found;
-
-            if ((at == 0 || !PdfCharacters.IsRegular(following[at - 1])) && !PdfCharacters.IsRegular(following[at + ObjKeyword.Length]))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return endStream < 0 || HoldsObjToken(following[..endStream], 0, endStream);
     }
 
     /// <summary>
@@ -3591,6 +3854,12 @@ internal sealed partial class PdfFileReader
         /// <summary>The <c>endstream</c> the last search for where an attached file's data ends found, or -1 for none.</summary>
         public long AttachedEnd;
 
+        /// <summary>
+        /// How many bytes the walks that tell where an attached file's data ends by its nesting read (<see cref="NestedFileEnd"/>),
+        /// which <see cref="LengthSearchReadBound"/> bounds.
+        /// </summary>
+        public long NestRead;
+
         /// <summary><see cref="TailStartXRefAt"/> before the scan reads the file's tail.</summary>
         public const long TailUnread = -2;
 
@@ -3866,15 +4135,18 @@ internal sealed partial class PdfFileReader
     /// Notes in <see cref="ScanState.EndStreamRevisionEnd"/> where the last end-of-file marker in the first
     /// <paramref name="end"/> bytes of <paramref name="bytes"/>, read at <paramref name="position"/>, that ends a revision
     /// (<see cref="EndsRevision"/>) starts: the bytes the search for an <c>endstream</c> crosses (<see cref="FindEndStream"/>),
-    /// each read of which repeats more of the one before than a marker holds.
+    /// each read of which repeats more of the one before than a marker holds. The markers are tried from the last back,
+    /// up to the first that ends a revision: those that end none lie within the bytes before an <c>endstream</c> that a
+    /// marker's test reads, which the search crosses only up to its first.
     /// </summary>
     private void NoteRevisionEnds(ReadOnlySpan<byte> bytes, int end, long position, ref ScanState scan)
     {
-        for (var from = 0; bytes[from..end].IndexOf(EndOfFileMarker) is var found and >= 0; from += found + 1)
+        for (var to = end; bytes[..to].LastIndexOf(EndOfFileMarker) is var found and >= 0; to = found)
         {
-            if (EndsRevision(bytes, from + found, position, counted: false))
+            if (EndsRevision(bytes, found, position, counted: false))
             {
-                scan.EndStreamRevisionEnd = position + from + found;
+                scan.EndStreamRevisionEnd = position + found;
+                return;
             }
         }
     }

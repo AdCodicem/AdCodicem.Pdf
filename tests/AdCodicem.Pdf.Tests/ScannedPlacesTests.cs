@@ -3807,7 +3807,7 @@ public class ScannedPlacesTests
     {
         // An attached PDF file, object 6, whose length object 30 holds right before it, an endstream following that length: the
         // search confirms it, and the memo takes no place in its data. Five attached files before it, whose length's object
-        // the file lacks, each have the search read up to object 6's data, past a comment of padding: they spend its budget,
+        // the file lacks, each have the search read to the end of the file, past a comment of padding: they spend its budget,
         // four times the file, and object 6 is not confirmed. The memo then learns from object 30 where its data ends, and
         // holds every place in it as taken there — object 4, past the file's own stream and the data's first endstream,
         // among them (#363, #366).
@@ -3819,9 +3819,8 @@ public class ScannedPlacesTests
             text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n<< /Type /EmbeddedFile /Length 99 0 R >>\nstream\nxyz\nendstream\nendobj\n");
         }
 
-        text.Append('%').Append('p', 200_000).Append('\n')
-            .Append(CultureInfo.InvariantCulture, $"30 0 obj\n{Data.Length}\nendobj\n6 0 obj\n<< /Type /EmbeddedFile /Length 30 0 R >>\nstream\n")
-            .Append(Data).Append("endstream\nendobj\n");
+        text.Append(CultureInfo.InvariantCulture, $"30 0 obj\n{Data.Length}\nendobj\n6 0 obj\n<< /Type /EmbeddedFile /Length 30 0 R >>\nstream\n")
+            .Append(Data).Append("endstream\nendobj\n%").Append('p', 200_000).Append('\n');
         var written = text.ToString();
         var (file, four) = Sound(written, written.IndexOf("4 0 obj (inner)", StringComparison.Ordinal));
         using var document = PdfDocument.Open(file);
