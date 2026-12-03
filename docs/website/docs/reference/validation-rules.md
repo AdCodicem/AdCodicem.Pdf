@@ -172,9 +172,10 @@ run.
 
 | Rule | Severity | Meaning | Reads |
 |---|---|---|---|
-| `stream.length-wrong` | Warning | A stream's `/Length` is missing, is not an integer a stream can have, names an object that gives none, or gives another length than the data's (7.3.8.2), where an `endstream` ends the data: the reader takes the data up to that keyword, as every reader does. A length a guard cut or left out of the index is the guard's, judged by no stream rule. One finding per stream, at its object and where its data starts. | What the reader found of each reachable stream's length as it read the object; no data |
+| `stream.length-wrong` | Warning | A stream's `/Length` is missing, is not an integer a stream can have, names an object that gives none, or gives another length than the data's (7.3.8.2), where an `endstream` ends the data: the reader takes the data up to that keyword, as every reader does. A length a guard cut or left out of the index is the guard's, judged by no stream rule. One finding per stream, at its object and where its data starts. | What the reader found of each stream's length as it read the object — the streams reachable from the trailer, the object streams the index places objects in, and the cross-reference streams the chain read —; no data |
 | `stream.endstream-missing` | Warning | A stream's data is not followed by `endstream`, but the length it declares is one its object's `endobj` follows: the reader takes that length, which the file confirms. | As `stream.length-wrong` |
 | `stream.end-unconfirmed` | Error | Nothing the file holds confirms where a stream's data ends — no `endstream`, and no declared length its object's `endobj` follows —, or the data ends short of the length that confirmed it, at an object an index places inside it: the reader takes a length it cannot vouch is the stream's, up to the next object, the end of the file, or a declared length nothing confirms. A missing `endstream` is the file's fault even where a guard cut or left out the `/Length`. | As `stream.length-wrong` |
+| `stream.keyword-eol-wrong` | Warning | A stream's `stream` keyword is followed by spaces or tabs before its end of line (7.3.8.1), and its `/Length`, counted from past the end of line, ends before its `endstream`: the reader takes the data from there, as qpdf does. One finding per stream, at its object and where its data starts. | As `stream.length-wrong` |
 | `stream.decode-parms-mismatch` | Warning | A stream's `/DecodeParms` does not match its `/Filter` (Table 5): given without a filter, an array whose length is not the number of filters, one dictionary for several filters, a value or an element that is neither a dictionary nor null, or a parameter whose value its filter does not allow, which decoding replaced as other readers do (`filter.parameters-invalid`). A filter named by an inline image's abbreviation is read as the filter it names, and not judged; an image filter's own parameters are its decoder's. One finding per stream, naming its first fault. | Each reachable stream's dictionary and its filters' parameters; no data |
 | `stream.image-entry-wrong` | Warning | An image XObject lacks an entry its filter requires, or gives one a value its filter does not allow (8.9.5, Table 89): `/BitsPerComponent` or `/ColorSpace` missing where neither `/ImageMask true` nor `JPXDecode` supplies it; a depth other than 1, 2, 4, 8 or 16, other than 1 for a mask, a `CCITTFaxDecode` or a `JBIG2Decode` image, other than 8 for a `DCTDecode` image; a `/ColorSpace` on a mask. The filter that decides is the last. `/Width` and `/Height`, and a value of the wrong kind, are the object-shape rules'. One finding per image. | Each reachable image's dictionary; no data |
 | `stream.data-lost` | Error | A stream's data does not decode whole: Flate data cut short or corrupt, an end marker missing inside a unit, bytes that encode nothing passed over, an ASCII85 group past four bytes, predicted rows that do not fit — each a warning of `filter.failed` in the document's diagnostics. What decoded before the fault is kept, and what it was to give is lost or may be wrong. A content rule. One finding per stream, quoting what decoding met first. | Each reachable stream's data, decoded once ([below](#what-the-content-rules-decode)) |
@@ -363,6 +364,25 @@ does not list — one only a destination names —, or the `/Parent` of a page u
 What no hand-written rule reports stays the generated rules': a catalog without `/Type` or without `/Pages`, a node or
 a page without `/Type` or of the wrong one — `/Pagez`, a page typed `/Font`.
 
+### Annotations and destinations
+
+These rules read the document's navigation once (`NavigationWalk`): the outline from the catalog's `/Outlines`, each
+item's `/First` and `/Next` (12.3.3); the catalog's `/OpenAction` and `/AA`; each page's `/AA` and `/Annots`, and each
+annotation's `/Dest`, `/A` and `/AA` (12.5); each action's `/Next` (12.6.2); the interactive form's fields from
+`/Fields` and each field's `/Kids` and `/AA` (12.7.3); and the named destinations of the catalog's `/Dests` and of its
+`/Names` dictionary's `/Dests` name tree (7.9.6). A go-to action's `/D` is judged; a remote or embedded go-to's goes to
+another file, and is not. Each indirect object is read once, a set of the numbers met ending every loop a file writes.
+What one of the reader's limits cut or left out — the object a destination names, a page tree, form or name tree read in
+part — leaves what it would have said unjudged; a reference to an object the file lacks is `object.reference-missing`'s;
+an encrypted document's named destinations, strings and the name tree's string keys being ciphertext before M16, are not
+judged.
+
+| Rule | Severity | Meaning | Reads |
+|---|---|---|---|
+| `annotation.widget-field-missing` | Warning | A widget annotation a page lists by reference belongs to no field of the interactive form: neither the form's `/Fields` nor a field's `/Kids` lists it (12.7.3.1, 12.5.6.19), or the catalog gives no `/AcroForm`. A viewer draws it, and no form logic reaches it. | The pages' `/Annots` and the form's fields |
+| `destination.target-invalid` | Warning | A destination goes to no page of the page tree, or to no view ISO 32000 defines (12.3.2.2, Table 151): an empty array; a first element that is a reference to an object the tree does not list, a page number — which only a destination in another file gives —, or another value; no view, or one other than `/XYZ`, `/Fit`, `/FitH`, `/FitV`, `/FitR`, `/FitB`, `/FitBH` and `/FitBV`; fewer parameters than the view takes, or one that is neither a number nor `null`. Parameters past those the view takes are read as viewers read them, and not judged. A named destination that resolves to such a destination, or to no array or dictionary with a `/D`, is reported through its name. | Each destination the navigation reaches |
+| `destination.name-unresolved` | Warning | A named destination — a name or a string — names nothing the catalog's `/Dests` or its `/Dests` name tree defines: a viewer goes nowhere. A name is looked for among the tree's string keys, and a string among `/Dests`' names, by their bytes, as viewers look. | The named destinations the navigation reaches, and the definitions read once |
+
 ### Metadata
 
 | Rule | Severity | Meaning | Reads |
@@ -448,7 +468,7 @@ worth its noise:
 ## Families
 
 The structural profile's rules take one of these families, as M02 adds them slice by slice: `file`, `xref`,
-`object`, `page-tree`, `stream`, `font`, `resource`, `annotation`, `metadata`, `security`. The PDF/A and
+`object`, `page-tree`, `stream`, `font`, `resource`, `annotation`, `destination`, `metadata`, `security`. The PDF/A and
 PDF/UA profiles of the `AdCodicem.Pdf.Conformance` package (M20) take families of their own.
 
 [#51]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/51

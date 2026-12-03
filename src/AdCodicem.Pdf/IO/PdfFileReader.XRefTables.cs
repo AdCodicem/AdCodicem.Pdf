@@ -1136,11 +1136,12 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Determines whether a report under <paramref name="code"/> is one an object's parse makes of what it holds, kept once
-    /// however often the object is parsed, and kept for an object a guard cut too: a fault of the syntax, or a container
-    /// nested past <see cref="PdfReaderLimits.MaxNestingDepth"/>.
+    /// however often the object is parsed, and kept for an object a guard cut too: a fault of the syntax, a container
+    /// nested past <see cref="PdfReaderLimits.MaxNestingDepth"/>, or white space after a <c>stream</c> keyword, which is no
+    /// fault of the syntax the trailer's judgment weighs.
     /// </summary>
     private static bool IsParseReport(string code) =>
-        code.StartsWith(SyntaxCodePrefix, StringComparison.Ordinal) || code == PdfDiagnosticCodes.LimitNestingDepth;
+        code.StartsWith(SyntaxCodePrefix, StringComparison.Ordinal) || code is PdfDiagnosticCodes.LimitNestingDepth or PdfDiagnosticCodes.StreamKeywordWhiteSpace;
 
     /// <summary>Determines whether <paramref name="entry"/> goes into the document's diagnostics.</summary>
     private bool IsKept(PdfDiagnostic entry, bool syntaxOnly)

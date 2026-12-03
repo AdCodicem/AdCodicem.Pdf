@@ -74,7 +74,7 @@ public class ReadOrderConvergenceTests
         var reader = document.Reader;
         reader.Index.TryGet(19, out var entry).Should().BeTrue();
 
-        _ = reader.ReadObjectStreamHeader(19, entry, out _, out _, out _, out _, new HashSet<int> { 21 });
+        _ = reader.ReadObjectStreamHeader(19, entry, out _, out _, out _, out _, out _, new HashSet<int> { 21 });
 
         reader.GetPresence(50).Should().Be(ObjectPresence.Defined);
     }
