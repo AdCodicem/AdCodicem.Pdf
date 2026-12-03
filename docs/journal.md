@@ -25,8 +25,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Rounds.** One (ADR 54): three lenses — the specification, hostile input and guards, real damage over 6,128 damaged
   variants —, no blocker and no major; 3 minors on real damage and 11 nits. The final pass fixed the texts; what changes
   behavior is filed as [#514], placed in slice 5's third pull request, which shares these files.
-- **Mutation.** 20 mutants over the defenses among the changed lines (see the pull request).
-- **Checks.** The whole unit suite, 14,351 tests, 3 skipped without seven remote documents; the site; CI and `Remote
+- **Mutation.** 20 mutants over the defenses among the changed lines: 8 killed by the suite, 9 by tests written for
+  them — two after a second agent overturned their first classing as equivalent —, 3 equivalent, the second agent
+  agreeing; none filed.
+- **Checks.** The whole unit suite after merging `main`, 14,613 tests, 3 skipped without seven remote documents; the site; CI and `Remote
   corpus` on the branch.
 
 ## 2026-12-03 — Batch 35: the rebuild's header walk, its scan's pieces, and the object streams' expansion in rounds
