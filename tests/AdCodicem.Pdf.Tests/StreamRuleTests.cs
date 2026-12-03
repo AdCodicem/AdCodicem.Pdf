@@ -237,9 +237,11 @@ public class StreamRuleTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_stream_the_file_ends_inside_is_judged_once_the_index_is_rebuilt(bool objectStream)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_stream_the_file_ends_inside_is_judged_once_the_index_is_rebuilt(bool objectStream, bool readFirst)
     {
         // The file ends inside the object stream that holds the catalog, or inside the cross-reference stream: no chain, the
         // index rebuilt by scanning the file, which serves the stream the chain would have read.
@@ -270,6 +272,16 @@ public class StreamRuleTests
         var dataStart = Encoding.Latin1.GetString(whole).IndexOf(stream + " 0 obj", StringComparison.Ordinal);
         dataStart = Encoding.Latin1.GetString(whole).IndexOf("stream\n", dataStart, StringComparison.Ordinal) + "stream\n".Length;
         using var document = PdfDocument.Open(whole.AsSpan(0, dataStart + 20).ToArray());
+
+        if (readFirst)
+        {
+            // What the caller read before validating changes nothing (ADR 50).
+            foreach (var number in document.ObjectNumbers)
+            {
+                document.Reader.GetObject(new PdfObjectId(number));
+            }
+        }
+
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();

@@ -644,13 +644,6 @@ internal sealed class CrossReferenceProbe
     }
 
     /// <summary>
-    /// Judges the members written as a stream that the index the reader serves places, where the chain's index places
-    /// nothing under their number: a rebuild found them, expanding an object stream, and the reader reads each as null
-    /// (#161, #202), which no entry of the chain's says. Only a rebuild places a member the chain's index lacks. Where a
-    /// guard stopped the chain short, the entry that places the member may lie past where it stopped: the finding says the
-    /// part of the file's index the reader read does not place it.
-    /// </summary>
-    /// <summary>
     /// Keeps what the reading of object stream <paramref name="id"/>, <paramref name="read"/>, found of its length and where
     /// its data starts, now: a later reading of the number changes nothing of what the stream rules judge (ADR 50).
     /// </summary>
@@ -681,6 +674,13 @@ internal sealed class CrossReferenceProbe
         return result;
     }
 
+    /// <summary>
+    /// Judges the members written as a stream that the index the reader serves places, where the chain's index places
+    /// nothing under their number: a rebuild found them, expanding an object stream, and the reader reads each as null
+    /// (#161, #202), which no entry of the chain's says. Only a rebuild places a member the chain's index lacks. Where a
+    /// guard stopped the chain short, the entry that places the member may lie past where it stopped: the finding says the
+    /// part of the file's index the reader read does not place it.
+    /// </summary>
     private void CheckMembersOnlyARebuildPlaces(PdfDocument document, PdfFileReader reader)
     {
         if (!reader.WasRepaired || document.IsEncrypted || reader.EncryptFoundAfterOpening)
