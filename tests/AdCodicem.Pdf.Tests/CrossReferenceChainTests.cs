@@ -669,6 +669,59 @@ public class CrossReferenceChainTests
         Text(document, 4).Should().Be("object 4");
     }
 
+    [Theory]
+    [InlineData(65_502, "\n", 1)]
+    [InlineData(65_504, "", 3)]
+    public void The_trailer_keyword_is_looked_for_up_to_64_KB_past_the_start_of_the_dictionary_the_rows_run_into(int pad, string gap, int root)
+    {
+        // The rows run into a dictionary whose /Root names catalog 3, before the trailer keyword and its dictionary, whose /Root
+        // names catalog 1: the keyword starts 64 KB past the dictionary's start, which the look for it reaches, or glued to the
+        // dictionary a byte further, which it does not, the dictionary then read as the trailer, which MaxTrailerLength cuts
+        // (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R /Pad (" + new string('x', pad) + ") >>" + gap));
+        var dictionary = PdfTemplate.OffsetOf(file, "<< /Size 8 /Root 3");
+
+        using var document = PdfDocument.Open(file);
+
+        (PdfTemplate.OffsetOf(file, "trailer") - dictionary).Should().Be(root == 1 ? 64 * 1024 : (64 * 1024) + 1);
+        document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(root);
+        document.Diagnostics.Select(d => d.Code).Contains(PdfDiagnosticCodes.LimitTrailer).Should().Be(root == 3);
+    }
+
+    [Fact]
+    public void The_look_for_the_trailer_keyword_past_a_dictionary_reads_it_in_windows_eightfold_from_32_bytes_to_32_past_64_KB()
+    {
+        // The rows run into a dictionary of 70 KB, which does not close within the 64 KB the look for the trailer keyword past
+        // it reaches: the look reads 32 bytes from the dictionary's start, then eight times as many each time, up to 64 KB and
+        // the 32 bytes past them, which would read whole a keyword that starts within the reach (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R /Pad (" + new string('x', 70 * 1024) + ") >>\n"));
+        var dictionary = PdfTemplate.OffsetOf(file, "<< /Size 8 /Root 3");
+        var source = new ReadRecordingSource(file);
+
+        using (PdfDocument.Open(source, options: null, ownsSource: true))
+        {
+        }
+
+        source.Reads.Where(read => read.Offset == dictionary).Select(read => read.Length).Should().StartWith([32, 256, 2048, 16 * 1024, (64 * 1024) + 32]);
+    }
+
+    [Fact]
+    public void A_dictionary_the_rows_run_into_before_a_trailer_keyword_that_ends_the_file_is_no_part_of_the_table()
+    {
+        // startxref names a table written after it, whose rows run into a dictionary, then the trailer keyword, the file's last
+        // bytes: the end of the file cuts no token, and the keyword is read whole, the dictionary a token that starts no
+        // subsection, as any other, at which the table is malformed (#375).
+        var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] +
+            "startxref\n{xref:1}\n%%EOF\nxref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\n<< /Size 4 /Root 1 0 R >>\ntrailer");
+
+        using var document = PdfDocument.Open(file);
+
+        var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
+        section.Fault.Should().Be(Invariant(
+            $"it holds the start of a dictionary at offset {PdfTemplate.OffsetOf(file, "<< /Size 4")}, where a subsection or the trailer should start"));
+        section.State.Should().Be(XRefSectionState.Malformed);
+    }
+
     [Fact]
     public void A_table_with_no_subsection_whose_trailer_keyword_no_dictionary_follows_is_said_empty_and_read_in_part()
     {

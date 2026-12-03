@@ -5675,6 +5675,26 @@ public class ReaderLimitsTests
     }
 
     [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, true)]
+    public void A_trailer_its_table_s_window_holds_is_read_whole_within_its_bound_and_cut_a_byte_past_it(int shift, bool cut)
+    {
+        // The trailer, from the end of its keyword to its closing brackets, is MaxTrailerLength bytes long, or a byte longer,
+        // and closes inside the table's window, which holds the end of the file: it is read whole, or cut by the bound, which
+        // reports it (#379).
+        var file = Trailed($"/Pad ({new string('x', 2048)}) /Info 6 0 R");
+        var text = Encoding.Latin1.GetString(file);
+        var start = text.IndexOf("trailer", StringComparison.Ordinal) + "trailer".Length;
+        var length = text.IndexOf(">>", text.IndexOf("/Info 6 0 R", StringComparison.Ordinal), StringComparison.Ordinal) + 2 - start;
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = length + shift } };
+
+        using var document = PdfDocument.Open(file, options);
+
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().Be(cut);
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(cut ? [PdfDiagnosticCodes.LimitTrailer] : Array.Empty<string>());
+    }
+
+    [Theory]
     [InlineData(100, 64, 0, 1)]
     [InlineData(100, 64, 64, 1)]
     [InlineData(70 * 1024, 0, 0, 3)]
