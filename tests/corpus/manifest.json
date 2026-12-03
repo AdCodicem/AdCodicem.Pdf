@@ -5729,6 +5729,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "destination.target-invalid"
+        ],
         "hasExtractableText": true,
         "textContains": [
           "ATTENTION: Fichier de simulation GED PDF"

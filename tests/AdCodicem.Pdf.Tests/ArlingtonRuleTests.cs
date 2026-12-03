@@ -326,7 +326,9 @@ public class ArlingtonRuleTests
         // both, and only a look at what it names would tell them apart.
         var file = Pdf(Catalog, Root, Page.Replace(">> >>", ">> /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [3 0 R /XYZ (left) 0 0] >>] >>", StringComparison.Ordinal));
 
-        Validate(file).Findings.Should().BeEmpty("a value the walk cannot type is not judged");
+        // A string as /XYZ's left is destination.target-invalid's, which this leaves aside.
+        Validate(file).Findings.Where(finding => !finding.RuleId.StartsWith("destination.", StringComparison.Ordinal))
+            .Should().BeEmpty("a value the walk cannot type is not judged");
         Walk(file).Ties.Should().Be(1);
     }
 
@@ -336,7 +338,7 @@ public class ArlingtonRuleTests
         var links = string.Concat(Enumerable.Repeat("<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest 4 0 R >> ", 500));
         var file = Pdf(Catalog, Root, Page.Replace(">> >>", $">> /Annots [{links}] >>", StringComparison.Ordinal), "[3 0 R /XYZ (left) 0 0]");
 
-        Validate(file).Findings.Should().BeEmpty();
+        Validate(file).Findings.Where(finding => !finding.RuleId.StartsWith("destination.", StringComparison.Ordinal)).Should().BeEmpty();
         Walk(file).Ties.Should().Be(1, "the object ties on the same candidates in every context");
     }
 
@@ -803,7 +805,8 @@ public class ArlingtonRuleTests
             "<< /Type /Page /Parent (2 0 R) /Contents 5 0 R >>",
             "<< /Length 0 >>\nstream\n\nendstream"));
 
-        report.Findings.Select(finding => finding.RuleId).Should().Equal(
+        // The /OpenAction going to it is destination.target-invalid's, which this leaves aside.
+        report.Findings.Select(finding => finding.RuleId).Where(id => !id.StartsWith("destination.", StringComparison.Ordinal)).Should().Equal(
             PdfValidationRuleIds.ObjectKeyMissing,
             PdfValidationRuleIds.ObjectKeyMissing,
             PdfValidationRuleIds.ObjectValueTypeWrong,
