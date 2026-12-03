@@ -525,6 +525,10 @@ internal static class PdfFilterPipeline
             ranOut = ending == FlateEnding.TailLost;
             var ended = !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMissing or FlateEnding.ChecksumMismatch;
 
+            // A deflate body that ended in the data decoded whole, however its end was cut or hidden: the filters after it are
+            // given data whose end is the file's (#401).
+            cut &= !ended;
+
             if (counted)
             {
                 discarded = length;

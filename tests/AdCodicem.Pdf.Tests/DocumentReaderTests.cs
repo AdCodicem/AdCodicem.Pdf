@@ -2064,6 +2064,29 @@ public class DocumentReaderTests
         document.Catalog.GetDictionary(PdfName.Pages).IsOfType(PdfName.Pages).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("/Foo        ", true, true)]
+    [InlineData("[1]         ", true, true)]
+    [InlineData("/Foo        ", false, false)]
+    public void An_object_stream_whose_filters_decode_nothing_of_its_data_serves_its_objects_only_where_its_header_reads_as_written(
+        string filter, bool compressed, bool unreadable)
+    {
+        // Object stream 4 names a filter the library does not know, or an element of /Filter that names none, in place of
+        // /FlateDecode. Its data compressed, its header does not read as written: the stream is reported as one whose data
+        // could not be decoded, not as a header fault (#403). Its data plain, as a filter labels wrongly, its header reads
+        // whole, and its objects are served.
+        var written = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .BuildWithXRefStream(rootNumber: 1, compressedObjects: [2, 3], compressObjectStream: compressed, objectStreamEntries: compressed ? null : "/Filter /FlateDecode");
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(written).Replace("/Filter /FlateDecode", "/Filter " + filter, StringComparison.Ordinal)));
+
+        (document.GetObject(new PdfObjectId(2)) is PdfDictionary).Should().Be(!unreadable);
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.ObjectStreamUnreadable).Select(entry => entry.Message).Should().Equal(
+            unreadable ? ["Object stream 4 has data its filters could not decode; none of its objects can be read from it."] : []);
+    }
+
     [Fact]
     public void Reads_what_an_object_stream_header_lists_before_it_goes_wrong()
     {
@@ -3731,6 +3754,76 @@ public class DocumentReaderTests
         document.Diagnostics.Count(entry => entry.Code.StartsWith("filter.", StringComparison.Ordinal)).Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_deferred_length_past_the_endstream_its_rows_spell_reports_what_its_data_holds_once_as_a_load_of_the_stream_does(bool deferred)
+    {
+        // Stream 5's hexadecimal data starts with a stray x, and its rows spell an endstream before the row of object 4,
+        // which holds its /Length — or the length is written direct. The chain took the data up to the spelled endstream and
+        // reported the stray byte "of its 29", and an end marker missing that the whole data has; once the length is read,
+        // the data is decoded again at it, its reports taking the place of the first decoding's, and a load of the stream
+        // reports nothing more (#401).
+        using var document = PdfDocument.Open(ChainFiles.AloneOverAStrayHexByteBeforeASpelledEndStream(deferred, lengthPast: true));
+        string[] expected = ["An ASCIIHex stream holds 6 bytes that encode nothing, the first at byte 1 of its 97; they were passed over."];
+
+        Faults(document).Should().Equal(expected);
+        document.Diagnostics[0].Code.Should().Be(PdfDiagnosticCodes.FilterFailed);
+        document.GetObject(new PdfObjectId(5)).AsStream().Required().Decode();
+        Faults(document).Should().Equal(expected);
+
+        static string[] Faults(PdfDocument document) =>
+            [.. document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.FilterFailed).Select(entry => entry.Message)];
+    }
+
+    [Fact]
+    public void A_deferred_length_s_data_whose_carriage_return_completes_a_row_keeps_the_reports_of_the_decoding_its_rows_were_read_from()
+    {
+        // Stream 10's rows are compressed in a stored block that lacks its checksum and the last row's last byte; its /Length
+        // names object 4, which only the older section places. The chain took the data with the carriage return of the
+        // end-of-line, which completes the last row: the index holds object 10 at generation 13. The data at the length
+        // holds one row fewer, which the rows read do not show: the reports stay those of the decoding the rows were read
+        // from (#402).
+        using var document = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: true, dropped: 5, endOfLine: "\r\n"));
+
+        document.Diagnostics.Select(entry => (entry.Code, entry.Message)).Should().Equal(
+            (PdfDiagnosticCodes.FilterFailed, "A Flate stream ends before its checksum does; its data decoded whole, unchecked."));
+        document.Reader.Index.TryGet(10, out var ten).Should().BeTrue();
+        ten.Generation.Should().Be(13);
+    }
+
+    [Fact]
+    public void A_deferred_length_s_data_decoded_again_without_its_carriage_return_reports_where_its_first_decoding_did()
+    {
+        // As above, with one checksum byte dropped, stream 7's /Length three bytes past its data: the chain reports stream
+        // 10's decoding, then stream 7's length. Decoded again without the carriage return once the chain is read, stream
+        // 10's data reports where its first decoding did, as its direct twin's (#402).
+        using var document = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: true, dropped: 1, endOfLine: "\r\n", olderLengthOff: 3));
+        using var direct = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: false, dropped: 1, endOfLine: "\r\n", olderLengthOff: 3));
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.FilterFailed, PdfDiagnosticCodes.StreamLengthInvalid);
+        document.Diagnostics.Should().Equal(direct.Diagnostics);
+    }
+
+    [Fact]
+    public void A_deferred_length_that_is_no_length_leaves_the_carriage_return_before_the_endstream_to_the_end_of_line()
+    {
+        // Stream 10's /Length names object 4, which holds a string; its stored block lacks a checksum byte, and a carriage
+        // return and a line feed come before its endstream. The chain took the data with the carriage return, as the
+        // checksum's last byte, which then disagreed; a load of the stream, its length no length, strips the end-of-line and
+        // reports the checksum missing. Once the length is read, the data is decoded as the load decodes it: one report, as
+        // its direct twin's (#402).
+        using var document = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: true, dropped: 1, endOfLine: "\r\n", lengthValue: "(none)"));
+        using var direct = PdfDocument.Open(ChainFiles.UpdateWithALengthAnOlderSectionPlaces(deferred: false, dropped: 1, endOfLine: "\r\n"));
+        document.GetObject(new PdfObjectId(10)).AsStream().Required().Decode();
+
+        Filters(document).Should().Equal(Filters(direct)).And.ContainSingle();
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid);
+
+        static (string Code, string Message)[] Filters(PdfDocument document) =>
+            [.. document.Diagnostics.Where(entry => entry.Code.StartsWith("filter.", StringComparison.Ordinal)).Select(entry => (entry.Code, entry.Message))];
+    }
+
     [Fact]
     public void A_deferred_length_s_data_that_is_only_the_carriage_return_its_length_leaves_out_holds_no_row()
     {
@@ -3766,22 +3859,29 @@ public class DocumentReaderTests
             (PdfDiagnosticCodes.StreamLengthInvalid, "The stream declared 42 bytes but ended after 43."));
     }
 
-    [Fact]
-    public void A_deferred_length_s_data_a_guard_on_decoding_stops_past_every_row_keeps_the_carriage_return_its_length_leaves_out()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_deferred_length_s_data_a_guard_on_decoding_stops_past_every_row_is_decoded_again_without_the_carriage_return_its_length_leaves_out(
+        bool direct)
     {
         // Stream 5's rows are a RunLength literal run, then runs of 512 zeros, stored in a Flate block that lacks the last
         // byte of its checksum, and a carriage return and a line feed come before its endstream; its /Length names object 4,
-        // which its own row places. MaxDecodedStreamLength stops the RunLength output past every row: no row is missing. The
-        // data, decoded with the carriage return the chain kept as the checksum's last byte, which then disagrees, is not
-        // decoded again without it once the length is read: what a decoding a guard stopped holds is the guard's (#288).
+        // which its own row places, or is written direct. MaxDecodedStreamLength stops the RunLength output past every row: no
+        // row is missing. The data, decoded with the carriage return the chain kept as the checksum's last byte, which then
+        // disagreed, is decoded again without it once the length is read, as its direct twin's: the guard's report stays
+        // where it stood, the guard reached either way (#288, #402).
         var file = ChainFiles.AloneWithIndirectLength(
             dropped: 1,
             endOfLine: "\r\n",
             filters: "[/FlateDecode /RunLengthDecode]",
-            encode: rows => Stored([(byte)(rows.Length - 1), .. rows, 129, 0, 129, 0, 129, 0, 129, 0, 128]));
+            encode: rows => Stored([(byte)(rows.Length - 1), .. rows, 129, 0, 129, 0, 129, 0, 129, 0, 128]),
+            direct: direct);
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 100 } });
 
-        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.FilterChecksumMismatch, PdfDiagnosticCodes.LimitDecodedStream);
+        document.Diagnostics.Select(entry => (entry.Code, entry.Message)).Should().Equal(
+            (PdfDiagnosticCodes.FilterFailed, "A Flate stream ends before its checksum does; its data decoded whole, unchecked."),
+            (PdfDiagnosticCodes.LimitDecodedStream, "The /RunLengthDecode data decodes to more than 100 bytes; decoding stopped there. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it."));
 
         static byte[] Stored(byte[] data)
         {

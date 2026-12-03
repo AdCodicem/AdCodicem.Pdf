@@ -459,6 +459,28 @@ public class FilterDamageTests
     }
 
     [Theory]
+    [InlineData(false, 0, "An ASCIIHex stream holds a byte that encodes nothing, at byte 1 of its 10; it was passed over.")]
+    [InlineData(true, 0, "An ASCIIHex stream holds a byte that encodes nothing, at byte 1 of its 10; it was passed over.")]
+    [InlineData(true, ChecksumLength, "An ASCIIHex stream holds a byte that encodes nothing, at byte 1 of its 10; it was passed over.")]
+    [InlineData(true, ChecksumLength + 2, "An ASCIIHex stream holds a byte that encodes nothing in the part of its data read, at byte 1; it was passed over.")]
+    public void A_filter_after_a_flate_body_that_ended_is_given_data_whose_end_is_the_file_s(bool endHidden, int cut, string expected)
+    {
+        // /Filter [/FlateDecode /ASCIIHexDecode] over zlib of x41424344>, a stray x first, whose end the caller says is
+        // hidden or not, and which loses its checksum, or more. A deflate body that ended decoded whole: the ASCIIHex data is
+        // whole, and its fault is reported with its length, its end the file's; one cut short leaves the ASCIIHex data's end
+        // the cut's (#401).
+        var dictionary = new PdfObjectParser("<< /Filter [/FlateDecode /ASCIIHexDecode] >>"u8.ToArray()).ParseObject().AsDictionary().Required();
+        var data = Compress("x41424344>"u8.ToArray(), CompressionLevel.Optimal);
+        var diagnostics = new PdfDiagnostics();
+
+        _ = PdfFilterPipeline.Decode(
+            new PdfStream(dictionary, PdfStreamData.FromMemory(data.AsMemory(0, data.Length - cut))), diagnostics, endHidden, reachedBefore: false, out _, out var cutByGuard, out _);
+
+        diagnostics.Where(entry => entry.Message.StartsWith("An ASCIIHex", StringComparison.Ordinal)).Select(entry => entry.Message).Should().Equal(expected);
+        cutByGuard.Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Reads_raw_deflate_that_starts_with_a_byte_of_white_space_as_raw_deflate(bool corrupt)

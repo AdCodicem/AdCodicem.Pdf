@@ -680,7 +680,7 @@ internal static class ChainFiles
     /// holds it and which only the stream indexes — or, unless <paramref name="deferred"/>, is written direct, as wide as
     /// the reference: every offset is the deferred file's.
     /// </summary>
-    public static byte[] AloneOverAStrayHexByteBeforeASpelledEndStream(bool deferred)
+    public static byte[] AloneOverAStrayHexByteBeforeASpelledEndStream(bool deferred, bool lengthPast = false)
     {
         using var file = new Writer("1.5");
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -688,9 +688,11 @@ internal static class ChainFiles
         file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>");
 
         // The data's length does not depend on the offsets its rows hold.
-        byte[] Data(long four, long stream) => Encoding.ASCII.GetBytes(
-            "x" + Convert.ToHexString(Encode([(1, four, 0), (1, stream, 0), (0, 0, 65535)], Rows.Raw)) + "\nendstream\n" +
-            Convert.ToHexString(Encode([(1, file.OffsetOf(1), 0), (1, file.OffsetOf(2), 0), (1, file.OffsetOf(3), 0)], Rows.Raw)) + ">");
+        byte[] Data(long four, long stream) => Encoding.ASCII.GetBytes(lengthPast
+            ? "x" + Convert.ToHexString(Encode([(1, stream, 0), (0, 0, 65535)], Rows.Raw)) + "\nendstream\n" +
+                Convert.ToHexString(Encode([(1, file.OffsetOf(1), 0), (1, file.OffsetOf(2), 0), (1, file.OffsetOf(3), 0), (1, four, 0)], Rows.Raw)) + ">"
+            : "x" + Convert.ToHexString(Encode([(1, four, 0), (1, stream, 0), (0, 0, 65535)], Rows.Raw)) + "\nendstream\n" +
+                Convert.ToHexString(Encode([(1, file.OffsetOf(1), 0), (1, file.OffsetOf(2), 0), (1, file.OffsetOf(3), 0)], Rows.Raw)) + ">");
 
         var length = Data(0, 0).Length;
         file.Object(4, length.ToString("D4", CultureInfo.InvariantCulture));
@@ -698,7 +700,7 @@ internal static class ChainFiles
         var written = deferred ? "4 0 R" : length.ToString("D5", CultureInfo.InvariantCulture);
         file.Stream(
             5,
-            $"/Type /XRef /Size 6 /Index [4 2 0 1 1 3] /W [1 4 2] /Filter /ASCIIHexDecode /Root 1 0 R /Length {written}",
+            $"/Type /XRef /Size 6 /Index {(lengthPast ? "[5 1 0 1 1 4]" : "[4 2 0 1 1 3]")} /W [1 4 2] /Filter /ASCIIHexDecode /Root 1 0 R /Length {written}",
             Data(file.OffsetOf(4), stream));
         file.StartXRef(stream);
         return file.ToArray();
@@ -711,9 +713,11 @@ internal static class ChainFiles
     /// <paramref name="dropped"/> bytes, and end with <paramref name="endOfLine"/> before its <c>endstream</c>. Stream 10's
     /// <c>/Length</c> names object 4, which only the older section places — or, unless <paramref name="deferred"/>, is
     /// written direct, as wide as the reference: every offset is the deferred file's. <paramref name="entries"/> gives
-    /// stream 10's filters, and their parameters.
+    /// stream 10's filters, and their parameters; <paramref name="lengthValue"/>, when given, what object 4 holds; and
+    /// <paramref name="olderLengthOff"/> how far stream 7's <c>/Length</c> is off its data's length.
     /// </summary>
-    public static byte[] UpdateWithALengthAnOlderSectionPlaces(bool deferred, int dropped, string endOfLine, string entries = "/Filter /FlateDecode")
+    public static byte[] UpdateWithALengthAnOlderSectionPlaces(
+        bool deferred, int dropped, string endOfLine, string entries = "/Filter /FlateDecode", string? lengthValue = null, int olderLengthOff = 0)
     {
         using var file = new Writer("1.5");
         file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -725,12 +729,12 @@ internal static class ChainFiles
         byte[] Data(long eight, long stream) => Encode([(1, eight, 0), (1, stream, 0)], Rows.Flate)[..^dropped];
 
         var length = Data(0, 0).Length;
-        file.Object(4, length.ToString(CultureInfo.InvariantCulture));
+        file.Object(4, lengthValue ?? length.ToString(CultureInfo.InvariantCulture));
         var first = file.Position;
         var rows = Encode(
             [(0, 0, 65535), (1, file.OffsetOf(1), 0), (1, file.OffsetOf(2), 0), (1, file.OffsetOf(3), 0), (1, file.OffsetOf(4), 0), (0, 0, 0), (0, 0, 0), (1, first, 0), (1, file.OffsetOf(8), 0)],
             Rows.Raw);
-        file.Stream(7, string.Create(CultureInfo.InvariantCulture, $"/Type /XRef /Size 9 /W [1 4 2] /Root 1 0 R /Length {rows.Length}"), rows);
+        file.Stream(7, string.Create(CultureInfo.InvariantCulture, $"/Type /XRef /Size 9 /W [1 4 2] /Root 1 0 R /Length {rows.Length + olderLengthOff}"), rows);
         file.StartXRef(first);
 
         file.Object(8, "(new)");
