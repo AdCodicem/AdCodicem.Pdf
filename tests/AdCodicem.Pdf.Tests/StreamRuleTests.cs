@@ -290,6 +290,49 @@ public class StreamRuleTests
         finding.Location.Position.Should().Be(dataStart);
     }
 
+    [Theory]
+    [InlineData(false, "")]
+    [InlineData(true, "")]
+    [InlineData(false, " ")]
+    public void A_rebuilt_index_judges_the_cross_reference_streams_its_scan_met_and_no_other_stream(bool reached, string afterKeyword)
+    {
+        // The last startxref names no section: the index is rebuilt. Object 5, which nothing reaches, has a wrong /Length,
+        // which no rule judges; the cross-reference stream's white space after its keyword, or its length, is, once, though
+        // the catalog reaches it.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, reached ? "<< /Type /Catalog /Pages 2 0 R /Extra 4 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+            [5] = file.Object(5, "<< /Length 2 >>\nstream\nhello\nendstream"),
+        };
+        var regular = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+        foreach (var (number, at) in rows)
+        {
+            regular[number] = (1, at, 0);
+        }
+
+        if (afterKeyword.Length > 0)
+        {
+            file.CrossReferenceStream(4, 6, regular, "/Root 1 0 R", afterKeyword: afterKeyword);
+        }
+        else
+        {
+            file.CrossReferenceStream(4, 6, regular, "/Root 1 0 R /Length 50", length: false);
+        }
+
+        file.Raw("startxref\n5\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+        var report = new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        var finding = Single(report, afterKeyword.Length > 0 ? PdfValidationRuleIds.StreamKeywordEolWrong : PdfValidationRuleIds.StreamLengthWrong);
+        finding.Location.Object.Should().Be(new PdfObjectId(4));
+        report.Findings.Where(each => each.RuleId.StartsWith("stream.", StringComparison.Ordinal)).Should().ContainSingle(Describe(report));
+    }
+
     [Fact]
     public void An_object_stream_the_trailer_reaches_is_judged_once()
     {
