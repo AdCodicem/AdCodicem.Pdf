@@ -129,8 +129,8 @@ public static class PdfValidationRuleIds
     public const string XRefSectionUnconfirmed = "xref.section-unconfirmed";
 
     /// <summary>
-    /// A classic cross-reference table holds no subsection: its <c>trailer</c> keyword follows its <c>xref</c> keyword.
-    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// A classic cross-reference table holds no subsection: its <c>trailer</c> keyword follows its <c>xref</c> keyword, or
+    /// a dictionary with no keyword before it does. <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>
     public const string XRefSubsectionMissing = "xref.subsection-missing";
 
