@@ -243,6 +243,30 @@ public class StreamRuleTests
     }
 
     [Fact]
+    public void What_a_filter_before_the_last_decodes_counts_toward_the_content_check_bound()
+    {
+        // Flate data that decodes to 100,000 spaces, which ASCIIHex decodes to nothing: the last filter's output is empty,
+        // and what the Flate step passed along is what the check weighs.
+        var file = new HandWrittenFile();
+        var rows = Skeleton(file, "/Contents [4 0 R 5 0 R]");
+        var data = FlateData(new string(' ', 100_000));
+
+        for (var number = 4; number <= 5; number++)
+        {
+            rows[number] = file.Object(number, "<< /Filter [/FlateDecode /ASCIIHexDecode] /Length " + data.Length + " >>\nstream\n" + data + "\nendstream");
+        }
+
+        file.Table(6, rows, "/Size 6 /Root 1 0 R");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 50_000 } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart && finding.Message.Contains("from object 5 0 on", StringComparison.Ordinal), Describe(report));
+        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitContentCheck).Should().BeTrue();
+    }
+
+    [Fact]
     public void The_content_rules_left_out_read_no_stream_data_and_the_report_names_them()
     {
         var data = Encoding.Latin1.GetBytes(FlateData(Content));

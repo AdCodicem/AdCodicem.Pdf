@@ -194,7 +194,7 @@ confirm, which the rules ask of the streams the walk reached, whatever the calle
 filter, which leaves the image encoded as decoding does. `PdfValidatorOptions.IncludeContentRules = false` leaves them
 out: they read no data, and the report names them in `SkippedRuleIds`. Each decoding is judged by what it met, whatever
 an earlier decoding reported in the document's diagnostics, and keeps none of what the stream decodes to but where a
-predictor reads it. What they read and decode across the document — each stream's encoded data and what it decodes to —
+predictor reads it. What they read and decode across the document — each stream's encoded data and what each of its filters decodes —
 is weighed against `PdfReaderLimits.MaxContentCheckLength` (1 GB) before each stream: once it is spent, the streams left
 are not decoded, `limit.content-check` is reported once, or thrown under `ThrowOnLimit`, and `stream.checked-in-part`
 names the first stream left ([ADR 57](/project/adr/content-rules-are-skippable-and-bounded-across-a-document)). An

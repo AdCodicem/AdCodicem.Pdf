@@ -29,8 +29,8 @@ their sum, because no read of the reader's decodes them all.
 - `PdfValidatorOptions.IncludeContentRules`, true by default, runs them. Left out, they read no stream data, and the
   report names them in `PdfValidationReport.SkippedRuleIds`, so that a report never passes for a check it did not make.
 - What the content rules read and decode across one document is bounded by a guard, `PdfReaderLimits.MaxContentCheckLength`,
-  1 GB by default, `int.MaxValue` bounding nothing (ADR 34): the encoded bytes each stream reads and the bytes it decodes
-  to, counted together, weighed before each stream. Once it is spent, the streams left are not checked; the guard reports
+  1 GB by default, `int.MaxValue` bounding nothing (ADR 34): the encoded bytes each stream reads and the bytes each of its
+  filters decodes — a step before the last, which the last may decode to nothing, included —, counted together, weighed before each stream. Once it is spent, the streams left are not checked; the guard reports
   `limit.content-check` once, or throws under `ThrowOnLimit`, and `stream.checked-in-part` says from which stream on.
 - The content rules judge a decoding by what the filter pipeline reports of it, into diagnostics of the check's own, so
   that a stream's damage is judged whatever an earlier decoding reported in the document's ([#144]); and the output of a

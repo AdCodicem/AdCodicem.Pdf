@@ -418,7 +418,7 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Gets how many bytes a validation's content rules may read and decode across one document: the encoded data of each
-    /// stream they check and what it decodes to, counted together. Defaults to 1 GB: the heaviest real document of the
+    /// stream they check and what each of its filters decodes, counted together. Defaults to 1 GB: the heaviest real document of the
     /// corpus, a topographic map of 63 MB, reads and decodes 0.58 GB, while a file of a few megabytes whose streams each
     /// decode to <see cref="MaxDecodedStreamLength"/> — or that names the same data for thousands of streams — would make
     /// the rules decode for minutes. At <see cref="int.MaxValue"/> it bounds nothing.
