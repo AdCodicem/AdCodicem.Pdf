@@ -1053,7 +1053,8 @@ One pull request per batch, each design question put to the maintainer after mea
      `security.permissions-invalid`; after a rebuild of an encrypted document, a reference to what an object stream the
      rebuild could not decode may hold is left unjudged, `xref.checked-in-part` counting such references. Its review, one
      round, filed [#514] under M02, placed in the third pull request, which shares its rules' files.
-7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once. Settled with
+7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once — done on
+   2026-12-03 (journal of 2026-12-03). Settled with
    the maintainer on 2026-12-02: `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, written by
    hand, its line ends fixed; the schema at `docs/website/static/schemas/validation-report-1.json`; the report holds the
    schema, the profile, the counts, the rules that reported, the rules skipped and the findings, and no time, path or
