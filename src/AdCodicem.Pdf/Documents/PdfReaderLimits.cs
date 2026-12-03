@@ -450,7 +450,7 @@ public sealed record PdfReaderLimits
     /// trailer in turn, in the order of their numbers, and weigh what they read and decode against the bound before each:
     /// once it is spent, the streams left are not checked, which the validator says as information
     /// (<c>stream.checked-in-part</c>), naming the first of them. A stream begun within the bound is checked whole, under
-    /// <see cref="MaxDecodedStreamLength"/>, so that what a validation decodes stays within this bound and two of that one.
+    /// <see cref="MaxDecodedStreamLength"/>, so that what a validation decodes stays within this bound and a few times that one: the filters before the last share one, the last keeps its own, and data whose end a guard hides is decoded again to tell where it ends.
     /// Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitContentCheck"/>, once a validation, where the data
     /// of the first stream left unchecked starts; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
     /// there (ADR 57).

@@ -285,11 +285,11 @@ internal static class PdfFilterPipeline
                     // A checksum that disagrees only where it reaches into the run says nothing of the file. Only one that
                     // disagrees over the data as taken is asked about: raw deflate has none, and a short one disagrees with
                     // nothing, so their data is not decoded a third time for an answer nothing reads.
-                    checksumHidden = ending == FlateEnding.ChecksumMismatch && run < data.Length &&
-                        !ChecksumDisagrees(data[..run], maxLength);
+                    var asked = ending == FlateEnding.ChecksumMismatch && run < data.Length;
+                    checksumHidden = asked && !ChecksumDisagrees(data[..run], maxLength);
 
                     // That decoding again decodes about as much as the first.
-                    produced += ending == FlateEnding.ChecksumMismatch && run < data.Length ? whole.Length : 0;
+                    produced += asked ? whole.Length : 0;
                 }
                 else
                 {
@@ -340,7 +340,7 @@ internal static class PdfFilterPipeline
             // A group the filter dropped at the cut is data the whole would decode to, and leaves the filters after it no
             // more room than the whole data would.
             shared -= data.Length + dropped;
-            produced += data.Length + dropped + discarded;
+            produced += (long)data.Length + dropped + discarded;
         }
 
         ReportEnd(chain, diagnostics, stream.Data.Position, guard);

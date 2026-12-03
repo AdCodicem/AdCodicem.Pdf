@@ -182,7 +182,7 @@ run.
 | `stream.checked-in-part` | Information | A stream's data was not decoded whole because one of the reader's limits stopped it — `MaxDecodedStreamLength`, `MaxStreamLength`, `MaxFilterChainLength`, or a value its filters read that a guard cut —, or the streams left once the content rules decoded as much as `MaxContentCheckLength` lets them were not checked, one finding naming the first. Raising the limit lets the rest be checked. A content rule. | As `stream.data-lost` |
 
 The stream rules judge the streams the object rules' walk reaches from the trailer, in the order of their numbers;
-cross-reference and object streams are the `xref` family's. The length rules read no data: the reader settled where each
+cross-reference and object streams are the `xref` family's, which judges their data and values but not yet their `/Length`, nor the linearization hint stream's, which nothing reachable names. The length rules read no data: the reader settled where each
 stream's data ends as it read the object, and records what it found of every stream whose length the file did not
 confirm, which the rules ask of the streams the walk reached, whatever the caller read before validating
 ([ADR 50](/project/adr/validation-settles-the-reader-before-its-rules)).
