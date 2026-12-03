@@ -1733,7 +1733,8 @@
           "page-tree.count-mismatch",
           "page-tree.parent-wrong",
           "page-tree.mediabox-invalid",
-          "page-tree.resources-missing"
+          "page-tree.resources-missing",
+          "destination.target-invalid"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -5808,6 +5809,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "destination.target-invalid"
+        ],
         "hasExtractableText": true,
         "textContains": [
           "ATTENTION: Fichier de simulation GED PDF"
@@ -7492,6 +7496,7 @@
           "xref.object-stream-broken",
           "object.key-missing",
           "object.value-type-wrong",
+          "stream.end-unconfirmed",
           "font.not-embedded"
         ],
         "hasExtractableText": true,
@@ -11693,7 +11698,8 @@
         "findings": [
           "file.size-wrong",
           "object.value-type-wrong",
-          "font.not-embedded"
+          "font.not-embedded",
+          "destination.target-invalid"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -11912,6 +11918,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "destination.name-unresolved"
+        ],
         "hasExtractableText": true,
         "textContains": [
           "by an enigmatic bipolar nebula",
@@ -12243,7 +12252,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.key-missing"
+          "object.key-missing",
+          "destination.name-unresolved"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -12652,7 +12662,8 @@
           "file.size-wrong",
           "object.reference-missing",
           "object.value-type-wrong",
-          "font.not-embedded"
+          "font.not-embedded",
+          "destination.target-invalid"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -12860,7 +12871,8 @@
           "xref.offset-adjusted"
         ],
         "findings": [
-          "file.header-offset"
+          "file.header-offset",
+          "destination.target-invalid"
         ],
         "hasExtractableText": true,
         "textContains": [

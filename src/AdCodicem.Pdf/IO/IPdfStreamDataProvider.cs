@@ -19,9 +19,10 @@ internal interface IPdfStreamDataProvider : IPdfFileEdge
     /// <summary>
     /// Creates stream data for <paramref name="length"/> bytes at <paramref name="absoluteOffset"/>, marked cut by a guard
     /// when <paramref name="cutByGuard"/>: a guard hid what would have said where the data ends (#224); or, with
-    /// <paramref name="endHidden"/>, the data's, its end only the guard's to hide.
+    /// <paramref name="endHidden"/>, the data's, its end only the guard's to hide; marked as starting past white space after
+    /// the <c>stream</c> keyword when <paramref name="afterKeywordWhiteSpace"/> (#517).
     /// </summary>
-    PdfStreamData Create(long absoluteOffset, int length, bool cutByGuard = false, bool endHidden = false);
+    PdfStreamData Create(long absoluteOffset, int length, bool cutByGuard = false, bool endHidden = false, bool afterKeywordWhiteSpace = false);
 
     /// <summary>
     /// Gives where the data of a stream starts in the file: past the end-of-line after its <c>stream</c> keyword, which ends

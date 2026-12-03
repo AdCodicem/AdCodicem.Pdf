@@ -24,6 +24,11 @@ Implemented by the `AdCodicem.Pdf.Validation` namespace of the core — `PdfVali
 `ValidationProfile`, `PdfValidationReport`, `PdfValidationFinding`, `PdfValidationSeverity`,
 `PdfValidationLocation`, `PdfValidationRuleIds` —, `docs/website/docs/reference/validation-rules.md`, and `CorpusValidationTests`.
 
+Amended on 2026-12-03, as the maintainer settled on 2026-12-02 for M02's fifth slice: the structural profile's families
+gain `destination`, beside `annotation`. A destination is reached from the outline, the catalog's `/OpenAction`, an
+action and a link annotation alike, so its rules are no annotation's (`destination.target-invalid`,
+`destination.name-unresolved`).
+
 ## Context
 
 M02 creates the finding model, the rule engine and the structural profile, and ADR 21 makes rule identifiers
@@ -67,7 +72,7 @@ We will build validation into the core, and keep a satellite for the conformance
 - **Rule identifiers** are two segments, `family.name`, each in lowercase kebab case
   (`^[a-z][a-z0-9]*(-[a-z0-9]+)*\.[a-z][a-z0-9]*(-[a-z0-9]+)*$`): `file.eof-missing`,
   `page-tree.count-mismatch`. The family is the structural profile's — `file`, `xref`, `object`,
-  `page-tree`, `stream`, `font`, `resource`, `annotation`, `metadata`, `security` — and never a profile's
+  `page-tree`, `stream`, `font`, `resource`, `annotation`, `destination` (amended on 2026-12-03), `metadata`, `security` — and never a profile's
   name, since a rule runs in every profile that includes it; M20's rules take families of their own. One
   identifier names one rule, with one severity. No identifier equals a reader diagnostic code; a test holds
   both rules, and `docs/website/docs/reference/validation-rules.md` lists every identifier with its severity, its meaning, and the

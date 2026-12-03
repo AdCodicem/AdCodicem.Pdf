@@ -353,6 +353,13 @@ internal sealed class XRefSectionRecord
     /// <summary>Gets the object number of a cross-reference stream, or 0 for a classic table.</summary>
     public int StreamObjectNumber { get; set; }
 
+    /// <summary>
+    /// Gets what the chain's reading of a cross-reference stream found that the stream rules judge, or null where it found
+    /// nothing or the section is a classic table: kept here, so that a later reading of another object under the stream's
+    /// number changes nothing of what the validation judges (#516).
+    /// </summary>
+    public CrossReferenceStreamFinding? StreamFinding { get; set; }
+
     /// <summary>Gets the highest object number the section's rows give an entry, free or not; -1 when it gave none.</summary>
     public int HighestNumber { get; set; } = -1;
 
@@ -455,6 +462,7 @@ internal sealed class XRefSectionRecord
         KeywordlessTrailerMalformed = attempt.KeywordlessTrailerMalformed;
         TrailerPosition = attempt.TrailerPosition;
         StreamObjectNumber = attempt.StreamObjectNumber;
+        StreamFinding = attempt.StreamFinding;
         HighestNumber = attempt.HighestNumber;
         Padding = attempt.Padding;
         NumberEnd = attempt.NumberEnd;

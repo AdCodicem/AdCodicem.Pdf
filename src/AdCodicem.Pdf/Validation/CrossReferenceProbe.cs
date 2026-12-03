@@ -96,6 +96,14 @@ internal sealed class CrossReferenceProbe
     public List<BrokenObjectStream> BrokenObjectStreams { get; } = [];
 
     /// <summary>
+    /// Gets the object streams the chain's index places objects in, and gives an entry in use in the file, whose reading here
+    /// found a length the file did not confirm or data past white space after the <c>stream</c> keyword, in the order of
+    /// their numbers, each under the generation its entry gives: the stream length rules judge them too (#516). None for an
+    /// encrypted document, whose object streams the probe does not read.
+    /// </summary>
+    public List<JudgedStream> ObjectStreams { get; } = [];
+
+    /// <summary>
     /// Gets what could not be checked: an entry whose header runs past a limit, entries left undecided past what the probe
     /// may read, object streams a limit cut, or all of them in an encrypted document.
     /// </summary>
@@ -524,7 +532,19 @@ internal sealed class CrossReferenceProbe
         var position = reader.IsInFile(offset) ? offset : -1;
         var at = position >= 0 ? PdfValidationLocation.OfObject(id, position) : PdfValidationLocation.OfObject(id);
 
-        var result = reader.ReadObjectStreamHeader(stream, entry, out var numbers, out var fault, out var streamMembers, out var headerAt, _holdersReadAsNull);
+        var result = reader.ReadObjectStreamHeader(stream, entry, out var numbers, out var fault, out var streamMembers, out var headerAt, out var read, _holdersReadAsNull);
+
+        // What the reading found of the stream's length, and where its data starts, are kept now: a later reading of the
+        // number changes nothing of what the stream rules judge (ADR 50).
+        if (read is not null)
+        {
+            var hasFault = reader.TryGetStreamLengthFault(stream, out var lengthFault) && lengthFault.DataStart == read.Data.Position;
+
+            if (hasFault || read.Data.AfterKeywordWhiteSpace)
+            {
+                ObjectStreams.Add(new JudgedStream(new PdfObjectId(stream, entry.Generation), read.Data.Position, hasFault ? lengthFault : null, read.Data.AfterKeywordWhiteSpace));
+            }
+        }
         long[]? places = null;
 
         switch (result)
@@ -673,7 +693,7 @@ internal sealed class CrossReferenceProbe
         foreach (var (stream, objects) in packed)
         {
             if (!reader.Index.TryGet(stream, out var entry) || entry.Kind != XRefEntryKind.Regular ||
-                reader.ReadObjectStreamHeader(stream, entry, out var numbers, out _, out var streamMembers, out _, _holdersReadAsNull) is
+                reader.ReadObjectStreamHeader(stream, entry, out var numbers, out _, out var streamMembers, out _, out _, _holdersReadAsNull) is
                     ObjectStreamHeaderResult.NotFound or ObjectStreamHeaderResult.CutByLimit or ObjectStreamHeaderResult.NotAnObjectStream)
             {
                 continue;
@@ -749,7 +769,7 @@ internal sealed class CrossReferenceProbe
                 return;
             }
 
-            Result = reader.ReadObjectStreamHeader(stream, _entry, out _numbers, out _fault, out _streamMembers, out _, holdersReadAsNull);
+            Result = reader.ReadObjectStreamHeader(stream, _entry, out _numbers, out _fault, out _streamMembers, out _, out _, holdersReadAsNull);
             At = reader.PositionOf(_entry);
         }
 

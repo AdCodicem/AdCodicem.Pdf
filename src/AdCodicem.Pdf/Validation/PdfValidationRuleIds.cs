@@ -374,6 +374,13 @@ public static class PdfValidationRuleIds
     public const string StreamEndUnconfirmed = "stream.end-unconfirmed";
 
     /// <summary>
+    /// A stream's <c>stream</c> keyword is followed by spaces or tabs before its end of line, which ISO 32000-1 (7.3.8.1)
+    /// does not allow: its <c>/Length</c>, counted from past the end of line, ends before its <c>endstream</c>, and the reader
+    /// took the data from there, as qpdf does. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string StreamKeywordEolWrong = "stream.keyword-eol-wrong";
+
+    /// <summary>
     /// A stream's <c>/DecodeParms</c> does not match its <c>/Filter</c>: given without a filter, an array of another length
     /// than the filters, an element that is neither a dictionary nor null, or a parameter whose value the filter does not
     /// allow, which decoding replaced. <see cref="PdfValidationSeverity.Warning"/>.
@@ -409,6 +416,24 @@ public static class PdfValidationRuleIds
     /// <see cref="PdfValidationSeverity.Information"/>.
     /// </summary>
     public const string StreamCheckedInPart = "stream.checked-in-part";
+
+    /// <summary>
+    /// A widget annotation a page lists belongs to no field of the interactive form: neither the form's <c>/Fields</c> nor a
+    /// field's <c>/Kids</c> lists it. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string AnnotationWidgetFieldMissing = "annotation.widget-field-missing";
+
+    /// <summary>
+    /// A destination an outline item, an action or a link annotation goes to names no page of the page tree, or a view ISO
+    /// 32000 does not define, or gives that view parameters it does not take. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string DestinationTargetInvalid = "destination.target-invalid";
+
+    /// <summary>
+    /// A named destination names nothing the catalog's <c>/Dests</c> or its <c>/Dests</c> name tree defines: a viewer goes
+    /// nowhere. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string DestinationNameUnresolved = "destination.name-unresolved";
 
     /// <summary>
     /// The trailer gives no file identifier <c>/ID</c> where ISO 32000 requires one: in an encrypted document, whose key the
