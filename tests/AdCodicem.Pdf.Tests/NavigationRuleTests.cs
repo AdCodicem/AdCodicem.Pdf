@@ -255,6 +255,158 @@ public class NavigationRuleTests
         cut.Should().NotContain(PdfValidationRuleIds.AnnotationWidgetFieldMissing).And.NotContain(PdfValidationRuleIds.DestinationNameUnresolved);
     }
 
+    [Theory]
+    [InlineData("fields", 20_000)]
+    [InlineData("names", 20_000)]
+    [InlineData("annotations", 6_000)]
+    public void An_array_many_objects_share_is_walked_once(string shared, int count)
+    {
+        // Fields whose /Kids, name tree nodes whose /Kids, or pages whose /Annots name one array of all of them: walked once
+        // for each object, the array costs the square of the objects — tens of seconds here.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>();
+        var all = string.Join(" ", Enumerable.Range(100, count).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        var catalog = shared switch
+        {
+            "fields" => "/AcroForm << /Fields 99 0 R >>",
+            "names" => "/Names << /Dests << /Kids 99 0 R >> >>",
+            _ => string.Empty,
+        };
+        var kids = shared == "annotations" ? all : "3 0 R";
+        rows[1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R " + catalog + " >>");
+        rows[2] = file.Object(2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Pages /Kids [{kids}] /count {(shared == "annotations" ? count : 1)} >>"));
+        rows[3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << >> /Annots [4 0 R] >>");
+        rows[4] = file.Object(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest (x) >>");
+        rows[99] = file.Object(99, "[" + all + "]");
+
+        for (var number = 100; number < 100 + count; number++)
+        {
+            rows[number] = file.Object(number, shared switch
+            {
+                "fields" => "<< /T (f) /Kids 99 0 R >>",
+                "names" => "<< /Kids 99 0 R >>",
+                _ => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << >> /Annots 99 0 R >>",
+            });
+        }
+
+        file.Table(100 + count, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + count} /Root 1 0 R"));
+        using var document = PdfDocument.Open(file.Bytes);
+        var started = ThreadCpuTime.Used;
+
+        _ = new PdfValidator().Validate(document);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [Theory]
+    [InlineData("/AcroForm << /Fields 16 0 R >>", "[(PAD) 12 0 R]", PdfValidationRuleIds.AnnotationWidgetFieldMissing)]
+    [InlineData("/AcroForm << /Fields [17 0 R] >>", "[(PAD) 12 0 R]", PdfValidationRuleIds.AnnotationWidgetFieldMissing)]
+    [InlineData("/Names 18 0 R", "[]", PdfValidationRuleIds.DestinationNameUnresolved)]
+    [InlineData("/Names << /Dests << /Names 16 0 R >> >>", "[(Pad) (PAD) (Here) [3 0 R /Fit]]", PdfValidationRuleIds.DestinationNameUnresolved)]
+    [InlineData("/Pad (PAD) /AcroForm << /Fields [12 0 R] >> /Dests << /Here [3 0 R /Fit] >>", "[]", PdfValidationRuleIds.AnnotationWidgetFieldMissing)]
+    public void An_indirect_array_or_dictionary_a_limit_cut_leaves_what_it_would_say_unjudged(string catalog, string sixteen, string rule)
+    {
+        // MaxObjectLength cuts object 16, 17's /Kids, 18's /Dests or the catalog itself before what defines the widget's field
+        // or the name: whole, nothing is reported; cut, nothing either (ADR 34).
+        var pad = new string('x', 300);
+        var file = Document(
+            catalog.Replace("PAD", pad, StringComparison.Ordinal),
+            "[12 0 R 13 0 R]",
+            new()
+            {
+                [12] = "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] >>",
+                [13] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest (Here) >>",
+                [16] = sixteen.Replace("PAD", pad, StringComparison.Ordinal),
+                [17] = "<< /T (f) /Kids 16 0 R >>",
+                [18] = "<< /Pad (" + pad + ") /Dests << /Names [(Here) [3 0 R /Fit]] >> >>",
+            });
+
+        Validate(file).Findings.Should().NotContain(finding => finding.RuleId == rule);
+        Validate(file, PdfReaderLimits.Default with { MaxObjectLength = 200 }).Findings.Should().NotContain(finding => finding.RuleId == rule);
+    }
+
+    [Theory]
+    [InlineData("pages")]
+    [InlineData("kid")]
+    [InlineData("names")]
+    [InlineData("tree")]
+    [InlineData("dests")]
+    [InlineData("form")]
+    [InlineData("field")]
+    public void What_the_file_lacks_leaves_what_it_would_have_said_unjudged(string lost)
+    {
+        // A truncated file loses objects: the page tree's root or a node, the name tree or its /Names dictionary, the form or
+        // a field. A destination to a page, a name, a widget's field may lie in what was lost: unknown, not wrong.
+        var catalog = lost switch
+        {
+            "pages" => "/Names << /Dests 20 0 R >>",
+            "names" => "/Names 40 0 R",
+            "tree" => "/Names << /Dests 40 0 R >>",
+            "dests" => "/Dests 40 0 R",
+            "form" => "/AcroForm 40 0 R",
+            "field" => "/AcroForm << /Fields [40 0 R] >>",
+            _ => string.Empty,
+        };
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages " + (lost == "pages" ? "41 0 R" : "2 0 R") + " " + catalog + " >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R" + (lost == "kid" ? " 41 0 R" : string.Empty) + "] /Count 2 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << >> /Annots [11 0 R 12 0 R] >>"),
+            [9] = file.Object(9, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources << >> >>"),
+            [11] = file.Object(11, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest " + (lost switch { "pages" or "kid" => "[9 0 R /Fit]", "form" or "field" => "[3 0 R /Fit]", _ => "(Here)" }) + " >>"),
+            [12] = file.Object(12, "<< /Type /Annot /Subtype /Widget /Rect [0 0 1 1] >>"),
+            [20] = file.Object(20, "<< /Names [(Other) [9 0 R /Fit]] >>"),
+        };
+        file.Table(42, rows, "/Size 42 /Root 1 0 R");
+
+        var findings = Validate(file.Bytes).Findings.Select(finding => finding.RuleId).ToList();
+
+        findings.Should().NotContain(PdfValidationRuleIds.DestinationTargetInvalid).And.NotContain(PdfValidationRuleIds.DestinationNameUnresolved);
+        // Lost, the tree's root leaves no page whose widgets are walked; the form or a field may list the widget.
+        findings.Contains(PdfValidationRuleIds.AnnotationWidgetFieldMissing).Should().Be(lost is not ("pages" or "form" or "field"));
+    }
+
+    [Theory]
+    [InlineData("<FEFF00480069>", "Hi")]
+    [InlineData("(a\\001b)", "a·b")]
+    public void A_name_given_as_a_text_string_is_quoted_as_text(string name, string shown)
+    {
+        var report = Validate(Document(string.Empty, "[11 0 R]", new() { [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest " + name + " >>" }));
+
+        Single(report, PdfValidationRuleIds.DestinationNameUnresolved).Message.Should().Contain($"the named destination ({shown})");
+    }
+
+    [Fact]
+    public void A_widget_merged_with_its_field_has_its_actions_walked_once()
+    {
+        var report = Validate(Document(
+            "/AcroForm << /Fields [12 0 R] >>",
+            "[12 0 R]",
+            new()
+            {
+                [9] = "<< /Type /Page /MediaBox [0 0 10 10] >>",
+                [12] = "<< /Type /Annot /Subtype /Widget /FT /Btn /T (b) /Rect [0 0 10 10] /AA << /U << /S /GoTo /D [9 0 R /Fit] >> >> >>",
+            }));
+
+        Single(report, PdfValidationRuleIds.DestinationTargetInvalid).Message.Should().StartWith("Object 12 under /AA/U gives under /D");
+    }
+
+    [Fact]
+    public void An_indirect_array_of_next_actions_is_walked()
+    {
+        var report = Validate(Document(
+            "/OpenAction << /S /Named /N /NextPage /Next 30 0 R >>",
+            "[]",
+            new()
+            {
+                [9] = "<< /Type /Page /MediaBox [0 0 10 10] >>",
+                [30] = "[<< /S /GoTo /D [9 0 R /Fit] >>]",
+            }));
+
+        Single(report, PdfValidationRuleIds.DestinationTargetInvalid).Message.Should().Contain("goes to object 9");
+    }
+
     [Fact]
     public void Each_finding_past_the_report_s_room_is_counted_not_written()
     {

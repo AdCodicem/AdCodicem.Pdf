@@ -57,6 +57,13 @@ internal sealed class NavigationWalk
     private readonly PageTreeWalk _pages;
     private readonly bool _encrypted;
     private readonly HashSet<int> _visited = new(SeededComparer.Instance);
+
+    /// <summary>
+    /// The indirect arrays and dictionaries the walk opened — a page's <c>/Annots</c>, an <c>/AA</c>, an action's <c>/Next</c>,
+    /// the form's <c>/Fields</c>, a field's or a name tree node's <c>/Kids</c> and <c>/Names</c> —, each opened once: one many
+    /// objects share is walked once, not once for each, which would cost the square of the objects (<see cref="Open"/>).
+    /// </summary>
+    private readonly HashSet<int> _opened = new(SeededComparer.Instance);
     private readonly Stack<Pending> _work = new();
     private HashSet<int>? _fields;
     private bool _fieldsPartial;
@@ -101,6 +108,13 @@ internal sealed class NavigationWalk
 
         var catalogPlace = _document.Trailer.GetRaw(PdfName.Root) is PdfReference root ? Holder.Of(root.Target(), "catalog") : new Holder(default, "the catalog");
 
+        // A catalog a guard cut may give its /AcroForm, /Dests or /Names past the cut.
+        if (catalogPlace.Id.Number > 0 && _reader.IsCutAtLimit(catalogPlace.Id.Number))
+        {
+            _fieldsPartial = true;
+            _namedPartial = true;
+        }
+
         if (catalog.GetRaw(OpenAction) is { } open)
         {
             Push(open, catalogPlace, "/OpenAction", Kind.ActionOrDestination);
@@ -127,7 +141,9 @@ internal sealed class NavigationWalk
             var place = Holder.Of(new PdfObjectId(number), "page");
             PushActions(page.GetRaw(AA), place, "/AA");
 
-            if (page.GetRaw(PdfName.Annots)?.Resolve() is PdfArray annotations)
+            var unused = false;
+
+            if (Open(page.GetRaw(PdfName.Annots), ref unused, out var listed) && listed is PdfArray annotations)
             {
                 // Pushed last first, so that they are walked, and their findings written, in the order the page lists them.
                 for (var index = annotations.Count - 1; index >= 0; index--)
@@ -158,7 +174,9 @@ internal sealed class NavigationWalk
 
     private void PushActions(PdfObject? additional, Holder holder, string path)
     {
-        if (additional?.Resolve() is not PdfDictionary actions)
+        var unused = false;
+
+        if (!Open(additional, ref unused, out var opened) || opened is not PdfDictionary actions)
         {
             return;
         }
@@ -260,7 +278,16 @@ internal sealed class NavigationWalk
             Push(action.GetRaw(D), holder, "/D", Kind.Destination);
         }
 
-        switch (action.GetRaw(Next))
+        var unused = false;
+        var written = action.GetRaw(Next);
+
+        // An array of actions is opened, once however many actions share it; an action is walked as one.
+        if (written is PdfReference && written.Resolve() is PdfArray && !Open(written, ref unused, out _))
+        {
+            return;
+        }
+
+        switch (written?.Resolve() is PdfArray ? written.Resolve() : written)
         {
             case PdfArray next:
                 for (var index = next.Count - 1; index >= 0; index--)
@@ -364,7 +391,7 @@ internal sealed class NavigationWalk
         {
             case PdfReference page when _reader.LeftByGuard(page) || IsLacked(page):
                 return;
-            case PdfReference page when _pages.Partial || _pages.IsPage(page.Target().Number):
+            case PdfReference page when _pages.Partial || _pages.IsPage(page.Target().Number) || (!TreeWhole && IsPageObject(page)):
                 break;
             case PdfReference page:
                 Invalid(holder, path, string.Create(CultureInfo.InvariantCulture, $"goes{through} to object {page.Target().Number}, which is not a page of the page tree"));
@@ -443,13 +470,23 @@ internal sealed class NavigationWalk
         _fields = new(SeededComparer.Instance);
         var form = catalog.GetRaw(AcroForm);
 
-        if (form is PdfReference formReference && _reader.LeftByGuard(formReference))
+        if (form is PdfReference formReference && (_reader.LeftByGuard(formReference) || IsLacked(formReference)))
         {
             _fieldsPartial = true;
             return;
         }
 
-        if (form?.Resolve() is not PdfDictionary acroForm || acroForm.GetRaw(Fields)?.Resolve() is not PdfArray roots)
+        if (form?.Resolve() is not PdfDictionary acroForm)
+        {
+            return;
+        }
+
+        if (form is PdfReference formNamed && _reader.IsCutAtLimit(formNamed.Target().Number))
+        {
+            _fieldsPartial = true;
+        }
+
+        if (!Open(acroForm.GetRaw(Fields), ref _fieldsPartial, out var listed) || listed is not PdfArray roots)
         {
             return;
         }
@@ -476,24 +513,28 @@ internal sealed class NavigationWalk
                 {
                     continue;
                 }
-
-                if (_reader.IsCutAtLimit(reference.Target().Number))
-                {
-                    _fieldsPartial = true;
-                }
             }
 
             if (value.Resolve() is not PdfDictionary field)
             {
+                // A field the file lacks may have listed the widget among its kids.
+                _fieldsPartial |= value is PdfReference lost && IsLacked(lost);
                 continue;
             }
 
-            if (value is PdfReference named)
+            // Asked once the field is read, which may be the read a guard cut.
+            if (value is PdfReference read && _reader.IsCutAtLimit(read.Target().Number))
+            {
+                _fieldsPartial = true;
+            }
+
+            // A widget merged with its field has its /AA walked as an annotation's, from its page.
+            if (value is PdfReference named && field.GetRaw(PdfName.Subtype)?.Resolve() is not PdfName { Value: "Widget" })
             {
                 PushActions(field.GetRaw(AA), Holder.Of(named.Target(), "field"), "/AA");
             }
 
-            if (field.GetRaw(PdfName.Kids)?.Resolve() is PdfArray kids)
+            if (Open(field.GetRaw(PdfName.Kids), ref _fieldsPartial, out var kidsValue) && kidsValue is PdfArray kids)
             {
                 for (var index = kids.Count - 1; index >= 0; index--)
                 {
@@ -519,12 +560,14 @@ internal sealed class NavigationWalk
 
         if (catalog.GetRaw(PdfName.Dests) is { } dests)
         {
-            if (dests is PdfReference reference && _reader.LeftByGuard(reference))
+            if (dests is PdfReference reference && (_reader.LeftByGuard(reference) || IsLacked(reference)))
             {
                 _namedPartial = true;
             }
             else if (dests.Resolve() is PdfDictionary dictionary)
             {
+                _namedPartial |= dests is PdfReference named && _reader.IsCutAtLimit(named.Target().Number);
+
                 foreach (var (key, value) in dictionary)
                 {
                     _named.TryAdd(Key(key), value);
@@ -532,7 +575,8 @@ internal sealed class NavigationWalk
             }
         }
 
-        if (catalog.GetRaw(PdfName.Names)?.Resolve() is PdfDictionary names && names.GetRaw(PdfName.Dests) is { } tree)
+        if (Open(catalog.GetRaw(PdfName.Names), ref _namedPartial, out var namesValue) && namesValue is PdfDictionary names &&
+            names.GetRaw(PdfName.Dests) is { } tree)
         {
             ReadNameTree(tree);
         }
@@ -551,7 +595,7 @@ internal sealed class NavigationWalk
         {
             if (value is PdfReference reference)
             {
-                if (_reader.LeftByGuard(reference) || _reader.IsCutAtLimit(reference.Target().Number))
+                if (_reader.LeftByGuard(reference))
                 {
                     _namedPartial = true;
                     continue;
@@ -565,10 +609,18 @@ internal sealed class NavigationWalk
 
             if (value.Resolve() is not PdfDictionary node)
             {
+                // A node the file lacks may have defined the name: unknown, not lacking.
+                _namedPartial |= value is PdfReference lost && IsLacked(lost);
                 continue;
             }
 
-            if (node.GetRaw(PdfName.Names)?.Resolve() is PdfArray pairs)
+            // Asked once the node is read, which may be the read a guard cut.
+            if (value is PdfReference read && _reader.IsCutAtLimit(read.Target().Number))
+            {
+                _namedPartial = true;
+            }
+
+            if (Open(node.GetRaw(PdfName.Names), ref _namedPartial, out var pairsValue) && pairsValue is PdfArray pairs)
             {
                 for (var index = 0; index + 1 < pairs.Count; index += 2)
                 {
@@ -579,7 +631,7 @@ internal sealed class NavigationWalk
                 }
             }
 
-            if (node.GetRaw(PdfName.Kids)?.Resolve() is PdfArray kids)
+            if (Open(node.GetRaw(PdfName.Kids), ref _namedPartial, out var kidsValue) && kidsValue is PdfArray kids)
             {
                 for (var index = kids.Count - 1; index >= 0; index--)
                 {
@@ -588,6 +640,50 @@ internal sealed class NavigationWalk
             }
         }
     }
+
+    /// <summary>
+    /// Opens <paramref name="written"/>, an array or a dictionary the walk is to go through, written directly or as a
+    /// reference: false, and nothing to walk, where the reference names an object opened before, or one a guard left out of
+    /// the index — which sets <paramref name="partial"/> —; where a guard cut what the reference names, it is walked as read,
+    /// and <paramref name="partial"/> is set.
+    /// </summary>
+    private bool Open(PdfObject? written, ref bool partial, out PdfObject? value)
+    {
+        value = null;
+
+        if (written is not PdfReference reference)
+        {
+            value = written;
+            return written is not null;
+        }
+
+        var number = reference.Target().Number;
+
+        if (_reader.LeftByGuard(reference) || !_opened.Add(number))
+        {
+            partial |= _reader.LeftByGuard(reference);
+            return false;
+        }
+
+        value = reference.Resolve();
+
+        // One the file lacks, which a truncated file loses, may have held what the walk looks for.
+        partial |= _reader.IsCutAtLimit(number) || IsLacked(reference);
+        return true;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the page tree was read whole: its root, and every kid, read as a node or a page. A
+    /// truncated file that lost the root, or a node, loses the pages below it, which a destination may still go to.
+    /// </summary>
+    private bool TreeWhole => _treeWhole ??=
+        _pages.InvalidKids.Total == 0 && !(_document.Catalog?.GetRaw(PdfName.Pages) is PdfReference root && IsLacked(root));
+
+    private bool? _treeWhole;
+
+    /// <summary>Determines whether <paramref name="reference"/> leads to a dictionary of <c>/Type /Page</c>.</summary>
+    private static bool IsPageObject(PdfReference reference) =>
+        reference.Resolve() is PdfDictionary dictionary && dictionary.GetRaw(PdfName.Type)?.Resolve() is PdfName { Value: "Page" };
 
     /// <summary>Determines whether <paramref name="reference"/> names an object the file lacks: <c>object.reference-missing</c>'s.</summary>
     private bool IsLacked(PdfReference reference) =>
@@ -605,7 +701,19 @@ internal sealed class NavigationWalk
     private static string Quote(PdfString text)
     {
         var bytes = text.Bytes.Span;
-        return bytes.Length <= FileQuote.MaxBytes ? Encoding.Latin1.GetString(bytes) : Encoding.Latin1.GetString(bytes[..FileQuote.MaxBytes]) + "…";
+        var cut = bytes.Length > FileQuote.MaxBytes;
+        bytes = cut ? bytes[..FileQuote.MaxBytes] : bytes;
+
+        // A text string with a byte order mark is UTF-16BE (7.9.2.2); a byte no message can show is written as a dot.
+        var quoted = bytes is [0xFE, 0xFF, ..] ? Encoding.BigEndianUnicode.GetString(bytes[2..]) : Encoding.Latin1.GetString(bytes);
+        var shown = new StringBuilder(quoted.Length);
+
+        foreach (var character in quoted)
+        {
+            shown.Append(char.IsControl(character) ? '·' : character);
+        }
+
+        return cut ? shown.Append('…').ToString() : shown.ToString();
     }
 
     private enum Kind
