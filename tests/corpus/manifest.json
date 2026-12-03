@@ -6866,7 +6866,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.unicode-unmapped"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true

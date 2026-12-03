@@ -103,16 +103,6 @@ public class FontRuleTests
         Single(Validate(WithFont(font)), PdfValidationRuleIds.FontEncodingInvalid).Message.Should().Be("The font in object 5 0 " + fault);
     }
 
-    [Theory]
-    [InlineData("/Encoding /WinAnsiEncoding", "has an /Encoding that is a name, where a Type3 font gives an encoding dictionary: its codes name no glyph.")]
-    [InlineData("", "has no /Encoding, which a Type3 font must give as an encoding dictionary: its codes name no glyph.")]
-    public void A_type_3_font_without_an_encoding_dictionary_is_a_warning(string encoding, string fault)
-    {
-        var font = "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> " + encoding + " /FirstChar 32 /LastChar 32 /Widths [1] >>";
-
-        Single(Validate(WithFont(font)), PdfValidationRuleIds.FontEncodingInvalid).Message.Should().Be("The font in object 5 0 " + fault);
-    }
-
     [Fact]
     public void A_to_unicode_that_is_no_stream_maps_nothing()
     {

@@ -213,17 +213,8 @@ internal sealed class FontCheck
 
         var encoding = font.GetRaw(Encoding).Resolved();
 
-        // A Type 3 font's glyphs are named by its encoding's /Differences alone (Table 112).
-        if (kind == Type3 && encoding is not PdfDictionary)
-        {
-            if (EncodingInvalid.Take())
-            {
-                EncodingInvalid.Keep(new ProbeFinding(location, encoding is null or PdfNull
-                    ? $"{Subject()} has no /Encoding, which a Type3 font must give as an encoding dictionary: its codes name no glyph."
-                    : $"{Subject()} has an /Encoding that is {RuleText.Kind(encoding)}, where a Type3 font gives an encoding dictionary: its codes name no glyph."));
-            }
-        }
-        else
+        // A Type 3 font's encoding, which must be a dictionary (Table 112), is the object-shape rules' to judge as a type.
+        if (kind != Type3 || encoding is PdfDictionary)
         {
             JudgeSimpleEncoding(encoding, location);
         }
