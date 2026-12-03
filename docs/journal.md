@@ -7,6 +7,23 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Slice 4, second pull request: the font rules
+
+- **Rules.** `font.subtype-invalid`, `font.metrics-missing`, `font.widths-mismatch`, `font.descriptor-mismatch` (the
+  subset tag compared) and `font.encoding-invalid`, warnings; `font.not-embedded` (the exact standard 14 names spared)
+  and `font.unicode-unmapped` (ISO 32000-1 9.10.2's methods, symbolic simple fonts left out, `.notdef` mapping nothing),
+  information — as settled with the maintainer on 2026-12-02. No font rule is an error: qpdf does not judge fonts.
+- **Census.** Every font a `/Font` resource dictionary names: pages and nodes, forms, tiling patterns, Type 3 resources,
+  annotation appearances, `/AcroForm /DR`; object numbers kept, never values (#168, #309); each holder read once. The
+  character names method (b) accepts are Annex D's standard Latin set and Symbol set, transcribed from pdfminer.six's
+  and ReportLab's tables into `FontNames`.
+- **Corpus.** 85 documents gain font findings: 72 with fonts not embedded, 18 with text mapping to no Unicode (most a
+  Type 3 or Type 1 font whose `/Differences` names glyphs such as `/g7`), Acrobat's `/BaseFont /ArialMT` beside a
+  descriptor's `/Arial`, Word's TrueType fonts without `/Widths`, and iPRES `t02-04-01-005` and `-006`.
+- **Referee.** `pdffonts` (poppler, added to the referee container) agrees in both directions on every unencrypted file
+  read as written: each font reported not embedded or unmapped that it lists, it lists so, and each font it lists not
+  embedded, no Type 3 and not a standard 14 name, is reported (`FontRefereeTests`).
+
 ## 2026-12-03 — Slice 4, first pull request: the stream rules
 
 - **The session's frame.** A session the coordinating session started for slices 4 and 6 ([#60], [#62]), in parallel

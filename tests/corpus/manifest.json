@@ -513,7 +513,10 @@
         "requiredDiagnostics": [],
         "claimsConformance": "PDF/A-2b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -752,7 +755,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "security.permissions-invalid"
+          "security.permissions-invalid",
+          "font.not-embedded"
         ],
         "encrypted": true,
         "password": "",
@@ -793,7 +797,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.key-missing"
+          "object.key-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -837,7 +842,10 @@
           "Qualifying Life Events (QLEs)",
           "Attachment 3"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -1078,7 +1086,9 @@
         "findings": [
           "file.startxref-wrong",
           "stream.length-wrong",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded",
+          "font.unicode-unmapped"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -1146,7 +1156,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "file.size-wrong"
+          "file.size-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -1231,7 +1242,10 @@
           "Dear (name of supporter),",
           "Yours faithfully/sincerely"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -1270,7 +1284,10 @@
           "Net estate for inheritance tax",
           "HMRC CT 12/05"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -1302,7 +1319,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "file.size-wrong"
+          "file.size-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -1342,7 +1360,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "file.size-wrong"
+          "file.size-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true
@@ -1746,7 +1765,10 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -2317,7 +2339,10 @@
           "market position statement",
           "December 2013"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -2406,7 +2431,10 @@
           "It only contains some text.",
           "neighboring rights"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -2562,7 +2590,10 @@
           "Radio buttons: yes no",
           "Check boxes:"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -2608,7 +2639,10 @@
           "Crimean-Congo haemorrhagic",
           "Xylella fastidiosa"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -2837,7 +2871,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.key-missing"
+          "object.key-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -2983,7 +3018,10 @@
           "CDC公眾答復專線",
           "2004年8月"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -3217,7 +3255,10 @@
           "Vessel Hull Design Protection",
           "WIPO TREATY IMPLEMENTATION"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -3263,7 +3304,10 @@
           "Classification of Flavor",
           "U.S. Extra Grade"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -3306,7 +3350,11 @@
           "Crusher Operators",
           "Beards prevent it."
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded",
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -3496,7 +3544,10 @@
           "The Taxpayer Bill of Rights",
           "Catalog Number 64731W"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -3585,7 +3636,10 @@
           "OMB NO. 0575-0042",
           "EQUAL OPPORTUNITY CLAUSE"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -3628,7 +3682,11 @@
           "PERMIS DE CONDUIRE - AVIS",
           "Enseignant de la conduite"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.descriptor-mismatch",
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -4235,7 +4293,10 @@
         ],
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -4269,7 +4330,10 @@
         "textContains": [
           "5.000,00 TL"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -4514,7 +4578,10 @@
           "המדריך שלך למפקד האוכלוסין",
           "0607-1006"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -4881,6 +4948,9 @@
         "unsupported": "#47: the reader reads each cross-reference section through a window of up to 64 KB whatever the section's size, so opening this 218 KB file with three sections reads 117 KB, more than the quarter the laziness test allows; bounded, but proportional to the number of sections. For M23",
         "unsupportedTests": [
           "Opening_does_not_read_the_content_of"
+        ],
+        "findings": [
+          "font.not-embedded"
         ]
       }
     },
@@ -5340,7 +5410,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.key-missing"
+          "object.key-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -5403,7 +5474,8 @@
           "object.reference-missing",
           "object.endobj-missing",
           "object.key-missing",
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -5456,7 +5528,10 @@
         "textContains": [
           "Digitally signed by hello"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -5776,7 +5851,8 @@
         "requiredDiagnostics": [],
         "findings": [
           "object.endobj-missing",
-          "object.key-missing"
+          "object.key-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -6989,7 +7065,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.key-missing"
+          "object.key-missing",
+          "font.unicode-unmapped"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": true
@@ -7200,7 +7277,10 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -7295,7 +7375,8 @@
         ],
         "findings": [
           "file.eof-missing",
-          "file.startxref-missing"
+          "file.startxref-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -7348,7 +7429,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "font.metrics-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -7406,7 +7489,8 @@
           "xref.entry-broken",
           "xref.object-stream-broken",
           "object.key-missing",
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -7462,7 +7546,8 @@
         "findings": [
           "file.eof-missing",
           "file.startxref-missing",
-          "object.key-missing"
+          "object.key-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -7517,7 +7602,9 @@
           "page-tree.kid-invalid",
           "page-tree.count-mismatch",
           "stream.end-unconfirmed",
-          "stream.data-lost"
+          "stream.data-lost",
+          "font.metrics-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -7642,7 +7729,10 @@
         "textContains": [
           "2021"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -8696,7 +8786,10 @@
           "agree to comply with the following guidelines",
           "has developed the following guidelines to eliminate"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -8732,7 +8825,10 @@
           "agree to comply with the following guidelines",
           "viruses must be isolated"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -8772,7 +8868,10 @@
           "image and body weight in obese patients",
           "attempt to reduce negative stereotyping"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -8805,7 +8904,10 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -8848,7 +8950,8 @@
           "file.startxref-wrong",
           "stream.length-wrong",
           "stream.data-lost",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false
@@ -8896,7 +8999,10 @@
           "national library of the",
           "aspects of embedded fonts"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -9776,7 +9882,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "file.header-version-invalid"
+          "file.header-version-invalid",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -9828,7 +9935,10 @@
           "research project focusing on cancer",
           "general medical illnesses in multiple"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -9870,7 +9980,10 @@
           "women are traumatized while serving in the",
           "lead to the development"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -9912,7 +10025,10 @@
           "striking array of negative outcomes",
           "helping veterans to become employed is the"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -9957,7 +10073,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -10011,7 +10128,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -10066,7 +10184,10 @@
           "contains important navigation options",
           "changed to match the focus of this"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -10117,7 +10238,10 @@
           "the end of this tutorial session",
           "interesting is that the"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -10638,7 +10762,8 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "stream.data-lost",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded"
         ]
       }
     },
@@ -10743,7 +10868,9 @@
         ],
         "refereeCheckSucceeds": false,
         "findings": [
-          "stream.data-lost"
+          "stream.data-lost",
+          "font.not-embedded",
+          "font.unicode-unmapped"
         ]
       }
     },
@@ -10796,7 +10923,9 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "stream.data-lost",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded",
+          "font.unicode-unmapped"
         ]
       }
     },
@@ -10940,7 +11069,10 @@
           "partnership with representatives from the hospital bed",
           "clinical guidance is provided for discussion and"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -10987,7 +11119,11 @@
           "recovery plan was prepared",
           "plan will be attained and necessary funds"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded",
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -11033,7 +11169,10 @@
           "is proposing to conduct",
           "and are referred to by river"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -11235,7 +11374,10 @@
           "final report for project number",
           "issues in their activities"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -11447,7 +11589,11 @@
           "is currently designing flat filter media for",
           "and streamline angle relative to the filter"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.descriptor-mismatch",
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -11540,7 +11686,8 @@
         "requiredDiagnostics": [],
         "findings": [
           "file.size-wrong",
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -11596,7 +11743,10 @@
           "makes the argument that",
           "explores what might have led"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -11799,7 +11949,11 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded",
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -11925,7 +12079,8 @@
           "xref.offset-adjusted"
         ],
         "findings": [
-          "file.header-offset"
+          "file.header-offset",
+          "font.unicode-unmapped"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -12130,7 +12285,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.key-missing"
+          "object.key-missing",
+          "font.unicode-unmapped"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -12356,7 +12512,10 @@
           "ideal vacuum thrust function is used",
           "obtained and compared with analytic calculation"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -12396,7 +12555,11 @@
           "in the region from",
           "spectra of these molecules"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.metrics-missing",
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -12482,7 +12645,8 @@
         "findings": [
           "file.size-wrong",
           "object.reference-missing",
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -12598,7 +12762,8 @@
         "requiredDiagnostics": [],
         "findings": [
           "object.reference-missing",
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.unicode-unmapped"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13242,7 +13407,8 @@
           "file.startxref-wrong",
           "stream.length-wrong",
           "stream.data-lost",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13294,7 +13460,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13349,7 +13516,10 @@
           "purpose of this paper is to describe",
           "principles to an existing road or network"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -13399,7 +13569,9 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "font.not-embedded",
+          "font.unicode-unmapped"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13469,7 +13641,10 @@
         ],
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -13572,7 +13747,11 @@
           "the extent possible under law",
           "knowing which formats you have is not"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.descriptor-mismatch",
+          "font.not-embedded"
+        ]
       }
     },
     {
@@ -13616,7 +13795,8 @@
         "findings": [
           "file.startxref-wrong",
           "stream.length-wrong",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13661,7 +13841,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13713,7 +13894,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13822,7 +14004,8 @@
           "file.startxref-wrong",
           "stream.length-wrong",
           "stream.data-lost",
-          "stream.data-malformed"
+          "stream.data-malformed",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false
@@ -13862,7 +14045,10 @@
           "updated digital model of plate boundaries",
           "plate subducts beneath the"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.unicode-unmapped"
+        ]
       }
     },
     {
@@ -15751,7 +15937,9 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "object.key-missing"
+          "object.key-missing",
+          "font.metrics-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -15805,7 +15993,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "font.metrics-missing",
+          "font.not-embedded"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -15964,7 +16154,8 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "font.subtype-invalid"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -16017,7 +16208,10 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "findings": [
+          "font.subtype-invalid"
+        ]
       }
     },
     {

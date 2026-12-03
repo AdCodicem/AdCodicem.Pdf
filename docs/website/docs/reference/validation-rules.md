@@ -200,6 +200,27 @@ are not decoded, `limit.content-check` is reported once, or thrown under `ThrowO
 names the first stream left ([ADR 57](/project/adr/content-rules-are-skippable-and-bounded-across-a-document)). An
 encrypted document's streams wait for decryption (M16), and the content rules say nothing of them.
 
+### Fonts
+
+| Rule | Severity | Meaning | Reads |
+|---|---|---|---|
+| `font.subtype-invalid` | Warning | A font has no `/Subtype`, or one that names no font a resource dictionary may name — `/Type0`, `/Type1`, `/MMType1`, `/Type3`, `/TrueType` —, a CIDFont named directly included: the subtype tells a font's kinds apart, and readers draw its text as they guess (iPRES `t02-04-01-005`, `-006`). Such a font is judged by this rule alone. | Each font of the census ([below](#where-fonts-are-found)) |
+| `font.metrics-missing` | Warning | A simple font lacks `/FirstChar`, `/LastChar` or `/Widths`, or, but for a Type 3 font, `/FontDescriptor`; a Type 0 font's CIDFont lacks `/FontDescriptor` (Tables 111, 112, 117). A `/Subtype /Type1` font named exactly as one of the standard 14 is spared, as ISO 32000-1 spares it. Readers take the widths from the program, or guess them. | As `font.subtype-invalid` |
+| `font.widths-mismatch` | Warning | A simple font's `/Widths` does not hold one width for each code from `/FirstChar` to `/LastChar`, or `/FirstChar` is past `/LastChar` (Table 111). Widths checked against the embedded program's advances are PDF/A's rule, M20's. | As `font.subtype-invalid` |
+| `font.descriptor-mismatch` | Warning | A font's descriptor's `/FontName` is not its `/BaseFont`, the subset tag (`ABCDEF+`) compared with the rest (Table 122): a reader that looks the font up by one name finds another. A Type 3 font is not judged. | As `font.subtype-invalid` |
+| `font.encoding-invalid` | Warning | A simple font's `/Encoding`, or its encoding dictionary's `/BaseEncoding`, names none of `MacRomanEncoding`, `MacExpertEncoding` and `WinAnsiEncoding`, or its `/Differences` is not codes followed by names; a Type 0 font's names no predefined CMap and is no embedded CMap (Tables 111, 114, 121; 9.7.5.2). | As `font.subtype-invalid` |
+| `font.not-embedded` | Information | A font embeds no program — no `/FontFile`, `/FontFile2` or `/FontFile3` in its descriptor, a Type 0 font's CIDFont's — and its `/BaseFont` is not exactly one of the standard 14 names: readers draw its text with a font of their own. A Type 3 font holds its glyphs, and is never reported. | As `font.subtype-invalid` |
+| `font.unicode-unmapped` | Information | A font's text maps to Unicode by no method of 9.10.2: no `/ToUnicode`, and, for a simple font, a `/Differences` naming a character outside the standard Latin set and the Symbol font's (Annex D) — a predefined encoding, or none, maps, and `.notdef` draws no character —; for a Type 0 font, neither a predefined CMap other than Identity nor a CIDFont of the Adobe-GB1, -CNS1, -Japan1 or -Korea1 collection. A symbolic simple font — its descriptor's flag 3 set, or Symbol or ZapfDingbats — names glyphs of its own, which no method maps, and is left out. Its text cannot be extracted or searched. | As `font.subtype-invalid` |
+
+#### Where fonts are found
+
+The font rules judge every font a `/Font` resource dictionary names wherever the document draws: the pages and the
+nodes of the page tree, the form XObjects and tiling patterns they use, Type 3 fonts' own resources, the appearance
+streams of the pages' annotations, and the interactive form's default resources (`/AcroForm /DR`). Each font is judged
+once, in the order of its number, then those written in a resource dictionary, by the object that holds it; a Type 0
+font's CIDFont is judged with it. The census keeps object numbers, never values, and reads each holder once whatever names
+it, so that a form that draws itself is read once. The rules read dictionaries and arrays, never a font program.
+
 ### Object shapes, from the Arlington PDF Model
 
 `object.key-missing`, `object.value-type-wrong`, `object.type-value-wrong` and `object.key-deprecated` are generated,
@@ -415,7 +436,8 @@ worth its noise:
   judged again as a resource dictionary, and a dictionary is what `/Resources` wants.
 - **An object whose type a tie leaves open** — it is not checked, rather than judged against a guess: fewer than one in
   a hundred of the objects the corpus's walks meet, half of them destination arrays. A font without `/Subtype`, or
-  with one no font has (iPRES `t02-04-01-005`, `-006`), is among them: the subtype is what tells a font's kinds apart.
+  with one no font has (iPRES `t02-04-01-005`, `-006`), is among them: the subtype is what tells a font's kinds apart,
+  and `font.subtype-invalid` reports it.
 - **The trailer, a cross-reference stream's dictionary and the linearization dictionary** — the file family's, and
   linearization's ([#108]); the trailer's `/ID` and `/Encrypt`, the [metadata](#metadata) and [security](#security)
   rules'.
