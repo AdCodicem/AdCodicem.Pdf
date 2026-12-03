@@ -97,7 +97,9 @@ internal sealed class RootInvalidRule : IValidationRule
     /// found no catalog at all: a catalog it found, through that trailer's <c>/Root</c> or by searching, is the file's
     /// enough for the rebuild's own report, and the rules that judge what made the chain unreadable say why (#132). A
     /// <c>/Root</c> one of the reader's limits cut is taken as read, and where one of them left objects out of the rebuilt
-    /// index — the index filled, or an object stream it cut — the catalog may be among them: neither is judged.
+    /// index — the index filled, or an object stream it cut — the catalog may be among them: neither is judged. Nor is a
+    /// <c>/Root</c> the rebuilt trailer lacks where one of them cut a cross-reference stream's dictionary the rebuild merged:
+    /// it may lie past the cut (#355).
     /// </summary>
     private void CheckRebuiltTrailer(ValidationContext context, PdfFileReader reader)
     {
@@ -155,8 +157,8 @@ internal sealed class RootInvalidRule : IValidationRule
 
     /// <summary>
     /// Gives the last sentence of a finding: what the reader knows of the catalog — the one it took, the one a rebuild made
-    /// <c>/Root</c> lead to or what a guard cut or left out there, none among the objects it read whole where a guard cut
-    /// some, or none among those it could read (#260).
+    /// <c>/Root</c> lead to or what a guard cut or left out there, a <c>/Root</c> a guard's cut of a trailer a rebuild merged
+    /// hid (#355), none among the objects it read whole where a guard cut some, or none among those it could read (#260).
     /// </summary>
     /// <remarks>
     /// The reader's, not the structure's: a rebuild run after the document opened may have taken another.
@@ -184,6 +186,13 @@ internal sealed class RootInvalidRule : IValidationRule
             return string.Create(
                 CultureInfo.InvariantCulture,
                 $" The reader rebuilt the index, through which /Root leads to object {cut.Target().Number}, which one of the reader's limits cut or left out of the index, and looks for no other.");
+        }
+
+        // Nor where the trailer a rebuild merged lacks /Root past a guard's cut of a cross-reference stream's dictionary: the
+        // objects the reader could read may hold a catalog it did not look for.
+        if (reader.RootLeadsPastGuard && root is null)
+        {
+            return " The reader rebuilt the index, whose trailer lacks /Root where one of the reader's limits cut the dictionary of a cross-reference stream it merged, which may give it past the cut; the reader looks for no catalog in its place.";
         }
 
         // What the reader could not read — a definition a later one supersedes, an object in a stream that cannot be decoded,

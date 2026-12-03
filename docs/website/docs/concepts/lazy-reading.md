@@ -31,7 +31,8 @@ Opening a document builds an index, finds the catalog, and stops there.
    `/Encrypt` resolves to a dictionary, or names an object one of the reader's limits kept it from reading. One that
    names an object the file lacks or one that is null, or that is a value of another type, leaves it unencrypted
    ([`trailer.encrypt-invalid`](../reference/diagnostics.md#codes),
-   [#154](https://github.com/AdCodicem/AdCodicem.Pdf/issues/154)).
+   [#154](https://github.com/AdCodicem/AdCodicem.Pdf/issues/154)). A rebuild after opening changes nothing of it, and
+   reports an `/Encrypt` it finds late ([below](#what-a-rebuild-after-opening-changes)).
 
 On a file whose index and `/Root` are sound, that is all: no page is read, and no stream's data but that of the
 cross-reference streams and of the object stream holding the catalog. The search for a lost catalog parses
@@ -471,9 +472,16 @@ entries the chain read for the numbers the scan did not find, rather than losing
 opens or after, a rebuild keeps the trailer the chain read too: it adds to it only the keys it lacks, from the trailers
 the scan takes, the newest first — the dictionary after each `trailer` keyword, and the `/Root`, `/Encrypt`, `/Info` and
 `/ID` of each cross-reference stream, which ISO 32000-1 makes its revision's trailer
-([#154](https://github.com/AdCodicem/AdCodicem.Pdf/issues/154)) —, and replaces only a `/Root` that leads to no catalog,
-by the catalog its search finds (`trailer.root-recovered`, which a rebuild after opening that finds the same object
-again does not report again).
+([#154](https://github.com/AdCodicem/AdCodicem.Pdf/issues/154)), its dictionary read as the chain reads one, up to
+`MaxTrailerLength` —, and replaces only a `/Root` that leads to no catalog, by the catalog its search finds
+(`trailer.root-recovered`, which a rebuild after opening that finds the same object again does not report again). Where
+that limit cuts a cross-reference stream's dictionary, the keys past the cut are not merged, and a `/Root` none of the
+trailers gives may lie past it: the rebuild looks for no catalog in its place
+([Reader limits](../reference/reader-limits.md), [#355](https://github.com/AdCodicem/AdCodicem.Pdf/issues/355)). No
+trailer the scan takes in the data of an attached file whose length it does not confirm is merged, up to where the
+file's bytes end that data — the first `endstream` an end-of-file marker precedes, as a file attached whole ends, or else
+its first `endstream` —, whatever file it belongs to
+([#354](https://github.com/AdCodicem/AdCodicem.Pdf/issues/354)).
 
 ## What a rebuild after opening changes
 
@@ -497,7 +505,9 @@ not what it handed out before, so that a loop over what the document gives goes 
 - `IsEncrypted` does not change: it was decided as the document opened. An `/Encrypt` the rebuild merged, which the
   trailer the document opened with did not give, leaves the document read as unencrypted, and is reported
   ([`trailer.encrypt-late`](../reference/diagnostics.md#codes),
-  [#154](https://github.com/AdCodicem/AdCodicem.Pdf/issues/154)).
+  [#154](https://github.com/AdCodicem/AdCodicem.Pdf/issues/154)); so is one the trailer gave that left the document
+  unencrypted, and that the finished rebuild resolves to a dictionary or to an object one of the reader's limits kept it
+  from reading ([#354](https://github.com/AdCodicem/AdCodicem.Pdf/issues/354)).
 - An object read before is left as it was; the next read of its number reads it through the rebuilt map.
 
 Only a `PdfFileSource` of your own, reading the document from inside the read that rebuilds, sees the rebuild under
