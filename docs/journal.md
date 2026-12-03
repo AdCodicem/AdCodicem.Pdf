@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Batch 37: the trailer keyword past a stray dictionary, every classic trailer bounded, tables read in part
+
+- **Paid.** [#375]: a classic table's rows that run into a dictionary look past it, up to 64 KB, for the `trailer`
+  keyword; where the keyword follows, the dictionary is no part of the table, the keyword's dictionary is the trailer,
+  and the section is reported unreadable and found malformed. [#376]: a dictionary the rows run into with no keyword,
+  which the reader takes for the trailer, is judged by `file.trailer-malformed` as well. [#379]: every classic trailer
+  is parsed within `MaxTrailerLength`, wherever it lies; one that runs past the bound is read again through a window of
+  its own that reports the guard, so what parsing it costs follows the bound, not the file. [#377]: a table a `/Prev` reads
+  again is reported read in part once, and one that read no row says so. [#378]: a filter guard is counted before a
+  chain is called empty, and a hybrid table read in part names its own stream; `xref` followed by a dictionary is an
+  empty section whose subsection is missing.
+- **Rounds.** One (ADR 54), four lenses — partial tables, the keyword's lookahead, hostile input measured, real damage
+  (about 10,000 variants: no object or finding changed, 73 messages reworded as meant). No blocker, no major, no minor
+  on real files: the loop stopped. Its nits fixed in texts, tests and the threat model; four hand-made edges filed.
+- **The differential.** The clean corpus identical to `main`.
+- **Mutation.** MUTATION_SUMMARY
+- **Filed.** [#523] under M23: a table reported read in part twice, a guard's cut before the trailer's value taken
+  for a fault, the lookahead lexing a long token whole, two stray dictionaries before the keyword.
+- **Checks.** The batch check at the round's head and at the last; CI green, the integration suite and the inlining
+  check among it; `Remote corpus` RCRUN green on its branch; the site built.
+
 ## 2026-12-03 — Batch 36: the trailers a rebuild merges from cross-reference streams and attached files, and a late `/Encrypt`
 
 - **Paid.** [#355]: a rebuild reads a cross-reference stream's dictionary as the chain does, in windows growing to
@@ -2167,3 +2188,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
 [#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
 [#522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/522
+[#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
+[#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524
