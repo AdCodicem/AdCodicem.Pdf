@@ -285,22 +285,26 @@ public class FontRuleTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_shared_resource_dictionary_is_read_whole_whichever_role_meets_it_first(bool typeThreeFirst)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_shared_resource_dictionary_is_read_whole_whichever_role_meets_it_first(bool typeThreeFirst, bool fontDictionary)
     {
         // Resources 10 write a font without /Subtype in place; one page names them through a Type 3 font it writes in place,
         // the other as its own: the font is found, and placed at object 10, whichever page is read first.
         var file = new HandWrittenFile();
-        var viaType3 = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /T << /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /FirstChar 32 /LastChar 32 /Widths [1] /Resources 10 0 R >> >> >> >>";
-        var direct = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources 10 0 R >>";
+        // Or object 10 is the /Font dictionary itself, which both name as their /Font.
+        var shared = fontDictionary ? "<< /Font 10 0 R >>" : "10 0 R";
+        var viaType3 = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /T << /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /FirstChar 32 /LastChar 32 /Widths [1] /Resources " + shared + " >> >> >> >>";
+        var direct = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources " + shared + " >>";
         var rows = new Dictionary<int, long>
         {
             [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
             [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
             [3] = file.Object(3, typeThreeFirst ? direct : viaType3),
             [4] = file.Object(4, typeThreeFirst ? viaType3 : direct),
-            [10] = file.Object(10, "<< /Font << /F0 << /Type /Font /BaseFont /Helvetica >> >> >>"),
+            [10] = file.Object(10, fontDictionary ? "<< /F0 << /Type /Font /BaseFont /Helvetica >> >>" : "<< /Font << /F0 << /Type /Font /BaseFont /Helvetica >> >> >>"),
         };
         file.Table(11, rows, "/Size 11 /Root 1 0 R");
 

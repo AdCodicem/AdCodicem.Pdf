@@ -39,6 +39,9 @@ internal sealed class FontCensus
     private readonly PdfFileReader _reader;
     /// <summary>The objects read: holders, resource dictionaries and their sub-dictionaries, annotations, streams named.</summary>
     private readonly HashSet<int> _read = new(SeededComparer.Instance);
+
+    /// <summary>The objects asked for in a role, by number and role (<see cref="Asked"/>).</summary>
+    private readonly HashSet<long> _asked = new(SeededComparer.Instance);
     private readonly Stack<(int Number, FontHolder Kind)> _work = new();
     private readonly SortedDictionary<int, PdfObjectId> _fonts = [];
     private readonly List<FontEntry> _written = [];
@@ -182,6 +185,9 @@ internal sealed class FontCensus
             fontsOwner = fontsReference.Id.Number;
             fontsKind = FontHolder.FontDictionary;
             fontsRaw = First(fontsOwner) ? fontsRaw : null;
+
+            // Its written fonts can be found again from it, wherever it is named.
+            nested = false;
         }
 
         if (fontsRaw.AsDictionary() is { } fonts)
@@ -191,7 +197,7 @@ internal sealed class FontCensus
                 if (value is PdfReference reference)
                 {
                     // A font that names no object the file holds, or one that is no dictionary, is the object rules' to judge.
-                    if (!_fonts.ContainsKey(reference.Id.Number) && _reader.GetObject(reference.Id) is PdfDictionary font)
+                    if (Asked(reference.Id.Number, Role.Font) && _reader.GetObject(reference.Id) is PdfDictionary font)
                     {
                         _fonts[reference.Id.Number] = reference.Id;
 
@@ -214,15 +220,15 @@ internal sealed class FontCensus
             }
         }
 
-        ClaimStreams(resources.GetRaw(PdfName.XObject), IsForm);
-        ClaimStreams(resources.GetRaw(Pattern), IsTilingPattern);
+        ClaimStreams(resources.GetRaw(PdfName.XObject), Role.XObject, IsForm);
+        ClaimStreams(resources.GetRaw(Pattern), Role.Pattern, IsTilingPattern);
     }
 
     /// <summary>
     /// Claims each stream a dictionary of named resources names that <paramref name="holds"/> says holds resources, the
     /// dictionary and each object it names read once.
     /// </summary>
-    private void ClaimStreams(PdfObject? raw, Func<PdfStream, bool> holds)
+    private void ClaimStreams(PdfObject? raw, Role role, Func<PdfStream, bool> holds)
     {
         if (raw is PdfReference reference && !First(reference.Id.Number))
         {
@@ -238,7 +244,7 @@ internal sealed class FontCensus
         {
             // Marked read only once it is known to hold resources: an image is asked again where another dictionary names it,
             // a stream or a font named in another role read in that role.
-            if (value is PdfReference each && !_read.Contains(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream stream &&
+            if (value is PdfReference each && Asked(each.Id.Number, role) && _reader.GetObject(each.Id) is PdfStream stream &&
                 holds(stream) && First(each.Id.Number))
             {
                 _work.Push((each.Id.Number, FontHolder.Resources));
@@ -314,7 +320,7 @@ internal sealed class FontCensus
     {
         foreach (var (_, value) in states)
         {
-            if (value is PdfReference each && !_read.Contains(each.Id.Number) && _reader.GetObject(each.Id) is PdfStream && First(each.Id.Number))
+            if (value is PdfReference each && Asked(each.Id.Number, Role.Appearance) && _reader.GetObject(each.Id) is PdfStream && First(each.Id.Number))
             {
                 _work.Push((each.Id.Number, FontHolder.Resources));
             }
@@ -329,6 +335,12 @@ internal sealed class FontCensus
         }
     }
 
+    /// <summary>
+    /// Says whether object <paramref name="number"/> is asked for the first time in <paramref name="role"/>: each object is
+    /// read at most once a role, whatever names it, so that one of the wrong type named by many dictionaries costs one read.
+    /// </summary>
+    private bool Asked(int number, Role role) => number > 0 && _asked.Add(((long)number << 2) | (long)role);
+
     /// <summary>Marks object <paramref name="number"/> read, and says whether it was not yet.</summary>
     private bool First(int number) => number > 0 && _read.Add(number);
 
@@ -339,4 +351,13 @@ internal sealed class FontCensus
     private static bool IsForm(PdfStream stream) => stream.Dictionary.GetName(PdfName.Subtype) == Form;
 
     private static bool IsTilingPattern(PdfStream stream) => stream.Dictionary.GetInteger(PatternType) == 1;
+
+    /// <summary>The roles an object named by a resource or an appearance dictionary is asked in.</summary>
+    private enum Role
+    {
+        XObject,
+        Pattern,
+        Appearance,
+        Font,
+    }
 }
