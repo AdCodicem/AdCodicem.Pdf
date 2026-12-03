@@ -2313,6 +2313,25 @@ public class CrossReferenceChainTests
     }
 
     [Fact]
+    public void A_backslash_that_ends_a_piece_of_the_search_for_a_faulted_table_s_trailer_leaves_the_end_of_line_it_escapes_to_end_the_string()
+    {
+        // Past the middle table's rows, a string closes, then another runs to a backslash that is the last byte of the table's
+        // 64 KB window, which the search looks at first; the end of line it escapes starts the file's next piece, then
+        // startxref and a parenthesis. The end of line ends what the search skips, as within a piece, and the startxref keyword
+        // ends the table's revision with no trailer, rather than the string running on over that line (#434).
+        var (probe, _, probeMiddle, _) = FaultedTableFiles.Revisions("stray (a) (");
+        var padding = 65535 - (int)(PdfTemplate.OffsetOf(probe, "(a) (") + 5 - probeMiddle);
+        var (file, _, middle, _) = FaultedTableFiles.Revisions("stray (a) (" + new string('a', padding) + "\\\nstartxref)");
+        PdfTemplate.OffsetOf(file, "\\\nstartxref").Should().Be(middle + 65535);
+
+        using var document = PdfDocument.Open(file);
+
+        var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
+        faulted.Trailer.Should().BeNull();
+        faulted.PreviousHandedOn.Should().BeFalse();
+    }
+
+    [Fact]
     public void A_string_that_does_not_close_past_a_table_s_fault_carries_the_search_for_its_trailer_no_further_than_its_line()
     {
         // The middle table's rows end in a string that does not close, and it has no trailer: its revision ends past it, and

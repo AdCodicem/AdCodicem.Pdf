@@ -88,7 +88,7 @@ internal sealed partial class PdfFileReader
         }
         finally
         {
-            if (!_rowsNotedAgain && (_rowsNotedAt ??= []).Add(start) && candidate)
+            if (!_rowsNotedAgain && (_rowsNotedAt ??= new(SeededComparer.Instance)).Add(start) && candidate)
             {
                 // A place a search tries and drops gives back what it noted, and is no section whose rows were noted.
                 _placeRowsNotedAt = start;
@@ -685,6 +685,14 @@ internal sealed partial class PdfFileReader
                     // that runs over lines in damaged bytes would otherwise carry the search past the end of the revision,
                     // and each table's search over the rest of the file.
                     var b = span[at];
+
+                    if (b == (byte)'\\' && at + 1 == span.Length && start + length < _source.Length)
+                    {
+                        // The byte it escapes starts the next piece, which starts with the backslash, so that the pair is
+                        // looked at whole: an end of line there ends what is skipped all the same.
+                        break;
+                    }
+
                     at += b == (byte)'\\' && !(at + 1 < span.Length && span[at + 1] is (byte)'\r' or (byte)'\n') ? 2 : 1;
                     depth += b == (byte)'(' ? 1 : b == (byte)')' ? -1 : 0;
                     skipping = depth == 0 ? Skipped.Nothing : Skipped.String;
