@@ -471,7 +471,9 @@ internal sealed class CrossReferenceProbe
             // them: a single stream can hold them all.
             if (NotChecked.Take())
             {
-                var why = document.IsEncrypted ? "The document is encrypted" : "The trailer the rebuilt index merged gives /Encrypt";
+                var why = document.IsEncrypted ? "The document is encrypted"
+                    : reader.EncryptResolvedAfterOpening ? "The trailer's /Encrypt leads through the rebuilt index to what encrypts the document"
+                    : "The trailer the rebuilt index merged gives /Encrypt";
                 NotChecked.Keep(new ProbeFinding(
                     default,
                     objects == 1

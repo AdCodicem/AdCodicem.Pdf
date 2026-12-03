@@ -468,6 +468,16 @@ internal static partial class ConvergenceShapes
             catalogPagesAndKid,
             rootThenBar);
 
+        // The newest section, a cross-reference stream, gives /Encrypt 5 0 R and frees 5, which the older body defines, an
+        // encryption dictionary, and places 7 in object stream 8: the document opens unencrypted. A rebuild found 5 and
+        // said nothing, 7 checked as plaintext; it reports it, and 7 goes unchecked, whatever set the rebuild off (#354).
+        yield return TrailerShape(
+            "encrypt naming an object the newest section frees, newest section a cross-reference stream, lf",
+            TrailerEncryptFreedInNewestSection(),
+            bar,
+            catalogPagesAndKid,
+            rootThenBar);
+
         // Object 6 holds a name with a null character where the tables place it, and not in a later definition. The
         // first validation threw a NullReferenceException; reading 4 first gave a report.
         yield return TrailerShape(
@@ -688,6 +698,53 @@ internal static partial class ConvergenceShapes
                 $"<< /Type /XRef /Size 10 /W [1 2 2] /Index [0 4 7 3] /Root 1 0 R /Bar 4 0 R /Prev 999999 /Length {data.Length} >>")
             + eol + "stream" + eol + data + eol + "endstream");
         file.Raw("startxref" + eol + at.ToString(CultureInfo.InvariantCulture) + eol + "%%EOF" + eol);
+        return file.Bytes;
+    }
+
+    /// <summary>
+    /// Writes a classic table of objects 1 to 5, 5 an encryption dictionary, then object stream 8 holding object 7, which the
+    /// catalog names, and cross-reference stream 9, <c>/W [1 2 2]</c> and <c>/Index [0 4 5 1 7 3]</c>, which frees 5 and
+    /// gives <c>/Encrypt 5 0 R</c>, and whose <c>/Prev</c> leads outside the file.
+    /// </summary>
+    private static byte[] TrailerEncryptFreedInNewestSection()
+    {
+        const string members = "7 0 << /Note (packed) >>";
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Packed 7 0 R >>"),
+            [2] = file.Object(2, Pages),
+            [3] = file.Object(3, Page),
+            [4] = file.Object(4, "(an older object)"),
+            [5] = file.Object(
+                5,
+                "<< /Filter /Standard /V 1 /R 2 /Length 40 /O (0123456789abcdef0123456789abcdef) /U (0123456789abcdef0123456789abcdef) /P -4 >>"),
+        };
+        file.Table(6, rows, "/Size 6 /Root 1 0 R /ID [<0011> <0011>]");
+        var objectStream = file.Object(
+            8,
+            string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 1 /First 4 /Length {members.Length} >>\nstream\n{members}\nendstream"));
+        var at = file.Position;
+        (int Type, long Field2, int Field3)[] entries =
+        [
+            (0, 0, 65535), (1, rows[1], 0), (1, rows[2], 0), (1, rows[3], 0), (0, 0, 1), (2, 8, 0), (1, objectStream, 0), (1, at, 0),
+        ];
+        var data = new StringBuilder();
+
+        foreach (var (type, field2, field3) in entries)
+        {
+            data.Append((char)type)
+                .Append((char)((field2 >> 8) & 0xFF)).Append((char)(field2 & 0xFF))
+                .Append((char)((field3 >> 8) & 0xFF)).Append((char)(field3 & 0xFF));
+        }
+
+        file.Object(
+            9,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"<< /Type /XRef /Size 10 /W [1 2 2] /Index [0 4 5 1 7 3] /Root 1 0 R /Encrypt 5 0 R /Bar 4 0 R /Prev 999999 /ID [<0011> <0011>] /Length {data.Length} >>")
+            + "\nstream\n" + data + "\nendstream");
+        file.Raw("startxref\n" + at.ToString(CultureInfo.InvariantCulture) + "\n%%EOF\n");
         return file.Bytes;
     }
 
