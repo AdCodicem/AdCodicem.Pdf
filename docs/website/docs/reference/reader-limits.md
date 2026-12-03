@@ -297,15 +297,19 @@ there. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it.
   the stream.
 - A stream read from a document decodes under **that document's** limits, however long after opening you decode it.
   A stream you build in memory decodes under `PdfReaderLimits.Default`.
-- A classic trailer that ends within the window its cross-reference table was read through is read whole, whatever
-  its length. `MaxTrailerLength` bounds how far the reader follows one past that window, and a cross-reference stream's
-  dictionary, read from its object's header, not its data: the data of one whose `/Length` the reader cannot read while
-  it reads the chain is searched for its `endstream` in the file, up to the next object the sections read so far place,
-  or the end of the file. Data no `endstream` ends before there makes its section malformed, a fault of the file and not
-  of a guard — unless its `/Length` leads to an object `MaxObjectLength` cuts, which makes the section the guard's, as
-  above. It bounds, apart, the white space and comments an offset that names a section falls short by, so that a
-  dictionary is cut only where it alone runs past the bound, and a classic table's rows are bounded by
-  `MaxXRefSectionLength` alone, from its `xref` keyword ([#295](https://github.com/AdCodicem/AdCodicem.Pdf/issues/295)):
+- `MaxTrailerLength` bounds every classic trailer, wherever it lies: within the window its cross-reference table was
+  read through, whether that window holds the end of the file or not, or past it. A trailer longer than the bound is cut
+  there, what precedes the cut kept, and reported under `limit.trailer`
+  ([#379](https://github.com/AdCodicem/AdCodicem.Pdf/issues/379),
+  [`MaxTrailerLength`](api/AdCodicem.Pdf.Documents.PdfReaderLimits.md#AdCodicem_Pdf_Documents_PdfReaderLimits_MaxTrailerLength)).
+  It bounds a cross-reference stream's dictionary too, read from its object's header, not its data: the data of one
+  whose `/Length` the reader cannot read while it reads the chain is searched for its `endstream` in the file, up to
+  the next object the sections read so far place, or the end of the file. Data no `endstream` ends before there makes
+  its section malformed, a fault of the file and not of a guard — unless its `/Length` leads to an object
+  `MaxObjectLength` cuts, which makes the section the guard's, as above. It bounds, apart, the white space and comments
+  an offset that names a section falls short by, so that a dictionary is cut only where it alone runs past the bound,
+  and a classic table's rows are bounded by `MaxXRefSectionLength` alone, from its `xref` keyword
+  ([#295](https://github.com/AdCodicem/AdCodicem.Pdf/issues/295)):
   white space and comments that run on past it reach the guard, and so does a cut of the object there before it says
   what it is — within its header, or past it before its value says what it is —, all of which a valid file may hold.
   The section is then the guard's: cut where it is named and not looked for near there, where a search would read past

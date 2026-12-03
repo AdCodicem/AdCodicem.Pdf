@@ -36,6 +36,30 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Filed** under M23: [#525] (a container marked read under a stale generation), [#526] (the base validating heavy
   objects again at each naming, quadratic on hand-made shapes before the census), [#527].
 
+## 2026-12-03 — Batch 37: the trailer keyword past a stray dictionary, every classic trailer bounded, tables read in part
+
+- **Paid.** [#375]: a classic table's rows that run into a dictionary look past it, up to 64 KB, for the `trailer`
+  keyword; where the keyword follows, the dictionary is no part of the table, the keyword's dictionary is the trailer,
+  and the section is reported unreadable and found malformed. [#376]: a dictionary the rows run into with no keyword,
+  which the reader takes for the trailer, is judged by `file.trailer-malformed` as well. [#379]: every classic trailer
+  is parsed within `MaxTrailerLength`, wherever it lies; one that runs past the bound is read again through a window of
+  its own that reports the guard, so what parsing it costs follows the bound, not the file. [#377]: a table a `/Prev` reads
+  again is reported read in part once, and one that read no row says so. [#378]: a filter guard is counted before a
+  chain is called empty, and a hybrid table read in part names its own stream; `xref` followed by a dictionary is an
+  empty section whose subsection is missing.
+- **Rounds.** One (ADR 54), four lenses — partial tables, the keyword's lookahead, hostile input measured, real damage
+  (about 10,000 variants: no object or finding changed, 73 messages reworded as meant). No blocker, no major, no minor
+  on real files: the loop stopped. Its nits fixed in texts, tests and the threat model; four hand-made edges filed.
+- **The differential.** The clean corpus identical to `main`.
+- **Mutation.** 48 mutants over the defenses among the changed lines: 29 killed by the tests the batch had, 15 by
+  tests written for them — three after a second agent disputed their first classing as equivalent, two of them through
+  a source that reads short —, 4 equivalent, each reason upheld by that agent. The patch's coverage whole.
+- **Filed.** [#523] under M23: a table reported read in part twice, a guard's cut before the trailer's value taken
+  for a fault, the lookahead lexing a long token whole, two stray dictionaries before the keyword, and a bound ending
+  just before a `stream` keyword after the trailer, which changes what is served unreported.
+- **Checks.** The batch check at the round's head and at the last; CI green, the integration suite and the inlining
+  check among it; `Remote corpus` run 164 green on its branch; the site built.
+
 ## 2026-12-03 — Slice 4, first pull request: the stream rules
 
 - **The session's frame.** A session the coordinating session started for slices 4 and 6 ([#60], [#62]), in parallel
@@ -2230,3 +2254,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
 [#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
 [#522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/522
+[#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
+[#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524

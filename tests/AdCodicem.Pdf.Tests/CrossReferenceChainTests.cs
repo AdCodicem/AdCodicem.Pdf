@@ -626,6 +626,102 @@ public class CrossReferenceChainTests
         document.WasRepaired.Should().Be(blanked);
     }
 
+    [Theory]
+    [InlineData("", 0, null, new string[0])]
+    [InlineData("<< /Size 8 /Root 3 0 R >>\n", 0, "the start of a dictionary", new[] { PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefRebuilt })]
+    [InlineData("<< /Size 8 /Root 3 0 R /A << /B 1 >> >>\n", 0, "the start of a dictionary", new[] { PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefRebuilt })]
+    [InlineData("", 64, null, new[] { PdfDiagnosticCodes.LimitXRefSectionLength })]
+    [InlineData("<< /Size 8 /Root 3 0 R >>\n", 64, "the start of a dictionary", new[] { PdfDiagnosticCodes.LimitXRefSectionLength })]
+    [InlineData("junk\n<< /Size 8 /Root 3 0 R >>\n", 64, "the keyword junk", new[] { PdfDiagnosticCodes.LimitXRefSectionLength })]
+    public void Rows_that_run_into_a_dictionary_the_trailer_keyword_follows_have_the_keyword_s_dictionary_for_their_trailer(
+        string between, int sectionLength, string? stray, string[] codes)
+    {
+        // The rows run into a dictionary whose /Root names catalog 3, of two pages, and which may hold a dictionary of its own,
+        // before the trailer keyword and its dictionary, whose /Root names catalog 1, of one page; read whole, or past a
+        // MaxXRefSectionLength that cuts the rows, a stray keyword before the dictionary or not. The dictionary the keyword
+        // follows is something no table holds, the keyword's dictionary the trailer, as in the same file without it (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword(between));
+        var limits = sectionLength > 0 ? PdfReaderLimits.Default with { MaxXRefSectionLength = sectionLength } : PdfReaderLimits.Default;
+
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        document.Diagnostics.Select(d => d.Code).Should().Equal(codes);
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.Fault.Should().Be(stray is null
+            ? null
+            : Invariant($"it holds {stray} at offset {PdfTemplate.OffsetOf(file, between[..between.IndexOf('\n', StringComparison.Ordinal)])}, where a subsection or the trailer should start"));
+        document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(1);
+        PageTreeWalk.Run(document).PageCount.Should().Be(sectionLength > 0 ? 0 : 1);
+    }
+
+    [Fact]
+    public void A_table_a_prev_names_whose_rows_run_into_a_dictionary_the_trailer_keyword_follows_is_read_on_to_the_keyword_s()
+    {
+        // The middle table's rows run into a dictionary before the trailer keyword and its dictionary, whose /Prev names the
+        // oldest table: the table cannot be read for the dictionary, and is read on past it to the keyword's (#375).
+        var file = PdfTemplate.Build(PartialFiles.MiddleTrailer("<< /Size 5 /Stray true >>\ntrailer\n<< /Size 5 /Kept true /Prev {xref:1} >>"));
+
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => section.State).Should().Equal(
+            XRefSectionState.Read, XRefSectionState.Malformed, XRefSectionState.Read);
+        document.Trailer.ContainsKey(PdfName.Get("Kept")).Should().BeTrue();
+        document.Trailer.ContainsKey(PdfName.Get("Stray")).Should().BeFalse();
+        Text(document, 4).Should().Be("object 4");
+    }
+
+    [Theory]
+    [InlineData(65_502, "\n", 1)]
+    [InlineData(65_504, "", 3)]
+    public void The_trailer_keyword_is_looked_for_up_to_64_KB_past_the_start_of_the_dictionary_the_rows_run_into(int pad, string gap, int root)
+    {
+        // The rows run into a dictionary whose /Root names catalog 3, before the trailer keyword and its dictionary, whose /Root
+        // names catalog 1: the keyword starts 64 KB past the dictionary's start, which the look for it reaches, or glued to the
+        // dictionary a byte further, which it does not, the dictionary then read as the trailer, which MaxTrailerLength cuts
+        // (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R /Pad (" + new string('x', pad) + ") >>" + gap));
+        var dictionary = PdfTemplate.OffsetOf(file, "<< /Size 8 /Root 3");
+
+        using var document = PdfDocument.Open(file);
+
+        (PdfTemplate.OffsetOf(file, "trailer") - dictionary).Should().Be(root == 1 ? 64 * 1024 : (64 * 1024) + 1);
+        document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(root);
+        document.Diagnostics.Select(d => d.Code).Contains(PdfDiagnosticCodes.LimitTrailer).Should().Be(root == 3);
+    }
+
+    [Fact]
+    public void The_look_for_the_trailer_keyword_past_a_dictionary_reads_it_in_windows_eightfold_from_32_bytes_to_32_past_64_KB()
+    {
+        // The rows run into a dictionary of 70 KB, which does not close within the 64 KB the look for the trailer keyword past
+        // it reaches: the look reads 32 bytes from the dictionary's start, then eight times as many each time, up to 64 KB and
+        // the 32 bytes past them, which would read whole a keyword that starts within the reach (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R /Pad (" + new string('x', 70 * 1024) + ") >>\n"));
+        var dictionary = PdfTemplate.OffsetOf(file, "<< /Size 8 /Root 3");
+        var source = new ReadRecordingSource(file);
+
+        using (PdfDocument.Open(source, options: null, ownsSource: true))
+        {
+        }
+
+        source.Reads.Where(read => read.Offset == dictionary).Select(read => read.Length).Should().StartWith([32, 256, 2048, 16 * 1024, (64 * 1024) + 32]);
+    }
+
+    [Fact]
+    public void A_dictionary_the_rows_run_into_before_a_trailer_keyword_that_ends_the_file_is_no_part_of_the_table()
+    {
+        // startxref names a table written after it, whose rows run into a dictionary, then the trailer keyword, the file's last
+        // bytes: the end of the file cuts no token, and the keyword is read whole, the dictionary a token that starts no
+        // subsection, as any other, at which the table is malformed (#375).
+        var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] +
+            "startxref\n{xref:1}\n%%EOF\nxref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\n<< /Size 4 /Root 1 0 R >>\ntrailer");
+
+        using var document = PdfDocument.Open(file);
+
+        var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
+        section.Fault.Should().Be(Invariant(
+            $"it holds the start of a dictionary at offset {PdfTemplate.OffsetOf(file, "<< /Size 4")}, where a subsection or the trailer should start"));
+        section.State.Should().Be(XRefSectionState.Malformed);
+    }
+
     [Fact]
     public void A_table_with_no_subsection_whose_trailer_keyword_no_dictionary_follows_is_said_empty_and_read_in_part()
     {
@@ -640,6 +736,125 @@ public class CrossReferenceChainTests
             [PdfDiagnosticCodes.XRefSectionEmpty, PdfDiagnosticCodes.XRefSectionUnreadable, PdfDiagnosticCodes.XRefRebuilt]);
         document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Should().Be(1);
         document.Catalog!.IsOfType(PdfName.Catalog).Should().BeTrue();
+    }
+
+    private const string LostTrailerNoRow =
+        "its trailer keyword is followed by no dictionary; it read no row, and what only the sections its trailer would name index is looked for by rebuilding the index.";
+
+    private const string KeywordLostNoSubsection =
+        "a dictionary follows its xref keyword with no trailer keyword, and was read as its trailer; it read no row, and every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows.";
+
+    private const string KeywordLostNoRow =
+        "its rows run into a dictionary with no trailer keyword before it, which was read as its trailer; it read no row, and every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows.";
+
+    [Theory]
+    [InlineData("", "trailer\n[ /Size 5 /Prev {xref:1} ]", LostTrailerNoRow)]
+    [InlineData("0 0\n", "trailer\n[ /Size 5 /Prev {xref:1} ]", LostTrailerNoRow)]
+    [InlineData("", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", KeywordLostNoSubsection)]
+    [InlineData("", "<< /Size 5 /Root 1 0 R /Length 3 >>\nstream\nabc\nendstream", "a dictionary follows its xref keyword with no trailer keyword, and could not be read as its trailer; it read no row, and every object no section read before it indexes is looked for by rebuilding the index, rather than taken from an older section's rows.")]
+    [InlineData("0 0\n", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", KeywordLostNoRow)]
+    [InlineData("3 1\njunk junk junk\n", "trailer\n<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", "the row for object 3, at offset {junk}, is not an offset, a generation and n or f; it read no row, and the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from an older section's rows.")]
+    public void A_table_read_in_part_that_read_no_row_is_said_to_have_read_none(string rows, string trailer, string said)
+    {
+        // startxref names a table of no subsection, of 0 0, or whose first row is no row, which loses its trailer to an array,
+        // lacks its trailer keyword, or keeps its trailer: its report does not say rows were kept (#377).
+        var file = PdfTemplate.Build(PartialFiles.FirstTrailer(rows, trailer));
+        var table = StartXRef(file);
+        var fault = said.Contains("{junk}", StringComparison.Ordinal)
+            ? said.Replace("{junk}", Invariant($"{PdfTemplate.OffsetOf(file, "junk")}"), StringComparison.Ordinal)
+            : said;
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Select(d => (d.Position, d.Message)).Should().Equal(
+            (table, Invariant($"The cross-reference table startxref names at offset {table} was read only in part: {fault}")));
+        Text(document, 3).Should().Be("object 3");
+    }
+
+    [Theory]
+    [InlineData("", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", "a dictionary")]
+    [InlineData("", "trailer\n[ /Size 5 /Prev {xref:1} ]", "its trailer keyword")]
+    [InlineData("0 0\n", "<< /Size 5 /Root 1 0 R /Prev {xref:1} >>", null)]
+    public void A_table_whose_xref_keyword_a_dictionary_with_no_trailer_keyword_follows_is_said_to_hold_no_subsection(
+        string rows, string trailer, string? follows)
+    {
+        // startxref names a table whose xref keyword is followed by a dictionary with no trailer keyword before it, by the
+        // keyword, or by the subsection 0 0: the first two hold no subsection, said in words that name what follows the xref
+        // keyword (#222, #377).
+        var file = PdfTemplate.Build(PartialFiles.FirstTrailer(rows, trailer));
+        var table = StartXRef(file);
+
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections[0].NoSubsection.Should().Be(follows is not null);
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionEmpty).Select(d => (d.Position, d.Message)).Should().Equal(
+            follows is null
+                ? []
+                : [(table, Invariant($"The cross-reference table startxref names at offset {table} holds no subsection: {follows} follows its xref keyword. It was read as indexing nothing."))]);
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(true, 3)]
+    [InlineData(false, 2)]
+    public void A_table_an_xrefstm_read_whose_trailer_the_prev_reading_it_again_loses_is_reported_read_in_part_once(bool rowed, int into)
+    {
+        // The newest table names through /XRefStm a table whose trailer keyword an array follows, which that reading loses no
+        // link to, and through /Prev a place inside its xref keyword, near which the search finds it: the /Prev's reading loses
+        // the trailer, and reports the table read in part, once; one of no subsection was said empty by the first (#263, #377).
+        var (file, table, _) = HybridFiles.NamingATableThatLosesItsTrailerAndPrevFallingInsideItsKeyword(rowed, into);
+        var unreadable = (PdfDiagnosticCodes.XRefSectionUnreadable, table, Invariant(
+            $"The cross-reference table /Prev names at offset {table + into}, found at offset {table}, was read only in part: its trailer keyword is followed by no dictionary; {(rowed ? "the rows read were kept" : "it read no row")}, and what only the sections its trailer would name index is looked for by rebuilding the index."));
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(d => d.Code is PdfDiagnosticCodes.XRefSectionEmpty or PdfDiagnosticCodes.XRefSectionUnreadable)
+            .Select(d => (d.Code, d.Position, d.Message)).Should().Equal(
+                rowed
+                    ? [unreadable]
+                    : [(PdfDiagnosticCodes.XRefSectionEmpty, table, Invariant($"The cross-reference table /XRefStm names at offset {table} holds no subsection: its trailer keyword follows its xref keyword. It was read as indexing nothing.")), unreadable]);
+        document.Catalog.GetDictionary(PdfName.Pages)!.GetArray(PdfName.Kids)!.Resolved(0).AsDictionary()!.IsOfType(PdfName.Page).Should().BeTrue();
+        document.WasRepaired.Should().Be(!rowed, "the page's row is the first table's");
+    }
+
+    [Fact]
+    public void A_table_an_xrefstm_read_in_part_is_not_reported_again_by_the_prev_reading_it_again()
+    {
+        // As above, the first table's row for object 4 no row: the /XRefStm's reading reports the table read in part, its
+        // trailer lost beside the row, and the /Prev's, which reads the same rows, does not report it again (#156, #377).
+        var (file, table, _) = HybridFiles.NamingATableThatLosesItsTrailerAndPrevFallingInsideItsKeyword(rowed: true, into: 2, lost: "junk junk junk\n");
+        var junk = PdfTemplate.OffsetOf(file, "junk");
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable).Select(d => (d.Position, d.Message)).Should().Equal((
+            table,
+            Invariant($"The cross-reference table /XRefStm names at offset {table} was read only in part: the row for object 4, at offset {junk}, is not an offset, a generation and n or f, and its trailer keyword is followed by no dictionary; the rows read were kept, and what only the rest of that subsection, or the sections its trailer would name, index is looked for by rebuilding the index.")));
+    }
+
+    [Theory]
+    [InlineData(4, "", "", null, "its rows run into a dictionary with no trailer keyword before it, which was read as its trailer; the rows read were kept, and every other object no section read before it indexes is looked for by rebuilding the index, rather than taken from the rows of the stream its /XRefStm names or of an older section.")]
+    [InlineData(5, "junk junk junk\n", "trailer\n", "junk", "the row for object 4, at offset {at}, is not an offset, a generation and n or f; the rows read were kept, and the objects the rest of that subsection numbers are looked for by rebuilding the index where no section read before it indexes them, rather than taken from the rows of the stream its /XRefStm names or of an older section.")]
+    [InlineData(5, "0000000010 99999 n \n", "trailer\n", "0000000010 99999", "the row for object 4, at offset {at}, gives it generation 99999, outside 0 to 65535; that row alone was refused, the rows after it read, and its object is looked for by rebuilding the index where no row read before it indexes it, rather than taken from a row of the stream its /XRefStm names or of an older section.")]
+    public void A_hybrid_table_read_in_part_says_its_own_stream_s_rows_stand_for_no_number_it_refused(
+        int count, string after, string keyword, string? at, string said)
+    {
+        // A hybrid table's rows run into its trailer's dictionary with no keyword, a row that is no row ends its subsection,
+        // or a row it refuses gives object 4, which only its own stream indexes: the stream, read after the table, gives no
+        // row for a number the table refused, which the report says, and object 4 is found by rebuilding the index (#322,
+        // #378).
+        var (file, table) = HybridFiles.TableOverItsOwnStream(count, after, keyword);
+        var fault = at is null ? said : said.Replace("{at}", Invariant($"{PdfTemplate.OffsetOf(file, at)}"), StringComparison.Ordinal);
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Select(d => (d.Code, d.Position, d.Message)).Should().Equal((
+            PdfDiagnosticCodes.XRefSectionUnreadable,
+            table,
+            Invariant($"The cross-reference table startxref names at offset {table} was read only in part: {fault}")));
+        document.WasRepaired.Should().BeFalse();
+        Text(document, 4).Should().Be("four");
+        document.WasRepaired.Should().BeTrue();
     }
 
     [Theory]
@@ -5429,6 +5644,27 @@ public class CrossReferenceChainTests
         document.Diagnostics[1].Message.Should().Be(Invariant(
             $"The cross-reference table /Prev names at offset {middle} was read only in part: the row for object 5, at offset {row}, is not an offset, a generation and n or f; {said}."));
         ShouldServeTheNewerRevisions(document, three, four);
+    }
+
+    [Theory]
+    [InlineData("3 3\njunk junk junk\ntrailer\n<< /Size 7 /Prev {oldest} >>\n", "the row for object 3, at offset {junk}, is not an offset, a generation and n or f")]
+    [InlineData("<< /Size 7 /Prev {oldest} >>\n", "a dictionary follows its xref keyword with no trailer keyword, and was read as its trailer")]
+    public void A_table_read_in_part_past_a_stream_that_refused_every_number_says_it_read_no_row_where_it_read_none(string table, string fault)
+    {
+        // The table the lost stream's /Prev names, which every number was refused to before the chain came to it, reads no row:
+        // its first row is no row, or a dictionary with no trailer keyword before it follows its xref keyword. Its report said
+        // none of the rows read stands, though it read none; it says it read no row, and objects 3 and 4 are read through a
+        // rebuild (#210, #377).
+        var (file, middle, _) = PartialFiles.PastALostStream("/X", table);
+        var said = fault.Contains("{junk}", StringComparison.Ordinal)
+            ? fault.Replace("{junk}", Invariant($"{PdfTemplate.OffsetOf(file, "junk")}"), StringComparison.Ordinal)
+            : fault;
+
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.XRefSectionUnreadable && d.Position == middle).Which.Message.Should().Be(Invariant(
+            $"The cross-reference table /Prev names at offset {middle} was read only in part: {said}; it read no row, a newer section having refused every number to the older sections' rows, and every object no section read before it indexes is looked for by rebuilding the index."));
+        ShouldServeTheNewerRevisions(document, three: false, four: false);
     }
 
     [Theory]
@@ -10853,14 +11089,17 @@ public class CrossReferenceChainTests
         // indexes its old one: the /Prev of a newer table names it, or startxref, or a hybrid table's /XRefStm. Its header is
         // read whole, but MaxTrailerLength cuts the reading before its value says what it is: 70,000 spaces or a comment of
         // 70,000 dashes after obj, which ISO 32000-1 allows, run past the default 64 KB, or leave the first < of the dictionary
-        // the bound's last byte; a bound of 7, 8 or 9 bytes ends at obj, at the end of line after it, or at that <. What lies
+        // the bound's last byte; a bound of 7, 8 or 9 bytes past the leading zeros of the header's number, which keep the bound
+        // past the newest table's trailer (#379), ends at obj, at the end of line after it, or at that <. What lies
         // past the cut may be the section, as past a header the guard cuts: the guard's, cut where it is named and not looked
         // for nearby, the chain ending there, and the validator saying it checked the chain in part. A search near the offset
         // would read past the guard and take the older table, serving object 5's old revision — or, past the /XRefStm, would
         // leave the stream to the /Prev and say the naming wrong —, the guard's cut laid on the file. Where startxref names the
         // place, the index is rebuilt as the document opens, as for any guard that leaves the chain no section, which finds
         // object 5's new revision. The bound raised reads the stream whole (#289, ADR 34).
-        var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, AfterStreamSevensHeader(afterHeader));
+        var zeros = maxTrailerLength == 0 ? 0 : LeadingZeros;
+        maxTrailerLength += zeros;
+        var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, AfterStreamSevensHeader(afterHeader), zeros);
         var limits = maxTrailerLength == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength };
         var raised = maxTrailerLength == 0 ? PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } : PdfReaderLimits.Default;
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
@@ -10916,8 +11155,10 @@ public class CrossReferenceChainTests
         // and the object no cross-reference stream: the section is the file's to lack, read as the bound raised reads it,
         // the guard reported first. The /Prev's search near the offset takes the older table, and serves object 5's old
         // revision; the /XRefStm leaves the stream to the /Prev; startxref has the index rebuilt, and is said to be wrong
-        // (#289, ADR 34).
-        var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, AfterStreamSevensHeader(afterHeader));
+        // (#289, ADR 34). A lowered bound is counted past the leading zeros of the header's number, as above.
+        var zeros = maxTrailerLength == 0 ? 0 : LeadingZeros;
+        maxTrailerLength += zeros;
+        var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, AfterStreamSevensHeader(afterHeader), zeros);
         var limits = maxTrailerLength == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength };
         var raised = maxTrailerLength == 0 ? PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } : PdfReaderLimits.Default;
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
@@ -13434,6 +13675,13 @@ public class CrossReferenceChainTests
     /// <see cref="HeaderWrittenAs"/> writes.
     /// </summary>
     private const int AfterTheKeywordsOb = -3;
+
+    /// <summary>
+    /// The leading zeros a cross-reference stream's object number is written with where a row lowers
+    /// <c>MaxTrailerLength</c> to a few bytes past its header's start: enough for the bound to read every classic trailer
+    /// the chain reads before it whole, and few enough for the number to end within the reach a header's number is read in.
+    /// </summary>
+    private const int LeadingZeros = 50;
 
     /// <summary>The sound document, saved once more: an update adding object 4, its <c>/Prev</c> naming the first table.</summary>
     private const string SoundUpdated = PdfTemplate.Sound + """

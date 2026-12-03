@@ -250,6 +250,46 @@ public class FileRuleTests
         report.Contains(PdfValidationRuleIds.XRefSectionMalformed).Should().BeFalse("the rows themselves are sound");
     }
 
+    [Theory]
+    [InlineData("<< /Size 4 /Root 1 0 R ) >>", 0)]
+    [InlineData("<< /Size 4 /Root 1 0 R ) >>", 64)]
+    [InlineData("<< /Size 4 /Root 1 0 R", 0)]
+    public void Rows_that_run_into_a_dictionary_without_the_trailer_keyword_read_despite_syntax_errors_have_it_malformed_too(
+        string dictionary, int sectionLength)
+    {
+        // startxref names a table written after it, whose rows run into a dictionary that ends the file, with no trailer
+        // keyword: one that holds a stray parenthesis, in the table's window or past rows a MaxXRefSectionLength cut, or one
+        // left unclosed. Read as the trailer, it lacks its keyword, and is malformed besides (#376).
+        var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] +
+            "startxref\n{xref:1}\n%%EOF\nxref\n0 4\n{free}\n{row:1}\n{row:2}\n{row:3}\n" + dictionary);
+        var limits = sectionLength > 0 ? PdfReaderLimits.Default with { MaxXRefSectionLength = sectionLength } : PdfReaderLimits.Default;
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        var report = new PdfValidator().Validate(document);
+
+        var at = PdfTemplate.OffsetOf(file, "<< /Size");
+        report.Findings.Where(finding => finding.RuleId is PdfValidationRuleIds.FileTrailerMissing or PdfValidationRuleIds.FileTrailerMalformed)
+            .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
+                (PdfValidationRuleIds.FileTrailerMissing, at), (PdfValidationRuleIds.FileTrailerMalformed, at));
+        Single(report, PdfValidationRuleIds.FileTrailerMalformed).Message.Should().Be(
+            $"The trailer at offset {at} is not a well-formed dictionary: the reader read it despite syntax errors.");
+    }
+
+    [Fact]
+    public void Rows_that_run_into_a_dictionary_the_trailer_keyword_follows_have_their_table_malformed_and_their_trailer_found()
+    {
+        // The rows run into a dictionary before the trailer keyword and its dictionary: the dictionary is something no table
+        // holds, which xref.section-malformed judges, and the keyword's dictionary the trailer, neither missing nor
+        // malformed (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R >>\n"));
+
+        var report = Validate(file);
+
+        report.Findings.Where(finding => finding.RuleId is PdfValidationRuleIds.FileTrailerMissing or PdfValidationRuleIds.FileTrailerMalformed or PdfValidationRuleIds.XRefSectionMalformed)
+            .Select(finding => (finding.RuleId, finding.Location.Position)).Should().Equal(
+                (PdfValidationRuleIds.XRefSectionMalformed, PdfTemplate.OffsetOf(file, "xref\n")));
+    }
+
     [Fact]
     public void A_table_the_file_ends_in_misses_its_trailer()
     {
