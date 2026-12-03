@@ -7,6 +7,33 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Batch 35: the rebuild's header walk, its scan's pieces, and the object streams' expansion in rounds
+
+- **Paid.** [#432]: a rebuild leaves out a header no load could read whole within `MaxObjectLength` and reports the
+  guard once, at the first such header; a number it lacks then throws that guard under `ThrowOnLimit`. [#388]: the
+  windows that look for a header start at their second byte. [#357]: a string that runs to a header at a line's start
+  ends there. [#358]: a header hidden on its line is judged by its own sweep, kept apart from the main one, and a walk
+  back from a piece's start is bounded by `MaxObjectLength`. [#356]: the expansion of object streams in a rebuild runs in
+  rounds, four at most, each round's decodings weighed against the decode budget, a stale round withdrawing its reports.
+  [#353]: near a cut row the search runs first, as on `main`, and the validator vouches for no definition a glued header
+  in the row's own bytes contests.
+- **Rounds.** Three (ADR 54). Round 1: three blockers, all hand-made — the sweep behind a hidden header in time the
+  square of the lines, one guard report per left-out header, and later rounds decoding a large object stream again for
+  each indirect `/Length` (2.4 s and 5.4 GB for 100 streams) — and one major on real damage, a shifted table letting a
+  glued row serve the wrong object. Each was fixed with a timing or memory test. Round 2: one major, rows shifted by
+  varying amounts (CRLF turned to LF) still served a wrong object through the glued reading; reading a glued row as
+  written was dropped, `main`'s search-first kept, and [#353]'s shape paid by the validator alone. Round 3 found no
+  blocker and no major.
+- **The differential.** The clean corpus identical to `main`; of the damaged variants, twelve differ, each a false
+  `stream.length-invalid` withdrawn.
+- **Mutation.** 101 mutants over the defenses among the changed lines: 69 killed by the tests the batch had, 14 by
+  tests written for them, 17 equivalent, one filed ([#510]); the patch's coverage whole but for six lines — one only a
+  file of tens of megabytes reaches ([#510]), the others defensive branches no input takes.
+- **Filed.** [#508] (the expansion's edges), [#509] (the walk's and the cut-row diagnostic's edges), [#510] (a walk
+  back past 2 GiB and a stale round's report, which no test file can hold), all under M23.
+- **Checks.** The batch check at each round's head and at the last; CI green, the integration suite and the inlining
+  check among it; `Remote corpus` run 160 green on its branch; the site built.
+
 ## 2026-12-03 — Batch 34: the searches near a row and an offset, and where data ends without `endstream`
 
 - **The session's frame.** The maintainer asked for the whole of M02 in one session, merging each pull request once its
@@ -2079,3 +2106,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#504]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/504
 [#505]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/505
 [#506]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/506
+[#507]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/507
+[#508]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/508
+[#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
+[#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
