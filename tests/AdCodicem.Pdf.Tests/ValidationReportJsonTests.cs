@@ -76,8 +76,8 @@ public class ValidationReportJsonTests
     [Fact]
     public void The_rules_skipped_and_those_counted_past_the_capacity_are_written()
     {
-        // Two findings, a capacity of one, the content rules left out: the second finding is counted and its rule named.
-        var file = PdfTemplate.SoundWith("/Resources << >>", "/Resources << /XObject << /Im0 9 0 R >> >> /Thumb 8 0 R");
+        // A finding the report has no room for, the content rules left out: it is counted, and its rule named.
+        var file = PdfTemplate.SoundWith("/Resources << >>", "/Resources << /XObject << /Im0 9 0 R >> >>");
         using var document = PdfDocument.Open(file);
         var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = 0, IncludeContentRules = false }).Validate(document);
 
@@ -104,6 +104,34 @@ public class ValidationReportJsonTests
         using var json = JsonDocument.Parse(first);
         var results = Schema.Value.Evaluate(json.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
         results.IsValid.Should().BeTrue(string.Join("; ", (results.Details ?? []).Where(detail => detail.Errors is not null).SelectMany(detail => detail.Errors!.Select(error => $"{detail.InstanceLocation}: {error.Value}"))));
+    }
+
+    [Fact]
+    public void An_apostrophe_in_a_message_is_written_as_one()
+    {
+        // A content stream whose Flate checksum disagrees with its data: "A Flate stream's checksum disagrees...".
+        using var zlib = new MemoryStream();
+
+        using (var deflate = new System.IO.Compression.ZLibStream(zlib, System.IO.Compression.CompressionLevel.Optimal))
+        {
+            deflate.Write("BT ET"u8);
+        }
+
+        var data = zlib.ToArray();
+        data[^1] ^= 0xFF;
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 4 0 R >>"),
+            [4] = file.Object(4, "<< /Filter /FlateDecode /Length " + data.Length + " >>\nstream\n" + Encoding.Latin1.GetString(data) + "\nendstream"),
+        };
+        file.Table(5, rows, "/Size 5 /Root 1 0 R");
+        var report = Validate(file.Bytes);
+
+        report.Findings.Should().Contain(finding => finding.Message.Contains('\''));
+        Json(report).Should().Contain("'").And.NotContain("\\u0027");
     }
 
     [Fact]
@@ -138,6 +166,7 @@ public class ValidationReportJsonTests
         var pattern = new System.Text.RegularExpressions.Regex(schema.RootElement.GetProperty("$defs").GetProperty("ruleId").GetProperty("pattern").GetString()!);
 
         ValidationProfile.Structural.RuleIds.Should().OnlyContain(id => pattern.IsMatch(id));
+        MetaSchemas.Draft202012.Evaluate(schema.RootElement).IsValid.Should().BeTrue("the schema is a draft 2020-12 schema");
         schema.RootElement.GetProperty("$id").GetString().Should().Be(ValidationReportJson.SchemaUri);
     }
 

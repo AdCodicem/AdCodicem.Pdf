@@ -126,6 +126,7 @@ public sealed class PdfValidationReport
     /// with the same options, two reports that are equal give the same bytes.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="writer"/> is where no value can start, such as inside an object before a property's name.</exception>
     public void WriteJson(System.Text.Json.Utf8JsonWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -139,6 +140,7 @@ public sealed class PdfValidationReport
     /// </summary>
     /// <param name="stream">Where to write; left open.</param>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="stream"/> cannot be written to.</exception>
     public void WriteJson(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);

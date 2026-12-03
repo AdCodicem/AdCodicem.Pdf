@@ -108,11 +108,11 @@ structural 1: errors 1, warnings 1, information 0
 
 `WriteJson` writes what the schema
 [`validation-report-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json) describes, member by member and in this order:
-`$schema`, the schema's address; `profile`, its `name` and `version`; `counts`, `errors`, `warnings`, `information` and
-`suppressed`, every finding counted, kept or not; `rules`, the identifiers of the rules that reported, in the profile's
+`$schema`, the schema's address; `profile`, its `name` and `version`; `counts`: `errors`, `warnings` and `information`,
+every finding counted, kept or not, and `suppressed`, those not kept; `rules`, the identifiers of the rules that reported, in the profile's
 order; `skippedRules`, those that did not run; and `findings`, those kept, in the report's order. A finding gives its
 `ruleId`, its `severity` — `error`, `warning` or `information` —, its `location` — `object` (`number`, `generation`),
-`position` and `pageIndex`, each where it is known —, its `message` and, where the rule names one, its `remedy`. Nothing
+`position` and `pageIndex`, from 0, each where it is known —, its `message` and, where the rule names one, its `remedy`. Nothing
 depends on the time, the machine or the file's path: the same document validated twice writes the same bytes.
 
 ```json

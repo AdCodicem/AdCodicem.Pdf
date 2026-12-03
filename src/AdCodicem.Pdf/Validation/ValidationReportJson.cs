@@ -12,8 +12,18 @@ internal static class ValidationReportJson
     /// <summary>Where the schema the JSON follows is published, which the JSON names under <c>$schema</c>.</summary>
     public const string SchemaUri = "https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json";
 
-    /// <summary>The layout <see cref="PdfValidationReport.WriteJson(Stream)"/> writes: indented by two spaces, lines ended by a line feed.</summary>
-    public static JsonWriterOptions Options { get; } = new() { Indented = true, IndentSize = 2, NewLine = "\n" };
+    /// <summary>
+    /// The layout <see cref="PdfValidationReport.WriteJson(Stream)"/> writes: indented by two spaces, lines ended by a line
+    /// feed, and only what JSON requires escaped — quotes, backslashes and control characters —, so that a message's
+    /// apostrophe reads as one. A message quotes the file in printable ASCII alone (<see cref="IO.FileQuote"/>).
+    /// </summary>
+    public static JsonWriterOptions Options { get; } = new()
+    {
+        Indented = true,
+        IndentSize = 2,
+        NewLine = "\n",
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     /// <summary>Writes <paramref name="report"/> to <paramref name="writer"/>.</summary>
     public static void Write(PdfValidationReport report, Utf8JsonWriter writer)
