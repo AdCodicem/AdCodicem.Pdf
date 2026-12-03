@@ -284,13 +284,18 @@ internal sealed class CrossReferenceProbe
     /// </summary>
     private static string Relocation(PdfFileReader reader, int number, XRefEntry entry, long offset, bool inFile, HeaderPlacement placement)
     {
+        var taken = Invariant($"{CountText.Distance(placement.Position - offset, "it")}, at offset {placement.Position}");
+
         if (placement.Confirmation == HeaderConfirmation.Glued)
         {
-            return Invariant($"The entry of object {number} gives offset {offset}, where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; the reader takes that header, the one the index names.");
+            const string Glued = "where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number";
+
+            return placement.Place == HeaderPlace.AtOffset
+                ? Invariant($"The entry of object {number} gives offset {offset}, {Glued}; no other definition of the object lies within {PdfFileReader.NearbySearchRadius} bytes of it, and the reader takes that header.")
+                : Invariant($"The entry of object {number} gives offset {offset}, {Glued}; the reader takes another definition of the object, {taken}, which the entries next to it do not confirm.");
         }
 
         var given = Invariant($"The entry of object {number} gives offset {Named(reader, entry, offset, inFile)}, {(inFile ? WhatLiesAt(placement) : "outside the file")}");
-        var taken = Invariant($"{CountText.Distance(placement.Position - offset, "it")}, at offset {placement.Position}");
 
         return placement.Confirmation switch
         {

@@ -413,7 +413,6 @@ internal sealed partial class PdfFileReader
         ExceptionDispatchInfo? reached = null;
         var scan = new ScanState(memo, trailers);
         _scanGapBytes = _scanLengthBytes = _scanKindBytes = 0;
-        _scanLeftHeaderOut = false;
 
         while (scan.Resume < _source.Length)
         {
@@ -821,40 +820,56 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Reports, for a rebuild's scan, that <see cref="PdfReaderLimits.MaxObjectLength"/> keeps the header of object
     /// <paramref name="number"/> that starts at <paramref name="at"/> out of the index (<see cref="LoadReadsHeader"/>), at the
-    /// first such header no report names already, once a scan, the report saying that the later ones are left out too; and
-    /// holds the exception a document opened to throw asked for in <paramref name="reached"/>: the rebuild finishes first.
+    /// first such header the scan meets, once a rebuild, the report saying that the later ones are left out too; and holds
+    /// the exception a document opened to throw asked for in <paramref name="reached"/>: the rebuild finishes first.
     /// </summary>
     /// <remarks>
     /// A file may hold such headers by the million, each left out: the one report keeps what the document holds of its
-    /// reports, and the exceptions a document opened to throw makes, from growing with them, each header up to it costing a
-    /// lookup and none after it (<see cref="_scanLeftHeaderOut"/>). A load that reached the guard at such a header from a row
-    /// before the rebuild reported it there, which the scan does not report again. The report counts among no read's guards
+    /// reports, and the exceptions a document opened to throw makes, from growing with them, each header after the first
+    /// costing a comparison (<see cref="_headerLeftOutAt"/>, kept for the index's life, a lookup of an object the index lacks
+    /// answered with the guard then, <see cref="NotIndexed"/>). A load that reached the guard at the first such header from a
+    /// row before the rebuild reported it there, which the scan does not report again, nor any later header: which headers
+    /// the document names does not depend on what was read before. The report counts among no read's guards
     /// (<see cref="_guardsReached"/>), as the scan's own bound does (<see cref="ReachScanReadBound"/>); a rebuild the source
     /// fails withdraws it with the rest of what it reported, and the rebuild run again reports again.
     /// </remarks>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ReachObjectGuardAtHeader(long at, int number, ref ExceptionDispatchInfo? reached)
     {
-        if (_scanLeftHeaderOut || _limitsReached.Contains((PdfLimit.Object, at)))
+        if (_headerLeftOutAt >= 0)
         {
             return;
         }
 
-        _scanLeftHeaderOut = true;
+        _headerLeftOutAt = at;
+        _headerLeftOutNumber = number;
+
+        if (_limitsReached.Contains((PdfLimit.Object, at)))
+        {
+            return;
+        }
 
         try
         {
-            var bound = PdfLimitGuard.FormatLength(_guard.Bound(PdfLimit.Object));
-            var what = string.Create(
-                CultureInfo.InvariantCulture,
-                $"The header of object {number} runs past {bound} from its number; the rebuilt index leaves it out, and any later header as long.");
-            _guard.Reach(PdfLimit.Object, _diagnostics, what, at);
+            _guard.Reach(PdfLimit.Object, _diagnostics, HeaderLeftOutMessage(), at);
             _limitsReached.Add((PdfLimit.Object, at));
         }
         catch (PdfLimitExceededException exception)
         {
             reached ??= ExceptionDispatchInfo.Capture(exception);
         }
+    }
+
+    /// <summary>
+    /// Says that <see cref="PdfReaderLimits.MaxObjectLength"/> kept the header at <see cref="_headerLeftOutAt"/>, and any
+    /// later one as long, out of the rebuilt index.
+    /// </summary>
+    private string HeaderLeftOutMessage()
+    {
+        var bound = PdfLimitGuard.FormatLength(_guard.Bound(PdfLimit.Object));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"The header of object {_headerLeftOutNumber} runs past {bound} from its number; the rebuilt index leaves it out, and any later header as long.");
     }
 
     /// <summary>

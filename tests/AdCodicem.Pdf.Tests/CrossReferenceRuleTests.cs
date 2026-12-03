@@ -2429,24 +2429,29 @@ public class CrossReferenceRuleTests
         },
         {
             "4 0 obj\n(real four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, 0, PdfValidationRuleIds.XRefEntryUnconfirmed,
-            "where the object's header is glued to the digits before it"
+            "where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; the reader takes another definition of the object, 28 bytes before it, at offset "
         },
         {
             "3 0 obj\n(three)\nendobj\n4 0 obj\n(real four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, 28,
             PdfValidationRuleIds.XRefEntryShifted, "where it cuts a number; the object starts 28 bytes before it"
         },
         {
-            "4 0 obj\n(real four)\nendobj\n1+4 0 obj\n(cut)\nendobj\n", "+4 0 obj", 0, 0, PdfValidationRuleIds.XRefEntryShifted,
-            "where it cuts a number; the object starts 28 bytes before it"
+            "4 0 obj\n(first four)\nendobj\n4 0 obj\n(second four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, 0,
+            PdfValidationRuleIds.XRefEntryUnconfirmed,
+            "where it cuts a number; the object is defined more than once within 512 bytes of it, and the reader takes the nearest of the definitions its scan for objects takes between objects, 30 bytes before it"
+        },
+        {
+            "4 0 obj\n(real four)\nendobj\n1+4 0 obj\n(cut)\nendobj\n", "+4 0 obj", 0, 0, PdfValidationRuleIds.XRefEntryUnconfirmed,
+            "where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; the reader takes another definition of the object, 28 bytes before it"
         },
         {
             "4 0 obj\n(old four)\nendobj\nstartxref\n1234 0 obj\n(new four)\nendobj\n", "4 0 obj\n(new", 0, 0, PdfValidationRuleIds.XRefEntryUnconfirmed,
-            "where the object's header is glued to the digits before it"
+            "where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; the reader takes another definition of the object, 39 bytes before it, at offset "
         },
         {
             "3 0 obj\n(three)\nendobj\nstartxref\n1234 0 obj\n(update four)\nendobj\n", "4 0 obj\n(update", 0, 0,
             PdfValidationRuleIds.XRefEntryUnconfirmed,
-            "where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; the reader takes that header, the one the index names."
+            "where the object's header is glued to the digits before it, which the reader cannot tell from an offset that cuts another header's number; no other definition of the object lies within 512 bytes of it, and the reader takes that header."
         },
         {
             "14 0 obj\n(fourteen)\nendobj\n", "14 0 obj", 1, 0, PdfValidationRuleIds.XRefEntryUnconfirmed,
@@ -2467,39 +2472,13 @@ public class CrossReferenceRuleTests
         // as far from their headers, or where that header is the only one of the object the rebuild's scan takes between
         // objects, the file designates it: a warning. Where it is the nearest of several no row beside it confirms, or one the
         // scan takes only as the bytes give them — in the data of a stream whose length is not confirmed —, the reader chose
-        // it: an error (ADR 45). A row that cuts a number is said to (#171); where a header of object 4 is written there, glued
-        // to the digits before it, it is the header the file's table names, taken whatever other definition lies near it
-        // (#353), which the reader cannot tell from a row inside another header's number: an error too — unless the row before
-        // it is shifted as far from its header as a definition of object 4 near it lies from the row, as in a table shifted
-        // whole, where that definition is taken. Where the number it cuts is another object's, the object is looked for near
-        // it, and where no header of object 4 lies near it, the entry is broken.
+        // it: an error (ADR 45). A row that cuts a number is said to (#171), and object 4 is looked for near it first. Where a
+        // header of object 4 is written at the row, glued to the digits before it — an update appended with no end of line to
+        // a file cut after a digit, or the end of 14 0 obj —, the reader cannot tell the one from the other (#353): the
+        // definition near it it takes is an error too, unless the row beside it is shifted as far from its header, as in a
+        // table shifted whole; and so is the header at the row, where no other lies near. Where the number it cuts is another
+        // object's, and no header of object 4 lies near it, the entry is broken.
         var (file, row) = NearbyFiles.FourNear(body, anchor, shift, neighborShift);
-
-        var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
-
-        finding.RuleId.Should().Be(ruleId);
-        finding.Location.Position.Should().Be(row);
-        finding.Message.Should().StartWith(Invariant($"The entry of object 4 gives offset {row}, ")).And.Contain(said);
-    }
-
-    [Theory]
-    [InlineData("4 0 obj\n(real four)\nendobj\n14 0 obj\n(fourteen)\nendobj\n", PdfValidationRuleIds.XRefEntryShifted, "where it cuts a number; the object starts 28 bytes before it")]
-    [InlineData("4 0 obj\n(real four)\nendobj\n014 0 obj\n(fourteen)\nendobj\n", PdfValidationRuleIds.XRefEntryShifted, "where it cuts a number; the object starts 29 bytes before it")]
-    [InlineData("4 0 obj\n(real four)\nendobj\n+14 0 obj\n(fourteen)\nendobj\n", PdfValidationRuleIds.XRefEntryShifted, "where it cuts a number; the object starts 29 bytes before it")]
-    [InlineData("14 0 obj\n(fourteen)\nendobj\n", PdfValidationRuleIds.XRefEntryUnconfirmed, "where the object's header is glued to the digits before it")]
-    [InlineData("4 0 obj\n(real four)\nendobj\n-14 0 obj\n(fourteen)\nendobj\n", PdfValidationRuleIds.XRefEntryUnconfirmed, "where the object's header is glued to the digits before it")]
-    [InlineData("4 0 obj\n(real four)\nendobj\nx 14 0 obj\n(fourteen)\nendobj\n", PdfValidationRuleIds.XRefEntryUnconfirmed, "where the object's header is glued to the digits before it")]
-    [InlineData("4 0 obj\n(real four)\nendobj\n114 0 obj\n(fourteen)\nendobj\n", PdfValidationRuleIds.XRefEntryUnconfirmed, "where the object's header is glued to the digits before it")]
-    public void An_entry_inside_the_number_of_a_header_the_index_places_is_shifted_to_its_object_near_it_and_unconfirmed_where_none_is(
-        string body, string ruleId, string said)
-    {
-        // Object 4's row lands on the last digit of object 14's number, which object 14's row places, zeros or a sign leading
-        // it or not: a row a byte off inside another object's header, which the search near it reads past to object 4's own
-        // header, a shifted entry (#171). Where no header of object 4 lies near, the header written there is taken, glued to
-        // the digits before it, which the reader cannot vouch for. Where object 14's row places no number the row lies in —
-        // a negative one, a word before it, the number 114 —, the row's own header is the one the table names, read there
-        // whatever other header of object 4 lies near (#353).
-        var (file, row) = NearbyFiles.FourNear(body, "4 0 obj\n(fourteen", 0, placed: 14);
 
         var finding = Validate(file).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(4)).Which;
 

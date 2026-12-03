@@ -252,12 +252,9 @@ internal static class NearbyFiles
     /// <paramref name="body"/>, written as it is, indexed by a classic table: object 4's row gives where
     /// <paramref name="anchor"/> starts in the body, <paramref name="shift"/> bytes on; the rows of objects 3 and 5, where
     /// the body writes their first headers at a line's start, <paramref name="neighborShift"/> bytes on, or none where it
-    /// writes none; and the row of object <paramref name="placed"/>, where it is not 0, at the start of the line its first
-    /// header is on.
-    /// Gives the file and the position of the row's offset in it, counted from the file's first byte.
+    /// writes none. Gives the file and the position of the row's offset in it, counted from the file's first byte.
     /// </summary>
-    public static (byte[] File, long Row) FourNear(
-        string body, string anchor, long shift, long neighborShift = 0, string junk = "", int placed = 0)
+    public static (byte[] File, long Row) FourNear(string body, string anchor, long shift, long neighborShift = 0, string junk = "")
     {
         var file = new HandWrittenFile(prefix: junk);
         var rows = new Dictionary<int, long>
@@ -278,17 +275,10 @@ internal static class NearbyFiles
             }
         }
 
-        if (placed > 0)
-        {
-            var header = body.IndexOf(string.Create(CultureInfo.InvariantCulture, $"{placed} 0 obj"), StringComparison.Ordinal);
-            rows[placed] = start + body.LastIndexOf('\n', header) + 1;
-        }
-
         var anchored = body.IndexOf(anchor, StringComparison.Ordinal);
         anchored.Should().BeGreaterThanOrEqualTo(0, $"the body holds '{anchor}'");
         rows[4] = start + anchored + shift;
-        var size = Math.Max(6, placed + 1);
-        file.Table(size, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {size} /Root 1 0 R"));
+        file.Table(6, rows, "/Size 6 /Root 1 0 R");
         return (file.Bytes, junk.Length + rows[4]);
     }
 

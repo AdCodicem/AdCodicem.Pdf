@@ -79,7 +79,7 @@ internal sealed partial class PdfFileReader
         var reports = MarkReports();
         var indexFullAt = _indexFullAt;
         _indexFull = false;
-        _rebuildReadsBoundedAt = _rebuildReadsReportedAt = -1;
+        _rebuildReadsBoundedAt = _rebuildReadsReportedAt = _headerLeftOutAt = -1;
         _xref.Clear();
         ForgetWhatWasRead();
         var redefinitions = new Redefinitions();
