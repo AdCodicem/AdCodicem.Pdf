@@ -28,7 +28,9 @@ internal static class FaultedTableFiles
     /// third row <c>2147483647 00002 f</c>, read as a header that numbers its rows past the last object number; "row then
     /// row", a subsection of four rows whose second, for object 5, ends in <c>x</c>, the third
     /// <c>0000000008 00001</c>, without its <c>f</c>, read as a header of one row for object 8, whose row the fourth, a sound
-    /// row for object 5, would be, then <c>/Bad 1</c>; "header", the
+    /// row for object 5, would be, then <c>/Bad 1</c>; "row then a subsection", a subsection of three rows whose second, for
+    /// object 5, ends in <c>x</c>, the third <c>0000000005 00000</c>, read as a header of no row, then a subsection of two
+    /// rows for objects 10 and 11, both placing object 5; "header", the
     /// row for object 4, then the header <c>5 x</c> and the row for object 5; "count", the row for object 4, then the header
     /// <c>5 2147483647</c> and the row for object 5; "stray", the rows for objects 4 and 5, then <c>/Bad 1</c>; "stray "
     /// and some text, the rows for objects 4 and 5, then that text on a line of its own; "header
@@ -86,6 +88,7 @@ internal static class FaultedTableFiles
                 "sound" => Invariant($"4 2\n{four}{Row(five)}"),
                 "row" => Invariant($"4 3\n{four}{five:D10} 00000 x \n0000000000 00000 f \n"),
                 "row then count" => Invariant($"4 3\n{four}{five:D10} 00000 x \n2147483647 00002 f \n"),
+                "row then a subsection" => Invariant($"4 3\n{four}{five:D10} 00000 x \n0000000005 00000\n10 2\n{Row(five)}{Row(five)}"),
                 "row then row" => Invariant($"4 4\n{four}{five:D10} 00000 x \n0000000008 00001\n{Row(five)}/Bad 1\n"),
                 "header" => Invariant($"4 1\n{four}5 x\n{Row(five)}"),
                 "count" => Invariant($"4 1\n{four}5 2147483647\n{Row(five)}"),

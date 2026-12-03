@@ -2267,6 +2267,23 @@ public class CrossReferenceChainTests
     }
 
     [Fact]
+    public void Rows_looked_at_past_a_table_s_fault_up_to_where_a_guard_cuts_the_table_are_read_as_its_rows()
+    {
+        // Past the middle table's row that is no row, the misreading realigns on a subsection of two rows, which
+        // MaxXRefSectionLength cuts within its second, ten free rows before the fault making the table longer than the newest
+        // one, which the guard leaves whole. The looking ends at the guard's edge, not at a fault: the rows are read
+        // from the fault on, as where no row was looked at, and the first row of that subsection is indexed (#433).
+        var (file, _, middle, _) = FaultedTableFiles.Revisions("row then a subsection", lead: 10);
+        var cut = (int)(PdfTemplate.OffsetOf(file, "7 1\n", 2) - middle - 10);
+
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = cut } });
+
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.CutByLimit);
+        document.Reader.ChainIndex!.TryGet(10, out _).Should().BeTrue();
+        document.Reader.ChainIndex.TryGet(11, out _).Should().BeFalse();
+    }
+
+    [Fact]
     public void A_row_misread_past_a_table_s_fault_is_not_indexed()
     {
         // Past the middle table's row that is no row, the next row reads as a header of one row for object 8, and the row
