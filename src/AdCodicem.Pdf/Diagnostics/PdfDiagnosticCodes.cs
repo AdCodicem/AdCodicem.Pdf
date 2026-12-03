@@ -433,7 +433,10 @@ public static class PdfDiagnosticCodes
     /// <summary>
     /// The trailer's <c>/Root</c> did not lead to a document catalog, and the reader found the catalog among the
     /// file's objects: among those the file indexes when its index is sound, in a rebuilt index otherwise. A rebuild after
-    /// opening that takes the same object again reports nothing more; one that takes another object reports it.
+    /// opening that takes the same object again reports nothing more; one that takes another object reports it. A
+    /// <c>/Root</c> a guard hid — the trailer lacks one where <see cref="LimitTrailer"/> cut it, its reference parted by the
+    /// cut or past it — is no fault of the file's: the catalog is found as before, and the guard's report stands for it, this
+    /// code not reported (#423).
     /// </summary>
     public const string TrailerRootRecovered = "trailer.root-recovered";
 

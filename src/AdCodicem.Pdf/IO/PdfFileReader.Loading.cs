@@ -451,7 +451,7 @@ internal sealed partial class PdfFileReader
                         // The guard cut the header itself, under which no value was read: a caller that asked for a number
                         // is told so, apart from a guard a load a value set off reached (TryParseWhereEntryPlaces). One that
                         // asked for any object reads no number there.
-                        ReachLimit(limit, LimitSubject(number, maxWindow, read: null), offset);
+                        ReachLimit(limit, HeaderCutSubject(number, maxWindow), offset);
                         foundNumber = number == AnyObject ? 0 : (int)HeaderPastGuard;
                         return false;
                     }
@@ -711,10 +711,31 @@ internal sealed partial class PdfFileReader
     {
         foundNumber = 0;
 
+        switch (AnswerFromCut(known, offset, number, firstWindow, maxWindow))
+        {
+            case HeaderCutAnswer.NoHeader:
+                return false;
+
+            case HeaderCutAnswer.PastGuard:
+                ReachLimit(limit, HeaderCutSubject(number, maxWindow), offset);
+                foundNumber = (int)HeaderPastGuard;
+                return false;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Says what <see cref="AnswersFromCut"/> answers, reporting nothing: a load and the settling's reading of a header
+    /// (<see cref="HeaderAt"/>) answer alike from what loads learned (#450).
+    /// </summary>
+    private HeaderCutAnswer? AnswerFromCut(HeaderCut known, long offset, int number, int firstWindow, int maxWindow)
+    {
         if ((known.NoneWithin > 0 && known.NoneWithin <= maxWindow) ||
             (known.NumberEnd > 0 && known.NumberEnd < maxWindow && known.Number != number))
         {
-            return false;
+            return HeaderCutAnswer.NoHeader;
         }
 
         if (CountPlacedRows(number, offset + 1, out _, out var partedAt) > MaxPlacedHeadersInValue)
@@ -723,18 +744,21 @@ internal sealed partial class PdfFileReader
 
             if (refusing < maxWindow && refusing <= known.CutPast)
             {
-                return false;
+                return HeaderCutAnswer.NoHeader;
             }
         }
 
-        if (known.CutPast >= maxWindow)
-        {
-            ReachLimit(limit, LimitSubject(number, maxWindow, read: null), offset);
-            foundNumber = (int)HeaderPastGuard;
-            return false;
-        }
+        return known.CutPast >= maxWindow ? HeaderCutAnswer.PastGuard : null;
+    }
 
-        return null;
+    /// <summary>What loads learned of a header a window's edge cut answers a reading of it (<see cref="AnswerFromCut"/>).</summary>
+    private enum HeaderCutAnswer
+    {
+        /// <summary>No header of the object asked for is at the place.</summary>
+        NoHeader,
+
+        /// <summary>The largest window the guard allows cuts the header.</summary>
+        PastGuard,
     }
 
     /// <summary>
@@ -1224,6 +1248,18 @@ internal sealed partial class PdfFileReader
             CultureInfo.InvariantCulture,
             $"Object {number} runs past {PdfLimitGuard.FormatLength(bound)}, its stream data aside; only what lies within it was read."),
     };
+
+    /// <summary>
+    /// Says what a guard cut where it cut the header of the object asked for by its number, at a place: the object there,
+    /// which the header would have named, not the one asked for, which several rows may place there alike — the report is
+    /// made once for the place, and names no object, whichever of them was read first (#451). Any other object asked for
+    /// is said as <see cref="LimitSubject"/> says it.
+    /// </summary>
+    /// <param name="number">The number asked for, <see cref="AnyObject"/> or <see cref="DirectObject"/>.</param>
+    /// <param name="bound">The guard's bound.</param>
+    internal static string HeaderCutSubject(int number, int bound) => number > 0
+        ? $"The header of the object at this place runs past {PdfLimitGuard.FormatLength(bound)}; no object was read there."
+        : LimitSubject(number, bound);
 
     /// <summary>
     /// Reports a guard reached at <paramref name="position"/>, once: an object read again, after the cache

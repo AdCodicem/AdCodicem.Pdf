@@ -2332,8 +2332,17 @@ public class ReaderLimitsTests
         document.WasRepaired.Should().BeTrue();
         (five is PdfStream).Should().Be(stream);
         document.Reader.IsCutAtLimit(5).Should().Be(objectGuard > 0);
-        read.Should().BeOfType<PdfString>().Which.Length.Should().BeGreaterThan(12_000 + 40, "the string is read past the header it quotes");
-        (objectGuard > 0 || ((PdfString)read).Length == script.Length).Should().BeTrue("a string within the guard is read whole");
+
+        // A string the guard's edge leaves open is dropped (#420); one within it is read whole, past the header it quotes.
+        if (objectGuard > 0)
+        {
+            read.Should().BeNull();
+        }
+        else
+        {
+            read.Should().BeOfType<PdfString>().Which.Length.Should().Be(script.Length);
+        }
+
         document.Diagnostics.Should().NotContain(
             entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject && entry.Position >= rows[5], "the attached file's string is cut, not object 5's");
         codes.Contains(PdfDiagnosticCodes.LimitObject).Should().Be(objectGuard > 0);
@@ -5322,14 +5331,36 @@ public class ReaderLimitsTests
     [InlineData("}")]
     [InlineData("{")]
     [InlineData(")")]
-    [InlineData(">")]
-    public void A_member_whose_stray_delimiter_ends_where_MaxObjectLength_ends_its_window_reads_as_null_cut(string stray)
+    [InlineData("foo")]
+    [InlineData("/A#4")]
+    [InlineData("<< /A 1 >> str")]
+    [InlineData("<< /A 1 >> strea")]
+    public void A_member_whose_whole_last_token_ends_where_MaxObjectLength_ends_its_window_reads_as_under_a_larger_bound(string value)
     {
-        // Member 4 is a delimiter no value starts with, which MaxObjectLength's edge reaches: a delimiter that reaches a
-        // guard's edge counts as cut — a lone > may be the first half of >> —, so the guard's report stands for what lies
-        // past it, rather than the member reading as a value the file wrote (how such a delimiter should read is #420's).
+        // Member 4 ends where MaxObjectLength ends its window, white space past it in the decoded data: a delimiter no byte
+        // extends, a keyword or a name the data ends there — a keyword that only begins "stream" among them, which no byte past
+        // the edge makes the stream keyword — is whole, read and reported as under a larger bound, and the member not cut
+        // (#420, #421).
+        using var guarded = PdfDocument.Open(
+            MemberReachingItsBound(value), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + value.Length } });
+        using var whole = PdfDocument.Open(MemberReachingItsBound(value));
+
+        guarded.GetObject(new PdfObjectId(4)).ToString().Should().Be(whole.GetObject(new PdfObjectId(4)).ToString());
+        guarded.Reader.IsCutAtLimit(4).Should().BeFalse();
+        guarded.Diagnostics.Select(diagnostic => diagnostic.Code + ": " + diagnostic.Message).Should().Equal(
+            whole.Diagnostics.Select(diagnostic => diagnostic.Code + ": " + diagnostic.Message));
+    }
+
+    [Theory]
+    [InlineData(">")]
+    [InlineData("(abc")]
+    [InlineData("<41")]
+    public void A_member_whose_last_token_MaxObjectLength_leaves_undecided_reads_as_null_cut(string value)
+    {
+        // Member 4 ends, at MaxObjectLength's edge, with a lone >, which may be the first half of >>, or a string the edge leaves
+        // open: neither is a value the file wrote, and the guard's report stands for what lies past it (#420).
         using var document = PdfDocument.Open(
-            MemberReachingItsBound(stray), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + stray.Length } });
+            MemberReachingItsBound(value), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 200 + value.Length } });
 
         document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.IsCutAtLimit(4).Should().BeTrue();
@@ -5917,23 +5948,64 @@ public class ReaderLimitsTests
     [InlineData(">>")]
     [InlineData("}")]
     [InlineData(">")]
-    public void A_stray_delimiter_a_trailer_guard_s_edge_reaches_after_the_trailer_keyword_leaves_the_table_the_guard_s(string stray)
+    public void A_stray_delimiter_a_trailer_guard_s_edge_reaches_after_the_trailer_keyword_reads_as_whole_where_no_byte_extends_it(string stray)
     {
         // The table's window, which MaxXRefSectionLength bounds, ends right after the trailer keyword, and MaxTrailerLength
-        // ends the trailer's own window right after a delimiter no value starts with: a delimiter that reaches a guard's edge
-        // counts as cut — a lone > may be the first half of >> —, so the guard's report stands for what lies past it, a
-        // dictionary among it, rather than the table's trailer being lost (how such a delimiter should read is #420's).
+        // ends the trailer's own window right after a delimiter no value starts with. One no byte past the edge extends is
+        // whole, and the trailer reads as under a larger MaxTrailerLength, its fault reported as there. A lone > may be the
+        // first half of >>, and counts as cut: the guard's report stands for what lies past it, a dictionary among it, rather
+        // than the table's trailer being lost (#420).
         var file = PdfTemplate.Build(PdfTemplate.Sound.Replace("<< /Size 4 /Root 1 0 R >>", stray + " << /Size 4 /Root 1 0 R >>", StringComparison.Ordinal));
         var text = Encoding.Latin1.GetString(file);
         var table = text.IndexOf("\nxref\n", StringComparison.Ordinal) + 1;
         var keywordEnd = text.IndexOf("trailer\n", StringComparison.Ordinal) + "trailer\n".Length;
-        var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = keywordEnd - table, MaxTrailerLength = 1 + stray.Length };
+        var limits = PdfReaderLimits.Default with { MaxXRefSectionLength = keywordEnd - table };
 
-        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits with { MaxTrailerLength = 1 + stray.Length } });
+        using var larger = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
 
-        document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().BeTrue();
-        document.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCodes.LimitTrailer)
-            .And.NotContain(PdfDiagnosticCodes.XRefSectionUnreadable);
+        var cut = stray == ">";
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().Be(cut);
+
+        if (cut)
+        {
+            document.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCodes.LimitTrailer)
+                .And.NotContain(PdfDiagnosticCodes.XRefSectionUnreadable);
+        }
+        else
+        {
+            document.Diagnostics.Select(entry => entry.Code + ": " + entry.Message).Should().Equal(
+                larger.Diagnostics.Select(entry => entry.Code + ": " + entry.Message));
+        }
+    }
+
+    [Theory]
+    [InlineData("/Ro")]
+    [InlineData("/Root 1")]
+    [InlineData("/Root 1 0")]
+    [InlineData("/Root 1 0 ")]
+    public void A_trailer_root_MaxTrailerLength_parts_or_leaves_out_is_the_guard_s_though_the_catalog_is_found(string cutAfter)
+    {
+        // MaxTrailerLength ends the classic trailer's window before /Root, inside its name, or inside its reference, which is
+        // dropped as one the edge may cut: the catalog is found among the objects the table indexes, and the guard's report
+        // stands for the /Root it hid, not a repair of a fault of the file's (#423).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, Catalog),
+            [2] = file.Object(2, Pages),
+        };
+        file.Table(3, rows, "/Size 3 /Pad (" + new string('x', 500) + ") /Root 1 0 R /Big (" + new string('y', 70_000) + ")");
+        var text = Encoding.Latin1.GetString(file.Bytes);
+        var start = text.IndexOf("<< /Size 3", StringComparison.Ordinal);
+        var end = text.IndexOf(cutAfter, start, StringComparison.Ordinal) + cutAfter.Length;
+
+        using var document = PdfDocument.Open(
+            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = end - start } });
+
+        document.Catalog.IsOfType(PdfName.Catalog).Should().BeTrue();
+        document.WasRepaired.Should().BeFalse();
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
     }
 
     [Fact]

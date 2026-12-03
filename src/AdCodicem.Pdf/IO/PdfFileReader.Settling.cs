@@ -115,12 +115,12 @@ internal sealed partial class PdfFileReader
             // The guard's message is built only where the guard was reached: settling allocates nothing an entry.
             if (placement.GuardAtOffset)
             {
-                ReachLimit(PdfLimit.Object, LimitSubject(number, _guard.Bound(PdfLimit.Object)), offset);
+                ReachLimit(PdfLimit.Object, HeaderCutSubject(number, _guard.Bound(PdfLimit.Object)), offset);
             }
 
             if (placement.Place == HeaderPlace.PastGuard && placement.Position != offset)
             {
-                ReachLimit(PdfLimit.Object, LimitSubject(number, _guard.Bound(PdfLimit.Object)), placement.Position);
+                ReachLimit(PdfLimit.Object, HeaderCutSubject(number, _guard.Bound(PdfLimit.Object)), placement.Position);
             }
         }
 
@@ -282,8 +282,64 @@ internal sealed partial class PdfFileReader
     /// </remarks>
     private long HeaderAt(long offset, int expected, HeaderReading reading, out long generation, out long start, bool atRow = false)
     {
+        var found = ReadHeaderAt(offset, expected, reading, out generation, out start, out var headerEnd, atRow);
+
+        if (found == HeaderReadingSpent || found == HeaderCutsNumber || expected <= 0)
+        {
+            return found;
+        }
+
+        // What loads learned of a header a window's edge cut here answers as it answers a load, before anything is read again:
+        // no header, or the guard (#450).
+        var maxWindow = _guard.Bound(PdfLimit.Object);
+        var firstWindow = (int)Math.Min(Math.Min(InitialObjectWindow, maxWindow), _source.Length - offset);
+
+        if (_headerCuts is { } cuts && cuts.TryGetValue(offset, out var known) &&
+            AnswerFromCut(known, offset, expected, firstWindow, maxWindow) is { } answer)
+        {
+            generation = -1;
+            start = offset;
+            return answer == HeaderCutAnswer.PastGuard ? HeaderPastGuard : 0;
+        }
+
+        // A header that more rows than MaxPlacedHeadersInValue part, past the window a load refuses it in, is none (#387).
+        if (found > 0 && headerEnd - offset > firstWindow && PartedByPlacedRows(offset, expected, headerEnd, maxWindow))
+        {
+            generation = -1;
+            start = offset;
+            return 0;
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Determines whether a load of object <paramref name="number"/> at <paramref name="offset"/> refuses the header there,
+    /// which ends at <paramref name="headerEnd"/>, past the window a load starts with, for the rows an index places in it
+    /// (<see cref="TryParseNumberedAt"/>): more than <see cref="MaxPlacedHeadersInValue"/> follow the place, and the window
+    /// that holds the first byte past the row past the bound, short of the largest <paramref name="maxWindow"/>, cuts it.
+    /// </summary>
+    private bool PartedByPlacedRows(long offset, int number, long headerEnd, int maxWindow)
+    {
+        if (CountPlacedRows(number, offset + 1, out _, out var partedAt) <= MaxPlacedHeadersInValue)
+        {
+            return false;
+        }
+
+        var refusing = partedAt - offset + 1;
+        return refusing < maxWindow && headerEnd - offset > refusing;
+    }
+
+    /// <summary>
+    /// Reads the header at <paramref name="offset"/> as <see cref="HeaderAt"/> says, its bytes alone, and gives where the
+    /// header read ends, past its <c>obj</c>; <paramref name="offset"/> where none was read.
+    /// </summary>
+    private long ReadHeaderAt(
+        long offset, int expected, HeaderReading reading, out long generation, out long start, out long headerEnd, bool atRow)
+    {
         generation = -1;
         start = offset;
+        headerEnd = offset;
         var byteBefore = atRow && offset > 0 ? ByteBeforeRow : 0;
 
         // What a load reads from the offset at most: its largest window, or the rest of the file.
@@ -462,6 +518,7 @@ internal sealed partial class PdfFileReader
                         {
                             generation = written;
                             start = numberStart;
+                            headerEnd = end;
                             return number;
                         }
 
@@ -512,6 +569,7 @@ internal sealed partial class PdfFileReader
 
                     generation = written;
                     start = numberStart;
+                    headerEnd = origin + token.End;
                     return number;
                 }
 

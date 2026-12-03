@@ -106,12 +106,16 @@ public sealed record PdfReaderLimits
     /// the bound says goes on — <c>/Flate</c> of <c>/FlateDecode</c>, <c>1.</c> of <c>1.5</c> — is dropped (#279). An
     /// integer is not asked of that byte: one the bound reaches is dropped, whole or not — <c>1</c> of <c>15</c> —, and so
     /// are the one or two integers before the bound that may start a reference past it — <c>4 0</c> of <c>4 0 R</c>
-    /// (#262). An array leaves what is dropped out, a dictionary the key whose value it was, and a value alone reads as
-    /// null. A closed string, and a name, a real or a keyword the byte past the bound ends, are kept: an object stream
-    /// member that ends at the bound with one of them, a closed array or a whole reference reads as under a larger bound
-    /// (#282), while one that ends with an integer, or with a dictionary a <c>stream</c> keyword past the bound may
-    /// follow, is cut. A <c>stream</c> a regular byte follows is no stream keyword, and leaves the dictionary
-    /// before it alone (#294). A member read up to the end of data <see cref="MaxDecodedStreamLength"/> or
+    /// (#262), a sign before the bound that may start the generation among them — <c>4 -</c> of <c>4 -0 R</c> (#422). A
+    /// string the bound leaves open — <c>(ab</c> of <c>(abc)</c>, a lone <c>&lt;</c> — is dropped too, and so is a lone
+    /// <c>&gt;</c>, which may be the first byte of <c>&gt;&gt;</c> (#420). An array leaves what is dropped out, a
+    /// dictionary the key whose value it was, and a value alone reads as null. A closed string, a delimiter no byte
+    /// extends — <c>]</c>, <c>&gt;&gt;</c>, <c>{</c>, <c>}</c>, <c>)</c> —, and a name, a real or a keyword the byte past
+    /// the bound ends, are whole, read and reported as under a larger bound (#421): an object stream member that ends at
+    /// the bound with one of them, a closed array or a whole reference reads as under a larger bound (#282), a keyword that
+    /// only begins <c>stream</c> after a dictionary among them, while one that ends with an integer, or with a dictionary a
+    /// <c>stream</c> keyword past the bound may follow, is cut. A <c>stream</c> a regular byte follows is no stream keyword,
+    /// and leaves the dictionary before it alone (#294). A member read up to the end of data <see cref="MaxDecodedStreamLength"/> or
     /// <see cref="MaxStreamLength"/> cut is read alike, but no byte past that end says a name, a real or a keyword ends
     /// there, <c>stream</c> among them: each that reaches it is taken as parted.
     /// </para>

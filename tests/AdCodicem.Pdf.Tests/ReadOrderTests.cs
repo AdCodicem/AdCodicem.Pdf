@@ -2016,7 +2016,10 @@ public class ReadOrderTests
         new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeFalse();
-        document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>();
+
+        // The string the object guard's edge leaves open is dropped, the object found and cut (#420).
+        var four = document.GetObject(new PdfObjectId(4));
+        (shape == "cut by the object guard" ? document.Reader.IsCutAtLimit(4) : four is PdfString).Should().BeTrue();
         document.WasRepaired.Should().BeFalse("a read finds what the validator found a read finds");
     }
 
