@@ -330,6 +330,30 @@ public class FontRuleTests
         Single(Validate(file.Bytes), PdfValidationRuleIds.FontSubtypeInvalid).Location.Object.Should().Be(new PdfObjectId(12));
     }
 
+    [Theory]
+    [InlineData("/Font << /F 11 1 R >>", "/Font << /F 11 0 R >>")]
+    [InlineData("/XObject << /X 11 1 R >>", "/XObject << /X 11 0 R >>")]
+    public void A_reference_under_a_generation_its_object_does_not_carry_hides_no_other(string stale, string sound)
+    {
+        // The page read first names object 11 under generation 1, which reads as null; the other names it as written.
+        var file = new HandWrittenFile();
+        var font = stale.StartsWith("/Font", StringComparison.Ordinal);
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << " + sound + " >> >>"),
+            [4] = file.Object(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << " + stale + " >> >>"),
+            [11] = file.Object(11, font
+                ? "<< /Type /Font /BaseFont /Helvetica >>"
+                : "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /Font << /F 12 0 R >> >> /Length 0 >>\nstream\n\nendstream"),
+            [12] = file.Object(12, "<< /Type /Font /BaseFont /Helvetica >>"),
+        };
+        file.Table(13, rows, "/Size 13 /Root 1 0 R");
+
+        Single(Validate(file.Bytes), PdfValidationRuleIds.FontSubtypeInvalid).Location.Object.Should().Be(new PdfObjectId(font ? 11 : 12));
+    }
+
     [Fact]
     public void A_form_that_draws_itself_is_read_once()
     {

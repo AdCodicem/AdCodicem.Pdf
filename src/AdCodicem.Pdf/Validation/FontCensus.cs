@@ -40,8 +40,8 @@ internal sealed class FontCensus
     /// <summary>The objects read: holders, resource dictionaries and their sub-dictionaries, annotations, streams named.</summary>
     private readonly HashSet<int> _read = new(SeededComparer.Instance);
 
-    /// <summary>The objects asked for in a role, by number and role (<see cref="Asked"/>).</summary>
-    private readonly HashSet<long> _asked = new(SeededComparer.Instance);
+    /// <summary>The references asked for in a role, by number, role and generation (<see cref="Asked"/>).</summary>
+    private readonly HashSet<(long, int)> _asked = new(SeededComparer.Instance);
     private readonly Stack<(int Number, FontHolder Kind)> _work = new();
     private readonly SortedDictionary<int, PdfObjectId> _fonts = [];
     private readonly List<FontEntry> _written = [];
@@ -197,7 +197,7 @@ internal sealed class FontCensus
                 if (value is PdfReference reference)
                 {
                     // A font that names no object the file holds, or one that is no dictionary, is the object rules' to judge.
-                    if (Asked(reference.Id.Number, Role.Font) && _reader.GetObject(reference.Id) is PdfDictionary font)
+                    if (Asked(reference.Id, Role.Font) && _reader.GetObject(reference.Id) is PdfDictionary font)
                     {
                         _fonts[reference.Id.Number] = reference.Id;
 
@@ -242,9 +242,9 @@ internal sealed class FontCensus
 
         foreach (var (_, value) in entries)
         {
-            // Marked read only once it is known to hold resources: an image is asked again where another dictionary names it,
-            // a stream or a font named in another role read in that role.
-            if (value is PdfReference each && Asked(each.Id.Number, role) && _reader.GetObject(each.Id) is PdfStream stream &&
+            // Asked once a role, and marked read only once it is known to hold resources: a stream or a font named in another
+            // role is read in that role.
+            if (value is PdfReference each && Asked(each.Id, role) && _reader.GetObject(each.Id) is PdfStream stream &&
                 holds(stream) && First(each.Id.Number))
             {
                 _work.Push((each.Id.Number, FontHolder.Resources));
@@ -320,7 +320,7 @@ internal sealed class FontCensus
     {
         foreach (var (_, value) in states)
         {
-            if (value is PdfReference each && Asked(each.Id.Number, Role.Appearance) && _reader.GetObject(each.Id) is PdfStream && First(each.Id.Number))
+            if (value is PdfReference each && Asked(each.Id, Role.Appearance) && _reader.GetObject(each.Id) is PdfStream && First(each.Id.Number))
             {
                 _work.Push((each.Id.Number, FontHolder.Resources));
             }
@@ -336,10 +336,11 @@ internal sealed class FontCensus
     }
 
     /// <summary>
-    /// Says whether object <paramref name="number"/> is asked for the first time in <paramref name="role"/>: each object is
-    /// read at most once a role, whatever names it, so that one of the wrong type named by many dictionaries costs one read.
+    /// Says whether reference <paramref name="id"/> is asked for the first time in <paramref name="role"/>: each reference is
+    /// read at most once a role, whatever names it — one under a generation its object does not carry, which reads as null,
+    /// spending no other's turn —, so that one of the wrong type named by many dictionaries costs one read.
     /// </summary>
-    private bool Asked(int number, Role role) => number > 0 && _asked.Add(((long)number << 2) | (long)role);
+    private bool Asked(PdfObjectId id, Role role) => id.Number > 0 && _asked.Add((((long)id.Number << 2) | (long)role, id.Generation));
 
     /// <summary>Marks object <paramref name="number"/> read, and says whether it was not yet.</summary>
     private bool First(int number) => number > 0 && _read.Add(number);
