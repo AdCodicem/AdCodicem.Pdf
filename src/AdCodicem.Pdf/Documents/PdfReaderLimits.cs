@@ -200,8 +200,10 @@ public sealed record PdfReaderLimits
     /// once the chain is read. While a rebuild takes in what the object streams hold, by rounds, it holds apart, for each
     /// member it takes in, the entry the scan gave the member's number and what the round under way and the one before
     /// took in: about 120 bytes a member, up to twice that allocated as they grow, let go once the object streams are taken
-    /// in; no round holds more numbers in the index than the bound. It bounds apart, as many again, the rows the chain
-    /// reads and does not take — rows a newer
+    /// in; and, for the round under way, each number its loads and decodings resolve, about 16 bytes a number, and, for
+    /// each number the decoding of a stream it takes in resolves, the places of the streams whose decoding did, about 100
+    /// bytes a number, let go with the round; no round holds more numbers in the index than the bound. It bounds apart, as
+    /// many again, the rows the chain reads and does not take — rows a newer
     /// section superseded, or that the chain refused, each counted once —, whose places are kept for the document's life to
     /// prove an <c>endstream</c> the stream's own where a guard cut or left out its <c>/Length</c>: 8 bytes a place once
     /// sorted, and up to about four times that allocated while they are gathered and sorted. Past it, none more is kept, the
@@ -333,16 +335,20 @@ public sealed record PdfReaderLimits
     /// writes directly, and decodes the object streams its loads read from — a stream's <c>/Length</c>, or an object
     /// stream's <c>/N</c>, that an object stream holds —, each once, and again up to this many times, counted as each
     /// decoding starts. Past it, the objects that stream holds read as null for the rest of the round, as objects a guard
-    /// cut: an object stream whose <c>/Type</c>, <c>/N</c> or <c>/First</c> one of them gives is one the guard keeps from
-    /// serving its members, and what was read through them is let go once the object streams are taken in, so that your
-    /// own reads read them whole. The budget starts again with each round.
+    /// cut. An object stream whose <c>/Type</c>, <c>/N</c> or <c>/First</c> one of them gives, as the round tells it or
+    /// takes it in, is one the guard keeps from serving its members: where the last round so left it, they stay out of the
+    /// index, as the members of an object stream another guard hides. What else was read through them is let go once the
+    /// object streams are taken in, so that your own reads read it whole. The budget starts again with each round.
     /// </para>
     /// <para>
-    /// A valid file can reach it: a page tree whose pages lie in turn in two object streams that each decode past 16 MB,
-    /// or, rebuilt, streams whose <c>/Length</c> lie so. Validating such a file checks in part what lies past the cut, as
-    /// for any guard; reading its pages yourself is not bounded by it, and decodes a stream again for each page. Which
-    /// objects read as null depends on what the reader kept before the walk began: two validations of such a file may
-    /// differ. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes"/>, once a document
+    /// A valid file can reach it: a page tree whose pages lie in turn in two object streams that each decode past 16 MB.
+    /// Validating such a file checks in part what lies past the cut, as for any guard; reading its pages yourself is not
+    /// bounded by it, and decodes a stream again for each page. Which objects read as null depends on what the reader kept
+    /// before the walk began: two validations of such a file may differ. A rebuild reads a file whose index the reader could
+    /// not read, but what it decodes follows the objects the file holds, which may be sound — streams whose
+    /// <c>/Length</c> lie in turn in two such object streams —: its rounds are bounded here as its scan is by
+    /// <see cref="MaxRebuildReadPasses"/> and what it indexes by <see cref="MaxIndexEntries"/>. Reaching it reports
+    /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes"/>, once a document
     /// for the walks and once for the rebuild, where the object stream it first left undecoded lies; with
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/>, each read it leaves undecoded throws, the search for a catalog and the
     /// rebuild once they end, as for the other guards they meet, and the walk reads an object whose read threw so once,

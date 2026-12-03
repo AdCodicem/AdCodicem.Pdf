@@ -1059,6 +1059,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>The object a round of the expansion is telling or decoding, whose own read it does not note; 0 outside one.</summary>
     private int _expansionTop;
+
+    /// <summary>
+    /// How many times a round of the expansion read an object as null for <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>
+    /// (<see cref="Expansion.Spent"/>): an object stream whose decoding read through such a null is neither kept nor taken for
+    /// one a guard hid, as one a walk's guard cut is not (<see cref="GetObjectStream"/>).
+    /// </summary>
+    private int _expansionCuts;
     private readonly int _cacheCapacity;
     private readonly bool _ownsSource;
 
@@ -2096,7 +2103,10 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// unread until a later load of it through the load rule (<see cref="LoadRegularObject"/>) decides again, or a rebuild
     /// drops the mark — a read where its entry places it that makes no such load (<see cref="ReadWhereChainPlaces"/>,
     /// <see cref="ReadObjectStreamHeaderCore"/>) leaves the mark as it is (#430); or, during one of the library's walks,
-    /// read as null for <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, until the walk ends.
+    /// read as null for <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, until the walk ends; or, during a round
+    /// of a rebuild's taking in of the object streams, read as null for the same bound — the object stream that holds it
+    /// spent for the round, or decoded through an object so read —, until the round ends, what the last round read being
+    /// let go once the object streams are taken in (#356).
     /// </summary>
     internal bool IsCutAtLimit(int number) =>
         _cutAtLimit.Contains(number) || _cutAtStop?.Contains(number) == true || _walkCut?.Contains(number) == true;

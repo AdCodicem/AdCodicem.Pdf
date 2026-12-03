@@ -1289,7 +1289,10 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Determines whether object <paramref name="number"/>, which the index places in the file, is an object stream: loads
-    /// it, and notes it hidden by a guard where one cut it short of a stream, as the chain's index may place members in it.
+    /// it, and notes it hidden by a guard where one cut it short of a stream, or where its <c>/Type</c> names no
+    /// <c>/ObjStm</c> through a reference to an object a guard cut or left out of the index — the round's own cut among them
+    /// (<see cref="GetObjectStream"/>) —, as <see cref="ObjectStreamContents.TryCreate"/> takes such a <c>/Type</c>: the
+    /// stream's members are then left out for the guard's reasons, and the chain's index may place them in it.
     /// </summary>
     private bool IsObjectStream(int number, ref ExceptionDispatchInfo? reached)
     {
@@ -1310,7 +1313,17 @@ internal sealed partial class PdfFileReader
                 return false;
             }
 
-            return stream.Dictionary.IsOfType(PdfName.ObjStm);
+            if (stream.Dictionary.IsOfType(PdfName.ObjStm))
+            {
+                return true;
+            }
+
+            if (HeaderValueHidden(stream.Dictionary, PdfName.Type))
+            {
+                _objectStreamsHiddenByGuard.Add(number);
+            }
+
+            return false;
         }
         catch (PdfLimitExceededException exception)
         {

@@ -2230,8 +2230,9 @@ internal sealed partial class PdfFileReader
 
         if (contents is null)
         {
-            // A stream that cannot be read yet — its own dictionary being read, or a walk having decoded again as much as
-            // it may — says nothing of the object: it is read again when asked again.
+            // A stream that cannot be read yet — its own dictionary being read, a walk or a round of a rebuild's taking in
+            // of the object streams having decoded it again as much as it may, or its decoding having read through what
+            // either cut — says nothing of the object: it is read again when asked again.
             if (notYet)
             {
                 return PdfNull.Instance;
@@ -2306,7 +2307,11 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Gives what object stream <paramref name="number"/> holds, decoding it the first time, or null when it cannot
     /// serve its objects — for good, or, when <paramref name="notYet"/> says so, only while its own dictionary is
-    /// being read, or while a walk of the library's own that may not decode it again is in progress (#181).
+    /// being read, while a walk of the library's own that may not decode it again is in progress (#181), for the rest of a
+    /// round of a rebuild's taking in of the object streams whose loads decoded it once and
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> times again (#356), or where its decoding read an object
+    /// the walk's or the round's guard so read as null: that decoding is neither kept nor taken for one a guard hid, and the
+    /// stream is decoded again when next asked for.
     /// </summary>
     private ObjectStreamContents? GetObjectStream(int number, int wanted, out bool notYet)
     {
@@ -2355,6 +2360,7 @@ internal sealed partial class PdfFileReader
         if (_expansion is { } expansion && expansion.Spent(number, _guard.Bound(PdfLimit.ObjectStreamDecodes)))
         {
             notYet = true;
+            _expansionCuts++;
             ReachExpansionDecodes(expansion, number, wanted);
             return null;
         }
@@ -2363,6 +2369,7 @@ internal sealed partial class PdfFileReader
         // recursing, and is not kept as null.
         _objectStreamsLoading.Add(number);
         var before = (Reentries: _reentries, Repaired: _repaired, WalkCuts: _walkCuts, NestingCuts: _nestingCuts, TransientCuts: _transientCuts, Deepest: _deepest);
+        var expansionCuts = _expansionCuts;
         _deepest = depthBase;
 
         // What a guard's exception is kept as, by the filter below, where it sets out: the stream's own load, its decoding,
@@ -2409,8 +2416,11 @@ internal sealed partial class PdfFileReader
 
             // What was read through an object a walk's guard read as null is the walk's: the stream is hidden by no guard,
             // and is decoded again, whole, when asked for once the walk ends — not before, counted as decoded
-            // (CountWalkDecoding).
-            var whole = before.WalkCuts == _walkCuts;
+            // (CountWalkDecoding). What was read through one a round of the expansion read as null is the round's alike: the
+            // stream is decoded again when asked for, within the round's count, and whole once the object streams are taken
+            // in, where a mark of a guard's would outlive the round.
+            var roundWhole = expansionCuts == _expansionCuts;
+            var whole = before.WalkCuts == _walkCuts && roundWhole;
 
             if (contents is null && hidden && whole)
             {
@@ -2427,10 +2437,19 @@ internal sealed partial class PdfFileReader
             CountWalkDecoding(number, contents, whole);
 
             // Nor does the walk read the object from what it gave, which may lack what the guard read as null: the object
-            // is one the guard cut, until the walk ends.
+            // is one the guard cut, until the walk ends — or, for the round's cut, for the rest of the round, as the object a
+            // spent stream holds (ReachExpansionDecodes).
             if (!whole)
             {
-                (_walkCut ??= new(SeededComparer.Instance)).Add(wanted);
+                if (roundWhole)
+                {
+                    (_walkCut ??= new(SeededComparer.Instance)).Add(wanted);
+                }
+                else
+                {
+                    _cutAtLimit.Add(wanted);
+                }
+
                 notYet = true;
                 return null;
             }
