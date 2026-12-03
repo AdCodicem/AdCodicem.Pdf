@@ -1285,7 +1285,10 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </remarks>
     private SortedOffsets? _rowsNotTaken;
 
-    /// <summary>The places of rows not taken noted since a proof last asked, in the order they were noted; null until one is.</summary>
+    /// <summary>
+    /// The places of rows not taken noted since a proof last asked, in the order they were noted; null until one is, and
+    /// again once a proof drains it.
+    /// </summary>
     private List<long>? _rowsNotTakenHeld;
 
     /// <summary>How many rows not taken were noted, those held and those sorted in.</summary>
@@ -1293,10 +1296,25 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// How many places <see cref="_rowsNotTakenHeld"/> held when the reading of a place a search near an offset tries began,
-    /// which a place dropped gives back to (<see cref="RollBackIndex"/>); -1 outside such a reading, which keeps the rows
-    /// held until it ends.
+    /// which a place dropped gives back to (<see cref="RollBackIndex"/>), 0 once a proof sorted those in; -1 outside such a
+    /// reading, which keeps the rows it notes held until it ends.
     /// </summary>
     private int _rowsNotTakenMark = -1;
+
+    /// <summary>
+    /// Where the sections whose rows not taken were noted start, in the file: one read again there notes none again
+    /// (<see cref="NoteRowNotTaken"/>, #437). Null until a section is read; let go once the chain is read.
+    /// </summary>
+    private HashSet<long>? _rowsNotedAt;
+
+    /// <summary>Whether the section being read was read before where it starts, so that it notes no row not taken.</summary>
+    private bool _rowsNotedAgain;
+
+    /// <summary>
+    /// Where the place a search near an offset tries starts, while it is read, when its reading added it to
+    /// <see cref="_rowsNotedAt"/>, which a place dropped takes it out of; -1 otherwise.
+    /// </summary>
+    private long _placeRowsNotedAt = -1;
 
     /// <summary>Whether a row the chain did not take found the rows noted at the bound, which reported the guard.</summary>
     private bool _rowsNotTakenFull;

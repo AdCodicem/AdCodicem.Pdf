@@ -69,14 +69,34 @@ internal sealed partial class PdfFileReader
 
         section.Padding = padding;
 
-        if (table)
+        // A section read again where it starts — a hybrid table's /XRefStm read in the stream's place what its /Prev reads
+        // again (#156) — notes none of its rows not taken a second time: those it noted the first time stand (#437).
+        var start = absolute + padding;
+        _rowsNotedAgain = _rowsNotedAt?.Contains(start) == true;
+
+        try
         {
-            section.Kind = XRefSectionKind.Table;
-            section.State = TryReadClassicTable(absolute, section, out previous, out hybrid, candidate);
-            return section.State;
+            if (table)
+            {
+                section.Kind = XRefSectionKind.Table;
+                section.State = TryReadClassicTable(absolute, section, out previous, out hybrid, candidate);
+            }
+            else
+            {
+                section.State = TryReadXRefStream(absolute, section, out previous, candidate, tablePrevious: tablePrevious);
+            }
+        }
+        finally
+        {
+            if (!_rowsNotedAgain && (_rowsNotedAt ??= []).Add(start) && candidate)
+            {
+                // A place a search tries and drops gives back what it noted, and is no section whose rows were noted.
+                _placeRowsNotedAt = start;
+            }
+
+            _rowsNotedAgain = false;
         }
 
-        section.State = TryReadXRefStream(absolute, section, out previous, candidate, tablePrevious: tablePrevious);
         return section.State;
     }
 

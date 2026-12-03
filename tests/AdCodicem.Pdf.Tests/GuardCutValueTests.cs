@@ -2354,6 +2354,55 @@ public class GuardCutValueTests
     }
 
     [Fact]
+    public void A_table_read_again_in_a_larger_window_gives_back_the_one_row_not_taken_its_first_window_noted()
+    {
+        // The oldest table places objects 1 to 3,275 in one revision, all of them rewritten by the next, whose table indexes
+        // 3,276 numbers, its trailer keyword parted by the edge of the 64 KB window it is first read in; the newest rewrites
+        // object 1. The first window of the middle table notes one row not taken, object 1's, and is read again: given back,
+        // that row is noted once, and with the oldest table's 3,275 the rows not taken reach MaxIndexEntries, at the index's
+        // 3,276 numbers, without passing it (#437).
+        const int Size = 3276;
+        var file = new HandWrittenFile();
+        var older = new Dictionary<int, long>();
+
+        for (var number = 1; number < Size; number++)
+        {
+            older[number] = file.Object(number, number == 1 ? "<< /Type /Catalog /Pages 2 0 R >>" : number == 2 ? "<< /Type /Pages /Kids [] /Count 0 >>" : "null");
+        }
+
+        var oldest = file.Table(Size, older, Invariant($"/Size {Size} /Root 1 0 R"));
+        var offsets = new long[Size];
+
+        for (var number = 1; number < Size; number++)
+        {
+            offsets[number] = file.Object(number, number == 1 ? "<< /Type /Catalog /Pages 2 0 R >>" : number == 2 ? "<< /Type /Pages /Kids [] /Count 0 >>" : "null");
+        }
+
+        var middle = file.Position;
+        var table = new StringBuilder(Invariant($"xref\n0 {Size}\n0000000000 65535 f \n"));
+
+        for (var number = 1; number < Size; number++)
+        {
+            table.Append(Invariant($"{offsets[number]:D10} 00000 n \n"));
+        }
+
+        // The trailer keyword starts 65,532 bytes past the table's own, as the rows end: its first four bytes end the first
+        // window.
+        table.Length.Should().Be(65532);
+        table.Append(Invariant($"trailer\n<< /Size {Size} /Root 1 0 R /Prev {oldest} >>\nstartxref\n{middle}\n%%EOF\n"));
+        file.Raw(table.ToString());
+        var one = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /Rev 2 >>");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 2\n0000000000 65535 f \n{one:D10} 00000 n \ntrailer\n<< /Size {Size} /Root 1 0 R /Prev {middle} >>\nstartxref\n{newest}\n%%EOF\n"));
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = Size }, ThrowOnLimit = true };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        document.Diagnostics.Should().BeEmpty();
+        document.Reader.Structure.Sections.Should().HaveCount(3);
+    }
+
+    [Fact]
     public void A_row_a_faulted_table_refuses_proves_the_endstream_before_the_object_it_places()
     {
         // The first table places stream 4, whose /Length object 9 MaxObjectLength cuts, and object 6 right after it. A newer
@@ -2513,6 +2562,130 @@ public class GuardCutValueTests
 
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries).Select(entry => entry.Message[..30])
             .Should().BeEquivalentTo("The cross-reference sections h", "The index reached 4 entries; t");
+    }
+
+    [Fact]
+    public void The_index_s_own_bound_is_reported_where_the_first_row_not_taken_past_the_bound_is_a_stream_s_row_of_itself()
+    {
+        // Cross-reference stream 9 indexes objects 1 to 11 with its own row; a table rewrites objects 1 to 8 and frees 9; a
+        // newer one rewrites 1 and 2; MaxIndexEntries is 10. The stream's row of itself is the first row not taken past the
+        // bound, and places it at the stream's offset, where the index then fills, at object 10: the index's report was
+        // dropped as the repeat of the bound on rows not taken, and nothing said objects 10 and 11 were not indexed (#437).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+        for (var number = 1; number <= 11; number++)
+        {
+            if (number != 9)
+            {
+                rows[number] = (1, file.Object(number, number == 1 ? "<< /Type /Catalog /Pages 2 0 R >>" : number == 2 ? "<< /Type /Pages /Kids [] /Count 0 >>" : "null"), 0);
+            }
+        }
+
+        var stream = file.CrossReferenceStream(9, 12, rows, "/Root 1 0 R");
+        var rewritten = new StringBuilder("xref\n0 10\n0000000000 65535 f \n");
+
+        for (var number = 1; number <= 8; number++)
+        {
+            rewritten.Append(Invariant($"{file.Object(number, number == 1 ? "<< /Type /Catalog /Pages 2 0 R >>" : number == 2 ? "<< /Type /Pages /Kids [] /Count 0 >>" : "null"):D10} 00000 n \n"));
+        }
+
+        var table = file.Position;
+        file.Raw(rewritten + Invariant($"0000000000 00001 f \ntrailer\n<< /Size 12 /Root 1 0 R /Prev {stream} >>\nstartxref\n{table}\n%%EOF\n"));
+        var one = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var two = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 3\n0000000000 65535 f \n{one:D10} 00000 n \n{two:D10} 00000 n \ntrailer\n<< /Size 12 /Root 1 0 R /Prev {table} >>\nstartxref\n{newest}\n%%EOF\n"));
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 10 } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries).Select(entry => (entry.Message[..30], entry.Position))
+            .Should().BeEquivalentTo([("The cross-reference sections h", stream), ("The index reached 10 entries; ", stream)]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void A_row_not_taken_held_before_a_place_the_search_tries_proves_that_place_s_endstream(int shift)
+    {
+        // The oldest revision ends in cross-reference stream 5, whose /Length object 4 MaxObjectLength cuts and whose data
+        // holds rows for objects 0 to 5 of the 8 its /Size declares, and object 6 follows its endobj with no startxref
+        // between. A newer table places object 6 there, and names stream 5 by /Prev, exactly or two bytes off; the newest
+        // table places a newer object 6. The newer table's row of object 6, not taken, proves stream 5's endstream the
+        // stream's own, and the stream is read in part, as its data holds: where the search near the offset tries stream 5,
+        // the row, held before that place began, was not sorted in, and the stream's data was taken as the guard's (#437).
+        var file = new HandWrittenFile();
+        var offsets = new long[5];
+        offsets[1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        offsets[2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        offsets[3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>");
+        offsets[4] = file.Object(4, new string(' ', 2000) + "35");
+        var stream = file.Position;
+        var data = new StringBuilder();
+
+        for (var number = 0; number < 6; number++)
+        {
+            var (type, field2) = number switch { 0 => (0, 0L), 5 => (1, stream), _ => (1, offsets[number]) };
+            data.Append((char)type).Append((char)((field2 >> 24) & 0xFF)).Append((char)((field2 >> 16) & 0xFF))
+                .Append((char)((field2 >> 8) & 0xFF)).Append((char)(field2 & 0xFF)).Append((char)0).Append((char)(number == 0 ? 0xFF : 0));
+        }
+
+        data.Length.Should().Be(42);
+        file.Raw("5 0 obj\n<< /Type /XRef /Size 8 /W [1 4 2] /Root 1 0 R /Length 4 0 R >>\nstream\n" + data + "\nendstream\nendobj\n");
+        var oldSix = file.Object(6, "(old six)");
+        var middle = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{oldSix:D10} 00000 n \ntrailer\n<< /Size 7 /Root 1 0 R /Prev {stream + shift} >>\nstartxref\n{middle}\n%%EOF\n"));
+        var six = file.Object(6, "(new six)");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{six:D10} 00000 n \ntrailer\n<< /Size 7 /Root 1 0 R /Prev {middle} >>\nstartxref\n{newest}\n%%EOF\n"));
+
+        using var document = PdfDocument.Open(file.Bytes, ObjectGuard);
+        var section = document.Reader.Structure.Sections.Should().ContainSingle(each => each.Offset == stream).Which;
+        section.CutByLimit.Should().BeFalse("the stream's data is proved whole");
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.XRefSectionUnreadable && entry.Position == stream)
+            .Which.Message.Should().Contain("was read only in part: it holds 6 rows where its /Index and /Size declare 8");
+        document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfDictionary>();
+    }
+
+    [Fact]
+    public void A_section_read_again_through_a_hybrid_table_s_two_links_counts_its_rows_not_taken_once()
+    {
+        // The oldest table indexes objects 1 to 10; the newest rewrites them all, its /XRefStm names the oldest table and its
+        // /Prev names it two bytes off. The oldest table is read in the stream's place, then again by the search near the
+        // /Prev, and kept: its ten rows not taken were counted twice, and with MaxIndexEntries at the eleven numbers the index
+        // holds, the bound was reported, and thrown under ThrowOnLimit (#437).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>();
+
+        for (var number = 1; number <= 10; number++)
+        {
+            rows[number] = file.Object(number, Body(number, "old"));
+        }
+
+        var oldest = file.Table(11, rows, "/Size 11 /Root 1 0 R");
+        var rewritten = new StringBuilder("xref\n0 11\n0000000000 65535 f \n");
+
+        for (var number = 1; number <= 10; number++)
+        {
+            rewritten.Append(Invariant($"{file.Object(number, Body(number, "new")):D10} 00000 n \n"));
+        }
+
+        var newest = file.Position;
+        file.Raw(rewritten + Invariant($"trailer\n<< /Size 11 /Root 1 0 R /XRefStm {oldest} /Prev {oldest + 2} >>\nstartxref\n{newest}\n%%EOF\n"));
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 11 }, ThrowOnLimit = true };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitIndexEntries);
+        document.GetObject(new PdfObjectId(5)).AsText().Should().Be("new");
+
+        static string Body(int number, string revision) => number switch
+        {
+            1 => "<< /Type /Catalog /Pages 2 0 R >>",
+            2 => "<< /Type /Pages /Kids [] /Count 0 >>",
+            _ => "(" + revision + ")",
+        };
     }
 
     [Fact]
