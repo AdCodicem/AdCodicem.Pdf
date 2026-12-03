@@ -1,0 +1,640 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Validation;
+
+/// <summary>
+/// The document's navigation, walked once: the destinations its outline, its actions and its link annotations go to, and
+/// the widget annotations its pages list, against its interactive form's fields.
+/// </summary>
+/// <remarks>
+/// <para>
+/// It reads what a viewer reads to navigate: the outline from the catalog's <c>/Outlines</c>, each item's <c>/First</c> and
+/// <c>/Next</c> (12.3.3); the catalog's <c>/OpenAction</c> and <c>/AA</c>; each page's <c>/AA</c> and <c>/Annots</c>, and each
+/// annotation's <c>/Dest</c>, <c>/A</c> and <c>/AA</c> (12.5); each action's <c>/Next</c>, a dictionary or an array of them
+/// (12.6.2); the interactive form's fields from its <c>/Fields</c>, each field's <c>/Kids</c> and <c>/AA</c> (12.7.3); and the
+/// named destinations, from the catalog's <c>/Dests</c> (PDF 1.1) and its <c>/Names</c> dictionary's <c>/Dests</c> name tree
+/// (7.9.6), read once, the first time a named destination is met. A go-to action's <c>/D</c> is judged; a remote or embedded
+/// go-to's goes to another file, and is not.
+/// </para>
+/// <para>
+/// Every walk is iterative, over a stack the walk keeps on the heap, and reads each indirect object once — an outline
+/// item, an action, an annotation, a field, a name tree's node —, a set of the object numbers met stopping every loop a
+/// file writes: an outline whose <c>/Next</c> leads back, an action that is its own <c>/Next</c>, a field among its own
+/// <c>/Kids</c>, a name tree's node among its kids. A direct dictionary or array nests no deeper than the parser let it
+/// (<see cref="PdfReaderLimits.MaxNestingDepth"/>), and is walked from the same stack. What it keeps is the set of numbers,
+/// the fields' numbers, and the named destinations' keys with their values as written, which the file bounds; it resolves
+/// every object through the reader, so that its cache, not the walk, holds what was read.
+/// </para>
+/// <para>
+/// What one of the reader's limits cut or left out of the index is the guard's, not the file's (ADR 34): a destination that
+/// names such an object, a page tree, a form or a name tree read in part leaves what it would have said unjudged — the page a
+/// destination goes to, whether a widget's field is among those unread, whether a name is among the keys unread. A reference
+/// to an object the file lacks is <c>object.reference-missing</c>'s, and judged by nothing here. An encrypted document's
+/// strings are ciphertext before M16 decrypts them, so its named destinations, given as strings and keyed by strings in the
+/// name tree, are not judged.
+/// </para>
+/// </remarks>
+internal sealed class NavigationWalk
+{
+    private static readonly PdfName First = PdfName.Get("First");
+    private static readonly PdfName Next = PdfName.Get("Next");
+    private static readonly PdfName Dest = PdfName.Get("Dest");
+    private static readonly PdfName A = PdfName.Get("A");
+    private static readonly PdfName AA = PdfName.Get("AA");
+    private static readonly PdfName D = PdfName.Get("D");
+    private static readonly PdfName S = PdfName.Get("S");
+    private static readonly PdfName OpenAction = PdfName.Get("OpenAction");
+    private static readonly PdfName AcroForm = PdfName.Get("AcroForm");
+    private static readonly PdfName Fields = PdfName.Get("Fields");
+    private static readonly PdfName Widget = PdfName.Get("Widget");
+
+    private readonly PdfDocument _document;
+    private readonly PdfFileReader _reader;
+    private readonly PageTreeWalk _pages;
+    private readonly bool _encrypted;
+    private readonly HashSet<int> _visited = new(SeededComparer.Instance);
+    private readonly Stack<Pending> _work = new();
+    private HashSet<int>? _fields;
+    private bool _fieldsPartial;
+    private Dictionary<string, PdfObject>? _named;
+    private bool _namedPartial;
+    private bool _hasForm;
+
+    private NavigationWalk(PdfDocument document, PageTreeWalk pages, int room)
+    {
+        _document = document;
+        _reader = document.Reader;
+        _pages = pages;
+        _encrypted = document.IsEncrypted || _reader.EncryptFoundAfterOpening;
+        WidgetsWithoutField = new(room);
+        InvalidTargets = new(room);
+        UnresolvedNames = new(room);
+    }
+
+    /// <summary>Gets the widget annotations, one finding each, that belong to no field of the interactive form.</summary>
+    public ProbeFindings WidgetsWithoutField { get; }
+
+    /// <summary>Gets the destinations, one finding each, that go to no page of the page tree or to no view ISO 32000 defines.</summary>
+    public ProbeFindings InvalidTargets { get; }
+
+    /// <summary>Gets the named destinations, one finding each, that name no destination the document gives.</summary>
+    public ProbeFindings UnresolvedNames { get; }
+
+    /// <summary>Walks the navigation of <paramref name="document"/>, writing of each kind of fault the first <paramref name="room"/>.</summary>
+    public static NavigationWalk Run(PdfDocument document, PageTreeWalk pages, int room = int.MaxValue)
+    {
+        var walk = new NavigationWalk(document, pages, room);
+        walk.Walk();
+        return walk;
+    }
+
+    private void Walk()
+    {
+        if (_document.Catalog is not { } catalog)
+        {
+            return;
+        }
+
+        var catalogPlace = _document.Trailer.GetRaw(PdfName.Root) is PdfReference root ? Holder.Of(root.Target(), "catalog") : new Holder(default, "the catalog");
+
+        if (catalog.GetRaw(OpenAction) is { } open)
+        {
+            Push(open, catalogPlace, "/OpenAction", Kind.ActionOrDestination);
+        }
+
+        PushActions(catalog.GetRaw(AA), catalogPlace, "/AA");
+
+        if (catalog.GetRaw(PdfName.Outlines)?.Resolve() is PdfDictionary outlines)
+        {
+            Push(outlines.GetRaw(First), catalogPlace, "/Outlines/First", Kind.OutlineItem);
+        }
+
+        Drain();
+        WalkFields(catalog);
+        Drain();
+
+        foreach (var (number, _) in PagesInOrder())
+        {
+            if (_reader.GetObject(new PdfObjectId(number)) is not PdfDictionary page)
+            {
+                continue;
+            }
+
+            var place = Holder.Of(new PdfObjectId(number), "page");
+            PushActions(page.GetRaw(AA), place, "/AA");
+
+            if (page.GetRaw(PdfName.Annots)?.Resolve() is PdfArray annotations)
+            {
+                // Pushed last first, so that they are walked, and their findings written, in the order the page lists them.
+                for (var index = annotations.Count - 1; index >= 0; index--)
+                {
+                    Push(annotations[index], place, string.Create(CultureInfo.InvariantCulture, $"/Annots[{index}]"), Kind.Annotation);
+                }
+            }
+
+            Drain();
+        }
+    }
+
+    /// <summary>Gives the pages of the tree, ordered by the index each is first listed at.</summary>
+    private List<KeyValuePair<int, int>> PagesInOrder()
+    {
+        var pages = new List<KeyValuePair<int, int>>(_pages.PageIndexes);
+        pages.Sort(static (a, b) => a.Value.CompareTo(b.Value));
+        return pages;
+    }
+
+    private void Push(PdfObject? value, Holder holder, string path, Kind kind)
+    {
+        if (value is not null)
+        {
+            _work.Push(new Pending(value, holder, path, kind));
+        }
+    }
+
+    private void PushActions(PdfObject? additional, Holder holder, string path)
+    {
+        if (additional?.Resolve() is not PdfDictionary actions)
+        {
+            return;
+        }
+
+        foreach (var (key, value) in actions)
+        {
+            Push(value, holder, path + IO.FileQuote.Name(key), Kind.Action);
+        }
+    }
+
+    private void Drain()
+    {
+        while (_work.TryPop(out var pending))
+        {
+            var value = pending.Value;
+
+            if (value is PdfReference reference)
+            {
+                // Each indirect object is walked once, whatever names it: the set stops every loop. A destination holds no
+                // link to walk, and is judged wherever it is named.
+                if (pending.Kind != Kind.Destination && (_reader.LeftByGuard(reference) || !_visited.Add(reference.Target().Number)))
+                {
+                    continue;
+                }
+            }
+
+            switch (pending.Kind)
+            {
+                case Kind.OutlineItem:
+                    Outline(pending);
+                    break;
+                case Kind.Annotation:
+                    Annotation(pending);
+                    break;
+                case Kind.Action:
+                    Action(pending);
+                    break;
+                case Kind.ActionOrDestination:
+                    if (value.Resolve() is PdfDictionary)
+                    {
+                        Action(pending);
+                    }
+                    else
+                    {
+                        Destination(pending.Value, pending.Holder, pending.Path);
+                    }
+
+                    break;
+                default:
+                    Destination(pending.Value, pending.Holder, pending.Path);
+                    break;
+            }
+        }
+    }
+
+    private void Outline(Pending pending)
+    {
+        if (pending.Value.Resolve() is not PdfDictionary item)
+        {
+            return;
+        }
+
+        var holder = Here(pending);
+        Push(item.GetRaw(Next), holder, "/Next", Kind.OutlineItem);
+        Push(item.GetRaw(First), holder, "/First", Kind.OutlineItem);
+        Push(item.GetRaw(A), holder, "/A", Kind.Action);
+        Push(item.GetRaw(Dest), holder, "/Dest", Kind.Destination);
+    }
+
+    private void Annotation(Pending pending)
+    {
+        if (pending.Value.Resolve() is not PdfDictionary annotation)
+        {
+            return;
+        }
+
+        var holder = Here(pending);
+        PushActions(annotation.GetRaw(AA), holder, "/AA");
+        Push(annotation.GetRaw(A), holder, "/A", Kind.Action);
+        Push(annotation.GetRaw(Dest), holder, "/Dest", Kind.Destination);
+
+        if (annotation.GetRaw(PdfName.Subtype)?.Resolve() is PdfName subtype && subtype == Widget && pending.Value is PdfReference widget)
+        {
+            JudgeWidget(widget.Target());
+        }
+    }
+
+    private void Action(Pending pending)
+    {
+        if (pending.Value.Resolve() is not PdfDictionary action)
+        {
+            return;
+        }
+
+        var holder = Here(pending);
+
+        if (action.GetRaw(S)?.Resolve() is PdfName { Value: "GoTo" })
+        {
+            Push(action.GetRaw(D), holder, "/D", Kind.Destination);
+        }
+
+        switch (action.GetRaw(Next))
+        {
+            case PdfArray next:
+                for (var index = next.Count - 1; index >= 0; index--)
+                {
+                    Push(next[index], holder, string.Create(CultureInfo.InvariantCulture, $"/Next[{index}]"), Kind.Action);
+                }
+
+                break;
+            case { } next:
+                Push(next, holder, "/Next", Kind.Action);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Gives where a value is written: the object it is when it is one, or the place that holds it, its path grown by the
+    /// key or index it is under.
+    /// </summary>
+    private static Holder Here(Pending pending) =>
+        pending.Value is PdfReference reference ? Holder.Of(reference.Target(), null) : pending.Holder.Inside(pending.Path);
+
+    /// <summary>Judges a destination written as <paramref name="written"/>, held by <paramref name="holder"/> under <paramref name="path"/>.</summary>
+    private void Destination(PdfObject written, Holder holder, string path)
+    {
+        if (written is PdfReference reference && (_reader.LeftByGuard(reference) || IsLacked(reference)))
+        {
+            return;
+        }
+
+        switch (written.Resolve())
+        {
+            case PdfArray explicitly:
+                Explicit(explicitly, holder, path, named: null);
+                break;
+            case PdfName or PdfString when _encrypted:
+                // A string is ciphertext, and so are the name tree's keys.
+                break;
+            case PdfName name:
+                Named(Key(name), FileQuote.Name(name), holder, path);
+                break;
+            case PdfString text:
+                Named(Encoding.Latin1.GetString(text.Bytes.Span), "(" + Quote(text) + ")", holder, path);
+                break;
+            case PdfNull:
+                break;
+            case var other:
+                Invalid(holder, path, $"is {RuleText.Kind(other)}, not a destination");
+                break;
+        }
+    }
+
+    private void Named(string key, string shown, Holder holder, string path)
+    {
+        var named = NamedDestinations();
+
+        if (!named.TryGetValue(key, out var value))
+        {
+            if (!_namedPartial && UnresolvedNames.Take())
+            {
+                UnresolvedNames.Keep(new ProbeFinding(
+                    Locate(holder),
+                    $"{holder.Describe()} gives under {path} the named destination {shown}, which neither the catalog's /Dests nor its /Dests name tree defines: a viewer goes nowhere."));
+            }
+
+            return;
+        }
+
+        // A named destination is an array, or a dictionary whose /D is one (12.3.2.3).
+        if (value is PdfReference reference && (_reader.LeftByGuard(reference) || IsLacked(reference)))
+        {
+            return;
+        }
+
+        var target = value.Resolve() is PdfDictionary dictionary ? dictionary.GetRaw(D)?.Resolve() : value.Resolve();
+
+        if (target is PdfArray array)
+        {
+            Explicit(array, holder, path, shown);
+        }
+        else if (target is not (null or PdfNull))
+        {
+            Invalid(holder, path, $"names the destination {shown}, which is {RuleText.Kind(target)}, not a destination");
+        }
+    }
+
+    /// <summary>
+    /// Judges an explicit destination (12.3.2.2): a page of the page tree, by reference, and a view ISO 32000 defines with
+    /// the parameters it takes, each a number or null.
+    /// </summary>
+    private void Explicit(PdfArray destination, Holder holder, string path, string? named)
+    {
+        var through = named is null ? string.Empty : $" through the named destination {named}";
+
+        if (destination.Count == 0)
+        {
+            Invalid(holder, path, $"gives{through} an empty destination array, which names no page");
+            return;
+        }
+
+        switch (destination[0])
+        {
+            case PdfReference page when _reader.LeftByGuard(page) || IsLacked(page):
+                return;
+            case PdfReference page when _pages.Partial || _pages.IsPage(page.Target().Number):
+                break;
+            case PdfReference page:
+                Invalid(holder, path, string.Create(CultureInfo.InvariantCulture, $"goes{through} to object {page.Target().Number}, which is not a page of the page tree"));
+                return;
+            case PdfInteger number:
+                Invalid(holder, path, string.Create(CultureInfo.InvariantCulture, $"goes{through} to page {number.Value} given as a number, which only a destination in another file is (12.3.2.2)"));
+                return;
+            case var other:
+                Invalid(holder, path, $"goes{through} to {RuleText.Kind(other)}, not a page");
+                return;
+        }
+
+        var parameters = destination.Count < 2 ? -1 : (destination[1].Resolve() as PdfName)?.Value switch
+        {
+            "Fit" or "FitB" => 0,
+            "FitH" or "FitV" or "FitBH" or "FitBV" => 1,
+            "XYZ" => 3,
+            "FitR" => 4,
+            _ => -1,
+        };
+
+        if (parameters < 0)
+        {
+            Invalid(holder, path, $"gives{through} {(destination.Count < 2 ? "no view" : "the view " + Describe(destination[1]))}, where ISO 32000 defines /XYZ, /Fit, /FitH, /FitV, /FitR, /FitB, /FitBH and /FitBV (Table 151)");
+            return;
+        }
+
+        if (destination.Count - 2 < parameters)
+        {
+            Invalid(holder, path, string.Create(CultureInfo.InvariantCulture, $"gives{through} the view {Describe(destination[1])} {destination.Count - 2} parameters, where it takes {parameters} (Table 151)"));
+            return;
+        }
+
+        for (var index = 2; index < 2 + parameters; index++)
+        {
+            if (destination[index].Resolve() is not (PdfInteger or PdfReal or PdfNull))
+            {
+                Invalid(holder, path, string.Create(CultureInfo.InvariantCulture, $"gives{through} the view {Describe(destination[1])} {RuleText.Kind(destination[index].Resolve())} as parameter {index - 2}, where it takes a number or null (Table 151)"));
+                return;
+            }
+        }
+    }
+
+    private void Invalid(Holder holder, string path, string what)
+    {
+        if (InvalidTargets.Take())
+        {
+            InvalidTargets.Keep(new ProbeFinding(Locate(holder), $"{holder.Describe()} gives under {path} a destination that {what}."));
+        }
+    }
+
+    private void JudgeWidget(PdfObjectId widget)
+    {
+        if (_fieldsPartial || _fields!.Contains(widget.Number))
+        {
+            return;
+        }
+
+        if (WidgetsWithoutField.Take())
+        {
+            WidgetsWithoutField.Keep(new ProbeFinding(
+                _pages.Locate(widget),
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Object {widget.Number}, a widget annotation, belongs to no field of the interactive form: {(_fields.Count == 0 && !_hasForm ? "the catalog gives no /AcroForm" : "neither its /Fields nor a field's /Kids lists it")}.")));
+        }
+    }
+
+    /// <summary>
+    /// Walks the interactive form's fields from its <c>/Fields</c>, each field's <c>/Kids</c> included, keeping every object
+    /// number it meets: a widget is a field's when it is one of them (12.7.3.1). Each field's <c>/AA</c> is walked as an
+    /// action.
+    /// </summary>
+    private void WalkFields(PdfDictionary catalog)
+    {
+        _fields = new(SeededComparer.Instance);
+        var form = catalog.GetRaw(AcroForm);
+
+        if (form is PdfReference formReference && _reader.LeftByGuard(formReference))
+        {
+            _fieldsPartial = true;
+            return;
+        }
+
+        if (form?.Resolve() is not PdfDictionary acroForm || acroForm.GetRaw(Fields)?.Resolve() is not PdfArray roots)
+        {
+            return;
+        }
+
+        _hasForm = true;
+        var stack = new Stack<PdfObject>();
+
+        for (var index = roots.Count - 1; index >= 0; index--)
+        {
+            stack.Push(roots[index]);
+        }
+
+        while (stack.TryPop(out var value))
+        {
+            if (value is PdfReference reference)
+            {
+                if (_reader.LeftByGuard(reference))
+                {
+                    _fieldsPartial = true;
+                    continue;
+                }
+
+                if (!_fields.Add(reference.Target().Number))
+                {
+                    continue;
+                }
+
+                if (_reader.IsCutAtLimit(reference.Target().Number))
+                {
+                    _fieldsPartial = true;
+                }
+            }
+
+            if (value.Resolve() is not PdfDictionary field)
+            {
+                continue;
+            }
+
+            if (value is PdfReference named)
+            {
+                PushActions(field.GetRaw(AA), Holder.Of(named.Target(), "field"), "/AA");
+            }
+
+            if (field.GetRaw(PdfName.Kids)?.Resolve() is PdfArray kids)
+            {
+                for (var index = kids.Count - 1; index >= 0; index--)
+                {
+                    stack.Push(kids[index]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives the named destinations the document defines, read once: the catalog's <c>/Dests</c>, keyed by name, and its
+    /// <c>/Names</c> dictionary's <c>/Dests</c> name tree, keyed by string — the first definition met of a key winning.
+    /// </summary>
+    private Dictionary<string, PdfObject> NamedDestinations()
+    {
+        if (_named is not null)
+        {
+            return _named;
+        }
+
+        _named = new(StringComparer.Ordinal);
+        var catalog = _document.Catalog!;
+
+        if (catalog.GetRaw(PdfName.Dests) is { } dests)
+        {
+            if (dests is PdfReference reference && _reader.LeftByGuard(reference))
+            {
+                _namedPartial = true;
+            }
+            else if (dests.Resolve() is PdfDictionary dictionary)
+            {
+                foreach (var (key, value) in dictionary)
+                {
+                    _named.TryAdd(Key(key), value);
+                }
+            }
+        }
+
+        if (catalog.GetRaw(PdfName.Names)?.Resolve() is PdfDictionary names && names.GetRaw(PdfName.Dests) is { } tree)
+        {
+            ReadNameTree(tree);
+        }
+
+        return _named;
+    }
+
+    /// <summary>Reads a name tree's keys and values (7.9.6), each node once, iteratively.</summary>
+    private void ReadNameTree(PdfObject root)
+    {
+        var nodes = new Stack<PdfObject>();
+        var seen = new HashSet<int>(SeededComparer.Instance);
+        nodes.Push(root);
+
+        while (nodes.TryPop(out var value))
+        {
+            if (value is PdfReference reference)
+            {
+                if (_reader.LeftByGuard(reference) || _reader.IsCutAtLimit(reference.Target().Number))
+                {
+                    _namedPartial = true;
+                    continue;
+                }
+
+                if (!seen.Add(reference.Target().Number))
+                {
+                    continue;
+                }
+            }
+
+            if (value.Resolve() is not PdfDictionary node)
+            {
+                continue;
+            }
+
+            if (node.GetRaw(PdfName.Names)?.Resolve() is PdfArray pairs)
+            {
+                for (var index = 0; index + 1 < pairs.Count; index += 2)
+                {
+                    if (pairs[index].Resolve() is PdfString key)
+                    {
+                        _named!.TryAdd(Encoding.Latin1.GetString(key.Bytes.Span), pairs[index + 1]);
+                    }
+                }
+            }
+
+            if (node.GetRaw(PdfName.Kids)?.Resolve() is PdfArray kids)
+            {
+                for (var index = kids.Count - 1; index >= 0; index--)
+                {
+                    nodes.Push(kids[index]);
+                }
+            }
+        }
+    }
+
+    /// <summary>Determines whether <paramref name="reference"/> names an object the file lacks: <c>object.reference-missing</c>'s.</summary>
+    private bool IsLacked(PdfReference reference) =>
+        reference.Resolve() is PdfNull && _reader.GetPresence(reference.Target().Number) is not ObjectPresence.Defined;
+
+    private PdfValidationLocation Locate(Holder holder) =>
+        holder.Id.Number > 0 ? _pages.Locate(holder.Id) : default;
+
+    /// <summary>A name's key among the named destinations: its text, as a string's key is its bytes read as Latin-1.</summary>
+    private static string Key(PdfName name) => name.Value;
+
+    private static string Describe(PdfObject value) => value.Resolve() is PdfName name ? FileQuote.Name(name) : RuleText.Kind(value.Resolve());
+
+    /// <summary>Quotes a string's bytes read as Latin-1, at most <see cref="FileQuote.MaxBytes"/> of them, as a name is quoted.</summary>
+    private static string Quote(PdfString text)
+    {
+        var bytes = text.Bytes.Span;
+        return bytes.Length <= FileQuote.MaxBytes ? Encoding.Latin1.GetString(bytes) : Encoding.Latin1.GetString(bytes[..FileQuote.MaxBytes]) + "…";
+    }
+
+    private enum Kind
+    {
+        Destination,
+        Action,
+        ActionOrDestination,
+        OutlineItem,
+        Annotation,
+    }
+
+    private readonly record struct Pending(PdfObject Value, Holder Holder, string Path, Kind Kind);
+
+    /// <summary>The object that holds a value, and what a message calls it, with the path to the value inside it.</summary>
+    private readonly record struct Holder(PdfObjectId Id, string? What, string Path = "")
+    {
+        public static Holder Of(PdfObjectId id, string? what) => new(id, what);
+
+        public Holder Inside(string step) => this with { Path = Path + step };
+
+        public string Describe()
+        {
+            var under = Path.Length == 0 ? string.Empty : " under " + Path;
+            return (Id.Number, What) switch
+            {
+                ( > 0, null) => string.Create(CultureInfo.InvariantCulture, $"Object {Id.Number}{under}"),
+                ( > 0, _) => string.Create(CultureInfo.InvariantCulture, $"The {What}, object {Id.Number},{under}"),
+                _ => RuleText.Capitalize(What ?? "the catalog") + under,
+            };
+        }
+    }
+}

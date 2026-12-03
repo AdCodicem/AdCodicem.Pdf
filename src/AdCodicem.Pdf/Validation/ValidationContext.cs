@@ -49,6 +49,7 @@ internal sealed class ValidationContext
     private ObjectGraph? _graph;
     private ObjectStreamDependencies? _objectStreams;
     private ArlingtonWalk? _arlington;
+    private NavigationWalk? _navigation;
     private readonly List<PdfValidationFinding> _findings = [];
     private readonly HashSet<string> _ruleIds = new(StringComparer.Ordinal);
     private int _errors;
@@ -87,6 +88,12 @@ internal sealed class ValidationContext
     /// the first time a rule asks for it.
     /// </summary>
     public ArlingtonWalk Arlington => _arlington ??= ArlingtonWalk.Run(Document, PageTree);
+
+    /// <summary>
+    /// Gets the walk of the document's navigation — its outline, actions, link and widget annotations, form fields and named
+    /// destinations —, made the first time a rule asks for it.
+    /// </summary>
+    public NavigationWalk Navigation => _navigation ??= NavigationWalk.Run(Document, PageTree, Room);
 
     /// <summary>Gets which object streams need themselves to be read, worked out the first time a rule asks for it.</summary>
     public ObjectStreamDependencies ObjectStreams => _objectStreams ??= ObjectStreamDependencies.Run(Document, Room);

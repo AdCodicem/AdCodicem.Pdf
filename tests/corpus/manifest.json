@@ -1709,7 +1709,8 @@
           "page-tree.count-mismatch",
           "page-tree.parent-wrong",
           "page-tree.mediabox-invalid",
-          "page-tree.resources-missing"
+          "page-tree.resources-missing",
+          "destination.target-invalid"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -11495,7 +11496,8 @@
         "requiredDiagnostics": [],
         "findings": [
           "file.size-wrong",
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "destination.target-invalid"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -11711,6 +11713,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "destination.name-unresolved"
+        ],
         "hasExtractableText": true,
         "textContains": [
           "by an enigmatic bipolar nebula",
@@ -12035,7 +12040,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "object.key-missing"
+          "object.key-missing",
+          "destination.name-unresolved"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -12433,7 +12439,8 @@
         "findings": [
           "file.size-wrong",
           "object.reference-missing",
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "destination.target-invalid"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -12640,7 +12647,8 @@
           "xref.offset-adjusted"
         ],
         "findings": [
-          "file.header-offset"
+          "file.header-offset",
+          "destination.target-invalid"
         ],
         "hasExtractableText": true,
         "textContains": [

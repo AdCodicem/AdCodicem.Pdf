@@ -354,6 +354,24 @@ public static class PdfValidationRuleIds
     public const string PageTreePageOrphaned = "page-tree.page-orphaned";
 
     /// <summary>
+    /// A widget annotation a page lists belongs to no field of the interactive form: neither the form's <c>/Fields</c> nor a
+    /// field's <c>/Kids</c> lists it. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string AnnotationWidgetFieldMissing = "annotation.widget-field-missing";
+
+    /// <summary>
+    /// A destination an outline item, an action or a link annotation goes to names no page of the page tree, or a view ISO
+    /// 32000 does not define, or gives that view parameters it does not take. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string DestinationTargetInvalid = "destination.target-invalid";
+
+    /// <summary>
+    /// A named destination names nothing the catalog's <c>/Dests</c> or its <c>/Dests</c> name tree defines: a viewer goes
+    /// nowhere. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string DestinationNameUnresolved = "destination.name-unresolved";
+
+    /// <summary>
     /// The trailer gives no file identifier <c>/ID</c> where ISO 32000 requires one: in an encrypted document, whose key the
     /// standard security handler computes from it, and in a file that declares PDF 2.0. <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>

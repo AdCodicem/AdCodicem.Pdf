@@ -1,0 +1,299 @@
+using System.Globalization;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The <c>annotation</c> and <c>destination</c> families of M02's fifth slice: widget annotations that belong to no field,
+/// destinations that go to no page or view, and named destinations nothing defines — each on a file that breaks it, a sound
+/// file, and one unusual and legal.
+/// </summary>
+public class NavigationRuleTests
+{
+    [Fact]
+    public void A_document_whose_navigation_is_sound_has_no_finding()
+    {
+        // An outline item, an /OpenAction, a link with a /Dest, a go-to action chained through /Next, a named destination in
+        // the name tree and another in the catalog's /Dests, and a widget the form lists.
+        var report = Validate(Document(
+            catalog: "/Outlines 10 0 R /OpenAction [3 0 R /Fit] /Dests << /Old [3 0 R /FitH 700] >> /Names << /Dests 20 0 R >> /AcroForm << /Fields [12 0 R] >>",
+            annotations: "[11 0 R 12 0 R 13 0 R]",
+            extra: new()
+            {
+                [10] = "<< /Type /Outlines /First 14 0 R /Last 14 0 R /Count 1 >>",
+                [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest (Intro) >>",
+                [12] = "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [0 0 10 10] >>",
+                [13] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /URI /URI (https://example.org) /Next << /S /GoTo /D /Old >> >> >>",
+                [14] = "<< /Title (Intro) /Parent 10 0 R /Dest [3 0 R /XYZ 0 842 null] >>",
+                [20] = "<< /Names [(Intro) [3 0 R /FitR 0 0 100 100]] >>",
+            }));
+
+        report.Findings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("[9 0 R /Fit]", "goes to object 9, which is not a page of the page tree")]
+    [InlineData("[2 0 R /Fit]", "goes to object 2, which is not a page of the page tree")]
+    [InlineData("[0 /Fit]", "goes to page 0 given as a number, which only a destination in another file is (12.3.2.2)")]
+    [InlineData("[/P6 /XYZ 0 0 null]", "goes to a name, not a page")]
+    [InlineData("[]", "gives an empty destination array, which names no page")]
+    [InlineData("[3 0 R]", "gives no view, where ISO 32000 defines /XYZ, /Fit, /FitH, /FitV, /FitR, /FitB, /FitBH and /FitBV (Table 151)")]
+    [InlineData("[3 0 R /Zoom]", "gives the view /Zoom, where ISO 32000 defines /XYZ, /Fit, /FitH, /FitV, /FitR, /FitB, /FitBH and /FitBV (Table 151)")]
+    [InlineData("[3 0 R /XYZ 0 0]", "gives the view /XYZ 2 parameters, where it takes 3 (Table 151)")]
+    [InlineData("[3 0 R /FitR 0 0 (a) 1]", "gives the view /FitR a string as parameter 2, where it takes a number or null (Table 151)")]
+    [InlineData("42", "is a number, not a destination")]
+    public void A_destination_that_goes_to_no_page_or_view_is_a_warning_at_the_object_holding_it(string destination, string what)
+    {
+        // Object 9 is a dictionary of /Type /Page no node lists; object 2 is the page tree's root.
+        var report = Validate(Document(
+            catalog: string.Empty,
+            annotations: "[11 0 R]",
+            extra: new()
+            {
+                [9] = "<< /Type /Page /MediaBox [0 0 10 10] >>",
+                [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest " + destination + " >>",
+            }));
+
+        var finding = Single(report, PdfValidationRuleIds.DestinationTargetInvalid);
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Location.Object.Should().Be(new PdfObjectId(11));
+        finding.Message.Should().Be("Object 11 gives under /Dest a destination that " + what + ".");
+        finding.Remedy.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Theory]
+    [InlineData("[3 0 R /XYZ null null null]")]
+    [InlineData("[3 0 R /FitBV 12.5]")]
+    [InlineData("[3 0 R /FitB]")]
+    [InlineData("[3 0 R /XYZ 0 0 0 7]")]
+    public void Nulls_reals_and_parameters_past_those_a_view_takes_are_left_as_viewers_read_them(string destination)
+    {
+        Validate(Document(string.Empty, "[11 0 R]", new() { [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest " + destination + " >>" }))
+            .Findings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("/OpenAction [9 0 R /Fit]", "The catalog, object 1, gives under /OpenAction a destination that goes to object 9")]
+    [InlineData("/OpenAction << /S /GoTo /D [9 0 R /Fit] >>", "The catalog, object 1, under /OpenAction gives under /D a destination that goes to object 9")]
+    [InlineData("/AA << /WC << /S /GoTo /D [9 0 R /Fit] >> >>", "The catalog, object 1, under /AA/WC gives under /D a destination that goes to object 9")]
+    [InlineData("/Outlines << /First 14 0 R >>", "Object 14 gives under /Dest a destination that goes to object 9")]
+    [InlineData("/OpenAction << /S /Named /N /NextPage /Next [<< /S /GoTo /D [3 0 R /Fit] >> 15 0 R] >>", "Object 15 gives under /D a destination that goes to object 9")]
+    public void Destinations_are_judged_wherever_navigation_reaches_them(string catalog, string start)
+    {
+        var report = Validate(Document(
+            catalog,
+            annotations: "[]",
+            extra: new()
+            {
+                [9] = "<< /Type /Page /MediaBox [0 0 10 10] >>",
+                [14] = "<< /Title (Lost) /Dest [9 0 R /Fit] >>",
+                [15] = "<< /S /GoTo /D [9 0 R /Fit] >>",
+            }));
+
+        Single(report, PdfValidationRuleIds.DestinationTargetInvalid).Message.Should().StartWith(start);
+    }
+
+    [Fact]
+    public void A_remote_go_to_s_destination_is_another_file_s_and_not_judged()
+    {
+        Validate(Document("/OpenAction << /S /GoToR /F (other.pdf) /D [0 /Fit] >>", "[]", []))
+            .Findings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("(Missing)", "the named destination (Missing)")]
+    [InlineData("/Missing", "the named destination /Missing")]
+    public void A_named_destination_nothing_defines_is_a_warning(string name, string shown)
+    {
+        var report = Validate(Document(
+            "/Names << /Dests 20 0 R >>",
+            "[11 0 R]",
+            new()
+            {
+                [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest " + name + " >>",
+                [20] = "<< /Names [(Intro) [3 0 R /Fit]] >>",
+            }));
+
+        var finding = Single(report, PdfValidationRuleIds.DestinationNameUnresolved);
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Location.Object.Should().Be(new PdfObjectId(11));
+        finding.Message.Should().Be(
+            $"Object 11 gives under /Dest {shown}, which neither the catalog's /Dests nor its /Dests name tree defines: a viewer goes nowhere.");
+        finding.Remedy.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Theory]
+    [InlineData("/Dests << /Intro [3 0 R /Fit] >>", "(Intro)")]
+    [InlineData("/Names << /Dests 20 0 R >>", "/Intro")]
+    [InlineData("/Names << /Dests << /Kids [21 0 R 20 0 R] >> >>", "(Intro)")]
+    [InlineData("/Names << /Dests 20 0 R >>", "(Wrapped)")]
+    public void A_name_and_a_string_find_each_other_s_definitions_as_viewers_find_them(string catalog, string name)
+    {
+        // A name is looked for among the string keys of the name tree, and a string among the catalog's /Dests, by their
+        // bytes; a named destination may be a dictionary whose /D is the array (12.3.2.3); a tree's kids are walked, a node
+        // listed twice once.
+        Validate(Document(
+            catalog,
+            "[11 0 R]",
+            new()
+            {
+                [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest " + name + " >>",
+                [20] = "<< /Names [(Intro) [3 0 R /Fit] (Wrapped) << /D [3 0 R /FitH 10] >>] >>",
+                [21] = "<< /Kids [20 0 R] >>",
+            })).Findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_named_destination_that_goes_to_no_page_says_so_through_its_name()
+    {
+        var report = Validate(Document(
+            "/Dests << /Old [9 0 R /Fit] /Bare 42 >>",
+            "[11 0 R 12 0 R]",
+            new()
+            {
+                [9] = "<< /Type /Page /MediaBox [0 0 10 10] >>",
+                [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest /Old >>",
+                [12] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest /Bare >>",
+            }));
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.DestinationTargetInvalid).Select(finding => finding.Message).Should().Equal(
+            "Object 11 gives under /Dest a destination that goes through the named destination /Old to object 9, which is not a page of the page tree.",
+            "Object 12 gives under /Dest a destination that names the destination /Bare, which is a number, not a destination.");
+    }
+
+    [Fact]
+    public void An_encrypted_document_s_named_destinations_are_not_judged()
+    {
+        // Its strings, and the name tree's keys, are ciphertext before M16.
+        var file = Document(
+            "/Names << /Dests 20 0 R >>",
+            "[11 0 R]",
+            new()
+            {
+                [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest (Missing) >>",
+                [20] = "<< /Names [(Intro) [3 0 R /Fit]] >>",
+                [30] = SecurityRuleTests.Rc4,
+            },
+            trailer: "/Encrypt 30 0 R " + SecurityRuleTests.IdEntry);
+
+        Validate(file).Findings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("/AcroForm << /Fields [] >>", "neither its /Fields nor a field's /Kids lists it")]
+    [InlineData("", "the catalog gives no /AcroForm")]
+    public void A_widget_that_belongs_to_no_field_is_a_warning_on_its_page(string catalog, string why)
+    {
+        var report = Validate(Document(catalog, "[12 0 R]", new() { [12] = "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] >>" }));
+
+        var finding = Single(report, PdfValidationRuleIds.AnnotationWidgetFieldMissing);
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Location.Object.Should().Be(new PdfObjectId(12));
+        finding.Location.PageIndex.Should().BeNull("a widget is located on its page through the tree, which lists pages, not annotations");
+        finding.Message.Should().Be($"Object 12, a widget annotation, belongs to no field of the interactive form: {why}.");
+        finding.Remedy.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void A_widget_a_field_s_kids_list_belongs_to_it()
+    {
+        // Field 15 lists widget 12 among its kids, beside a loop back to itself, which the walk passes over.
+        Validate(Document(
+            "/AcroForm << /Fields [15 0 R] >>",
+            "[12 0 R]",
+            new()
+            {
+                [12] = "<< /Type /Annot /Subtype /Widget /Parent 15 0 R /Rect [0 0 10 10] >>",
+                [15] = "<< /FT /Btn /T (choice) /Kids [12 0 R 15 0 R] >>",
+            })).Findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Loops_in_the_outline_and_among_actions_end()
+    {
+        // The outline's items name each other as /Next, and an action is its own /Next.
+        var report = Validate(Document(
+            "/Outlines 10 0 R /OpenAction 16 0 R",
+            "[]",
+            new()
+            {
+                [10] = "<< /Type /Outlines /First 14 0 R /Last 17 0 R >>",
+                [14] = "<< /Title (A) /Parent 10 0 R /Next 17 0 R /First 14 0 R >>",
+                [16] = "<< /S /GoTo /D [3 0 R /Fit] /Next 16 0 R >>",
+                [17] = "<< /Title (B) /Parent 10 0 R /Next 14 0 R >>",
+            }));
+
+        report.Findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void What_a_limit_cut_or_left_out_is_not_judged()
+    {
+        // MaxObjectLength cuts the annotation inside its destination, the form inside its /Fields, and the name tree inside
+        // its /Names: the page, the field, the name may lie past the cut (ADR 34). Read whole, each is judged.
+        var pad = "(" + new string('x', 300) + ")";
+        var file = Document(
+            "/AcroForm 15 0 R /Names << /Dests 20 0 R >>",
+            "[11 0 R 12 0 R 13 0 R]",
+            new()
+            {
+                [9] = "<< /Type /Page /MediaBox [0 0 10 10] >>",
+                [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest [9 0 R /Fit] >>",
+                [12] = "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] >>",
+                [13] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest (Missing) >>",
+                [15] = "<< /Pad " + pad + " /Fields [12 0 R] >>",
+                [20] = "<< /Pad " + pad + " /Names [(Missing) [3 0 R /Fit]] >>",
+            });
+
+        var whole = Validate(file).Findings.Select(finding => finding.RuleId).ToList();
+        whole.Should().Contain(PdfValidationRuleIds.DestinationTargetInvalid).And.NotContain(PdfValidationRuleIds.AnnotationWidgetFieldMissing)
+            .And.NotContain(PdfValidationRuleIds.DestinationNameUnresolved);
+
+        var cut = Validate(file, PdfReaderLimits.Default with { MaxObjectLength = 128 }).Findings.Select(finding => finding.RuleId).ToList();
+        cut.Should().NotContain(PdfValidationRuleIds.AnnotationWidgetFieldMissing).And.NotContain(PdfValidationRuleIds.DestinationNameUnresolved);
+    }
+
+    [Fact]
+    public void Each_finding_past_the_report_s_room_is_counted_not_written()
+    {
+        // #168: one finding per destination, as many as the pages list links.
+        var links = string.Join(" ", Enumerable.Range(0, 5).Select(index => string.Create(CultureInfo.InvariantCulture, $"<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest [{index} /Fit] >>")));
+        using var document = PdfDocument.Open(Document(string.Empty, "[" + links + "]", []));
+
+        var report = new PdfValidator(new PdfValidatorOptions { FindingCapacity = 2 }).Validate(document);
+
+        report.Findings.Should().HaveCount(2);
+        report.WarningCount.Should().Be(5);
+    }
+
+    /// <summary>
+    /// Writes a one-page document — catalog 1 with <paramref name="catalog"/>, tree 2, page 3 listing
+    /// <paramref name="annotations"/> — with the objects <paramref name="extra"/> gives, and <paramref name="trailer"/> in its
+    /// trailer.
+    /// </summary>
+    private static byte[] Document(string catalog, string annotations, Dictionary<int, string> extra, string trailer = "")
+    {
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R " + catalog + " >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Annots " + annotations + " >>"),
+        };
+
+        foreach (var (number, body) in extra)
+        {
+            rows[number] = file.Object(number, body);
+        }
+
+        var size = rows.Keys.Max() + 1;
+        file.Table(size, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {size} /Root 1 0 R {trailer}"));
+        return file.Bytes;
+    }
+
+    private static PdfValidationReport Validate(byte[] file, PdfReaderLimits? limits = null) => SecurityRuleTests.Validate(file, limits);
+
+    private static PdfValidationFinding Single(PdfValidationReport report, string ruleId) => SecurityRuleTests.Single(report, ruleId);
+}
