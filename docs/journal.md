@@ -28,6 +28,85 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Checks.** The whole unit suite, 14,680 tests, 3 skipped without seven remote documents; CI and `Remote corpus` on the
   branch.
 
+## 2026-12-03 — Batch 37: the trailer keyword past a stray dictionary, every classic trailer bounded, tables read in part
+
+- **Paid.** [#375]: a classic table's rows that run into a dictionary look past it, up to 64 KB, for the `trailer`
+  keyword; where the keyword follows, the dictionary is no part of the table, the keyword's dictionary is the trailer,
+  and the section is reported unreadable and found malformed. [#376]: a dictionary the rows run into with no keyword,
+  which the reader takes for the trailer, is judged by `file.trailer-malformed` as well. [#379]: every classic trailer
+  is parsed within `MaxTrailerLength`, wherever it lies; one that runs past the bound is read again through a window of
+  its own that reports the guard, so what parsing it costs follows the bound, not the file. [#377]: a table a `/Prev` reads
+  again is reported read in part once, and one that read no row says so. [#378]: a filter guard is counted before a
+  chain is called empty, and a hybrid table read in part names its own stream; `xref` followed by a dictionary is an
+  empty section whose subsection is missing.
+- **Rounds.** One (ADR 54), four lenses — partial tables, the keyword's lookahead, hostile input measured, real damage
+  (about 10,000 variants: no object or finding changed, 73 messages reworded as meant). No blocker, no major, no minor
+  on real files: the loop stopped. Its nits fixed in texts, tests and the threat model; four hand-made edges filed.
+- **The differential.** The clean corpus identical to `main`.
+- **Mutation.** 48 mutants over the defenses among the changed lines: 29 killed by the tests the batch had, 15 by
+  tests written for them — three after a second agent disputed their first classing as equivalent, two of them through
+  a source that reads short —, 4 equivalent, each reason upheld by that agent. The patch's coverage whole.
+- **Filed.** [#523] under M23: a table reported read in part twice, a guard's cut before the trailer's value taken
+  for a fault, the lookahead lexing a long token whole, two stray dictionaries before the keyword, and a bound ending
+  just before a `stream` keyword after the trailer, which changes what is served unreported.
+- **Checks.** The batch check at the round's head and at the last; CI green, the integration suite and the inlining
+  check among it; `Remote corpus` run 164 green on its branch; the site built.
+
+## 2026-12-03 — Slice 4, first pull request: the stream rules
+
+- **The session's frame.** A session the coordinating session started for slices 4 and 6 ([#60], [#62]), in parallel
+  with the reader's step-4 batches and slice 5. The maintainer settled on 2026-12-03 the two public questions left: the
+  content rules run by default, and the guard on what they decode is absolute, 1 GB (ADR 57).
+- **Rules.** `stream.length-wrong`, `stream.endstream-missing` (warnings) and `stream.end-unconfirmed` (error) read no
+  data: they judge what the reader recorded of each stream the object graph reached (`ObjectGraph.Streams`, ADR 50).
+  `stream.decode-parms-mismatch` and `stream.image-entry-wrong` (warnings) read dictionaries. `stream.data-lost` (error),
+  `stream.data-malformed` (warning) and `stream.checked-in-part` (information) decode each reachable stream once, into
+  diagnostics of their own, the last Flate step's output counted rather than kept.
+- **API.** `PdfValidatorOptions.IncludeContentRules` (true), `ValidationProfile.ContentRuleIds`,
+  `PdfValidationReport.SkippedRuleIds`, `PdfReaderLimits.MaxContentCheckLength` (an `int`, 1 GB, `int.MaxValue` bounding
+  nothing, as every other guard and `PdfLimitExceededException.Limit` are), `limit.content-check`.
+- **Corpus.** 39 documents earn stream findings: Distiller's lengths two bytes off, the iPRES content-stream cases'
+  edited lengths, tiff2pdf lengths naming the next image, corrupt or cut Flate data in real damage — every Error a
+  document qpdf faults. A Distiller 1.0 report is no longer clean: an ASCII85 image ends in a lone digit, its JPEG
+  without its end marker. No corpus document breaks the `/DecodeParms` or image rules.
+- **Rounds.** Two (ADR 54). Round 1, three lenses: one blocker, found twice — the guard weighed only the last filter's
+  output, so `[/FlateDecode /ASCIIHexDecode]` over megabytes of spaces decoded for minutes unweighed —, fixed by
+  weighing every step; two minors filed under M02 — object and cross-reference streams' lengths unjudged ([#516]), a
+  `stream` keyword followed by spaces blaming a sound `/Length` ([#517]) —, two nits left. Round 2 found no blocker and
+  no major; its texts were fixed in the final pass.
+- **Mutation.** Eleven mutants over the guard's check and weighing, the discarding step and the encrypted skip: four
+  killed by the tests the pull request had, six by tests written for them, one filed under M23 ([#518]): the guard at
+  `int.MaxValue` told apart only past 2 GiB decoded.
+- **Budget.** Validating the journal allocates 7.0 MB, 2.6 MB of it the ASCII85 step's output before each Flate step:
+  the budget goes from 6 to 8 MB.
+
+## 2026-12-03 — Batch 36: the trailers a rebuild merges from cross-reference streams and attached files, and a late `/Encrypt`
+
+- **Paid.** [#355]: a rebuild reads a cross-reference stream's dictionary as the chain does, in windows growing to
+  `MaxTrailerLength`, and reports `limit.trailer` where the guard cuts it, a cut the chain reported at the same byte not
+  again; where the cut hides `/Root`, the rebuild looks for no catalog in its place and `file.root-invalid` treats the
+  missing `/Root` as the guard's. [#354]: an `/Encrypt` the index the document opened with did not give as a dictionary,
+  which a finished rebuild resolves to one, is reported as `trailer.encrypt-late`, `IsEncrypted` staying as decided at
+  opening (shape 1 was paid by [#458]); no trailer the scan takes inside an attached file's data whose length it cannot
+  confirm is merged, up to where that file's bytes end it.
+- **Rounds.** One (ADR 54), four lenses. One major on real damage — a file cut between an attached PDF's own `%%EOF` and
+  the outer `endstream` still merging that file's trailer — was refuted to a minor: withholding the trailer gives no
+  better answer, since the rebuild indexes the attached file's objects as the document's either way, an older defect a
+  cut anywhere in the attached data shows (about 324,600 cut points of a corpus file), filed under M02 ([#512]) and
+  placed in batch 39. No blocker, no other major: the loop stopped, its minors and nits fixed in texts and tests.
+- **The differential.** 2,780 damaged variants of the committed documents identical to `main`; of 304 outer files
+  embedding corpus PDFs raw, every difference an improvement (the attached file's `/Encrypt`, `/ID` and `/Info` no
+  longer merged).
+- **Mutation.** 95 mutants over the defenses among the changed lines: 43 killed by the tests the batch had, 31 by
+  tests written for them, 20 equivalent, each reason upheld by a second agent, and one, S11, which only a test asserting
+  a defect kills: a rebuild replaying a scan memo merges an attached file's trailers that a scanning rebuild leaves out
+  (ADR 50), filed ([#522]). The patch's coverage whole.
+- **Filed.** [#512] under M02 (the attached file a cut serves as the document), [#513] (the attached files' ends, the
+  catalog search after a guard's cut, the rebuild's trailer guard reported per stream) and [#522] (a memo's replay
+  merging an attached file's trailers, ADR 50) under M23.
+- **Checks.** The batch check at the round's head and at the last; CI green, the integration suite and the inlining
+  check among it; `Remote corpus` run 161 green on its branch; the site built.
+
 ## 2026-12-03 — Slice 5, first pull request: the encryption dictionary, the trailer's `/ID`, and [#359]
 
 - **The frame.** Slice 5 ([#61]) in three pull requests, carried by a session the coordinating one started, with the
@@ -2157,4 +2236,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
 [#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
 [#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
+[#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
+[#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517
+[#518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/518
+[#511]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/511
+[#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
+[#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
+[#522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/522
+[#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
+[#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524
 [#520]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/520

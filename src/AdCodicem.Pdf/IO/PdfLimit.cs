@@ -42,6 +42,9 @@ internal enum PdfLimit
     /// <summary>How many objects may be loaded while loading another.</summary>
     NestedLoads,
 
+    /// <summary>How many bytes a validation's content rules may read and decode across one document.</summary>
+    ContentCheck,
+
     /// <summary>
     /// How long a trailer, or a cross-reference stream's dictionary, may be: the last, which every switch over the guards
     /// takes as its default arm.

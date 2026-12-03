@@ -23,9 +23,9 @@ public class ReaderLimitsTests
     /// <summary>The data of attached file 20 in <see cref="MissedLengths"/>, which spells object 77.</summary>
     private const string MissedData = "77 0 obj (inner) endobj\n";
 
-    /// <summary>A guard for each bound of <see cref="PdfReaderLimits"/>, the trailer's reached two ways.</summary>
+    /// <summary>A guard for each bound of <see cref="PdfReaderLimits"/>, the trailer's reached three ways.</summary>
     public static TheoryData<string> Guards =>
-        ["decoded stream", "stream length", "object", "section length", "section count", "trailer", "cross-reference stream", "index entries", "filter chain", "rebuild reads", "object-stream decodes", "nesting depth", "nested loads"];
+        ["decoded stream", "stream length", "object", "section length", "section count", "trailer", "cross-reference stream", "rebuilt cross-reference stream", "index entries", "filter chain", "rebuild reads", "object-stream decodes", "nesting depth", "nested loads"];
 
     [Fact]
     public void The_defaults_are_the_bounds_the_reader_kept_before_they_were_options()
@@ -119,6 +119,7 @@ public class ReaderLimitsTests
             MaxObjectStreamDecodePasses = int.MaxValue,
             MaxNestingDepth = int.MaxValue,
             MaxNestedLoads = int.MaxValue,
+            MaxContentCheckLength = int.MaxValue,
         };
 
         limits.Should().Be(PdfReaderLimits.Unbounded);
@@ -5636,6 +5637,146 @@ public class ReaderLimitsTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_trailer_its_table_s_window_holds_is_cut_by_its_own_bound_as_one_past_that_window_is(bool fileGoesOn, bool throwOnLimit)
+    {
+        // The trailer runs past MaxTrailerLength and closes inside the table's window, which holds the end of the file, or
+        // which a comment past the trailer runs past: it was read whole there, whatever its length. Under ThrowOnLimit, the
+        // bound reached throws, as past the window (#379).
+        var file = Trailed($"/Pad ({new string('x', 2048)}) /Info 6 0 R");
+
+        if (fileGoesOn)
+        {
+            var text = Encoding.Latin1.GetString(file);
+            var pointer = text.LastIndexOf("startxref", StringComparison.Ordinal);
+            file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, pointer), "%" + new string('x', 70 * 1024) + "\n", text.AsSpan(pointer)));
+        }
+
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 }, ThrowOnLimit = throwOnLimit };
+
+        if (throwOnLimit)
+        {
+            var opening = () => PdfDocument.Open(file, options);
+            var thrown = opening.Should().Throw<PdfLimitExceededException>().Which;
+            thrown.Code.Should().Be(PdfDiagnosticCodes.LimitTrailer);
+            thrown.LimitName.Should().Be(nameof(PdfReaderLimits.MaxTrailerLength));
+            return;
+        }
+
+        using var document = PdfDocument.Open(file, options);
+
+        var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
+        section.TrailerCutByLimit.Should().BeTrue();
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
+        document.Trailer.GetRaw(PdfName.Root).Should().NotBeNull();
+        document.Trailer.GetRaw(PdfName.Info).Should().BeNull();
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, true)]
+    public void A_trailer_its_table_s_window_holds_is_read_whole_within_its_bound_and_cut_a_byte_past_it(int shift, bool cut)
+    {
+        // The trailer, from the end of its keyword to its closing brackets, is MaxTrailerLength bytes long, or a byte longer,
+        // and closes inside the table's window, which holds the end of the file: it is read whole, or cut by the bound, which
+        // reports it (#379).
+        var file = Trailed($"/Pad ({new string('x', 2048)}) /Info 6 0 R");
+        var text = Encoding.Latin1.GetString(file);
+        var start = text.IndexOf("trailer", StringComparison.Ordinal) + "trailer".Length;
+        var length = text.IndexOf(">>", text.IndexOf("/Info 6 0 R", StringComparison.Ordinal), StringComparison.Ordinal) + 2 - start;
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = length + shift } };
+
+        using var document = PdfDocument.Open(file, options);
+
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerCutByLimit.Should().Be(cut);
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(cut ? [PdfDiagnosticCodes.LimitTrailer] : Array.Empty<string>());
+    }
+
+    [Fact]
+    public void A_trailer_whose_stream_keyword_ends_at_its_bound_is_read_as_a_stream_and_no_trailer()
+    {
+        // The bound holds the trailer's dictionary and the stream keyword after it whole, the keyword's last byte at its
+        // edge: the trailer reads as a stream, as with no bound, and is no trailer (#379).
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
+            "<< /Size 4 /Root 1 0 R >>\n", "<< /Size 4 /Root 1 0 R /Info 3 0 R >>\nstream\nendstream\n", StringComparison.Ordinal));
+        var start = PdfTemplate.OffsetOf(file, "trailer") + "trailer".Length;
+        var end = PdfTemplate.OffsetOf(file, "stream\nendstream") + "stream".Length;
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = (int)(end - start) } };
+
+        using var document = PdfDocument.Open(file, options);
+
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerFault.Should().Be(XRefTrailerFault.NotADictionary);
+        document.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_short_read_that_ends_a_trailer_at_its_bound_ends_the_trailer_and_reaches_no_guard(bool throwOnLimit)
+    {
+        // A read that gives fewer bytes than asked is all the file holds there (#52): the trailer it ends exactly at the bound
+        // is cut by the file, not by the bound, so no guard is reported or thrown.
+        const int Cap = 4096;
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
+            "<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R /Pad (" + new string('x', 8000) + ") /Info 3 0 R >>", StringComparison.Ordinal));
+        var position = PdfTemplate.OffsetOf(file, "trailer") + "trailer".Length - PdfTemplate.OffsetOf(file, "xref\n0 4");
+        var options = new PdfReaderOptions
+        {
+            ThrowOnLimit = throwOnLimit,
+            Limits = PdfReaderLimits.Default with { MaxTrailerLength = (int)(Cap - position) },
+        };
+
+        using var document = PdfDocument.Open(new CappedReadSource(file, Cap), options, ownsSource: true);
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
+        (section.TrailerCutByLimit, section.TrailerFault).Should().Be((false, XRefTrailerFault.Malformed));
+    }
+
+    [Fact]
+    public void A_trailer_a_short_read_ends_inside_its_table_s_window_is_read_as_far_as_that_read_gave_it()
+    {
+        // The table's window ends 50 bytes before the trailer's /Info, where a read gave fewer bytes than asked: the trailer
+        // ends there, as the file does for the reader (#52), and is not read again past it.
+        const int Cap = 4096;
+        var probe = PdfTemplate.Build(PdfTemplate.Sound);
+        var position = PdfTemplate.OffsetOf(probe, "trailer") + "trailer".Length - PdfTemplate.OffsetOf(probe, "xref\n0 4");
+        var pad = (int)(Cap - position + 50 - "\n<< /Size 4 /Root 1 0 R /Pad () /Info 3 0 R >>".Length);
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
+            "<< /Size 4 /Root 1 0 R >>", "<< /Size 4 /Root 1 0 R /Pad (" + new string('x', pad) + ") /Info 3 0 R >>", StringComparison.Ordinal));
+
+        using var document = PdfDocument.Open(new CappedReadSource(file, Cap), options: null, ownsSource: true);
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.SyntaxTruncatedObject);
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.TrailerFault.Should().Be(XRefTrailerFault.Malformed);
+        document.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(100, 64, 0, 1)]
+    [InlineData(100, 64, 64, 1)]
+    [InlineData(70 * 1024, 0, 0, 3)]
+    public void A_dictionary_the_rows_run_into_is_looked_past_for_the_trailer_keyword_whatever_the_trailer_bound(
+        int pad, int maxTrailerLength, int sectionLength, int root)
+    {
+        // The rows run into a dictionary whose /Root names catalog 3 and whose /Pad runs past a MaxTrailerLength of 64 bytes,
+        // before the trailer keyword and its dictionary, whose /Root names catalog 1, in the table's window or past rows a
+        // MaxXRefSectionLength cut: the bound is the parse's, not the search's for the keyword, and the keyword's dictionary is
+        // the trailer, read within the bound. A dictionary of 70 KB runs on past the 64 KB that search reaches: it is read as
+        // the trailer, which the default bound cuts and reports (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R /Pad (" + new string('x', pad) + ") >>\n"));
+        var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
+
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = sectionLength > 0 ? limits with { MaxXRefSectionLength = sectionLength } : limits });
+
+        document.Diagnostics.Select(entry => entry.Code).Contains(PdfDiagnosticCodes.LimitTrailer).Should().Be(root == 3);
+        document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(root);
+    }
+
+    [Theory]
     [InlineData("% rows of the first revision follow", 15)]
     [InlineData("%          trailer << /Size 11 /Root 1 0 R >>", 10)]
     public void A_cut_in_a_comment_among_the_rows_searches_for_the_trailer_from_the_comment_s_start(string comment, int into)
@@ -9148,6 +9289,7 @@ public class ReaderLimitsTests
             "section count" => ManySections(),
             "trailer" => LongTrailer(),
             "cross-reference stream" => LongXRefStreamDictionary(),
+            "rebuilt cross-reference stream" => LongXRefStreamDictionaryARebuildMerges(),
             "index entries" => ManyObjects(),
             "filter chain" => LongFilterChain(),
             "rebuild reads" => ManySpelledStreams(),
@@ -9404,6 +9546,40 @@ public class ReaderLimitsTests
                 OffsetOf(file, "<< /Type /XRef") - "4 0 obj\n".Length,
                 ThrowsOnOpening: true,
                 ReportsNothingElse: false);
+        }
+
+        private static Case LongXRefStreamDictionaryARebuildMerges()
+        {
+            // Two cross-reference streams, which only a rebuild finds, startxref naming no section: the newest gives /Root
+            // after an /Index of 9,000 pairs. Past the 64 KB a trailer is read to by default, its /Root is out of reach, and
+            // the older stream's, which names another catalog, stands (#355).
+            var file = new HandWrittenFile(version: "1.5");
+            var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+            {
+                [1] = (1, file.Object(1, Catalog), 0),
+                [2] = (1, file.Object(2, Pages), 0),
+                [3] = (1, file.Object(3, "<< /Type /Catalog /Pages 2 0 R /Lang (en) >>"), 0),
+            };
+            file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R");
+            var newest = file.CrossReferenceStream(8, 9, rows, "/Index [" + string.Concat(Enumerable.Repeat("10000 1 ", 9_000)) + "] /Root 3 0 R");
+            var text = Encoding.Latin1.GetString(file.Bytes);
+            var bytes = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("startxref", StringComparison.Ordinal)] + "startxref\n9\n%%EOF\n");
+
+            return new Case(
+                nameof(PdfReaderLimits.MaxTrailerLength),
+                PdfDiagnosticCodes.LimitTrailer,
+                bytes,
+                PdfReaderLimits.Default,
+                PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 },
+                document => string.Create(CultureInfo.InvariantCulture, $"{document.Trailer.GetRaw(PdfName.Root)}"),
+                "3 0 R",
+                "The dictionary of the object read as a cross-reference stream runs past 64 KB; only what lies within it was read.",
+                newest,
+                ThrowsOnOpening: true,
+                ReportsNothingElse: false)
+            {
+                WholeReports = [PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt],
+            };
         }
 
         private static Case ManyObjects()

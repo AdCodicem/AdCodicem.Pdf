@@ -129,8 +129,8 @@ public static class PdfValidationRuleIds
     public const string XRefSectionUnconfirmed = "xref.section-unconfirmed";
 
     /// <summary>
-    /// A classic cross-reference table holds no subsection: its <c>trailer</c> keyword follows its <c>xref</c> keyword.
-    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// A classic cross-reference table holds no subsection: its <c>trailer</c> keyword follows its <c>xref</c> keyword, or
+    /// a dictionary with no keyword before it does. <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>
     public const string XRefSubsectionMissing = "xref.subsection-missing";
 
@@ -352,6 +352,63 @@ public static class PdfValidationRuleIds
     /// no reader shows it. <see cref="PdfValidationSeverity.Information"/>.
     /// </summary>
     public const string PageTreePageOrphaned = "page-tree.page-orphaned";
+
+    /// <summary>
+    /// A stream's <c>/Length</c> is missing, is not an integer a stream can have, or does not give the length of its data,
+    /// which the <c>endstream</c> found after it ends: the reader took the data up to that keyword, as every reader does.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string StreamLengthWrong = "stream.length-wrong";
+
+    /// <summary>
+    /// A stream's data is not followed by <c>endstream</c>, though its <c>/Length</c> gives where it ends, which its object's
+    /// <c>endobj</c> follows: the reader took the declared length. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string StreamEndStreamMissing = "stream.endstream-missing";
+
+    /// <summary>
+    /// Nothing the file holds confirms where a stream's data ends — no <c>endstream</c>, and no <c>/Length</c> that its
+    /// object's <c>endobj</c> follows —, or the data ends short of what confirmed it: the reader took a length it cannot
+    /// vouch is the stream's. <see cref="PdfValidationSeverity.Error"/>.
+    /// </summary>
+    public const string StreamEndUnconfirmed = "stream.end-unconfirmed";
+
+    /// <summary>
+    /// A stream's <c>/DecodeParms</c> does not match its <c>/Filter</c>: given without a filter, an array of another length
+    /// than the filters, an element that is neither a dictionary nor null, or a parameter whose value the filter does not
+    /// allow, which decoding replaced. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string StreamDecodeParmsMismatch = "stream.decode-parms-mismatch";
+
+    /// <summary>
+    /// An image XObject lacks an entry its filter requires, or gives one a value its filter does not allow: a
+    /// <c>/BitsPerComponent</c> or <c>/ColorSpace</c> missing where neither <c>/ImageMask</c> nor JPX supplies it, a
+    /// <c>/BitsPerComponent</c> other than 1, 2, 4, 8 or 16, other than 1 for a mask or a CCITT or JBIG2 image, other than
+    /// 8 for a DCT image, or a <c>/ColorSpace</c> on a mask. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string StreamImageEntryWrong = "stream.image-entry-wrong";
+
+    /// <summary>
+    /// A stream's data does not decode whole: data was lost, or decoded to what may be wrong — Flate data cut short or
+    /// corrupt, an end marker inside a unit, bytes that encode nothing passed over, predicted rows that do not fit. A content
+    /// rule (<see cref="ValidationProfile.ContentRuleIds"/>). <see cref="PdfValidationSeverity.Error"/>.
+    /// </summary>
+    public const string StreamDataLost = "stream.data-lost";
+
+    /// <summary>
+    /// A stream's data decodes whole but is not as its filters write it: a Flate checksum that disagrees with it, data that
+    /// is not zlib or lacks its end marker, a filter ISO 32000-1 does not define. A content rule
+    /// (<see cref="ValidationProfile.ContentRuleIds"/>). <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string StreamDataMalformed = "stream.data-malformed";
+
+    /// <summary>
+    /// A stream's data was not decoded whole because one of the reader's limits stopped it, or the streams left once the
+    /// content rules decoded as much as <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/> lets them were not
+    /// checked: raising the limit lets them be. A content rule (<see cref="ValidationProfile.ContentRuleIds"/>).
+    /// <see cref="PdfValidationSeverity.Information"/>.
+    /// </summary>
+    public const string StreamCheckedInPart = "stream.checked-in-part";
 
     /// <summary>
     /// A widget annotation a page lists belongs to no field of the interactive form: neither the form's <c>/Fields</c> nor a

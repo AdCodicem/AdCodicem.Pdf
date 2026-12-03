@@ -63,7 +63,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the thirty-fourth, [#368] to [#371] and [#392] — the searches near a row and a section's offset, where a stream's
   data ends without `endstream`, and the scan memo's kinds near a lost one —, in [#502]; the thirty-fifth, [#353],
   [#356] to [#358], [#388] and [#432] — the rebuild's header walk, where its scan's pieces start and what their edges
-  take, and the object streams' expansion in rounds —, in [#507].
+  take, and the object streams' expansion in rounds —, in [#507]; the thirty-sixth, [#354] and [#355] — the trailers a
+  rebuild merges from cross-reference streams and from attached files, and an `/Encrypt` a rebuild resolves late —, in
+  [#511]; the thirty-seventh, [#375] to [#379] — a dictionary a classic table's rows run into before its `trailer`
+  keyword, every classic trailer bounded, and what a table read in part reports —, in [#524].
   Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
@@ -78,14 +81,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#387] to [#389], [#391] to [#393]), its twenty-fifth's first ([#395] to [#397]), its twenty-sixth's first ([#401]
   to [#403]) and its second ([#405]), its twenty-seventh's first ([#410] to [#416]), its second ([#420] to [#426]),
   its third ([#428] to [#435]) and its fourth ([#437], [#438]), its thirty-eighth ([#449] to [#453]), its twenty-eighth ([#455], [#456]), its twenty-ninth ([#459]), its thirtieth ([#463]), its thirty-first's second
-  ([#466] to [#469]) and third ([#471] to [#475]), its thirty-second ([#479]), the move to .NET 11 ([#484]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
+  ([#466] to [#469]) and third ([#471] to [#475]), its thirty-second ([#479]), its thirty-sixth ([#512]), the move to .NET 11 ([#484]); [#123] moved to M20. The seventeenth filed [#305] and [#306] under M23, the
   eighteenth [#310] under
   M03 and [#311] under M23, the nineteenth [#331] under M03 and [#343] under M23, the thirty-third's first pull request
   [#390] under M23, the twenty-fifth's second [#399] under M23; [#367] and [#373], which the
   twenty-first filed under M02, moved to M03 and M23 on 2026-11-17; the move to .NET 11 filed [#482] under M23 and
   [#483] under M03, and filed [#491], which the pull request after it paid. Since 2026-12-02, as the maintainer chose, a
   debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
-  does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23.
+  does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23,
+  the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -863,16 +867,18 @@ One pull request per batch, each design question put to the maintainer after mea
        what their edges take, and the order of the object streams' expansion — done, in [#507] (journal of 2026-12-03),
        `Remote corpus` run 160 green on its branch, which filed [#508] to [#510] under M23.
    36. [#354] and [#355]: the trailer a rebuild merges from a cross-reference stream, and the encryption decided at
-       opening.
-   37. [#375], [#376], [#377], [#378] and [#379]: the chain's tables and trailers since [#322].
+       opening — done, in [#511] (journal of 2026-12-03), `Remote corpus` run 161 green on its branch, which filed
+       [#512] under M02, placed in batch 39, and [#513] and [#522] under M23.
+   37. [#375], [#376], [#377], [#378] and [#379]: the chain's tables and trailers since [#322] — done, in [#524]
+       (journal of 2026-12-03), `Remote corpus` run 164 green on its branch, which filed [#523] under M23.
    38. [#387], [#389] and [#438]: the rebuild's scan — values a window cuts, among headers in comment lines or strings,
        regrowing every load's window, in time the square of the lines; a header a stream's data hides once the
        confirming reads are spent; the verdict on a definition that holds no value. Brought forward as the maintainer
        chose on 2026-11-25, before batch 28 — done, in [#454] (journal of 2026-11-26), which filed [#449] to [#453]
        under M02.
-   39. [#391], [#393] and [#405]: the indirect lengths a rebuild reads — one its scan does not find, one an object
-       stream holds, as Ghostscript writes them — and the members an expansion takes in through a definition a later
-       stream replaces.
+   39. [#391], [#393], [#405] and [#512]: the indirect lengths a rebuild reads — one its scan does not find, one an
+       object stream holds, as Ghostscript writes them —, the members an expansion takes in through a definition a later
+       stream replaces, and, which batch 36 filed, an attached PDF a cut inside its data serves as the document.
    40. [#411], [#424], [#425], [#416], [#456] and [#479]: an object stream's `/N`, `/First` and `/Type`, and a stream's
        `/Length`, `/Filter` and `/DecodeParms`, that a cut object holds whole or a nesting cut hides, a member read through
        a stack cut, and, which batch 28 filed, a member under another generation taken for one a guard cut, and, which
@@ -901,6 +907,10 @@ One pull request per batch, each design question put to the maintainer after mea
        2026-11-29 for the five it filed, its own batch closed.
    48. [#484]: the seeded-comparer reading swept again against .NET 11's shared framework — opened on 2026-11-30 by
        the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code.
+   49. [#516] and [#517]: the lengths of streams the stream rules of slice 4 ([#60]) judge wrongly or not at all — an
+       object stream's or a cross-reference stream's `/Length` the file does not confirm, and a `stream` keyword whose
+       spaces before its end of line make a sound `/Length` read as wrong —, both real-file shapes, opened on 2026-12-03
+       for the two slice 4's pull request filed, no open batch sharing that code within six issues.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1015,7 +1025,9 @@ One pull request per batch, each design question put to the maintainer after mea
    under M02, [#466] to [#469], which its third paid; its third filed five under M02, [#471] to [#475], placed in batch
    47 above as it filed them, the code they share being batch 31's, closed with it. Batch 32 filed one under M02,
    [#479], what a read the stack cut leaves reported, in batch 40, whose stack-cut reads it shares.
-5. Slice 4 ([#60]) in two pull requests, streams then fonts. Its public decisions, settled with the maintainer on
+5. Slice 4 ([#60]) in two pull requests, streams then fonts — the streams' pull request done on 2026-12-03 (journal of
+   2026-12-03), ADR 57 recording the content rules and their guard, which filed [#516] and [#517] under M02, placed in
+   batch 49; the fonts' pull request next. Its public decisions, settled with the maintainer on
    2026-12-02: the stream rules `stream.length-wrong`, `stream.endstream-missing`, `stream.decode-parms-mismatch` and
    `stream.image-entry-wrong` (warnings), `stream.end-unconfirmed` (error), and three that read stream data,
    `stream.data-lost` (error), `stream.data-malformed` (warning, a checksum that disagrees with whole data among it) and
@@ -1450,4 +1462,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#508]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/508
 [#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
 [#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510
+[#511]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/511
+[#512]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/512
+[#513]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/513
+[#522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/522
+[#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
+[#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524
 [#514]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/514
+[#516]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/516
+[#517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/517

@@ -447,7 +447,10 @@
         "requiredDiagnostics": [
           "stream.length-invalid"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "stream.length-wrong"
+        ]
       }
     },
     {
@@ -1073,7 +1076,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -6832,7 +6837,9 @@
           "filter.checksum-mismatch"
         ],
         "findings": [
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "stream.data-lost",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -7512,7 +7519,9 @@
           "object.reference-missing",
           "object.endobj-missing",
           "page-tree.kid-invalid",
-          "page-tree.count-mismatch"
+          "page-tree.count-mismatch",
+          "stream.end-unconfirmed",
+          "stream.data-lost"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -8600,7 +8609,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -8644,7 +8655,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -8836,7 +8849,10 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-lost",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false
@@ -8922,7 +8938,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.data-lost",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -9942,7 +9960,8 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -10620,7 +10639,11 @@
           "and trade names in this report",
           "organic compound solution holding"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "stream.data-lost",
+          "stream.data-malformed"
+        ]
       }
     },
     {
@@ -10665,7 +10688,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -10707,11 +10732,12 @@
         "govdocs1",
         "govdocs1-error-set-2",
         "dct-image",
-        "many-pages"
+        "many-pages",
+        "real-world-damage"
       ],
       "expect": {
         "pages": 233,
-        "clean": true,
+        "clean": false,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
@@ -10719,7 +10745,10 @@
           "summary of the state",
           "and other related areas as needed"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "stream.data-lost"
+        ]
       }
     },
     {
@@ -10768,7 +10797,11 @@
           "first two authors are respectively economist",
           "used for cost variables in the sensitivity"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "stream.data-lost",
+          "stream.data-malformed"
+        ]
       }
     },
     {
@@ -10809,7 +10842,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false
@@ -10853,7 +10888,10 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-lost",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false
@@ -11043,7 +11081,10 @@
         ],
         "findings": [
           "xref.section-shifted",
-          "xref.entry-shifted"
+          "xref.entry-shifted",
+          "stream.length-wrong",
+          "stream.data-lost",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -11097,7 +11138,11 @@
           "facts about the real effects of drugs",
           "more real news about drugs and your"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "findings": [
+          "stream.data-lost",
+          "stream.data-malformed"
+        ]
       }
     },
     {
@@ -12001,7 +12046,9 @@
         "findings": [
           "file.eof-missing",
           "file.startxref-missing",
-          "object.endobj-missing"
+          "object.endobj-missing",
+          "stream.end-unconfirmed",
+          "stream.data-lost"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -12230,7 +12277,8 @@
           "xref.section-not-found",
           "xref.entry-broken",
           "object.value-type-wrong",
-          "object.type-value-wrong"
+          "object.type-value-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -12274,7 +12322,8 @@
           "xref.section-not-found",
           "xref.entry-broken",
           "object.value-type-wrong",
-          "object.type-value-wrong"
+          "object.type-value-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -12715,7 +12764,8 @@
           "object.redefined"
         ],
         "findings": [
-          "xref.entry-broken"
+          "xref.entry-broken",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "claimsConformance": "PDF/A-1b",
@@ -12765,7 +12815,8 @@
           "stream.length-invalid"
         ],
         "findings": [
-          "xref.entry-broken"
+          "xref.entry-broken",
+          "stream.end-unconfirmed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13199,7 +13250,10 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-lost",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13571,7 +13625,9 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13615,7 +13671,8 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13666,7 +13723,8 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -13772,7 +13830,10 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong",
+          "stream.data-lost",
+          "stream.data-malformed"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false
@@ -16018,7 +16079,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -16075,7 +16137,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -16132,7 +16195,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -16189,7 +16253,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -16294,7 +16359,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false
@@ -16348,7 +16414,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false
@@ -16402,7 +16469,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -16615,7 +16683,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false
@@ -16725,7 +16794,8 @@
         ],
         "findings": [
           "file.header-offset",
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.endstream-missing"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -16780,7 +16850,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "object.value-type-wrong"
+          "object.value-type-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -16835,7 +16906,8 @@
         ],
         "findings": [
           "file.startxref-wrong",
-          "object.key-missing"
+          "object.key-missing",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -16947,7 +17019,8 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "stream.length-wrong"
         ],
         "hasExtractableText": true,
         "textContains": [

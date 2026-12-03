@@ -326,6 +326,23 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
+    [InlineData("trailer\n", "its trailer keyword")]
+    [InlineData("", "a dictionary")]
+    public void A_table_holding_no_subsection_is_said_so_in_words_that_name_what_follows_its_xref_keyword(string keyword, string follows)
+    {
+        // An update whose xref keyword is followed by its trailer keyword, or by its trailer's dictionary with no keyword
+        // before it, which a finding of its own says is missing: either holds no subsection (#222, #377).
+        var file = PdfTemplate.Build(PartialFiles.EmptyUpdate(string.Empty, keyword));
+        var update = PdfTemplate.OffsetOf(file, "\nxref\n", 2) + 1;
+
+        var finding = Single(Validate(file), PdfValidationRuleIds.XRefSubsectionMissing);
+
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Location.Position.Should().Be(update);
+        finding.Message.Should().Be(Invariant($"The cross-reference table at offset {update} holds no subsection: {follows} follows its xref keyword."));
+    }
+
+    [Theory]
     [InlineData("offset short", 3, "whose offset {short} is not ten digits")]
     [InlineData("generation short", 3, "whose generation 0000 is not five digits")]
     [InlineData("two spaces", 3, "whose fields are not parted by single spaces")]
@@ -5234,13 +5251,17 @@ public class CrossReferenceRuleTests
             "The document is encrypted: the 2 objects its index places in object streams were not checked, those streams being readable only once decrypted.");
     }
 
-    [Fact]
-    public void Objects_a_document_packs_in_object_streams_are_said_to_be_unchecked_where_a_rebuild_after_opening_finds_its_encryption()
+    [Theory]
+    [InlineData("", "The trailer the rebuilt index merged gives /Encrypt")]
+    [InlineData(" /Encrypt 5 0 R", "The trailer's /Encrypt leads through the rebuilt index to what encrypts the document")]
+    public void Objects_a_document_packs_in_object_streams_are_said_to_be_unchecked_where_a_rebuild_after_opening_finds_its_encryption(
+        string newer, string why)
     {
-        // The newer cross-reference stream gives no /Prev and no /Encrypt, and places object 9 past the end of the file: the
-        // document opens as unencrypted, and the validation's settling rebuilds the index, which merges the older stream's
-        // /Encrypt. The document stays read as it opened (#154), but its object streams may be encrypted: they are said to
-        // be unchecked, as an encrypted document's are, the finding saying why.
+        // The newer cross-reference stream gives no /Prev, marks object 5 free and places object 9 past the end of the file;
+        // it gives no /Encrypt, or one that names object 5. The document opens as unencrypted, and the validation's settling
+        // rebuilds the index, which merges the older stream's /Encrypt, or finds object 5, the encryption dictionary. The
+        // document stays read as it opened (#154, #354), but its object streams may be encrypted: they are said to be
+        // unchecked, as an encrypted document's are, the finding saying why.
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
         {
@@ -5252,7 +5273,7 @@ public class CrossReferenceRuleTests
         file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R /Encrypt 5 0 R " + SecurityRuleTests.IdEntry);
         rows.Remove(5);
         rows[9] = (1, 999_999, 0);
-        file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R");
+        file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R" + newer);
         using var document = PdfDocument.Open(file.Bytes);
         document.IsEncrypted.Should().BeFalse();
 
@@ -5260,9 +5281,11 @@ public class CrossReferenceRuleTests
 
         document.WasRepaired.Should().BeTrue();
         document.IsEncrypted.Should().BeFalse();
+        document.Reader.EncryptFoundAfterOpening.Should().BeTrue();
+        document.Reader.EncryptResolvedAfterOpening.Should().Be(newer.Length > 0);
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptLate);
         report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Which.Message.Should().Be(
-            "The trailer the rebuilt index merged gives /Encrypt: the 1 object its index places in an object stream was not checked, that stream being readable only once decrypted.");
+            why + ": the 1 object its index places in an object stream was not checked, that stream being readable only once decrypted.");
     }
 
     [Fact]
@@ -6101,6 +6124,28 @@ public class CrossReferenceRuleTests
         document.Diagnostics.Select(d => d.Code).Should().Contain(PdfDiagnosticCodes.LimitTrailer);
         document.WasRepaired.Should().BeTrue();
         findings.Should().NotContain(PdfValidationRuleIds.XRefChainEmpty);
+    }
+
+    [Theory]
+    [InlineData("/Filter [/ASCIIHexDecode /ASCIIHexDecode] /Length 1", ">", 1, 0, PdfDiagnosticCodes.LimitFilterChain)]
+    [InlineData("/Filter /ASCIIHexDecode /Length 5", "0000>", 0, 1, PdfDiagnosticCodes.LimitDecodedStream)]
+    public void A_chain_whose_one_stream_a_guard_on_its_filters_stopped_is_the_guard_s_not_empty(
+        string filters, string data, int maxFilters, int maxDecoded, string code)
+    {
+        // The one section is a stream of /Size 0 whose filters MaxFilterChainLength, or whose decoded data
+        // MaxDecodedStreamLength, stops: the guard is met, which xref.checked-in-part says, and the chain is not said empty
+        // beside it (#218, #378).
+        var file = PdfTemplate.Build(PdfTemplate.Sound[..PdfTemplate.Sound.IndexOf("xref\n", StringComparison.Ordinal)] + Invariant(
+            $"4 0 obj\n<< /Type /XRef /Size 0 /W [1 4 2] /Root 1 0 R {filters} >>\nstream\n{data}\nendstream\nendobj\nstartxref\n{{off:4}}\n%%EOF\n"));
+        var limits = PdfReaderLimits.Default;
+        limits = maxFilters > 0 ? limits with { MaxFilterChainLength = maxFilters } : limits with { MaxDecodedStreamLength = maxDecoded };
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        var findings = new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).ToList();
+
+        document.Diagnostics.Select(d => d.Code).Should().Contain(code);
+        document.WasRepaired.Should().BeTrue();
+        findings.Should().Contain(PdfValidationRuleIds.XRefCheckedInPart).And.NotContain(PdfValidationRuleIds.XRefChainEmpty);
     }
 
     [Fact]

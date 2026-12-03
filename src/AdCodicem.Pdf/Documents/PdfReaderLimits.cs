@@ -44,6 +44,7 @@ public sealed record PdfReaderLimits
         MaxObjectStreamDecodePasses = int.MaxValue,
         MaxNestingDepth = int.MaxValue,
         MaxNestedLoads = int.MaxValue,
+        MaxContentCheckLength = int.MaxValue,
     };
 
     /// <summary>
@@ -157,15 +158,17 @@ public sealed record PdfReaderLimits
     /// trailer. Defaults to 64 KB; real ones are a few hundred bytes.
     /// </summary>
     /// <remarks>
-    /// A classic trailer that ends within the window its cross-reference table was read through is read whole,
-    /// whatever its length: the guard bounds how far the reader follows one past that window. A cross-reference stream's
-    /// data is not a trailer: one whose <c>/Length</c> the reader cannot read while it reads the chain is searched for its
-    /// <c>endstream</c> in the file, up to the next object or the end of the file. A value above
-    /// <see cref="Array.MaxLength"/> is taken as that length. Reaching it reports
+    /// A classic trailer is bounded wherever it lies, within the window its cross-reference table was read through or past
+    /// it (#379). A cross-reference stream's data is not a trailer: one whose <c>/Length</c> the reader cannot read while it
+    /// reads the chain is searched for its <c>endstream</c> in the file, up to the next object or the end of the file. A
+    /// value above <see cref="Array.MaxLength"/> is taken as that length. Reaching it reports
     /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitTrailer"/>, and ends the cross-reference chain at the section cut: an
     /// older section, or a key, past the cut is unknown, and what only older sections index reads as null until the limit
     /// is raised — but for the trailer of a classic table an <c>/XRefStm</c> names, whose links the chain never follows
-    /// (#263), the chain going on through the table that names it. It bounds, apart, the white space and comments an offset
+    /// (#263), the chain going on through the table that names it. A rebuild reads the dictionary of each cross-reference
+    /// stream whose trailer keys it merges within it too, and reports a cut there once, at the stream's header: the keys past
+    /// the cut are not merged, older trailers standing for them, and a <c>/Root</c> none gives is the guard's, no catalog
+    /// looked for in its place (#355). It bounds, apart, the white space and comments an offset
     /// that names a cross-reference section falls short by: a cross-reference stream is read from its object's header, so
     /// that its dictionary is cut only where it alone runs past the bound, and a classic table from its <c>xref</c>
     /// keyword, so that its rows are bounded by <see cref="MaxXRefSectionLength"/> alone. White space and comments that run
@@ -436,6 +439,34 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 64;
+
+    /// <summary>
+    /// Gets how many bytes a validation's content rules may read and decode across one document: the encoded data of each
+    /// stream they check and what each of its filters decodes, counted together. Defaults to 1 GB: the heaviest real document of the
+    /// corpus, a topographic map of 63 MB, reads and decodes 0.58 GB, while a file of a few megabytes whose streams each
+    /// decode to <see cref="MaxDecodedStreamLength"/> — or that names the same data for thousands of streams — would make
+    /// the rules decode for minutes. At <see cref="int.MaxValue"/> it bounds nothing.
+    /// </summary>
+    /// <remarks>
+    /// The content rules (<see cref="Validation.ValidationProfile.ContentRuleIds"/>) decode each stream reachable from the
+    /// trailer in turn, in the order of their numbers, and weigh what they read and decode against the bound before each:
+    /// once it is spent, the streams left are not checked, which the validator says as information
+    /// (<c>stream.checked-in-part</c>), naming the first of them. A stream begun within the bound is checked whole, under
+    /// <see cref="MaxDecodedStreamLength"/>, so that what a validation decodes stays within this bound and a few times that one: the filters before the last share one, the last keeps its own, and data whose end a guard hides is decoded again to tell where it ends.
+    /// Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitContentCheck"/>, once a validation, where the data
+    /// of the first stream left unchecked starts; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
+    /// there (ADR 57).
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxContentCheckLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxContentCheckLength));
+            field = value;
+        }
+    } = 1024 * 1024 * 1024;
 
     private static int Length(int value, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {

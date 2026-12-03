@@ -33,4 +33,16 @@ public sealed record PdfValidatorOptions
             field = value;
         }
     } = 1000;
+
+    /// <summary>
+    /// Gets a value indicating whether the rules that decode stream data run (<see cref="ValidationProfile.ContentRuleIds"/>).
+    /// Defaults to true. Left out, they read no stream data and the report names them in
+    /// <see cref="PdfValidationReport.SkippedRuleIds"/>; a validation then reads objects only, and costs memory and time in
+    /// proportion to them rather than to what the streams decode to.
+    /// </summary>
+    /// <remarks>
+    /// What the content rules decode across a document is bounded by <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/>
+    /// (ADR 57). They say nothing of an encrypted document's streams, whose data waits for decryption.
+    /// </remarks>
+    public bool IncludeContentRules { get; init; } = true;
 }

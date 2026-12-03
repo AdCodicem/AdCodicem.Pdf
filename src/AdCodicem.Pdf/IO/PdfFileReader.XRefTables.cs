@@ -371,15 +371,18 @@ internal sealed partial class PdfFileReader
                         break;
                     }
 
-                    if (token.Kind == PdfTokenKind.DictionaryStart)
+                    if (token.Kind == PdfTokenKind.DictionaryStart && TrailerKeywordPast(at + token.Start) < 0)
                     {
-                        // The rows run into a dictionary no trailer keyword introduces: the trailer is missing, and the
-                        // dictionary, where the trailer would be, is read as it, its /Prev and /XRefStm followed and its /Root,
-                        // /Encrypt and /ID kept, which a rebuild, finding trailers by their keyword, would lose. Whether rows
-                        // were lost before it with the keyword cannot be known — a damaged block may end where a subsection
-                        // would start —: the table is read in part, as one whose rest is unknown, no older section's row
-                        // standing for a number it does not give (#322).
-                        var found = ReadTrailer(window.Memory, at, token.Start, windowFull, section);
+                        // The rows run into a dictionary no trailer keyword introduces, nor follows: the trailer is missing, and
+                        // the dictionary, where the trailer would be, is read as it, its /Prev and /XRefStm followed and its
+                        // /Root, /Encrypt and /ID kept, which a rebuild, finding trailers by their keyword, would lose. Whether
+                        // rows were lost before it with the keyword cannot be known — a damaged block may end where a
+                        // subsection would start —: the table is read in part, as one whose rest is unknown, no older
+                        // section's row standing for a number it does not give (#322). One the keyword follows is a token that
+                        // starts no subsection, as any other (#375). One that follows the xref keyword ends a table that holds
+                        // no subsection, as the trailer keyword does there (#377).
+                        section.NoSubsection = subsections == 0;
+                        var found = ReadTrailer(window.Memory, at, token.Start, windowFull, section, keyword: false);
                         section.TrailerFault = XRefTrailerFault.Missing;
                         section.TrailerPosition = at + token.Start;
                         section.Incomplete = true;
@@ -531,14 +534,15 @@ internal sealed partial class PdfFileReader
     /// lost to damage the guard hid. <paramref name="from"/> starts a line, or a token, outside any comment.
     /// </para>
     /// <para>
-    /// The search ends at the trailer keyword, at a dictionary no keyword introduces, at the end of the table's
-    /// revision, or at the end of the file. The revision ends at a <c>startxref</c> keyword, or another table's
-    /// <c>xref</c>, outside any comment: a token no table holds, as a reader that read the rows would take it, so that
-    /// the search never takes another revision's trailer for the table's, and ends there with none. A dictionary or the
-    /// end of the file is a missing trailer, as where no guard stopped the reader, unless something no table holds came
-    /// first, which is then all the section is judged by; a dictionary the rows run into is read as the trailer, as
-    /// where no guard stopped the reader (#322). The bytes <paramref name="held"/> gives, the rest of the table's own
-    /// window, are searched first, read already; then the file, from <see cref="XRefWindow"/> bytes, each piece eight
+    /// The search ends at the trailer keyword, at a dictionary no keyword introduces nor follows — one the keyword follows
+    /// is something no table holds, and the keyword's dictionary the trailer (<see cref="TrailerKeywordPast"/>, #375) —, at
+    /// the end of the table's revision, or at the end of the file. The revision ends at a <c>startxref</c> keyword, or
+    /// another table's <c>xref</c>, outside any comment: a token no table holds, as a reader that read the rows would take
+    /// it, so that the search never takes another revision's trailer for the table's, and ends there with none. A
+    /// dictionary or the end of the file is a missing trailer, as where no guard stopped the reader, unless something no
+    /// table holds came first, which is then all the section is judged by; a dictionary the rows run into is read as the
+    /// trailer, as where no guard stopped the reader (#322). The bytes <paramref name="held"/> gives, the rest of the
+    /// table's own window, are searched first, read already; then the file, from <see cref="XRefWindow"/> bytes, each piece eight
     /// times the last up to a megabyte, each read once and every byte of it looked at before the next is read, however
     /// many comments or stray bytes it holds; what starts within a piece's last bytes, which may run past its end,
     /// starts the next. A search reads up to the trailer, and past it the rest of the piece it ends in: less than
@@ -615,6 +619,15 @@ internal sealed partial class PdfFileReader
                 }
                 else if (head.StartsWith("<<"u8))
                 {
+                    // A dictionary the trailer keyword follows is no part of a table either, and the keyword's dictionary is
+                    // the trailer (#375).
+                    if (TrailerKeywordPast(start + at) is var keyword and >= 0)
+                    {
+                        NoteStray(head, start + at, ref stray, section);
+                        found = keyword;
+                        break;
+                    }
+
                     dictionary = start + at;
                     break;
                 }
@@ -680,12 +693,7 @@ internal sealed partial class PdfFileReader
             section.TrailerCutByLimit = true;
         }
 
-        var trailer = JudgeTrailer(value, syntaxFault, section);
-
-        if (found < 0)
-        {
-            section.TrailerFault = XRefTrailerFault.Missing;
-        }
+        var trailer = JudgeTrailer(value, syntaxFault, section, keyword: found >= 0);
 
         if (trailer is not null)
         {
@@ -815,6 +823,84 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
+    /// Gives where the <c>trailer</c> keyword starts that follows the dictionary a classic table's rows run into at
+    /// <paramref name="dictionary"/>, a position in the file — the first token past the dictionary's closing brackets —,
+    /// where the dictionary closes and the keyword starts within <see cref="TrailerKeywordReach"/> bytes of the dictionary;
+    /// -1 where anything else follows it, and where it does not close within that reach, or before the end of the file.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A dictionary the rows run into with no keyword before it is read as the table's trailer (#322), unless the keyword
+    /// follows it: the keyword's dictionary is then the trailer, as a rebuild, finding trailers by their keyword, takes it,
+    /// and the dictionary something the rows ran into, no part of a table (#375).
+    /// </para>
+    /// <para>
+    /// The dictionary is lexed, not parsed, and nothing is allocated for it: its brackets are counted as the parser
+    /// counts those of a dictionary it discards, those of the dictionaries it holds alone, the lexer taking its strings
+    /// and comments whole. The windows grow eightfold from <see cref="XRefProbeLength"/> bytes, and only where a token
+    /// reaches the last one's edge, up to the reach and <see cref="XRefProbeLength"/> bytes past it, which read whole a
+    /// keyword that starts within the reach. Where the keyword is found, the bytes read come to less than ten times
+    /// those from the dictionary to the keyword's end. Where it is not, the windows grow to the reach where the
+    /// dictionary does not close, or where a token past it runs on — a string left open, say —, whatever that token
+    /// holds: the bytes read and lexed come to the last window, <see cref="TrailerKeywordReach"/> and
+    /// <see cref="XRefProbeLength"/> bytes, and the smaller windows before it, 84,288 bytes at most. Either bound holds
+    /// whatever the reader's limits, and a table's reading pays it twice at most: its rows' reading asks once, where
+    /// they run into a dictionary, and the search for its trailer past them once (<see cref="ReadTrailerPastRows"/>). A
+    /// dictionary that runs on past the reach is read as the trailer, as one no keyword follows, its parse bounded by
+    /// <see cref="PdfReaderLimits.MaxTrailerLength"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="dictionary">Where the dictionary's <c>&lt;&lt;</c> starts, in the file.</param>
+    private long TrailerKeywordPast(long dictionary)
+    {
+        var reach = (int)Math.Min(TrailerKeywordReach + XRefProbeLength, _source.Length - dictionary);
+        var length = Math.Min(XRefProbeLength, reach);
+
+        while (true)
+        {
+            using var window = _source.GetWindow(dictionary, length);
+            var span = window.Memory.Span;
+
+            // A window that ends where the file does cuts no token: what it holds is all there is.
+            var cut = dictionary + span.Length < _source.Length;
+            var lexer = new PdfLexer(span);
+            var depth = 0;
+            var closed = false;
+
+            while (true)
+            {
+                var token = lexer.Read();
+
+                if (token.Kind == PdfTokenKind.EndOfInput || (cut && token.End >= span.Length))
+                {
+                    break;
+                }
+
+                if (closed)
+                {
+                    return token.Start <= TrailerKeywordReach && token.IsKeyword(TrailerKeyword) ? dictionary + token.Start : -1;
+                }
+
+                if (token.Kind == PdfTokenKind.DictionaryStart)
+                {
+                    depth++;
+                }
+                else if (token.Kind == PdfTokenKind.DictionaryEnd && --depth == 0)
+                {
+                    closed = true;
+                }
+            }
+
+            if (!cut || length >= reach)
+            {
+                return -1;
+            }
+
+            length = (int)Math.Min((long)length * 8, reach);
+        }
+    }
+
+    /// <summary>
     /// Parses the trailer dictionary that starts at <paramref name="position"/> in a classic table's window, and
     /// records in <paramref name="section"/> what was wrong with it.
     /// </summary>
@@ -822,29 +908,38 @@ internal sealed partial class PdfFileReader
     /// A trailer cut by the window's edge would lose its /Root or its /Prev. It is parsed again where it
     /// starts, through a window of its own that stops at <see cref="PdfReaderLimits.MaxTrailerLength"/> — not
     /// by growing the table's, which a dictionary that never closes would grow to the size of the file, for
-    /// every section of a chain. Only a dictionary written as one is a trailer: a reference is not followed to one. The
-    /// values it refers to are read later, but for a <c>/Prev</c> or an <c>/XRefStm</c> written as one, which is read
-    /// without loading anything while the index is still being read (<see cref="SectionOffset"/>).
+    /// every section of a chain. The parse in the table's window stops at that bound too, counted from where the trailer
+    /// starts, and one that runs on past it is read again that way, which reaches the guard and reports it: the bound holds
+    /// for a trailer the window holds, the end of the file among it or not, as for one read past it, so that what a trailer
+    /// costs to parse follows the bound rather than <see cref="PdfReaderLimits.MaxXRefSectionLength"/> (#379). Only a
+    /// dictionary written as one is a trailer: a reference is not followed to one. The values it refers to are read later,
+    /// but for a <c>/Prev</c> or an <c>/XRefStm</c> written as one, which is read without loading anything while the index
+    /// is still being read (<see cref="SectionOffset"/>).
     /// </remarks>
     private PdfDictionary? ReadTrailer(
-        ReadOnlyMemory<byte> window, long absolute, int position, bool windowFull, XRefSectionRecord section)
+        ReadOnlyMemory<byte> window, long absolute, int position, bool windowFull, XRefSectionRecord section, bool keyword = true)
     {
         var mark = _pending.GetMark();
 
         try
         {
-            // The table's window ends the data unless it is full and the file goes on, as the table's reading took it.
-            var parser = new PdfObjectParser(window, absolute, this, _pending, this, endsData: !windowFull, maxDepth: MaxNestingDepth, guard: _guard);
+            // The table's window ends the data unless it is full and the file goes on, as the table's reading took it, or the
+            // trailer's bound ends the bytes parsed short of the window's end.
+            var bound = _guard.Bound(PdfLimit.Trailer);
+            var bounded = (long)window.Length - position > bound;
+            var cut = windowFull || bounded;
+            var held = bounded ? window[..(position + bound)] : window;
+            var parser = new PdfObjectParser(held, absolute, this, _pending, this, endsData: !cut, maxDepth: MaxNestingDepth, guard: _guard);
             parser.Position = position;
             var parsed = parser.ParseObject();
 
-            if (!parser.IsTruncated || !windowFull)
+            if (!parser.IsTruncated || !cut)
             {
                 // Cut short where the window holds the end of the file, the dictionary runs to it unclosed.
                 var malformed = parser.IsTruncated || SyntaxFaultSince(_pending, mark);
                 KeepPending(mark);
                 CountNestingCut(NestingCut.Of(parser), 0);
-                return JudgeTrailer(parsed, malformed, section);
+                return JudgeTrailer(parsed, malformed, section, keyword);
             }
         }
         finally
@@ -863,21 +958,34 @@ internal sealed partial class PdfFileReader
             section.TrailerCutByLimit = true;
         }
 
-        return JudgeTrailer(value, syntaxFault, section);
+        return JudgeTrailer(value, syntaxFault, section, keyword);
     }
 
     /// <summary>Records a section's trailer, or what is wrong with it, and returns it when it is a dictionary.</summary>
-    private static PdfDictionary? JudgeTrailer(PdfObject parsed, bool malformed, XRefSectionRecord section)
+    /// <param name="parsed">What was parsed where the trailer is.</param>
+    /// <param name="malformed">Whether it was read despite syntax errors, or runs to the end of the file unclosed.</param>
+    /// <param name="section">The record of the section.</param>
+    /// <param name="keyword">
+    /// Whether the <c>trailer</c> keyword introduces it; false for a dictionary a classic table's rows run into without
+    /// one, whose trailer is missing whatever was parsed there, and malformed besides where it was read despite syntax
+    /// errors (<see cref="XRefSectionRecord.KeywordlessTrailerMalformed"/>, #376).
+    /// </param>
+    private static PdfDictionary? JudgeTrailer(PdfObject parsed, bool malformed, XRefSectionRecord section, bool keyword = true)
     {
         if (parsed is not PdfDictionary dictionary)
         {
-            section.TrailerFault = XRefTrailerFault.NotADictionary;
+            section.TrailerFault = keyword ? XRefTrailerFault.NotADictionary : XRefTrailerFault.Missing;
             return null;
         }
 
         section.Trailer = dictionary;
 
-        if (malformed)
+        if (!keyword)
+        {
+            section.TrailerFault = XRefTrailerFault.Missing;
+            section.KeywordlessTrailerMalformed = malformed;
+        }
+        else if (malformed)
         {
             section.TrailerFault = XRefTrailerFault.Malformed;
         }
@@ -951,6 +1059,7 @@ internal sealed partial class PdfFileReader
         PdfTokenKind.Real => "a real number",
         PdfTokenKind.LiteralString or PdfTokenKind.HexString => "a string",
         PdfTokenKind.ArrayStart or PdfTokenKind.ArrayEnd => "an array delimiter",
+        PdfTokenKind.DictionaryStart => "the start of a dictionary",
         PdfTokenKind.DictionaryEnd => "the end of a dictionary",
         _ => "a byte that starts no token",
     };
