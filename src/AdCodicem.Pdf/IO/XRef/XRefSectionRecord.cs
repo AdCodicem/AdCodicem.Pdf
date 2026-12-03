@@ -283,6 +283,14 @@ internal sealed class XRefSectionRecord
     public XRefTrailerFault TrailerFault { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether the dictionary a classic table's rows run into with no <c>trailer</c> keyword, read as
+    /// its trailer (<see cref="XRefTrailerFault.Missing"/>), was read despite syntax errors, or runs to the end of the file
+    /// unclosed, as a <see cref="XRefTrailerFault.Malformed"/> trailer is: the trailer lacks its keyword, and is malformed
+    /// besides (#376).
+    /// </summary>
+    public bool KeywordlessTrailerMalformed { get; set; }
+
+    /// <summary>
     /// Gets where the trailer lies — a table's <c>trailer</c> keyword, or the dictionary its rows run into without one; a
     /// cross-reference stream's object —, or where it was expected, the file's length when the file ends first; -1 when
     /// unknown.
@@ -443,6 +451,7 @@ internal sealed class XRefSectionRecord
         ChainHiddenAtStream = attempt.ChainHiddenAtStream;
         Trailer = attempt.Trailer;
         TrailerFault = attempt.TrailerFault;
+        KeywordlessTrailerMalformed = attempt.KeywordlessTrailerMalformed;
         TrailerPosition = attempt.TrailerPosition;
         StreamObjectNumber = attempt.StreamObjectNumber;
         HighestNumber = attempt.HighestNumber;

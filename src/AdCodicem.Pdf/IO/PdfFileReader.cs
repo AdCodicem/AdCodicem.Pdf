@@ -75,6 +75,14 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     internal const int XRefProbeLength = 32;
 
     /// <summary>
+    /// How far past the start of a dictionary a classic table's rows run into with no <c>trailer</c> keyword the reader looks
+    /// for the keyword after it (<see cref="TrailerKeywordPast"/>): the dictionary must close, and the keyword start, within
+    /// this many bytes, the default <see cref="PdfReaderLimits.MaxTrailerLength"/>. Not a guard a valid file reaches: a valid
+    /// table's rows are followed by the keyword, and run into no dictionary.
+    /// </summary>
+    private const int TrailerKeywordReach = 64 * 1024;
+
+    /// <summary>
     /// The length of a classic table's row as producers write it short, its end of line a single byte where ISO 32000-1
     /// (7.5.4) asks for two: the index makes room for no more rows than a table's bytes hold at this length, nor than they
     /// hold lines. A row written shorter still takes room as the index grows.

@@ -5636,6 +5636,53 @@ public class ReaderLimitsTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_trailer_its_table_s_window_holds_is_cut_by_its_own_bound_as_one_past_that_window_is(bool fileGoesOn)
+    {
+        // The trailer runs past MaxTrailerLength and closes inside the table's window, which holds the end of the file, or
+        // which a comment past the trailer runs past: it was read whole there, whatever its length (#379).
+        var file = Trailed($"/Pad ({new string('x', 2048)}) /Info 6 0 R");
+
+        if (fileGoesOn)
+        {
+            var text = Encoding.Latin1.GetString(file);
+            var pointer = text.LastIndexOf("startxref", StringComparison.Ordinal);
+            file = Encoding.Latin1.GetBytes(string.Concat(text.AsSpan(0, pointer), "%" + new string('x', 70 * 1024) + "\n", text.AsSpan(pointer)));
+        }
+
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 } });
+
+        var section = document.Reader.Structure.Sections.Should().ContainSingle().Which;
+        section.TrailerCutByLimit.Should().BeTrue();
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
+        document.Trailer.GetRaw(PdfName.Root).Should().NotBeNull();
+        document.Trailer.GetRaw(PdfName.Info).Should().BeNull();
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(100, 64, 0, 1)]
+    [InlineData(100, 64, 64, 1)]
+    [InlineData(70 * 1024, 0, 0, 3)]
+    public void A_dictionary_the_rows_run_into_is_looked_past_for_the_trailer_keyword_whatever_the_trailer_bound(
+        int pad, int maxTrailerLength, int sectionLength, int root)
+    {
+        // The rows run into a dictionary whose /Root names catalog 3 and whose /Pad runs past a MaxTrailerLength of 64 bytes,
+        // before the trailer keyword and its dictionary, whose /Root names catalog 1, in the table's window or past rows a
+        // MaxXRefSectionLength cut: the bound is the parse's, not the search's for the keyword, and the keyword's dictionary is
+        // the trailer, read within the bound. A dictionary of 70 KB runs on past the 64 KB that search reaches: it is read as
+        // the trailer, which the default bound cuts and reports (#375).
+        var file = PdfTemplate.Build(PartialFiles.BeforeTrailerKeyword("<< /Size 8 /Root 3 0 R /Pad (" + new string('x', pad) + ") >>\n"));
+        var limits = maxTrailerLength > 0 ? PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength } : PdfReaderLimits.Default;
+
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = sectionLength > 0 ? limits with { MaxXRefSectionLength = sectionLength } : limits });
+
+        document.Diagnostics.Select(entry => entry.Code).Contains(PdfDiagnosticCodes.LimitTrailer).Should().Be(root == 3);
+        document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Which.Id.Number.Should().Be(root);
+    }
+
+    [Theory]
     [InlineData("% rows of the first revision follow", 15)]
     [InlineData("%          trailer << /Size 11 /Root 1 0 R >>", 10)]
     public void A_cut_in_a_comment_among_the_rows_searches_for_the_trailer_from_the_comment_s_start(string comment, int into)

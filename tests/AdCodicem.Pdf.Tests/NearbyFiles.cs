@@ -1139,14 +1139,15 @@ internal static class NearbyFiles
     /// A document saved twice, or three times. The first revision writes the catalog, an empty page tree and object 5,
     /// <c>(old five)</c>, and the classic table at <c>Older</c>, which indexes them. The second writes object 5 again,
     /// <c>(new five)</c>, and cross-reference stream 7, at <c>Stream</c>, less than 512 bytes past that table: its header,
-    /// <c>7 0 obj</c>, is followed by <paramref name="afterHeader"/>, then an end of line and its dictionary, which indexes
+    /// <c>7 0 obj</c>, its number written after <paramref name="zeros"/> leading zeros, is followed by
+    /// <paramref name="afterHeader"/>, then an end of line and its dictionary, which indexes
     /// the catalog, the page tree and object 5 and names the table through <c>/Prev</c>. Where <paramref name="named"/> is <c>startxref</c>, the
     /// <c>startxref</c> past it names stream 7, and the file ends. Otherwise a third revision, past a comment of 1,000 bytes
     /// that keeps it out of a search near stream 7, writes object 4, <c>(four)</c>, and a classic table, at <c>Newest</c>,
     /// which indexes it and names stream 7 through <paramref name="named"/>, <c>/Prev</c> or <c>/XRefStm</c> — and, with
     /// <c>/XRefStm</c>, the first table through <c>/Prev</c>.
     /// </summary>
-    public static (byte[] File, long Older, long Stream, long Newest) StreamNearAnOlderTable(string named, string afterHeader)
+    public static (byte[] File, long Older, long Stream, long Newest) StreamNearAnOlderTable(string named, string afterHeader, int zeros = 0)
     {
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, long>
@@ -1162,7 +1163,7 @@ internal static class NearbyFiles
             8,
             new Dictionary<int, (int, long, int)> { [1] = (1, rows[1], 0), [2] = (1, rows[2], 0), [5] = (1, newFive, 0) },
             string.Create(CultureInfo.InvariantCulture, $"/Root 1 0 R /Prev {older}"),
-            header: "7 0 obj" + afterHeader);
+            header: new string('0', zeros) + "7 0 obj" + afterHeader);
 
         if (named == "startxref")
         {
