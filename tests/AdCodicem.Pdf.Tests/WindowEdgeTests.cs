@@ -2422,10 +2422,17 @@ public class WindowEdgeTests
     [InlineData("++40 0 obj", 40, "forty")]
     [InlineData("%%EOF40 0 obj", 40, "forty")]
     [InlineData("abc40 0 obj", 0, null)]
+    [InlineData("<<40 0 obj", 40, "forty")]
+    [InlineData("<<<40 0 obj", 0, null)]
     // Leading zeros carry the number back past the bytes a piece holds before where its search starts, so that the
     // piece starts inside what the number is glued to.
     [InlineData("%%EOF000000000000000000000000000000000000000000000000000000000000000000000040 0 obj", 40, "forty")]
     [InlineData("abc00000000000000000000000000000000000000000000000000000000000000000000004 0 obj", 0, null)]
+    [InlineData("<<0000000000000000000000000000000000000000000000000000000000000000000000040 0 obj", 40, "forty")]
+    [InlineData("<<<0000000000000000000000000000000000000000000000000000000000000000000000040 0 obj", 0, null)]
+    // A run of < as long carries the piece's start inside it.
+    [InlineData("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<40 0 obj", 40, "forty")]
+    [InlineData("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<40 0 obj", 0, null)]
     public void A_header_across_the_start_of_a_piece_of_the_rebuild_s_scan_is_read_whole_wherever_the_piece_starts(
         string header, int number, string? text)
     {
@@ -2434,9 +2441,10 @@ public class WindowEdgeTests
         // and object 40 lost; the 1 of a number past any object number was cut, and the run after it read as object 4,
         // which then replaced the file's own. The walk reads on from further back, as far as it takes, so that wherever
         // the piece's start falls in the header, the scan takes what the file holds (#171): a number glued to the end-of-file
-        // marker, which a piece may start inside, and none glued to a word. A walk that reaches where the object before the
-        // header ends, on the header's line, reads it from there as from the start of the data, though that object ended
-        // in the piece before. Object 4 is the file's own, written before.
+        // marker, which a piece may start inside, or to a dictionary's <<, which the lexer pairs from the first < of a run
+        // a piece may start inside, and none glued to a word, or to a < left alone, which opens a hex string (#353). A walk
+        // that reaches where the object before the header ends, on the header's line, reads it from there as from the start
+        // of the data, though that object ended in the piece before. Object 4 is the file's own, written before.
         var probe = Build(header, text, 2);
         var offset = probe.AsSpan().IndexOf(Encoding.Latin1.GetBytes(header));
 
@@ -2466,16 +2474,21 @@ public class WindowEdgeTests
     [InlineData("5 0 obj\n<< /Length 6 0 R >>\nstream\n4 0 obj (in data) endobj\nendstream\nendobj\n6 0 obj\n24\nendobj\n")]
     [InlineData("6 0 obj\n24\nendobj\n5 0 obj\n<< /Length 6 0 R >>\nstream\n4 0 obj (in data) endobj\nendstream\nendobj\n")]
     [InlineData("5 0 obj\n12 0 R\nendobj\n4 0 obj\n(written again)\nendobj\n")]
-    [InlineData("5 0 obj\n<< /A 1 % >> /B 2\n/S (\n4 0 obj (in a string)\n) >>\nendobj\n")]
+    [InlineData("5 0 obj\n<< /A 1 % >> /B 2\n/S (\nsee 4 0 obj (in a string)\n) >>\nendobj\n")]
+    [InlineData("5 0 obj\n% objects\n<< /Length 24 >>\nstream\n4 0 obj (in data) endobj\nendstream\nendobj\n")]
+    // The comment that holds the word objects inside the stream's dictionary, or between the dictionary and stream.
+    [InlineData("5 0 obj\n<< % objects\n/Length 24 >>\nstream\n4 0 obj (in data) endobj\nendstream\nendobj\n")]
+    [InlineData("5 0 obj\n<< /Length 24 >> % objects\nstream\n4 0 obj (in data) endobj\nendstream\nendobj\n")]
     public void An_object_the_end_of_a_piece_of_the_rebuild_s_scan_cuts_is_read_as_one_it_holds_whole(string objects)
     {
         // Object 5 — a stream whose data, which its length an endstream confirms, spells a header, the length direct or
         // held by object 6, after it or before it; a reference; a dictionary whose string spells a header, after a comment
-        // that holds >> — is slid across the end of the scan's first piece, so that the piece ends inside each of its
-        // tokens in turn: the stream keyword after the dictionary, object 6's header, which the scan reads from its piece
-        // where the piece holds it and from the file otherwise, the generation of the reference, the comment. The scan
-        // reads a value its piece cuts again from its header, and takes what it takes from a piece that holds the object
-        // whole (#171, #363).
+        // that holds >>; a stream whose header a comment that holds the word objects comes after — is slid across the end
+        // of the scan's first piece, so that the piece ends inside each of its tokens in turn: the stream keyword after the
+        // dictionary, object 6's header, which the scan reads from its piece where the piece holds it and from the file
+        // otherwise, the generation of the reference, the comment, past its obj too, which the bytes cut then rather than
+        // end as a word (#358). The scan reads a value its piece cuts again from its header, and takes what it takes from a
+        // piece that holds the object whole (#171, #363).
         var whole = Read(Build(objects, 2));
 
         for (var start = (1024 * 1024) - 40 - objects.Length; start < 1024 * 1024; start++)
@@ -2570,6 +2583,142 @@ public class WindowEdgeTests
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(77)).Should().BeSameAs(PdfNull.Instance);
         document.GetObject(new PdfObjectId(9)).AsStream().Required().GetRawBytes().Length.Should().Be(3);
+    }
+
+    [Theory]
+    [InlineData("3\n% 9 0 obj\n0 obj", "three")]
+    [InlineData("3 % trailer\n0 obj", "three")]
+    [InlineData("3 0 % trailer\nobj", "three")]
+    [InlineData("(a\\\n3 % trailer\n0 obj", "old three")]
+    [InlineData("(a\\\n3 % trailer \\\n0 obj \\\n3 % trailer\n0 obj", "old three")]
+    [InlineData("3 % 9 0 obj \\\n0 obj << /A %%EOF (\\\n>> endobj 3 % 9 0 obj \\\n0 obj", "three")]
+    public void A_header_whose_tokens_a_comment_holding_a_header_or_a_trailer_parts_is_taken_wherever_a_piece_of_the_rebuild_s_scan_starts(
+        string header, string three)
+    {
+        // Object 3's header has its tokens parted by a comment that holds object 9's header or a trailer keyword. The scan
+        // meets the keyword in the comment first, and its sweep moves into the comment, which hides it; the walk from object
+        // 3's obj then reads a header that starts before where the sweep stands, which the sweep's own state, a comment's,
+        // hid. A position the sweep has passed is judged from its own line (#358), wherever the piece's start falls in the
+        // header: a line a string runs on to over an end of line a backslash comes right before is the line before's too,
+        // and that string hides the number, the second header it runs on to as well; past an object the scan took on that
+        // line, from where that object ends, whatever a sweep from the line's start would stand in there. Objects 3 and 9
+        // are written before.
+        var probe = Build(header, 2);
+        var offset = probe.AsSpan().IndexOf(Encoding.Latin1.GetBytes(header));
+
+        for (var start = (1024 * 1024) - 80 - header.Length; start < 1024 * 1024; start += 3)
+        {
+            var file = Build(header, start - offset + 2);
+            using var document = PdfDocument.Open(file);
+
+            document.WasRepaired.Should().BeTrue();
+            document.GetObject(new PdfObjectId(3)).AsText().Should().Be(three, $"the header starts at {start}");
+            document.GetObject(new PdfObjectId(9)).AsText().Should().Be("real nine", $"the header starts at {start}");
+        }
+
+        static byte[] Build(string header, int padding) => Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+            + "3 0 obj\n(old three)\nendobj\n9 0 obj\n(real nine)\nendobj\n%" + new string('-', Math.Max(0, padding - 2)) + "\n"
+            + header + "\n(three)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_header_whose_line_runs_back_past_MaxObjectLength_to_the_object_before_it_is_read_wherever_a_piece_of_the_rebuild_s_scan_starts(
+        bool acrossThePieceStart)
+    {
+        // Object 5's number comes after 5,000 spaces on the line after object 4's endobj, under a MaxObjectLength of 4 KB, and
+        // its generation on the next line: the walk back from its obj reads the number's line to its start. Where object 4
+        // ends in the header's piece, the walk read the line from there, however long; where it ends in the piece before,
+        // the walk back from the later piece stopped at MaxObjectLength, and object 5 was lost. It reads as far as where
+        // the object before ends, as within one piece (#358).
+        var file = new HandWrittenFile();
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+
+        if (acrossThePieceStart)
+        {
+            file.Raw("%" + new string('-', (1024 * 1024) - 3000 - (int)file.Position) + "\n");
+        }
+
+        file.Object(4, "(four)");
+        file.Raw(new string(' ', 5000) + "5\n0 obj\n(five)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var bytes = file.Bytes;
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 4096 } };
+        using var document = PdfDocument.Open(bytes, options);
+
+        (bytes.AsSpan().IndexOf("5\n0 obj"u8) > 1024 * 1024).Should().Be(acrossThePieceStart, "the header lies past the first piece only then");
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(5)).AsText().Should().Be("five");
+        document.GetObject(new PdfObjectId(4)).AsText().Should().Be("four");
+    }
+
+    [Theory]
+    [InlineData(0, true, "three")]
+    [InlineData(66_000, false, "three")]
+    [InlineData(66_000, true, "old three")]
+    public void A_header_judged_from_its_own_line_is_judged_from_where_the_source_gives_the_search_for_the_line_s_start_short(
+        int stringLength, bool shortRead, string three)
+    {
+        // Object 3's header has its tokens parted by a comment that holds a trailer keyword, and starts 100 bytes past the
+        // start of the rebuild's scan's second piece, after a comment line a mebibyte long, or at the end of a line that a
+        // string of 66,000 bytes holding a % opens: the search for the start of the header's line reads back from the file,
+        // 64 KB at a time. Where the source gives its first read short, the search ends where that read starts (#52), and
+        // the header is judged from there as from its line's start: inside the string, whose % then hides it.
+        const string Header = "3 % trailer\n0 obj";
+        var before = stringLength == 0 ? string.Empty : "(" + new string('a', stringLength) + "% b) ";
+        var probe = Build(2, before);
+        var offset = probe.AsSpan().IndexOf(Encoding.Latin1.GetBytes(Header));
+        var file = Build((1024 * 1024) + 100 - offset + 2, before);
+        var at = file.AsSpan().IndexOf(Encoding.Latin1.GetBytes(Header));
+        using var source = new ShortCountSource(
+            file, (read, held) => shortRead && read == at - PdfFileReader.EndStreamSearchChunk - 1 ? held / 2 : held);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        (source.ShortReads > 0).Should().Be(shortRead);
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(3)).AsText().Should().Be(three);
+        document.GetObject(new PdfObjectId(9)).AsText().Should().Be("real nine");
+
+        static byte[] Build(int padding, string before) => Encoding.Latin1.GetBytes(
+            "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n"
+            + "3 0 obj\n(old three)\nendobj\n9 0 obj\n(real nine)\nendobj\n%" + new string('-', Math.Max(0, padding - 2)) + "\n"
+            + before + Header + "\n(three)\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+    }
+
+    [Fact]
+    public void A_header_judged_from_its_own_line_is_read_from_the_end_of_line_the_file_starts_with()
+    {
+        // The file starts with an end of line, then object 3's header, its tokens parted by a comment that holds a trailer
+        // keyword, and no %PDF- line: the search for the start of the header's line reads back to the file's first byte,
+        // which ends the line before it (#358).
+        var file = Encoding.Latin1.GetBytes(
+            "\n3 % trailer\n0 obj\n(three)\nendobj\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+            + "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file);
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+    }
+
+    [Fact]
+    public void A_header_judged_from_its_own_line_is_read_from_the_bytes_the_scan_s_piece_holds_up_to_its_first_byte()
+    {
+        // The file starts with a string of 65,536 bytes that holds a %, then object 3's header, its tokens parted by a
+        // comment that holds a trailer keyword, and no %PDF- line: the search for the start of the header's line reads back
+        // to the file's first byte, which the scan's first piece holds, and judges the header from there, the string closed
+        // before it. A source that would give that read short again, read from the file, changes nothing (#52, #358).
+        var file = Encoding.Latin1.GetBytes(
+            "(" + new string('a', 65_531) + "% b) 3 % trailer\n0 obj\n(three)\nendobj\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+            + "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var at = file.AsSpan().IndexOf("3 % trailer"u8);
+        using var source = new ShortCountSource(file, (read, held) => read == 0 && held == at ? held / 2 : held);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        at.Should().Be(PdfFileReader.EndStreamSearchChunk + 1);
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
     }
 
     private static string Shorten(string text) => text.Length <= 200 ? text : text[..100] + " … " + text[^100..];

@@ -74,7 +74,9 @@ comment or a string ([Lazy reading](lazy-reading.md#what-opening-actually-does))
 but for the end-of-file marker, which that scan reads as a comment that ends with itself, taking `%%EOF1 0 obj` for
 object 1's header, as a writer that appends an update with no end of line leaves it; a sign before the number makes none
 here, where that scan reads a number written with signs as the lexer reads it, the first sign deciding
-([#327](https://github.com/AdCodicem/AdCodicem.Pdf/issues/327)).
+([#327](https://github.com/AdCodicem/AdCodicem.Pdf/issues/327)). A dictionary's `<<` is a token of its own, which opens
+no string: `<<4 0 obj` is object 4's header, here and for that scan
+([#353](https://github.com/AdCodicem/AdCodicem.Pdf/issues/353)).
 Neither `xref` nor `trailer` stops a search: the stream of a classic file's last object, which no object follows, is
 searched through the table and the trailer to the end of the file.
 

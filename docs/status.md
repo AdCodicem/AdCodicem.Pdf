@@ -61,7 +61,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the thirty-second, the tests' own debt — what remained of [#158], with [#223], [#336], [#342] and [#426]: the parser
   target re-aimed, properties over their named domains, time bounds on the thread's processor time —, in [#480];
   the thirty-fourth, [#368] to [#371] and [#392] — the searches near a row and a section's offset, where a stream's
-  data ends without `endstream`, and the scan memo's kinds near a lost one —, in [#502].
+  data ends without `endstream`, and the scan memo's kinds near a lost one —, in [#502]; the thirty-fifth, [#353],
+  [#356] to [#358], [#388] and [#432] — the rebuild's header walk, where its scan's pieces start and what their edges
+  take, and the object streams' expansion in rounds —, in [#507].
   Next, the other batches,
   slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
@@ -83,7 +85,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   twenty-first filed under M02, moved to M03 and M23 on 2026-11-17; the move to .NET 11 filed [#482] under M23 and
   [#483] under M03, and filed [#491], which the pull request after it paid. Since 2026-12-02, as the maintainer chose, a
   debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
-  does: the thirty-fourth filed [#503] to [#506] under M23.
+  does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -858,7 +860,8 @@ One pull request per batch, each design question put to the maintainer after mea
        without `endstream`, and the memo's kinds near a lost one — done, in [#502] (journal of 2026-12-03), `Remote
        corpus` run 159 green on its branch, which filed [#503] to [#506] under M23.
    35. [#353], [#357], [#358], [#356], [#388] and [#432]: the rebuild's header walk, where its scan's pieces start and
-       what their edges take, and the order of the object streams' expansion.
+       what their edges take, and the order of the object streams' expansion — done, in [#507] (journal of 2026-12-03),
+       `Remote corpus` run 160 green on its branch, which filed [#508] to [#510] under M23.
    36. [#354] and [#355]: the trailer a rebuild merges from a cross-reference stream, and the encryption decided at
        opening.
    37. [#375], [#376], [#377], [#378] and [#379]: the chain's tables and trailers since [#322].
@@ -1431,3 +1434,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#504]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/504
 [#505]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/505
 [#506]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/506
+[#507]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/507
+[#508]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/508
+[#509]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/509
+[#510]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/510

@@ -193,6 +193,67 @@ public class ReadOrderTests
         }
     }
 
+    /// <summary>Gives each shape of <see cref="ExpansionShapes"/> with each order its numbers can be met in.</summary>
+    public static TheoryData<string, string> ValuesTakenFromMembers() => ExpansionShapes.WithOrders();
+
+    [Theory]
+    [MemberData(nameof(ValuesTakenFromMembers))]
+    public void A_rebuild_a_read_sets_off_reads_what_a_stream_takes_from_a_member_as_a_rebuild_run_first_reads_it(string shape, string order)
+    {
+        // The files of #356, a table placing object 4 at the catalog's header: reading 4 rebuilds the index while 4 is loaded,
+        // and the rebuild is finished once no load is in flight; or it runs first, by settling. Either reads again what it
+        // read before taking in the member it read, withdrawing what that reported to where its finish began, and both read
+        // the stream, and report, alike, whatever order the numbers are met in.
+        var file = ExpansionShapes.File(shape, order, chain: true);
+        using var first = PdfDocument.Open(file);
+        using var inFlight = PdfDocument.Open(file);
+        int[] read = shape == "a stream's /Length" ? [4, 8, 9] : [4, 30, 31];
+
+        first.Reader.SettleIndex();
+
+        foreach (var number in read)
+        {
+            inFlight.GetObject(new PdfObjectId(number)).ToString().Should().Be(first.GetObject(new PdfObjectId(number)).ToString());
+        }
+
+        inFlight.WasRepaired.Should().BeTrue();
+        inFlight.Diagnostics.Select(diagnostic => diagnostic.ToString())
+            .Should().Equal(first.Diagnostics.Select(diagnostic => diagnostic.ToString()));
+        first.Diagnostics.Select(diagnostic => diagnostic.Code)
+            .Should().NotContain([PdfDiagnosticCodes.StreamLengthInvalid, PdfDiagnosticCodes.ObjectStreamUnreadable, PdfDiagnosticCodes.FilterFailed]);
+        first.GetObject(new PdfObjectId(read[1])).ToString().Should().Be(shape == "a stream's /Length" ? "<<stream of 10 bytes>>" : "\"thirty\"");
+        first.GetObject(new PdfObjectId(read[2])).ToString().Should().Be(shape == "a stream's /Length" ? "10" : "\"thirty-one\"");
+    }
+
+    /// <summary>Gives the dictionary entries and orders of <see cref="ExpansionShapes.StreamNumberListedLater"/>.</summary>
+    public static TheoryData<string, string> StreamNumberListedLater() => ExpansionShapes.StreamNumberListedLaterCases();
+
+    [Theory]
+    [MemberData(nameof(StreamNumberListedLater))]
+    public void A_rebuild_a_read_sets_off_takes_no_member_from_an_object_stream_whose_number_a_later_one_lists_as_a_rebuild_run_first(string entries, string order)
+    {
+        // Object stream 20, written last, lists an object 10, which leaves 10 no object stream, and object 6, written directly,
+        // is 10's member too; a table places object 4 at the catalog's header. Reading 4 rebuilds the index while 4 is loaded,
+        // and the rebuild is finished once no load is in flight; or it runs first, by settling. Both take 20 in first, and
+        // read 6, 7 and 10, and report, alike, whatever order the numbers are met in (#356).
+        var file = ExpansionShapes.StreamNumberListedLater(entries, order, chain: true);
+        using var first = PdfDocument.Open(file);
+        using var inFlight = PdfDocument.Open(file);
+
+        first.Reader.SettleIndex();
+
+        foreach (var number in (int[])[4, 6, 7, 10])
+        {
+            inFlight.GetObject(new PdfObjectId(number)).ToString().Should().Be(first.GetObject(new PdfObjectId(number)).ToString());
+        }
+
+        inFlight.WasRepaired.Should().BeTrue();
+        inFlight.Diagnostics.Select(diagnostic => diagnostic.ToString())
+            .Should().Equal(first.Diagnostics.Select(diagnostic => diagnostic.ToString()));
+        first.GetObject(new PdfObjectId(6)).AsText().Should().Be("six written directly");
+        first.GetObject(new PdfObjectId(7)).AsText().Should().Be("seven in 30");
+    }
+
     [Fact]
     public void A_rebuild_forgets_that_the_read_which_set_it_off_found_no_endobj()
     {
@@ -966,6 +1027,47 @@ public class ReadOrderTests
         document.WasRepaired.Should().BeTrue();
         again.Data.Length.Should().Be(first.Data.Length).And.BeLessThan(100_000);
         document.Diagnostics.Count(d => d.Position == first.Data.Position).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_rebuild_run_again_after_the_source_failed_its_scan_names_the_header_it_leaves_out_under_MaxObjectLength_again()
+    {
+        // Object 8 puts its obj 1,022 bytes past its number, past what a load reads within a MaxObjectLength of 1 KB, and a
+        // comment line of a mebibyte follows it; object 7's row places the catalog's header. A load of 7 rebuilds the index,
+        // whose scan leaves 8 out and names the guard there, then fails at its second piece: what it reported is withdrawn.
+        // The next load of 7 runs the rebuild again, which names the guard at 8 again (#432).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [3] = file.Object(3, "(" + new string('x', 700) + ")"),
+        };
+        rows[7] = rows[1];
+        rows[8] = file.Position;
+        file.Raw("8 0" + new string(' ', 1019) + "obj\n(8)\nendobj\n%" + new string('-', 1024 * 1024) + "\n");
+        file.Table(9, rows, "/Size 9 /Root 1 0 R");
+        var bytes = file.Bytes;
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } };
+        long secondPiece;
+
+        using (var counting = new OffsetCountingSource(bytes))
+        using (var probe = PdfDocument.Open(counting, options, ownsSource: false))
+        {
+            _ = probe.GetObject(new PdfObjectId(7));
+            secondPiece = counting.Reads.Keys.Single(offset => offset is > (1024 * 1024) - 200 and < 1024 * 1024);
+        }
+
+        using var source = new FailingSource(bytes);
+        using var document = PdfDocument.Open(source, options, ownsSource: false);
+        source.Fail(secondPiece, 1);
+
+        FluentActions.Invoking(() => document.GetObject(new PdfObjectId(7))).Should().Throw<IOException>();
+        _ = document.GetObject(new PdfObjectId(7));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject).Select(diagnostic => diagnostic.Position)
+            .Should().Equal(rows[8]);
     }
 
     [Fact]
