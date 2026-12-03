@@ -1027,7 +1027,7 @@ One pull request per batch, each design question put to the maintainer after mea
    [#479], what a read the stack cut leaves reported, in batch 40, whose stack-cut reads it shares.
 5. Slice 4 ([#60]) in two pull requests, streams then fonts — the streams' pull request done on 2026-12-03 (journal of
    2026-12-03), ADR 57 recording the content rules and their guard, which filed [#516] and [#517] under M02, placed in
-   batch 49; the fonts' pull request next. Its public decisions, settled with the maintainer on
+   batch 49; the fonts' pull request done on 2026-12-03 too, which closes the slice. Its public decisions, settled with the maintainer on
    2026-12-02: the stream rules `stream.length-wrong`, `stream.endstream-missing`, `stream.decode-parms-mismatch` and
    `stream.image-entry-wrong` (warnings), `stream.end-unconfirmed` (error), and three that read stream data,
    `stream.data-lost` (error), `stream.data-malformed` (warning, a checksum that disagrees with whole data among it) and
@@ -1053,7 +1053,14 @@ One pull request per batch, each design question put to the maintainer after mea
      `security.permissions-invalid`; after a rebuild of an encrypted document, a reference to what an object stream the
      rebuild could not decode may hold is left unjudged, `xref.checked-in-part` counting such references. Its review, one
      round, filed [#514] under M02, placed in the third pull request, which shares its rules' files.
-7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once. Settled with
+   - The second pull request, annotations and destinations, on `claude/m02-slice-5`: `annotation.widget-field-missing`,
+     `destination.target-invalid` and `destination.name-unresolved`, read by one navigation walk (`NavigationWalk`) over
+     the outline, `/OpenAction`, `/AA`, the pages' annotations, actions and their `/Next`, the form's fields and the
+     named destinations; the `destination` family added to ADR 36's. Six documents gain a finding, each checked against
+     qpdf's uncompressed output and an independent walk: names no tree defines (two LaTeX articles), pages given as names
+     (two Word theses through Quartz), a page number in a local destination (wkhtmltopdf), a page outside the tree.
+7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once — done on
+   2026-12-03 (journal of 2026-12-03). Settled with
    the maintainer on 2026-12-02: `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, written by
    hand, its line ends fixed; the schema at `docs/website/static/schemas/validation-report-1.json`; the report holds the
    schema, the profile, the counts, the rules that reported, the rules skipped and the findings, and no time, path or

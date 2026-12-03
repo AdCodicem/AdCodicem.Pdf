@@ -361,12 +361,22 @@
               "stream.data-lost",
               "stream.data-malformed",
               "stream.checked-in-part",
+              "annotation.widget-field-missing",
+              "destination.target-invalid",
+              "destination.name-unresolved",
               "metadata.id-missing",
               "metadata.id-invalid",
               "security.encryption-invalid",
               "security.encryption-incoherent",
               "security.permissions-invalid",
-              "security.handler-unknown"
+              "security.handler-unknown",
+              "font.subtype-invalid",
+              "font.metrics-missing",
+              "font.widths-mismatch",
+              "font.descriptor-mismatch",
+              "font.encoding-invalid",
+              "font.not-embedded",
+              "font.unicode-unmapped"
             ]
           },
           "uniqueItems": true

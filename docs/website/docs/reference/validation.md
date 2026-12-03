@@ -96,11 +96,62 @@ your own.
 | `SkippedRuleIds` | The profile's rules that did not run, in its order: its content rules when `IncludeContentRules` left them out, none otherwise |
 | `HasErrors`, `HasWarnings` | Whether any finding is an error, or a warning |
 | `Contains(ruleId)` | Whether a rule reported anything |
+| `WriteJson(writer)` | Writes the report as one JSON object to a `Utf8JsonWriter` of yours, with its options, and flushes it |
+| `WriteJson(stream)` | Writes the report as JSON to a stream, left open: UTF-8 without a byte order mark, indented by two spaces, lines ended by a line feed on every platform |
 | `ToString()` | `profile version: errors n, warnings n, information n` |
 
 ```text
 structural 1: errors 1, warnings 1, information 0
 ```
+
+### The report as JSON
+
+`WriteJson` writes what the schema
+[`validation-report-1.json`](https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json) describes, member by member and in this order:
+`$schema`, the schema's address; `profile`, its `name` and `version`; `counts`: `errors`, `warnings` and `information`,
+every finding counted, kept or not, and `suppressed`, those not kept; `rules`, the identifiers of the rules that reported, in the profile's
+order; `skippedRules`, those that did not run; and `findings`, those kept, in the report's order. A finding gives its
+`ruleId`, its `severity` — `error`, `warning` or `information` —, its `location` — `object` (`number`, `generation`),
+`position` and `pageIndex`, from 0, each where it is known —, its `message` and, where the rule names one, its `remedy`. Nothing
+depends on the time, the machine or the file's path: the same document validated twice writes the same bytes.
+
+```json
+{
+  "$schema": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/validation-report-1.json",
+  "profile": {
+    "name": "structural",
+    "version": 1
+  },
+  "counts": {
+    "errors": 0,
+    "warnings": 1,
+    "information": 0,
+    "suppressed": 0
+  },
+  "rules": [
+    "object.reference-missing"
+  ],
+  "skippedRules": [],
+  "findings": [
+    {
+      "ruleId": "object.reference-missing",
+      "severity": "warning",
+      "location": {
+        "object": {
+          "number": 3,
+          "generation": 0
+        },
+        "pageIndex": 0
+      },
+      "message": "Object 3 refers to object 9 0 under /Resources/XObject/Im0, which the file lacks: the reference reads as null.",
+      "remedy": "Remove the reference, or add the object it names."
+    }
+  ]
+}
+```
+
+A format that changes what a member means, or removes one, is a new schema, `validation-report-2.json`; the version in
+`$schema` is the format's, not the profile's.
 
 ## `PdfValidationFinding`
 

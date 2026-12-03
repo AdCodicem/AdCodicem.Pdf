@@ -38,6 +38,8 @@ public class SecurityRuleTests
         { "AES, 256 bits, with the /Length Acrobat writes", Aes256 },
         { "/P written unsigned", Rc4.Replace("/P -1028", "/P 4294966268", StringComparison.Ordinal) },
         { "the public-key handler, told by its /SubFilter", "<< /Filter /Adobe.PubSec /SubFilter /adbe.pkcs7.s4 /V 2 /Length 128 /Recipients [<00>] >>" },
+        { "the public-key handler, PKCS#7 s3", "<< /Filter /Adobe.PubSec /SubFilter /adbe.pkcs7.s3 /V 2 /Length 128 /Recipients [<00>] >>" },
+        { "the public-key handler, PKCS#7 s5, its crypt filter's method left to its default", "<< /Filter /Adobe.PubSec /SubFilter /adbe.pkcs7.s5 /V 4 /CF << /DefaultCryptFilter << /Recipients [<00>] >> >> /StmF /DefaultCryptFilter /StrF /DefaultCryptFilter >>" },
     };
 
     [Theory]
@@ -108,6 +110,15 @@ public class SecurityRuleTests
     }
 
     [Fact]
+    public void Version_6_asks_for_revision_7()
+    {
+        var dictionary = Aes256.Replace("/V 5 /R 6", "/V 6 /R 6", StringComparison.Ordinal).Replace("/AESV3", "/AESV4", StringComparison.Ordinal);
+
+        Single(Validate(Encrypted(dictionary, version: "2.0")), PdfValidationRuleIds.SecurityEncryptionIncoherent).Message.Should().Be(
+            "The encryption dictionary, object 4, gives /V 6 and /R 6, where /V 6 asks for revision 7 of the standard security handler.");
+    }
+
+    [Fact]
     public void Version_6_and_revision_7_are_iso_32000_s_in_a_pdf_2_0_file()
     {
         // ISO/TS 32003 adds them to ISO 32000-2, with the method /AESV4.
@@ -124,6 +135,8 @@ public class SecurityRuleTests
     [InlineData(Kind.Aes256, "/V 5 /R 6", "/V 5 /R 4", "gives /V 5 and /R 4, where /V 5 asks for revision 5 or 6 of the standard security handler.")]
     [InlineData(Kind.Aes128, "/V 4 /R 4", "/V 4 /R 6", "gives /V 4 and /R 6, where /V 4 asks for revision 4 of the standard security handler.")]
     [InlineData(Kind.Rc440, "/V 1 /R 2", "/V 1 /R 2 /Length 128", "gives /V 1, which encrypts with a 40-bit key, and /Length 128.")]
+    [InlineData(Kind.Rc4, "/V 2 /R 3", "/V 3 /R 4", "gives /V 3 and /R 4, where /V 3 asks for revision 3 of the standard security handler.")]
+    [InlineData(Kind.Aes128, "/CF << /StdCF << /Type /CryptFilter /CFM /AESV2 /AuthEvent /DocOpen /Length 16 >> >> ", "", "names the crypt filter /StdCF under /StmF, which its /CF does not give.")]
     [InlineData(Kind.Aes128, "/StmF /StdCF", "/StmF /Other", "names the crypt filter /Other under /StmF, which its /CF does not give.")]
     [InlineData(Kind.Aes128, "/CFM /AESV2", "/CFM /AESV3", "gives /V 4 and names under /StmF the crypt filter /StdCF, whose method /AESV3 uses a 256-bit key, which only a /V of 5 or more gives.")]
     [InlineData(Kind.Aes256, "/CFM /AESV3", "/CFM /AESV2", "gives /V 5 and names under /StmF the crypt filter /StdCF, whose method /AESV2 a /V of 5 or more does not use.")]
