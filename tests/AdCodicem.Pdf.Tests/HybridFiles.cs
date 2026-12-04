@@ -1674,7 +1674,8 @@ internal static class HybridFiles
     /// the oldest table's offset, and indexes objects 20 and 21 too, written past the oldest table: object 20 holds
     /// <c>21 0 R</c> and a comment of 1,100 equals signs, which <c>MaxObjectLength</c> 1,024 cuts after the reference, and
     /// object 21 the oldest table's offset. Where <paramref name="olderPrevWritten"/> is given, stream 10's <c>/Prev</c> is
-    /// written so. Where <paramref name="prevsZero"/>, stream 10's <c>/Prev</c>, and the middle
+    /// written so. Where <paramref name="olderChecksumWrong"/>, stream 10's rows are Flate-compressed, the last byte of their
+    /// checksum changed. Where <paramref name="prevsZero"/>, stream 10's <c>/Prev</c>, and the middle
     /// table's, give offset 0, where the header is, in place of the oldest table's. Where <paramref name="reachedBeside"/>, a
     /// table that indexes nothing and names the oldest table through <c>/Prev</c> lies right past stream 10, and a fourth
     /// revision writes a table, then at <c>Newest</c>, which indexes nothing and names the third revision's table through
@@ -1682,7 +1683,8 @@ internal static class HybridFiles
     /// </summary>
     public static (byte[] File, long Oldest, long Older, long Previous, long Stream, long Newest) PrevFallingShortOfAnOlderRevisionsStream(
         bool olderGivesPrev = false, string table = "names the stream", int? trailerEndsPast = null, bool olderUnreadable = false,
-        bool copied = false, bool prevThroughCut = false, bool prevsZero = false, bool reachedBeside = false, string? olderPrevWritten = null)
+        bool copied = false, bool prevThroughCut = false, bool prevsZero = false, bool reachedBeside = false, string? olderPrevWritten = null,
+        bool olderChecksumWrong = false)
     {
         var file = new HandWrittenFile(version: "1.5");
         var (catalog, pages, page) = Page(file);
@@ -1703,7 +1705,16 @@ internal static class HybridFiles
             : prevThroughCut ? "/Prev 20 0 R " : olderGivesPrev ? Invariant($"/Prev {olderTarget} ") : string.Empty;
         var olderIndex = prevThroughCut ? "[4 1 10 1 20 2]" : "[4 1 10 1]";
         var olderWidths = olderUnreadable ? "[1 4 -2]" : "[1 4 2]";
-        file.Object(10, Invariant($"<< /Type /XRef /Size {(prevThroughCut ? 22 : 11)} /W {olderWidths} /Index {olderIndex} {olderPrev}/Length {olderRows.Length} >>\nstream\n{olderRows}\nendstream"));
+        var olderFilter = string.Empty;
+
+        if (olderChecksumWrong)
+        {
+            var compressed = Deflate(olderRows);
+            olderRows = compressed[..^1] + (char)(compressed[^1] ^ 0x01);
+            olderFilter = "/Filter /FlateDecode ";
+        }
+
+        file.Object(10, Invariant($"<< /Type /XRef /Size {(prevThroughCut ? 22 : 11)} /W {olderWidths} /Index {olderIndex} {olderPrev}{olderFilter}/Length {olderRows.Length} >>\nstream\n{olderRows}\nendstream"));
         var beside = file.Position;
 
         if (reachedBeside)

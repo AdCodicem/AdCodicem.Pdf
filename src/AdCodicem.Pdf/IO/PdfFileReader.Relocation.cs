@@ -427,7 +427,11 @@ internal sealed partial class PdfFileReader
             }
 
             var attempt = new XRefSectionRecord(section.NamedBy, candidate, section.NamedFrom);
-            var reports = _diagnostics.GetMark();
+            // What the reading reports and records, kept apart where the stream may give way to the table that tells it, and
+            // what it holds as reported once — its decodings', its parse's, a wrong /Length's —, so that the stream's reading
+            // again through that table's /XRefStm makes them again (#472). Within the bound on places, as the tell.
+            var mayBeTold = candidate < streamStart && !readAgain && toldByTable < 0 && _relocationCandidatesTried < MaxRelocationCandidates;
+            var reports = mayBeTold ? MarkReports() : null;
             var recorded = _structure.Sections.Count;
             var indexMark = MarkIndex();
             XRefSectionState state;
@@ -456,14 +460,13 @@ internal sealed partial class PdfFileReader
             // recorded with it — its /Prev, which the chain does not follow once the table's /XRefStm reads the stream —, a
             // guard it reached standing (#472). The table is counted, and tried only where the bound leaves it room, the stream
             // not counted again: each place counted is read twice at most.
-            if (state == XRefSectionState.Read && attempt.Kind == XRefSectionKind.Stream && candidate < streamStart && !readAgain &&
-                toldByTable < 0 && _relocationCandidatesTried < MaxRelocationCandidates &&
+            if (mayBeTold && state == XRefSectionState.Read && attempt.Kind == XRefSectionKind.Stream &&
                 TableOfStream(window.Span, start - lead, lead, candidates, i + 1, inWindow, numberEnd, previous, candidate) is var table and >= 0)
             {
                 toldByTable = candidate;
                 ForgetReadThrough(readThrough);
                 RollBackIndex(indexMark);
-                _diagnostics.RollBackBesideLimits(reports);
+                WithdrawReportsSince(reports!);
                 _structure.ForgetFrom(recorded);
                 candidates.Insert(i, candidates[table]);
                 candidates.RemoveAt(table + 1);

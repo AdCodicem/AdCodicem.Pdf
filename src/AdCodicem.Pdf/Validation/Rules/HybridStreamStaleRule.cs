@@ -169,7 +169,8 @@ internal sealed class HybridStreamStaleRule : IValidationRule
 
             foreach (var section in sections)
             {
-                if (section.NamedBy == "/Prev" && section.NamedFrom >= 0)
+                // Only a section the chain found there, or found moved: a /Prev that led nowhere tells no first-page table.
+                if (section.NamedBy == "/Prev" && section.NamedFrom >= 0 && IsRead(section))
                 {
                     previousOf.TryAdd(section.NamedFrom, section.Offset);
                 }

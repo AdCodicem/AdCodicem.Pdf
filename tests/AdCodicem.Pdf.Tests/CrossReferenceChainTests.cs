@@ -9721,6 +9721,28 @@ public class CrossReferenceChainTests
         document.Reader.Structure.Sections.Should().Contain(section => section.Offset == older && section.NamedBy == "/XRefStm");
     }
 
+    [Theory]
+    [InlineData("its checksum wrong")]
+    [InlineData("its /Type given twice")]
+    public void A_stream_that_gives_way_to_its_table_reports_its_own_fault_once_read_again(string fault)
+    {
+        // As above, stream 10's rows Flate-compressed, their checksum wrong, or its dictionary giving /Type twice, and its /Prev
+        // the oldest table's offset. Its first reading reports the fault, then gives way to its table, its reports dropped with
+        // it: its reading again through the table's /XRefStm reports the fault once more, the file's (#472).
+        var checksum = fault == "its checksum wrong";
+        var oldest = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true).Oldest;
+        var (file, _, older, _, _, _) = checksum
+            ? HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, olderChecksumWrong: true)
+            : HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderPrevWritten: Invariant($"{oldest} /Type /XRef"));
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(diagnostic => checksum
+                ? diagnostic.Code == PdfDiagnosticCodes.FilterChecksumMismatch
+                : diagnostic.Code.StartsWith("syntax.", StringComparison.Ordinal))
+            .Should().ContainSingle();
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == older && section.NamedBy == "/XRefStm");
+    }
+
     [Fact]
     public void A_table_that_tells_a_stream_before_the_one_a_hybrid_table_s_xrefstm_read_and_cannot_be_read_is_the_section_found_moved()
     {
