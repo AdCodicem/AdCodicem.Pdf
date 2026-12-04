@@ -25,6 +25,33 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Mutation.** The one defense changed, the keyword's wholeness, mutated back: killed.
 - **Filed.** [#561] under M23.
 - **Slip.** An agent's worktree was committed as a gitlink and removed in the next commit; the squash carries neither.
+## 2026-12-04 — Batch 39: the lengths a rebuild reads, and an attached PDF held as attached
+
+- **Paid.** [#391], [#393], [#405] and [#512]. #393 and #405 were already mended by batch 35's rounds; tests hold them
+  now (Ghostscript's lengths in object streams, a member a later stream's definition replaces).
+- **#512.** A stream whose data starts with a file header is an attached file's: the rebuild's scan holds its data as
+  attached until the `%%EOF` and `endstream` of a revision whose `startxref` names its own section, or the file's cut
+  end. bfo's 2875 cut anywhere inside no longer serves the attached catalog.
+- **Nesting.** `NestedFileEnd` walks the attached data counting the files nested in it, each closed where its own
+  `startxref` names its section, in windows of 1 MiB, within a budget of four times the file's length shared with the
+  length searches. A cut file whose last `startxref` lies before the data's walked end, or names a section of a file
+  left open, is cut inside the attached file; one that names a document section before the data is the document's.
+- **#391.** A marker in stream data ends a revision only where it is one (`EndsRevision`); `NoteRevisionEnds` walks back
+  from the end. Its item 3, stopping the length search at a later attached file, was reverted in round 1: it served a
+  nested attachment's catalog in a qpdf rewrite of bfo's file. The rest is filed.
+- **Corpus.** The 168 local documents read as before; two damaged variants read better. Over the attached-file corpus
+  documents' 22,610 cuts, 1,832 read better and none worse.
+- **Rounds.** Three (ADR 54). Round 1: a major, the nested regression above (lowered from blocker by the refuter, the
+  forced rebuild being a guard's), and three minors. Round 2: a major, a nested file's own `startxref` in the tail taken
+  for the document's (as on `main`), mended with the walk's closed end and its open starts (`NestOpenStarts`, 8, an
+  internal constant). Round 3: no blocker or major; one remark fixed, the rest filed.
+- **Mutation.** 133 mutants over the tail read, the revision-end tests, the walk, its windows and budget, the open
+  starts and the sections named: 55 killed by the batch's tests, 62 by tests written for them, 16 equivalent. A second
+  agent checked them and refuted two: one is now killed, one kept under batch 36's precedent (a source that gives the
+  same read other bytes later). Patch coverage of `PdfFileReader.Scan.cs`: 229 of 230 lines, the last a defensive branch.
+- **Filed.** [#547] (attached ends another file's `startxref` decides, the walk's leftovers, the `DF-` search's cost),
+  [#548] (#391's leftovers: lengths in object streams, a later attached file, a marker in a string), both under M23.
+
 ## 2026-12-04 — Batch 51: the Arlington walk holds what the reader keeps
 
 - **Paid.** [#309]: `ArlingtonWalk` was breadth-first over every value, its queue keeping what was written inside each
@@ -2563,3 +2590,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
 [#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543
 [#561]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/561
+[#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
+[#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
