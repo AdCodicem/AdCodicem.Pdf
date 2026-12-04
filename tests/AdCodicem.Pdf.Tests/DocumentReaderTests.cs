@@ -6839,6 +6839,95 @@ public class DocumentReaderTests
     }
 
     [Theory]
+    [InlineData("endstream", "before it")]
+    [InlineData("endstream", "after it")]
+    [InlineData("endstreem", "before it")]
+    [InlineData("endstreem", "after it")]
+    public void A_rebuild_reads_an_object_stream_whose_length_another_object_stream_holds_with_that_length(string end, string lengthWritten)
+    {
+        // Object stream 60's /Length is object 28, which object stream 4 holds, a placement ISO 32000-1 (7.5.7) forbids. The
+        // expansion loaded 60, to tell it an object stream, before 4's members were in the index, and reported its length
+        // unreadable, whether or not an endstream ends its data (#393): only a misspelled endstream is reported.
+        const string Data = "61 0 (sixty-one) ";
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+
+        if (lengthWritten == "before it")
+        {
+            file.ObjectStream(4, [(28, Data.Length.ToString(CultureInfo.InvariantCulture))]);
+        }
+
+        file.Object(60, $"<< /Type /ObjStm /N 1 /First 5 /Length 28 0 R >>\nstream\n{Data}\n{end}");
+
+        if (lengthWritten == "after it")
+        {
+            file.ObjectStream(4, [(28, Data.Length.ToString(CultureInfo.InvariantCulture))]);
+        }
+
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(61)).AsText().Should().Be("sixty-one");
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamLengthInvalid).Select(diagnostic => diagnostic.Message)
+            .Should().AllSatisfy(message => message.Should().Contain("no endstream follows them")).And.HaveCount(end == "endstream" ? 0 : 1);
+    }
+
+    [Theory]
+    [InlineData("/N", 0, false)]
+    [InlineData("/N", 1, false)]
+    [InlineData("/Filter", 0, false)]
+    [InlineData("/Filter", 0, true)]
+    public void A_rebuild_takes_in_an_object_stream_s_members_through_the_value_a_stream_it_expands_later_gives_its_dictionary(
+        string entry, int index, bool throwOnLimit)
+    {
+        // Object stream 6 takes its /N or /Filter from object 11, written directly, then again in object stream 8, past it;
+        // the cross-reference stream places 7 at index 0 or 1 of 6, and object 9 outside the file, so that reading 9 rebuilds
+        // the index. Taken in first, 6 was decoded through the definition of 11 written directly: one member short, or, under
+        // MaxFilterChainLength 1, hidden by the guard, which reported a chain the stream does not have, and 7 read as null
+        // (#405). The definition of 6 that takes the /Filter lists 7 at index 1, where the chain does not place it. A document
+        // opened to throw on a guard throws none, the guard being reached only through the definition 8 replaces.
+        (int Number, string Body)[] members = index == 0 ? [(7, "(seven)")] : [(12, "(twelve)"), (7, "(seven)")];
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+            [7] = (2, 6, index),
+            [9] = (1, 999_999, 0),
+        };
+
+        if (entry == "/N")
+        {
+            file.Object(11, index.ToString(CultureInfo.InvariantCulture));
+            file.ObjectStream(8, [(11, (index + 1).ToString(CultureInfo.InvariantCulture))]);
+            var header = string.Concat(members.Select((member, at) => string.Create(CultureInfo.InvariantCulture, $"{member.Number} {9 * at} ")));
+            var data = header + string.Concat(members.Select(member => member.Body.PadRight(9)));
+            var body = string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 11 0 R /First {header.Length} /Length {data.Length} >>");
+            rows[6] = (1, file.Object(6, $"{body}\nstream\n{data}\nendstream"), 0);
+        }
+        else
+        {
+            file.Object(11, "[/ASCIIHexDecode /ASCIIHexDecode]");
+            rows[6] = (1, file.ObjectStream(6, [(7, "(seven)")]), 0);
+            file.ObjectStream(8, [(11, "[]")]);
+            file.ObjectStream(6, [(13, "(thirteen)"), (7, "(seven, again)")], "/Filter 11 0 R ");
+        }
+
+        file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
+        var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        document.GetObject(new PdfObjectId(9)).Should().BeSameAs(PdfNull.Instance);
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(7)).AsText().Should().Be(entry == "/N" ? "seven" : "seven, again");
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().BeSubsetOf(
+            [PdfDiagnosticCodes.XRefEntryOutOfRange, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.ObjectRedefined]);
+    }
+
+    [Theory]
     [InlineData("a long comment")]
     [InlineData("white space after a stream's direct length")]
     [InlineData("a run of letters glued to the endstream after a stream's direct length")]

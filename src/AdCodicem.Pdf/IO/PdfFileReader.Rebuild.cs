@@ -93,6 +93,7 @@ internal sealed partial class PdfFileReader
             // find the objects it had not reached. The first guard reached is the one thrown.
             var reached = IndexScannedObjects(redefinitions, out var trailers);
             MergeScannedTrailers(trailers, ref reached);
+            _scannedCrossReferenceStreams = trailers.Streams;
             ReportEncryptFoundLate();
 
             // A rebuild a load sets off runs with that load, and those it is part of, still in flight: the objects they are
@@ -1441,6 +1442,7 @@ internal sealed partial class PdfFileReader
         _deepest = depthBase;
         var nestingCuts = _nestingCuts;
         var transientCuts = _transientCuts;
+        var holderNulls = _holderNulls;
         var top = _expansionTop;
         _expansionTop = number;
 
@@ -1453,14 +1455,16 @@ internal sealed partial class PdfFileReader
                 return null;
             }
 
-            contents = ObjectStreamContents.TryCreate(this, number, stream, _diagnostics, _objectStreamReports, out var hidden);
+            contents = ObjectStreamContents.TryCreate(
+                this, number, stream, _diagnostics, _objectStreamReports, new TransientCutMark(nestingCuts, transientCuts, holderNulls), out var hidden);
 
             if (contents is null && hidden)
             {
                 _objectStreamsHiddenByGuard.Add(number);
             }
-            else if (contents is null)
+            else if (contents is null && stream.Dictionary.GetRaw(PdfName.N)?.Resolve() is not PdfInteger { Value: 0 })
             {
+                // A stream that lists no member holds none the index could lack.
                 _objectStreamUndecoded = true;
             }
         }
@@ -1777,7 +1781,6 @@ internal sealed partial class PdfFileReader
         // The reference names the catalog under the generation it carries, read once the catalog is: a header of 1 1 makes
         // 1 1 R, not 1 0 R, whatever generation its entry gives (#118, #185).
         var generation = _carriedGenerations.TryGetValue(number, out var carried) ? carried : 0;
-        Trailer.Set(PdfName.Root, new PdfReference(new PdfObjectId(number, generation), this));
         _catalogFoundAs = number;
 
         // The file's structure is what the document opened with: the catalog a rebuild run since took is the reader's.
@@ -1787,10 +1790,20 @@ internal sealed partial class PdfFileReader
         }
 
         // A rebuild after opening sets aside the catalog a search took, and finds the same object again: said once. One that
-        // takes another object says so.
-        if (number != _catalogReportedAs)
+        // takes another object says so. A /Root a guard hid — one the trailer lacks where a guard cut a trailer, or names an
+        // object a guard left out of the index — is the guard's, whose report stands for it (ADR 34, #423).
+        var rootHidden = RootHiddenByGuard();
+        Trailer.Set(PdfName.Root, new PdfReference(new PdfObjectId(number, generation), this));
+
+        if (number == _catalogReportedAs)
         {
-            _catalogReportedAs = number;
+            return;
+        }
+
+        _catalogReportedAs = number;
+
+        if (!rootHidden)
+        {
             _diagnostics.Repair(
                 PdfDiagnosticCodes.TrailerRootRecovered,
                 string.Create(

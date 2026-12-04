@@ -8,9 +8,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M02 — Document validation (`docs/milestones/M02.md`), in progress. Slices 1 to 3 are done: the
-  engine and the report (ADR 36), twenty file and cross-reference rules under ADR 45's severities, and the object, page
-  tree and Arlington object-shape rules (ADR 44). What remains is *Next concrete step*: step 4's forty-seven batches of
+- **Current milestone**: M02 — Document validation (`docs/milestones/M02.md`), in progress. Slices 1 to 6 are done: the
+  engine and the report (ADR 36), twenty file and cross-reference rules under ADR 45's severities, the object, page
+  tree and Arlington object-shape rules (ADR 44), the stream and font rules, the security, annotation, destination and
+  date rules, and the report's JSON. What remains is *Next concrete step*: step 4's forty-seven batches of
   reader and validation debts, thirty-two settled with the maintainer on 2026-10-01, five on 2026-11-17, eight on
   2026-11-25, one on 2026-11-26 and one on 2026-11-29, the first
   four of which, [#117], [#187],
@@ -66,9 +67,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   take, and the object streams' expansion in rounds —, in [#507]; the thirty-sixth, [#354] and [#355] — the trailers a
   rebuild merges from cross-reference streams and from attached files, and an `/Encrypt` a rebuild resolves late —, in
   [#511]; the thirty-seventh, [#375] to [#379] — a dictionary a classic table's rows run into before its `trailer`
-  keyword, every classic trailer bounded, and what a table read in part reports —, in [#524].
-  Next, the other batches,
-  slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
+  keyword, every classic trailer bounded, and what a table read in part reports —, in [#524]; the thirty-ninth, [#391],
+  [#393], [#405] and [#512] — the indirect lengths a rebuild reads, one its scan does not find and one an object stream
+  holds, the members an expansion takes in through a definition a later stream replaces, and an attached PDF a cut inside
+  its data serves as the document —, in [#530].
+  Next, the other batches; then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
   step 4 ([#199] to [#202]), its second batch ([#207] to [#210]), its third ([#212]), its fifth ([#215], [#216]), its
@@ -89,7 +92,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#483] under M03, and filed [#491], which the pull request after it paid. Since 2026-12-02, as the maintainer chose, a
   debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
   does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23,
-  the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23.
+  the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23, the thirty-ninth [#547] and
+  [#548] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -725,7 +729,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M02 — document validation (`docs/milestones/M02.md`), slices 1 to 3 done. Its progress is the
+M02 — document validation (`docs/milestones/M02.md`), slices 1 to 6 done. Its progress is the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub, which closes when every issue
 filed under it has; the maintainer settled on 2026-09-29 that each is paid in M02 rather than moved, [#123] aside.
 One pull request per batch, each design question put to the maintainer after measuring, in this order:
@@ -878,18 +882,22 @@ One pull request per batch, each design question put to the maintainer after mea
        under M02.
    39. [#391], [#393], [#405] and [#512]: the indirect lengths a rebuild reads — one its scan does not find, one an
        object stream holds, as Ghostscript writes them —, the members an expansion takes in through a definition a later
-       stream replaces, and, which batch 36 filed, an attached PDF a cut inside its data serves as the document.
+       stream replaces, and, which batch 36 filed, an attached PDF a cut inside its data serves as the document — done,
+       in [#530] (journal of 2026-12-04), `Remote corpus` run 198 green on its branch, which filed [#547] and [#548] under
+       M23.
    40. [#411], [#424], [#425], [#416], [#456] and [#479]: an object stream's `/N`, `/First` and `/Type`, and a stream's
        `/Length`, `/Filter` and `/DecodeParms`, that a cut object holds whole or a nesting cut hides, a member read through
        a stack cut, and, which batch 28 filed, a member under another generation taken for one a guard cut, and, which
-       batch 32 filed, the reports a read the stack cut leaves behind ([#479]).
+       batch 32 filed, the reports a read the stack cut leaves behind ([#479]) — done, in [#556] (journal of 2026-12-04),
+       which filed [#557], [#558] and [#559] under M23.
    41. [#412], [#413], [#410], [#414], [#455] and [#459]: the nesting guards under `ThrowOnLimit`, the validator's walk
        and probe of object streams, the mutants of the nesting defenses [#409] left, and, which batch 28 filed, the
        validator's walks that key references by number, and, which batch 29 filed, the mutants of the chain-of-references
        defenses no test tells apart yet.
    42. [#420], [#421], [#422], [#423], [#450] and [#451]: the parser at a guard's edge — a string or a delimiter left
        undecided, a whole token's syntax report, a signed generation —, a trailer `/Root` the guard parts, and, which
-       batch 38 filed, the headers settling reads and a guard reported at a place several rows share.
+       batch 38 filed, the headers settling reads and a guard reported at a place several rows share — done, in [#541] (journal of
+       2026-12-04), which filed [#544], [#545] and [#546] under M23.
    43. [#428], [#429], [#430], [#431], [#435] and [#449]: the chain and the loads at guards — white space before a
        header, a trailer cut not taken for a section, the chain's own stop, a deferred `/Length` after a rebuild, the
        first section's report — and, which batch 38 filed, the chain's stale rows a load counts after a rebuild.
@@ -908,7 +916,8 @@ One pull request per batch, each design question put to the maintainer after mea
        a `/Prev` leaves untried, and an imprecise naming tied past the reach of a header's number —, opened on
        2026-11-29 for the five it filed, its own batch closed.
    48. [#484]: the seeded-comparer reading swept again against .NET 11's shared framework — opened on 2026-11-30 by
-       the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code.
+       the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code — done, in its pull request
+       (journal of 2026-12-04), which filed nothing.
    49. [#516] and [#517]: the lengths of streams the stream rules of slice 4 ([#60]) judge wrongly or not at all — an
        object stream's or a cross-reference stream's `/Length` the file does not confirm, and a `stream` keyword whose
        spaces before its end of line make a sound `/Length` read as wrong —, both real-file shapes, opened on 2026-12-03
@@ -918,7 +927,11 @@ One pull request per batch, each design question put to the maintainer after mea
    50. [#531]: a rebuilt document's object streams and cross-reference streams, which the stream length rules batch 49
        widened do not reach once the index is rebuilt — a truncated object stream or cross-reference stream left without
        `stream.end-unconfirmed` —, a real-file shape, opened on 2026-12-03, alone: no open batch shares the list of judged
-       streams batch 49 wrote, and batch 39, whose rebuild it follows, is under way.
+       streams batch 49 wrote, and batch 39, whose rebuild it follows, is under way — done, in its pull request (journal
+       of 2026-12-03), which filed [#540] under M23.
+   51. [#309]: the Arlington walk's queue holding the values written inside each object until their turn, past the
+       reader's cache — opened on 2026-12-04, alone: no open batch holds it since #173's closed, and batch 41's
+       validator walks keep clear of the Arlington walk — done, in its pull request (journal of 2026-12-04).
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1061,12 +1074,18 @@ One pull request per batch, each design question put to the maintainer after mea
      `security.permissions-invalid`; after a rebuild of an encrypted document, a reference to what an object stream the
      rebuild could not decode may hold is left unjudged, `xref.checked-in-part` counting such references. Its review, one
      round, filed [#514] under M02, placed in the third pull request, which shares its rules' files.
-   - The second pull request, annotations and destinations, on `claude/m02-slice-5`: `annotation.widget-field-missing`,
+   - The second pull request, annotations and destinations, [#521]: `annotation.widget-field-missing`,
      `destination.target-invalid` and `destination.name-unresolved`, read by one navigation walk (`NavigationWalk`) over
      the outline, `/OpenAction`, `/AA`, the pages' annotations, actions and their `/Next`, the form's fields and the
      named destinations; the `destination` family added to ADR 36's. Six documents gain a finding, each checked against
      qpdf's uncompressed output and an independent walk: names no tree defines (two LaTeX articles), pages given as names
      (two Word theses through Quartz), a page number in a local destination (wkhtmltopdf), a page outside the tree.
+   - The third pull request, metadata dates with [#514], on `claude/m02-slice-5`: `metadata.date-malformed` over every
+     value the Arlington model types as a date and nothing else, read as poppler reads one (`DateSyntax`); an encrypted
+     document's dates, or a rebuilt one's that may be ciphertext, left unjudged. [#514]'s faults of the first pull
+     request's rules mended: guards honored in the encryption dictionary and `/ID`, Revision 2's permissions, AESV4 under
+     Version 6, an update's trailer that drops the `/ID`. Three corpus documents gain the finding. The `/Info`–XMP check
+     moved to M20 by ADR 36's amendment. Review: two rounds; mutation: [#543] filed under M23.
 7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once — done on
    2026-12-03 (journal of 2026-12-03). Settled with
    the maintainer on 2026-12-02: `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, written by
@@ -1484,7 +1503,21 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#532]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/532
 [#533]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/533
 [#534]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/534
+[#541]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/541
+[#544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/544
+[#545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/545
+[#546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/546
+[#540]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/540
 [#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
 [#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
 [#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
 [#536]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/536
+[#556]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/556
+[#557]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/557
+[#558]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/558
+[#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
+[#521]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/521
+[#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543
+[#530]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/530
+[#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
+[#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548

@@ -64,6 +64,83 @@ public class GuardCutValueTests
             cut == "after a wrong value" ? ["The stream declared 4 bytes but ended after 5."] : []);
     }
 
+    [Theory]
+    [InlineData("/Length 20 0 R", "4", true)]
+    [InlineData("/Length 20 0 R", "-4", true)]
+    [InlineData("/Length 20 0 R", "4.5", true)]
+    [InlineData("/Length 20 0 R", "/Four", true)]
+    [InlineData("/Length 20 0 R", "true", true)]
+    [InlineData("/Length 20 0 R", "[4]", false)]
+    [InlineData("/Length 20 0 R", "<< /A 4 >>", false)]
+    [InlineData("/Length 5 /Filter /FlateDecode /DecodeParms << /Predictor 20 0 R >>", "99", true)]
+    [InlineData("/Length 5 /Filter 20 0 R", "/FlateDecode", true)]
+    [InlineData("/Length 5 /Filter [20 0 R]", "/FlateDecode", true)]
+    [InlineData("/Length 5 /Filter 20 0 R", "[/FlateDecode]", false)]
+    [InlineData("/Length 5 /Filter /FlateDecode /DecodeParms 20 0 R", "<< /Predictor 99 >>", false)]
+    public void A_stream_s_value_a_cut_object_holds_whole_is_judged_as_the_file_s_and_a_container_stays_the_guard_s(
+        string entries, string twenty, bool judged)
+    {
+        // Object 4's /Length, /Filter or /DecodeParms names object 20, which holds a value, then a string MaxObjectLength cuts:
+        // the value before the cut is whole, the parser keeping no token a guard's edge parts, and a length, a filter's name
+        // or a number is judged as read whole, its fault reported as there; an array or a dictionary the cut may have left
+        // open stays the guard's, as null does, and nothing is said of it (#425).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, Page),
+            [4] = file.Object(4, "<< " + entries + " >>\nstream\n0 0 m\nendstream"),
+            [20] = file.Object(20, twenty + " (" + new string('x', 3000) + ")"),
+        };
+        file.Table(21, rows, "/Size 21 /Root 1 0 R");
+        using var guarded = PdfDocument.Open(file.Bytes, ObjectGuard);
+        using var whole = PdfDocument.Open(file.Bytes);
+
+        _ = guarded.GetObject(new PdfObjectId(4)).AsStream().Required().Decode(guarded.Diagnostics);
+        _ = whole.GetObject(new PdfObjectId(4)).AsStream().Required().Decode(whole.Diagnostics);
+
+        var said = OfTheStream(whole);
+        said.Should().NotBeEmpty("read whole, the value is the file's fault");
+        OfTheStream(guarded).Should().Equal(judged ? said : []);
+        guarded.Reader.IsCutAtLimit(20).Should().BeTrue();
+
+        // What is said of the stream's data and filters; object 20's own syntax, read whole, is no part of it.
+        static List<string> OfTheStream(PdfDocument document) => document.Diagnostics
+            .Where(entry => entry.Code.StartsWith("stream.", StringComparison.Ordinal) || entry.Code.StartsWith("filter.", StringComparison.Ordinal))
+            .Select(entry => entry.Code + ": " + entry.Message)
+            .ToList();
+    }
+
+    [Fact]
+    public void A_reference_under_a_regular_entry_s_generation_the_reader_cannot_produce_is_unreadable_not_missing()
+    {
+        // The newest section places object 5, under generation 1, outside the file, and MaxXRefSectionCount leaves the older
+        // one unread: the index is rebuilt, keeping the row the chain gave, and 5 is one the reader cannot produce. Stream 4's
+        // /Length names it under that generation: only an object stream's member says the generation it carries before it is
+        // read (#456), so the length names an object that could not be read, not one the file lacks.
+        var file = new HandWrittenFile();
+        var older = new Dictionary<int, long> { [6] = file.Object(6, "(six)") };
+        var first = file.Table(7, older, "/Size 7");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, Page),
+            [4] = file.Object(4, "<< /Length 5 1 R >>\nstream\n0 0 m\nendstream"),
+            [5] = 4000,
+        };
+        file.Table(6, rows, string.Create(CultureInfo.InvariantCulture, $"/Size 7 /Root 1 0 R /Prev {first}"));
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        document.GetObject(new PdfObjectId(5, 1));
+
+        document.GetObject(new PdfObjectId(4)).AsStream().Required().GetRawBytes().ToArray().Should().Equal("0 0 m"u8.ToArray());
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+            .Which.Message.Should().Be("The stream's /Length names object 5 1, which could not be read; its data ends after 5 bytes.");
+    }
+
     [Fact]
     public void A_length_a_guard_cut_leaves_a_missing_endstream_the_file_s_fault()
     {
@@ -4024,7 +4101,7 @@ public class GuardCutValueTests
         section.Offset.Should().Be(newer);
         section.ChainHiddenByGuard.Should().Be("its /Prev is the reference 9 0 R, which one of the reader's limits cut");
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitObject).Select(entry => entry.ToString()).Should().Equal(
-            Invariant($"Warning limit.object at {nine}: Object 9 runs past 1 KB, its stream data aside; only what lies within it was read. Raise PdfReaderLimits.MaxObjectLength to read past it."));
+            Invariant($"Warning limit.object at {nine}: The header of the object at this place runs past 1 KB; no object was read there. Raise PdfReaderLimits.MaxObjectLength to read past it."));
         var report = new PdfValidator().Validate(document);
         report.Contains(PdfValidationRuleIds.XRefSectionNotFound).Should().BeFalse();
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart).Select(finding => finding.Message).Should().Equal(

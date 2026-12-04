@@ -368,6 +368,7 @@
               "destination.name-unresolved",
               "metadata.id-missing",
               "metadata.id-invalid",
+              "metadata.date-malformed",
               "security.encryption-invalid",
               "security.encryption-incoherent",
               "security.permissions-invalid",

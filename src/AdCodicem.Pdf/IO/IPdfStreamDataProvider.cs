@@ -93,8 +93,7 @@ internal interface IPdfStreamDataProvider : IPdfFileEdge
     /// </param>
     /// <param name="absoluteDataStart">Where the data starts in the file.</param>
     /// <param name="length">
-    /// The length taken: the declared one, or the integer an object a guard cut held before the cut, which an
-    /// <c>endstream</c> confirms; without a search, the declared one, or the data up to the next object or the end of the
+    /// The length taken: the declared one, which an <c>endstream</c> confirms; without a search, the declared one, or the data up to the next object or the end of the
     /// file; or what a search made for another object would keep of the data, whatever ends it.
     /// </param>
     /// <param name="placed">

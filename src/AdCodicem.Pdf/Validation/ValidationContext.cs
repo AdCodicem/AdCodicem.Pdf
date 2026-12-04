@@ -16,8 +16,8 @@ namespace AdCodicem.Pdf.Validation;
 /// against the Arlington PDF Model; and which object streams need themselves to be read. None of them keeps the
 /// objects it resolved: those stay in the reader's cache, bounded by <see cref="PdfReaderOptions.ObjectCacheCapacity"/>.
 /// Of what they have still to visit, the object graph keeps the numbers of the objects it claimed and has not read
-/// (#168), and the page tree walk the arrays of kids along its path, not the nodes that hold them (#201). The exception is
-/// the Arlington walk's queue, which holds the values written inside the objects it has still to check: filed as debt
+/// (#168), the page tree walk the arrays of kids along its path, not the nodes that hold them (#201), and the Arlington
+/// walk the objects it has still to check by number, what is written inside an object no longer than that object's check
 /// (#309).
 /// </para>
 /// <para>
@@ -126,7 +126,8 @@ internal sealed class ValidationContext
     /// in the order of their numbers; then the object streams the chain's index places objects in
     /// (<see cref="CrossReferenceProbe.ObjectStreams"/>), as the probe's reading found them, so that what the caller read
     /// before, or a walk since, changes nothing (ADR 50); then the cross-reference streams the chain read, as their reading for the chain found them, in the chain's
-    /// order (#516). A stream is listed once, by where its data starts.
+    /// order (#516); then, once the index was rebuilt, the cross-reference streams its scan met (#531). A stream is listed
+    /// once, by where its data starts.
     /// </summary>
     private List<JudgedStream> FindJudgedStreams()
     {
@@ -178,7 +179,59 @@ internal sealed class ValidationContext
             }
         }
 
+        AddScannedCrossReferenceStreams(reader, judged, listed);
         return judged;
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="judged"/> the cross-reference streams the rebuild's scan met
+    /// (<see cref="PdfFileReader.ScannedCrossReferenceStreams"/>) that the rebuilt index serves where the scan met them, in
+    /// the order of their numbers, each read as the index serves it — no chain having read them where the index was rebuilt
+    /// for want of one (#531) — and not listed already.
+    /// </summary>
+    private static void AddScannedCrossReferenceStreams(PdfFileReader reader, List<JudgedStream> judged, HashSet<long> listed)
+    {
+        var scanned = reader.ScannedCrossReferenceStreams;
+
+        if (scanned.Count == 0)
+        {
+            return;
+        }
+
+        var wanted = new HashSet<long>(SeededComparer.Instance);
+
+        foreach (var position in scanned)
+        {
+            wanted.Add(position);
+        }
+
+        var served = new List<PdfObjectId>();
+
+        foreach (var (number, entry) in reader.Index)
+        {
+            if (entry.Kind == XRefEntryKind.Regular && wanted.Contains(reader.PositionOf(entry)))
+            {
+                served.Add(new PdfObjectId(number, entry.Generation));
+            }
+        }
+
+        served.Sort(static (left, right) => left.Number.CompareTo(right.Number));
+
+        foreach (var id in served)
+        {
+            if (reader.GetObject(id) is not PdfStream stream || listed.Contains(stream.Data.Position))
+            {
+                continue;
+            }
+
+            var hasFault = reader.TryGetStreamLengthFault(id.Number, out var fault) && fault.DataStart == stream.Data.Position;
+
+            if (hasFault || stream.Data.AfterKeywordWhiteSpace)
+            {
+                listed.Add(stream.Data.Position);
+                judged.Add(new JudgedStream(id, stream.Data.Position, hasFault ? fault : null, stream.Data.AfterKeywordWhiteSpace));
+            }
+        }
     }
 
     /// <summary>
