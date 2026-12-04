@@ -4815,6 +4815,38 @@ public class DocumentReaderTests
     }
 
     [Fact]
+    public void What_a_place_the_search_drops_for_the_guard_read_through_another_guard_is_forgotten_with_it()
+    {
+        // The /Prev names the white space after object 7's header. Object 7 is a dictionary the trailer guard leaves open,
+        // whose /Type is a reference: resolving it reads object 9, which the object guard cuts past a whole value. The place
+        // ends the search for the trailer guard, and what its reading read through goes with it: object 9 is no value the
+        // chain holds, so the opening loads nothing more and reports the trailer guard alone.
+        var text = new StringBuilder("%PDF-1.4\n");
+        var catalog = text.Length;
+        text.Append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        var pages = text.Length;
+        text.Append("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var nine = text.Length;
+        text.Append("9 0 obj\n10 0 R\n").Append(' ', 400).Append("\nendobj\n");
+        var seven = text.Length;
+        text.Append("7 0 obj\n<< /Type 9 0 R /W [1 2 1] /Size 11").Append(' ', 400).Append(">>\nendobj\n");
+        var table = text.Length;
+        static string Row(int offset) => offset.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n \n";
+        const string Free = "0000000000 00001 f \n";
+        text.Append("xref\n0 11\n0000000000 65535 f \n").Append(Row(catalog)).Append(Row(pages));
+        text.Append(Free).Append(Free).Append(Free).Append(Free).Append(Row(seven)).Append(Free).Append(Row(nine)).Append(Free);
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 11 /Root 1 0 R /Prev {seven + 8} >>\nstartxref\n{table}\n%%EOF\n");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 100, MaxObjectLength = 128 } };
+
+        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text.ToString()), options);
+
+        document.WasRepaired.Should().BeFalse();
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
+        document.Reader.Structure.Sections[^1].Should().BeEquivalentTo(
+            new { NamedBy = "/Prev", State = XRefSectionState.Malformed, CutByLimit = true, Offset = seven + 8L });
+    }
+
+    [Fact]
     public void Reads_a_value_the_chain_refers_to_past_the_window_it_starts_with()
     {
         // Object 5, the older stream's /Index, runs past the 8 KB the reading starts with, padded with white space: the

@@ -4163,6 +4163,35 @@ public class GuardCutValueTests
         throwing.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(thrown);
     }
 
+    [Fact]
+    public void A_value_the_chain_reads_past_white_space_its_row_names_is_bounded_apart_from_the_white_space()
+    {
+        // The newer table's /Prev is object 9, whose row lies 200 blanks before its header, which 80 blanks part between its
+        // generation and its obj; the reader reads no object past 256 bytes. The first window cuts the header, whose first token
+        // starts within it, and the blanks before it count toward no object's length: the chain reads object 9 whole, past
+        // them, and follows its /Prev to the older table, no guard reached (#428).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << >> >>"),
+        };
+        var older = file.Table(4, rows, "/Size 4 /Root 1 0 R");
+        var at = file.Position;
+        file.Raw(Invariant($"{new string(' ', 200)}9 0{new string(' ', 80)}obj\n{older}\nendobj\n"));
+        var four = file.Object(4, "(an update)");
+        var newer = file.Position;
+        file.Raw(Invariant(
+            $"xref\n4 1\n{four:D10} 00000 n \n9 1\n{at:D10} 00000 n \ntrailer\n<< /Size 10 /Root 1 0 R /Prev 9 0 R >>\nstartxref\n{newer}\n%%EOF\n"));
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+
+        document.Diagnostics.Should().BeEmpty();
+        document.WasRepaired.Should().BeFalse();
+        document.Reader.IsCutAtLimit(9).Should().BeFalse();
+        document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfDictionary>();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -4290,6 +4319,37 @@ public class GuardCutValueTests
     }
 
     [Theory]
+    [InlineData(300, false)]
+    [InlineData(3000, true)]
+    public void A_read_where_an_older_section_places_an_object_the_chain_s_own_load_stopped_at_keeps_it_cut(int blanks, bool cut)
+    {
+        // As above, object 9 is marked cut by the chain's own load where the latest section places it; the older section
+        // places another definition of it, whole. A read where the older section places it is not of the definition the
+        // reader serves: it reads 92 there, and leaves the mark alone (#430).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << >> >>"),
+            [9] = file.Object(9, "92"),
+        };
+        var older = file.Table(10, rows, "/Size 10 /Root 1 0 R");
+        var nine = file.Position;
+        file.Raw(cut ? "9 0" + new string(' ', blanks) + "obj 91 endobj\n" : new string(' ', blanks) + "9 0 obj 91 endobj\n");
+        var streamRows = new Dictionary<int, (int, long, int)> { [1] = (1, rows[1], 0), [2] = (1, rows[2], 0), [3] = (1, rows[3], 0), [9] = (1, nine, 0) };
+        file.CrossReferenceStream(10, 13, streamRows, Invariant($"/Root 1 0 R /Prev {older} /Length 9 0 R"), length: false);
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+        document.Reader.IsCutAtLimit(9).Should().BeTrue();
+
+        var read = document.Reader.ReadWhereChainPlaces(9, XRefEntry.Regular(rows[9], 0));
+
+        (read?.AsInteger()).Should().Be(92);
+        document.Reader.IsCutAtLimit(9).Should().BeTrue();
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData("length header", 12, PdfValidationRuleIds.XRefCheckedInPart, "limit.object", "xref.rebuilt", "stream.length-invalid")]
     [InlineData("other header", 9, PdfValidationRuleIds.XRefEntryShifted, "limit.object", "xref.offset-adjusted", "stream.length-invalid")]
     [InlineData("finish", 1, PdfValidationRuleIds.XRefCheckedInPart, "xref.rebuilt", "limit.object", "limit.object", "stream.length-invalid", "stream.length-invalid", "trailer.root-recovered")]
@@ -4345,6 +4405,109 @@ public class GuardCutValueTests
 
         var throwing = () => PdfDocument.Open(bytes, ObjectGuard with { ThrowOnLimit = true });
         throwing.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectLength));
+    }
+
+    [Theory]
+    [InlineData(5, "The stream declared 99 bytes but ended after 5.")]
+    [InlineData(7, "The stream's /Length names object 8 0, which could not be read; its data ends after 5 bytes.")]
+    public void A_length_that_leads_to_an_object_the_guard_did_not_leave_out_stays_the_file_s_after_a_rebuild_whose_scan_left_a_header_out(
+        int stream, string message)
+    {
+        // MaxObjectLength cuts object 12's header, which the rebuild's scan leaves out of its index; a /Length that leads to an
+        // object the chain's rows place stays the guard's only for an object the rebuilt index lacks that a row places at an
+        // offset (#431). Stream 5's /Length is object 6, which the rebuilt index holds, a length its data lacks; stream 7's is
+        // object 8, which the chain places in object stream 30, which the file lacks: both are the file's.
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << >> >>"),
+        };
+        var older = file.Table(4, rows, "/Size 4 /Root 1 0 R");
+        var streamRows = new Dictionary<int, (int, long, int)> { [1] = (1, rows[1], 0), [2] = (1, rows[2], 0), [3] = (1, rows[3], 0) };
+        var twelve = file.Position;
+        file.Raw(Invariant($"12 0{new string(' ', 3000)}obj\n5\nendobj\n"));
+        streamRows[12] = (1, twelve, 0);
+        streamRows[9] = (1, file.Object(9, "<< /Length 12 0 R >>\nstream\nabcde\nendstream"), 0);
+        streamRows[5] = (1, file.Object(5, "<< /Length 6 0 R >>\nstream\nabcde\nendstream"), 0);
+        streamRows[6] = (1, file.Object(6, "99"), 0);
+        streamRows[7] = (1, file.Object(7, "<< /Length 8 0 R >>\nstream\nabcde\nendstream"), 0);
+        streamRows[8] = (2, 30, 0);
+        file.CrossReferenceStream(10, 15, streamRows, Invariant($"/Root 1 0 R /Prev {older} /Length 9 0 R"), length: false);
+        using var document = PdfDocument.Open(file.Bytes, ObjectGuard);
+
+        _ = document.GetObject(new PdfObjectId(stream));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid).Select(entry => entry.Message)
+            .Should().Contain(message);
+    }
+
+    [Fact]
+    public void A_length_that_leads_to_an_object_whose_header_a_rebuild_s_scan_left_out_at_the_file_s_first_byte_is_the_guard_s()
+    {
+        // A file with no PDF header counts its offsets from its first byte, where object 12's header runs past MaxObjectLength:
+        // the load of stream 9's /Length rebuilds the index, whose scan leaves that header out at offset 0, and the /Length,
+        // which leads to it, is the guard's, not one the file wrote wrong (#431).
+        var text = new StringBuilder();
+        text.Append("12 0").Append(' ', 3000).Append("obj\n5\nendobj\n");
+        var offsets = new Dictionary<int, long> { [12] = 0 };
+        Write(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        Write(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Write(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << >> >>");
+        Write(9, "<< /Length 12 0 R >>\nstream\nabcde\nendstream");
+        var table = text.Length;
+        text.Append("xref\n0 13\n");
+
+        for (var number = 0; number < 13; number++)
+        {
+            text.Append(offsets.TryGetValue(number, out var at) ? Invariant($"{at:D10} 00000 n \n") : Invariant($"0000000000 {(number == 0 ? 65535 : 0):D5} f \n"));
+        }
+
+        text.Append(Invariant($"trailer\n<< /Size 13 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n"));
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text.ToString()), ObjectGuard);
+
+        _ = document.GetObject(new PdfObjectId(9));
+
+        document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal(
+            (PdfDiagnosticCodes.HeaderMissing, 0L), (PdfDiagnosticCodes.LimitObject, 0L), (PdfDiagnosticCodes.XRefRebuilt, -1L));
+
+        void Write(int number, string body)
+        {
+            offsets[number] = text.Length;
+            text.Append(Invariant($"{number} 0 obj\n{body}\nendobj\n"));
+        }
+    }
+
+    [Fact]
+    public void A_length_that_leads_to_an_object_a_kept_row_places_at_a_header_a_guard_cuts_is_the_guard_s_after_a_rebuild()
+    {
+        // A trailer padded past MaxTrailerLength keeps the chain's rows through the rebuild. Objects 3 and 4 are placed at 200
+        // comment lines MaxObjectLength cuts, before the header of object 3: the load of object 3 rebuilds the index, whose
+        // scan finds that header past the lines, and keeps the row of object 4. Stream 5, which a comment hides from the scan,
+        // is read through its kept row: its /Length, object 4, is found nowhere, the guard having cut the header where its
+        // row places it, and is the guard's, not one the file wrote wrong (#431).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        var at = file.Position;
+        file.Raw(string.Concat(Enumerable.Repeat("\n%" + new string('y', 250), 200)) + "\n3 0 obj (three)\nendobj\n");
+        rows[3] = at;
+        rows[4] = at;
+        file.Raw("% ");
+        rows[5] = file.Object(5, "<< /Length 4 0 R >>\nstream\nabcde\nendstream");
+        file.Table(6, rows, Invariant($"/Size 6 /Root 1 0 R /Pad ({new string('p', 70_000)})"));
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 32 * 1024 } });
+        document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+
+        document.GetObject(new PdfObjectId(5)).Should().BeOfType<PdfStream>();
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.StreamLengthInvalid);
     }
 
     [Fact]
@@ -4403,6 +4566,58 @@ public class GuardCutValueTests
             (PdfDiagnosticCodes.LimitObject, twelve),
             (PdfDiagnosticCodes.LimitObject, fourteen),
             (PdfDiagnosticCodes.ObjectRedefined, -1L));
+    }
+
+    [Fact]
+    public void A_length_whose_object_a_load_past_the_rebuild_finds_cut_at_its_header_stays_the_guard_s()
+    {
+        // The newer table's /Prev is object 14, whose value MaxObjectLength cuts: the chain ends at the guard. Object 12, the
+        // /Length of stream 9, lies past 3,000 blanks between its generation and its obj, and object 7's row lies inside a
+        // comment, so reading it rebuilds the index, whose scan leaves object 12 out and which keeps the chain's entry of it.
+        // A cache of 16 lets stream 9 go; a load of object 12 then finds its header cut where that entry places it, and the
+        // stream read again leaves its /Length to the guard, not one the file wrote wrong (#431).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << >> >>"),
+        };
+        var older = file.Table(4, rows, "/Size 4 /Root 1 0 R");
+        var fourteen = file.Position;
+        file.Raw(Invariant($"14 0 obj{new string(' ', 3000)}{older}\nendobj\n"));
+        var twelve = file.Position;
+        file.Raw(Invariant($"12 0{new string(' ', 3000)}obj\n5\nendobj\n"));
+        var nine = file.Object(9, "<< /Length 12 0 R >>\nstream\nabcde\nendstream");
+        var padding = new StringBuilder();
+
+        for (var number = 20; number < 120; number++)
+        {
+            padding.Append(Invariant($"{file.Object(number, "(n)"):D10} 00000 n \n"));
+        }
+
+        var comment = file.Position;
+        file.Raw("%" + string.Concat(Enumerable.Repeat("ab ", 1000)) + "\n");
+        var newer = file.Position;
+        file.Raw(Invariant(
+            $"xref\n7 3\n{comment + 1500:D10} 00000 n \n0000000000 00000 f \n{nine:D10} 00000 n \n12 1\n{twelve:D10} 00000 n \n14 1\n{fourteen:D10} 00000 n \n20 100\n{padding}trailer\n<< /Size 120 /Root 1 0 R /Prev 14 0 R >>\nstartxref\n{newer}\n%%EOF\n"));
+        using var document = PdfDocument.Open(
+            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 }, ObjectCacheCapacity = 16 });
+
+        document.GetObject(new PdfObjectId(7)).Should().BeSameAs(PdfNull.Instance);
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Index.TryGet(12, out var kept).Should().BeTrue();
+        kept.Offset.Should().Be(twelve);
+
+        for (var number = 20; number < 120; number++)
+        {
+            _ = document.GetObject(new PdfObjectId(number));
+        }
+
+        document.GetObject(new PdfObjectId(12)).Should().BeSameAs(PdfNull.Instance);
+
+        document.GetObject(new PdfObjectId(9)).Should().BeOfType<PdfStream>();
+        document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.StreamLengthInvalid);
     }
 
     [Fact]
