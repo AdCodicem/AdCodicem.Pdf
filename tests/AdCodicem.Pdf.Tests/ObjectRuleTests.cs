@@ -4042,25 +4042,31 @@ public class ObjectRuleTests
     }
 
     [Theory]
-    [InlineData("/N 7 0 R", "2", false)]
-    [InlineData("/N 2 /Filter 7 0 R", "/FlateDecode", false)]
-    [InlineData("/N 7 0 R", "2", true)]
-    public void An_object_stream_a_rebuilt_index_places_a_few_bytes_off_is_walked_where_the_reader_decodes_it(string entries, string seven, bool looping)
+    [InlineData("/N 7 0 R", "2", false, true)]
+    [InlineData("/N 2 /Filter 7 0 R", "/FlateDecode", false, true)]
+    [InlineData("/N 7 0 R", "2", true, true)]
+    [InlineData("/N 7 0 R", "2", false, false)]
+    [InlineData("/N 2 /Filter 7 0 R", "/FlateDecode", false, false)]
+    public void An_object_stream_a_rebuilt_index_places_a_few_bytes_off_is_walked_where_the_reader_decodes_it(string entries, string seven, bool looping, bool listed)
     {
         // Object stream 19 takes its /N, or its /Filter, from 7, which plain object stream 5 holds; 5's row points one byte
         // before its header, and object 3's at offset 1, where no object is, so that the index is rebuilt and places 5 where
         // its header starts, a place the chain's row does not give. 5 is walked there, as the reader decodes it: it decodes
         // alike, and the probe reads 7 as the reader serves it where 19's header takes it. Or 5 takes its /Length from stream
         // 40, whose /Length is 41, whose /Length is 40 again: 5 decodes as what the reader holds in its loads makes it, and
-        // the probe reads 7 as null, whatever the reader served before: 19 has no /N (#410).
-        var file = ConvergenceShapes.HolderARebuildPlacesAByteOff(entries, seven, looping);
+        // the probe reads 7 as null, whatever the reader served before: 19 has no /N (#410). A 5 the chain's index has no row
+        // for, which only the rebuild finds, is walked where the rebuild places it all the same.
+        var file = ConvergenceShapes.HolderARebuildPlacesAByteOff(entries, seven, looping, listed);
         using var document = PdfDocument.Open(file);
 
         var report = new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeTrue();
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
-            looping ? ["Object stream 19, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects."] : []);
+            [
+                .. listed ? Array.Empty<string>() : ["The index places 1 object in object stream 5, which it does not hold as an object."],
+                .. looping ? ["Object stream 19, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects."] : Array.Empty<string>(),
+            ]);
         report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
         string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(10))}").Should().Be("\"ten\"");
     }

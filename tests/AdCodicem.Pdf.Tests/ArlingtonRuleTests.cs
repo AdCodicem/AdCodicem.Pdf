@@ -1118,6 +1118,70 @@ public class ArlingtonRuleTests
     }
 
     [Theory]
+    [InlineData("[4 0 R 4 1 R]")]
+    [InlineData("[4 0 R 10 1 R]")]
+    [InlineData("[4 0 R 12 0 R]")]
+    [InlineData("[4 0 R 11 0 R]")]
+    [InlineData("[13 0 R]")]
+    public void A_tree_kid_under_a_generation_its_object_does_not_carry_leaves_the_node_of_its_number_to_be_expanded(string kids)
+    {
+        // The catalog's /Legal names object 10, which names node 4, and /Legal2 object 12, which names 4 1 R, both judged
+        // before /PageLabels; object 11 names 4 1 R too, and 13 names node 4, neither judged before. A kid under a generation
+        // its object does not carry — directly, or through a chain, judged before or not — names no object, and leaves node 4,
+        // which the tree lists after it, to be expanded, its label's /S judged; a kid that leads to node 4 under its own
+        // generation expands it (#185).
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Legal 10 0 R /Legal2 12 0 R /PageLabels << /Kids " + kids + " >> >>")
+            .WithObject(2, Root)
+            .WithObject(3, Page)
+            .WithObject(4, "<< /Nums [0 << /S 5 >>] >>")
+            .WithObject(10, "4 0 R")
+            .WithObject(11, "4 1 R")
+            .WithObject(12, "4 1 R")
+            .WithObject(13, "4 0 R")
+            .BuildClassic(rootNumber: 1);
+
+        var report = Validate(file);
+
+        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong && finding.Message.Contains("/S", StringComparison.Ordinal))
+            .Should().BeTrue(string.Join("; ", report.Findings));
+    }
+
+    [Theory]
+    [InlineData("/A 4 1 R /Outlines 4 0 R")]
+    [InlineData("/A 12 0 R /Outlines 4 0 R")]
+    [InlineData("/A 12 0 R /Outlines 4 0 R /PageLabels 12 0 R")]
+    public void A_chain_under_a_generation_its_object_does_not_carry_neither_takes_nor_gives_the_class_of_the_object_of_its_number(string entries)
+    {
+        // #185: object 4 carries generation 0, and no walk read it before the Arlington walk; object 12 names 4 1 R. A
+        // reference under another generation, met before object 4 is read, or a chain that ends at one, judged first or met
+        // again, must not leave object 4 a null, nor take object 4's class.
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R " + entries + " >>")
+            .WithObject(2, Root)
+            .WithObject(3, Page)
+            .WithObject(4, "<< /Type /Wrong /Count 0 /Length 0 >>\nstream\n\nendstream")
+            .WithObject(12, "4 1 R")
+            .BuildClassic(rootNumber: 1);
+        using var document = PdfDocument.Open(file);
+        var pages = PageTreeWalk.Run(document);
+        ArlingtonWalk walk;
+        document.Reader.BeginWalk("validation");
+
+        try
+        {
+            walk = ArlingtonWalk.Run(document, pages);
+        }
+        finally
+        {
+            document.Reader.EndWalk();
+        }
+
+        walk.ValueTypesWrong.Select(finding => finding.Message).Should().Equal(
+            "Object 1 0, a Catalog in the Arlington model, has /Outlines as a stream, where the model wants a dictionary.");
+    }
+
+    [Theory]
     [InlineData("[11 0 R 20 0 R]")]
     [InlineData("[20 0 R 11 0 R]")]
     public void A_tree_node_named_directly_is_expanded_though_a_link_a_limit_cut_also_names_it(string kids)

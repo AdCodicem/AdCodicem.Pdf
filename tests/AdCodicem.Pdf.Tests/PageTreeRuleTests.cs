@@ -1129,6 +1129,24 @@ public class PageTreeRuleTests
         PageTreeWalk.Run(document).Partial.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("2 0 R", true)]
+    [InlineData("2 1 R", false)]
+    public void A_root_under_a_generation_the_object_a_limit_cut_does_not_carry_leaves_the_tree_known(string pages, bool partial)
+    {
+        // Object 2, a string, runs past the reader's limit, which cuts it: named under the generation it carries, the root
+        // is the guard's, and the tree unknown; under another, the catalog names an object the file lacks, whatever the guard
+        // did to object 2 (#185).
+        var file = PdfTemplate.Build(PdfTemplate.Sound
+            .Replace("/Type /Catalog /Pages 2 0 R", "/Type /Catalog /Pages " + pages, StringComparison.Ordinal)
+            .Replace("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "(" + new string('x', 300) + ")", StringComparison.Ordinal));
+
+        using var document = PdfDocument.Open(file, CutAt(128));
+
+        PageTreeWalk.Run(document).Partial.Should().Be(partial);
+        document.Reader.IsCutAtLimit(2).Should().BeTrue();
+    }
+
     [Fact]
     public void What_a_node_a_limit_cut_holds_is_not_judged_either()
     {

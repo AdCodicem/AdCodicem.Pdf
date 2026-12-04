@@ -220,9 +220,10 @@ internal static partial class ConvergenceShapes
     /// <c>/Filter</c>, from 7, <paramref name="seven"/> —, which plain object stream 5 holds. 5's row points a byte before its
     /// header, and object 3's at offset 1, where no object is, so that a validation rebuilds the index, which places 5 where
     /// its header starts. Where <paramref name="looping"/> says so, 5 takes its <c>/Length</c> from stream 40, whose
-    /// <c>/Length</c> is 41, whose <c>/Length</c> is 40 again.
+    /// <c>/Length</c> is 41, whose <c>/Length</c> is 40 again. Where <paramref name="listed"/> says not, the chain's index has
+    /// no row for 5, which only the rebuild finds.
     /// </summary>
-    internal static byte[] HolderARebuildPlacesAByteOff(string entries, string seven, bool looping)
+    internal static byte[] HolderARebuildPlacesAByteOff(string entries, string seven, bool looping, bool listed = true)
     {
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
@@ -233,7 +234,13 @@ internal static partial class ConvergenceShapes
         };
         var (five, fiveFirst) = ObjectStreamData((7, seven));
         var length = looping ? "40 0 R" : five.Length.ToString(CultureInfo.InvariantCulture);
-        rows[5] = (1, file.Object(5, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 1 /First {fiveFirst} /Length {length} >>\nstream\n{five}\nendstream")) - 1, 0);
+        var at = file.Object(5, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 1 /First {fiveFirst} /Length {length} >>\nstream\n{five}\nendstream")) - 1;
+
+        if (listed)
+        {
+            rows[5] = (1, at, 0);
+        }
+
         rows[40] = (1, file.Object(40, "<< /Length 41 0 R >>\nstream\nx\nendstream"), 0);
         rows[41] = (1, file.Object(41, "<< /Length 40 0 R >>\nstream\nx\nendstream"), 0);
         var (members, first) = ObjectStreamData((10, "(ten)"), (11, "(eleven)"));
