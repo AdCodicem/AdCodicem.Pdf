@@ -27,8 +27,8 @@ not how wrong the file is.
 The reader parses an object through a window of the file — 8 KB to start with — and reads it again
 through a larger one when it runs past the edge. What the smaller window saw there, such as a string
 without its end, is dropped with that attempt, so the report says what the object holds, not where a window
-happened to end. When `MaxObjectLength` allows no larger window, the object is kept as far as it was read and the
-guard is reported: what the parse met before the edge — a stray token, a key that is not a name — is reported beside
+happened to end. When `MaxObjectLength` allows no larger window, the object is kept as far as it was read, but for a
+token the edge parts — a string it leaves open among them —, which is dropped, and the guard is reported: what the parse met before the edge — a stray token, a key that is not a name — is reported beside
 it, and nothing of the token the edge cut, nor of what that token leaves open, nor of the next object's header the edge
 cut short inside an array or a dictionary — `6 0` or `6 0 ob`, whose number and generation would otherwise read as keys
 that are not names, or, for `6 0 ob`, which no reference can be, the number as a value —, is. A stream's data is no part of what a window must hold: where it

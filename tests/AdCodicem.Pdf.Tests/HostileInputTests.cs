@@ -7692,7 +7692,10 @@ public class HostileInputTests
 
         var first = await Task.WhenAny(load, Task.Delay(Budget, cancellation));
         first.Should().BeSameAs(load, "the window stops growing at 16 MB");
-        (await load).Should().BeOfType<PdfString>().Which.Length.Should().BeLessThanOrEqualTo(16 * 1024 * 1024);
+
+        // The string the guard's edge leaves open is none the file wrote, and is dropped (#420).
+        (await load).Should().BeSameAs(PdfNull.Instance);
+        document.Reader.IsCutAtLimit(5).Should().BeTrue();
         source.BytesRead.Should().BeLessThan(24L * 1024 * 1024);
     }
 

@@ -358,13 +358,14 @@ public class SyntaxFaultTests
     }
 
     [Theory]
-    [InlineData(" /A 1\n\n0 0 obj", 2)]
-    [InlineData(" /A 1 /B 6 70000 obj", 1)]
-    [InlineData(" /A 1\n\n+6 0 obj", 2)]
+    [InlineData(" /A 1\n\n0 0 obj", 3)]
+    [InlineData(" /A 1 /B 6 70000 obj", 2)]
+    [InlineData(" /A 1\n\n+6 0 obj", 3)]
     public void Tokens_no_header_begins_with_are_reported_at_the_guard_s_cut_as_past_it(string tail, int keys)
     {
         // An object number 0, or a generation past 65,535, rules a header out whatever the cut hides: the keys that are not
-        // names are the file's, reported as under a larger limit (#175, #230).
+        // names are the file's, reported as under a larger limit (#175, #230) — the obj the cut ends with among them, which
+        // the file goes on past with no regular byte (#421).
         using var guarded = CutAt(tail, 128);
         using var whole = CutAt(tail, 100_000);
         guarded.GetObject(new PdfObjectId(4));
