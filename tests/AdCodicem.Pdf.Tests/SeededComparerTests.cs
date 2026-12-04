@@ -1857,6 +1857,9 @@ public class SeededComparerTests
         public static int OptionsOfLists(Microsoft.Extensions.Options.OptionsMonitor<List<int>> options, Microsoft.Extensions.Options.IOptions<List<int>> asked) =>
             new Microsoft.Extensions.Options.OptionsFactory<List<int>>([], []).Create(string.Empty).Count + options.CurrentValue.Count + asked.Value.Count;
 
+        public static ValueTask HybridSet(Microsoft.Extensions.Caching.Hybrid.HybridCache cache) =>
+            cache.SetAsync("key", new Dictionary<int, int>(SeededComparer.Instance));
+
         public static int ServicesOfLists(IServiceProvider services, Microsoft.Extensions.DependencyInjection.IServiceCollection collection) =>
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<List<int>>(services).Count
             + Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<List<int>>(collection).Count;
