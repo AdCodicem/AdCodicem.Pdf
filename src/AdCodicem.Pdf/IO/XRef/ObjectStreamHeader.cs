@@ -137,6 +137,13 @@ internal readonly struct ObjectStreamHeader
     public const string NoFirst = "has no /First that gives where its objects start";
 
     /// <summary>
+    /// Says that an object stream's filters decoded nothing of its data — a filter the library does not know, an element of
+    /// <c>/Filter</c> that names none, Flate data corrupt before its first byte decodes — and that the data, read as the
+    /// filters before the one that stopped left it, lists none of its objects, as <see cref="NoCount"/> says its fault.
+    /// </summary>
+    public const string DataUndecoded = "has data its filters could not decode";
+
+    /// <summary>
     /// Says that an object stream's <c>/First</c> lies past the end of its decoded data, as <see cref="NoCount"/> says its
     /// fault.
     /// </summary>

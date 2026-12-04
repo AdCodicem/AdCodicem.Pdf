@@ -1148,7 +1148,8 @@ internal sealed partial class PdfFileReader
         _xref.StartTentative();
         _refusedOrder = [];
         _rowsNotTakenMark = _rowsNotTakenHeld?.Count ?? 0;
-        return new(_refusedOrder, _rowsNotTakenMark, _indexIncomplete, _cutByGuard);
+        _placeRowsNotedAt = -1;
+        return new(_refusedOrder, _indexIncomplete, _cutByGuard);
     }
 
     /// <summary>
@@ -1161,8 +1162,16 @@ internal sealed partial class PdfFileReader
     private void RollBackIndex(IndexMark mark)
     {
         _xref.DropTentative();
-        GiveBackRowsNotTaken(mark.RowsNotTaken);
+
+        // From the mark as it stands: a proof made while the place was read sorted in the rows held before it (#437).
+        GiveBackRowsNotTaken(_rowsNotTakenMark);
         _rowsNotTakenMark = -1;
+
+        if (_placeRowsNotedAt >= 0)
+        {
+            _rowsNotedAt!.Remove(_placeRowsNotedAt);
+            _placeRowsNotedAt = -1;
+        }
 
         foreach (var number in mark.Refused)
         {
@@ -1179,13 +1188,17 @@ internal sealed partial class PdfFileReader
     /// Keeps the rows not taken the reading of a place the search took noted, held until a proof asks: the place is a
     /// section of the file's, and so are its rows.
     /// </summary>
-    private void KeepRowsNotTaken() => _rowsNotTakenMark = -1;
+    private void KeepRowsNotTaken()
+    {
+        _rowsNotTakenMark = -1;
+        _placeRowsNotedAt = -1;
+    }
 
     /// <summary>
-    /// What the reading of a place refused, how many rows not taken were held before it, whether the index was incomplete
-    /// before it, and whether a guard had cut the chain.
+    /// What the reading of a place refused, whether the index was incomplete before it, and whether a guard had cut the
+    /// chain.
     /// </summary>
-    private readonly record struct IndexMark(List<int> Refused, int RowsNotTaken, bool Incomplete, bool CutByGuard);
+    private readonly record struct IndexMark(List<int> Refused, bool Incomplete, bool CutByGuard);
 
     /// <summary>What the scan's memo says of a place the search near an offset found (<see cref="CheckPlace"/>).</summary>
     private enum PlaceCheck
