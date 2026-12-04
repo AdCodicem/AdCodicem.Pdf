@@ -484,6 +484,51 @@ internal static class HybridFiles
     }
 
     /// <summary>
+    /// #473's shapes. Where <paramref name="linearized"/>, a one-page document whose first-page table, at <c>Older</c>, starts
+    /// the file, indexes object 6, names through <c>/XRefStm</c> cross-reference stream 5, at <c>Stream</c>, written past it,
+    /// which places object 6, <c>(old six)</c>, and through <c>/Prev</c> the main table at the end of that revision, which
+    /// indexes objects 1 to 3 and the stream; otherwise a one-page document whose first table, at <c>Older</c>, indexes
+    /// objects 1 to 3 and names stream 5 through <c>/XRefStm</c>, written past it, then the revision that writes the stream
+    /// and its own table, which names the stream through <c>/XRefStm</c> and the first table through <c>/Prev</c>. Then an
+    /// update writes object 6, <c>(new six)</c>, at <c>Between</c>, its table copying the <c>/XRefStm</c> and naming the
+    /// first-page table, or the stream's own table, through <c>/Prev</c>; and the newest table, at <c>Newest</c>, indexes object
+    /// 7 and copies the <c>/XRefStm</c>. Offsets in the first table are written in ten digits.
+    /// </summary>
+    public static (byte[] File, long Stream, long Older, long Between, long Newest) CopyingAnXRefStmNamedBeforeItsStream(bool linearized)
+    {
+        const string StreamAt = "SSSSSSSSSS";
+        const string MainAt = "MMMMMMMMMM";
+        var file = new HandWrittenFile(version: "1.5");
+        var first = file.Position;
+        var firstRows = linearized ? "6 1\nOOOOOOOOOO 00000 n \n" : "1 3\nCCCCCCCCCC 00000 n \nPPPPPPPPPP 00000 n \nGGGGGGGGGG 00000 n \n";
+        var firstPrev = linearized ? $" /Prev {MainAt}" : string.Empty;
+        file.Raw($"xref\n0 1\n0000000000 65535 f \n{firstRows}trailer\n<< /Size 8 /Root 1 0 R /XRefStm {StreamAt}{firstPrev} >>\n");
+        var (catalog, pages, page) = Page(file);
+        var six = file.Object(6, "(old six)");
+        var stream = file.Position;
+        var rows = StreamRows((1, six, 0));
+        file.Object(5, Invariant($"<< /Type /XRef /Size 7 /W [1 4 2] /Index [6 1] /Length {rows.Length} >>\nstream\n{rows}\nendstream"));
+        var own = file.Position;
+        file.Raw(linearized
+            ? Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(page)}5 1\n{Row(stream)}trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{first}\n%%EOF\n")
+            : Invariant($"xref\n0 1\n0000000000 65535 f \n5 1\n{Row(stream)}trailer\n<< /Size 8 /Root 1 0 R /Prev {first} /XRefStm {stream} >>\nstartxref\n{own}\n%%EOF\n"));
+        var newSix = file.Object(6, "(new six)");
+        var between = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(newSix)}trailer\n<< /Size 8 /Root 1 0 R /Prev {(linearized ? first : own)} /XRefStm {stream} >>\nstartxref\n{between}\n%%EOF\n"));
+        var seven = file.Object(7, "(seven)");
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n7 1\n{Row(seven)}trailer\n<< /Size 8 /Root 1 0 R /Prev {between} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+        var text = Encoding.Latin1.GetString(file.Bytes)
+            .Replace(StreamAt, Invariant($"{stream:D10}"), StringComparison.Ordinal)
+            .Replace(MainAt, Invariant($"{own:D10}"), StringComparison.Ordinal)
+            .Replace("OOOOOOOOOO", Invariant($"{six:D10}"), StringComparison.Ordinal)
+            .Replace("CCCCCCCCCC", Invariant($"{catalog:D10}"), StringComparison.Ordinal)
+            .Replace("PPPPPPPPPP", Invariant($"{pages:D10}"), StringComparison.Ordinal)
+            .Replace("GGGGGGGGGG", Invariant($"{page:D10}"), StringComparison.Ordinal);
+        return (Encoding.Latin1.GetBytes(text), stream, linearized ? first : own, between, newest);
+    }
+
+    /// <summary>
     /// <see cref="CopyingAnXRefStmPastUpdates"/> with the older link gone stale the other way: an update's table names,
     /// through <c>/XRefStm</c>, the stream the newest revision writes past it, object 6 again, which the newest table names
     /// as its own; <paramref name="between"/> updates past the older table write object 6 too. Every offset the older table

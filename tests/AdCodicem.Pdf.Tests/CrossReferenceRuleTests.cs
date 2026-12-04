@@ -1943,6 +1943,26 @@ public class CrossReferenceRuleTests
                 $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of the cross-reference table at offset {tables[1]}, which the chain read between the two, and an object both give reads as the stream gives it.")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stream_copied_past_an_update_is_stale_where_a_table_before_it_names_it_too(bool linearized)
+    {
+        // The stream is named first by a table written before it: a linearized file's first-page table, which names its own
+        // revision's stream past it and, through /Prev, the main table past that stream; or a first table older than the
+        // stream, the stream's own table naming it after it. An update rewrites object 6, which the stream indexes, and copies
+        // the /XRefStm, and so does the newest table. Read with the newest table, the stream's rows stand over the update's,
+        // and the copy is stale, its older table the first-page table, or the stream's own (#473).
+        var (file, stream, older, between, newest) = HybridFiles.CopyingAnXRefStmNamedBeforeItsStream(linearized);
+        using var document = PdfDocument.Open(file);
+
+        document.GetObject(new PdfObjectId(6)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("old six");
+        FindingsOf(document).Where(finding => finding.RuleId == PdfValidationRuleIds.XRefHybridStreamStale)
+            .Select(finding => (finding.RuleId, finding.Severity, finding.Position, finding.Message)).Should().Equal(
+            (PdfValidationRuleIds.XRefHybridStreamStale, PdfValidationSeverity.Warning, (long?)newest, Invariant(
+                $"The /XRefStm of the cross-reference table at offset {newest} names the cross-reference stream at offset {stream}, which the older table at offset {older} names too: read with the newer table, the stream's rows stand over those of the cross-reference table at offset {between}, which the chain read between the two, and an object both give reads as the stream gives it.")));
+    }
+
     [Fact]
     public void A_stream_an_older_table_names_past_itself_is_not_stale_at_the_newer_table_that_names_it_as_its_own()
     {
