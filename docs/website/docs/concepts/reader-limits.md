@@ -106,13 +106,16 @@ falls short by, and the section is measured from its first token — a stream's 
 classic table's rows from its `xref` keyword, toward `MaxXRefSectionLength` alone
 ([#289](https://github.com/AdCodicem/AdCodicem.Pdf/issues/289),
 [#295](https://github.com/AdCodicem/AdCodicem.Pdf/issues/295)). Where `MaxTrailerLength` cuts what lies at that offset
-before it says whether it is a section — the white space running on past the bound, the object's header, or its value
-before the value says what it is —, the section is the guard's: cut where it is named and not looked for nearby, where a
+before it says whether it is a section — the white space running on past the bound, the object's header, its value
+before the value says what it is, or a dictionary it leaves open, whatever its `/Type`, whose `/W` may lie past the cut
+([#429](https://github.com/AdCodicem/AdCodicem.Pdf/issues/429)) —, the section is the guard's: cut where it is named and not looked for nearby, where a
 search would read past the guard and may take another section, the chain ending there as at any section a guard cuts;
 for the one `startxref` names, which leaves the chain no section, the index is rebuilt, and the validator says it
-checked the chain in part. What the reading tells before the cut stays the file's: a value that starts as no dictionary
-is no cross-reference stream however it goes on. Where the reading does not take what the cut left for a section — a
-dictionary whose `/Type`, written whole before the cut, names another type, or a token no header starts with —, no
+checked the chain in part. So is a place the search near an offset tries that the guard cuts before it says what it
+is: the search ends there, rather than take a place farther off, read past the guard
+([#429](https://github.com/AdCodicem/AdCodicem.Pdf/issues/429)). What the reading tells before the cut stays the
+file's: a value that starts as no dictionary is no cross-reference stream however it goes on. Where the reading does not
+take what the cut left for a section — a dictionary read whole before the cut, or a token no header starts with —, no
 cross-reference stream passed over near a hybrid table's `/Prev` is reported anywhere in the document: the cut may have
 hidden a link the chain would follow, which the reader cannot tell without reading past the guard
 ([#279](https://github.com/AdCodicem/AdCodicem.Pdf/issues/279)). The reference says what each cut is taken for:
