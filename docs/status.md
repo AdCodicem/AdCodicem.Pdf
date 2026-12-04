@@ -1061,12 +1061,18 @@ One pull request per batch, each design question put to the maintainer after mea
      `security.permissions-invalid`; after a rebuild of an encrypted document, a reference to what an object stream the
      rebuild could not decode may hold is left unjudged, `xref.checked-in-part` counting such references. Its review, one
      round, filed [#514] under M02, placed in the third pull request, which shares its rules' files.
-   - The second pull request, annotations and destinations, on `claude/m02-slice-5`: `annotation.widget-field-missing`,
+   - The second pull request, annotations and destinations, [#521]: `annotation.widget-field-missing`,
      `destination.target-invalid` and `destination.name-unresolved`, read by one navigation walk (`NavigationWalk`) over
      the outline, `/OpenAction`, `/AA`, the pages' annotations, actions and their `/Next`, the form's fields and the
      named destinations; the `destination` family added to ADR 36's. Six documents gain a finding, each checked against
      qpdf's uncompressed output and an independent walk: names no tree defines (two LaTeX articles), pages given as names
      (two Word theses through Quartz), a page number in a local destination (wkhtmltopdf), a page outside the tree.
+   - The third pull request, metadata dates with [#514], on `claude/m02-slice-5`: `metadata.date-malformed` over every
+     value the Arlington model types as a date and nothing else, read as poppler reads one (`DateSyntax`); an encrypted
+     document's dates, or a rebuilt one's that may be ciphertext, left unjudged. [#514]'s faults of the first pull
+     request's rules mended: guards honored in the encryption dictionary and `/ID`, Revision 2's permissions, AESV4 under
+     Version 6, an update's trailer that drops the `/ID`. Three corpus documents gain the finding. The `/Info`–XMP check
+     moved to M20 by ADR 36's amendment. Review: two rounds; mutation: [#543] filed under M23.
 7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once — done on
    2026-12-03 (journal of 2026-12-03). Settled with
    the maintainer on 2026-12-02: `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, written by
@@ -1488,3 +1494,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
 [#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
 [#536]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/536
+[#521]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/521
+[#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543
