@@ -4572,6 +4572,55 @@ public class ReaderLimitsTests
         opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitNestingDepth);
     }
 
+    [Fact]
+    public void Under_ThrowOnLimit_a_rebuild_throws_the_nesting_cut_of_the_newest_trailer_it_merges_first()
+    {
+        // Two tables, both xref keywords damaged: the older trailer gives a value nested 129 dictionaries deep, the newer one
+        // 129 arrays. The rebuild merges the newest trailer first, and holds its cut; the older one's, met next, is not held
+        // in its place.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages), [3] = file.Object(3, "(three)") };
+        file.Table(4, rows, "/Size 4 /Root 1 0 R /Deep " + new StringBuilder().Insert(0, "<< /A ", 129) + new StringBuilder().Insert(0, " >>", 129));
+        file.Table(4, rows, "/Size 4 /Root 1 0 R /Deep " + new string('[', 129) + new string(']', 129));
+        var bytes = file.Bytes;
+
+        for (var at = OffsetOf(bytes, "\nxref"); at >= 0; at = bytes.AsSpan(at + 1).IndexOf("\nxref"u8) is var next and >= 0 ? at + 1 + next : -1)
+        {
+            bytes[at + 4] = (byte)'g';
+        }
+
+        var opening = () => PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true }).Dispose();
+
+        opening.Should().Throw<PdfLimitExceededException>().Which.Message.Should().StartWith("An array nested inside ");
+    }
+
+    [Fact]
+    public void Under_ThrowOnLimit_the_cuts_after_the_first_in_one_parse_cost_no_message_of_their_own()
+    {
+        // Object 3 holds, inside 128 arrays, 2,000 or 8,000 arrays each nested past the bound, read under ThrowOnLimit: the
+        // first cut's message is the one thrown, and nothing reports the others, so that none is formatted for nothing — a
+        // file can cut a container every few bytes.
+        Allocated(8_000).Should().BeLessThan(Allocated(2_000) + (512 * 1024), "the cuts after the first are counted, not worded");
+
+        static long Allocated(int cuts)
+        {
+            var nested = new string('[', 128) + new StringBuilder().Insert(0, "[]", cuts) + new string(']', 128);
+            var bytes = new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, nested).BuildClassic(rootNumber: 1);
+
+            return Allocations.Least(
+                () => PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true }),
+                static document =>
+                {
+                    using (document)
+                    {
+                        return ReadPastGuard(document!, 3)!.Code;
+                    }
+                },
+                out _,
+                out _);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
