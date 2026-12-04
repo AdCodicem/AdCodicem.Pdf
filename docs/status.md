@@ -908,7 +908,7 @@ One pull request per batch, each design question put to the maintainer after mea
        2026-12-03).
    46. [#452] and [#453]: the edges of [#387]'s bound — a header whose `obj` touches the window's edge, and the mutants
        of the memo of cut headers no test of batch 38 kills —, opened on 2026-11-26 for the two batch 38 filed and no
-       batch held.
+       batch held — done, in its pull request (journal of 2026-12-04), which filed [#561] under M23.
    47. [#471], [#472], [#473], [#474] and [#475]: what batch 31's third pull request left — a revision's own stream
        its table's rows do not tell (an `/XRefStm` copied past updates, a reading from inside its number), the table
        telling an older stream in the search near a `/Prev` (its side, its trailer's lexing, a dropped stream's
@@ -1518,6 +1518,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
 [#521]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/521
 [#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543
+[#561]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/561
 [#530]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/530
 [#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
