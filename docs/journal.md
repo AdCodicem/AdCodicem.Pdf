@@ -28,9 +28,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Rounds.** Two (ADR 54). Round 1, three lenses (reader, validator, real damage over about 1,900 damaged files and the
   corpus, the objects served as on `main`): no blocker, major or minor; two nits, both on `main` already, filed. Round
   2, on the depth fix: no findings.
-- **Mutation.** 93 mutants over the batch's defenses: 64 killed, 21 killed by tests written for them, 8 equivalent,
-  checked by a second agent. Of #414's and #459's twelve: eight killed, two equivalent, two filed.
-- **Filed.** [#552] and [#553] (review nits, on `main` already) and [#554] (mutants), under M23.
+- **Mutation.** 93 mutants over the batch's defenses: 64 killed, 21 killed by tests written for them, 5 equivalent,
+  checked by a second agent, who overturned 3 more (the choice of read in `Assess`, which only the reader's cache tells
+  apart), filed as [#555]. Of #414's and #459's twelve: eight killed, two equivalent, two filed.
+- **Filed.** [#552] and [#553] (review nits, on `main` already), [#554] and [#555] (mutants), under M23.
 
 ## 2026-12-03 — Batch 45: filter reports of deferred and undecodable streams
 
@@ -2384,3 +2385,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#552]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/552
 [#553]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/553
 [#554]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/554
+[#555]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/555
