@@ -889,7 +889,8 @@ One pull request per batch, each design question put to the maintainer after mea
        defenses no test tells apart yet.
    42. [#420], [#421], [#422], [#423], [#450] and [#451]: the parser at a guard's edge — a string or a delimiter left
        undecided, a whole token's syntax report, a signed generation —, a trailer `/Root` the guard parts, and, which
-       batch 38 filed, the headers settling reads and a guard reported at a place several rows share.
+       batch 38 filed, the headers settling reads and a guard reported at a place several rows share — done, in [#541] (journal of
+       2026-12-04), which filed [#544], [#545] and [#546] under M23.
    43. [#428], [#429], [#430], [#431], [#435] and [#449]: the chain and the loads at guards — white space before a
        header, a trailer cut not taken for a section, the chain's own stop, a deferred `/Length` after a rebuild, the
        first section's report — and, which batch 38 filed, the chain's stale rows a load counts after a rebuild.
@@ -918,7 +919,8 @@ One pull request per batch, each design question put to the maintainer after mea
    50. [#531]: a rebuilt document's object streams and cross-reference streams, which the stream length rules batch 49
        widened do not reach once the index is rebuilt — a truncated object stream or cross-reference stream left without
        `stream.end-unconfirmed` —, a real-file shape, opened on 2026-12-03, alone: no open batch shares the list of judged
-       streams batch 49 wrote, and batch 39, whose rebuild it follows, is under way.
+       streams batch 49 wrote, and batch 39, whose rebuild it follows, is under way — done, in its pull request (journal
+       of 2026-12-03), which filed [#540] under M23.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1490,6 +1492,11 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#532]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/532
 [#533]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/533
 [#534]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/534
+[#541]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/541
+[#544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/544
+[#545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/545
+[#546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/546
+[#540]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/540
 [#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
 [#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
 [#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539

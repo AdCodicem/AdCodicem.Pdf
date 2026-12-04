@@ -553,9 +553,10 @@ internal ref struct PdfObjectParser
         {
             _truncated = true;
 
-            // What a guard's edge parted of a name, a number or a keyword — "/Flate" of "/FlateDecode", "1" of "15" or of
-            // "1.5" — is none the file wrote: it is dropped, as a value missing at the edge is (#279).
-            if (_guardEdge && token.Kind is PdfTokenKind.Name or PdfTokenKind.Integer or PdfTokenKind.Real or PdfTokenKind.Keyword)
+            // What a guard's edge parted of a token — "/Flate" of "/FlateDecode", "1" of "15" or of "1.5", "(ab" of "(abc)",
+            // the ">" of ">>" — is none the file wrote: it is dropped, as a value missing at the edge is (#279). An array or a
+            // dictionary it opens is read as one left open there.
+            if (_guardEdge && token.Kind is not (PdfTokenKind.ArrayStart or PdfTokenKind.DictionaryStart))
             {
                 _parted = true;
                 return PdfNull.Instance;
@@ -584,7 +585,7 @@ internal ref struct PdfObjectParser
                 return ParseIntegerOrReference(token, depth);
 
             // A token a window's edge cut is the guard's, or the next window's, to judge: nothing is reported of it.
-            case PdfTokenKind.Real when !double.IsFinite(token.Real) && AtWindowEdge(token):
+            case PdfTokenKind.Real when !double.IsFinite(token.Real) && MayBeCut(token):
                 return PdfNull.Instance;
 
             case PdfTokenKind.Real when !double.IsFinite(token.Real):
@@ -630,7 +631,7 @@ internal ref struct PdfObjectParser
                 return PdfNull.Instance;
 
             default:
-                if (!AtWindowEdge(token) || IsEndObj(token))
+                if (!MayBeCut(token) || IsEndObj(token))
                 {
                     Report(PdfDiagnosticCodes.SyntaxUnexpectedToken, "A token was found where a value was expected.", token.Start);
                 }
@@ -682,8 +683,11 @@ internal ref struct PdfObjectParser
         }
 
         // The buffer ended before the look-ahead could tell: "12 0" may be all there is, or what a window's edge left of
-        // "12 0 R" — or "12 0 R" what it left of "12 0 RG", which a larger window shows (#174).
-        if (third.Kind == PdfTokenKind.EndOfInput || (second.Kind == PdfTokenKind.Integer && third.IsKeyword("R"u8) && !referenced))
+        // "12 0 R" — or "12 0 R" what it left of "12 0 RG", which a larger window shows (#174). At a guard's edge, so may
+        // "12 -", a sign the edge parts being the start of a generation written with it, "12 -0 R".
+        var signParted = SignPartedAtGuardEdge(second);
+
+        if (third.Kind == PdfTokenKind.EndOfInput || (second.Kind == PdfTokenKind.Integer && third.IsKeyword("R"u8) && !referenced) || signParted)
         {
             _truncated = true;
             _lookAheadCut = !_endsData;
@@ -693,7 +697,7 @@ internal ref struct PdfObjectParser
             if (_guardEdge)
             {
                 _parted = true;
-                _lexer.Position = second.Kind == PdfTokenKind.Integer ? second.End : saved;
+                _lexer.Position = second.Kind == PdfTokenKind.Integer || signParted ? second.End : saved;
                 return PdfNull.Instance;
             }
         }
@@ -701,6 +705,14 @@ internal ref struct PdfObjectParser
         _lexer.Position = saved;
         return PdfInteger.Create(token.Integer);
     }
+
+    /// <summary>
+    /// Determines whether <paramref name="token"/> is a run of signs a guard's edge parts — <c>-</c>, <c>+</c>, or several,
+    /// which the lexer reads as one token —: the start of an integer the data goes on with past the edge (#422).
+    /// </summary>
+    private readonly bool SignPartedAtGuardEdge(PdfToken token) =>
+        _guardEdge && token.Kind == PdfTokenKind.Keyword && token.End >= _memory.Length && !EndsAtGuardEdge(token) &&
+        !_memory.Span[token.Start..token.End].ContainsAnyExcept((byte)'+', (byte)'-');
 
     /// <summary>Parses an array whose <c>[</c> starts at <paramref name="openedAt"/>, inside <paramref name="depth"/> containers.</summary>
     private PdfObject ParseArray(int depth, int openedAt)
@@ -850,7 +862,7 @@ internal ref struct PdfObjectParser
                     ReportIfUnterminated(keyToken, "a hexadecimal string", depth + 1);
                 }
 
-                if (!AtWindowEdge(keyToken))
+                if (!MayBeCut(keyToken))
                 {
                     Report(PdfDiagnosticCodes.SyntaxUnexpectedToken, "A dictionary key was not a name.", keyToken.Start);
                 }
@@ -930,14 +942,14 @@ internal ref struct PdfObjectParser
         var next = _lexer.Read();
 
         // A member's window that a guard ended may have left a stream keyword after the dictionary past it, or cut one — a
-        // keyword it reaches that begins "stream", or is "stream" with a regular byte after it in the decoded data —: the
-        // member is cut there, as an object written in the file whose window ends after its value is. What else follows is
-        // whole wherever it lies, or cannot be a stream keyword however it goes on; "stream" the data goes on past with no
-        // regular byte is the keyword, as under a larger window (#282).
+        // keyword it reaches that "stream" begins with, which a regular byte follows in the decoded data —: the member is cut
+        // there, as an object written in the file whose window ends after its value is. What else follows is whole wherever
+        // it lies, or cannot be a stream keyword however it goes on: "stream" the data goes on past with no regular byte is
+        // the keyword, as under a larger window (#282), and "str" so followed is none (#421).
         if (_member is not null && !_endsData &&
             (next.Kind is PdfTokenKind.EndOfInput ||
              (next.Kind is PdfTokenKind.Keyword && next.End >= _memory.Length && "stream"u8.StartsWith(next.Text) &&
-              !IsWholeKeyword(next, "stream"u8))))
+              !IsWholeKeyword(next, next.Text))))
         {
             _truncated = true;
             _lexer.Position = afterDictionary;
@@ -1875,7 +1887,7 @@ internal ref struct PdfObjectParser
     {
         var name = PdfName.Get(PdfStringDecoder.DecodeName(token.Text, out var badEscape));
 
-        if (badEscape >= 0 && !AtWindowEdge(token))
+        if (badEscape >= 0 && !MayBeCut(token))
         {
             Report(
                 PdfDiagnosticCodes.SyntaxNameEscapeInvalid,
@@ -1893,7 +1905,7 @@ internal ref struct PdfObjectParser
     {
         var bytes = PdfStringDecoder.DecodeHex(token.Text, out var firstStray, out var strays);
 
-        if (strays > 0 && !AtWindowEdge(token))
+        if (strays > 0 && !MayBeCut(token))
         {
             Report(
                 PdfDiagnosticCodes.SyntaxHexStringInvalid,
@@ -1987,17 +1999,30 @@ internal ref struct PdfObjectParser
 
     /// <summary>
     /// Determines whether <paramref name="token"/>, which reaches the end of the buffer, ends there where that end is a
-    /// guard's edge: a closed string, whole wherever it ends, or a name, a real or a keyword that the file — or the decoded
-    /// data, for an object stream member — goes on past with no regular byte (#282). Any other token that edge reaches is
-    /// parted, and a name, a number or a keyword so parted is dropped (#279). An integer is not asked: whole, it is followed
-    /// by the edge, which leaves undecided whether it starts a reference, and is dropped all the same (#262).
+    /// guard's edge: a closed string, or a delimiter no byte past it extends — <c>]</c>, <c>&gt;&gt;</c>, <c>{</c>,
+    /// <c>}</c>, <c>)</c> —, whole wherever it ends, or a name, a real or a keyword that the file — or the decoded data, for
+    /// an object stream member — goes on past with no regular byte (#282). Any other token that edge reaches is parted, and
+    /// dropped as none the file wrote (#279): a name, a number or a keyword cut short, a string the edge leaves open — a lone
+    /// <c>&lt;</c> among them, which may open a dictionary —, and a lone <c>&gt;</c>, which may be the first byte of
+    /// <c>&gt;&gt;</c>. A whole token is judged as under a larger window, its syntax reported (<see cref="MayBeCut"/>). An
+    /// integer is not asked: whole, it is followed by the edge, which leaves undecided whether it starts a reference, and is
+    /// dropped all the same (#262).
     /// </summary>
     private readonly bool EndsAtGuardEdge(PdfToken token) => _guardEdge && token.Kind switch
     {
         PdfTokenKind.LiteralString or PdfTokenKind.HexString => token.End - token.Start - token.Text.Length == 2,
         PdfTokenKind.Name or PdfTokenKind.Real or PdfTokenKind.Keyword => _fileEdge is { } edge && edge.TokenEndsAt(_baseOffset + token.End),
+        PdfTokenKind.ArrayEnd or PdfTokenKind.DictionaryEnd or PdfTokenKind.BraceOpen or PdfTokenKind.BraceClose => true,
+        PdfTokenKind.Unknown => _memory.Span[token.Start] != (byte)'>',
         _ => false,
     };
+
+    /// <summary>
+    /// Determines whether <paramref name="token"/> may be one a window's edge cut, or comes after the parse met that edge
+    /// (<see cref="AtWindowEdge"/>), so that what it seems to be is no fault of the file's and its syntax is not reported:
+    /// not where the edge is a guard's that the token ends at, which judges it whole (<see cref="EndsAtGuardEdge"/>).
+    /// </summary>
+    private readonly bool MayBeCut(PdfToken token) => PastWindowEdge || (!_endsData && token.End >= _memory.Length && !EndsAtGuardEdge(token));
 
     /// <summary>
     /// Determines whether <paramref name="token"/> is <c>endobj</c>, and whole: one that reaches the end of a buffer that is

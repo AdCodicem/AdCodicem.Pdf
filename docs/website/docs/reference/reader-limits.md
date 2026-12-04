@@ -386,17 +386,27 @@ cut, you can rely on this
 ([`MaxObjectLength`](api/AdCodicem.Pdf.Documents.PdfReaderLimits.md#AdCodicem_Pdf_Documents_PdfReaderLimits_MaxObjectLength)
 says which tokens are kept, and how the byte past the bound decides):
 
-- No value you read holds a token the bound parts, nor an integer the bound reaches or that may start a reference past
-  it, whole as it may be: such a token is left out of its array, leaves its key out of its dictionary, and reads as
-  null alone ([#262](https://github.com/AdCodicem/AdCodicem.Pdf/issues/262),
-  [#279](https://github.com/AdCodicem/AdCodicem.Pdf/issues/279)).
-- Any other token reads as written — but at the end of data a guard cut, where no byte says a name, a real or a keyword
-  ends, one that reaches it is taken as parted —: an object stream member that ends at `MaxObjectLength` reads as under
-  a larger bound, not cut and nothing reported, unless it ends with an integer, or with a dictionary a `stream` keyword
-  may follow past the bound ([#282](https://github.com/AdCodicem/AdCodicem.Pdf/issues/282)); and a keyword longer than
-  `stream` is never read as one ([#294](https://github.com/AdCodicem/AdCodicem.Pdf/issues/294)).
-- A string, an array or a dictionary the bound leaves open is kept as far as it was read; what holds it is one the
-  guard cut, reported under its code.
+- No value you read holds a token the bound parts — a string it leaves open, or a lone `>` that may be half of `>>`,
+  among them —, nor an integer the bound reaches or that may start a reference past it, whole as it may be, a sign that
+  may start its generation included: such a token is left out of its array, leaves its key out of its dictionary, and
+  reads as null alone ([#262](https://github.com/AdCodicem/AdCodicem.Pdf/issues/262),
+  [#279](https://github.com/AdCodicem/AdCodicem.Pdf/issues/279),
+  [#420](https://github.com/AdCodicem/AdCodicem.Pdf/issues/420),
+  [#422](https://github.com/AdCodicem/AdCodicem.Pdf/issues/422)).
+- Any other token reads, and is reported, as written — but at the end of data a guard cut, where no byte says a name, a
+  real or a keyword ends, one that reaches it is taken as parted —: an object stream member that ends at
+  `MaxObjectLength` reads as under a larger bound, with what a larger bound reports of its syntax and nothing cut,
+  unless it ends with an integer, or with a dictionary a `stream` keyword may follow past the bound
+  ([#282](https://github.com/AdCodicem/AdCodicem.Pdf/issues/282),
+  [#421](https://github.com/AdCodicem/AdCodicem.Pdf/issues/421)); and a keyword longer than `stream` is never read as
+  one ([#294](https://github.com/AdCodicem/AdCodicem.Pdf/issues/294)).
+- An array or a dictionary the bound leaves open is kept as far as it was read; what holds it is one the guard cut,
+  reported under its code.
+- A guard reached on a header that several entries place at one offset is reported once there, naming none of the
+  objects ([#451](https://github.com/AdCodicem/AdCodicem.Pdf/issues/451)); and a `/Root` a guard hides — the trailer's
+  bound cutting it, or another guard keeping a trailer or the object it names unread — is reported as the guard alone,
+  the catalog found as before
+  ([#423](https://github.com/AdCodicem/AdCodicem.Pdf/issues/423)).
 
 ## `ThrowOnLimit`
 
