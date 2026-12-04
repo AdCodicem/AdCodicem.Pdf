@@ -13,7 +13,8 @@ namespace AdCodicem.Pdf.Validation;
 /// <remarks>
 /// <para>
 /// Pages are counted as the tree lists them, the way qpdf walks it: a kid that is null, names an object the file
-/// lacks, or is neither a page nor a node takes the place of a page, one with nothing on it; a node or a page listed
+/// lacks — under a generation other than the one its object carries too, which names no object of the tree (#185) —, or
+/// is neither a page nor a node takes the place of a page, one with nothing on it; a node or a page listed
 /// twice counts each time it is listed; a kid that loops back to a node above it counts for nothing. A node is a
 /// dictionary with a <c>/Kids</c> array or of <c>/Type /Pages</c>; any other dictionary the tree lists is a page. A count
 /// past what a <see langword="long"/> holds stays at its greatest, and no <c>/Count</c> is judged past it.
@@ -262,7 +263,7 @@ internal sealed class PageTreeWalk
             // and the reader could not produce is the index's, and one a guard left out of the index, or cut short of a
             // dictionary — before its value, or in a value such as the "12" of "12 0 R" —, the guard's: either leaves the
             // tree unknown.
-            Partial |= id.Number > 0 &&
+            Partial |= id.Number > 0 && !_reader.NamesAnotherGeneration(id) &&
                 ((root is PdfNull && _reader.GetPresence(id.Number) is ObjectPresence.Unproduced or ObjectPresence.Unindexed) ||
                     _reader.IsCutAtLimit(id.Number));
             return;
@@ -336,6 +337,25 @@ internal sealed class PageTreeWalk
                         index,
                         page,
                         Invariant($"names object {reference.Id.Number}, whose chain of references {PdfFileReader.DescribeChainCut(loopsBackTo)}, which reads as null"));
+                }
+
+                return;
+            }
+
+            // A kid naming a generation other than the one its object carries names an object the file lacks, not the
+            // object of its number (#185): the tree's nodes and pages are each walked under the generation they carry, so
+            // that the sets below, kept by number, never take one for the other.
+            if (_reader.TryGetCarriedGeneration(id.Number, out var carried) && carried != id.Generation)
+            {
+                if (InvalidSlot(frame, out var otherGeneration))
+                {
+                    KeepInvalidSlot(
+                        frame,
+                        index,
+                        otherGeneration,
+                        reference.Id == id
+                            ? Invariant($"names object {id.Number} {id.Generation}, which the file lacks, the object numbered {id.Number} carrying generation {carried}")
+                            : Invariant($"names object {reference.Id.Number}, which leads to object {id.Number} {id.Generation}, which the file lacks, the object numbered {id.Number} carrying generation {carried}"));
                 }
 
                 return;
@@ -870,7 +890,9 @@ internal sealed class PageTreeWalk
 
         var given = dictionary.GetRaw(PdfName.Parent);
 
-        if ((given is PdfReference listing && listing.Id.Number == parent.Id.Number) || !ParentFaults.Take())
+        // A /Parent under a generation other than the one the node listing it carries names an object the file lacks (#185).
+        if ((given is PdfReference listing && listing.Id.Number == parent.Id.Number && !_reader.NamesAnotherGeneration(listing.Id)) ||
+            !ParentFaults.Take())
         {
             return;
         }
@@ -878,6 +900,8 @@ internal sealed class PageTreeWalk
         var fault = given switch
         {
             null => "has no /Parent",
+            PdfReference named when _reader.TryGetCarriedGeneration(named.Id.Number, out var carried) && carried != named.Id.Generation =>
+                Invariant($"gives /Parent {named.Id.Number} {named.Id.Generation} R, which the file lacks, the object numbered {named.Id.Number} carrying generation {carried}"),
             PdfReference named => Invariant($"gives /Parent {named.Id.Number} {named.Id.Generation} R"),
             var other => $"has {RuleText.Kind(other)} for /Parent",
         };
@@ -901,7 +925,7 @@ internal sealed class PageTreeWalk
         {
             null or PdfNull => null,
             PdfReference reference when reference.Resolve() is PdfNull &&
-                _reader.GetPresence(reference.Id.Number) == ObjectPresence.Defined &&
+                _reader.GetReferencePresence(reference.Id) == ObjectPresence.Defined &&
                 !NamesHiddenObject(reference) => null,
             var value => value,
         };
@@ -939,12 +963,15 @@ internal sealed class PageTreeWalk
 
         for (var index = 0; index < 4; index++)
         {
+            // Resolved first: a corner under a generation its object does not carry is told once that object is read.
+            var corner = array.Resolved(index);
+
             if (NamesHiddenObject(array[index]))
             {
                 continue;
             }
 
-            switch (array.Resolved(index))
+            switch (corner)
             {
                 case PdfInteger integer:
                     corners[index] = integer.Value;
@@ -1083,11 +1110,10 @@ internal sealed class PageTreeWalk
     /// <summary>
     /// Determines whether <paramref name="value"/> names an object a guard kept from the reader: one a limit cut, which is
     /// unknown whatever was read of it — nothing, the <c>12</c> of <c>12 0 R</c>, an array cut short —, or one a guard left
-    /// out of the index.
+    /// out of the index. A reference under a generation other than the one its object carries names none, whatever a guard
+    /// did to the object of its number: call it once the reference is resolved, which reads that object (#185).
     /// </summary>
-    private bool NamesHiddenObject(PdfObject? value) =>
-        value is PdfReference reference && reference.Target().Number is var number &&
-        (_reader.IsCutAtLimit(number) || _reader.GetPresence(number) == ObjectPresence.Unindexed);
+    private bool NamesHiddenObject(PdfObject? value) => value is PdfReference reference && _reader.LeftByGuard(reference);
 
     private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 

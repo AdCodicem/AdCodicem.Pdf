@@ -698,13 +698,15 @@ internal sealed class ArlingtonWalk
     /// object expanded once; an indirect one the first time any tree meets it, which is remembered — by the object
     /// <see cref="Classify"/> judges, the one a chain of references leads to, which many chains may lead to (#173).
     /// </summary>
-    private bool Enters(PdfObject value) => value is not PdfReference reference || _treeNodes.Add(JudgedNumber(reference));
+    private bool Enters(PdfObject value) =>
+        value is not PdfReference reference || (JudgedNumber(reference) is var number && number != 0 && _treeNodes.Add(number));
 
     /// <summary>
     /// Gives the number of the object <see cref="Classify"/> judges for <paramref name="reference"/>: the one a chain of
     /// references from it leads to; the one it names where its value is no reference, a limit cut it, or <see cref="Classify"/>
     /// found its chain reaches no value. A chain not classified yet is not read past its last link for it: one that reaches no
-    /// value is unknown, and its node never expanded, by whatever number it is remembered (#173).
+    /// value is unknown, and its node never expanded, by whatever number it is remembered (#173). 0 where the reference, or
+    /// the chain from it, names a generation other than the one its object carries: no object, nothing to expand (#185).
     /// </summary>
     private int JudgedNumber(PdfReference reference)
     {
@@ -712,10 +714,19 @@ internal sealed class ArlingtonWalk
 
         if (_chainTargets?.TryGetValue(number, out var known) == true)
         {
-            return known.Number == 0 ? number : known.Number;
+            return _reader.NamesAnotherGeneration(reference.Id) ? 0
+                : known.Number == 0 ? number
+                : _reader.NamesAnotherGeneration(known) ? 0
+                : known.Number;
         }
 
-        return _reader.GetObject(reference.Id) is not PdfReference || _reader.IsCutAtLimit(number) ? number : reference.Target().Number;
+        if (_reader.GetObject(reference.Id) is not PdfReference || _reader.IsCutAtLimit(number))
+        {
+            return _reader.NamesAnotherGeneration(reference.Id) ? 0 : number;
+        }
+
+        var target = reference.Target();
+        return _reader.NamesAnotherGeneration(target) ? 0 : target.Number;
     }
 
     /// <summary>Whether an object, which <see cref="Classify"/> has resolved, was cut by a reader limit; never for a direct value.</summary>
@@ -1131,13 +1142,16 @@ internal sealed class ArlingtonWalk
     /// for a <c>null</c> the file writes, <see cref="ValueClass.Unknown"/> for one the file lacks or the reader could
     /// not produce. Through a chain of references, the value is the object the chain leads to, whose value a resolution
     /// gives; one that reaches no value — looping, or too long — is unknown, as an object a limit cut: nothing is judged of
-    /// it, and the chain is <see cref="PdfValidationRuleIds.ObjectReferenceChainUnresolved"/>'s (#173).
+    /// it, and the chain is <see cref="PdfValidationRuleIds.ObjectReferenceChainUnresolved"/>'s (#173). A reference, or a
+    /// chain, that names a generation other than the one its object carries names an object the file lacks, unknown as
+    /// one: it stands for no object, and neither takes nor gives the class of the object of its number, which is remembered
+    /// by number (#185).
     /// </summary>
     /// <param name="raw">The value as its holder holds it.</param>
     /// <param name="resolved">The value resolved, when this call resolved it; null when it was known already.</param>
     /// <param name="number">
     /// The object number of a reference — of the object a chain leads to, or the one it starts from where it reaches no
-    /// value —, or 0 for a direct value.
+    /// value —, or 0 for a direct value, and for a reference or a chain under a generation its object does not carry.
     /// </param>
     private ValueClass Classify(PdfObject raw, out PdfObject? resolved, out int number)
     {
@@ -1150,13 +1164,25 @@ internal sealed class ArlingtonWalk
 
         var id = reference.Id;
         number = id.Number;
+        resolved = null;
+
+        // An object is read before its number is remembered, and its generation known once read: a reference under another
+        // generation is told before what is remembered of the number is taken, and after the first read of it.
+        if (_reader.NamesAnotherGeneration(id))
+        {
+            return Lacked(out number);
+        }
 
         if (_chainTargets?.TryGetValue(number, out var target) == true)
         {
             if (target.Number == 0)
             {
-                resolved = null;
                 return ValueClass.Unknown;
+            }
+
+            if (_reader.NamesAnotherGeneration(target))
+            {
+                return Lacked(out number);
             }
 
             id = target;
@@ -1165,11 +1191,15 @@ internal sealed class ArlingtonWalk
 
         if (_numbers.TryGetValue(number, out var known))
         {
-            resolved = null;
             return (ValueClass)(known & ~Typed);
         }
 
         var value = _reader.GetObject(id);
+
+        if (_reader.NamesAnotherGeneration(id))
+        {
+            return Lacked(out number);
+        }
 
         if (value is PdfReference && !_reader.IsCutAtLimit(number))
         {
@@ -1181,8 +1211,12 @@ internal sealed class ArlingtonWalk
 
             if (cut)
             {
-                resolved = null;
                 return ValueClass.Unknown;
+            }
+
+            if (_reader.NamesAnotherGeneration(id))
+            {
+                return Lacked(out number);
             }
 
             number = id.Number;
@@ -1203,6 +1237,13 @@ internal sealed class ArlingtonWalk
         _numbers[number] = (byte)kind;
         resolved = value;
         return kind;
+
+        // Numbered 0, as a direct value is: it names no object, and nothing a guard did to the object of its number is its.
+        static ValueClass Lacked(out int number)
+        {
+            number = 0;
+            return ValueClass.Unknown;
+        }
     }
 
     /// <summary>The object <paramref name="reference"/> leads to: the one it names, or the one a chain from it leads to.</summary>

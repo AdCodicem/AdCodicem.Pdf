@@ -69,6 +69,37 @@ public class ArlingtonRuleTests
             [PdfValidationRuleIds.ObjectKeyMissing, PdfValidationRuleIds.PageTreePageOrphaned], "the page nothing lists is another fault");
     }
 
+    [Theory]
+    [InlineData("2 1 R")]
+    [InlineData("9 0 R")]
+    public void Pages_under_a_generation_its_object_does_not_carry_are_given_and_name_an_object_the_file_lacks(string pages)
+    {
+        // #185: a reference under another generation names an object the file lacks, as one to a free entry does: the key is
+        // given, and the reference is object.reference-missing's alone.
+        var report = Validate(Pdf($"<< /Type /Catalog /Pages {pages} >>", Root, Page));
+
+        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+        report.Contains(PdfValidationRuleIds.ObjectKeyMissing).Should().BeFalse("the catalog gives /Pages");
+    }
+
+    [Theory]
+    [InlineData("/A 4 1 R /Outlines 4 0 R")]
+    [InlineData("/Outlines 4 0 R /PageLabels 4 1 R")]
+    public void A_reference_under_another_generation_neither_takes_nor_gives_the_class_of_the_object_of_its_number(string entries)
+    {
+        // #185: object 4 carries generation 0. Classes are remembered by number: 4 1 R, met first, must not leave object 4 a
+        // null, nor, met after, take object 4's class.
+        var report = Validate(Pdf(
+            $"<< /Type /Catalog /Pages 2 0 R {entries} >>",
+            Root,
+            Page,
+            "<< /Type /Wrong /Count 0 /Length 0 >>\nstream\n\nendstream"));
+
+        Single(report, PdfValidationRuleIds.ObjectValueTypeWrong).Message.Should().Be(
+            "Object 1 0, a Catalog in the Arlington model, has /Outlines as a stream, where the model wants a dictionary.");
+        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+    }
+
     [Fact]
     public void A_root_typed_pagez_has_a_type_the_model_does_not_list()
     {
