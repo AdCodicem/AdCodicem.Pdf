@@ -25,6 +25,33 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Mutation.** The one defense changed, the keyword's wholeness, mutated back: killed.
 - **Filed.** [#561] under M23.
 - **Slip.** An agent's worktree was committed as a gitlink and removed in the next commit; the squash carries neither.
+## 2026-12-04 — Batch 51: the Arlington walk holds what the reader keeps
+
+- **Paid.** [#309]: `ArlingtonWalk` was breadth-first over every value, its queue keeping what was written inside each
+  object until its turn — 156 MB for 1,000 pages writing 5,000 integers of resources, under a cache of 64 objects
+  (invariant 2).
+- **Design.** The issue's "depth first within an object", keeping the breadth-first typing order as far as levels go:
+  what is written inside an object is checked with it; the objects still to check wait by number in a priority queue,
+  by rank — the level a breadth-first walk of every value reaches them at, twice, one more for the model's universal
+  dictionary or array — then arrival; an object is typed when its best claim comes off the queue, a reference that
+  cannot claim better passed over before it is weighed; an indirect node of a name or number tree waits on a stack,
+  expanded once what is written inside the object being checked is. Not a public API choice: settled by measurement.
+- **Measured.** 1,000 pages: 156 MB → 0.3 MB; a 300-node name tree chain with inline kids: 36 MB → the cache; one with
+  destinations written in its nodes: cache-bound. `HostileInputMemoryTests` holds four shapes.
+- **Corpus.** The exact diff of every `object.*` finding, committed and remote: none lost, no rule set changed; one
+  finding's place in the report moves (pikepdf's cyclic table of contents), pdfmaker707's first occurrence moves (89
+  arrays either way), and OmniPage's USGS paper reports four ActionURI objects rather than one, the universal type now
+  ranking after the model's own at a level, as it lost the one it had to the structure tree first.
+- **Rounds.** Two (ADR 54). Round 1, two majors, each confirmed by a test that failed before its fix: deferred tree
+  nodes expanded before the values written in the nodes already expanded held a whole tree (67.6 MB), and every
+  reference to an object waiting in the queue weighed it again, in time the square of the file (13 s for 130 KB).
+  Round 2, minors: the tree's order held by a test, a universal-choice memo no candidate set reaches removed (a model
+  test holds that none does), the order across trees written down.
+- **Mutation.** Thirteen mutants over the claim checks, the queue's order, the deferral and the universal rank: nine
+  killed (five by tests written for them), two equivalent, checked by a second agent, and a claim condition the queue's
+  order implies removed as dead.
+- **Filed.** Nothing.
+
 
 ## 2026-12-04 — Batch 40: what a cut object holds whole, and what a transient cut leaves behind
 
