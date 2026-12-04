@@ -52,6 +52,11 @@ internal static class ArlingtonText
                 var wrong = $"{subject} has {key} {value}, where {model} wants {Values(tally.Row)}";
                 return single ? wrong + "." : $"{wrong}; {count} {objects} give {key} a value it does not list, the first {where}.";
 
+            case ArlingtonWalk.Rule.DateMalformed:
+                var shown = tally.Detail is PdfString text ? Quote(text) : string.Empty;
+                var malformed = $"{subject} has {key} as the string ({shown}), which no reader reads as a date: ISO 32000-1 writes one D:YYYYMMDDHHmmSSOHH'mm (7.9.4)";
+                return single ? malformed + "." : $"{malformed}; {count} {objects} give {Slot(tally, key)} such a date, the first {where}.";
+
             default:
                 var deprecated = ArlingtonVersion.Format(tally.Row.DeprecatedIn);
                 var declared = ArlingtonVersion.Format(version);
@@ -67,6 +72,7 @@ internal static class ArlingtonText
         ArlingtonWalk.Rule.KeyMissing => "Add the entry, with a value ISO 32000 allows for it.",
         ArlingtonWalk.Rule.ValueTypeWrong => "Give the entry a value of a type ISO 32000 allows for it, or remove it where it is optional.",
         ArlingtonWalk.Rule.TypeValueWrong => "Write the value ISO 32000 gives this kind of object, or remove the entry where it is optional.",
+        ArlingtonWalk.Rule.DateMalformed => "Write the date as D:YYYYMMDDHHmmSSOHH'mm, or remove the entry where it is optional.",
         _ => "Remove the entry, unless readers of earlier versions of PDF need it.",
     };
 
@@ -81,6 +87,20 @@ internal static class ArlingtonText
         tally.Row.IsWildcard || tally.Row.IsRepeating
             ? (tally.Row.Object.IsArray ? "an element" : "a key it leaves open")
             : key;
+
+    /// <summary>Quotes a string's bytes as ASCII, at most 64 of them, a byte outside printable ASCII written as a dot.</summary>
+    private static string Quote(PdfString text)
+    {
+        var bytes = text.Bytes.Span;
+        var shown = new StringBuilder(Math.Min(bytes.Length, 64) + 1);
+
+        foreach (var value in bytes[..Math.Min(bytes.Length, 64)])
+        {
+            shown.Append(value is >= 0x20 and < 0x7F ? (char)value : '·');
+        }
+
+        return bytes.Length > 64 ? shown.Append('…').ToString() : shown.ToString();
+    }
 
     private static string Elements(int count) =>
         count == 1 ? "1 element" : string.Create(CultureInfo.InvariantCulture, $"{count} elements");

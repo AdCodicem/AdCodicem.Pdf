@@ -7,6 +7,37 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-04 — Slice 5, third pull request: metadata dates, with #514
+
+- **Rule.** `metadata.date-malformed` (warning) judges every value the Arlington model types as a date and nothing else:
+  a key the model also allows any text string for is left alone. A date is what poppler reads as one (`DateSyntax`).
+  - It drops a leading `D:`, then reads, as `sscanf` does, a year and the fields that follow.
+  - It checks no range, so a month 42 is a date to it as to the reader.
+  - It reads Distiller 3's 19100 as such.
+  - It looks at most at the first 256 bytes and 64 characters.
+- **Ciphertext.** Before M16 an encrypted document's dates are not judged, nor those of a document any read trailer
+  says is encrypted. After a rebuild, a string with a byte outside printable ASCII and no text string's mark may be
+  ciphertext and is left alone.
+- **#514.** Faults of the first pull request's rules, mended:
+  - a guard honored on each value of the encryption dictionary and on `/ID`;
+  - Revision 2 with permissions only Revision 3 expresses;
+  - AESV4 under a version below 6;
+  - the newest trailer of an update dropping the `/ID` an older one gives;
+  - an undecodable object stream that lists no member no longer counted as leaving references unjudged.
+- **Decided.** Whether `/Info` and XMP agree moves to M20's `pdfa-metadata`, by ADR 36's amendment and M02's profile
+  table: the structural profile opens no XML surface.
+- **Corpus.** Three documents gain the finding: pdfkit's signing placeholder, PDFBox 3940 and the 1994 transportation
+  statistics through Distiller 1.0.2.
+- **Rounds.** Two (ADR 54). Round 1 found the faults of #514's first fixes and poppler's real reading, which replaced
+  an ISO-only reading. Round 2 found no blocker or major. One minor was fixed there: the bytes a date is looked at
+  through are now bounded.
+- **Mutation.** 118 mutants: 59 killed by the existing tests, 49 by tests written for them. 10 survived:
+  - 5 are equivalent, confirmed by the second agent.
+  - 4 the second agent refuted, and each now has a test. Among them is the loop over the section trailers once thought
+    dead: a malformed cross-reference stream keeps its `/Encrypt` only in its section's trailer.
+  - The tenth is [#543].
+- **Filed.** [#543] under M23: a single-section encrypted file whose `/ID` only a rebuilt orphan trailer gives.
+
 ## 2026-12-04 — Batch 48: the seeded-comparer reading swept against .NET 11's shared framework
 
 - **Paid.** [#484], opened by the move to `net11.0` (ADR 56): `SeededComparerTests` reads as building a table the
@@ -2454,3 +2485,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
 [#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
 [#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
+[#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543

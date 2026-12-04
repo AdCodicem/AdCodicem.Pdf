@@ -46,7 +46,7 @@ internal sealed class IdInvalidRule : IValidationRule
 
         var encrypted = trailer.GetRaw(PdfName.Encrypt)?.Resolve() is not (null or PdfNull) || document.IsEncrypted;
 
-        if (Fault(written, value, encrypted) is not { } fault)
+        if (Fault(reader, written, value, encrypted) is not { } fault)
         {
             return;
         }
@@ -59,7 +59,7 @@ internal sealed class IdInvalidRule : IValidationRule
     }
 
     /// <summary>Says what is wrong with an <c>/ID</c> written as <paramref name="written"/>, which reads as <paramref name="value"/>, or null when nothing is.</summary>
-    private static string? Fault(PdfObject written, PdfObject value, bool encrypted)
+    private static string? Fault(IO.PdfFileReader reader, PdfObject written, PdfObject value, bool encrypted)
     {
         if (value is not PdfArray array)
         {
@@ -80,7 +80,15 @@ internal sealed class IdInvalidRule : IValidationRule
         {
             var raw = array[element];
 
-            if (raw.Resolve() is not PdfString and var other)
+            // An element that names an object a guard cut or left out may be a string.
+            var resolved = raw.Resolve();
+
+            if (raw is PdfReference guarded && reader.LeftByGuard(guarded))
+            {
+                continue;
+            }
+
+            if (resolved is not PdfString and var other)
             {
                 return string.Create(CultureInfo.InvariantCulture, $"holds {RuleText.Kind(other)} as element {element}, not a byte string");
             }
