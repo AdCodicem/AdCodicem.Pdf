@@ -842,6 +842,36 @@ public class ReaderLimitsTests
         }
     }
 
+    [Fact]
+    public void A_stream_a_walk_read_through_its_guard_s_cut_and_past_the_loads_nesting_reads_whole_once_the_walk_ends()
+    {
+        // The search for a catalog, past what it may decode again, reads stream 40, whose data spells an endstream before its
+        // own, and whose /Length is 41, which object stream 42 holds. 42 takes its /Length from a chain past a bound of 4 loads,
+        // and its /Filter from 28, which the search's guard cuts: the search reads 40 cut by both, to the first endstream. What
+        // it kept of 40 for that depth is let go as the walk ends: read by the caller after it, 42 decodes, and 40 reads its
+        // 15 bytes (#163, #181).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = WriteStreamsCutInTurn(file, "/FlateDecode", catalog: 0);
+        const string Data = "ab\nendstream\ncd";
+        rows[40] = (1, file.Object(40, string.Create(CultureInfo.InvariantCulture, $"<< /Length 41 0 R >>\nstream\n{Data}\nendstream")), 0);
+        var (members, first) = ConvergenceShapes.ObjectStreamData((41, Data.Length.ToString(CultureInfo.InvariantCulture)));
+        var compressed = Encoding.Latin1.GetString(HostileInputTests.Compress(Encoding.Latin1.GetBytes(members)));
+        rows[42] = (1, file.Object(42, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 1 /First {first} /Filter 28 0 R /Length 43 0 R >>\nstream\n{compressed}\nendstream")), 0);
+        rows[41] = (2, 42, 0);
+        rows[43] = (1, file.Object(43, "<< /Length 44 0 R >>\nstream\nx\nendstream"), 0);
+        rows[44] = (1, file.Object(44, "<< /Length 45 0 R >>\nstream\nx\nendstream"), 0);
+        rows[45] = (1, file.Object(45, "1"), 0);
+        rows[200] = (1, file.Object(200, Catalog), 0);
+        file.CompressedCrossReferenceStream(201, 202, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
+        var limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1, MaxNestedLoads = 4 };
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits, ObjectCacheCapacity = 64 });
+
+        document.Reader.CatalogFoundAs.Should().Be(200);
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes);
+
+        document.GetObject(new PdfObjectId(40)).AsStream().Required().GetRawBytes().Length.Should().Be(Data.Length);
+    }
+
     [Theory]
     [InlineData("filter", false)]
     [InlineData("parameters", false)]
