@@ -2426,6 +2426,59 @@ public class ScannedPlacesTests
         Headers(cut, 0, cut.WholeUntil).Should().Equal(Headers(full, 0, cut.WholeUntil));
     }
 
+    [Fact]
+    public void An_xref_keyword_in_an_attached_file_whose_end_lies_within_the_first_bytes_of_the_file_is_not_recorded()
+    {
+        // Stream 8, which has no length, right after the file's header, holds a PDF file that holds an xref keyword and a
+        // startxref that names it, its endstream within the first EndObjLookahead bytes of the file: the attached file's
+        // bytes end its data, which the scan does not read as the document's (#512), and the memo holds no keyword there.
+        const string Data = "%PDF-\nxref\nstartxref\n6\n%%EOF\n";
+        var file = new HandWrittenFile();
+        file.Raw("8 0 obj<<>>stream\n");
+        var dataStart = file.Position;
+        file.Raw(Data + "endstream\nendobj\n");
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        file.Table(3, rows, "/Size 3 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var memo = document.Reader.GetScanMemo();
+
+        (dataStart + Data.Length).Should().BeLessThan(PdfObjectParser.EndObjLookahead);
+        memo.TryGetXRefKeywordAt(dataStart + Data.IndexOf("xref", StringComparison.Ordinal), out _).Should().BeFalse();
+        Headers(memo, 0, long.MaxValue).Select(header => header.Number).Should().Equal(8, 1, 2);
+    }
+
+    [Fact]
+    public void A_memo_a_short_read_ends_past_an_attached_file_met_while_a_stream_s_length_is_awaited_is_whole_up_to_that_file_s_end()
+    {
+        // Object 5 lost its endstream and the object that holds its length; object 7, past it, holds a PDF file whose bytes
+        // end its data, and 6,000 bytes of comment follow, past the end of the first read a source that gives at most 4,096
+        // bytes a read answers. The attached file's data ends the wait for object 5's length (#512): read short, the memo is
+        // whole up to where object 7's data ends, not only before object 5's data, and holds there what a whole read does.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        file.Raw("5 0 obj\n<< /Length 8 0 R >>\nstream\n");
+        var data = file.Position;
+        file.Raw("0123456789\nendobj\n");
+        rows[9] = file.Object(9, "(nine)");
+        const string Body = "%PDF-1.4\n31 0 obj\n(b)\nendobj\n";
+        rows[7] = file.Position;
+        file.Raw("7 0 obj\n<< /Type /EmbeddedFile /Length 10 0 R >>\nstream\n" + Body + "xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\n");
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{Body.Length}\n%%EOF\nendstream"));
+        var attachedEnd = file.Position;
+        file.Raw("\nendobj\n%" + new string('-', 5998) + "\n");
+        file.Table(11, rows, "/Size 11 /Root 1 0 R");
+        using var whole = PdfDocument.Open(file.Bytes);
+        using var capped = PdfDocument.Open(new CappedReadSource(file.Bytes, 4096), options: null, ownsSource: true);
+
+        var full = whole.Reader.GetScanMemo();
+        var cut = capped.Reader.GetScanMemo();
+
+        cut.WholeUntil.Should().Be(attachedEnd);
+        Headers(cut, 0, cut.WholeUntil).Should().Equal(Headers(full, 0, cut.WholeUntil));
+        Headers(cut, 0, cut.WholeUntil).Select(header => header.Number).Should().Equal(1, 2, 5, 9, 7);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]

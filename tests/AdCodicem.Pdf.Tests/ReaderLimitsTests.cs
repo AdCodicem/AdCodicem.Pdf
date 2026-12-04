@@ -3318,6 +3318,10 @@ public class ReaderLimitsTests
     [InlineData("an attached PDF file that ends with a second end-of-file marker, its length's object after it", "a guard")]
     [InlineData("an attached PDF file that ends with junk past its end-of-file marker, its length's object after it", "a guard")]
     [InlineData("an attached PDF file whose content stream shows an end-of-file marker, its length's object after it", "a guard")]
+    [InlineData("a stream whose data holds a PDF file of no stream past a line of text, its length's object after it", "a guard")]
+    [InlineData("an attached PDF file updated before its first stream, with no startxref, its length's object after it", "a guard")]
+    [InlineData("a revision's last stream that lost its endstream, its revision's end past the piece the scan holds, the update writing its length's object past a stream of its own", "a guard")]
+    [InlineData("a revision's last stream that lost its data, its revision's end where its data starts, the update writing its length's object past a stream of its own", "a guard")]
     public void A_rebuilt_file_serves_its_objects_as_its_index_does_where_the_search_for_a_length_s_object_meets_another_file_or_revision(string shape, string damage)
     {
         // Object 8 is a stream whose indirect /Length names object 9, which the rebuild's scan finds among none of the values
@@ -3327,7 +3331,9 @@ public class ReaderLimitsTests
         {
             "an attached PDF file that attaches one of its own past its first endstream, its length's object after it" => Nested(),
             "an attached FDF file, then an attached PDF file, then their lengths' objects" => Siblings(),
-            "a revision's last stream that lost its endstream, the update writing its length's object past a stream of its own" => LostEndStream(),
+            "a revision's last stream that lost its endstream, the update writing its length's object past a stream of its own" => LostEndStream(far: false),
+            "a revision's last stream that lost its endstream, its revision's end past the piece the scan holds, the update writing its length's object past a stream of its own" => LostEndStream(far: true),
+            "a revision's last stream that lost its data, its revision's end where its data starts, the update writing its length's object past a stream of its own" => LostData(),
             _ => Attached(shape),
         };
 
@@ -3416,8 +3422,9 @@ public class ReaderLimitsTests
         }
 
         // Content stream 8, the first revision's last object, lost its endstream; the update writes stream 12, then object 9
-        // again, whose value ends 8's data at 12's endstream.
-        static byte[] LostEndStream()
+        // again, whose value ends 8's data at 12's endstream. Where far, a string of a mebibyte follows 8, before the
+        // revision's table.
+        static byte[] LostEndStream(bool far)
         {
             var pdf = new HandWrittenFile();
             var rows = new Dictionary<int, long> { [1] = pdf.Object(1, Catalog), [2] = pdf.Object(2, Pages), [9] = pdf.Object(9, "10") };
@@ -3426,6 +3433,12 @@ public class ReaderLimitsTests
             pdf.Raw("8 0 obj\n<< /Length 9 0 R >>\nstream\n");
             var dataStart = pdf.Position;
             pdf.Raw("0123456789\nendobj\n");
+
+            if (far)
+            {
+                rows[3] = pdf.Padding(3, 1024 * 1024);
+            }
+
             var trailer = "/Size 30 /Root 1 0 R";
             trailer += string.Create(CultureInfo.InvariantCulture, $" /Prev {pdf.Table(30, rows, trailer)}");
             rows[12] = pdf.Position;
@@ -3438,24 +3451,53 @@ public class ReaderLimitsTests
             return pdf.Bytes;
         }
 
+        // Content stream 8, the first revision's last object, lost its data, its endstream and its revision's table: the
+        // revision's end-of-file marker follows its stream keyword. The update writes stream 12, then object 9, whose value
+        // ends 8's data at 12's endstream, and a table that names every object.
+        static byte[] LostData()
+        {
+            var pdf = new HandWrittenFile();
+            var rows = new Dictionary<int, long> { [1] = pdf.Object(1, Catalog), [2] = pdf.Object(2, Pages) };
+            Fillers(pdf, rows);
+            rows[8] = pdf.Position;
+            pdf.Raw("8 0 obj\n<< /Length 9 0 R >>\nstream\n");
+            var dataStart = pdf.Position;
+            pdf.Raw("%%EOF\n");
+            rows[12] = pdf.Position;
+            pdf.Raw("12 0 obj\n<< /Length 3 >>\nstream\nabc");
+            var dataEnd = pdf.Position;
+            pdf.Raw("\nendstream\nendobj\n");
+            rows[9] = pdf.Object(9, (dataEnd - dataStart).ToString(CultureInfo.InvariantCulture));
+            rows[13] = pdf.Object(13, "(thirteen)");
+            pdf.Table(30, rows, "/Size 30 /Root 1 0 R");
+            return pdf.Bytes;
+        }
+
         // Attached file 8, whose length's object 9 follows it, ends with bytes past its end-of-file marker, the endstream after
-        // them, or shows a marker in its content stream.
+        // them, or shows a marker in its content stream, or ends a revision before its first stream, an update following; or
+        // stream 8 holds a file of no stream past a line of text, the data of no attached file, whose marker its first
+        // endstream follows, which ends no revision.
         static byte[] Attached(string shape)
         {
-            var end = shape switch
+            const string Inner = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R /Inner true >> endobj\n";
+            const string Stream = "5 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n";
+            var data = shape switch
             {
-                "an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, its length's object after it" => "%%EOF\u001a",
-                "an attached PDF file that ends with a second end-of-file marker, its length's object after it" => "%%EOF\n%%EOF",
-                "an attached PDF file that ends with junk past its end-of-file marker, its length's object after it" => "%%EOF\nsome junk bytes",
-                _ => "6 0 obj << /Length 18 >> stream\nBT (%%EOF) Tj ET\n\nendstream endobj\n%%EOF",
+                "an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, its length's object after it" => Inner + Stream + "%%EOF\u001a",
+                "an attached PDF file that ends with a second end-of-file marker, its length's object after it" => Inner + Stream + "%%EOF\n%%EOF",
+                "an attached PDF file that ends with junk past its end-of-file marker, its length's object after it" => Inner + Stream + "%%EOF\nsome junk bytes",
+                "a stream whose data holds a PDF file of no stream past a line of text, its length's object after it" =>
+                    "a line of text\n" + Inner + "6 0 obj (inner six) endobj\n%%EOF",
+                "an attached PDF file updated before its first stream, with no startxref, its length's object after it" =>
+                    Inner + "%%EOF\n6 0 obj (inner six) endobj\n" + Stream + "%%EOF",
+                _ => Inner + Stream + "6 0 obj << /Length 18 >> stream\nBT (%%EOF) Tj ET\n\nendstream endobj\n%%EOF",
             };
-            var data = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R /Inner true >> endobj\n5 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n" + end;
             var pdf = new HandWrittenFile();
             var rows = new Dictionary<int, long>
             {
                 [1] = pdf.Object(1, Catalog),
                 [2] = pdf.Object(2, Pages),
-                [8] = pdf.Object(8, "<< /Type /EmbeddedFile /Length 9 0 R >>\nstream\n" + data + "\nendstream"),
+                [8] = pdf.Object(8, (shape.StartsWith("a stream", StringComparison.Ordinal) ? "<< /Length 9 0 R >>" : "<< /Type /EmbeddedFile /Length 9 0 R >>") + "\nstream\n" + data + "\nendstream"),
                 [9] = pdf.Object(9, data.Length.ToString(CultureInfo.InvariantCulture)),
                 [13] = pdf.Object(13, "(thirteen)"),
             };
