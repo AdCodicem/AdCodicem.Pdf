@@ -5979,6 +5979,23 @@ public class ReaderLimitsTests
         }
     }
 
+    [Fact]
+    public void A_sign_the_table_s_window_ends_a_trailer_with_leaves_the_trailer_the_file_s()
+    {
+        // The trailer keyword is followed by "12", spaces and "-5 0 R", no dictionary; MaxTrailerLength ends right after the
+        // sign. The sign starts what follows the integer, which the table's own reading of the trailer does not take for a
+        // reference a guard's edge parts: the trailer is the file's fault, no dictionary, and the guard is not reached (#422).
+        var file = PdfTemplate.Build(PdfTemplate.Sound.Replace(
+            "trailer\n<< /Size 4 /Root 1 0 R >>", "trailer 12" + new string(' ', 12) + "-5 0 R", StringComparison.Ordinal));
+        var limits = PdfReaderLimits.Default with { MaxTrailerLength = 16 };
+
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+        _ = document.Catalog;
+
+        document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.LimitTrailer);
+        document.Reader.Structure.Sections.Should().NotContain(section => section.TrailerCutByLimit);
+    }
+
     [Theory]
     [InlineData("/Ro")]
     [InlineData("/Root 1")]
