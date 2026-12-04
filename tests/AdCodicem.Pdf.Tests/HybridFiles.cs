@@ -418,8 +418,10 @@ internal static class HybridFiles
     /// copying the update's <c>/XRefStm</c> where <paramref name="copiedBetween"/> says so; and the newest table, at
     /// <c>Newest</c>, which indexes object 7, <c>(seven)</c>, and copies the update's <c>/XRefStm</c>, one revision late
     /// where no update lies between. Where <paramref name="readAgain"/> says so, the update's table names the stream through
-    /// <c>/Prev</c> rather than <c>/XRefStm</c>, and the stream names the oldest table through <c>/Prev</c>: the update's
-    /// revision closes with a stream of its own, which the update's table's <c>/Prev</c> reads again (#330). Where
+    /// <c>/Prev</c> rather than <c>/XRefStm</c>, gives the stream no row, and the stream names the oldest table through
+    /// <c>/Prev</c>: the update's revision closes with a stream of its own, which the update's table's <c>/Prev</c> reads
+    /// again (#330). A row for the stream would tell it the table's own revision's, as PDFMaker's layout gives it (#466,
+    /// #471). Where
     /// <paramref name="shape"/> says so: <c>"its stream cannot be decoded"</c>, the stream's data, given
     /// <c>/FlateDecode</c>, holds no zlib data, so that its rows cannot be read; <c>"the newest /Prev 3 bytes off"</c>, the
     /// newest table names through <c>/Prev</c> the place 3 bytes past the table before it, which is found moved there;
@@ -448,7 +450,8 @@ internal static class HybridFiles
         var olderPrev = shape == "the older /Prev a string" ? "(junk)" : Invariant($"{oldest}");
         var links = readAgain ? Invariant($"/Prev {stream}") : Invariant($"/Prev {olderPrev} /XRefStm {stream}");
         var olderRows = shape == "the older /Prev a string" ? Invariant($"1 3\n{Row(catalog)}{Row(pages)}{Row(page)}") : string.Empty;
-        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n{olderRows}5 1\n{Row(stream)}trailer\n<< /Size 7 /Root 1 0 R {links} >>\nstartxref\n{older}\n%%EOF\n"));
+        var streamRow = readAgain ? string.Empty : Invariant($"5 1\n{Row(stream)}");
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n{olderRows}{streamRow}trailer\n<< /Size 7 /Root 1 0 R {links} >>\nstartxref\n{older}\n%%EOF\n"));
         var tables = new long[between];
         var previous = older;
         var copy = Invariant($" /XRefStm {stream}");
@@ -3144,10 +3147,12 @@ internal static class HybridFiles
     /// <paramref name="trailerTail"/> past that <c>/Prev</c>. Last, a table, at
     /// <c>Newest</c>, which indexes nothing and names through <c>/Prev</c> the place <paramref name="tableShortBy"/> bytes
     /// before that table, inside the <c>endobj</c> before it where not 0, and stream 11 through <c>/XRefStm</c>: the chain
-    /// reads stream 11 through it first.
+    /// reads stream 11 through it first. Where <paramref name="copied"/>, a third revision writes object 7, <c>(seven)</c>,
+    /// and a table, then at <c>Newest</c>, which indexes it and copies the <c>/XRefStm</c>: the chain reads stream 11
+    /// through it first, and the table before it only names the stream again.
     /// </summary>
     public static (byte[] File, long Oldest, long Stream, long Table, long Newest) UpdateWritingItsStreamBeforeItsTables(
-        int prevFrom, string row, bool near = true, int tableShortBy = 0, string trailerTail = "", string rowsTail = "")
+        int prevFrom, string row, bool near = true, int tableShortBy = 0, string trailerTail = "", string rowsTail = "", bool copied = false)
     {
         var file = new HandWrittenFile(version: "1.5");
         var (catalog, pages, page) = Page(file);
@@ -3173,6 +3178,15 @@ internal static class HybridFiles
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(six)}{eleven}{rowsTail}trailer\n<< /Size 12 /Root 1 0 R /Prev {stream + prevFrom}{trailerTail} >>\nstartxref\n{table}\n%%EOF\n"));
         var newest = file.Position;
         file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 12 /Root 1 0 R /Prev {table - tableShortBy} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+
+        if (copied)
+        {
+            var seven = file.Object(7, "(seven)");
+            var copy = file.Position;
+            file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n7 1\n{Row(seven)}trailer\n<< /Size 12 /Root 1 0 R /Prev {newest} /XRefStm {stream} >>\nstartxref\n{copy}\n%%EOF\n"));
+            newest = copy;
+        }
+
         return (file.Bytes, oldest, stream, table, newest);
     }
 

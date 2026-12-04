@@ -12835,6 +12835,26 @@ public class CrossReferenceChainTests
         document.Reader.Structure.Sections.Should().HaveCount(3).And.Subject.Last().Offset.Should().Be(table);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(-6)]
+    public void A_table_s_prev_stale_at_its_own_revision_s_stream_is_told_where_a_newer_table_copies_the_xrefstm(int prevFrom)
+    {
+        // The file of the test above, the table giving stream 11 a row in use and its /Prev naming the stream, the end of line
+        // before it or its %%EOF, and a newer update whose table copies the /XRefStm: the chain reads the stream through the
+        // copy first, and the table before the faulted one only names it again. The row tells the stream the table's own
+        // revision's all the same: the /Prev is stale, the search near it passes the stream over and finds the oldest table,
+        // and no stream is reported lost (#471).
+        var (file, oldest, _, _, _) = HybridFiles.UpdateWritingItsStreamBeforeItsTables(prevFrom, "in use", copied: true);
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == oldest && section.State == XRefSectionState.Relocated);
+        Text(document, 4).Should().Be("four");
+        document.WasRepaired.Should().BeFalse();
+    }
+
     [Fact]
     public void A_table_read_on_past_a_fault_in_its_rows_whose_prev_is_stale_at_its_own_revision_s_stream_looks_for_the_section_it_means()
     {
