@@ -32,6 +32,35 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   second agent; two filed in [#544].
 - **Filed.** [#544] (settling past the guard, past its allowance, another object's number, two mutants), [#545] (a whole
   token after a value, a whole `obj`, at a guard's edge) and [#546] (the hidden root's edges), all under M23.
+## 2026-12-03 — Batch 45: filter reports of deferred and undecodable streams
+
+- **Paid.** [#401], [#402] and [#403], all hand-made shapes filed by batch 26.
+- **#401.** A deferred cross-reference stream whose length row lies past rows that spell `endstream`: once the chain is
+  read, its data is decoded again at the length an `endstream` confirms, and those reports replace the ones made over
+  the data as the chain took it — a load of the stream adds nothing. A Flate step whose deflate body ended gives its
+  predictor and the filters after it data whose end is the file's, however the stream's end was cut or hidden.
+- **#402.** The retake (`DecodeAgainAtLength`) covers the three edges. It keeps the first decoding's reports where the
+  data at the length holds fewer whole rows than were read; the rows are not read again. The reports made again take
+  the place of the first withdrawn, so the order is the direct twin's. A length that is no length leaves the carriage
+  return to the end-of-line. Two rules: a guard's report is never withdrawn, and the decoding at the length is first
+  made apart (`PdfLimitGuard.Apart`). A guard only that decoding reaches leaves its reports to a load: opening throws
+  nothing under `ThrowOnLimit`.
+- **#403.** An object stream whose filters decode nothing of its data is reported as "has data its filters could not
+  decode", by the reader and by the validator, only where its header lists no pair or its `/First` lies past the data.
+  A header that lists pairs is served as on `main`, as plain data under a wrong `/FlateDecode` label needs. This
+  departs from the issue, which wanted no header read at all. The walk's test files rely on such headers, and
+  round 1 showed a truncated stream of that kind losing its page tree.
+- **Callers.** One changed expectation: the carriage-return retake under a guard on decoding now reports what its direct
+  twin reports. No public API.
+- **Corpus.** Differential identical to `main` over 403 documents (235 of 242 remote), every stream decoded, validated.
+- **Rounds.** Two (ADR 54). Round 1: one major from the real-damage lens, the #403 rule above, fixed by narrowing it.
+  Also nits: a length past `MaxStreamLength` now withdraws its reports too, plus texts and test gaps. Round 2: no
+  findings.
+- **Mutation.** 27 mutants over the retake's gate, its `MaxStreamLength` check, the apart guard, the row check, the
+  guard-report loop, `RowsRead`, the `limit.*` skip and `cut &= !ended`: 20 killed, 6 killed by tests written for them,
+  1 equivalent — the gate's hidden end, which no cross-reference stream's data carries, the chain parsing it with its
+  lengths deferred —, checked by a second agent; the condition stays, defensive.
+- **Filed.** Nothing.
 
 ## 2026-12-03 — Batch 49: object and cross-reference streams' lengths, white space after a stream keyword
 
@@ -82,6 +111,28 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   after a second agent overturned their first classing as equivalent; 5 equivalent, the second agent agreeing; none filed.
 - **Checks.** The whole unit suite, 14,680 tests, 3 skipped without seven remote documents; CI and `Remote corpus` on the
   branch.
+
+## 2026-12-03 — Batch 44: classic tables read on past a fault, and the tally of rows not taken
+
+- **Paid.** [#433]: past a row that is no row whose subsection has rows left, a classic table's rows are only looked at;
+  where the looking ends in a fault the table is read on from its first fault with nothing past it counted — no misread
+  row indexed, no misread header's range (PDFMaker's free-list head read as 65,535 rows) refused —, and where it ends
+  anywhere else the rows are read from the fault on, as before. Once a window, so two readings at most; for every table.
+  [#434]: the search for a faulted table's trailer skips names and literal strings, a string to the end of its line at
+  most; a trailer `MaxTrailerLength` cuts keeps its `/Prev`'s guard note and `file.trailer-value-wrong`; the hybrid
+  `/XRefStm` of a table read on stays unfollowed, as `HandOnPrevious` writes. [#437]: a proof during a place's reading
+  sorts in the rows held before it; the rows-not-taken bound no longer hides the index's own report; a section read again
+  where it starts notes none again; the held list is let go once drained.
+- **Rounds.** One (ADR 54), three lenses — correctness, hostile input, real damage. No blocker, no major: the loop
+  stopped. One minor on a hand-made shape whose fix changes behavior, filed; one nit, found by all three (a backslash on
+  a piece's last byte), fixed with a test.
+- **The differential.** The 168 corpus documents held locally identical to `main`.
+- **Mutation.** 24 mutants over the defenses among the changed lines: 14 killed by the batch's tests, 5 by tests
+  written for them — a timing bound for the once-a-window looking, a final backslash that hung, the rows a dropped place
+  noted —, 3 equivalent, each checked by a second agent, 2 filed.
+- **Filed.** [#538] and [#539] under M23: the rows a smaller window reads live past a fault and a larger one does not
+  take back; the two mutants no test kills yet.
+- **Checks.** The batch check; CI and `Remote corpus` on the branch's head.
 
 ## 2026-12-03 — Slice 6: the report as JSON
 
@@ -2354,3 +2405,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/544
 [#545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/545
 [#546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/546
+[#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
+[#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
+[#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539

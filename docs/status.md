@@ -894,9 +894,11 @@ One pull request per batch, each design question put to the maintainer after mea
    43. [#428], [#429], [#430], [#431], [#435] and [#449]: the chain and the loads at guards — white space before a
        header, a trailer cut not taken for a section, the chain's own stop, a deferred `/Length` after a rebuild, the
        first section's report — and, which batch 38 filed, the chain's stale rows a load counts after a rebuild.
-   44. [#433], [#434] and [#437]: classic tables read on past a fault, and the tally of the rows the chain does not take.
+   44. [#433], [#434] and [#437]: classic tables read on past a fault, and the tally of the rows the chain does not take —
+       done, in [#537] (journal of 2026-12-03); it filed [#538] and [#539] under M23.
    45. [#401], [#402] and [#403]: filter reports — two that depend on how much was decoded, the retake of a deferred
-       cross-reference stream's data, an object stream whose filters decode nothing.
+       cross-reference stream's data, an object stream whose filters decode nothing — done, in [#536] (journal of
+       2026-12-03).
    46. [#452] and [#453]: the edges of [#387]'s bound — a header whose `obj` touches the window's edge, and the mutants
        of the memo of cut headers no test of batch 38 kills —, opened on 2026-11-26 for the two batch 38 filed and no
        batch held.
@@ -1487,3 +1489,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/544
 [#545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/545
 [#546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/546
+[#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
+[#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
+[#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
+[#536]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/536

@@ -742,6 +742,57 @@ public class ReaderTimingTests
     }
 
     [Fact]
+    public void A_faulted_table_of_four_times_the_misread_subsections_is_read_in_about_four_times_the_time()
+    {
+        // A table a /Prev names holds subsections of two rows each whose first is no row; the second, written without its
+        // n, reads as a header of no row, and the next subsection's header is read in step. Past each row that is no row,
+        // the rows are looked at, then read from there on where the looking ends at the trailer: once a window, so that
+        // four times the subsections cost about four times the time. Looked at again past each fault, the rows cost the
+        // square of the faults, about sixteen times (#433). The ratio measured about 4 alone; the bound allows for load.
+        const int Small = 1000;
+        const int Large = 4 * Small;
+        var small = Misread(Small);
+        var large = Misread(Large);
+
+        var (smallTime, largeTime) = BestOfEach(() => Open(small), () => Open(large));
+
+        largeTime.Should().BeLessThan(
+            smallTime * 12,
+            "four times the subsections must cost about four times the time ({0} for {1:N0}, {2} for {3:N0})",
+            smallTime,
+            Small,
+            largeTime,
+            Large);
+
+        static void Open(byte[] file)
+        {
+            using var document = PdfDocument.Open(file);
+            document.Reader.Structure.Sections.Should().HaveCount(2);
+        }
+
+        static byte[] Misread(int subsections)
+        {
+            var file = new HandWrittenFile();
+            var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+            var pages = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+            var faulted = file.Position;
+            var rows = new StringBuilder("xref\n");
+
+            for (var each = 0; each < subsections; each++)
+            {
+                rows.Append(CultureInfo.InvariantCulture, $"{10 + (2 * each)} 2\nx x x \n0000000005 00000\n");
+            }
+
+            file.Raw(rows.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {12 + (2 * subsections)} >>\nstartxref\n{faulted}\n%%EOF\n").ToString());
+            var newest = file.Position;
+            file.Raw(string.Create(
+                CultureInfo.InvariantCulture,
+                $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev {faulted} >>\nstartxref\n{newest}\n%%EOF\n"));
+            return file.Bytes;
+        }
+    }
+
+    [Fact]
     public void Older_rows_looked_for_among_4096_refused_ranges_are_read_in_about_the_time_they_are_among_one()
     {
         // A lost stream declares 4,096 one-row subsections, every other number, or one after the other, which meet in one

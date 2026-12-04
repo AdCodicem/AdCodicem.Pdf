@@ -742,7 +742,7 @@ internal sealed partial class PdfFileReader
         // length a guard cut, which is no length the file gave.
         if (deferred is { } check && (decodedWhole || (!lengthCut && declared <= held)))
         {
-            (_deferredLengths ??= new(SeededComparer.Instance))[xrefStream.Data.Position] = check;
+            (_deferredLengths ??= new(SeededComparer.Instance))[xrefStream.Data.Position] = check with { Row = row, RowsRead = Math.Min(declared, held) };
         }
 
         // The rows a guard left unread are the only ones that may yet place an object the dictionary names, before any older
