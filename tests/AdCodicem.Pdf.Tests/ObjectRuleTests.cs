@@ -274,7 +274,8 @@ public class ObjectRuleTests
         // Object 5, which repeats a key, is read through a reference under generation 1 before the walk reaches it; objects 7
         // and 8 name it under generation 0 while it waits, between 160 objects the cache, kept to 64, lets it go for. Asked once
         // whether it holds a reference, it is not read again for object 8's reference — read again, its repeated key, met
-        // anew with the record of diagnostics full, would be counted once more (#173).
+        // anew with the record of diagnostics full, would be counted once more (#173). Nor is the reference under generation 1
+        // read again once object 5 is known to carry 0: each reading of it, with the record full, counts a drop (#185).
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long>
         {
@@ -306,7 +307,7 @@ public class ObjectRuleTests
 
         _ = new PdfValidator().Validate(document);
 
-        document.Diagnostics.SuppressedCount.Should().Be(4);
+        document.Diagnostics.SuppressedCount.Should().Be(3);
     }
 
     [Theory]
