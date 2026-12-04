@@ -353,10 +353,11 @@ public class SeededComparerTests
         // held by its own tests, as PdfObjectId's and PdfDiagnostic's are. The library builds no hash collection over a
         // key holding a type parameter, at any depth, whatever its comparer: its callers choose its key, and no reading
         // follows them; nor does it give such a table type where a new() constraint, Activator, Lazy, LazyInitializer,
-        // a ConditionalWeakTable's GetOrCreateValue, a BindingList or Marshal.PtrToStructure builds it, a Lazy or a
+        // a ConditionalWeakTable's GetOrCreateValue, a BindingList, Marshal.PtrToStructure, ActivatorUtilities or the
+        // options of Microsoft.Extensions.Options, registered or built, builds it, a Lazy or a
         // BindingList one of them builds counting as the table it builds in turn, nor build a type parameter it is
         // given, whatever its constraints, its own new() compiling to Activator, since what its callers give it is not
-        // all read — no new() constraint of .NET 10's shared framework can stand for a table, and one of the library's
+        // all read — no new() constraint of .NET 11's shared framework can stand for a table, and one of the library's
         // is read in its own body —, nor deserialize JSON into a type argument, which builds every table that type
         // holds with .NET's default comparer unless its options or the type say otherwise, out of the reading's sight:
         // the library reads no JSON.
@@ -405,7 +406,8 @@ public class SeededComparerTests
         // on one path only, a base constructor, a factory, a collection expression lowered to one, a method group, a
         // table over a key holding a type parameter, at any depth, whatever its comparer, a table type a new()
         // constraint, or one or any type parameter that the library's own new(), Activator, Lazy, LazyInitializer, a
-        // ConditionalWeakTable, a BindingList or Marshal.PtrToStructure builds, or a Lazy or a BindingList one of them
+        // ConditionalWeakTable, a BindingList, Marshal.PtrToStructure, ActivatorUtilities or an option's builder builds,
+        // or a Lazy or a BindingList one of them
         // builds, a JSON deserializer whatever its type argument, a table keyed by object, ValueType or any interface,
         // a type deriving from a tuple, read through the tuple it hashes as, a record that is not sealed, a non-generic
         // hash table, and a collection that enumerates by hash, seeded or not: the order the process's seed gives it
@@ -550,6 +552,15 @@ public class SeededComparerTests
             nameof(Unseeded.BoundList),
             nameof(Unseeded.BoundAdded),
             nameof(Unseeded.Marshalled),
+            nameof(Unseeded.ServiceCreated),
+            nameof(Unseeded.ServiceOrCreated),
+            nameof(Unseeded.ServiceFactory),
+            nameof(Unseeded.OptionsMade),
+            nameof(Unseeded.OptionsManaged),
+            nameof(Unseeded.OptionsMonitored),
+            nameof(Unseeded.OptionsRegistered),
+            nameof(Unseeded.OptionsBuilt),
+            nameof(Unseeded.OptionsValidated),
             nameof(Unseeded.Deserialized),
             nameof(Unseeded.Fetched),
             nameof(Unseeded.ReadAsJson),
@@ -1266,6 +1277,28 @@ public class SeededComparerTests
 
         public static int Marshalled(IntPtr pointer) => System.Runtime.InteropServices.Marshal.PtrToStructure<Hashtable>(pointer)?.Count ?? 0;
 
+        public static int ServiceCreated(IServiceProvider services) =>
+            Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<HashSet<int>>(services).Count;
+
+        public static int ServiceOrCreated(IServiceProvider services) =>
+            Microsoft.Extensions.DependencyInjection.ActivatorUtilities.GetServiceOrCreateInstance<Hashtable>(services).Count;
+
+        public static object ServiceFactory() => Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateFactory<HashSet<int>>(Type.EmptyTypes);
+
+        public static int OptionsMade() => new Microsoft.Extensions.Options.OptionsFactory<HashSet<int>>([], []).Create(string.Empty).Count;
+
+        public static int OptionsManaged(Microsoft.Extensions.Options.OptionsManager<Hashtable> options) => options.Value.Count;
+
+        public static int OptionsMonitored(Microsoft.Extensions.Options.OptionsMonitor<HashSet<int>> options) => options.CurrentValue.Count;
+
+        public static object OptionsRegistered(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+            Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.AddOptions<HashSet<int>>(services);
+
+        public static object OptionsBuilt(Microsoft.Extensions.Options.OptionsBuilder<Hashtable> options) => options.Configure(_ => { });
+
+        public static object OptionsValidated(Microsoft.Extensions.Options.OptionsBuilder<HashSet<int>> options) =>
+            Microsoft.Extensions.DependencyInjection.OptionsBuilderExtensions.ValidateOnStart(options);
+
         public static int Deserialized() => System.Text.Json.JsonSerializer.Deserialize<Dictionary<int, int>>("{}")!.Count;
 
         public static Task<int> Fetched(HttpClient client) =>
@@ -1788,6 +1821,16 @@ public class SeededComparerTests
 
         public static Task<HttpResponseMessage> Posted(HttpClient client) =>
             System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(client, new Uri("http://localhost/"), 1);
+
+        public static int ServicesListed(IServiceProvider services) =>
+            Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<List<int>>(services).Count;
+
+        public static object OptionsListed(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+            Microsoft.Extensions.DependencyInjection.OptionsBuilderExtensions.ValidateOnStart(
+                Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.AddOptions<List<int>>(services));
+
+        public static int OptionsOfLists(Microsoft.Extensions.Options.OptionsMonitor<List<int>> options) =>
+            new Microsoft.Extensions.Options.OptionsFactory<List<int>>([], []).Create(string.Empty).Count + options.CurrentValue.Count;
     }
 
     /// <summary>Every number type at each place a key may hold it, one table each.</summary>
@@ -2814,7 +2857,8 @@ public class SeededComparerTests
         /// the library's own <c>new()</c>, which compiles to Activator, and the framework's builders do without a
         /// factory or a value — Activator, Lazy, LazyInitializer, a ConditionalWeakTable's GetOrCreateValue, a
         /// BindingList for AddNew and Marshal.PtrToStructure, those a sweep of .NET 10's shared framework found that
-        /// may build a table, none handing it a comparer —; or whether it deserializes JSON into a type argument, which
+        /// may build a table, none handing it a comparer, and ActivatorUtilities, OptionsFactory, OptionsManager,
+        /// OptionsMonitor and the members that register options, those .NET 11's adds —; or whether it deserializes JSON into a type argument, which
         /// builds every table that type holds with .NET's default comparer unless its options or the type say
         /// otherwise, out of the reading's sight: the library reads no JSON.
         /// </summary>
@@ -2829,6 +2873,17 @@ public class SeededComparerTests
                 if ((type == typeof(Activator) || (type == typeof(LazyInitializer) && factoryless)
                         || (type == typeof(System.Runtime.InteropServices.Marshal) && generic.Name == nameof(System.Runtime.InteropServices.Marshal.PtrToStructure)
                             && generic.GetParameters().Length == 1))
+                    && BuildsTable(generic.GetGenericArguments()[0]))
+                {
+                    return true;
+                }
+
+                // .NET 11's shared framework builds a type argument out of sight too: ActivatorUtilities through whichever
+                // public constructor it can fill, and the extensions that register options hand the type to OptionsFactory,
+                // which a host's container builds with Activator.
+                if (type.FullName is "Microsoft.Extensions.DependencyInjection.ActivatorUtilities"
+                        or "Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions"
+                        or "Microsoft.Extensions.DependencyInjection.OptionsBuilderExtensions"
                     && BuildsTable(generic.GetGenericArguments()[0]))
                 {
                     return true;
@@ -2876,6 +2931,15 @@ public class SeededComparerTests
                     && member.Name == nameof(System.Runtime.CompilerServices.ConditionalWeakTable<object, object>.GetOrCreateValue) && BuildsTable(arguments[1]))
                 || (definition == typeof(System.ComponentModel.BindingList<>)
                     && member is ConstructorInfo or MethodInfo { Name: nameof(System.ComponentModel.BindingList<object>.AddNew) } && BuildsTable(arguments[0])))
+            {
+                return true;
+            }
+
+            // OptionsFactory, and the OptionsManager and OptionsMonitor that ask it, build the options with Activator, and an
+            // OptionsBuilder registers them for a host's container to build: each is refused wherever it is reached.
+            if (definition.FullName is "Microsoft.Extensions.Options.OptionsFactory`1" or "Microsoft.Extensions.Options.OptionsManager`1"
+                    or "Microsoft.Extensions.Options.OptionsMonitor`1" or "Microsoft.Extensions.Options.OptionsBuilder`1"
+                && BuildsTable(arguments[0]))
             {
                 return true;
             }
