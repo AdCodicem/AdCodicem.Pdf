@@ -185,10 +185,9 @@ object a reference named and it has not read yet, never a value of the object th
 keeps, of each node on its path, the `/Count` it gives and its array of kids, never the node
 ([#168](https://github.com/AdCodicem/AdCodicem.Pdf/issues/168),
 [#201](https://github.com/AdCodicem/AdCodicem.Pdf/issues/201)). What the objects hold stays the document cache's to
-keep or let go, so that a long chain of references or a deep tree holds what the cache holds. Two walks hold more of a
-hostile file: the arrays of kids along the page tree's path, and the values written inside the objects the Arlington
-walk has still to check ([#311](https://github.com/AdCodicem/AdCodicem.Pdf/issues/311),
-[#309](https://github.com/AdCodicem/AdCodicem.Pdf/issues/309)). They read an object they found something wrong in
+keep or let go, so that a long chain of references or a deep tree holds what the cache holds. One walk holds more of a
+hostile file: the arrays of kids along the page tree's path
+([#311](https://github.com/AdCodicem/AdCodicem.Pdf/issues/311)). They read an object they found something wrong in
 again once the walk is done, to say where in it the first fault lies, while the report has room for its finding; on the
 corpus's thousand-page journal, opening it and validating it allocates about 3.8 MB. Pages are
 counted as the tree lists
