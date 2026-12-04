@@ -109,6 +109,12 @@ internal sealed partial class PdfFileReader
     /// offset the chain names may, whatever it cut (<see cref="ReportStreamsPassedOver"/>): an object that gives only a
     /// <c>/W</c> is not, whether it reads or not. The search is never asked for a section that is there and cannot be read
     /// (<see cref="DeclaresItselfASection"/>): what is near it is another.
+    /// A section no table tells as an older stream's revision (<see cref="TableOfStream"/>) keeps its nearest-first place,
+    /// whatever it is: where the search takes a nearer section — a first revision's stream or table —, one farther off
+    /// within the bytes searched, a middle revision's, is never tried, and nothing reports it but the section found moved
+    /// and the streams passed over. That is chosen, as the maintainer settled it on 2026-12-04: telling which of two
+    /// sections a stale <c>/Prev</c> meant would read past the place found, and a report would name a section no reading
+    /// confirmed (#474).
     /// </remarks>
     /// <param name="offset">The offset that names the section, as written.</param>
     /// <param name="section">The record of the section, which takes what was read where it was found.</param>
