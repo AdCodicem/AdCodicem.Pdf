@@ -84,9 +84,11 @@ namespace AdCodicem.Pdf.Validation;
 /// read order of that loop, which costs much for what it adds. One whose decoding meets a stream again while the reader
 /// holds it in its loads, and one the reader's nesting cuts there, decode as what the reader has in flight, or how deep
 /// the read that first decoded them went, makes them: that is the reader's history, not the file's, which a verdict the
-/// same whatever was read before cannot follow. One a rebuilt index places otherwise than the chain's could be followed
-/// through the reader's own index: no document of the corpus has that shape, and following it would take some 100 to 150
-/// lines at a moderate risk, so that it waits for a file that does. The walk that judges parses each stream once a walk,
+/// same whatever was read before cannot follow. One a rebuilt index places otherwise than the chain's, or whose decoding
+/// loads an object it places otherwise, could be followed through the reader's own index: no document of the corpus has
+/// that shape, and following it would take some 100 to 150 lines at a moderate risk, so that it waits for a file that
+/// does. The first is walked where the reader's index places it all the same, for the probe alone, which reads its objects
+/// as the reader serves them where it decodes alike there (#410). The walk that judges parses each stream once a walk,
 /// as a reader that keeps it does: it does not read as null, as the reader does for the rest of the judged stream's
 /// decoding, a stream that decoding met again while it held it, nor parse again a stream the reader's cache let go;
 /// deterministic, the verdict may then name a loop the reader meets in no read order, or miss one it meets.
@@ -139,11 +141,13 @@ namespace AdCodicem.Pdf.Validation;
 /// chain's index places them — not through the index the reader reads with now, which a rebuild may have made another. The
 /// chain's index is read again for each lookup: until the reader first changes its own, the two are one table (#128). What
 /// such an object gives the walks is read once a validation, however many streams lead through it, under whatever
-/// generation, and kept by object number (#201): what decoding may read of it — a scalar or a reference as it is, of a
-/// dictionary the parameters a filter reads, of an array as many elements as a chain of filters reads, of a stream its
-/// parameters and its <c>/Length</c> —, and, of one whose value is a reference, the run of such objects a chain loads from
-/// it, each a reference to the next and none a stream, which needs nothing and is taken at once, however many streams
-/// share the chain. An object held by an object stream that decodes alike is kept as well, as the reader serves it, and a
+/// generation, and kept by object number (#201), the generation it carries noted for a reference under another, which
+/// names an object the file lacks and reads as null once the object of its number is loaded (#455): what decoding may read
+/// of it — a scalar or a reference as it is, of a dictionary the parameters a filter reads, of an array as many elements
+/// as a chain of filters reads, of a stream its parameters and its <c>/Length</c> —, and, of one whose value is a
+/// reference, the run of such objects a chain loads from it, each a reference to the next and none a stream, which needs
+/// nothing and is taken at once, however many streams share the chain. An object held by an object stream that decodes
+/// alike is kept as well, as the reader serves it, and a
 /// run goes on through it once its holder's standing is known, where its holder's decoding reaches no deeper than the
 /// reader's nesting lets it; a run that ends at an object of a stream whose standing is not known yet is not kept. A chain
 /// with fewer loads left than a run kept goes on an object at a time there, so that what a run it takes passes, and how
@@ -257,7 +261,8 @@ internal sealed class ObjectStreamDependencies
     /// Gets the object streams an object of which the walk met and found not to decode alike in every read order where a
     /// first read decodes them, the circular ones among them: an object one of them holds is what what was read before
     /// makes it, and the walk reads it as null. The validator's probe reads the objects they hold as null too, where it
-    /// reads an object stream's header (#313).
+    /// reads an object stream's header (#313). A stream the reader's index places where the chain's does not is among them
+    /// only where its walk there finds it does not decode alike (#410).
     /// </summary>
     public HashSet<int> NotAlike { get; } = new(SeededComparer.Instance);
 
@@ -313,7 +318,7 @@ internal sealed class ObjectStreamDependencies
         foreach (var stream in streams)
         {
             if (!IndexOf(reader).TryGet(stream, out var entry) || entry.Kind != XRefEntryKind.Regular ||
-                Read(document, new PdfObjectId(stream, entry.Generation), entry) is not PdfStream objectStream)
+                Read(document, new PdfObjectId(stream, entry.Generation), entry, out _) is not PdfStream objectStream)
             {
                 continue;
             }
@@ -544,9 +549,26 @@ internal sealed class ObjectStreamDependencies
     /// it a level deeper. The walk relies on it no more than on any other read: what the reader keeps of a decoding its
     /// nesting cut serves only a read made from as deep (#163).
     /// </remarks>
-    private static PdfObject Read(PdfDocument document, PdfObjectId id, XRefEntry entry) =>
-        (document.Reader.ChainIndex is null ? null : document.Reader.ReadWhereChainPlaces(id.Number, entry)) ??
-        document.Reader.GetIndexedObject(id.Number);
+    /// <param name="document">The document.</param>
+    /// <param name="id">The object, under the generation the entry gives.</param>
+    /// <param name="entry">The entry.</param>
+    /// <param name="generation">
+    /// The generation the object read carries, its header's, which a reference to it must name (#455); -1 for none, where
+    /// nothing of that number is defined.
+    /// </param>
+    private static PdfObject Read(PdfDocument document, PdfObjectId id, XRefEntry entry, out int generation)
+    {
+        var reader = document.Reader;
+
+        if (reader.ChainIndex is not null && reader.ReadCarryingWhereChainPlaces(id.Number, entry, out generation) is { } placed)
+        {
+            return placed;
+        }
+
+        var value = reader.GetIndexedObject(id.Number);
+        generation = reader.TryGetCarriedGeneration(id.Number, out var carried) ? carried : -1;
+        return value;
+    }
 
     /// <summary>
     /// Determines whether the index the reader reads with now places object <paramref name="number"/> as the chain's does:
@@ -867,7 +889,7 @@ internal sealed class ObjectStreamDependencies
                 var length = dictionary.GetRaw(PdfName.Length);
                 _deepest = ValueDepth;
                 _ownLength = true;
-                Follow(length, LengthKey, LengthLinks, LengthDepth, out _);
+                Follow(length, LengthKey, LengthLinks, LengthDepth, out _, out _);
                 _ownLength = false;
                 _lengthReach = length is PdfReference && _hidden == hidden ? _deepest : -1;
                 _deepest = Math.Max(deepest, _deepest);
@@ -919,15 +941,19 @@ internal sealed class ObjectStreamDependencies
         }
 
         /// <summary>
-        /// Works out the standing of object stream <paramref name="stream"/>, read where the chain's row places it, as
+        /// Works out the standing of object stream <paramref name="stream"/>, read where the reader's index places it, as
         /// <see cref="ObjectStreamDependencies.Run"/> reads each stream, as a first read of one of its objects decodes it
         /// (#312): it decodes alike in every read order when its walk meets no object it holds; no object of a stream that
         /// does not decode alike there, or whose standing is being worked out — a loop —; no stream met again while the reader
         /// holds it in its loads, which the reader reads as null for the rest of every decoding in flight (#51), a stream met
         /// again being parsed again, as a reader whose cache let it go does; no object the reader's index places otherwise
         /// than the chain's; no load the reader's nesting cuts whose value reaches the decoding; and no load the thread's
-        /// stack leaves the walk no room for. One that is no stream there, or that the reader's index places elsewhere, does
-        /// not: whatever the reader serves of it is no decoding the walk followed.
+        /// stack leaves the walk no room for. One that is no stream there, or that the reader's index holds as no regular entry,
+        /// does not: whatever the reader serves of it is no decoding the walk followed. One the reader's index places as a
+        /// regular entry where the chain's does not — a row a rebuild corrected, a stream only the rebuild found — is walked
+        /// where the reader's index places it, as the reader decodes it there, and found at most
+        /// <see cref="StandingKind.AlikeElsewhere"/>: the walks follow none of its objects, the decoding being none of the
+        /// chain's, but the probe reads them as the reader serves them, the same whatever was read before (#410).
         /// </summary>
         /// <remarks>
         /// What the walk reads of the dictionary of a stream that waits is kept in the memo, for as many streams as the reader
@@ -945,7 +971,14 @@ internal sealed class ObjectStreamDependencies
             var reader = document.Reader;
             unknown = _unknown ??= [];
 
-            if (!IndexOf(reader).TryGet(stream, out var entry) || entry.Kind != XRefEntryKind.Regular || !Agrees(reader, stream))
+            // The reader decodes the stream where its own index places it. Where that is not the chain's place, the stream is
+            // walked there, as the reader reads it, for the probe (#410): the walks follow none of its objects, its decoding being
+            // none the chain gives, but where it decodes alike there the reader serves them the same whatever was read before.
+            // Every object its walk loads is asked in turn whether the reader's index places it as the chain's does, and one
+            // that does not tells it unlike.
+            var placed = Agrees(reader, stream);
+
+            if (!(placed ? IndexOf(reader) : reader.Index).TryGet(stream, out var entry) || entry.Kind != XRefEntryKind.Regular)
             {
                 return Standing.Unlike;
             }
@@ -954,7 +987,9 @@ internal sealed class ObjectStreamDependencies
 
             if (dictionary is null)
             {
-                if (Read(document, new PdfObjectId(stream, entry.Generation), entry) is not PdfStream objectStream)
+                var read = placed ? Read(document, new PdfObjectId(stream, entry.Generation), entry, out _) : reader.GetIndexedObject(stream);
+
+                if (read is not PdfStream objectStream)
                 {
                     return Standing.Unlike;
                 }
@@ -973,7 +1008,7 @@ internal sealed class ObjectStreamDependencies
             if (unknown.Count == 0)
             {
                 memo.DropOutcomes(stream);
-                return new Standing(StandingKind.Alike, _deepest);
+                return new Standing(placed ? StandingKind.Alike : StandingKind.AlikeElsewhere, _deepest);
             }
 
             memo.KeepHead(stream, dictionary);
@@ -996,7 +1031,9 @@ internal sealed class ObjectStreamDependencies
                 return new Followed(written, LeftByGuard: false);
             }
 
-            if (_values.TryGetValue(reference.Id.Number, out var outcome))
+            // An outcome is kept by the number the reference names, with the generation it names: under another, the same
+            // number names an object the file lacks, or the one it carries, and is followed again.
+            if (_values.TryGetValue(reference.Id.Number, out var outcome) && outcome.Generation == reference.Id.Generation)
             {
                 // Followed earlier in this walk, or taken from the last walk of a stream that waits, the value reaches as deep
                 // as it did then (#315).
@@ -1009,9 +1046,9 @@ internal sealed class ObjectStreamDependencies
             // this follow alone loads, and whether it read an object of a stream not known yet as null, is noted with it.
             var (deepest, hidden) = (_deepest, _hidden);
             _deepest = ValueDepth;
-            var value = Follow(written, key, PdfReference.MaxChainLength, ValueDepth, out var target);
-            var followed = new Followed(value, document.Reader.IsLeftByGuard(target));
-            _values[reference.Id.Number] = new Outcome(followed, _deepest, _hidden != hidden);
+            var value = Follow(written, key, PdfReference.MaxChainLength, ValueDepth, out var target, out var lacked);
+            var followed = new Followed(value, !lacked && document.Reader.IsLeftByGuard(target));
+            _values[reference.Id.Number] = new Outcome(followed, _deepest, _hidden != hidden, reference.Id.Generation);
             _deepest = Math.Max(deepest, _deepest);
             return followed;
         }
@@ -1020,9 +1057,9 @@ internal sealed class ObjectStreamDependencies
         /// Follows <paramref name="written"/> as <see cref="PdfReference.Resolve"/> does — through <paramref
         /// name="links"/> objects at most, each loaded at <paramref name="depth"/>, the value of the last examined
         /// (#173) —, recording what the objects it loads need, under <paramref name="key"/>; and gives the value the
-        /// reader reads. It follows the numbers its references give, though: a reference under a generation its object
-        /// does not carry, which the reader reads as null (#185), is followed to the object of its number, whose value
-        /// it gives, a hand-made shape left to #455.
+        /// reader reads. A reference under a generation its object does not carry names an object the file lacks (#185): the
+        /// reader loads the object of its number all the same, which needs what that load needs, and reads the reference as
+        /// null, the chain ending there (#455).
         /// </summary>
         /// <param name="written">The value as the file wrote it.</param>
         /// <param name="key">The key of the stream's dictionary the value is read for, as a finding quotes it.</param>
@@ -1032,20 +1069,25 @@ internal sealed class ObjectStreamDependencies
         /// The object <see cref="PdfReference.Target"/> gives of the chain — the last whose value the chain examined, the
         /// 32nd at most —, which decoding asks whether a guard cut; 0 when <paramref name="written"/> is no reference.
         /// </param>
-        public PdfObject? Follow(PdfObject? written, string key, int links, int depth, out int target)
+        /// <param name="lacked">
+        /// Whether the chain reached <paramref name="target"/> through a reference under a generation it does not carry: an
+        /// object the file lacks, whatever a guard did to the object of its number (<see cref="PdfFileReader.LeftByGuard"/>).
+        /// </param>
+        public PdfObject? Follow(PdfObject? written, string key, int links, int depth, out int target, out bool lacked)
         {
-            target = 0;
-            return written is PdfReference reference ? FollowFrom(reference.Id.Number, key, links, depth, out target) : written;
+            (target, lacked) = (0, false);
+            return written is PdfReference reference ? FollowFrom(reference.Id, key, links, depth, out target, out lacked) : written;
         }
 
         /// <summary>
-        /// Follows a chain from object <paramref name="number"/>, the first it loads, as <see cref="Follow"/> does from a
-        /// reference to it: a stream's <c>/Length</c> is followed from the first object its link names, the stream not read
-        /// again for it.
+        /// Follows a chain from the object <paramref name="first"/> names, the first it loads, as <see cref="Follow"/> does
+        /// from a reference to it: a stream's <c>/Length</c> is followed from the first object its link names, the stream not
+        /// read again for it.
         /// </summary>
-        private PdfObject? FollowFrom(int number, string key, int links, int depth, out int target)
+        private PdfObject? FollowFrom(PdfObjectId first, string key, int links, int depth, out int target, out bool lacked)
         {
-            target = 0;
+            (target, lacked) = (0, false);
+            var (number, generation) = first;
 
             for (var loaded = 0; loaded < links;)
             {
@@ -1063,6 +1105,7 @@ internal sealed class ObjectStreamDependencies
                 // standing takes a run only where the reader's index places every object of it as the chain's does, and goes
                 // an object at a time elsewhere, asking it of each (#312).
                 if (depth <= _maxLoads && memo.RunFrom(number, links - loaded) is { } run &&
+                    !memo.NamesAnotherGeneration(new PdfObjectId(number, generation)) &&
                     (judges || run.Agrees) &&
                     (!run.PassesMembers || run.Reach <= _maxLoads - (depth - 1)))
                 {
@@ -1085,18 +1128,26 @@ internal sealed class ObjectStreamDependencies
                     }
 
                     loaded += taken;
-                    number = run.Next;
+                    (number, generation) = run.Next;
                     continue;
                 }
 
                 loaded++;
+                var named = loaded <= TargetLink;
 
-                if (loaded <= TargetLink)
+                if (named)
                 {
                     target = number;
                 }
 
                 var value = Load(number, key, depth);
+
+                // The object of the number is loaded, and the reference under another generation reads as null (#455).
+                if (memo.NamesAnotherGeneration(new PdfObjectId(number, generation)))
+                {
+                    lacked = named;
+                    return PdfNull.Instance;
+                }
 
                 // Resolve examines the value of the last object it loads, and loads none past it (#173).
                 if (value is not PdfReference next)
@@ -1104,7 +1155,7 @@ internal sealed class ObjectStreamDependencies
                     return value;
                 }
 
-                number = next.Id.Number;
+                (number, generation) = next.Id;
             }
 
             return PdfNull.Instance;
@@ -1280,7 +1331,7 @@ internal sealed class ObjectStreamDependencies
         /// stream unlike. A walk of a standing takes a link, or a nest flattened, only where the reader's rebuilt index places
         /// every object it went through as the chain's does (#312).
         /// </remarks>
-        private void Parse(int number, int first, PdfDictionary? parameters, string key, int depth)
+        private void Parse(int number, PdfObjectId first, PdfDictionary? parameters, string key, int depth)
         {
             // The chain this parse follows is one of its own: what the chain it was met on noted of itself is set aside, and
             // taken up again once this parse ends. Each is a local of its own, as each value below, rather than a tuple's
@@ -1325,9 +1376,9 @@ internal sealed class ObjectStreamDependencies
                     _ended = 0;
                     _cut = false;
 
-                    if (first != NoReference)
+                    if (first.Number != NoReference)
                     {
-                        FollowFrom(first, key, LengthLinks, level + 1, out _);
+                        FollowFrom(first, key, LengthLinks, level + 1, out _, out _);
                     }
 
                     if (!IsDone)
@@ -1414,14 +1465,14 @@ internal sealed class ObjectStreamDependencies
                     return true;
                 }
 
-                if (link.First == NoReference)
+                if (link.First.Number == NoReference)
                 {
                     return false;
                 }
 
                 if (level >= _maxLoads)
                 {
-                    Cut(link.First);
+                    Cut(link.First.Number);
                     return false;
                 }
 
@@ -1442,7 +1493,7 @@ internal sealed class ObjectStreamDependencies
 
                 (current, level) = (link.Next, level + 1);
                 _chain.Add(current);
-                _firsts.Add(link.First);
+                _firsts.Add(link.First.Number);
                 agree &= link.Agrees;
             }
         }
@@ -1534,7 +1585,7 @@ internal sealed class ObjectStreamDependencies
         /// (#181). One whose parameters the memo let go is read again, and they are kept again. What the stream gives a chain
         /// of a <c>/Length</c> is dropped, and what it gives as a value is what decoding reads of it, its parameters.
         /// </remarks>
-        private bool TryStream(int number, XRefEntry entry, out int first, out PdfDictionary? parameters, out PdfObject value)
+        private bool TryStream(int number, XRefEntry entry, out PdfObjectId first, out PdfDictionary? parameters, out PdfObject value)
         {
             var linked = memo.TryGetLink(number, out var link);
 
@@ -1563,7 +1614,7 @@ internal sealed class ObjectStreamDependencies
         /// gives a filter's step parameters, <paramref name="hasParameters"/>: as its link says, or as the memo holds the
         /// stream, which gives them in <paramref name="parameters"/> as well, for the link to keep.
         /// </summary>
-        private int Describe(int number, out bool hasParameters, out PdfDictionary? parameters)
+        private PdfObjectId Describe(int number, out bool hasParameters, out PdfDictionary? parameters)
         {
             parameters = null;
 
@@ -1580,7 +1631,7 @@ internal sealed class ObjectStreamDependencies
             if (!IndexOf(document.Reader).TryGet(number, out var entry))
             {
                 hasParameters = false;
-                return NoReference;
+                return new PdfObjectId(NoReference);
             }
 
             var held = memo.Get(number, entry);
@@ -1589,8 +1640,11 @@ internal sealed class ObjectStreamDependencies
             return FirstOf(held);
         }
 
-        /// <summary>Gives the first object the <c>/Length</c> of the stream <paramref name="held"/> gives names.</summary>
-        private static int FirstOf(Held held) => held.Length is PdfReference length ? length.Id.Number : NoReference;
+        /// <summary>
+        /// Gives the first object the <c>/Length</c> of the stream <paramref name="held"/> gives names, with the generation it
+        /// names it under; <see cref="NoReference"/> for a <c>/Length</c> written directly.
+        /// </summary>
+        private static PdfObjectId FirstOf(Held held) => held.Length is PdfReference length ? length.Id : new PdfObjectId(NoReference);
 
         /// <summary>
         /// Gives what a filter's step reads of the dictionary of the stream <paramref name="held"/> gives, null when it is
@@ -1694,7 +1748,14 @@ internal sealed class ObjectStreamDependencies
 
             // Of a stream that decodes alike, cut here, the value a /Length met on a chain reads places a stream's data alone:
             // what the walk reads there instead changes no value a decoding reads. Anywhere else, and of a stream that does not
-            // decode alike, it does.
+            // decode alike, it does. The reader decodes a stream that decodes alike from this deeper base all the same, and its
+            // nesting cuts that decoding: a cut to every parse in flight, each parsed again where it is met higher up, where the
+            // stream's reach fits and the object reads whole (#413).
+            if (standing.Kind == StandingKind.Alike)
+            {
+                _cuts++;
+            }
+
             if (judges)
             {
                 _found.Add(new Need(holder, number, key));
@@ -1808,7 +1869,10 @@ internal sealed class ObjectStreamDependencies
     /// What a walk found of a stream met on a chain, as its parse follows its <c>/Length</c> (#181): the chain of that
     /// <c>/Length</c> alone, not what the parse of the stream it ends at meets in turn, which is that stream's own link.
     /// </summary>
-    /// <param name="First">The first object the <c>/Length</c> names; <see cref="NoReference"/> for one written directly.</param>
+    /// <param name="First">
+    /// The first object the <c>/Length</c> names, under the generation it names it; <see cref="NoReference"/> for one written
+    /// directly.
+    /// </param>
     /// <param name="Next">
     /// The stream the chain ends at, which the parse parses in turn a level deeper; 0 for none; <see cref="Unexplored"/> when
     /// the reader's nesting cut the chain's first load, so that where it leads from higher up is not known.
@@ -1826,7 +1890,7 @@ internal sealed class ObjectStreamDependencies
     /// memo keeps apart, for fewer streams than links: a stream whose parameters it let go is read again where a chain or a
     /// value loads it.
     /// </param>
-    private readonly record struct Link(int First, int Next, bool Clean, bool Agrees, bool HasParameters);
+    private readonly record struct Link(PdfObjectId First, int Next, bool Clean, bool Agrees, bool HasParameters);
 
     /// <summary>
     /// The nest a stream's clean links lead through, flattened (#181), so that it is taken whole rather than a link at a time.
@@ -1862,6 +1926,13 @@ internal sealed class ObjectStreamDependencies
         /// reader's nesting, there.
         /// </summary>
         public bool IsAlikeAt(int offset, int maxLoads) => Kind == StandingKind.Alike && Reach <= maxLoads - offset;
+
+        /// <summary>
+        /// Determines whether what the reader serves of the stream's objects, where a first read of one of them decodes it, is
+        /// the same whatever was read before: it decodes alike, where the chain's index places it or where the reader's does
+        /// alone, and its deepest load stays within <paramref name="maxLoads"/>, the reader's nesting.
+        /// </summary>
+        public bool ServesAlike(int maxLoads) => Kind is StandingKind.Alike or StandingKind.AlikeElsewhere && Reach <= maxLoads;
     }
 
     /// <summary>What a walk found of an object stream as the holder of an object another decoding reads.</summary>
@@ -1872,6 +1943,12 @@ internal sealed class ObjectStreamDependencies
 
         /// <summary>Decodes alike in every read order, wherever its deepest load stays within the reader's nesting.</summary>
         Alike,
+
+        /// <summary>
+        /// Decodes alike in every read order where the reader's index places it, which the chain's does not (#410): the walks
+        /// follow none of its objects, as of a stream that does not decode alike, its decoding being none the chain gives.
+        /// </summary>
+        AlikeElsewhere,
 
         /// <summary>Does not decode alike in every read order, or a first read of one of its objects cuts its decoding.</summary>
         Unlike,
@@ -1895,7 +1972,8 @@ internal sealed class ObjectStreamDependencies
     /// Whether its follow read as null an object of a stream whose standing was not known yet: the value may read otherwise
     /// once that stream is known.
     /// </param>
-    private readonly record struct Outcome(Followed Followed, int Reach, bool Hidden);
+    /// <param name="Generation">The generation the reference to the value names.</param>
+    private readonly record struct Outcome(Followed Followed, int Reach, bool Hidden, int Generation);
 
     /// <summary>
     /// What the last walk of an object stream whose standing waits followed without reading an object of a stream not known
@@ -1991,7 +2069,7 @@ internal sealed class ObjectStreamDependencies
     /// the parameters of the streams linked and the nests clean links lead through flattened (#181).
     /// </summary>
     /// <remarks>
-    /// Each store but the standings' holds as much as <paramref name="capacity"/> says, or a multiple of it, the oldest let go
+    /// Each store but the standings' and the generations' holds as much as <paramref name="capacity"/> says, or a multiple of it, the oldest let go
     /// first, its order a place for each stream or object it holds — but the outcomes' order, which keeps the place of a
     /// stream dropped before its turn, and is bounded by the walks of standings rather than by <paramref name="capacity"/>
     /// (<see cref="_outcomeOrder"/>). None is a guard (ADR 34): each sizes what the walks keep, not what they read or
@@ -2008,6 +2086,12 @@ internal sealed class ObjectStreamDependencies
     {
         private readonly Dictionary<int, Held> _held = new(SeededComparer.Instance);
         private readonly Queue<int> _order = new();
+
+        /// <summary>
+        /// The generation each object a walk read carries, kept for the whole validation, as the reader keeps what each object
+        /// it read carries: an entry for each object the walks read, which are the objects an object stream's header leads to.
+        /// </summary>
+        private readonly Dictionary<int, int> _carried = new(SeededComparer.Instance);
 
         /// <summary>
         /// The links the walks found, by the number of the stream whose <c>/Length</c> each follows (#181): as many as
@@ -2188,7 +2272,8 @@ internal sealed class ObjectStreamDependencies
 
         /// <summary>
         /// Adds to <paramref name="notAlike"/> each stream whose standing is known and does not decode alike where a first read
-        /// of one of its objects decodes it, within <paramref name="maxLoads"/>, the reader's nesting.
+        /// of one of its objects decodes it, within <paramref name="maxLoads"/>, the reader's nesting: where the chain's index
+        /// places it, or where the reader's does alone (<see cref="Standing.ServesAlike"/>).
         /// </summary>
         public void CollectNotAlike(HashSet<int> notAlike, int maxLoads)
         {
@@ -2199,7 +2284,7 @@ internal sealed class ObjectStreamDependencies
 
             foreach (var (stream, standing) in _standings)
             {
-                if (!standing.IsAlikeAt(0, maxLoads))
+                if (!standing.ServesAlike(maxLoads))
                 {
                     notAlike.Add(stream);
                 }
@@ -2388,7 +2473,8 @@ internal sealed class ObjectStreamDependencies
             var reach = HolderReach(entry);
             var agrees = Agrees(document.Reader, number);
             _run[count++] = number;
-            var next = ((PdfReference)held.Value).Id.Number;
+            var named = ((PdfReference)held.Value).Id;
+            var next = named.Number;
 
             while (count < loads && next > 0 && IndexOf(document.Reader).TryGet(next, out var nextEntry))
             {
@@ -2408,7 +2494,9 @@ internal sealed class ObjectStreamDependencies
                 // that ends the run is kept: the chain loads it next.
                 var nextHeld = _held.TryGetValue(next, out var kept) ? kept : Project(Fetch(next, nextEntry));
 
-                if (nextHeld.IsStream || nextHeld.Value is not PdfReference link)
+                // A link under a generation the object does not carry ends the run there too: the chain loads the object,
+                // and reads the link as null (#455).
+                if (nextHeld.IsStream || nextHeld.Value is not PdfReference link || NamesAnotherGeneration(named))
                 {
                     if (kept is null)
                     {
@@ -2422,10 +2510,11 @@ internal sealed class ObjectStreamDependencies
                 reach = Math.Max(reach, HolderReach(nextEntry));
                 agrees &= Agrees(document.Reader, next);
                 _run[count++] = next;
-                next = link.Id.Number;
+                named = link.Id;
+                next = named.Number;
             }
 
-            return new LinkRun(_run.AsSpan(0, count).ToArray(), next, passesMembers, reach, agrees);
+            return new LinkRun(_run.AsSpan(0, count).ToArray(), named, passesMembers, reach, agrees);
         }
 
         /// <summary>Gives how deep the decoding of the object stream holding the object <paramref name="entry"/> places reaches; 0 for one written in the file.</summary>
@@ -2449,10 +2538,39 @@ internal sealed class ObjectStreamDependencies
         /// held by an object stream that decodes alike in every read order, as the reader serves it, which is the same
         /// whoever reads it from as deep (#163).
         /// </summary>
-        private PdfObject Fetch(int number, XRefEntry entry) =>
-            entry.Kind == XRefEntryKind.Compressed
-                ? document.Reader.GetIndexedObject(number)
-                : Read(document, new PdfObjectId(number, entry.Generation), entry);
+        /// <remarks>
+        /// The generation the object carries is noted, for every walk: a reference under another names an object the file
+        /// lacks, which the reader loads by its number all the same, and reads as null (#185, #455).
+        /// </remarks>
+        private PdfObject Fetch(int number, XRefEntry entry)
+        {
+            PdfObject value;
+            int generation;
+
+            if (entry.Kind == XRefEntryKind.Compressed)
+            {
+                value = document.Reader.GetIndexedObject(number);
+                generation = document.Reader.TryGetCarriedGeneration(number, out var carried) ? carried : -1;
+            }
+            else
+            {
+                value = Read(document, new PdfObjectId(number, entry.Generation), entry, out generation);
+            }
+
+            if (generation >= 0)
+            {
+                _carried[number] = generation;
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// Determines whether <paramref name="id"/> names a generation other than the one the object of its number carries, as
+        /// a walk read it: a reference to an object the file lacks, which reads as null, as the reader reads it
+        /// (<see cref="PdfFileReader.NamesAnotherGeneration"/>). False for an object no walk read.
+        /// </summary>
+        public bool NamesAnotherGeneration(PdfObjectId id) => _carried.TryGetValue(id.Number, out var carried) && carried != id.Generation;
 
         /// <summary>Keeps what object <paramref name="number"/>, which is not kept yet, gives the walks.</summary>
         private void Keep(int number, Held held)
@@ -2544,17 +2662,17 @@ internal sealed class ObjectStreamDependencies
     /// the object the last of them names, which the chain loads next where it has loads left.
     /// </summary>
     /// <param name="numbers">The objects, in the order the chain loads them.</param>
-    /// <param name="next">The object the last of them names.</param>
+    /// <param name="next">The object the last of them names, with the generation it names it under.</param>
     /// <param name="passesMembers">Whether an object stream holds one of the objects.</param>
     /// <param name="reach">The deepest the decodings of the object streams holding the objects reach, as their standings say.</param>
     /// <param name="agrees">Whether the reader's index places each of the objects as the chain's does (#312).</param>
-    private sealed class LinkRun(int[] numbers, int next, bool passesMembers, int reach, bool agrees)
+    private sealed class LinkRun(int[] numbers, PdfObjectId next, bool passesMembers, int reach, bool agrees)
     {
         /// <summary>Gets the objects, in the order the chain loads them.</summary>
         public int[] Numbers { get; } = numbers;
 
         /// <summary>Gets the object the last of them names, which the chain loads next where it has loads left.</summary>
-        public int Next { get; } = next;
+        public PdfObjectId Next { get; } = next;
 
         /// <summary>
         /// Gets a value indicating whether an object stream holds one of the objects: the run is then taken only where a

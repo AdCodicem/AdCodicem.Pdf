@@ -3979,6 +3979,25 @@ public class ObjectRuleTests
     }
 
     [Theory]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(64)]
+    public void A_member_of_an_alike_stream_too_deep_for_its_reach_cuts_the_parse_that_meets_it(int maxLoads)
+    {
+        // Object stream 7 holds 5 and 6, and its two Flate steps take their parameters from streams 50 and 60. 50 heads
+        // streams by /Length, the last naming 60, met at the load two short of the reader's nesting; 60's /Length is 90, which
+        // object stream 9 holds, reading 5 0 R. 9 decodes alike in every read order, but takes its /N from 95, which object
+        // stream 11 holds: its decoding reaches a level deeper than the nesting leaves it there, and cuts 60's parse. The
+        // reader parses 60 again where 7's second step meets it, at the 2nd load, where 9 decodes whole and 90 leads to 5.
+        var file = ConvergenceShapes.AlikeHolderTooDeepForItsReach(maxLoads);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = maxLoads } };
+        using var document = PdfDocument.Open(file, options);
+
+        Single(new PdfValidator().Validate(document), PdfValidationRuleIds.XRefObjectStreamCircular).Message.Should().Be(HoldsFive("/DecodeParms"));
+        ReaderNeeds(file, options).Should().Be(5);
+    }
+
+    [Theory]
     [InlineData("a stream met again in flight", 64, true)]
     [InlineData("nothing", 64, false)]
     [InlineData("a holder decoded at the reader's deepest load", 3, false)]
@@ -4020,6 +4039,30 @@ public class ObjectRuleTests
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
             readAsNull ? ["Object stream 20, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects."] : []);
         report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("/N 7 0 R", "2", false)]
+    [InlineData("/N 2 /Filter 7 0 R", "/FlateDecode", false)]
+    [InlineData("/N 7 0 R", "2", true)]
+    public void An_object_stream_a_rebuilt_index_places_a_few_bytes_off_is_walked_where_the_reader_decodes_it(string entries, string seven, bool looping)
+    {
+        // Object stream 19 takes its /N, or its /Filter, from 7, which plain object stream 5 holds; 5's row points one byte
+        // before its header, and object 3's at offset 1, where no object is, so that the index is rebuilt and places 5 where
+        // its header starts, a place the chain's row does not give. 5 is walked there, as the reader decodes it: it decodes
+        // alike, and the probe reads 7 as the reader serves it where 19's header takes it. Or 5 takes its /Length from stream
+        // 40, whose /Length is 41, whose /Length is 40 again: 5 decodes as what the reader holds in its loads makes it, and
+        // the probe reads 7 as null, whatever the reader served before: 19 has no /N (#410).
+        var file = ConvergenceShapes.HolderARebuildPlacesAByteOff(entries, seven, looping);
+        using var document = PdfDocument.Open(file);
+
+        var report = new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
+            looping ? ["Object stream 19, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects."] : []);
+        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse();
+        string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(10))}").Should().Be("\"ten\"");
     }
 
     [Fact]

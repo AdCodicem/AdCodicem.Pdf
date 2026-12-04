@@ -2711,6 +2711,39 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
+    [InlineData("/N 6 1 R /Filter 7 0 R /Length @L", "2", false, "Object stream 10, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects.")]
+    [InlineData("/N 6 0 R /Filter 7 0 R /Length @L", "2", true, null)]
+    [InlineData("/N 2 /Filter /FlateDecode /Length 6 1 R", "7 0 R", false, null)]
+    [InlineData("/N 2 /Filter /FlateDecode /Length 6 0 R", "7 0 R", true, null)]
+    [InlineData("/N 6 1 R /Filter 7 0 R /Length @L", "12 0 R", false, "Object stream 10, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects.")]
+    [InlineData("/N 9 0 R /Filter 7 0 R /Length @L", "12 0 R", false, "Object stream 10, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects.")]
+    [InlineData("/N 6 0 R /Filter 7 0 R /Length @L", "12 0 R", true, null)]
+    public void A_header_value_under_a_generation_its_object_does_not_carry_names_no_object_for_the_walk_of_the_object_streams(
+        string entries, string six, bool circular, string? broken)
+    {
+        // Object stream 10 holds 7, which its /Filter names, or 6 leads its /Length to: read, the stream would need its own 7.
+        // A reference under a generation object 6 does not carry reads as null (7.3.10), and leads nowhere: its /N reads as no
+        // count, and the reader never reads the /Filter; its /Length reads as none, and the data is found by its endstream.
+        // Neither is a loop, whether 6 holds the value or leads to 12, which does, and whether the chain reaches 6 at once or
+        // through 9. Under the generation 6 carries, each is.
+        var (data, first) = ConvergenceShapes.ObjectStreamData((7, "/FlateDecode"), (8, "(eight)"));
+        var objects = new SortedDictionary<int, (string Entries, byte[]? Data)>
+        {
+            [6] = (six, null),
+            [9] = ("6 1 R", null),
+            [12] = ("2", null),
+            [10] = (string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /First {first} {entries}"), HostileInputTests.Compress(Encoding.Latin1.GetBytes(data))),
+        };
+        var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [7] = (10, 0), [8] = (10, 1) });
+
+        var report = Validate(file);
+
+        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
+            broken is null ? [] : [broken]);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(90)]
     public void An_object_stream_whose_filters_decode_nothing_of_its_data_is_reported_as_one_whose_data_could_not_be_decoded(int padding)

@@ -156,6 +156,26 @@ internal static partial class ConvergenceShapes
                 PdfReaderLimits.Default,
                 [[new(6)], [new(170)], [new(9)], [new(70)], [new(7)], [new(170), new(6)], [new(70), new(6)], [new(6), new(170)]]);
         }
+
+        // #410: 5, holding 7, which 19's header takes a value from, is placed by a rebuilt index a byte from the chain's row:
+        // it decodes alike there, and the probe reads 7 as the reader serves it; or its /Length leads to a loop of streams the
+        // reader meets in its loads, and the probe reads 7 as null, whatever the reader read before.
+        foreach (var (entries, seven, looping) in ((string, string, bool)[])[("/N 7 0 R", "2", false), ("/N 2 /Filter 7 0 R", "/FlateDecode", false), ("/N 7 0 R", "2", true)])
+        {
+            yield return new(
+                $"an object stream whose header takes a value from a holder a rebuild places a byte off, {entries}{(looping ? ", its /Length looping" : string.Empty)}",
+                HolderARebuildPlacesAByteOff(entries, seven, looping),
+                PdfReaderLimits.Default,
+                [[new(10)], [new(7)], [new(5)], [new(19)], [new(40)], [new(7), new(10)], [new(40), new(10)]]);
+        }
+
+        // #413: 7's first step meets 90 through a chain of streams where 9's decoding is too deep for the reader's nesting,
+        // cutting 60's parse; 7's second step parses 60 again, higher up, and 90 leads to 5.
+        yield return new(
+            "a member of a holder too deep for its reach met through a /Length chain",
+            AlikeHolderTooDeepForItsReach(8),
+            PdfReaderLimits.Default with { MaxNestedLoads = 8 },
+            [[new(6)], [new(90)], [new(60)], [new(50)], [new(95)], [new(90), new(6)], [new(60), new(6)]]);
     }
 
     /// <summary>
@@ -193,6 +213,66 @@ internal static partial class ConvergenceShapes
         }
 
         return predicted;
+    }
+
+    /// <summary>
+    /// Object stream 19, holding 10, <c>(ten)</c>, and 11, takes <paramref name="entries"/> — its <c>/N</c>, or its
+    /// <c>/Filter</c>, from 7, <paramref name="seven"/> —, which plain object stream 5 holds. 5's row points a byte before its
+    /// header, and object 3's at offset 1, where no object is, so that a validation rebuilds the index, which places 5 where
+    /// its header starts. Where <paramref name="looping"/> says so, 5 takes its <c>/Length</c> from stream 40, whose
+    /// <c>/Length</c> is 41, whose <c>/Length</c> is 40 again.
+    /// </summary>
+    internal static byte[] HolderARebuildPlacesAByteOff(string entries, string seven, bool looping)
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, Catalog), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+            [3] = (1, 1, 0),
+        };
+        var (five, fiveFirst) = ObjectStreamData((7, seven));
+        var length = looping ? "40 0 R" : five.Length.ToString(CultureInfo.InvariantCulture);
+        rows[5] = (1, file.Object(5, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 1 /First {fiveFirst} /Length {length} >>\nstream\n{five}\nendstream")) - 1, 0);
+        rows[40] = (1, file.Object(40, "<< /Length 41 0 R >>\nstream\nx\nendstream"), 0);
+        rows[41] = (1, file.Object(41, "<< /Length 40 0 R >>\nstream\nx\nendstream"), 0);
+        var (members, first) = ObjectStreamData((10, "(ten)"), (11, "(eleven)"));
+        var data = entries.Contains("/Filter", StringComparison.Ordinal) ? Encoding.Latin1.GetString(HostileInputTests.Compress(Encoding.Latin1.GetBytes(members))) : members;
+        rows[19] = (1, file.Object(19, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm {entries} /First {first} /Length {data.Length} >>\nstream\n{data}\nendstream")), 0);
+        rows[7] = (2, 5, 0);
+        rows[10] = (2, 19, 0);
+        rows[11] = (2, 19, 1);
+        file.CrossReferenceStream(50, 51, rows, "/Root 1 0 R");
+        return file.Bytes;
+    }
+
+    /// <summary>
+    /// Object stream 7 holds 5, <c>1</c>, and 6, and its two Flate steps take their parameters from streams 50 and 60. 50
+    /// heads streams by <c>/Length</c>, the last naming 60, met at the load two short of <paramref name="maxLoads"/>, the
+    /// reader's nesting; 60's <c>/Length</c> is 90, which object stream 9 holds, reading <c>5 0 R</c>. 9 takes its
+    /// <c>/N</c> from 95, which object stream 11 holds, so that its decoding reaches three loads deep.
+    /// </summary>
+    internal static byte[] AlikeHolderTooDeepForItsReach(int maxLoads)
+    {
+        var objects = new SortedDictionary<int, (string Entries, byte[]? Data)>
+        {
+            [60] = ("/Length 90 0 R", "x"u8.ToArray()),
+            [11] = FlateObjectStream(string.Empty, (95, "1")),
+        };
+        var nine = FlateObjectStream(string.Empty, (90, "5 0 R"));
+        objects[9] = (nine.Entries.Replace("/N 1", "/N 95 0 R", StringComparison.Ordinal), nine.Data);
+        var chain = maxLoads - 5;
+
+        for (var stream = 0; stream <= chain; stream++)
+        {
+            objects[stream == 0 ? 50 : 300 + stream] = (string.Create(CultureInfo.InvariantCulture, $"/Length {(stream < chain ? 301 + stream : 60)} 0 R"), "x"u8.ToArray());
+        }
+
+        var (data, first) = ObjectStreamData((5, "1"), (6, "(six)"));
+        objects[7] = (
+            string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /N 2 /First {first} /Length @L /Filter [/FlateDecode /FlateDecode] /DecodeParms [50 0 R 60 0 R]"),
+            HostileInputTests.Compress(HostileInputTests.Compress(Encoding.Latin1.GetBytes(data))));
+        return StreamsAndMembers(objects, new() { [5] = (7, 0), [6] = (7, 1), [90] = (9, 0), [95] = (11, 0) });
     }
 
     /// <summary>
