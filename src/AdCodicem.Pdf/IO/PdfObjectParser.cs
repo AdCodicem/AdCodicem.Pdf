@@ -1034,25 +1034,22 @@ internal ref struct PdfObjectParser
             return Finish(dictionary, dataStart, Math.Max(length, 0), span.Length);
         }
 
-        // An integer read from a /Length a guard cut is a place to check, never a length kept when nothing confirms it.
-        var checkedAt = declared.Hint ?? length;
         bool? confirmed;
 
         // Spaces or tabs between the keyword and its end of line, which ISO 32000-1 (7.3.8.1) does not allow, are no data
         // where the declared length, counted from past that end of line, is confirmed there, as qpdf reads them (#517): even
         // where it is confirmed from the keyword too, as data that ends in white space — a cross-reference stream's last
         // zero bytes — confirms it, the writer having written the white space before its end of line rather than started its
-        // data with it, which no end of line would then have followed. Only a declared length moves where the data starts:
-        // the integer an object a guard cut held is a place to check, never one.
+        // data with it, which no end of line would then have followed.
         if (length >= 0 && dataStart == keywordEnd &&
             PastKeywordWhiteSpace(span, keywordEnd) is var past and >= 0 &&
-            ConfirmsLength(span, past, checkedAt) is var fromPast and not false)
+            ConfirmsLength(span, past, length) is var fromPast and not false)
         {
             confirmed = fromPast;
         }
         else
         {
-            confirmed = ConfirmsLength(span, dataStart, checkedAt);
+            confirmed = ConfirmsLength(span, dataStart, length);
             past = -1;
         }
 
@@ -1062,7 +1059,7 @@ internal ref struct PdfObjectParser
                 PdfDiagnosticCodes.StreamKeywordWhiteSpace,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The stream keyword is followed by white space before its end of line; the data is taken from past the end of line, where the {CountText.Bytes(checkedAt)} the stream declares end before its endstream."),
+                    $"The stream keyword is followed by white space before its end of line; the data is taken from past the end of line, where the {CountText.Bytes(length)} the stream declares end before its endstream."),
                 _baseOffset + keywordEnd);
             _keywordWhiteSpace = true;
             dataStart = past;
@@ -1080,18 +1077,17 @@ internal ref struct PdfObjectParser
         {
             // A confirmed length is taken without reading where the data ends, the one way data runs over the next object,
             // which no valid file's does: once the lengths so taken have kept as much of the file as they may, the data ends
-            // at a place an index gives inside it, or reads empty (#280). Every length confirmed is weighed so — a declared
-            // one, or the integer an object a guard cut held before the cut, which the stream is read with alike once an
-            // endstream follows it.
+            // at a place an index gives inside it, or reads empty (#280). Every declared length confirmed is weighed so, an
+            // integer a cut object holds whole among them (#425).
             if (_streamData is { } provider)
             {
-                var taken = provider.TakeUnread(_objectNumber, _baseOffset + dataStart, checkedAt, out var placed);
+                var taken = provider.TakeUnread(_objectNumber, _baseOffset + dataStart, length, out var placed);
 
-                if (taken != checkedAt)
+                if (taken != length)
                 {
-                    if (KeepOverlapped(declared, dataStart, taken, placed, checkedAt))
+                    if (KeepOverlapped(declared, dataStart, taken, placed, length))
                     {
-                        WarnLengthFault(PdfDiagnosticCodes.StreamLengthInvalid, DescribeConfirmedOverlapped(declared, checkedAt, taken, placed), dataStart);
+                        WarnLengthFault(PdfDiagnosticCodes.StreamLengthInvalid, DescribeConfirmedOverlapped(declared, taken, placed), dataStart);
                     }
 
                     // The endstream that confirmed the length follows another object's data: where this one ends is unknown.
@@ -1101,7 +1097,7 @@ internal ref struct PdfObjectParser
                 }
             }
 
-            return Finish(dictionary, dataStart, checkedAt, span.Length);
+            return Finish(dictionary, dataStart, length, span.Length);
         }
 
         // A cross-reference stream whose /Length the chain could not read keeps a carriage return before the line feed as
@@ -1526,15 +1522,13 @@ internal ref struct PdfObjectParser
                 presence = value is PdfNull ? ObjectPresence.Unproduced : ObjectPresence.Defined;
             }
 
-            // An integer the cut left whole, which starts no reference, is only a place to look for endstream at, and no
-            // declared length — the cut drops one it parted, or one a reference may start (#262, #279) —; the object the
-            // guard cut is the one a chain of references from the /Length leads to (#224).
-            if (presence == ObjectPresence.Cut)
+            // What the cut left of the object the guard cut — the one a chain of references from the /Length leads to (#224)
+            // — is the guard's where it is null, or an array or a dictionary the cut may have left open. A value it still
+            // holds otherwise is whole, the cut dropping a token it parts or an integer a reference may start (#262, #279):
+            // the file's, judged as the declared length as a length read whole is (#425).
+            if (presence == ObjectPresence.Cut && value is PdfNull or PdfArray or PdfDictionary)
             {
-                return new DeclaredLength(
-                    StreamLengthForm.ObjectCut,
-                    Reference: named.Target(),
-                    Hint: value.AsInteger() is { } hint and >= 0 and <= int.MaxValue ? (int)hint : null);
+                return new DeclaredLength(StreamLengthForm.ObjectCut, Reference: named.Target());
             }
 
             // The object a guard left out of the index, as the one it cut, is the one the chain of references leads to.
@@ -1543,8 +1537,9 @@ internal ref struct PdfObjectParser
                 return new DeclaredLength(StreamLengthForm.ObjectUnindexed, Reference: named.Target());
             }
 
-            // A reference missing for the generation it names, at the end of a chain, is the one named (#185).
-            if (presence != ObjectPresence.Defined)
+            // A reference missing for the generation it names, at the end of a chain, is the one named (#185). A whole value an
+            // object a guard cut holds is judged below, as one read whole is.
+            if (presence is not ObjectPresence.Defined and not ObjectPresence.Cut)
             {
                 return new DeclaredLength(
                     presence switch
@@ -1599,14 +1594,11 @@ internal ref struct PdfObjectParser
         : string.Create(CultureInfo.InvariantCulture, $"{Describe(declared)}; its data ends after {CountText.Bytes(recovered)}.");
 
     /// <summary>
-    /// Says what was wrong with a stream's <c>/Length</c>, which an <c>endstream</c> confirmed after <paramref name="confirmed"/>
-    /// bytes — the length it declared, or the integer the object a guard cut held before the cut —, once the lengths taken
+    /// Says what was wrong with a stream's declared <c>/Length</c>, which an <c>endstream</c> confirmed, once the lengths taken
     /// without reading where the data ends had kept as much of the file as they may (<see cref="KeepOverlapped"/>).
     /// </summary>
-    private static string DescribeConfirmedOverlapped(DeclaredLength declared, int confirmed, int taken, long placed) =>
-        declared.Form == StreamLengthForm.Integer
-            ? string.Create(CultureInfo.InvariantCulture, $"{Describe(declared)}, which an endstream follows, but {DescribeOverlapped("the data", "the stream's data", taken, placed)}")
-            : string.Create(CultureInfo.InvariantCulture, $"{Describe(declared)}; an endstream follows the {CountText.Bytes(confirmed)} the integer read from it before the cut gives, but {DescribeOverlapped("them", "the stream's data", taken, placed)}");
+    private static string DescribeConfirmedOverlapped(DeclaredLength declared, int taken, long placed) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Describe(declared)}, which an endstream follows, but {DescribeOverlapped("the data", "the stream's data", taken, placed)}");
 
     /// <summary>
     /// Says what was wrong with a stream's <c>/Length</c>, which no <c>endstream</c> follows in the bytes read with its object,
@@ -2264,15 +2256,10 @@ internal ref struct PdfObjectParser
     /// <param name="Reference">The object it names, when it is a reference.</param>
     /// <param name="Kind">What kind of value it holds, when that is not an integer.</param>
     /// <param name="Written">The real number, name or boolean it holds, as the file wrote it; null for any other value.</param>
-    /// <param name="Hint">
-    /// The integer an object a guard cut held before the cut, when it is one a stream can have: where to look for an
-    /// <c>endstream</c> first, and no declared length (#224).
-    /// </param>
     private readonly record struct DeclaredLength(
         StreamLengthForm Form,
         long? Value = null,
         PdfObjectId? Reference = null,
         string? Kind = null,
-        PdfObject? Written = null,
-        int? Hint = null);
+        PdfObject? Written = null);
 }

@@ -107,15 +107,13 @@ where the stopping header starts, so that an `endobj` a comment between that hea
 wherever the reader's reads part the data. Both are reported as
 `stream.length-invalid`, but data that runs to the end of the file as `stream.truncated`.
 
-A `/Length` that names an object one of the reader's limits cut is the guard's: what the cut left of it — null, or an
-integer it left whole, the cut keeping none it parts
-([Tokens a bound parts](../reference/reader-limits.md#tokens-a-bound-parts)) — is no length the reader judges. An
-integer read before the cut is only a place to look for
-`endstream` at, and the data is otherwise found by its `endstream`, as for a stream with no length; nothing is said of
-the length — but where an `endstream` follows it: the length is then weighed as a declared one it confirms, and the data
-may end short of it, or read empty, where streams whose lengths were taken without reading where their data ends overlap
-([Streams whose length is wrong](../reference/diagnostics.md#streams-whose-length-is-wrong)) —, while a missing
-`endstream` is still the file's, and reported. One that names an object a guard left out of
+A `/Length` that names an object one of the reader's limits cut is judged by what the cut left of it. An integer, or any
+other value the cut object still holds but a container, is whole — the cut keeps no token it parts
+([Tokens a bound parts](../reference/reader-limits.md#tokens-a-bound-parts)) — and is the file's, judged as a length
+read whole is ([#425](https://github.com/AdCodicem/AdCodicem.Pdf/issues/425)). Null, or an array or a dictionary the cut
+may have left open, is the guard's: the data is found by
+its `endstream`, as for a stream with no length, and nothing is said of the length, while a missing `endstream` is
+still the file's, and reported. One that names an object a guard left out of
 the index is not judged either: its data is found the same way, and a missing `endstream` reported as the file's. Such a
 stream may be valid, its length only hidden, and its data may spell an object header, as an embedded PDF file's does —
 and the `endstream` of a stream the embedded file holds, which no search can tell from the stream's own. A header the

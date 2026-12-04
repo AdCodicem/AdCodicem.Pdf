@@ -1440,6 +1440,7 @@ internal sealed partial class PdfFileReader
         _deepest = depthBase;
         var nestingCuts = _nestingCuts;
         var transientCuts = _transientCuts;
+        var holderNulls = _holderNulls;
         var top = _expansionTop;
         _expansionTop = number;
 
@@ -1452,7 +1453,8 @@ internal sealed partial class PdfFileReader
                 return null;
             }
 
-            contents = ObjectStreamContents.TryCreate(this, number, stream, _diagnostics, _objectStreamReports, out var hidden);
+            contents = ObjectStreamContents.TryCreate(
+                this, number, stream, _diagnostics, _objectStreamReports, new TransientCutMark(nestingCuts, transientCuts, holderNulls), out var hidden);
 
             if (contents is null && hidden)
             {

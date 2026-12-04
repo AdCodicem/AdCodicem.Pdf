@@ -197,10 +197,11 @@ public class StreamRuleTests
     }
 
     [Fact]
-    public void A_length_a_guard_cut_does_not_move_where_the_data_starts_past_white_space_after_the_keyword()
+    public void A_length_a_cut_object_holds_whole_moves_where_the_data_starts_as_a_length_read_whole_does()
     {
-        // Object 5 holds 5, then a string MaxObjectLength cuts: the 5 is a place to look for endstream at, never a length
-        // that says where the data starts.
+        // Object 5 holds 5, then a string MaxObjectLength cuts: the 5 is whole, the parser keeping no token a guard's edge
+        // parts, and is the declared length (#425), which says where the data starts past the white space after the keyword
+        // as one read whole does (#517).
         var file = new HandWrittenFile();
         var rows = Skeleton(file, "/Contents 4 0 R");
         rows[4] = file.Object(4, "<< /Length 5 0 R >>\nstream \n" + Content + "\nendstream");
@@ -208,10 +209,13 @@ public class StreamRuleTests
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
 
         using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var whole = PdfDocument.Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
+        var wholeReport = new PdfValidator().Validate(whole);
 
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
-        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+        wholeReport.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue(Describe(wholeReport));
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
+        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue(Describe(report));
     }
 
     [Fact]

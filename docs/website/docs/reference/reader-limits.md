@@ -203,14 +203,14 @@ there. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it.
   names none, or Flate data corrupt before its first byte decodes, ending decoding there — cannot be read whatever the
   limit, the file's fault rather than the guard's ([#221](https://github.com/AdCodicem/AdCodicem.Pdf/issues/221)).
 
-- A value a stream is read with that leads to an object a guard cut, or left out of the index — its `/Length`,
-  `/Filter` or `/DecodeParms`, a value of a filter's parameters, directly or through a chain of references — is the
-  guard's, and nothing is reported of it but the guard. The data of a stream whose `/Length` is so named is found by
-  the search for its `endstream`, and its length is not judged: an integer the cut left whole, which starts no
-  reference, is only a place to look for `endstream` at — one it parted, or that may start a reference, is not kept
-  ([Tokens a bound parts](#tokens-a-bound-parts)), and gives none —, but where an `endstream` follows it and the index
-  places an object inside the data it gives, which is weighed as a declared length is
-  ([Streams whose length is wrong](diagnostics.md#streams-whose-length-is-wrong)). No `endstream` after the data of a stream whose
+- A value a stream is read with that leads to an object a guard left out of the index — its `/Length`, `/Filter` or
+  `/DecodeParms`, a value of a filter's parameters, directly or through a chain of references — is the guard's, and
+  nothing is reported of it but the guard; so is one that leads to an object a guard cut where the cut left null, or an
+  array or a dictionary it may have left open. A whole value the cut object still holds — an integer, a filter's name —
+  is the file's, judged as one read whole is ([#425](https://github.com/AdCodicem/AdCodicem.Pdf/issues/425)): the cut
+  keeps no token it parts, nor an integer that may start a reference ([Tokens a bound parts](#tokens-a-bound-parts)).
+  The data of a stream whose `/Length` is the guard's is found by the search for its `endstream`, and its length is not
+  judged. No `endstream` after the data of a stream whose
   `/Length` names an object a guard cut, or left out of the index, is still the file's fault, and reported; the report
   names the object at the end of the chain of references. The search may stop short of it, though, at an object header
   the data spells, as an embedded PDF file's does, or at an `endstream` the data spells, as a string may, an `endobj`
