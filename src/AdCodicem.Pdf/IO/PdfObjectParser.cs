@@ -165,9 +165,9 @@ internal ref struct PdfObjectParser
     private readonly int _maxDepth;
 
     /// <summary>
-    /// The document's guards, which word the report of a container nested past <see cref="_maxDepth"/>; null for the
-    /// default guards. The parser throws nothing: the reader throws, where the document asks, for a parse it keeps
-    /// (<see cref="NestingCutMessage"/>).
+    /// The document's guards, which word the report of a container nested past <see cref="_maxDepth"/>, and say whether the
+    /// document throws on a guard; null for the default guards. The parser throws nothing: the reader throws, where the
+    /// document asks, for a parse it keeps (<see cref="NestingCutMessage"/>).
     /// </summary>
     private readonly PdfLimitGuard? _guard;
 
@@ -177,7 +177,7 @@ internal ref struct PdfObjectParser
     /// <summary>Whether the thread's stack, rather than <see cref="_maxDepth"/>, cut a container.</summary>
     private bool _cutByStack;
 
-    /// <summary>The report of the first container cut, and where it is placed; null while none was.</summary>
+    /// <summary>The message of the first container cut, and where it is placed; null while none was.</summary>
     private string? _nestingCutMessage;
 
     private long _nestingCutAt;
@@ -318,8 +318,9 @@ internal ref struct PdfObjectParser
     public readonly bool CutByStack => _cutByStack;
 
     /// <summary>
-    /// Gets the report of the first container a nesting cut, for the reader to throw where the document asks and it keeps
-    /// the parse; null while none was.
+    /// Gets the message of the first container a nesting cut, for the reader to throw where the document asks and it keeps
+    /// the parse; null while none was. It is worded alike whatever room the diagnostics have, an object stream member's
+    /// placement included.
     /// </summary>
     public readonly string? NestingCutMessage => _nestingCutMessage;
 
@@ -2104,18 +2105,20 @@ internal ref struct PdfObjectParser
     private readonly bool KeepsReports => _member is { } member ? !member.Diagnostics.IsFull : _diagnostics is { IsFull: false };
 
     /// <summary>
-    /// Reports that <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>, or the stack before it, cut the container
+    /// Notes that <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>, or the stack before it, cut the container
     /// <paramref name="what"/> names, opened at <paramref name="openedAt"/> inside <paramref name="depth"/> others, which
-    /// reads as null. Nothing is thrown here: a parse a reader drops reaches no guard, and one it keeps throws there, where
-    /// the document asks (<see cref="NestingCutMessage"/>). A report the diagnostics drop, being full, is counted with a
-    /// message not formatted for it: a file can cut a container every few bytes.
+    /// reads as null, and reports it unless the document throws on a guard. Nothing is thrown here: a parse a reader drops
+    /// reaches no guard, and one it keeps throws there, where the document asks, the first cut's message
+    /// (<see cref="NestingCutMessage"/>), and is not reported besides, as no guard that throws is. A report the diagnostics
+    /// drop, being full, is counted with a message not formatted for it, but for the first cut's, which the reader may throw:
+    /// a file can cut a container every few bytes.
     /// </summary>
     private void ReachNestingDepth(string what, int depth, int openedAt)
     {
         var stack = depth < _maxDepth;
         _nestingCut = true;
         _cutByStack |= stack;
-        var diagnostics = _member?.Diagnostics ?? _diagnostics;
+        var diagnostics = _guard is { ThrowsOnLimit: true } ? null : _member?.Diagnostics ?? _diagnostics;
         var position = _member is { } placedIn ? placedIn.DataStart : _baseOffset + openedAt;
 
         if (_nestingCutMessage is not null && diagnostics is null or { IsFull: true })
@@ -2222,15 +2225,17 @@ internal ref struct PdfObjectParser
         /// being full, is counted with its message as it stands: hostile data can meet a fault at every token, and none
         /// of those is formatted for nothing.
         /// </summary>
-        public void Report(string code, string message, long position) => Diagnostics.Warn(code, Place(message, position), DataStart);
+        public void Report(string code, string message, long position) =>
+            Diagnostics.Warn(code, Diagnostics.IsFull ? message : Place(message, position), DataStart);
 
-        /// <summary>Adds to <paramref name="message"/> the member and byte <paramref name="position"/> of the decoded data.</summary>
+        /// <summary>
+        /// Adds to <paramref name="message"/> the member and byte <paramref name="position"/> of the decoded data, whatever
+        /// room the diagnostics have: a message the reader may throw is worded alike either way.
+        /// </summary>
         public string Place(string message, long position) =>
-            Diagnostics.IsFull
-                ? message
-                : string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{message} It was met in object {ObjectNumber}, at byte {position} of object stream {StreamNumber}'s decoded data.");
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{message} It was met in object {ObjectNumber}, at byte {position} of object stream {StreamNumber}'s decoded data.");
     }
 
     /// <summary>A stream's <c>/Length</c>, as <see cref="ReadLength"/> read it.</summary>
