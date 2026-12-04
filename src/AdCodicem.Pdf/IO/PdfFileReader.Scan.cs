@@ -1508,7 +1508,9 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// Not a guard (ADR 34): the starts are read only where the file is taken for cut inside an attached file, and a
     /// <c>startxref</c> of a file nested deeper than this, which none of the starts kept names, leaves the attached file's
-    /// data read as the bytes give it, a confirmation lost, never a wrong one (<see cref="AttachedFileEnd"/>).
+    /// data read as the bytes give it (<see cref="AttachedFileEnd"/>); the scan then meets the files nested in it, the
+    /// first whose own walk keeps that file's start holding the rest of the file, and what the files around it wrote
+    /// before it is indexed as the document's. Only a file cut inside data nested nine deep reaches it.
     /// </remarks>
     private const int NestOpenStarts = 8;
 
