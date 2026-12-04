@@ -34,6 +34,60 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   second agent showed it told apart by a regular entry a rebuild after a cut chain keeps.
 - **Filed.** [#557] (#411's probe), [#558] (the transient-cut edges and four mutants), [#559] (the validator's mirrors
   and the containers' rule), all under M23.
+## 2026-12-04 — Slice 5, third pull request: metadata dates, with #514
+
+- **Rule.** `metadata.date-malformed` (warning) judges every value the Arlington model types as a date and nothing else:
+  a key the model also allows any text string for is left alone. A date is what poppler reads as one (`DateSyntax`).
+  - It drops a leading `D:`, then reads, as `sscanf` does, a year and the fields that follow.
+  - It checks no range, so a month 42 is a date to it as to the reader.
+  - It reads Distiller 3's 19100 as such.
+  - It looks at most at the first 256 bytes and 64 characters.
+- **Ciphertext.** Before M16 an encrypted document's dates are not judged, nor those of a document any read trailer
+  says is encrypted. After a rebuild, a string with a byte outside printable ASCII and no text string's mark may be
+  ciphertext and is left alone.
+- **#514.** Faults of the first pull request's rules, mended:
+  - a guard honored on each value of the encryption dictionary and on `/ID`;
+  - Revision 2 with permissions only Revision 3 expresses;
+  - AESV4 under a version below 6;
+  - the newest trailer of an update dropping the `/ID` an older one gives;
+  - an undecodable object stream that lists no member no longer counted as leaving references unjudged.
+- **Decided.** Whether `/Info` and XMP agree moves to M20's `pdfa-metadata`, by ADR 36's amendment and M02's profile
+  table: the structural profile opens no XML surface.
+- **Corpus.** Three documents gain the finding: pdfkit's signing placeholder, PDFBox 3940 and the 1994 transportation
+  statistics through Distiller 1.0.2.
+- **Rounds.** Two (ADR 54). Round 1 found the faults of #514's first fixes and poppler's real reading, which replaced
+  an ISO-only reading. Round 2 found no blocker or major. One minor was fixed there: the bytes a date is looked at
+  through are now bounded.
+- **Mutation.** 118 mutants: 59 killed by the existing tests, 49 by tests written for them. 10 survived:
+  - 5 are equivalent, confirmed by the second agent.
+  - 4 the second agent refuted, and each now has a test. Among them is the loop over the section trailers once thought
+    dead: a malformed cross-reference stream keeps its `/Encrypt` only in its section's trailer.
+  - The tenth is [#543].
+- **Filed.** [#543] under M23: a single-section encrypted file whose `/ID` only a rebuilt orphan trailer gives.
+
+## 2026-12-04 — Batch 48: the seeded-comparer reading swept against .NET 11's shared framework
+
+- **Paid.** [#484], opened by the move to `net11.0` (ADR 56): `SeededComparerTests` reads as building a table the
+  framework members that may build a type argument without a comparer, a list a sweep of .NET 10's shared framework
+  gave.
+- **Sweep.** The same sweep, written down this time and run over both frameworks: the IL of every assembly of
+  `Microsoft.NETCore.App` read for `new()` constraints, calls to an instance creator on a type the generic parameters
+  give, a type parameter's token handed to a member that builds a type it is given at run time, and, to a fixed point,
+  a type parameter handed to a member already found. Over .NET 10 it gives the test's list exactly; .NET 11 adds the
+  `Microsoft.Extensions.*` abstractions to the shared framework.
+- **What the reading now refuses** over a table type: `ActivatorUtilities`; every generic member of the dependency
+  injection namespaces, which registers or resolves a type for a container to build; every type of the options
+  namespace, whose factory builds the options with `Activator`, the interfaces a container hands out read in the code,
+  the sweep following no dispatch; and `HybridCache.GetOrCreateAsync`, which deserializes its values as JSON. One
+  refused sample each, and the same members over a list let be. `Argb<T>`, `Rgba<T>`, `Interlocked.And` and `Or` go
+  through `new()` constraints the reading already reads; the new JSON `GetTypeInfo<T>` and `SerializeAsyncEnumerable<T>`
+  build no T. The library uses none of these types.
+- **Rounds.** One (ADR 54): only nits — the options' interfaces, the container's registrations and the cache, which
+  the sweep could not see, added; samples a Hashtable already refused rewritten; the comments reflowed. The sweep does
+  not follow members the compiler lowered into state machines or lambdas: a pass that did found nothing more.
+- **Mutation.** Twenty mutants over the conditions the test gains, in two rounds as the conditions changed: all killed,
+  three by samples written for them.
+- **Filed.** Nothing.
 
 ## 2026-12-04 — Batch 42: the parser at a guard's edge, settling's headers, a root a guard hid
 
@@ -2461,3 +2515,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#557]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/557
 [#558]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/558
 [#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
+[#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543

@@ -27,7 +27,9 @@ Implemented by the `AdCodicem.Pdf.Validation` namespace of the core — `PdfVali
 Amended on 2026-12-03, as the maintainer settled on 2026-12-02 for M02's fifth slice: the structural profile's families
 gain `destination`, beside `annotation`. A destination is reached from the outline, the catalog's `/OpenAction`, an
 action and a link annotation alike, so its rules are no annotation's (`destination.target-invalid`,
-`destination.name-unresolved`).
+`destination.name-unresolved`). The same day, as the maintainer settled on 2026-12-02, whether `/Info` and XMP agree leaves the
+structural profile for M20's `pdfa-metadata`, where PDF/A asks it: the structural profile opens no XML surface, and its
+`metadata` family judges dates and `/ID`.
 
 ## Context
 

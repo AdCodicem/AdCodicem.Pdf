@@ -115,6 +115,7 @@ public sealed class ValidationProfile
             new DestinationNameUnresolvedRule(),
             new IdMissingRule(),
             new IdInvalidRule(),
+            new DateMalformedRule(),
             new EncryptionInvalidRule(),
             new EncryptionIncoherentRule(),
             new PermissionsInvalidRule(),

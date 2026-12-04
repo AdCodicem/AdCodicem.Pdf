@@ -112,6 +112,7 @@ public class ValidatorTests
             PdfValidationRuleIds.DestinationNameUnresolved,
             PdfValidationRuleIds.MetadataIdMissing,
             PdfValidationRuleIds.MetadataIdInvalid,
+            PdfValidationRuleIds.MetadataDateMalformed,
             PdfValidationRuleIds.SecurityEncryptionInvalid,
             PdfValidationRuleIds.SecurityEncryptionIncoherent,
             PdfValidationRuleIds.SecurityPermissionsInvalid,

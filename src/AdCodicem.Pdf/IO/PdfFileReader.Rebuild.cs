@@ -1460,8 +1460,9 @@ internal sealed partial class PdfFileReader
             {
                 _objectStreamsHiddenByGuard.Add(number);
             }
-            else if (contents is null)
+            else if (contents is null && stream.Dictionary.GetRaw(PdfName.N)?.Resolve() is not PdfInteger { Value: 0 })
             {
+                // A stream that lists no member holds none the index could lack.
                 _objectStreamUndecoded = true;
             }
         }

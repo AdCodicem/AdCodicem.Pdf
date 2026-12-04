@@ -140,7 +140,8 @@ internal sealed class ObjectGraph
         _document = document;
         _reader = document.Reader;
         _pages = pages;
-        _lackedMayBeHeld = (document.IsEncrypted || _reader.EncryptFoundAfterOpening) && _reader.RebuildLeftObjectStreamUndecoded;
+        _lackedMayBeHeld = (document.IsEncrypted || (_reader.EncryptFoundAfterOpening && document.Trailer.GetRaw(PdfName.Encrypt)?.Resolve() is PdfDictionary)) &&
+            _reader.RebuildLeftObjectStreamUndecoded;
         MissingReferences = new(room);
         CutChains = new(room);
         NullCharacterNames = new(room);
