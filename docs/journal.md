@@ -7,6 +7,36 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-04 — Batch 43: the chain and the loads at guards
+
+- **Paid.** [#428], [#429], [#430], [#431], [#435] and [#449], hand-made shapes.
+- **#428.** White space and comments before an object's header are bounded apart from `MaxObjectLength`. A load window's
+  cap starts at the bound and rises to the bound plus the lead once a window holds the header's first token, which must
+  start within the bound. The validator's settling mirrors it through its memory of runs crossed.
+- **#429.** A dictionary the trailer guard leaves open at an offset the chain names is the guard's section, whatever
+  `/Type` it gave; one closed before the cut, typed or not, is the file's. A place the search near an offset tries,
+  cut before it says what it is, keeps its `limit.trailer` and ends the search: the section stays where it was named,
+  cut by the limit. `ThrowOnLimit` now throws there. The object guard's message names "the object read where a
+  cross-reference section may lie".
+- **#430.** The chain's own load stops at a header a row inside a number reaches, and every reading of the served
+  definition decides the stop's mark again.
+- **#431.** A `/Length` leading to an object whose header a guard cut, or the rebuild's scan left out, is the guard's.
+- **#435.** The first section's report is withheld only where the guard's cut lost the section.
+- **#449.** Kept as a decision: the chain's rows still count after a rebuild. Counting the rebuilt index alone made
+  reads quadratic (round 1), and counting it only for a reading at a rebuilt place made a value depend on the read
+  order (round 2). Tests hold the kept behavior, and one kills the own-row mutant.
+- **Corpus.** The 403 documents' diagnostics, findings and repairs are byte-identical to `main`; about 95,000 damaged
+  cases read alike at default limits.
+- **Rounds.** Three (ADR 54). Round 1: one blocker (the quadratic count) and one minor (the search ending at a large
+  untyped dictionary, lowered by the refuter, filed). Round 2: one major (the read order), fixed by going back to
+  `main`'s count. Round 3: no blocker or major; its minors and nits fixed in the final pass or filed.
+- **Mutation.** 134 mutants over the loads, the chain and the lengths: 3 stillborn, 83 killed by existing tests (7 by
+  timeout), 25 by tests written for them, 21 equivalent, 2 filed. A second agent checked every equivalence and refuted
+  three claims (two then killed, one filed), and killed three the first left unsettled.
+- **Filed.** [#566] to [#571] under M23.
+- **ADR 34.** Not amended: the batch extends its 2026-11-24 amendment to white space before a header and to open
+  dictionaries and search candidates.
+
 ## 2026-12-04 — Batch 47: hybrid streams told by their tables, and copies judged from their revision's naming
 
 - **Paid.** [#473]: `xref.hybrid-stream-stale` judges a copied stream from the oldest naming a table of its revision could
@@ -2614,3 +2644,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
 [#565]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/565
 [#563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/563
+[#566]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/566
+[#567]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/567
+[#568]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/568
+[#569]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/569
+[#570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/570
+[#571]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/571

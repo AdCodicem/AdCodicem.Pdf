@@ -70,7 +70,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   keyword, every classic trailer bounded, and what a table read in part reports —, in [#524]; the thirty-ninth, [#391],
   [#393], [#405] and [#512] — the indirect lengths a rebuild reads, one its scan does not find and one an object stream
   holds, the members an expansion takes in through a definition a later stream replaces, and an attached PDF a cut inside
-  its data serves as the document —, in [#530].
+  its data serves as the document —, in [#530]; the forty-third, [#428] to [#431], [#435] and [#449] — white space
+  before a header bounded apart, a trailer cut the chain does not take for a section, the chain's own stop, a
+  `/Length` after a rebuild, the first section's report, and the chain's rows that still count after a rebuild —, in
+  [#PR].
   Next, the other batches; then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
@@ -93,7 +96,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
   does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23,
   the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23, the thirty-ninth [#547] and
-  [#548] under M23.
+  [#548] under M23, the forty-third [#566] to [#571] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -900,7 +903,8 @@ One pull request per batch, each design question put to the maintainer after mea
        2026-12-04), which filed [#544], [#545] and [#546] under M23.
    43. [#428], [#429], [#430], [#431], [#435] and [#449]: the chain and the loads at guards — white space before a
        header, a trailer cut not taken for a section, the chain's own stop, a deferred `/Length` after a rebuild, the
-       first section's report — and, which batch 38 filed, the chain's stale rows a load counts after a rebuild.
+       first section's report — and, which batch 38 filed, the chain's stale rows a load counts after a rebuild — done,
+       in [#PR] (journal of 2026-12-04), which filed [#566] to [#571] under M23.
    44. [#433], [#434] and [#437]: classic tables read on past a fault, and the tally of the rows the chain does not take —
        done, in [#537] (journal of 2026-12-03); it filed [#538] and [#539] under M23.
    45. [#401], [#402] and [#403]: filter reports — two that depend on how much was decoded, the retake of a deferred
@@ -1525,3 +1529,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
 [#565]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/565
 [#563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/563
+[#566]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/566
+[#567]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/567
+[#568]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/568
+[#569]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/569
+[#570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/570
+[#571]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/571
