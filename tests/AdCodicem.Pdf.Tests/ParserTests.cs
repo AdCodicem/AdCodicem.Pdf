@@ -1460,6 +1460,12 @@ public class ParserTests
                 : []);
     }
 
+    private const string Zeros400 =
+        "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" +
+        "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" +
+        "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" +
+        "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+
     [Theory]
     [InlineData("]", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
     [InlineData(">>", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
@@ -1469,6 +1475,7 @@ public class ParserTests
     [InlineData("foo", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
     [InlineData("/A#4", "/A#4", PdfDiagnosticCodes.SyntaxNameEscapeInvalid)]
     [InlineData("<41 4G>", "(A@)", PdfDiagnosticCodes.SyntaxHexStringInvalid)]
+    [InlineData("1" + Zeros400 + ".0", "null", PdfDiagnosticCodes.SyntaxNumberOutOfRange)]
     public void Judges_a_whole_token_a_guard_s_edge_ends_as_under_a_larger_window(string text, string read, string code)
     {
         // A delimiter no byte extends, a closed string, and a name or a keyword the data goes on past with no regular byte end
