@@ -73,7 +73,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   its data serves as the document —, in [#530]; the forty-third, [#428] to [#431], [#435] and [#449] — white space
   before a header bounded apart, a trailer cut the chain does not take for a section, the chain's own stop, a
   `/Length` after a rebuild, the first section's report, and the chain's rows that still count after a rebuild —, in
-  [#PR].
+  [#572].
   Next, the other batches; then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
@@ -904,7 +904,7 @@ One pull request per batch, each design question put to the maintainer after mea
    43. [#428], [#429], [#430], [#431], [#435] and [#449]: the chain and the loads at guards — white space before a
        header, a trailer cut not taken for a section, the chain's own stop, a deferred `/Length` after a rebuild, the
        first section's report — and, which batch 38 filed, the chain's stale rows a load counts after a rebuild — done,
-       in [#PR] (journal of 2026-12-04), which filed [#566] to [#571] under M23.
+       in [#572] (journal of 2026-12-04), which filed [#566] to [#571] under M23.
    44. [#433], [#434] and [#437]: classic tables read on past a fault, and the tally of the rows the chain does not take —
        done, in [#537] (journal of 2026-12-03); it filed [#538] and [#539] under M23.
    45. [#401], [#402] and [#403]: filter reports — two that depend on how much was decoded, the retake of a deferred
@@ -1535,3 +1535,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#569]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/569
 [#570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/570
 [#571]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/571
+[#572]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/572

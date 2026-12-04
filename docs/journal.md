@@ -9,7 +9,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 ## 2026-12-04 — Batch 43: the chain and the loads at guards
 
-- **Paid.** [#428], [#429], [#430], [#431], [#435] and [#449], hand-made shapes.
+- **Paid.** [#428], [#429], [#430], [#431], [#435] and [#449], hand-made shapes, in [#572].
 - **#428.** White space and comments before an object's header are bounded apart from `MaxObjectLength`. A load window's
   cap starts at the bound and rises to the bound plus the lead once a window holds the header's first token, which must
   start within the bound. The validator's settling mirrors it through its memory of runs crossed.
@@ -2650,3 +2650,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#569]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/569
 [#570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/570
 [#571]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/571
+[#572]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/572
