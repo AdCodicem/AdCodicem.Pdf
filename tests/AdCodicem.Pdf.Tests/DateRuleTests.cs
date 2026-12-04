@@ -122,6 +122,16 @@ public class DateRuleTests
     }
 
     [Fact]
+    public void A_long_malformed_date_is_quoted_cut_with_its_unprintable_bytes_shown_as_dots()
+    {
+        var report = Validate("<< /CreationDate (" + new string('x', 70) + "\\001) >>");
+
+        var message = report.Findings.Should().ContainSingle().Which.Message;
+        message.Should().Contain("(" + new string('x', 64) + "…)");
+        Validate("<< /CreationDate (never\\001) >>").Findings.Should().ContainSingle().Which.Message.Should().Contain("(never·)");
+    }
+
+    [Fact]
     public void A_key_the_model_also_allows_any_text_string_for_is_not_judged()
     {
         // An annotation's /M is a date or a text string (Table 168): "yesterday" is a text string.
@@ -173,6 +183,8 @@ public class DateRuleTests
     [InlineData("(~~)", true)]
     [InlineData("<FEFF0078>", true)]
     [InlineData("<EFBBBF78>", true)]
+    [InlineData("<FE41>", false)]
+    [InlineData("<EFBB41>", false)]
     public void After_a_rebuild_a_date_that_may_be_ciphertext_is_unjudged(string date, bool judged)
     {
         // The rebuild may have lost the trailer that gave /Encrypt: a string with bytes outside printable ASCII — from 0x20
