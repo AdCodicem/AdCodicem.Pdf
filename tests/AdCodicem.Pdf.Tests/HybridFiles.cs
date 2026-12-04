@@ -1654,7 +1654,9 @@ internal static class HybridFiles
     /// integer"</c>, as the first, a <c>0</c> past stream 10's offset; <c>"nests a dictionary before its links"</c> and
     /// <c>"gives an /ID before its links"</c>, as the first, an <c>/Info</c> dictionary or an <c>/ID</c> array before
     /// them; <c>"closes with a stray ]"</c>, as the first, a <c>]</c> and a <c>/Pad 1</c> entry before its <c>&gt;&gt;</c>;
-    /// <c>"gives /Prev as a name's value"</c>, <c>/Type /Prev</c> then the oldest table's offset, and no link; <c>"gives the stream's /Prev inside a value"</c>, <c>/Prev</c> in a dictionary inside the array of an
+    /// <c>"gives /Prev as a name's value"</c>, <c>/Type /Prev</c> then the oldest table's offset, and no link;
+    /// <c>"nests 64 levels, a ] closing it"</c>, as the first, then a key <c>/A</c> whose value nests 63 arrays around an
+    /// empty dictionary, and a <c>]</c> where its <c>&gt;&gt;</c> should be; <c>"gives the stream's /Prev inside a value"</c>, <c>/Prev</c> in a dictionary inside the array of an
     /// <c>/Extra</c> entry; <c>"gives a name for /Prev"</c>, <c>/Prev /Junk</c> and no <c>/XRefStm</c>; <c>"lost its keyword past a
     /// stream"</c>, as the first, but with no <c>xref</c> keyword and no rows, the trailer right past cross-reference
     /// stream 12, which indexes itself alone and gives no <c>/Prev</c>, written past a <c>startxref</c> that names stream 10; <c>"lost its trailer before another table"</c>, its
@@ -1738,6 +1740,8 @@ internal static class HybridFiles
             "gives an /ID before its links" =>
                 Invariant($"trailer\n<< /Size 11 /Root 1 0 R /ID [<00> <00>] /Prev {oldest} /XRefStm {older} >>\n"),
             "closes with a stray ]" => Invariant($"trailer\n<< /Size 11 /Root 1 0 R /Prev {oldest} /XRefStm {older} ] /Pad 1 >>\n"),
+            "nests 64 levels, a ] closing it" => Invariant(
+                $"trailer\n<< /Size 11 /Root 1 0 R /Prev {oldest} /XRefStm {older} /A {new string('[', 63)}<<>>{new string(']', 63)} ]\n"),
             "gives /Prev as a name's value" => Invariant($"trailer\n<< /Size 11 /Root 1 0 R /Type /Prev {oldest} >>\n"),
             "gives the stream's /Prev inside a value" => Invariant($"trailer\n<< /Size 11 /Root 1 0 R /Extra [<< /Prev {oldest} >>] >>\n"),
             "names the stream inside a value" => Invariant($"trailer\n<< /Size 11 /Root 1 0 R /Extra [<< /XRefStm {older} >>] >>\n"),

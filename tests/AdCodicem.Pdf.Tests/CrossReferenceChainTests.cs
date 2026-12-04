@@ -9644,6 +9644,7 @@ public class CrossReferenceChainTests
     [InlineData("lost its trailer before a quoted one")]
     [InlineData("closes with a stray ] and ends a byte past the bytes searched")]
     [InlineData("gives /Prev as a name's value")]
+    [InlineData("nests 64 levels, a ] closing it")]
     public void A_stream_before_the_one_a_hybrid_table_s_xrefstm_read_is_taken_where_it_comes_nearest_where_its_table_tells_nothing_within_the_bytes_searched(
         string table)
     {
@@ -9657,7 +9658,7 @@ public class CrossReferenceChainTests
         // startxref, though a stream's data past it quote one. None of those trailers gives a /Prev. The stream is taken where it comes nearest, as an older revision's: the chain goes on through it to
         // the oldest table, its own table unread, and what only that table indexes, object 7, reads as null (#156, #333).
         // Nor does a trailer a stray ] closes, whose end lies past the bytes searched, nor one whose /Prev is a name's value,
-        // the oldest table's offset following it (#472).
+        // the oldest table's offset following it, nor one whose values nest 64 levels deep (#472).
         var (file, oldest, older, _, stream, newest) = table switch
         {
             "closes with a stray ] and ends a byte past the bytes searched" =>
