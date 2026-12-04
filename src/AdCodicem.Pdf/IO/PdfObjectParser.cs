@@ -456,9 +456,12 @@ internal ref struct PdfObjectParser
         var generation = _lexer.Read();
         var keyword = _lexer.Read();
 
+        // An obj the end of the buffer reaches is the keyword only where the file says it ends there: "5 0 objx" is no header,
+        // which a larger window shows, and a header taken at one window and refused at another would make a cut depend on
+        // the window it was read in (#452).
         if (number.Kind != PdfTokenKind.Integer ||
             generation.Kind != PdfTokenKind.Integer ||
-            !keyword.IsKeyword("obj"u8) ||
+            !IsWholeKeyword(keyword, "obj"u8) ||
             number.Integer is <= 0 or > PdfObjectId.MaxNumber ||
             generation.Integer is < 0 or > PdfObjectId.MaxGeneration)
         {

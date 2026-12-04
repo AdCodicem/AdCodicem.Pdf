@@ -937,6 +937,47 @@ public class WindowEdgeTests
     }
 
     [Fact]
+    public void A_header_whose_row_past_the_bound_lies_at_the_first_window_s_end_is_read_in_the_window_a_byte_larger()
+    {
+        // Object 5's header, "5 0", 64 comment lines each holding a row the table places, then obj, whose last byte lies one
+        // past the window a load starts with, white space after it; a 65th row, of an object no one reads, places it at that
+        // window's end, on obj's last byte. The first window cuts the header; the window that holds the byte at the row past
+        // the bound is one byte larger, and holds obj whole: the header is read there, not refused, by a load and by settling
+        // after it, which answers from what the load learned as the load would (#387, #452).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [ObjectNumber] = file.Position,
+        };
+        var place = file.Position;
+        file.Raw("5 0");
+
+        for (var k = 0; k < PdfFileReader.MaxPlacedHeadersInValue; k++)
+        {
+            file.Raw("\n% ");
+            rows[100 + k] = file.Position;
+            var header = string.Create(CultureInfo.InvariantCulture, $"{100 + k} 0 obj ");
+            file.Raw(header + new string('x', 120 - header.Length));
+        }
+
+        // A comment line that brings obj's last byte to one past the first window's.
+        var room = (int)(place + Window + 1 - file.Position) - "\nobj".Length;
+        file.Raw("\n%" + new string('p', room - 2) + "\nobj");
+        rows[99] = file.Position - 1;
+        file.Raw(" (five)\nendobj\n");
+        file.Table(200, rows, "/Size 200 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be("five");
+        document.WasRepaired.Should().BeFalse();
+        document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
+        document.Reader.PlaceHeader(ObjectNumber, entry, new HeaderReading(document.Reader.HeaderReadingAllowance)).Place
+            .Should().Be(HeaderPlace.AtOffset);
+    }
+
+    [Fact]
     public void Settling_answers_from_what_a_load_learned_where_rows_part_a_header_short_of_the_guard()
     {
         // Object 5's row places a header, "5 0", whose obj 90 comment lines holding rows the table places push past
@@ -1006,6 +1047,59 @@ public class WindowEdgeTests
 
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(reported);
         document.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public void A_header_number_a_cross_reference_read_held_whole_up_to_the_object_guard_s_edge_names_no_other_object_there()
+    {
+        // The chain's cross-reference stream, object 9, is written "9 0", 70 KB of comment, then obj, its number written with
+        // leading zeros that end it exactly at MaxObjectLength from its place, where the stream's own rows place object 4 too.
+        // Its 64 KB window cuts the header, and MaxTrailerLength, larger than MaxObjectLength, lets the next read it whole.
+        // What that read learned, the number whole within a window larger than a load's, does not say a load's window holds
+        // it whole: the largest window the object guard allows ends right past its last digit, which may go on past it, and
+        // settling object 4 there reaches that guard rather than finding a header of another object (#453).
+        const int Guard = 4096;
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+        };
+        var place = file.Position;
+        rows[4] = (1, place, 0);
+        var header = new string('0', Guard - 1) + "9 0\n%" + new string('z', 70_000) + "\nobj";
+        file.CrossReferenceStream(9, 10, rows, "/Root 1 0 R", header: header);
+        using var document = PdfDocument.Open(
+            file.Bytes,
+            new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Guard, MaxTrailerLength = 1024 * 1024 } });
+        document.Reader.ChainIndex!.TryGet(4, out var entry).Should().BeTrue();
+
+        var placement = document.Reader.PlaceHeader(4, entry, new HeaderReading(document.Reader.HeaderReadingAllowance));
+
+        placement.GuardAtOffset.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_cross_reference_stream_whose_header_a_window_cut_reads_again_as_the_section_a_prev_near_it_names()
+    {
+        // A hybrid file's update stream, stream 13, its number written after 70,000 signs: the table's /XRefStm reads it from
+        // its first sign, its 64 KB window cutting the header, the next, which MaxTrailerLength allows, holding it whole. The
+        // table's /Prev names a place 511 bytes past the stream's digits, where no section reads, and the search near it
+        // comes to those digits and reads the stream again from where the /XRefStm's reading started. What the first reading
+        // learned of the header there — its number, 13, whole — rules out no object a reading that asks for any object may
+        // find: the stream is taken, and the chain goes on through it to the oldest table (#453).
+        const int Signs = 70_000;
+        var (file, oldest, stream, newest) = HybridFiles.NamingTheUpdatesStreamAtOrInsideItsNumber(
+            0, "the oldest table", catalogInStream: true, new string('+', Signs) + "13 0 obj", prevFrom: Signs + 511);
+        using var document = PdfDocument.Open(
+            file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 } });
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.NamedAgain, XRefSectionKind.Unknown, stream),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        document.WasRepaired.Should().BeFalse();
     }
 
     [Theory]

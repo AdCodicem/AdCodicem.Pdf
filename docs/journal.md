@@ -26,6 +26,25 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Filed.** [#563] under M23: #471's three hand-made paths.
 - **Checks.** The batch check; CI and `Remote corpus` on the branch's head.
 
+## 2026-12-04 — Batch 46: a header's obj at a window's edge, and the memo's mutants
+
+- **Paid.** [#452] and [#453], hand-made shapes and test debt.
+- **#452.** `TryReadIndirectObject` takes an `obj` the end of its buffer reaches for the keyword only where the file says
+  it ends there (`IsWholeKeyword`): `5 0 objx` is no header at any window, and whether a place holds a header no longer
+  depends on the window it was read in. A file that ends right after `N G obj` is read as before. The refusal at the
+  first window's end is held for the load and for settling: a 65th placed row at that end, `obj` ending one byte past
+  it, is read in the window a byte larger — the two mutants batch 38 left there are killed.
+- **#453.** Of the memo's four mutants, two are killed by tests reading a place twice in one document — a
+  cross-reference stream the chain reads again near a `/Prev`, and a header number held whole up to `MaxObjectLength` by
+  the chain's wider window, then settled —; two (the latest window noted in place of the largest that cut, and of the
+  smallest that held none) are equivalent, checked by a second agent: only bytes read could differ.
+- **Corpus.** The 168 local documents' diagnostics and findings are unchanged.
+- **Rounds.** One (ADR 54): no blocker, no major; one minor — settling still takes an `obj` ending the largest window
+  whatever follows — and two nits, filed.
+- **Mutation.** The one defense changed, the keyword's wholeness, mutated back: killed.
+- **Filed.** [#561] under M23.
+- **Slip.** An agent's worktree was committed as a gitlink and removed in the next commit; the squash carries neither.
+
 ## 2026-12-04 — Batch 39: the lengths a rebuild reads, and an attached PDF held as attached
 
 - **Paid.** [#391], [#393], [#405] and [#512]. #393 and #405 were already mended by batch 35's rounds; tests hold them
@@ -2590,6 +2609,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#558]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/558
 [#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
 [#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543
+[#561]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/561
 [#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
 [#565]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/565
