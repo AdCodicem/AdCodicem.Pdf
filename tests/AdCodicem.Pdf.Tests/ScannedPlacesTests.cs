@@ -189,7 +189,7 @@ public class ScannedPlacesTests
     [InlineData("a header past an attached PDF file with no end-of-file marker that lost its endstream and endobj, its length's object next", "Raw")]
     [InlineData("a header past an attached PDF file that holds no object and lost its endstream, its length's object after it", "Clean")]
     [InlineData("a header in an attached PDF file that lost its endstream, whose own object of its length's number ends its data at an endobj past its first header", "Raw")]
-    [InlineData("a header in an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, an endstream following, its length's object after it", "Raw")]
+    [InlineData("a header in an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, an endstream following, its length's object after it", null)]
     [InlineData("a header in an attached PDF file that ends with 70 bytes of white space past its end-of-file marker, an endstream following, its length's object after it", "Raw")]
     [InlineData("a header in the data of a stream whose length's object, before it, a trailer keyword follows", "Raw")]
     [InlineData("a header in the data of a stream whose length's object, before it, a cross-reference stream follows", "Raw")]
@@ -556,9 +556,10 @@ public class ScannedPlacesTests
                 Measured("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n[[%PDF-1.4\n1 0 obj << >> endobj\n8 0 obj 23 endobj\n9 0 obj (inner) endobj\n%%EOF\n]]"
                     + "endobj\n8 0 obj\nLENGTH\nendobj\n"),
 
-            // An endstream where an awaited length ends such data takes the length whatever the data ends with past its
-            // marker — a byte, or white space longer than the bytes read before that end —, the places within held as taken
-            // in the data (#392).
+            // An endstream within 64 bytes past an attached file's end-of-file marker, no header between, ends no revision:
+            // the search passes the marker, whatever lies between, finds the length's object after the data and confirms the
+            // stream, no place in it taken (#391). Farther, the marker ends the revision, and an endstream where an awaited
+            // length ends such data takes the length, the places within held as taken in the data (#392).
             "a header in an attached PDF file that ends with a Ctrl-Z past its end-of-file marker, an endstream following, its length's object after it" =>
                 Measured("5 0 obj\n<< /Type /EmbeddedFile /Length 8 0 R >>\nstream\n[[%PDF-1.4\n1 0 obj << /Length 3 >> stream\nabc\nendstream endobj\n" +
                     "9 0 obj (inner) endobj\n%%EOF\u001a]]\nendstream endobj\n8 0 obj LENGTH endobj\n"),
@@ -2423,6 +2424,102 @@ public class ScannedPlacesTests
         nine.Kind.Should().Be(ScannedPlaceKind.Clean);
         cut.WholeUntil.Should().Be(data);
         Headers(cut, 0, cut.WholeUntil).Should().Equal(Headers(full, 0, cut.WholeUntil));
+    }
+
+    [Fact]
+    public void An_xref_keyword_in_an_attached_file_whose_end_lies_within_the_first_bytes_of_the_file_is_not_recorded()
+    {
+        // Stream 8, which has no length, right after the file's header, holds a PDF file that holds an xref keyword and a
+        // startxref that names it, its endstream within the first EndObjLookahead bytes of the file: the attached file's
+        // bytes end its data, which the scan does not read as the document's (#512), and the memo holds no keyword there.
+        const string Data = "%PDF-\nxref\nstartxref\n6\n%%EOF\n";
+        var file = new HandWrittenFile();
+        file.Raw("8 0 obj<<>>stream\n");
+        var dataStart = file.Position;
+        file.Raw(Data + "endstream\nendobj\n");
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        file.Table(3, rows, "/Size 3 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var memo = document.Reader.GetScanMemo();
+
+        (dataStart + Data.Length).Should().BeLessThan(PdfObjectParser.EndObjLookahead);
+        memo.TryGetXRefKeywordAt(dataStart + Data.IndexOf("xref", StringComparison.Ordinal), out _).Should().BeFalse();
+        Headers(memo, 0, long.MaxValue).Select(header => header.Number).Should().Equal(8, 1, 2);
+    }
+
+    [Fact]
+    public void A_memo_a_short_read_ends_past_an_attached_file_met_while_a_stream_s_length_is_awaited_is_whole_up_to_that_file_s_end()
+    {
+        // Object 5 lost its endstream and the object that holds its length; object 7, past it, holds a PDF file whose bytes
+        // end its data, and 6,000 bytes of comment follow, past the end of the first read a source that gives at most 4,096
+        // bytes a read answers. The attached file's data ends the wait for object 5's length (#512): read short, the memo is
+        // whole up to where object 7's data ends, not only before object 5's data, and holds there what a whole read does.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        file.Raw("5 0 obj\n<< /Length 8 0 R >>\nstream\n");
+        var data = file.Position;
+        file.Raw("0123456789\nendobj\n");
+        rows[9] = file.Object(9, "(nine)");
+        const string Body = "%PDF-1.4\n31 0 obj\n(b)\nendobj\n";
+        rows[7] = file.Position;
+        file.Raw("7 0 obj\n<< /Type /EmbeddedFile /Length 10 0 R >>\nstream\n" + Body + "xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\n");
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{Body.Length}\n%%EOF\nendstream"));
+        var attachedEnd = file.Position;
+        file.Raw("\nendobj\n%" + new string('-', 5998) + "\n");
+        file.Table(11, rows, "/Size 11 /Root 1 0 R");
+        using var whole = PdfDocument.Open(file.Bytes);
+        using var capped = PdfDocument.Open(new CappedReadSource(file.Bytes, 4096), options: null, ownsSource: true);
+
+        var full = whole.Reader.GetScanMemo();
+        var cut = capped.Reader.GetScanMemo();
+
+        cut.WholeUntil.Should().Be(attachedEnd);
+        Headers(cut, 0, cut.WholeUntil).Should().Equal(Headers(full, 0, cut.WholeUntil));
+        Headers(cut, 0, cut.WholeUntil).Select(header => header.Number).Should().Equal(1, 2, 5, 9, 7);
+    }
+
+    [Fact]
+    public void Headers_past_an_attached_file_met_while_a_stream_s_length_is_awaited_stay_in_the_data_where_a_short_read_hid_its_endstream()
+    {
+        // Stream 3 lost the object that holds its length, and its data opens with object 5's header, whose data, a PDF file
+        // whose bytes end it, ends at the first endstream past there; objects 6, which holds object 5's length, and 7 follow,
+        // before stream 3's own endstream, and the row for object 7 lies 3 bytes before its header. A comment of 70,000 bytes
+        // keeps the reads that open the file off a read of the whole file. Read whole, the scan's search for stream 3's
+        // endstream finds the attached file's, and object 7's header is held as taken between objects. The source gives the
+        // read of the whole file up to 20 bytes into the attached file's data, and the search's read past there one byte: the
+        // search ends at the end of the file, and object 7's header is held as taken in stream 3's data, which neither the
+        // attached file's end nor object 5's length past it ends — the reader cannot tell it lies between objects (#512).
+        var file = new HandWrittenFile();
+        file.Raw("%" + new string('-', 70_000) + "\n");
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        rows[3] = file.Position;
+        file.Raw("3 0 obj\n<< /Length 8 0 R >>\nstream\n");
+        rows[5] = file.Position;
+        file.Raw("5 0 obj\n<< /Length 6 0 R >>\nstream\n");
+        var attached = file.Position;
+        const string Body = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n";
+        file.Raw(Body + "xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\n");
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{Body.Length}\n%%EOF\nendstream\nendobj\n"));
+        rows[6] = file.Object(6, "0");
+        var seven = file.Object(7, "(seven)");
+        rows[7] = seven - 3;
+        file.Raw("endstream\nendobj\n");
+        file.Table(8, rows, "/Size 8 /Root 1 0 R");
+        var bytes = file.Bytes;
+        var cut = (int)attached + 20;
+        using var whole = PdfDocument.Open(bytes);
+        using var document = PdfDocument.Open(
+            new ShortCountSource(bytes, (offset, held) => offset == 0 && held == bytes.Length ? cut : offset > attached && offset < cut ? 1 : held),
+            options: null,
+            ownsSource: true);
+
+        whole.Reader.GetScanMemo().TryGetHeaderAt(seven, out var sound).Should().BeTrue();
+        document.Reader.GetScanMemo().TryGetHeaderAt(seven, out var hidden).Should().BeTrue();
+
+        (sound.Kind, hidden.Kind).Should().Be((ScannedPlaceKind.Clean, ScannedPlaceKind.Raw));
+        new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(7))
+            .Which.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryUnconfirmed);
     }
 
     [Theory]

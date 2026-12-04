@@ -290,6 +290,33 @@ public class CorpusReadingTests
     }
 
     [Theory]
+    [InlineData(8_493)]
+    [InlineData(100_010)]
+    [InlineData(333_093)]
+    [InlineData(333_110)]
+    [InlineData(333_114)]
+    public void A_document_cut_inside_the_pdf_it_attaches_as_it_is_serves_its_own_catalog_and_objects(int cut)
+    {
+        // The BFO PDF/A-2b file attaches a whole PDF as object 10, its data from byte 8,469, its own objects 1 to 15, trailer,
+        // startxref and end-of-file marker written in it as they are, the endstream after them at byte 333,115. Cut inside
+        // that data — among its objects, past its startxref, past its marker, inside the endstream —, the file is rebuilt,
+        // and the scan took the attachment's headers and its trailer, and served its catalog and objects as the document's.
+        // What follows the attachment's header up to the end of the cut file is the attachment's (#512).
+        var original = Corpus.Read("vendor/bfo/bfo-pdfa2b-embedded-pdf.pdf");
+        using var sound = PdfDocument.Open(original);
+        using var document = PdfDocument.Open(original.AsMemory(0, cut));
+
+        document.WasRepaired.Should().BeTrue();
+        document.ObjectNumbers.Should().BeEquivalentTo(Enumerable.Range(1, 10));
+        document.Diagnostics.Contains(PdfDiagnosticCodes.ObjectRedefined).Should().BeFalse();
+
+        foreach (var number in Enumerable.Range(1, 9))
+        {
+            document.GetObject(number).ToString().Should().Be(sound.GetObject(number).ToString(), $"object {number}");
+        }
+    }
+
+    [Theory]
     [InlineData("startxref named off by seven bytes")]
     [InlineData("its last 200 bytes cut")]
     public void A_rebuild_of_a_portfolio_whose_attachment_is_written_in_stored_blocks_serves_the_portfolio_s_own_objects(string damage)
@@ -340,6 +367,25 @@ public class CorpusReadingTests
 
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Contains(PdfDiagnosticCodes.SyntaxUnexpectedToken).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_rebuild_of_a_document_whose_stream_takes_its_length_from_an_object_stream_reads_it_with_that_length()
+    {
+        // Ghostscript writes content stream 5's /Length as object 6, in object stream 11, written last. Damaged so that the
+        // index is rebuilt, the expansion of the object streams loaded 5, to tell whether it is one, before 11's members were
+        // in the index, and reported its length unreadable (#393).
+        const string File = "documents/invoice/pdf24-invoice-fr.pdf";
+        using var sound = PdfDocument.Open(Corpus.PathOf(File));
+        using var document = PdfDocument.Open(Damaged(Corpus.Read(File), "startxref named off by seven bytes"));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.StreamLengthInvalid).Should().BeFalse();
+
+        foreach (var number in Enumerable.Range(1, 18))
+        {
+            document.GetObject(number).ToString().Should().Be(sound.GetObject(number).ToString(), $"object {number}");
+        }
     }
 
     [Theory]

@@ -8,9 +8,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M02 — Document validation (`docs/milestones/M02.md`), in progress. Slices 1 to 3 are done: the
-  engine and the report (ADR 36), twenty file and cross-reference rules under ADR 45's severities, and the object, page
-  tree and Arlington object-shape rules (ADR 44). What remains is *Next concrete step*: step 4's forty-seven batches of
+- **Current milestone**: M02 — Document validation (`docs/milestones/M02.md`), in progress. Slices 1 to 6 are done: the
+  engine and the report (ADR 36), twenty file and cross-reference rules under ADR 45's severities, the object, page
+  tree and Arlington object-shape rules (ADR 44), the stream and font rules, the security, annotation, destination and
+  date rules, and the report's JSON. What remains is *Next concrete step*: step 4's forty-seven batches of
   reader and validation debts, thirty-two settled with the maintainer on 2026-10-01, five on 2026-11-17, eight on
   2026-11-25, one on 2026-11-26 and one on 2026-11-29, the first
   four of which, [#117], [#187],
@@ -66,9 +67,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   take, and the object streams' expansion in rounds —, in [#507]; the thirty-sixth, [#354] and [#355] — the trailers a
   rebuild merges from cross-reference streams and from attached files, and an `/Encrypt` a rebuild resolves late —, in
   [#511]; the thirty-seventh, [#375] to [#379] — a dictionary a classic table's rows run into before its `trailer`
-  keyword, every classic trailer bounded, and what a table read in part reports —, in [#524].
-  Next, the other batches,
-  slices 4 to 6 ([#60] to [#62]); then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
+  keyword, every classic trailer bounded, and what a table read in part reports —, in [#524]; the thirty-ninth, [#391],
+  [#393], [#405] and [#512] — the indirect lengths a rebuild reads, one its scan does not find and one an object stream
+  holds, the members an expansion takes in through a definition a later stream replaces, and an attached PDF a cut inside
+  its data serves as the document —, in [#530].
+  Next, the other batches; then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
   every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
   step 4 ([#199] to [#202]), its second batch ([#207] to [#210]), its third ([#212]), its fifth ([#215], [#216]), its
@@ -89,7 +92,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#483] under M03, and filed [#491], which the pull request after it paid. Since 2026-12-02, as the maintainer chose, a
   debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
   does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23,
-  the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23.
+  the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23, the thirty-ninth [#547] and
+  [#548] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -725,7 +729,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M02 — document validation (`docs/milestones/M02.md`), slices 1 to 3 done. Its progress is the
+M02 — document validation (`docs/milestones/M02.md`), slices 1 to 6 done. Its progress is the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub, which closes when every issue
 filed under it has; the maintainer settled on 2026-09-29 that each is paid in M02 rather than moved, [#123] aside.
 One pull request per batch, each design question put to the maintainer after measuring, in this order:
@@ -878,7 +882,9 @@ One pull request per batch, each design question put to the maintainer after mea
        under M02.
    39. [#391], [#393], [#405] and [#512]: the indirect lengths a rebuild reads — one its scan does not find, one an
        object stream holds, as Ghostscript writes them —, the members an expansion takes in through a definition a later
-       stream replaces, and, which batch 36 filed, an attached PDF a cut inside its data serves as the document.
+       stream replaces, and, which batch 36 filed, an attached PDF a cut inside its data serves as the document — done,
+       in [#530] (journal of 2026-12-04), `Remote corpus` run 198 green on its branch, which filed [#547] and [#548] under
+       M23.
    40. [#411], [#424], [#425], [#416], [#456] and [#479]: an object stream's `/N`, `/First` and `/Type`, and a stream's
        `/Length`, `/Filter` and `/DecodeParms`, that a cut object holds whole or a nesting cut hides, a member read through
        a stack cut, and, which batch 28 filed, a member under another generation taken for one a guard cut, and, which
@@ -1512,3 +1518,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
 [#521]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/521
 [#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543
+[#530]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/530
+[#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
+[#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
