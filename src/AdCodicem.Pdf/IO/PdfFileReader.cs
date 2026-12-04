@@ -1037,6 +1037,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private ScanMemo? _scanMemo;
 
+    /// <summary>Where the cross-reference streams the last rebuild's scan met start (<see cref="ScannedCrossReferenceStreams"/>).</summary>
+    private List<long>? _scannedCrossReferenceStreams;
+
     /// <summary>
     /// How many times a load answered null because the object was being loaded already, or because the object
     /// stream holding it was: that null says nothing of the object, and is not cached (#51).
@@ -2513,6 +2516,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     internal bool IsLeftByGuard(int number) => IsCutAtLimit(number) || GetPresence(number) == ObjectPresence.Unindexed;
 
     /// <summary>
+    /// Gets where the cross-reference streams the rebuild's scan met start, in the order of the file, once the index was
+    /// rebuilt: those it merged trailers from, attached files' aside (<see cref="ScannedTrailers.Streams"/>), 8 bytes each.
+    /// Empty where the index was not rebuilt: only a rebuild, which marks the document repaired once and for all, sets it.
+    /// </summary>
+    internal IReadOnlyList<long> ScannedCrossReferenceStreams => _scannedCrossReferenceStreams ?? [];
+
+    /// <summary>
     /// Determines whether object <paramref name="number"/>, as it was read, is a stream whose length the file did not
     /// confirm, and gives what the reader found of it.
     /// </summary>
@@ -2718,6 +2728,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _xref.Release();
         _chainIndex = null;
         _scanMemo = null;
+        _scannedCrossReferenceStreams = null;
         _cutTrailer = null;
 
         // What it noted of each object grows with a damaged file, past what the file weighs: nothing reads it once closed.

@@ -32,6 +32,27 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   second agent; two filed in [#544].
 - **Filed.** [#544] (settling past the guard, past its allowance, another object's number, two mutants), [#545] (a whole
   token after a value, a whole `obj`, at a guard's edge) and [#546] (the hidden root's edges), all under M23.
+## 2026-12-03 — Batch 50: a rebuilt index's object streams and cross-reference streams judged
+
+- **Paid.** [#531], which batch 49 filed (a real-file shape from its real-damage review): a file cut inside an object
+  stream or a cross-reference stream, its index rebuilt for want of a chain, left the cut stream without
+  `stream.end-unconfirmed`, where a plain stream cut the same way had one.
+- **What changed.** Once the index is rebuilt, the probe keeps what its reading found of the object streams the rebuilt
+  index alone places objects in, as it does of the chain's (`CrossReferenceProbe.ReadRebuiltObjectStream`); the reader
+  keeps where the cross-reference streams the rebuild's scan met start (`PdfFileReader.ScannedCrossReferenceStreams`, 8
+  bytes each, set by `Rebuild`), and the validation reads the objects the rebuilt index serves there, listed once by
+  where their data starts.
+- **Corpus.** No document moves. On 105 damaged files the real-damage review built from the corpus, every finding added
+  is `stream.end-unconfirmed` on the stream cut, or `stream.keyword-eol-wrong` on a shifted file's cross-reference
+  stream; qpdf agrees where it opens the file; nothing changes when every object is read first.
+- **Rounds.** One (ADR 54): no blocker, no major; a misplaced summary fixed, and a minor on a hand-made shape filed
+  ([#540]: a cut inside an attached PDF's cross-reference stream named at the attachment's object).
+- **Mutation.** Twelve mutants over the kept readings, the scanned list, its lookup and its dedupe: seven killed (six by
+  tests written for them, one the second agent's check turned from equivalent: a file whose cross-reference stream starts
+  at byte 0 matched every compressed entry), four equivalent, checked by a second agent, one told apart only by [#534]'s
+  input.
+- **Filed.** [#540] under M23.
+
 ## 2026-12-03 — Batch 45: filter reports of deferred and undecodable streams
 
 - **Paid.** [#401], [#402] and [#403], all hand-made shapes filed by batch 26.
@@ -2391,6 +2412,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#532]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/532
 [#533]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/533
 [#534]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/534
+[#540]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/540
 [#518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/518
 [#525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/525
 [#526]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/526
