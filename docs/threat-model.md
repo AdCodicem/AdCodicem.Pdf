@@ -499,8 +499,6 @@ Known gaps:
 
 - [#37] The cache is bounded by count, not weight, and a parsed object weighs about thirty times its syntax.
 - [#121] Each object is read through its own 8 KB window, however small.
-- [#455] The validator's walk of the object streams keys references by number: a reference under a generation its object
-  does not carry stands for the object of its number there.
 - [#456] A member named under another generation is taken for one a guard cut while its object stream is unread.
 - [#428] White space and comments before an object's header, where its row names them, count toward `MaxObjectLength`
   (`limit.object`) with the object: a load reaches the guard on them, then looks for the object near the row, past the
