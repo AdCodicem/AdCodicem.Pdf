@@ -50,7 +50,8 @@ public static class PdfStreamDecodingExtensions
     /// reported as damage. So do they decode data that runs past
     /// <see cref="Documents.PdfReaderLimits.MaxStreamLength"/>, of which the reader reads what lies within it, reported as
     /// <see cref="PdfDiagnosticCodes.LimitStreamLength"/>: once in the document's diagnostics, and in diagnostics of your
-    /// own each time the stream is decoded. A <c>/Filter</c> array that
+    /// own each time the stream is decoded — but past a Flate filter whose compressed data ends within what was read, which
+    /// decoded whole. A <c>/Filter</c> array that
     /// names more filters than
     /// <see cref="Documents.PdfReaderLimits.MaxFilterChainLength"/> ends decoding before the first past them, reported as
     /// <see cref="PdfDiagnosticCodes.LimitFilterChain"/> when decoding reaches it. A <c>/Filter</c>, a <c>/DecodeParms</c>
