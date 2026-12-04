@@ -2488,9 +2488,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>
     /// Gets where the cross-reference streams the rebuild's scan met start, in the order of the file, once the index was
     /// rebuilt: those it merged trailers from, attached files' aside (<see cref="ScannedTrailers.Streams"/>), 8 bytes each.
-    /// Empty where the index was not rebuilt.
+    /// Empty where the index was not rebuilt: only a rebuild, which marks the document repaired once and for all, sets it.
     /// </summary>
-    internal IReadOnlyList<long> ScannedCrossReferenceStreams => WasRepaired ? _scannedCrossReferenceStreams ?? [] : [];
+    internal IReadOnlyList<long> ScannedCrossReferenceStreams => _scannedCrossReferenceStreams ?? [];
 
     /// <summary>
     /// Determines whether object <paramref name="number"/>, as it was read, is a stream whose length the file did not
