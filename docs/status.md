@@ -908,7 +908,8 @@ One pull request per batch, each design question put to the maintainer after mea
        a `/Prev` leaves untried, and an imprecise naming tied past the reach of a header's number —, opened on
        2026-11-29 for the five it filed, its own batch closed.
    48. [#484]: the seeded-comparer reading swept again against .NET 11's shared framework — opened on 2026-11-30 by
-       the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code.
+       the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code — done, in its pull request
+       (journal of 2026-12-04), which filed nothing.
    49. [#516] and [#517]: the lengths of streams the stream rules of slice 4 ([#60]) judge wrongly or not at all — an
        object stream's or a cross-reference stream's `/Length` the file does not confirm, and a `stream` keyword whose
        spaces before its end of line make a sound `/Length` read as wrong —, both real-file shapes, opened on 2026-12-03

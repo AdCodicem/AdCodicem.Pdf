@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-04 — Batch 48: the seeded-comparer reading swept against .NET 11's shared framework
+
+- **Paid.** [#484], opened by the move to `net11.0` (ADR 56): `SeededComparerTests` reads as building a table the
+  framework members that may build a type argument without a comparer, a list a sweep of .NET 10's shared framework
+  gave.
+- **Sweep.** The same sweep, written down this time and run over both frameworks: the IL of every assembly of
+  `Microsoft.NETCore.App` read for `new()` constraints, calls to an instance creator on a type the generic parameters
+  give, a type parameter's token handed to a member that builds a type it is given at run time, and, to a fixed point,
+  a type parameter handed to a member already found. Over .NET 10 it gives the test's list exactly; .NET 11 adds the
+  `Microsoft.Extensions.*` abstractions to the shared framework.
+- **What the reading now refuses** over a table type: `ActivatorUtilities`; every generic member of the dependency
+  injection namespaces, which registers or resolves a type for a container to build; every type of the options
+  namespace, whose factory builds the options with `Activator`, the interfaces a container hands out read in the code,
+  the sweep following no dispatch; and `HybridCache.GetOrCreateAsync`, which deserializes its values as JSON. One
+  refused sample each, and the same members over a list let be. `Argb<T>`, `Rgba<T>`, `Interlocked.And` and `Or` go
+  through `new()` constraints the reading already reads; the new JSON `GetTypeInfo<T>` and `SerializeAsyncEnumerable<T>`
+  build no T. The library uses none of these types.
+- **Rounds.** One (ADR 54): only nits — the options' interfaces, the container's registrations and the cache, which
+  the sweep could not see, added; samples a Hashtable already refused rewritten; the comments reflowed. The sweep does
+  not follow members the compiler lowered into state machines or lambdas: a pass that did found nothing more.
+- **Mutation.** Twenty mutants over the conditions the test gains, in two rounds as the conditions changed: all killed,
+  three by samples written for them.
+- **Filed.** Nothing.
+
 ## 2026-12-03 — Batch 50: a rebuilt index's object streams and cross-reference streams judged
 
 - **Paid.** [#531], which batch 49 filed (a real-file shape from its real-damage review): a file cut inside an object
