@@ -1475,6 +1475,42 @@ internal static class HybridFiles
     }
 
     /// <summary>
+    /// A one-page document saved three times, as <see cref="PrevFallingInsideTheTablesOwnStream"/> writes it with the
+    /// stream's own <c>/Prev</c> naming nothing, but for object 7, at <c>Unreadable</c>, written right after stream 6, into
+    /// whose dictionary the newest table's <c>/Prev</c> now names the place 12 bytes in. Object 7 is a stream that gives a
+    /// <c>/W</c> of two widths and no <c>/Type</c>, rows no cross-reference stream can hold, and, through <c>/Prev</c>,
+    /// object 20, the head of a chain of 33 objects, 20 to 52, each holding a reference to the next and the last the offset
+    /// of the table before the newest, at <c>Previous</c>, all indexed by the newest table.
+    /// </summary>
+    public static (byte[] File, long Previous, long Stream, long Unreadable, long Newest) PrevFallingInsideAnUnreadableStreamPastTheTablesOwn()
+    {
+        var file = new HandWrittenFile(version: "1.5");
+        var (catalog, pages, _) = Page(file);
+        var oldThree = file.Object(3, "(three as the oldest has it)");
+        var oldest = file.Position;
+        file.Raw(Invariant($"xref\n0 4\n0000000000 65535 f \n{Row(catalog)}{Row(pages)}{Row(oldThree)}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{oldest}\n%%EOF\n"));
+        file.Raw("%" + new string('-', 1200) + "\n");
+        var middleThree = file.Object(3, "(three as the middle revision has it)");
+        var previous = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n3 1\n{Row(middleThree)}trailer\n<< /Size 4 /Root 1 0 R /Prev {oldest} >>\nstartxref\n{previous}\n%%EOF\n"));
+        var four = file.Object(4, "(four)");
+        var stream = file.Position;
+        var rows = StreamRows((1, four, 0), (1, stream, 0));
+        file.Object(6, Invariant($"<< /Type /XRef /Size 53 /W [1 4 2] /Index [4 1 6 1] /Root 1 0 R /Length {rows.Length} >>\nstream\n{rows}\nendstream"));
+        var unreadable = file.Object(7, "<< /Size 53 /W [1 4] /Index [5 1] /Prev 20 0 R /Length 3 >>\nstream\nabc\nendstream");
+        var twenty = new StringBuilder("20 33\n");
+
+        for (var link = 0; link < 33; link++)
+        {
+            twenty.Append(Row(file.Object(20 + link, link < 32 ? Invariant($"{21 + link} 0 R") : Invariant($"{previous}"))));
+        }
+
+        var newest = file.Position;
+        file.Raw(Invariant($"xref\n0 1\n0000000000 65535 f \n6 1\n{Row(stream)}{twenty}trailer\n<< /Size 53 /Root 1 0 R /Prev {unreadable + 12} /XRefStm {stream} >>\nstartxref\n{newest}\n%%EOF\n"));
+        return (file.Bytes, previous, stream, unreadable, newest);
+    }
+
+    /// <summary>
     /// A one-page document saved twice. Its first revision writes object 5, <c>(old five)</c>, and object 7,
     /// <c>(seven, which the update frees)</c>, and, at <c>First</c>, cross-reference stream 8, which indexes them, the
     /// first three objects and itself, and gives no <c>/Prev</c>, as a first revision's does. The update writes object

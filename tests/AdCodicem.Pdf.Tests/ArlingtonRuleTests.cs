@@ -1562,6 +1562,75 @@ public class ArlingtonRuleTests
         finding.Location.IsDocument.Should().BeTrue();
     }
 
+    [Fact]
+    public void A_parent_whose_cut_chain_the_walk_s_guard_cuts_later_gives_the_keys_it_is_asked_for_at_its_next_visit()
+    {
+        // Pages 20 and 21, which the tree does not list, take their /Parent from object 40, a reference to itself, in object
+        // stream 10. Page 20, reached first, through /OpenAction, lacks /MediaBox and /Resources: its parent's chain loops and
+        // gives nothing. Its annotations, read next, lie in turn in streams 10 and 11, of 17 MB each, past what a walk may
+        // decode again, and the last is a stream whose /Length is object 40: read as null for the walk's guard, object 40 is
+        // one it cut. Page 21, reached last, through an outline item, asks the same parent again: an ancestor a guard cut
+        // gives the key, for it may lie past the cut, though the chain was found looping before (#173).
+        const string Annotation = "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>";
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [20 0 R /Fit] /Outlines 5 0 R >>");
+        var root = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] /Resources << >> >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
+        var outlines = file.Object(5, "<< /Type /Outlines /First 50 0 R /Last 50 0 R /Count 1 >>");
+        var first = file.Object(20, "<< /Type /Page /Parent 40 0 R /Annots 23 0 R >>");
+        var second = file.Object(21, "<< /Type /Page /Parent 40 0 R >>");
+        var annotations = string.Join(' ', Enumerable.Range(100, 140).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        var array = file.Object(23, "[" + annotations + " 30 0 R]");
+        var measured = file.Object(30, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Length 40 0 R >>\nstream\nxx\nendstream");
+        var item = file.Object(50, "<< /Title (item) /Parent 5 0 R /Dest [21 0 R /Fit] >>");
+        var ten = file.PaddedObjectStream(
+            10, [(40, "40 0 R"), .. Enumerable.Range(100, 140).Where(number => number % 2 == 0).Select(number => (number, Annotation))], 17 * 1024 * 1024);
+        var eleven = file.PaddedObjectStream(
+            11, [.. Enumerable.Range(100, 140).Where(number => number % 2 == 1).Select(number => (number, Annotation))], 17 * 1024 * 1024);
+        file.CompressedCrossReferenceStream(
+            250,
+            251,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, root, 0),
+                3 => (1, page, 0),
+                5 => (1, outlines, 0),
+                10 => (1, ten, 0),
+                11 => (1, eleven, 0),
+                20 => (1, first, 0),
+                21 => (1, second, 0),
+                23 => (1, array, 0),
+                30 => (1, measured, 0),
+                40 => (2, 10, 0),
+                50 => (1, item, 0),
+                >= 100 and < 240 => number % 2 == 0 ? (2, 10, 1 + ((number - 100) / 2)) : (2, 11, (number - 101) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 0, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var pages = PageTreeWalk.Run(document);
+        ArlingtonWalk walk;
+        bool cut;
+        document.Reader.BeginWalk("validation");
+
+        try
+        {
+            walk = ArlingtonWalk.Run(document, pages);
+            cut = document.Reader.IsCutAtLimit(40);
+        }
+        finally
+        {
+            document.Reader.EndWalk();
+        }
+
+        cut.Should().BeTrue();
+        walk.KeysMissing.Select(finding => finding.Message).Should().Equal(
+            "Object 20 0, a PageObject in the Arlington model, lacks /MediaBox, which the model requires.",
+            "Object 20 0, a PageObject in the Arlington model, lacks /Resources, which the model requires.");
+    }
+
     private static PdfReaderOptions Limited(int maxObjectLength) =>
         new() { Limits = PdfReaderLimits.Default with { MaxObjectLength = maxObjectLength } };
 
