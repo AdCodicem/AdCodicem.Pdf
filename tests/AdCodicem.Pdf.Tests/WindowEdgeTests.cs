@@ -781,6 +781,45 @@ public class WindowEdgeTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rows_of_the_chain_that_name_no_header_end_a_value_only_until_a_rebuild_places_the_headers_anew(bool rebuilt)
+    {
+        // Object 200's string of 20,000 bytes holds the rows the table gives a hundred objects, as an insertion before them
+        // leaves rows the table did not follow. Read through the table, the rows count, whether a header lexes from them or
+        // not, and the string ends at the first (#387). Where object 1's row is stale too, the index is rebuilt as the document
+        // opens: the rebuilt index places the headers its scan read, and the table's rows, which name none, no longer end the
+        // string, read whole (#449).
+        var file = new HandWrittenFile();
+        var string200 = file.Object(200, "(" + new string('a', 20_000) + ")");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [200] = string200,
+        };
+
+        for (var number = 10; number < 110; number++)
+        {
+            rows[number] = string200 + 100 + ((number - 10) * 25);
+        }
+
+        if (rebuilt)
+        {
+            rows[1] = string200 + 10_000;
+        }
+
+        file.Table(201, rows, "/Size 201 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var read = document.GetObject(new PdfObjectId(200)).Should().BeOfType<PdfString>().Which;
+
+        document.WasRepaired.Should().Be(rebuilt);
+        read.Length.Should().Be(rebuilt ? 20_000 : 89);
+        document.Diagnostics.Any(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Should().Be(!rebuilt);
+    }
+
+    [Theory]
     [InlineData(PdfFileReader.MaxPlacedHeadersInValue, true)]
     [InlineData(PdfFileReader.MaxPlacedHeadersInValue + 1, false)]
     public void A_value_open_past_its_first_window_with_the_bound_s_rows_inside_it_is_read_whole(int lines, bool whole)
@@ -1147,7 +1186,9 @@ public class WindowEdgeTests
     {
         // Object 5's header, "5 0", lines of comment each holding a header the table places, then obj: past the window a load
         // starts with, within the next. As many rows as the bound part a header read whole; more part none, counted from the
-        // byte past the place a load reads it at (#387).
+        // byte past the place a load reads it at (#387). Where they part it, a load rebuilds the index, whose scan reads no
+        // header in the comments: the rows the rebuilt index does not place part nothing, and the header is read whole there
+        // (#449).
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long>
         {
@@ -1175,8 +1216,11 @@ public class WindowEdgeTests
         file.Raw("\nobj (five)\nendobj\n");
         file.Table(100 + lines, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + lines} /Root 1 0 R"));
         using var document = PdfDocument.Open(file.Bytes);
+        document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
 
-        document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be(read);
+        (document.Reader.ReadWhereChainPlaces(ObjectNumber, entry)?.AsText()).Should().Be(read);
+        document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be("five");
+        document.WasRepaired.Should().Be(read is null);
     }
 
     [Fact]

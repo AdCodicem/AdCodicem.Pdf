@@ -4130,9 +4130,10 @@ public class GuardCutValueTests
         // did, a cut header as a cut value: it searches nothing near the entry, rebuilds nothing, keeps no null, and marks the
         // object cut. Named by the /Prev of a section whose rows a guard stopped, it is judged and not loaded, the rows' guard
         // reported alone. A later read of the object, or a validation, reads a cut header as any read reads one past the guard,
-        // looking for it near the entry and rebuilding the index, and a cut value as cut (#292): the rebuilt index then reads
-        // the cross-reference stream's /Length, which leads to the object the guard cut, as one that could not be read, the
-        // guard's length charged to the file (#431). Opened to throw on a guard, Open throws the first guard the chain met.
+        // looking for it near the entry and rebuilding the index, and a cut value as cut (#292): the rebuild's scan meets the
+        // object's header past the same guard and leaves it out, so that the cross-reference stream's /Length, which leads
+        // to it, is left to the guard in the rebuilt reading too, not charged to the file (#431). Opened to throw on a guard,
+        // Open throws the first guard the chain met.
         var (bytes, options, number) = ChainValueCut(path, headerCut);
 
         using (var document = PdfDocument.Open(bytes, options))
@@ -4146,15 +4147,16 @@ public class GuardCutValueTests
 
             document.WasRepaired.Should().Be(headerCut);
             document.Diagnostics.Skip(count).Select(entry => entry.Code).Contains(PdfDiagnosticCodes.XRefRebuilt).Should().Be(headerCut);
-            document.Diagnostics.Skip(count).Select(entry => entry.Code).Contains(PdfDiagnosticCodes.StreamLengthInvalid)
-                .Should().Be(headerCut && path == "deferred length");
+            document.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.StreamLengthInvalid);
         }
 
         using (var validated = PdfDocument.Open(bytes, options))
         {
-            _ = new PdfValidator().Validate(validated);
+            var report = new PdfValidator().Validate(validated);
 
             validated.WasRepaired.Should().Be(headerCut);
+            validated.Diagnostics.Select(entry => entry.Code).Should().NotContain(PdfDiagnosticCodes.StreamLengthInvalid);
+            report.Contains(PdfValidationRuleIds.StreamLengthWrong).Should().BeFalse();
         }
 
         var throwing = () => PdfDocument.Open(bytes, options with { ThrowOnLimit = true });
@@ -4227,7 +4229,68 @@ public class GuardCutValueTests
     }
 
     [Theory]
-    [InlineData("length header", 12, PdfValidationRuleIds.XRefCheckedInPart, "limit.object", "xref.rebuilt", "stream.length-invalid", "stream.length-invalid")]
+    [InlineData(" 9 0")]
+    [InlineData("19 0")]
+    public void The_chain_s_own_load_stops_at_a_guard_a_row_inside_a_number_reaches_as_written(string header)
+    {
+        // The cross-reference stream's /Length is object 9, whose row names the 9 of the header written at it, 300 blanks
+        // running between its generation and its obj; MaxObjectLength = 256 cuts that header. Where a digit precedes the 9,
+        // the row cuts a number: nothing of object 9 lies near it, and the row read as written reaches the guard, which stops
+        // the chain's own load as one at any offset does — nothing rebuilt, the object marked cut (#430).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << >> >>"),
+        };
+        var older = file.Table(4, rows, "/Size 4 /Root 1 0 R");
+        var nine = file.Position + 1;
+        file.Raw(header + new string(' ', 300) + "obj 91 endobj\n");
+        var streamRows = new Dictionary<int, (int, long, int)> { [1] = (1, rows[1], 0), [2] = (1, rows[2], 0), [3] = (1, rows[3], 0), [9] = (1, nine, 0) };
+        file.CrossReferenceStream(10, 13, streamRows, Invariant($"/Root 1 0 R /Prev {older} /Length 9 0 R"), length: false);
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+
+        document.WasRepaired.Should().BeFalse();
+        document.Diagnostics.Select(entry => (entry.Code, entry.Position)).Should().Equal((PdfDiagnosticCodes.LimitObject, nine));
+        document.Reader.IsCutAtLimit(9).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(300, false)]
+    [InlineData(3000, true)]
+    public void A_read_where_the_chain_places_an_object_the_chain_s_own_load_stopped_at_decides_whether_it_is_cut(int blanks, bool cut)
+    {
+        // Object 9, the cross-reference stream's /Length, lies past blanks its row names, or holds them between its generation
+        // and its obj, and MaxObjectLength = 256 cuts there: the chain's own load stops, and marks the object cut. A read where
+        // the chain places it that makes no load decides the mark again from what it reads: object 9 found whole near the
+        // row, no longer cut; the same guard met at the row and nothing near, still cut (#430).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << >> >>"),
+        };
+        var older = file.Table(4, rows, "/Size 4 /Root 1 0 R");
+        var nine = file.Position;
+        file.Raw(cut ? "9 0" + new string(' ', blanks) + "obj 91 endobj\n" : new string(' ', blanks) + "9 0 obj 91 endobj\n");
+        var streamRows = new Dictionary<int, (int, long, int)> { [1] = (1, rows[1], 0), [2] = (1, rows[2], 0), [3] = (1, rows[3], 0), [9] = (1, nine, 0) };
+        file.CrossReferenceStream(10, 13, streamRows, Invariant($"/Root 1 0 R /Prev {older} /Length 9 0 R"), length: false);
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+        document.Reader.IsCutAtLimit(9).Should().BeTrue();
+        document.Reader.ChainIndex!.TryGet(9, out var entry).Should().BeTrue();
+
+        var read = document.Reader.ReadWhereChainPlaces(9, entry);
+
+        (read?.AsInteger()).Should().Be(cut ? null : 91);
+        document.Reader.IsCutAtLimit(9).Should().Be(cut);
+        document.Reader.IsLeftByGuard(9).Should().Be(cut);
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("length header", 12, PdfValidationRuleIds.XRefCheckedInPart, "limit.object", "xref.rebuilt", "stream.length-invalid")]
     [InlineData("other header", 9, PdfValidationRuleIds.XRefEntryShifted, "limit.object", "xref.offset-adjusted", "stream.length-invalid")]
     [InlineData("finish", 1, PdfValidationRuleIds.XRefCheckedInPart, "xref.rebuilt", "limit.object", "limit.object", "stream.length-invalid", "stream.length-invalid", "trailer.root-recovered")]
     public void A_load_the_chain_s_own_load_sets_off_follows_the_load_rule(string shape, int number, string found, params string[] opened)
@@ -4236,8 +4299,9 @@ public class GuardCutValueTests
         // that of object 9; a load it sets off follows the load rule, and a guard that load reaches stops nothing, nor marks
         // object N cut (#292). Opened to throw on a guard, Open throws the guard that load reached.
         // - "length header": MaxObjectLength cuts object 12's header. Its load, a stream's length, reads it as any read reads
-        //   a header past the guard: looked for near its entry, the index rebuilt, and the guard's report stands. The rebuilt
-        //   index reads object 9's /Length as one that could not be read, the guard's length charged to the file (#431).
+        //   a header past the guard: looked for near its entry, the index rebuilt, and the guard's report stands. The rebuild's
+        //   scan leaves object 12 out, and the rebuilt index leaves object 9's /Length, which leads to it, to the guard
+        //   (#431); the cross-reference stream's /Length names object 9, a stream, which is the file's fault.
         // - "other header": the row of object 9 places object 8, a stream that lies just before it, and the guard cuts object
         //   12's value, object 8's /Length: the guard is reached under a header that names another object. The load of
         //   object 9 looks for it near its row and finds it, 999 where the data the chain took holds 105 bytes, which the
@@ -4292,7 +4356,7 @@ public class GuardCutValueTests
         // rebuild's finish never reads the stream. 160 objects and a cache of 64 let object 12 go before the chain reads
         // the /Length again: that read is still the chain's own, and stops at object 12's header, so the /Length is the
         // guard's, not one the file wrote wrong (#292). Where the finish reads the stream itself, or nothing is cached, the
-        // rebuilt index charges the guard's length to the file (#431).
+        // rebuilt reading leaves the length to the guard too (#431).
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, long>
         {

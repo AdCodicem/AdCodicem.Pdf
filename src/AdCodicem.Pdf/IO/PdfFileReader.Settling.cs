@@ -303,7 +303,7 @@ internal sealed partial class PdfFileReader
         }
 
         // A header that more rows than MaxPlacedHeadersInValue part, past the window a load refuses it in, is none (#387).
-        if (found > 0 && headerEnd - offset > firstWindow && PartedByPlacedRows(offset, expected, headerEnd, maxWindow))
+        if (found > 0 && headerEnd - offset > firstWindow && PartedByPlacedRows(offset, expected, start, headerEnd, maxWindow))
         {
             generation = -1;
             start = offset;
@@ -317,9 +317,10 @@ internal sealed partial class PdfFileReader
     /// Determines whether a load of object <paramref name="number"/> at <paramref name="offset"/> refuses the header there,
     /// which ends at <paramref name="headerEnd"/>, past the window a load starts with, for the rows an index places in it
     /// (<see cref="TryParseNumberedAt"/>): more than <see cref="MaxPlacedHeadersInValue"/> follow the place, and the window
-    /// that holds the first byte past the row past the bound, short of the largest <paramref name="maxWindow"/>, cuts it.
+    /// that holds the first byte past the row past the bound, short of the largest, cuts it: <paramref name="maxWindow"/>, or
+    /// that bound past <paramref name="start"/>, where the header starts, once a window holds it (<see cref="WindowPast"/>).
     /// </summary>
-    private bool PartedByPlacedRows(long offset, int number, long headerEnd, int maxWindow)
+    private bool PartedByPlacedRows(long offset, int number, long start, long headerEnd, int maxWindow)
     {
         if (CountPlacedRows(number, offset + 1, out _, out var partedAt) <= MaxPlacedHeadersInValue)
         {
@@ -327,7 +328,8 @@ internal sealed partial class PdfFileReader
         }
 
         var refusing = partedAt - offset + 1;
-        return refusing < maxWindow && headerEnd - offset > refusing;
+        var largest = refusing > start - offset ? WindowPast(maxWindow, start - offset) : maxWindow;
+        return refusing < largest && headerEnd - offset > refusing;
     }
 
     /// <summary>
@@ -342,8 +344,13 @@ internal sealed partial class PdfFileReader
         headerEnd = offset;
         var byteBefore = atRow && offset > 0 ? ByteBeforeRow : 0;
 
-        // What a load reads from the offset at most: its largest window, or the rest of the file.
-        var reach = Math.Min(offset + _guard.Bound(PdfLimit.Object), _source.Length);
+        // What a load reads from the offset at most: its largest window, or the rest of the file; past the white space and
+        // comments before the header, once the header's first token is read (WindowPast).
+        var bound = _guard.Bound(PdfLimit.Object);
+        var reach = Math.Min(offset + bound, _source.Length);
+
+        // Where the header's first token starts, from the offset: 0 until it is read.
+        long headerLead = 0;
 
         // How far the reading has consumed: the first window is read free of the pass's allowance.
         var consumed = offset + HeaderCheckWindow;
@@ -394,7 +401,7 @@ internal sealed partial class PdfFileReader
             // again from its start a token the last window's edge may have cut, which that window reached.
             if (!readingAgain)
             {
-                var loadEnd = offset + LoadWindowPast(origin - offset);
+                var loadEnd = offset + LoadWindowPast(origin - offset, headerLead);
 
                 if (origin + length > loadEnd)
                 {
@@ -502,6 +509,16 @@ internal sealed partial class PdfFileReader
                 var before = lexer.Position;
                 var token = lexer.Read();
 
+                // The header's first token read, a load's window holding where it starts, the load's largest window grows past
+                // the white space and comments before it: they count toward no object's length (WindowPast, #428).
+                if (lexed == 0 && headerLead == 0 && token.Kind != PdfTokenKind.EndOfInput && origin + token.Start > offset)
+                {
+                    headerLead = origin + token.Start - offset;
+                    reach = Math.Min(offset + WindowPast(bound, headerLead), _source.Length);
+                    atReach = origin + length >= reach;
+                    blankPast = !atReach && reading.PastBlanks(end) != end;
+                }
+
                 var open = token.Kind is PdfTokenKind.LiteralString or PdfTokenKind.HexString && token.End - token.Start < token.Text.Length + 2;
                 var edge = blankPast && !open ? span.Length + 1 : span.Length;
 
@@ -510,7 +527,7 @@ internal sealed partial class PdfFileReader
                     // The header may go on past the window. At a load's largest, a load keeps a header it read whole —
                     // "5 0 obj" up to the edge —, and reaches the guard on one it did not; at the end of a smaller one, it
                     // takes such a header of another object than the one it reads as it is, and reads no further.
-                    if (atReach || (lexed == 2 && number != expected && token.IsKeyword("obj"u8) && EndsLoadWindow(offset, end)))
+                    if (atReach || (lexed == 2 && number != expected && token.IsKeyword("obj"u8) && EndsLoadWindow(offset, end, headerLead)))
                     {
                         Consume(reading, ref consumed, end);
 
@@ -590,7 +607,7 @@ internal sealed partial class PdfFileReader
             // and ends short of the window a load reads past this one's edge, from the offset; past them, it is the rest of
             // that window, as a load reads none between: after a crossing, a window starts past the offset, and one as
             // large as a load's would read past it.
-            var toLoadEnd = offset + LoadWindowPast(end - offset) - resume;
+            var toLoadEnd = offset + LoadWindowPast(end - offset, headerLead) - resume;
             windowSize = Grown(windowSize);
 
             if (windowSize < 2L * (end - resume))
@@ -611,7 +628,7 @@ internal sealed partial class PdfFileReader
     /// Determines whether <paramref name="end"/> is where a window a load reads from <paramref name="offset"/> ends, one of
     /// <see cref="InitialObjectWindow"/> grown eightfold.
     /// </summary>
-    private bool EndsLoadWindow(long offset, long end) => LoadWindowPast(end - offset - 1) == end - offset;
+    private bool EndsLoadWindow(long offset, long end, long lead) => LoadWindowPast(end - offset - 1, lead) == end - offset;
 
     /// <summary>
     /// Gives where the line ends in <paramref name="span"/>, which starts inside a comment: the first carriage return or line
@@ -642,20 +659,31 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Gives the window a load reads from an entry's offset that ends past the first <paramref name="length"/> bytes: the
-    /// smallest of its windows, <see cref="InitialObjectWindow"/> grown eightfold up to its guard, that is larger. A header
-    /// a window ending there cuts is one a load reads in that window at least.
+    /// smallest of its windows, <see cref="InitialObjectWindow"/> grown eightfold up to its guard — up to the guard past the
+    /// header's first token, which starts <paramref name="lead"/> bytes on, once a window holds where it starts
+    /// (<see cref="WindowPast"/>) —, that is larger. A header a window ending there cuts is one a load reads in that window
+    /// at least.
     /// </summary>
-    private long LoadWindowPast(long length)
+    private long LoadWindowPast(long length, long lead)
     {
         var bound = _guard.Bound(PdfLimit.Object);
-        var window = (long)InitialObjectWindow;
+        long largest = bound;
+        long window = Math.Min(InitialObjectWindow, bound);
 
-        while (window <= length && window < bound)
+        while (true)
         {
-            window *= 8;
-        }
+            if (lead > 0 && window > lead)
+            {
+                largest = WindowPast(bound, lead);
+            }
 
-        return Math.Min(window, bound);
+            if (window > length || window >= largest)
+            {
+                return window;
+            }
+
+            window = Math.Min(window * 8, largest);
+        }
     }
 
     /// <summary>
