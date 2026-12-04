@@ -3944,6 +3944,10 @@ public class ReaderLimitsTests
         document.Diagnostics.Should().ContainSingle(entry => entry.Code.StartsWith("limit.nest", StringComparison.Ordinal))
             .Which.Message.Should().EndWith("The thread's stack had no room for more; read the document from a thread with a larger stack.");
 
+        // What the small read concluded from a /Filter the stack cut — data taken raw, a header that holds no numbers — is the
+        // cut's, not the file's, and is not reported (#479).
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.ObjectStreamUnreadable);
+
         static string Read(PdfDocument document, string nesting) => nesting switch
         {
             "containers" => Depth(document.GetObject(new PdfObjectId(3))).ToString(CultureInfo.InvariantCulture),
@@ -4046,8 +4050,9 @@ public class ReaderLimitsTests
         // that a read whose /Length reads as null ends it there. Read on a small thread beneath calls that took 96 KB to 160 KB
         // of its stack, a step at a time, each read is cut at another place, however the thread's methods are compiled: by the
         // parser at a dictionary, or by the reader's probe at the load of 3, of 7, or of object stream 10 itself. What a cut
-        // read gave is kept for that read alone: on a large thread after it, 3 reads whole; and where the reader's probe cut a
-        // load, no object is left taken for one the reader cannot produce (#163).
+        // read gave is kept for that read alone: on a large thread after it, 3 reads whole; and wherever the stack cut the read
+        // — the reader's probe at a load, or the parser at object stream 10's dictionary — no object is left taken for one the
+        // reader cannot produce (#163, #416).
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
         {
@@ -4065,10 +4070,7 @@ public class ReaderLimitsTests
 
             Stacks.Run(Stacks.Small, () => Beneath(taken, () => document.GetObject(new PdfObjectId(3))));
 
-            if (document.Diagnostics.Contains(PdfDiagnosticCodes.LimitNestedLoads))
-            {
-                document.Reader.GetPresence(7).Should().Be(ObjectPresence.Defined, $"the reader's probe cut a load beneath {taken} bytes");
-            }
+            document.Reader.GetPresence(7).Should().NotBe(ObjectPresence.Unproduced, $"the stack cut the read beneath {taken} bytes");
 
             Stacks.Run(Stacks.Large, () => document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode().Length)
                 .Should().Be(15, $"what the read beneath {taken} bytes gave was kept for that read alone");
@@ -5323,6 +5325,44 @@ public class ReaderLimitsTests
         document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
         document.Reader.IsCutAtLimit(4).Should().BeTrue();
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Theory]
+    [InlineData("/Type", "/XObject")]
+    [InlineData("/N", "(abc)")]
+    [InlineData("/N", "-5")]
+    [InlineData("/First", "/Name")]
+    public void An_object_stream_s_header_value_a_cut_object_holds_whole_is_judged_as_the_file_s(string key, string value)
+    {
+        // Object stream 10's /Type, /N or /First names object 5, which holds a value of the wrong kind, then a string that runs
+        // past MaxObjectLength, lowered to 128: the guard cut 5 after its value, which it holds whole — the parser keeps no
+        // token a guard's edge parts —, so the stream is judged with it as read whole, reported unreadable as there, beside
+        // the guard (#424).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, Catalog), 0),
+            [2] = (1, file.Object(2, Pages), 0),
+            [5] = (1, file.Object(5, value + " (" + new string('c', 300) + ")"), 0),
+        };
+        var entries = new Dictionary<string, string> { ["/Type"] = "/ObjStm", ["/N"] = "1", ["/First"] = "4" };
+        entries[key] = "5 0 R";
+        const string Data = "4 0 (four) ";
+        rows[10] = (1, file.Object(10, string.Create(
+            CultureInfo.InvariantCulture,
+            $"<< /Type {entries["/Type"]} /N {entries["/N"]} /First {entries["/First"]} /Length {Data.Length} >>\nstream\n{Data}\nendstream")), 0);
+        rows[4] = (2, 10, 0);
+        file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
+        using var guarded = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } });
+        using var whole = PdfDocument.Open(file.Bytes);
+
+        guarded.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
+        whole.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance);
+
+        var unreadable = whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectStreamUnreadable).Which.Message;
+        guarded.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectStreamUnreadable).Which.Message.Should().Be(unreadable);
+        guarded.Reader.IsCutAtLimit(5).Should().BeTrue();
+        new PdfValidator().Validate(guarded).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
     }
 
     [Theory]

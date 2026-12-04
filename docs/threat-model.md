@@ -122,9 +122,14 @@ Reaching a guard keeps what fits and reports its code (`PdfLimitGuard.Reach`), o
 each definition of an object stream, once per document for the index, and for a stream's decoding once in its document's
 diagnostics and each time in diagnostics the caller passes ([#144], [#170]). What a guard leaves out of the index reads
 as null until it is raised, and the index is not rebuilt for it: a guard's cut is no damage. A value read through a
-reference, or a chain of references, to an object a guard cut or left out of the index is the guard's too, and the
-reader judges none of it as the file's — but for a whole reference the cut left after the value, which is followed as a
-load follows it ([#224], [#263], *Indexing*). This adds no bound. With `ThrowOnLimit`, reaching a guard throws
+reference, or a chain of references, to an object a guard left out of the index is the guard's too, and the reader
+judges none of it as the file's; so is what the cut left of an object a guard cut where it is null, or an array or a
+dictionary the cut may have left open — a whole value it still holds, an integer or a name, being the file's, judged as
+read whole (`PdfObjectParser.ReadLength`, `FilterChain`'s `Resolving`, `PdfFileReader.HeaderValueHidden`, [#424],
+[#425]) —, and a whole reference the cut left after the value is followed as a load follows it ([#224], [#263],
+*Indexing*). A reference naming a generation other than 0 to an object stream's member, which carries 0, names no object
+the file defines, before the member is read as after, whatever a guard did to its stream (`NamesAnotherGeneration`,
+[#456]). This adds no bound. With `ThrowOnLimit`, reaching a guard throws
 `PdfLimitExceededException` instead. A stream decodes under its document's guards, however long after opening.
 `PdfReaderLimits` refuses a bound of zero or less and takes a length past `Array.MaxLength` as that length. Case by
 case: reader limits (`docs/website/docs/reference/reader-limits.md`), and why each is a
@@ -148,7 +153,10 @@ defaults, never with `ThrowOnLimit`.
   each keep theirs. Within one read, an object the cache let go of is not loaded again from the same depth: it reads as
   null under `limit.nested-loads` (`_cutKeptForRead`), so that a read loads each object once a depth at most, whatever
   the cache holds, rather than once a path, a number that grows with the power of the depth. What the stack cut is kept
-  for the read in progress alone (`_keptForRead`), so that the reads above it are not repeated each time in full. A guard's exception thrown at the deepest load leaves every load in flight once, each keeping it in its
+  for the read in progress alone (`_keptForRead`), so that the reads above it are not repeated each time in full; and
+  what an object stream's decoding concluded through such a cut — a `/Filter` or a `/N` read as null, data taken raw —
+  is reported of nothing, nor leaves its members taken for objects the reader cannot produce (`CutTransientlySince`,
+  `ReportUnlessTransient`, [#411], [#416], [#479]). A guard's exception thrown at the deepest load leaves every load in flight once, each keeping it in its
   frame's filter (`KeepThrown`), rather than thrown again from a handler at each, which would take the stack once per
   load ([#163], [#396], [#397]; `HostileInputTests`, `ReaderLimitsTests`). A stream resolves its filters and their parameters before any
   of its data (`FilterChain`), so no level holds decoded data while the next loads. While the cross-reference chain is
@@ -481,7 +489,7 @@ Known gaps:
 | References to references that loop, or run on | `PdfReference.Resolve` follows 32 references (`MaxChainLength`, an internal constant: no valid file chains references, an indirect object's value being one of the eight basic types, ISO 32000-1 7.3.1 and 7.3.10), the value of the last object it reads examined and none read past it — a stream's `/Length`, a trailer's `/Prev` and `/XRefStm`, and the validator's walk of the object streams count the object a value names among them —; past them, or back to an object it passed, the reference reads as null, reported once per object a cut chain starts from while the record of diagnostics has room (`object.reference-chain-cut`, `IPdfReferenceChainObserver`, `_chainsCutReported`, no larger than the record, and withdrawn with what a rebuild withdraws). The validator judges a chain that reaches a value by that value, and one that reaches none under a rule of its own, at the objects that hold its first reference (`ObjectGraph`, `ArlingtonWalk`) ([#173]) | `HostileInputTests`, `ObjectModelTests`, `ObjectRuleTests`, `DocumentReaderTests` | No |
 | A reference naming an object under another generation, served as that object — a stale reference to a number an update reused, or one name per generation keeping a parse each | `PdfFileReader.GetObject` compares the reference's generation with the one the object carries — its header's, or 0 for an object stream's member (`_carriedGenerations`, noted each time the object is read) — on every read, what the cache keeps by number included: another reads as null, reported once per distinct reference while the record of diagnostics has room (`object.generation-mismatch`, `_otherGenerationsReported`, no larger than the record, and withdrawn with what a rebuild withdraws); the object is read and kept once, by its number, whatever generations name it, its generation about 20 bytes for each object read, within what the index holds of it. The reader's and the validator's reads of what an entry places go by number (`GetIndexedObject`) ([#185]) | `HostileInputTests`, `DocumentReaderTests`, `ObjectRuleTests` | No |
 | An object stream needing an object it holds, or two needing each other | While an object stream is decoded, an object it holds reads as null, reported once, remembered for later decodes | `HostileInputTests`, `HeaderOffsetTests` | Object-stream seeds, not the cycle |
-| An offset table that lies | `/First` is checked against the data; `/Type` must be `/ObjStm` ([#274]). A `/N` or `/First` read through a reference to an object a guard cut is the file's where it reads as a count or an offset, the parser keeping no integer the cut may part, and the guard's otherwise, unreported (`ObjectStreamContents.TryCreate`, `ReadObjectStreamHeaderCore`, [#395], [#415]). The header is read, whatever `/N` says, to its first pair that is no valid number at a rising offset in the data ([#259]), by reader, rebuild and validator alike ([#202]), the last counting the objects lost ([#275]); its tables grow within what `/First`'s bytes hold ([#160]). A wrong index falls back on a lookup by number built once (`ObjectStreamPlaces`), shared by the validator: linear time Data its filters decode nothing of serves the objects its header lists, as a filter labeled wrongly over plain data gives them; a header that lists none, or a `/First` past the data, is reported as data that could not be decoded ([#403]). | `ReaderTimingTests`, `DocumentReaderTests`, `HostileInputTests`, `CrossReferenceRuleTests`, `ReadOrderTests`, `ReaderLimitsTests` | Yes |
+| An offset table that lies | `/First` is checked against the data; `/Type` must be `/ObjStm` ([#274]). A `/Type`, `/N` or `/First` read through a reference to an object a guard cut is the guard's where it reads as null, unreported, and the file's otherwise, whatever its kind, the parser keeping no token the cut may part (`ObjectStreamContents.TryCreate`, `ReadObjectStreamHeaderCore`, `HeaderValueHidden`, [#395], [#415], [#424]). The header is read, whatever `/N` says, to its first pair that is no valid number at a rising offset in the data ([#259]), by reader, rebuild and validator alike ([#202]), the last counting the objects lost ([#275]); its tables grow within what `/First`'s bytes hold ([#160]). A wrong index falls back on a lookup by number built once (`ObjectStreamPlaces`), shared by the validator: linear time Data its filters decode nothing of serves the objects its header lists, as a filter labeled wrongly over plain data gives them; a header that lists none, or a `/First` past the data, is reported as data that could not be decoded ([#403]). | `ReaderTimingTests`, `DocumentReaderTests`, `HostileInputTests`, `CrossReferenceRuleTests`, `ReadOrderTests`, `ReaderLimitsTests` | Yes |
 | A member that runs into the next, or for megabytes | A member is read to the next one's start, so reads cover the data once ([#200]), and no further than `MaxObjectLength` (`limit.object`, [#160]), a token at the window's end asked of the decoded byte past it, as an object's is of the file (`ObjectStreamContents`, and `DecodedDataEdge` for the validator's read, [#224]): a member that ends there reads whole, as under a larger bound, its syntax reported as there, a keyword the data ends that only begins `stream` among it ([#282], [#421]), but for a token the edge parts, an integer it reaches and a reference it may cut, which are dropped ([#262], [#279]), and a dictionary a `stream` past it may follow, which leaves the member cut; past data a guard cut, no byte is asked, and a name, a real or a keyword that reaches its end is dropped; a cut is reported once per member and definition, or thrown each time if the document throws | `SyntaxFaultTests`, `ReaderLimitsTests`, `HostileInputTests`, `ReaderTimingTests` | Yes |
 | A stream inside an object stream, which ISO 32000 forbids | The parser stops at `stream`: the object reads as null, nothing decoded nor kept, reported once, as is its entry by the validator ([#161]) | `DocumentReaderTests`, `HostileInputTests`, `HostileInputMemoryTests`, `StreamLengthTests`, `CrossReferenceRuleTests`, `ReadOrderTests` | Object-stream seeds, not a stream member |
 | Many large object streams held at once | `PdfFileReader.ObjectStreamBudget` (32 MB, an internal constant with its reason) weighs each stream's data with its header's tables ([#160]); the oldest let go, decoded again on demand — by a walk of the library's own within `MaxObjectStreamDecodePasses`, next row —, and no member keeps their data alive ([#161]) | `HostileInputTests`, `HostileInputMemoryTests` | No |
@@ -953,10 +961,14 @@ before it writes code.
 [#333]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/333
 [#336]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/336
 [#342]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/342
+[#411]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/411
+[#416]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/416
 [#420]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/420
 [#421]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/421
 [#422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/422
 [#423]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/423
+[#424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/424
+[#425]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/425
 [#450]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/450
 [#451]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/451
 [#466]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/466
@@ -1007,6 +1019,7 @@ before it writes code.
 [#455]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/455
 [#456]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/456
 [#468]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/468
+[#479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/479
 [#503]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/503
 [#504]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/504
 [#505]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/505

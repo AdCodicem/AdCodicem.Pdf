@@ -1155,8 +1155,9 @@ internal sealed partial class PdfFileReader
         // A null a guard against re-entry gave says nothing of the object: it could not be read from here.
         presence = value is PdfNull && reentries != _reentries ? ObjectPresence.Unproduced : GetReferencePresence(id);
 
-        // What the object holds, or the one a chain of references from it leads to, is the guard's when a guard cut it or
-        // left it out of the index: a value the cut left, null or an integer it left whole, is none the file gave (#224). A
+        // What the object holds, or the one a chain of references from it leads to, is the guard's when a guard left it out of
+        // the index; when a guard cut it, the parse judges what the cut left — null, or a container it may have left open, is
+        // the guard's; a whole value, the file's (#224, #425). A
         // reference that names a generation its object does not carry leads to no object, whatever a guard did (#185).
         if (presence is not ObjectPresence.Unindexed and not ObjectPresence.Missing)
         {
