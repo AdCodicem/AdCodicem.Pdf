@@ -11511,4 +11511,26 @@ public class HostileInputTests
     /// <c>/Length</c> when it is not that of its data.
     /// </summary>
     private sealed record PackedStream(int Number, string Dictionary, IReadOnlyList<(int Number, string Body)> Members, PackedData Data, int Padding = 0, string? Length = null);
+
+    [Fact]
+    public void References_to_an_object_waiting_in_the_Arlington_walk_s_queue_weigh_it_once()
+    {
+        // A page lists one annotation 5,000 times, the annotation holding 5,000 keys. The walk types an object once its
+        // claim comes off the queue; every reference met while it waited weighed it again, copying its keys, in time the
+        // square of the file (#309). One claim waiting as good as any a reference could make, the reference is passed over.
+        const int Count = 5_000;
+        var keys = string.Join(' ', Enumerable.Range(0, Count).Select(index => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/K{index} 1")));
+        var annots = string.Join(' ', Enumerable.Repeat("5 0 R", Count));
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [" + annots + "] >>")
+            .WithObject(5, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] " + keys + " >>")
+            .BuildClassic(rootNumber: 1);
+        using var document = PdfDocument.Open(bytes);
+
+        var walk = Validation.ArlingtonWalk.Run(document, Validation.PageTreeWalk.Run(document));
+
+        (walk.ChosenByPlan + walk.ChosenByScore).Should().BeLessThan(10);
+    }
 }
