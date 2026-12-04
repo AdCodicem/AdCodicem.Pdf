@@ -904,7 +904,8 @@ One pull request per batch, each design question put to the maintainer after mea
    43. [#428], [#429], [#430], [#431], [#435] and [#449]: the chain and the loads at guards — white space before a
        header, a trailer cut not taken for a section, the chain's own stop, a deferred `/Length` after a rebuild, the
        first section's report — and, which batch 38 filed, the chain's stale rows a load counts after a rebuild — done,
-       in [#572] (journal of 2026-12-04), which filed [#566] to [#571] under M23.
+       in [#572] (journal of 2026-12-04), `Remote corpus` run 206 green on its branch, which filed [#566] to
+       [#571] under M23.
    44. [#433], [#434] and [#437]: classic tables read on past a fault, and the tally of the rows the chain does not take —
        done, in [#537] (journal of 2026-12-03); it filed [#538] and [#539] under M23.
    45. [#401], [#402] and [#403]: filter reports — two that depend on how much was decoded, the retake of a deferred
