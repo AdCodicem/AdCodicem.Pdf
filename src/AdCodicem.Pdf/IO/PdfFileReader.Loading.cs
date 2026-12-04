@@ -520,7 +520,7 @@ internal sealed partial class PdfFileReader
                     // A header that more rows than MaxPlacedHeadersInValue follow, from the byte past the place, before its
                     // tokens end is none there: each row a comment line of headers holds would otherwise read that line to its
                     // end (#387).
-                    if (CountPlacedRows(number, offset, offset + 1, out _, out var partedAt) > MaxPlacedHeadersInValue)
+                    if (CountPlacedRows(number, offset + 1, out _, out var partedAt) > MaxPlacedHeadersInValue)
                     {
                         if (partedAt - offset < bytes.Length)
                         {
@@ -568,7 +568,7 @@ internal sealed partial class PdfFileReader
                 if (truncated && windowSize < windowCap && number != DirectObject)
                 {
                     var whole = parser.WholeValueEnd >= 0;
-                    var passed = CountPlacedRows(foundNumber, offset, offset + (whole ? parser.WholeValueEnd : parser.HeaderEnd), out var firstRow, out var boundRow);
+                    var passed = CountPlacedRows(foundNumber, offset + (whole ? parser.WholeValueEnd : parser.HeaderEnd), out var firstRow, out var boundRow);
 
                     // The row past the bound counts only with room for a header after it: one the parse meets ends the value,
                     // and the window's edge would cut it.
@@ -832,7 +832,7 @@ internal sealed partial class PdfFileReader
             return HeaderCutAnswer.NoHeader;
         }
 
-        if (CountPlacedRows(number, offset, offset + 1, out _, out var partedAt) > MaxPlacedHeadersInValue)
+        if (CountPlacedRows(number, offset + 1, out _, out var partedAt) > MaxPlacedHeadersInValue)
         {
             var refusing = firstWindow > partedAt - offset ? firstWindow : partedAt - offset + 1;
 
@@ -869,33 +869,30 @@ internal sealed partial class PdfFileReader
     private readonly record struct HeaderCut(long Number, int NumberEnd, int CutPast, int NoneWithin, int Lead);
 
     /// <summary>
-    /// Counts the rows an index places from <paramref name="from"/> on, in the file, for a reading of object
-    /// <paramref name="number"/> at <paramref name="offset"/> — of the chain's index, and of the rebuilt one after a rebuild
-    /// that followed the chain, each index's entry of the object stepped over —, up to one past
-    /// <see cref="MaxPlacedHeadersInValue"/>, and gives where the first lies and where the last counted does; -1 for each
-    /// where none is.
+    /// Counts the rows an index places from <paramref name="from"/> on, in the file — of the chain's index, and of the
+    /// rebuilt one after a rebuild that followed the chain, each index's entry of object <paramref name="number"/> stepped
+    /// over —, up to one past <see cref="MaxPlacedHeadersInValue"/>, and gives where the first lies and where the last
+    /// counted does; -1 for each where none is.
     /// </summary>
     /// <remarks>
-    /// A reading at the place the rebuilt index gives the object counts the rebuilt index's rows alone: the chain's, kept as
-    /// the file wrote them, may be those a later insertion shifted, which name no header any more, and counted they would end
-    /// a value that holds none (#449). Any other reading counts both, every row of the chain's whether a header lexes from it
-    /// or not — one a byte early, or glued to a token, still names the header a load reads near it —: a reading that starts
-    /// at a row of the chain's would otherwise read past every row the rebuild did not take, a comment line's among them,
-    /// once for each such row (#387).
+    /// The chain's rows still count after a rebuild, even those the rebuild did not take. Counted only where the rebuilt index
+    /// confirms them, a reading that starts at a row the rebuild did not take would read past every such row, once for each
+    /// (#387); and a value read where the rebuilt index places the object would end elsewhere before a rebuild than after, so
+    /// what a load serves would depend on what was read before it (#449).
     /// </remarks>
-    private int CountPlacedRows(int number, long offset, long from, out long first, out long last)
+    private int CountPlacedRows(int number, long from, out long first, out long last)
     {
-        var rebuilt = _repaired && !ReferenceEquals(SearchIndex, _xref) ? _xref : null;
+        var index = SearchIndex;
+        var rebuilt = _repaired && !ReferenceEquals(index, _xref) ? _xref : null;
+        var own = OwnOffset(index, number);
         var ownRebuilt = rebuilt is null ? long.MinValue : OwnOffset(rebuilt, number);
-        var index = rebuilt is not null && offset - _headerOffset == ownRebuilt ? null : SearchIndex;
-        var own = index is null ? long.MinValue : OwnOffset(index, number);
         first = last = -1;
         var count = 0;
 
         // Offsets the indexes give count from the header; positions in the file, from its start.
         for (var at = from - _headerOffset - 1; count <= MaxPlacedHeadersInValue;)
         {
-            var row = Math.Min(index?.FirstOffsetAfter(at) ?? long.MaxValue, rebuilt?.FirstOffsetAfter(at) ?? long.MaxValue);
+            var row = Math.Min(index.FirstOffsetAfter(at), rebuilt?.FirstOffsetAfter(at) ?? long.MaxValue);
 
             if (row == long.MaxValue)
             {

@@ -783,40 +783,48 @@ public class WindowEdgeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Rows_of_the_chain_that_name_no_header_end_a_value_only_until_a_rebuild_places_the_headers_anew(bool rebuilt)
+    public void A_value_that_stale_rows_of_the_chain_end_reads_the_same_before_and_after_a_rebuild(bool rebuildFirst)
     {
-        // Object 200's string of 20,000 bytes holds the rows the table gives a hundred objects, as an insertion before them
-        // leaves rows the table did not follow. Read through the table, the rows count, whether a header lexes from them or
-        // not, and the string ends at the first (#387). Where object 1's row is stale too, the index is rebuilt as the document
-        // opens: the rebuilt index places the headers its scan read, and a reading at the place it gives object 200 counts its
-        // rows alone, so the table's, which name none, no longer end the string, read whole (#449).
+        // Object 200's string grew by 20,000 bytes, and the table still gives the objects written after it their places
+        // before: their rows, a hundred and one, fall inside the string, which they end at the first (#387). Object 3's row is
+        // as stale, and no header lies near it, so that loading it rebuilds the index, which places every header anew. The
+        // chain's rows still count after the rebuild, so that the string reads the same whichever is read first (#449).
+        const int Growth = 20_000;
         var file = new HandWrittenFile();
-        var string200 = file.Object(200, "(" + new string('a', 20_000) + ")");
         var rows = new Dictionary<int, long>
         {
             [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
             [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
-            [200] = string200,
         };
+
+        var string200 = file.Object(200, "(" + new string('a', Growth + 100) + ")");
+        rows[200] = string200;
+        rows[3] = file.Object(3, "(three)") - Growth;
 
         for (var number = 10; number < 110; number++)
         {
-            rows[number] = string200 + 100 + ((number - 10) * 25);
-        }
-
-        if (rebuilt)
-        {
-            rows[1] = string200 + 10_000;
+            rows[number] = file.Object(number, "(moved)") - Growth;
         }
 
         file.Table(201, rows, "/Size 201 /Root 1 0 R");
         using var document = PdfDocument.Open(file.Bytes);
 
+        if (rebuildFirst)
+        {
+            document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+        }
+
         var read = document.GetObject(new PdfObjectId(200)).Should().BeOfType<PdfString>().Which;
 
-        document.WasRepaired.Should().Be(rebuilt);
-        read.Length.Should().Be(rebuilt ? 20_000 : 89);
-        document.Diagnostics.Any(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Should().Be(!rebuilt);
+        if (!rebuildFirst)
+        {
+            document.WasRepaired.Should().BeFalse();
+            document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+        }
+
+        document.WasRepaired.Should().BeTrue();
+        read.Length.Should().Be((int)(rows[3] - string200 - "200 0 obj\n(".Length));
+        document.Diagnostics.Any(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Should().BeTrue();
     }
 
     [Theory]
@@ -1186,9 +1194,7 @@ public class WindowEdgeTests
     {
         // Object 5's header, "5 0", lines of comment each holding a header the table places, then obj: past the window a load
         // starts with, within the next. As many rows as the bound part a header read whole; more part none, counted from the
-        // byte past the place a load reads it at (#387). Where they part it, a load rebuilds the index, whose scan reads no
-        // header in the comments: at the place the rebuilt index gives object 5, the rows it does not place part nothing, and
-        // the header is read whole there (#449).
+        // byte past the place a load reads it at (#387).
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long>
         {
@@ -1216,11 +1222,8 @@ public class WindowEdgeTests
         file.Raw("\nobj (five)\nendobj\n");
         file.Table(100 + lines, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + lines} /Root 1 0 R"));
         using var document = PdfDocument.Open(file.Bytes);
-        document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
 
-        (document.Reader.ReadWhereChainPlaces(ObjectNumber, entry)?.AsText()).Should().Be(read);
-        document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be("five");
-        document.WasRepaired.Should().Be(read is null);
+        document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be(read);
     }
 
     [Fact]
@@ -1478,6 +1481,52 @@ public class WindowEdgeTests
 
         document.GetObject(new PdfObjectId(ObjectNumber)).AsArray().Required().Count.Should().Be(3 + PdfFileReader.MaxPlacedHeadersInValue);
         document.WasRepaired.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_place_a_rebuild_gives_an_object_inside_the_value_the_chain_places_is_not_one_the_bound_counts()
+    {
+        // The table places object 3 at bytes that hold none, whose load rebuilds the index, and object 5 at a header that opens
+        // a string never closed, past 64 comment lines, each with a row of its own, then a later header of 5, which the
+        // rebuild's scan takes, the last of its number, and more than a window of bytes. Read where the table places it, past
+        // the rebuild, object 5's string runs past the 64 rows and the rebuilt index's row of 5: that row is the object's own,
+        // which the bound steps over as it does the object's row in the chain's index, so the string is not ended at the
+        // first row (#387, #449).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[3] = file.Position + 5;
+        file.Raw("garbage garbage\n");
+        var objectAt = file.Position;
+        rows[ObjectNumber] = objectAt;
+        var text = new StringBuilder("5 0 obj\n[ 1 2 3 (");
+
+        for (var k = 0; k < PdfFileReader.MaxPlacedHeadersInValue; k++)
+        {
+            text.Append("\n% ");
+            rows[100 + k] = objectAt + text.Length;
+            text.Append(string.Create(CultureInfo.InvariantCulture, $"{100 + k} 0 obj xxxx"));
+        }
+
+        var rebuiltAt = objectAt + text.Length + 1;
+        text.Append("\n5 0 obj\n<< /Rebuilt true >>\nendobj\n").Append('y', 2 * PdfFileReader.InitialObjectWindow).Append('\n');
+        file.Raw(text.ToString());
+        file.Table(200, rows, "/Size 200 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Index.TryGet(ObjectNumber, out var rebuilt).Should().BeTrue();
+        rebuilt.Offset.Should().Be(rebuiltAt);
+        document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
+
+        var read = document.Reader.ReadWhereChainPlaces(ObjectNumber, entry).Should().BeOfType<PdfArray>().Which;
+
+        read.Count.Should().Be(4);
+        read[3].AsText().Should().Contain("\n5 0 obj\n<< /Rebuilt true >>\nendobj\n");
     }
 
     [Fact]

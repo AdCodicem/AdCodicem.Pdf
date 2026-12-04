@@ -322,7 +322,7 @@ internal sealed partial class PdfFileReader
     /// </summary>
     private bool PartedByPlacedRows(long offset, int number, long start, long headerEnd, int maxWindow)
     {
-        if (CountPlacedRows(number, offset, offset + 1, out _, out var partedAt) <= MaxPlacedHeadersInValue)
+        if (CountPlacedRows(number, offset + 1, out _, out var partedAt) <= MaxPlacedHeadersInValue)
         {
             return false;
         }
