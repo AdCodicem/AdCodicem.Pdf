@@ -942,6 +942,109 @@ public class ArlingtonRuleTests
             "The dictionary under /Names[3] of object 5 0, a DestDict in the Arlington model, has /D as an integer, where the model wants an array.");
     }
 
+    [Fact]
+    public void A_name_tree_s_nodes_are_walked_in_the_order_it_lists_them()
+    {
+        // Both kids name a destination dictionary whose /D is an integer: the finding's first occurrence is under the kid the
+        // tree lists first.
+        var report = Validate(Pdf(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 4 0 R >> >>",
+            Root,
+            Page,
+            "<< /Kids [5 0 R 6 0 R] >>",
+            "<< /Limits [(a) (a)] /Names [(a) << /D 7 >>] >>",
+            "<< /Limits [(b) (b)] /Names [(b) << /D 8 >>] >>"));
+
+        Single(report, PdfValidationRuleIds.ObjectValueTypeWrong).Location.Object.Should().Be(new PdfObjectId(5));
+    }
+
+    [Fact]
+    public void A_dictionary_two_contexts_reach_at_one_level_takes_the_model_s_own_type_over_the_universal_one()
+    {
+        // The structure tree names annotation 6 through an object reference, which types it as any dictionary, at the level
+        // the page's /Annots names it at, which types it as a link annotation: the annotation lacks /Rect.
+        var report = Validate(Pdf(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot << /Type /StructTreeRoot /K << /Type /StructElem /S /Link /K [<< /Type /OBJR /Obj 6 0 R >>] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [6 0 R] >>",
+            "null",
+            "null",
+            "<< /Type /Annot /Subtype /Link >>"));
+
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectKeyMissing && finding.Location.Object == new PdfObjectId(6));
+    }
+
+    [Fact]
+    public void An_array_two_contexts_reach_at_one_level_takes_the_model_s_own_type_over_the_universal_one()
+    {
+        // The structure tree names array 5 through an object reference, which types it as any array, at the level the page's
+        // /Annots names it at, which types it as an array of annotations: its element 1 is an integer.
+        var report = Validate(Pdf(
+            "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot << /Type /StructTreeRoot /K << /Type /StructElem /S /Link /K << /Type /OBJR /Obj 5 0 R >> >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots 5 0 R >>",
+            "null",
+            "[6 0 R 42]",
+            "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] >>"));
+
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong && finding.Location.Object == new PdfObjectId(5));
+    }
+
+    [Fact]
+    public void An_object_a_deeper_context_claimed_first_is_checked_once_by_the_shallowest()
+    {
+        // The catalog's open action names action 6 at the end of a chain of actions written inside it, deeper than the page's
+        // additional actions name it and action 7, and before: each action is checked once, /Type /A reported for two.
+        const string Step = "/S /GoTo /D [3 0 R /Fit] /Next ";
+        var file = Pdf(
+            "<< /Type /Catalog /Pages 2 0 R /OpenAction << " + Step + "<< " + Step + "<< " + Step + "<< " + Step + "<< " + Step + "6 0 R >> >> >> >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /AA << /O 6 0 R /C 7 0 R >> >>",
+            "null",
+            "null",
+            "<< /Type /A /S /URI /URI (http://example.org/) >>",
+            "<< /Type /A /S /URI /URI (http://example.org/) >>");
+        using var document = PdfDocument.Open(file);
+        var walk = ArlingtonWalk.Run(document, PageTreeWalk.Run(document));
+
+        Single(Validate(file), PdfValidationRuleIds.ObjectTypeValueWrong).Message.Should().Contain("; 2 objects give /Type");
+        walk.Checked.Should().Be(18, "every object and value the walk types is checked once, actions 6 and 7 among them");
+    }
+
+    [Fact]
+    public void No_candidate_set_of_the_model_holds_the_universal_dictionary_or_array()
+    {
+        // The walk weighs a reference against a universal claim waiting for its object by one candidate, which holds only
+        // while no candidate set links to the universal types.
+        var sets = new List<string>();
+
+        foreach (var type in Enum.GetValues<AdCodicem.Pdf.Validation.Arlington.ArlingtonType>())
+        {
+            for (var index = 0; index < AdCodicem.Pdf.Validation.Arlington.ArlingtonModel.ObjectCount; index++)
+            {
+                var candidate = AdCodicem.Pdf.Validation.Arlington.ArlingtonModel.GetObject(index);
+
+                for (var position = 0; position < candidate.RowCount; position++)
+                {
+                    var row = candidate.GetRow(position);
+
+                    if (row.TryGetLink(type, out var link) && link.IsCandidateSet)
+                    {
+                        for (var member = 0; member < link.CandidateCount; member++)
+                        {
+                            if (link.GetCandidate(member).ToString().StartsWith("_Universal", StringComparison.Ordinal))
+                            {
+                                sets.Add(row.ToString());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        sets.Should().BeEmpty();
+    }
+
     [Theory(Timeout = 60_000)]
     [InlineData("/Names << /Dests << /Kids 4 0 R >> >>")]
     [InlineData("/PageLabels << /Kids 4 0 R >>")]
