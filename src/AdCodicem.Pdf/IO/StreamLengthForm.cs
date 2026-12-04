@@ -55,8 +55,8 @@ internal enum StreamLengthForm : byte
     /// the cut left of it is null, or an array or a dictionary the cut may have left open: what it holds may lie past the
     /// cut. A value the cut object still holds otherwise — an integer, a name — is whole, the parser keeping no token a
     /// guard's edge parts, and is judged as the file's, as a length read whole is, under its own form (#425). The data is
-    /// taken up to its <c>endstream</c>. Nothing is reported of the length, whose fault is the guard's, which reported it — but where the data of a length
-    /// so confirmed, taken without a search, or found by a search made for another object, as <see cref="ObjectUnindexed"/>
+    /// taken up to its <c>endstream</c>. Nothing is reported of the length, whose fault is the guard's, which reported it — but
+    /// where the data taken without a search, or found by a search made for another object, as <see cref="ObjectUnindexed"/>
     /// says, is kept short of it, the lengths taken without reading where the data ends having kept as much of the file as
     /// they may —; a missing <c>endstream</c> is still the file's (#224), but where the search stops as
     /// <see cref="ObjectUnindexed"/> says.

@@ -1077,9 +1077,8 @@ internal ref struct PdfObjectParser
         {
             // A confirmed length is taken without reading where the data ends, the one way data runs over the next object,
             // which no valid file's does: once the lengths so taken have kept as much of the file as they may, the data ends
-            // at a place an index gives inside it, or reads empty (#280). Every length confirmed is weighed so — a declared
-            // one, or the integer an object a guard cut held before the cut, which the stream is read with alike once an
-            // endstream follows it.
+            // at a place an index gives inside it, or reads empty (#280). Every declared length confirmed is weighed so, an
+            // integer a cut object holds whole among them (#425).
             if (_streamData is { } provider)
             {
                 var taken = provider.TakeUnread(_objectNumber, _baseOffset + dataStart, length, out var placed);
@@ -1088,7 +1087,7 @@ internal ref struct PdfObjectParser
                 {
                     if (KeepOverlapped(declared, dataStart, taken, placed, length))
                     {
-                        WarnLengthFault(PdfDiagnosticCodes.StreamLengthInvalid, DescribeConfirmedOverlapped(declared, length, taken, placed), dataStart);
+                        WarnLengthFault(PdfDiagnosticCodes.StreamLengthInvalid, DescribeConfirmedOverlapped(declared, taken, placed), dataStart);
                     }
 
                     // The endstream that confirmed the length follows another object's data: where this one ends is unknown.
@@ -1595,14 +1594,11 @@ internal ref struct PdfObjectParser
         : string.Create(CultureInfo.InvariantCulture, $"{Describe(declared)}; its data ends after {CountText.Bytes(recovered)}.");
 
     /// <summary>
-    /// Says what was wrong with a stream's <c>/Length</c>, which an <c>endstream</c> confirmed after <paramref name="confirmed"/>
-    /// bytes — the length it declared, or the integer the object a guard cut held before the cut —, once the lengths taken
+    /// Says what was wrong with a stream's declared <c>/Length</c>, which an <c>endstream</c> confirmed, once the lengths taken
     /// without reading where the data ends had kept as much of the file as they may (<see cref="KeepOverlapped"/>).
     /// </summary>
-    private static string DescribeConfirmedOverlapped(DeclaredLength declared, int confirmed, int taken, long placed) =>
-        declared.Form == StreamLengthForm.Integer
-            ? string.Create(CultureInfo.InvariantCulture, $"{Describe(declared)}, which an endstream follows, but {DescribeOverlapped("the data", "the stream's data", taken, placed)}")
-            : string.Create(CultureInfo.InvariantCulture, $"{Describe(declared)}; an endstream follows the {CountText.Bytes(confirmed)} the integer read from it before the cut gives, but {DescribeOverlapped("them", "the stream's data", taken, placed)}");
+    private static string DescribeConfirmedOverlapped(DeclaredLength declared, int taken, long placed) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Describe(declared)}, which an endstream follows, but {DescribeOverlapped("the data", "the stream's data", taken, placed)}");
 
     /// <summary>
     /// Says what was wrong with a stream's <c>/Length</c>, which no <c>endstream</c> follows in the bytes read with its object,

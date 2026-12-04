@@ -5361,7 +5361,7 @@ public class ReaderLimitsTests
 
         var unreadable = whole.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectStreamUnreadable).Which.Message;
         guarded.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.ObjectStreamUnreadable).Which.Message.Should().Be(unreadable);
-        guarded.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        guarded.Reader.IsCutAtLimit(5).Should().BeTrue();
         new PdfValidator().Validate(guarded).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
     }
 

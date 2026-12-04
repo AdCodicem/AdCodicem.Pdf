@@ -230,10 +230,11 @@ A file that ends on the `stream` keyword, or on the carriage return after it, ho
 file ends and holds nothing: its missing `endstream` is reported as after a line feed, as the table gives it.
 
 A `/Length` that names an object one of the reader's limits cut — directly or through a chain of references — is judged
-by what the cut left of it. An integer, or any other value the cut object still holds, is whole
+by what the cut left of it. An integer, or any other value the cut object still holds but a container, is whole
 ([Tokens a bound parts](reader-limits.md#tokens-a-bound-parts)) and is the file's: it is judged as a length read whole
 is, its faults reported as the table above gives them
-([#425](https://github.com/AdCodicem/AdCodicem.Pdf/issues/425)). Null is the guard's, which reported it: the data is
+([#425](https://github.com/AdCodicem/AdCodicem.Pdf/issues/425)). Null, or an array or a dictionary the cut may have
+left open, is the guard's, which reported it: the data is
 found by its `endstream`, as for a stream with no length, and nothing is said of the length. A missing `endstream` is
 still the file's, and is reported, the message naming the object the guard cut. A `/Length` that names an object a guard left out of the index, directly or through a chain of references, is not
 judged either: the data is found by its `endstream` the same way, and a missing one is the file's, the message naming the

@@ -108,9 +108,10 @@ wherever the reader's reads part the data. Both are reported as
 `stream.length-invalid`, but data that runs to the end of the file as `stream.truncated`.
 
 A `/Length` that names an object one of the reader's limits cut is judged by what the cut left of it. An integer, or any
-other value the cut object still holds, is whole — the cut keeps no token it parts
+other value the cut object still holds but a container, is whole — the cut keeps no token it parts
 ([Tokens a bound parts](../reference/reader-limits.md#tokens-a-bound-parts)) — and is the file's, judged as a length
-read whole is ([#425](https://github.com/AdCodicem/AdCodicem.Pdf/issues/425)). Null is the guard's: the data is found by
+read whole is ([#425](https://github.com/AdCodicem/AdCodicem.Pdf/issues/425)). Null, or an array or a dictionary the cut
+may have left open, is the guard's: the data is found by
 its `endstream`, as for a stream with no length, and nothing is said of the length, while a missing `endstream` is
 still the file's, and reported. One that names an object a guard left out of
 the index is not judged either: its data is found the same way, and a missing `endstream` reported as the file's. Such a
