@@ -1287,7 +1287,7 @@ public class SeededComparerTests
 
         public static int OptionsMade() => new Microsoft.Extensions.Options.OptionsFactory<HashSet<int>>([], []).Create(string.Empty).Count;
 
-        public static int OptionsManaged(Microsoft.Extensions.Options.OptionsManager<Hashtable> options) => options.Value.Count;
+        public static int OptionsManaged(Microsoft.Extensions.Options.OptionsManager<HashSet<int>> options) => options.Value.Count;
 
         public static int OptionsMonitored(Microsoft.Extensions.Options.OptionsMonitor<HashSet<int>> options) => options.CurrentValue.Count;
 
