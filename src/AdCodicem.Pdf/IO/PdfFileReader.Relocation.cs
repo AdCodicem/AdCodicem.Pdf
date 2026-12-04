@@ -421,6 +421,8 @@ internal sealed partial class PdfFileReader
             }
 
             var attempt = new XRefSectionRecord(section.NamedBy, candidate, section.NamedFrom);
+            var reports = _diagnostics.GetMark();
+            var recorded = _structure.Sections.Count;
             var indexMark = MarkIndex();
             XRefSectionState state;
 
@@ -444,15 +446,19 @@ internal sealed partial class PdfFileReader
             // stream of a revision whose table lies past it, as a hybrid file's revision writes its stream, then its table: the
             // table that tells it is the section the /Prev means, tried in its place, the stream right past it, read again
             // where the table is not taken (TableOfStream, #333). One the chain read through a newer table's /XRefStm is told as
-            // such a stream is (#330). What the stream read is dropped as a place dropped is. The table is counted, and tried
-            // only where the bound leaves it room, the stream not counted again: each place counted is read twice at most.
+            // such a stream is (#330). What the stream read is dropped as a place dropped is, and what its reading reported or
+            // recorded with it — its /Prev, which the chain does not follow once the table's /XRefStm reads the stream —, a
+            // guard it reached standing (#472). The table is counted, and tried only where the bound leaves it room, the stream
+            // not counted again: each place counted is read twice at most.
             if (state == XRefSectionState.Read && attempt.Kind == XRefSectionKind.Stream && candidate < streamStart && !readAgain &&
                 toldByTable < 0 && _relocationCandidatesTried < MaxRelocationCandidates &&
-                TableOfStream(window.Span, start - lead, lead, candidates, i + 1, inWindow, numberEnd, previous) is var table and >= 0)
+                TableOfStream(window.Span, start - lead, lead, candidates, i + 1, inWindow, numberEnd, previous, candidate) is var table and >= 0)
             {
                 toldByTable = candidate;
                 ForgetReadThrough(readThrough);
                 RollBackIndex(indexMark);
+                _diagnostics.RollBackBesideLimits(reports);
+                _structure.ForgetFrom(recorded);
                 candidates.Insert(i, candidates[table]);
                 candidates.RemoveAt(table + 1);
                 i--;
@@ -570,12 +576,9 @@ internal sealed partial class PdfFileReader
     /// allocated, reported or indexed for it: one whose trailer runs past them, as that lexing counts it, or whose
     /// <c>/XRefStm</c> names a place past them, tells nothing, as a place counts only where what starts there lies whole
     /// within them. The window, which <see cref="NearbySearchRadius"/> bounds, is no new bound: a valid file's sections are
-    /// where its chain names them, and no search is made for one. A table on either side of the stream tells it, by its
-    /// <c>/Prev</c> as by its <c>/XRefStm</c>, though a hybrid revision writes its table past its stream: an older table
-    /// that lies before the stream and gives through <c>/Prev</c> what the stream's <c>/Prev</c> gives is taken in its
-    /// place. And the stream, read before the tell, keeps what its reading reported where the table takes its place,
-    /// though the chain then reads the stream through the table's <c>/XRefStm</c> alone, which leaves its <c>/Prev</c>
-    /// unread (#472).
+    /// where its chain names them, and no search is made for one. A table tells the stream by its <c>/Prev</c> only where it
+    /// starts past the stream, as a hybrid revision writes its table past its stream; by its <c>/XRefStm</c> on either
+    /// side, a linearized file's first-page table lying before its revision's stream (#472).
     /// </remarks>
     /// <param name="span">The bytes searched, and the byte before them where the window holds one.</param>
     /// <param name="spanStart">Where <paramref name="span"/> starts in the file.</param>
@@ -585,8 +588,17 @@ internal sealed partial class PdfFileReader
     /// <param name="last">Where the places the window holds end.</param>
     /// <param name="streamNumberEnd">Where the stream's object number ends.</param>
     /// <param name="streamPrevious">The offset the stream's <c>/Prev</c> gives, as the chain reads it, or -1.</param>
+    /// <param name="streamAt">Where the stream's place starts, in the file.</param>
     private int TableOfStream(
-        ReadOnlySpan<byte> span, long spanStart, int from, List<long> candidates, int first, int last, long streamNumberEnd, long streamPrevious)
+        ReadOnlySpan<byte> span,
+        long spanStart,
+        int from,
+        List<long> candidates,
+        int first,
+        int last,
+        long streamNumberEnd,
+        long streamPrevious,
+        long streamAt)
     {
         for (var j = first; j < last; j++)
         {
@@ -603,7 +615,9 @@ internal sealed partial class PdfFileReader
             var namesStream = named >= from && named < span.Length &&
                 new PdfLexer(span, (int)named).Read() is { Kind: PdfTokenKind.Integer } token && spanStart + token.End == streamNumberEnd;
 
-            if ((namesStream || (streamPrevious >= 0 && tablePrevious == streamPrevious)) &&
+            // A hybrid revision writes its stream, then its table: a table that tells the stream by its /Prev starts past it. One
+            // that names it through /XRefStm may lie before it, as a linearized file's first-page table does (#472).
+            if ((namesStream || (streamPrevious >= 0 && tablePrevious == streamPrevious && at > streamAt)) &&
                 CheckPlace(span, spanStart, from, at) != PlaceCheck.Skipped)
             {
                 return j;
@@ -775,14 +789,12 @@ internal sealed partial class PdfFileReader
     /// Reads, in the bytes searched near an offset, the <c>/Prev</c> and the <c>/XRefStm</c> the trailer of the classic table
     /// whose <c>xref</c> keyword starts at <paramref name="at"/> gives, each written as an integer, -1 for one it does not give
     /// so — a reference, which only a reading through the index tells, among them —, the last of each standing, as a parse
-    /// keeps it (<see cref="TableOfStream"/>, #333). A name <c>/Prev</c> or <c>/XRefStm</c> met at the dictionary's own
-    /// depth is taken for a key, even where it is another key's value, as in <c>/Type /Prev</c> (#472). False where the
-    /// bytes end before the trailer's dictionary closes, where its <c>trailer</c> keyword is followed by no
-    /// <c>&lt;&lt;</c>, and where another table's keyword or a <c>startxref</c> ends its revision before a trailer, as for
-    /// the search for a trailer past the rows (<see cref="ReadTrailerPastRows"/>). The dictionary closes where the depth
-    /// the lexing counts comes back to nothing, each <c>&lt;&lt;</c> and <c>[</c> opening a level and each
-    /// <c>&gt;&gt;</c> and <c>]</c> closing one, whichever opened it: a stray <c>]</c> closes it as <c>&gt;&gt;</c> does,
-    /// and a trailer that runs past the bytes then counts as whole (#472).
+    /// keeps it (<see cref="TableOfStream"/>, #333). A key is a name the dictionary's own depth holds where a key is
+    /// awaited, and its value is skipped whole, so that a name value <c>/Prev</c>, as in <c>/Type /Prev</c>, is none (#472).
+    /// False where the bytes end before the trailer's dictionary closes, where its <c>trailer</c> keyword is followed by no
+    /// <c>&lt;&lt;</c>, where a closer does not match what it closes — a stray <c>]</c> closes no dictionary — or the
+    /// containers nest past 64 levels (#472), and where another table's keyword or a <c>startxref</c> ends its revision
+    /// before a trailer, as for the search for a trailer past the rows (<see cref="ReadTrailerPastRows"/>).
     /// </summary>
     /// <remarks>
     /// The lexer reads on from the keyword to the dictionary's end or the end of the bytes, whose end stops it; past a
@@ -816,6 +828,11 @@ internal sealed partial class PdfFileReader
             return false;
         }
 
+        // Which container each level opened, a set bit a dictionary, the trailer's own the lowest: a closer that does not
+        // match it ends the reading, as the parse refuses it. Past 64 levels the trailer is no table's to tell by.
+        var opened = 1UL;
+        var expectKey = true;
+
         for (var depth = 1; depth > 0;)
         {
             token = lexer.Read();
@@ -825,16 +842,42 @@ internal sealed partial class PdfFileReader
                 case PdfTokenKind.EndOfInput:
                     return false;
                 case PdfTokenKind.DictionaryStart or PdfTokenKind.ArrayStart:
+                    if (depth == 64)
+                    {
+                        return false;
+                    }
+
+                    opened |= (token.Kind == PdfTokenKind.DictionaryStart ? 1UL : 0UL) << depth;
                     depth++;
                     break;
                 case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
                     depth--;
+
+                    if (((opened >> depth) & 1UL) != (token.Kind == PdfTokenKind.DictionaryEnd ? 1UL : 0UL))
+                    {
+                        return false;
+                    }
+
+                    opened &= ~(1UL << depth);
+
+                    // A container closed back to the trailer's own depth is a value read.
+                    expectKey |= depth == 1;
                     break;
-                case PdfTokenKind.Name when depth == 1 && token.Text.SequenceEqual("Prev"u8):
-                    previous = IntegerValue(lexer);
+                case PdfTokenKind.Name when depth == 1 && expectKey:
+                    if (token.Text.SequenceEqual("Prev"u8))
+                    {
+                        previous = IntegerValue(lexer);
+                    }
+                    else if (token.Text.SequenceEqual("XRefStm"u8))
+                    {
+                        stream = IntegerValue(lexer);
+                    }
+
+                    expectKey = false;
                     break;
-                case PdfTokenKind.Name when depth == 1 && token.Text.SequenceEqual("XRefStm"u8):
-                    stream = IntegerValue(lexer);
+                case not PdfTokenKind.Unknown when depth == 1 && !expectKey:
+                    // A scalar value: the rest of a reference, an integer and R, is read where a key is awaited, and is none.
+                    expectKey = true;
                     break;
             }
         }

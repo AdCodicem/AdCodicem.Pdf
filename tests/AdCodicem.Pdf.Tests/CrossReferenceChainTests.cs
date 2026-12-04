@@ -9642,6 +9642,8 @@ public class CrossReferenceChainTests
     [InlineData("opens no dictionary")]
     [InlineData("lost its trailer")]
     [InlineData("lost its trailer before a quoted one")]
+    [InlineData("closes with a stray ] and ends a byte past the bytes searched")]
+    [InlineData("gives /Prev as a name's value")]
     public void A_stream_before_the_one_a_hybrid_table_s_xrefstm_read_is_taken_where_it_comes_nearest_where_its_table_tells_nothing_within_the_bytes_searched(
         string table)
     {
@@ -9654,8 +9656,12 @@ public class CrossReferenceChainTests
         // what follows a trailer keyword that opens no dictionary; or the table lost its trailer, its revision ending at its
         // startxref, though a stream's data past it quote one. None of those trailers gives a /Prev. The stream is taken where it comes nearest, as an older revision's: the chain goes on through it to
         // the oldest table, its own table unread, and what only that table indexes, object 7, reads as null (#156, #333).
+        // Nor does a trailer a stray ] closes, whose end lies past the bytes searched, nor one whose /Prev is a name's value,
+        // the oldest table's offset following it (#472).
         var (file, oldest, older, _, stream, newest) = table switch
         {
+            "closes with a stray ] and ends a byte past the bytes searched" =>
+                HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, trailerEndsPast: 1, table: "closes with a stray ]"),
             "its trailer ends a byte past the bytes searched" => HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, trailerEndsPast: 1),
             "its trailer starts past the bytes searched" => HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, trailerEndsPast: 70),
             _ => HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, table: table),
@@ -9673,6 +9679,46 @@ public class CrossReferenceChainTests
         Text(document, 5).Should().Be("new five");
         document.GetObject(new PdfObjectId(7)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_stream_update_gives_way_to_no_older_table_before_it_that_gives_what_its_prev_gives()
+    {
+        // The newest table's /Prev falls 12 bytes into a pure-stream update's stream, whose /Prev names the first table, as the
+        // /Prev of an older update's table, 200 bytes or so before the stream, does. A hybrid revision writes its table past its
+        // stream: the older table, before the stream, tells nothing of it by its /Prev, and the stream is taken where it comes
+        // nearest, object 5 read as it rewrote it and object 8, which only it indexes, found (#472).
+        var (file, oldest, table, older, stream, newest) = HybridFiles.StreamUpdateCopyingAnOlderTablesPrev();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, older),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        Text(document, 5).Should().Be("stream five");
+        Text(document, 8).Should().Be("eight, only in the stream");
+        document.WasRepaired.Should().BeFalse();
+        (older - table).Should().BeLessThan(512);
+    }
+
+    [Theory]
+    [InlineData("/Junk")]
+    [InlineData("-5")]
+    [InlineData("99 0 R")]
+    public void A_stream_that_gives_way_to_its_table_leaves_nothing_its_reading_reported(string prev)
+    {
+        // As above, the table naming the stream through /XRefStm and the oldest table through /Prev; the stream's own /Prev
+        // is no offset. The stream, read first, gives way to its table, and the chain reads it through the table's /XRefStm
+        // alone, which leaves its /Prev unread: what its first reading reported of that /Prev, a section missing, is dropped
+        // with it, and nothing is recorded of it (#472).
+        var (file, _, older, _, _, _) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderPrevWritten: prev);
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted);
+        document.Reader.Structure.Sections.Should().NotContain(section => section.State == XRefSectionState.NotFound);
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefSectionNotFound);
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == older && section.NamedBy == "/XRefStm");
     }
 
     [Fact]
