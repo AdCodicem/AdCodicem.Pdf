@@ -113,6 +113,35 @@ public class GuardCutValueTests
     }
 
     [Fact]
+    public void A_reference_under_a_regular_entry_s_generation_the_reader_cannot_produce_is_unreadable_not_missing()
+    {
+        // The newest section places object 5, under generation 1, outside the file, and MaxXRefSectionCount leaves the older
+        // one unread: the index is rebuilt, keeping the row the chain gave, and 5 is one the reader cannot produce. Stream 4's
+        // /Length names it under that generation: only an object stream's member says the generation it carries before it is
+        // read (#456), so the length names an object that could not be read, not one the file lacks.
+        var file = new HandWrittenFile();
+        var older = new Dictionary<int, long> { [6] = file.Object(6, "(six)") };
+        var first = file.Table(7, older, "/Size 7");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, Page),
+            [4] = file.Object(4, "<< /Length 5 1 R >>\nstream\n0 0 m\nendstream"),
+            [5] = 4000,
+        };
+        file.Table(6, rows, string.Create(CultureInfo.InvariantCulture, $"/Size 7 /Root 1 0 R /Prev {first}"));
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionCount = 1 } });
+        document.GetObject(new PdfObjectId(5, 1));
+
+        document.GetObject(new PdfObjectId(4)).AsStream().Required().GetRawBytes().ToArray().Should().Equal("0 0 m"u8.ToArray());
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid)
+            .Which.Message.Should().Be("The stream's /Length names object 5 1, which could not be read; its data ends after 5 bytes.");
+    }
+
+    [Fact]
     public void A_length_a_guard_cut_leaves_a_missing_endstream_the_file_s_fault()
     {
         // The stream lost its endstream: its own endobj ends its data, which is the file's to answer for, whatever its

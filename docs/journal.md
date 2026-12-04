@@ -7,6 +7,34 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-04 — Batch 40: what a cut object holds whole, and what a transient cut leaves behind
+
+- **Paid.** [#411] (its reader half), [#416], [#424], [#425], [#456] and [#479], all hand-made shapes.
+- **#424, #425.** A value an object a guard cut still holds is whole, the parser keeping no token a guard's edge parts
+  ([#262], [#279]). An object stream's `/Type`, `/N` or `/First` read through it is the guard's only where it reads as
+  null. A stream's `/Length`, `/Filter`, `/DecodeParms` and step parameters are judged as read whole where the value
+  is no null, array or dictionary — an integer a cut `/Length` holds is now the declared length, its faults reported,
+  rather than a place to look for `endstream` at; a container the cut may have left open stays the guard's.
+  `DeclaredLength.Hint` and its overlap wording went with it. Cross-reference streams' deferred lengths are unchanged.
+- **#456.** A reference under a generation other than 0 to an object stream's member names no object before the member
+  is read as after, whatever a guard did to its stream.
+- **#411, #416, #479.** `TransientCutMark` and `CutTransientlySince`: an object stream's faults met through a cut the
+  loads' nesting or the thread's stack made for the read in progress are not reported, and its member reads as null
+  without being taken as unproduced; the decoding is still kept for its depth (#163). The probe's holder nulls (#313)
+  are counted apart. A first try returned a member's stream as "not yet" and kept nothing, which undid #163's bound:
+  the suite hung on a 70-stream chain; the rule moved to the member's read.
+- **Decisions.** Taken without a question, no public API changed: #425's whole scalars the file's, containers the
+  guard's; #411's validator half — the dependency walk would have to tell a stream left unlike by `MaxNestedLoads` from
+  one unlike for the file's reasons — filed rather than widened.
+- **Corpus.** The 168 local documents' diagnostics and findings are unchanged.
+- **Rounds.** One (ADR 54): no blocker, no major; one minor and seven nits. Texts and tests fixed in the final pass (the
+  docs on cut containers, what the hint left behind, rows for every value kind); behavior fixes filed.
+- **Mutation.** 26 mutants over the generation check, the header values, the cut length and filter values, the
+  transient-cut counts and their reports: 22 killed, one by a row written for it; four filed in [#558], one after the
+  second agent showed it told apart by a regular entry a rebuild after a cut chain keeps.
+- **Filed.** [#557] (#411's probe), [#558] (the transient-cut edges and four mutants), [#559] (the validator's mirrors
+  and the containers' rule), all under M23.
+
 ## 2026-12-04 — Batch 42: the parser at a guard's edge, settling's headers, a root a guard hid
 
 - **Paid.** [#420], [#421], [#422], [#423], [#450] and [#451], all hand-made shapes.
@@ -2430,3 +2458,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
 [#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
 [#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
+[#557]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/557
+[#558]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/558
+[#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559

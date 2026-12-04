@@ -882,7 +882,8 @@ One pull request per batch, each design question put to the maintainer after mea
    40. [#411], [#424], [#425], [#416], [#456] and [#479]: an object stream's `/N`, `/First` and `/Type`, and a stream's
        `/Length`, `/Filter` and `/DecodeParms`, that a cut object holds whole or a nesting cut hides, a member read through
        a stack cut, and, which batch 28 filed, a member under another generation taken for one a guard cut, and, which
-       batch 32 filed, the reports a read the stack cut leaves behind ([#479]).
+       batch 32 filed, the reports a read the stack cut leaves behind ([#479]) — done, in [#556] (journal of 2026-12-04),
+       which filed [#557], [#558] and [#559] under M23.
    41. [#412], [#413], [#410], [#414], [#455] and [#459]: the nesting guards under `ThrowOnLimit`, the validator's walk
        and probe of object streams, the mutants of the nesting defenses [#409] left, and, which batch 28 filed, the
        validator's walks that key references by number, and, which batch 29 filed, the mutants of the chain-of-references
@@ -1495,3 +1496,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
 [#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
 [#536]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/536
+[#556]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/556
+[#557]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/557
+[#558]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/558
+[#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
