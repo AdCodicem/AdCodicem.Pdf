@@ -270,6 +270,82 @@ public class ReaderLimitsTests
     }
 
     [Fact]
+    public void A_cut_chain_resolved_in_a_walk_whose_report_the_full_record_drops_is_not_read_again_against_the_walk_s_budget()
+    {
+        // Object 3's /Chain heads a chain of references: objects 30 to 60, in object stream 10, then 61, in object stream 11,
+        // each naming the next, past the 32 a resolution follows. Both streams decode to 17 MB, which the reader cannot keep
+        // together, and its cache keeps the fewest objects it can, 64. A walk that may decode each stream again once reads
+        // objects 30 to 45, then 40 objects of their own, 100 to 139, and resolves the chain, decoding stream 11 for its last
+        // link: the cache lets go of the first links. The record keeps no diagnostic, so the chain's report is dropped
+        // undescribed, and its objects are not read again: read again, they would decode stream 10 again, and the walk could
+        // not read object 70, which stream 10 holds, after object 71, which stream 11 holds (#173).
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var tree = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var holder = file.Object(3, "<< /Chain 30 0 R >>");
+        var fillers = Enumerable.Range(100, 40).Select(number => file.Object(number, "(filler)")).ToArray();
+        (int Number, string Body)[] tenMembers =
+            [.. Enumerable.Range(30, 31).Select(number => (number, string.Create(CultureInfo.InvariantCulture, $"{number + 1} 0 R"))), (70, "(seventy)")];
+        var ten = file.PaddedObjectStream(10, tenMembers, 17 * 1024 * 1024);
+        var eleven = file.PaddedObjectStream(11, [(61, "62 0 R"), (71, "(seventy-one)")], 17 * 1024 * 1024);
+        file.CompressedCrossReferenceStream(
+            150,
+            151,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                3 => (1, holder, 0),
+                10 => (1, ten, 0),
+                11 => (1, eleven, 0),
+                >= 30 and <= 60 => (2, 10, number - 30),
+                61 => (2, 11, 0),
+                70 => (2, 10, 31),
+                71 => (2, 11, 1),
+                >= 100 and < 140 => (1, fillers[number - 100], 0),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var options = new PdfReaderOptions
+        {
+            DiagnosticCapacity = 0,
+            ObjectCacheCapacity = 0,
+            Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 },
+        };
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var chain = document.GetObject(new PdfObjectId(3)).AsDictionary().Required().GetRaw(PdfName.Get("Chain")).Should().BeOfType<PdfReference>().Which;
+        PdfObject resolved, seventyOne, seventy;
+        document.Reader.BeginWalk("validation");
+
+        try
+        {
+            for (var number = 30; number < 46; number++)
+            {
+                document.GetObject(new PdfObjectId(number)).Should().BeOfType<PdfReference>();
+            }
+
+            for (var number = 100; number < 140; number++)
+            {
+                document.GetObject(new PdfObjectId(number)).Should().BeOfType<PdfString>();
+            }
+
+            resolved = chain.Resolve();
+            seventyOne = document.GetObject(new PdfObjectId(71));
+            seventy = document.GetObject(new PdfObjectId(70));
+        }
+        finally
+        {
+            document.Reader.EndWalk();
+        }
+
+        resolved.Should().BeSameAs(PdfNull.Instance);
+        seventyOne.Should().BeOfType<PdfString>();
+        seventy.Should().BeOfType<PdfString>();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.ObjectReferenceChainCut).Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitObjectStreamDecodes).Should().BeFalse();
+    }
+
+    [Fact]
     public void An_object_stream_decoded_with_a_value_a_walk_s_guard_read_as_null_is_neither_hidden_nor_kept_and_reads_whole_after()
     {
         // Object stream 6's /DecodeParms names object 14, which the search for a catalog, past what it may decode again,
