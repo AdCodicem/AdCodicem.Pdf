@@ -71,6 +71,7 @@ public class GuardCutValueTests
     [InlineData("/Length 20 0 R", "/Four", true)]
     [InlineData("/Length 20 0 R", "true", true)]
     [InlineData("/Length 20 0 R", "[4]", false)]
+    [InlineData("/Length 20 0 R", "<< /A 4 >>", false)]
     [InlineData("/Length 5 /Filter /FlateDecode /DecodeParms << /Predictor 20 0 R >>", "99", true)]
     [InlineData("/Length 5 /Filter 20 0 R", "/FlateDecode", true)]
     [InlineData("/Length 5 /Filter [20 0 R]", "/FlateDecode", true)]
