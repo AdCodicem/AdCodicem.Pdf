@@ -7,6 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-04 — Batch 42: the parser at a guard's edge, settling's headers, a root a guard hid
+
+- **Paid.** [#420], [#421], [#422], [#423], [#450] and [#451], all hand-made shapes.
+- **#420.** At a guard's edge, a string the edge leaves open, a lone `<` and a lone `>` are dropped as a parted name is
+  ([#279]): no value the file wrote. A string longer than `MaxObjectLength` now reads as null, `limit.object` reported,
+  rather than as its prefix. `]`, `>>`, `{`, `}` and `)` are whole wherever they end (`EndsAtGuardEdge`).
+- **#421.** A whole token at a guard's edge keeps its syntax report (`MayBeCut` in the report checks); a member's keyword
+  that only begins `stream`, which the data ends, no longer cuts the member.
+- **#422.** A sign the edge parts after an integer counts as a generation's start (`SignPartedAtGuardEdge`).
+- **#423.** `TakeCatalog` leaves `trailer.root-recovered` unreported where a guard hid `/Root`.
+- **#450.** Settling's `HeaderAt` answers from the loads' memo of cut headers and refuses a header the rows part as a
+  load does (`AnswerFromCut`, `PartedByPlacedRows`).
+- **#451.** A guard on a header the guard cut names no object (`HeaderCutSubject`): the report no longer depends on which
+  of the rows sharing the place is read first.
+- **Decisions.** Taken without a question, no public API changed: dropping, not keeping, what the edge leaves undecided;
+  a message that names no object rather than every number the index gives there.
+- **Corpus.** The 168 local documents' diagnostics and findings are unchanged; `Remote corpus` run 184 green.
+- **Rounds.** One (ADR 54): no blocker, no major; two minors with one root and eight nits. Texts fixed (a comment, two
+  documentation pages); the behavior fixes filed, not made, the loop having stopped.
+- **Mutation.** 52 mutants over the dropped and whole tokens, the report checks, the sign, the member's cut, the hidden
+  root, settling's memo and refusal and the message: 43 killed, ten by tests written for them (one after the second
+  agent showed a claimed equivalent told apart by a trailer the table's window bounds); seven equivalent, checked by a
+  second agent; two filed in [#544].
+- **Filed.** [#544] (settling past the guard, past its allowance, another object's number, two mutants), [#545] (a whole
+  token after a value, a whole `obj`, at a guard's edge) and [#546] (the hidden root's edges), all under M23.
 ## 2026-12-03 — Batch 50: a rebuilt index's object streams and cross-reference streams judged
 
 - **Paid.** [#531], which batch 49 filed (a real-file shape from its real-damage review): a file cut inside an object
@@ -2399,6 +2424,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
 [#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524
 [#520]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/520
+[#544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/544
+[#545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/545
+[#546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/546
 [#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
 [#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
 [#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539

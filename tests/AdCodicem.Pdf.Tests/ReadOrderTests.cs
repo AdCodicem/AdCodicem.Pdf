@@ -2016,7 +2016,10 @@ public class ReadOrderTests
         new PdfValidator().Validate(document);
 
         document.WasRepaired.Should().BeFalse();
-        document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>();
+
+        // The string the object guard's edge leaves open is dropped, the object found and cut (#420).
+        var four = document.GetObject(new PdfObjectId(4));
+        (shape == "cut by the object guard" ? document.Reader.IsCutAtLimit(4) : four is PdfString).Should().BeTrue();
         document.WasRepaired.Should().BeFalse("a read finds what the validator found a read finds");
     }
 
@@ -2115,7 +2118,7 @@ public class ReadOrderTests
             document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitObject && entry.Position == rows[4])
                 .Select(entry => entry.ToString()).Should().Equal(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Warning limit.object at {rows[4]}: Object 4 runs past 1 KB, its stream data aside; only what lies within it was read. Raise PdfReaderLimits.MaxObjectLength to read past it."));
+                    $"Warning limit.object at {rows[4]}: The header of the object at this place runs past 1 KB; no object was read there. Raise PdfReaderLimits.MaxObjectLength to read past it."));
             document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
         }
     }
