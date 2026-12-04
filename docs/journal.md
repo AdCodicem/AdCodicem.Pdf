@@ -7,6 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-04 — Batch 41: nesting cuts under ThrowOnLimit, object streams and generations in the validator's walks
+
+- **Paid.** [#412], [#413], [#410], [#414], [#455] and [#459], all hand-made shapes, in four stages run in parallel.
+- **#412.** Under `ThrowOnLimit`, a nesting cut the reader keeps is thrown and not reported, worded alike whatever room
+  the diagnostics have. The rebuild's trailer merge holds its cut and throws once the index is whole, as its other
+  guards do. One shape (a stack cut of an object stream's dictionary left unthrown) did not reproduce: it threw, and
+  was reported as well.
+- **#413.** The walk of the object streams' dependencies counts a cut where a member's holder decodes alike but its reach
+  does not fit at that depth, and now finds the loop the reader meets.
+- **#410.** A holder the rebuilt index places as a regular entry where the chain's does not is walked where the reader
+  places it; alike there (`AlikeElsewhere`), the probe reads its objects as the reader serves them. The circular
+  verdicts still judge the chain's index (#128): letting them follow broke two tests that pin it.
+- **#455.** The object streams' walk, the page tree walk and the Arlington walk read a reference under a generation its
+  object does not carry as one to an object the file lacks, as `ObjectGraph` does.
+- **#414, #459.** Tests kill the surviving mutants of the nesting and chain-of-references defenses. One was a real
+  defect: a rebuild's expansion kept each object stream decoding with the depth of the reads before it. Two (the
+  main cache's replacement at another depth) are not closed, filed as [#554]; two confirmed equivalent.
+- **Callers.** `ThrowOnLimit` now throws nesting cuts as it documents, with no report beside them. No public API.
+- **Rounds.** Two (ADR 54). Round 1, three lenses (reader, validator, real damage over about 1,900 damaged files and the
+  corpus, the objects served as on `main`): no blocker, major or minor; two nits, both on `main` already, filed. Round
+  2, on the depth fix: no findings.
+- **Mutation.** 93 mutants over the batch's defenses: 64 killed, 21 killed by tests written for them, 8 equivalent,
+  checked by a second agent. Of #414's and #459's twelve: eight killed, two equivalent, two filed.
+- **Filed.** [#552] and [#553] (review nits, on `main` already) and [#554] (mutants), under M23.
+
 ## 2026-12-03 — Batch 45: filter reports of deferred and undecodable streams
 
 - **Paid.** [#401], [#402] and [#403], all hand-made shapes filed by batch 26.
@@ -2355,3 +2380,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
 [#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524
 [#520]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/520
+[#550]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/550
+[#552]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/552
+[#553]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/553
+[#554]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/554
