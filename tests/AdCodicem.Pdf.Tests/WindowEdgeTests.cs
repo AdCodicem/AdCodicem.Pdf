@@ -788,8 +788,8 @@ public class WindowEdgeTests
         // Object 200's string of 20,000 bytes holds the rows the table gives a hundred objects, as an insertion before them
         // leaves rows the table did not follow. Read through the table, the rows count, whether a header lexes from them or
         // not, and the string ends at the first (#387). Where object 1's row is stale too, the index is rebuilt as the document
-        // opens: the rebuilt index places the headers its scan read, and the table's rows, which name none, no longer end the
-        // string, read whole (#449).
+        // opens: the rebuilt index places the headers its scan read, and a reading at the place it gives object 200 counts its
+        // rows alone, so the table's, which name none, no longer end the string, read whole (#449).
         var file = new HandWrittenFile();
         var string200 = file.Object(200, "(" + new string('a', 20_000) + ")");
         var rows = new Dictionary<int, long>
@@ -1187,8 +1187,8 @@ public class WindowEdgeTests
         // Object 5's header, "5 0", lines of comment each holding a header the table places, then obj: past the window a load
         // starts with, within the next. As many rows as the bound part a header read whole; more part none, counted from the
         // byte past the place a load reads it at (#387). Where they part it, a load rebuilds the index, whose scan reads no
-        // header in the comments: the rows the rebuilt index does not place part nothing, and the header is read whole there
-        // (#449).
+        // header in the comments: at the place the rebuilt index gives object 5, the rows it does not place part nothing, and
+        // the header is read whole there (#449).
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long>
         {
