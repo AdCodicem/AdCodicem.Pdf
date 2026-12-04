@@ -121,6 +121,12 @@ internal ref struct PdfObjectParser
     private StreamLengthFault? _lengthFault;
 
     /// <summary>
+    /// Whether the data of the last stream read starts past white space between its <c>stream</c> keyword and the end of
+    /// line (<see cref="PdfDiagnosticCodes.StreamKeywordWhiteSpace"/>).
+    /// </summary>
+    private bool _keywordWhiteSpace;
+
+    /// <summary>
     /// What follows the data of the last stream read, when the provider was asked: what follows its <c>endstream</c>, or,
     /// when it has none, whether its object's <c>endobj</c> ends it; null otherwise.
     /// </summary>
@@ -984,6 +990,7 @@ internal ref struct PdfObjectParser
 
         var dataStart = _lexer.Position;
         _lengthFault = null;
+        _keywordWhiteSpace = false;
         _endObjAfterStream = null;
         _endObjUnknown = false;
 
@@ -1017,7 +1024,38 @@ internal ref struct PdfObjectParser
 
         // An integer read from a /Length a guard cut is a place to check, never a length kept when nothing confirms it.
         var checkedAt = declared.Hint ?? length;
-        var confirmed = ConfirmsLength(span, dataStart, checkedAt);
+        bool? confirmed;
+
+        // Spaces or tabs between the keyword and its end of line, which ISO 32000-1 (7.3.8.1) does not allow, are no data
+        // where the declared length, counted from past that end of line, is confirmed there, as qpdf reads them (#517): even
+        // where it is confirmed from the keyword too, as data that ends in white space — a cross-reference stream's last
+        // zero bytes — confirms it, the writer having written the white space before its end of line rather than started its
+        // data with it, which no end of line would then have followed. Only a declared length moves where the data starts:
+        // the integer an object a guard cut held is a place to check, never one.
+        if (length >= 0 && dataStart == keywordEnd &&
+            PastKeywordWhiteSpace(span, keywordEnd) is var past and >= 0 &&
+            ConfirmsLength(span, past, checkedAt) is var fromPast and not false)
+        {
+            confirmed = fromPast;
+        }
+        else
+        {
+            confirmed = ConfirmsLength(span, dataStart, checkedAt);
+            past = -1;
+        }
+
+        if (confirmed == true && past >= 0)
+        {
+            _diagnostics?.Repair(
+                PdfDiagnosticCodes.StreamKeywordWhiteSpace,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The stream keyword is followed by white space before its end of line; the data is taken from past the end of line, where the {CountText.Bytes(checkedAt)} the stream declares end before its endstream."),
+                _baseOffset + keywordEnd);
+            _keywordWhiteSpace = true;
+            dataStart = past;
+            confirmed = true;
+        }
 
         if (confirmed is null)
         {
@@ -1303,6 +1341,46 @@ internal ref struct PdfObjectParser
         _endObjAfterStream = null;
         _endObjUnknown = true;
         return true;
+    }
+
+    /// <summary>
+    /// Gives where the data of a stream would start past spaces and tabs that follow its <c>stream</c> keyword, which ends at
+    /// <paramref name="keywordEnd"/>, then an end of line; -1 where no such run and end of line follow it within the buffer,
+    /// which then cannot say.
+    /// </summary>
+    private readonly int PastKeywordWhiteSpace(ReadOnlySpan<byte> span, int keywordEnd)
+    {
+        var at = keywordEnd;
+
+        while (at < span.Length && span[at] is (byte)' ' or (byte)'\t')
+        {
+            at++;
+        }
+
+        if (at == keywordEnd || at >= span.Length)
+        {
+            return -1;
+        }
+
+        if (span[at] == (byte)'\n')
+        {
+            return at + 1;
+        }
+
+        if (span[at] != (byte)'\r')
+        {
+            return -1;
+        }
+
+        // A carriage return the buffer ends on may be the first byte of CR LF: only the end of the data says it is not.
+        at++;
+
+        if (at < span.Length)
+        {
+            return span[at] == (byte)'\n' ? at + 1 : at;
+        }
+
+        return _endsData ? at : -1;
     }
 
     /// <summary>
@@ -1656,7 +1734,7 @@ internal ref struct PdfObjectParser
         length = Math.Max(length, 0);
 
         var data = _streamData is not null
-            ? _streamData.Create(_baseOffset + dataStart, length, cutByGuard, endHidden)
+            ? _streamData.Create(_baseOffset + dataStart, length, cutByGuard, endHidden, _keywordWhiteSpace)
             : PdfStreamData.FromMemory(_memory.Slice(dataStart, Math.Min(length, bufferLength - dataStart)));
 
         var afterData = (int)Math.Min((long)dataStart + length, bufferLength);

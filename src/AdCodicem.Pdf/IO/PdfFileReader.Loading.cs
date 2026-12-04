@@ -1588,6 +1588,10 @@ internal sealed partial class PdfFileReader
     /// Where the header of the definition read starts, past the white space before it: the place a load takes the entry to
     /// give, which a row a few bytes early does not.
     /// </param>
+    /// <param name="read">
+    /// The stream read where the entry places it, of whatever type, or null where none was: what its reading found of its
+    /// length and where its data starts are read off it at once, whatever is read later (#516).
+    /// </param>
     /// <param name="holdersReadAsNull">
     /// The object streams whose objects the header's values read as null, wherever a value leads: those the walk of the
     /// streams' dependencies finds not to decode alike in every read order, so that the header reads the same whatever was
@@ -1595,14 +1599,14 @@ internal sealed partial class PdfFileReader
     /// </param>
     internal ObjectStreamHeaderResult ReadObjectStreamHeader(
         int number, XRefEntry entry, out int[] numbers, out string? fault, out int[] streamMembers, out long headerAt,
-        IReadOnlySet<int>? holdersReadAsNull = null)
+        out PdfStream? read, IReadOnlySet<int>? holdersReadAsNull = null)
     {
         var outer = _holdersReadAsNull;
         _holdersReadAsNull = holdersReadAsNull;
 
         try
         {
-            return ReadObjectStreamHeaderCore(number, entry, out numbers, out fault, out streamMembers, out headerAt);
+            return ReadObjectStreamHeaderCore(number, entry, out numbers, out fault, out streamMembers, out headerAt, out read);
         }
         finally
         {
@@ -1612,7 +1616,7 @@ internal sealed partial class PdfFileReader
 
     /// <summary>Reads object stream <paramref name="number"/>'s header, as <see cref="ReadObjectStreamHeader"/> does.</summary>
     private ObjectStreamHeaderResult ReadObjectStreamHeaderCore(
-        int number, XRefEntry entry, out int[] numbers, out string? fault, out int[] streamMembers, out long headerAt)
+        int number, XRefEntry entry, out int[] numbers, out string? fault, out int[] streamMembers, out long headerAt, out PdfStream? read)
     {
         numbers = [];
         fault = null;
@@ -1620,6 +1624,7 @@ internal sealed partial class PdfFileReader
 
         var guards = _guardsReached;
         var found = TryParseWhereEntryPlaces(number, entry, RecordedAtFor(number, entry), out var value, out _, out _, out headerAt, out _);
+        read = found ? value as PdfStream : null;
 
         // A dictionary one of the reader's limits cut is the limit's, not the file's: what it would have said is unknown. A
         // stream's dictionary was read whole, and is the file's; what a limit cut of its data is weighed as it is decoded.
@@ -1666,7 +1671,8 @@ internal sealed partial class PdfFileReader
             return ObjectStreamHeaderResult.Unreadable;
         }
 
-        var data = Filters.PdfFilterPipeline.Decode(stream, _diagnostics, out var leftEncoded, out var cut);
+        var data = Filters.PdfFilterPipeline.Decode(
+            stream, _diagnostics, endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded);
 
         // Data the guard on filters left encoded holds none of the stream's objects: what its header says is unknown.
         if (leftEncoded)
@@ -1676,11 +1682,12 @@ internal sealed partial class PdfFileReader
 
         if (first > data.Length)
         {
-            fault = ObjectStreamHeader.FirstPastData(first, data.Length);
+            fault = undecoded ? ObjectStreamHeader.DataUndecoded : ObjectStreamHeader.FirstPastData(first, data.Length);
             return cut ? ObjectStreamHeaderResult.CutByLimit : ObjectStreamHeaderResult.Unreadable;
         }
 
-        // The reader's own reading of the header: the objects it serves are those the pairs read list (#275).
+        // The reader's own reading of the header: the objects it serves are those the pairs read list (#275); a fault before
+        // the first in data the filters decoded nothing of is the data's, as ObjectStreamContents.TryCreate says (#403).
         var header = ObjectStreamHeader.Read(data.Span, count, (int)first, cut);
         numbers = header.Numbers;
         streamMembers = StreamMembers(number, stream.Data.Position, data, header, (int)first, cut);
@@ -1690,7 +1697,7 @@ internal sealed partial class PdfFileReader
             return ObjectStreamHeaderResult.Read;
         }
 
-        fault = header.Describe(count, data.Length);
+        fault = undecoded && header.Count == 0 ? ObjectStreamHeader.DataUndecoded : header.Describe(count, data.Length);
         return ObjectStreamHeaderResult.Unreadable;
     }
 
@@ -2767,7 +2774,8 @@ internal sealed partial class PdfFileReader
                 return HiddenOrUnreadable(PdfName.First, ObjectStreamHeader.NoFirst, count, out hiddenByGuard);
             }
 
-            var data = Filters.PdfFilterPipeline.Decode(stream, diagnostics, out var leftEncoded, out var cutByGuard);
+            var data = Filters.PdfFilterPipeline.Decode(
+                stream, diagnostics, endHidden: false, reachedBefore: false, out var leftEncoded, out var cutByGuard, out var undecoded);
 
             // Data the guard on filters left encoded holds none of the stream's objects, as data a guard cut before /First.
             if (leftEncoded)
@@ -2783,7 +2791,13 @@ internal sealed partial class PdfFileReader
                 if (!cutByGuard)
                 {
                     ReportUnreadable(
-                        diagnostics, reports, number, position, ObjectStreamHeader.FirstPastData(first, data.Length), 0, count);
+                        diagnostics,
+                        reports,
+                        number,
+                        position,
+                        undecoded ? ObjectStreamHeader.DataUndecoded : ObjectStreamHeader.FirstPastData(first, data.Length),
+                        0,
+                        count);
                 }
 
                 return null;
@@ -2791,9 +2805,20 @@ internal sealed partial class PdfFileReader
 
             var header = ObjectStreamHeader.Read(data.Span, count, (int)first, cutByGuard);
 
+            // Data the filters decoded nothing of — a filter the library does not know, an element of /Filter that names
+            // none, Flate data corrupt before its first byte decodes — is read as the filters before the one that stopped
+            // left it, as data a filter labels wrongly may be, and serves the objects its header lists. A header that lists
+            // none says nothing of the stream: the fault is the data's, which could not be decoded (#403).
             if (header.Fault != ObjectStreamHeaderFault.None)
             {
-                ReportUnreadable(diagnostics, reports, number, position, header.Describe(count, data.Length), header.Count, count);
+                ReportUnreadable(
+                    diagnostics,
+                    reports,
+                    number,
+                    position,
+                    undecoded && header.Count == 0 ? ObjectStreamHeader.DataUndecoded : header.Describe(count, data.Length),
+                    header.Count,
+                    count);
             }
 
             return header.Count > 0

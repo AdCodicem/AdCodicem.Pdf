@@ -3,8 +3,8 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamEndUnconfirmed"/>: the file confirms where the data of every stream reachable from
-/// the trailer ends.
+/// <see cref="PdfValidationRuleIds.StreamEndUnconfirmed"/>: the file confirms where the data of every stream the document
+/// reads ends: those reachable from the trailer, the object streams its index uses, and its cross-reference streams.
 /// </summary>
 /// <remarks>
 /// No <c>endstream</c> follows the data, and no declared length that its object's <c>endobj</c> follows says where it ends;
@@ -25,11 +25,9 @@ internal sealed class StreamEndUnconfirmedRule : IValidationRule
     /// <inheritdoc/>
     public void Check(ValidationContext context)
     {
-        var reader = context.Document.Reader;
-
-        foreach (var id in context.Graph.Streams)
+        foreach (var stream in context.JudgedStreams)
         {
-            if (reader.TryGetStreamLengthFault(id.Number, out var fault) &&
+            if (stream.LengthFault is { } fault && stream.Id is var id &&
                 StreamLengthJudge.Judge(fault) == StreamLengthVerdict.EndUnconfirmed &&
                 context.HasRoomFor(this))
             {

@@ -109,6 +109,8 @@ internal sealed class ObjectGraph
     /// <summary>The streams the walk read and walked, sorted by number once it is done.</summary>
     private readonly List<PdfObjectId> _streams = [];
 
+    private readonly List<(PdfObjectId Id, long DataStart)> _afterKeywordWhiteSpace = [];
+
     /// <summary>
     /// Whether the chain of references from an object whose value is a reference reaches no value, by the object's number,
     /// told once the object is read; its keys are the links of chains, which hold no reference of their own to judge: a chain
@@ -163,6 +165,12 @@ internal sealed class ObjectGraph
     /// What the walk keeps of them is their identifiers, 8 bytes a stream, never their dictionaries or data.
     /// </summary>
     public IReadOnlyList<PdfObjectId> Streams => _streams;
+
+    /// <summary>
+    /// Gets those of <see cref="Streams"/> whose data starts past white space after the <c>stream</c> keyword
+    /// (<see cref="PdfStreamData.AfterKeywordWhiteSpace"/>), in the order of their numbers, with where their data starts.
+    /// </summary>
+    public IReadOnlyList<(PdfObjectId Id, long DataStart)> StreamsAfterKeywordWhiteSpace => _afterKeywordWhiteSpace;
 
     /// <summary>
     /// Gets how many references the walk left unjudged, each to an object the index lacks, which an object stream the
@@ -243,15 +251,21 @@ internal sealed class ObjectGraph
                 }
             }
 
-            if (value is PdfStream)
+            if (value is PdfStream stream)
             {
                 _streams.Add(pending.Id);
+
+                if (stream.Data.AfterKeywordWhiteSpace)
+                {
+                    _afterKeywordWhiteSpace.Add((pending.Id, stream.Data.Position));
+                }
             }
 
             Scan(value, number, RoleOf(number));
         }
 
         _streams.Sort(static (left, right) => left.Number.CompareTo(right.Number));
+        _afterKeywordWhiteSpace.Sort(static (left, right) => left.Id.Number.CompareTo(right.Id.Number));
     }
 
     /// <summary>

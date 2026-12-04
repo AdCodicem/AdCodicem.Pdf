@@ -41,6 +41,13 @@ public abstract class PdfStreamData
     internal virtual bool EndHidden => false;
 
     /// <summary>
+    /// Gets a value indicating whether the data starts past spaces or tabs between the <c>stream</c> keyword and its end of
+    /// line, which the declared length, confirmed from there, says are not the data's
+    /// (<see cref="Diagnostics.PdfDiagnosticCodes.StreamKeywordWhiteSpace"/>). False for data that never came from a document.
+    /// </summary>
+    internal virtual bool AfterKeywordWhiteSpace => false;
+
+    /// <summary>
     /// Gets a value indicating whether the data may be encrypted: the trailer of the document it was read from gives
     /// <c>/Encrypt</c> — read as encrypted, or one the reader could not use, or a rebuild found after opening —, where a crypt
     /// filter a <c>/Crypt</c> filter names is the security handler's to read (#162). False for data that never came from a

@@ -3,8 +3,8 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.StreamEndStreamMissing"/>: the data of every stream reachable from the trailer is followed
-/// by <c>endstream</c>.
+/// <see cref="PdfValidationRuleIds.StreamEndStreamMissing"/>: the data of every stream the document reads is followed by
+/// <c>endstream</c>: those reachable from the trailer, the object streams its index uses, and its cross-reference streams.
 /// </summary>
 /// <remarks>
 /// A stream whose <c>endstream</c> is missing, but whose declared length its object's <c>endobj</c> follows: the reader took
@@ -23,11 +23,9 @@ internal sealed class StreamEndStreamMissingRule : IValidationRule
     /// <inheritdoc/>
     public void Check(ValidationContext context)
     {
-        var reader = context.Document.Reader;
-
-        foreach (var id in context.Graph.Streams)
+        foreach (var stream in context.JudgedStreams)
         {
-            if (reader.TryGetStreamLengthFault(id.Number, out var fault) &&
+            if (stream.LengthFault is { } fault && stream.Id is var id &&
                 StreamLengthJudge.Judge(fault) == StreamLengthVerdict.EndStreamMissing &&
                 context.HasRoomFor(this))
             {

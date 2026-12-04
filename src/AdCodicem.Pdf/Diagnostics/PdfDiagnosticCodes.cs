@@ -272,6 +272,17 @@ public static class PdfDiagnosticCodes
     public const string StreamTruncated = "stream.truncated";
 
     /// <summary>
+    /// A <c>stream</c> keyword is followed by spaces or tabs before its end of line, which ISO 32000-1 (7.3.8.1) does not
+    /// allow, and the declared <c>/Length</c>, counted from past that end of line, ends where an <c>endstream</c> follows:
+    /// the data is taken from past the end of line, as qpdf takes it — a repair, placed where the keyword ends. So it is
+    /// where the length counted from the keyword is followed by an <c>endstream</c> too, as it is where the data ends in
+    /// white space, which a cross-reference stream's zero bytes are. Where the length counted from past the end of line is
+    /// not confirmed, the white space is read as the data's start, and the length judged as any other
+    /// (<see cref="StreamLengthInvalid"/>).
+    /// </summary>
+    public const string StreamKeywordWhiteSpace = "stream.keyword-whitespace";
+
+    /// <summary>
     /// An object stream's dictionary names an object the stream holds — as its <c>/Type</c>, <c>/Length</c>, <c>/N</c>,
     /// <c>/First</c>, a filter or one of its parameters —, which cannot be read before the stream is: the stream was
     /// decoded without it.
@@ -296,11 +307,13 @@ public static class PdfDiagnosticCodes
     /// <summary>
     /// What an object stream — a stream an entry of the index names as one — says of itself cannot be believed: it is not
     /// of <c>/Type /ObjStm</c>, its <c>/N</c> is absent or no non-negative integer, or, when it declares objects, its
-    /// <c>/First</c> is, or lies past its decoded data, or its header ends or breaks before listing as many objects as its <c>/N</c> declares —
-    /// a pair that is not two integers, that gives a number no object can have or an offset no member can start at, whose
-    /// offset is not past the one before it, or whose member would start at or past the end of the decoded data, unless a
-    /// guard cut it. The header is read as far as it goes, whatever its <c>/N</c> claims: the objects listed before the
-    /// fault, if any, are read; the others cannot be read from it. The report is placed where the object stream's data
+    /// <c>/First</c> is, or lies past its decoded data, or its header ends or breaks before listing as many objects as its
+    /// <c>/N</c> declares — a pair that is not two integers, that gives a number no object can have or an offset no member
+    /// can start at, whose offset is not past the one before it, or whose member would start at or past the end of the
+    /// decoded data, unless a guard cut it. The header is read as far as it goes, whatever its <c>/N</c> claims: the objects
+    /// listed before the fault, if any, are read; the others cannot be read from it. Data its filters decode nothing of is
+    /// read as the filters before the one that stopped left it; where it lists none of the objects before its fault, or its
+    /// <c>/First</c> lies past it, the fault is the data's: it could not be decoded. The report is placed where the object stream's data
     /// starts, and names the object stream and its fault.
     /// </summary>
     public const string ObjectStreamUnreadable = "object-stream.unreadable";

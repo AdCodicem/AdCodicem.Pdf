@@ -397,17 +397,27 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// replaces (#288). Called only as a document opens, before its diagnostics are handed out: an entry withdrawn moves
     /// those recorded after it, which no enumeration may see (#167). A report a rollback dropped, which this instance holds
     /// as moved in still by design (<see cref="GetMark"/>), is not there to withdraw, and stays held, a decoding that meets
-    /// it again adding none; a report the capacity left out stays counted, and its code noted.
+    /// it again adding none; a report the capacity left out stays counted, and its code noted. A guard's report is not
+    /// withdrawn: the guard was reached, and a decoding that reaches it again adds none.
     /// </summary>
-    internal void WithdrawDecodingReports(PdfDiagnostics reports)
+    /// <returns>Where the first entry withdrawn stood, for the reports that replace them to take its place; <see cref="Count"/> when none was.</returns>
+    internal int WithdrawDecodingReports(PdfDiagnostics reports)
     {
+        var first = _entries.Count;
+
         if (_decodingReports is not { } held)
         {
-            return;
+            return first;
         }
 
         foreach (var entry in reports._entries)
         {
+            // A guard reached stays reached, and its report with it.
+            if (entry.Code.StartsWith("limit.", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var at = _entries.LastIndexOf(entry);
 
             if (at < 0 || !held.TryGetValue(entry, out var copies))
@@ -425,7 +435,27 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
             }
 
             _entries.RemoveAt(at);
+            first = Math.Min(first, at);
         }
+
+        return first;
+    }
+
+    /// <summary>
+    /// Moves the entries recorded past the first <paramref name="count"/> to <paramref name="at"/>, in their order: the
+    /// reports of a decoding that replace those <see cref="WithdrawDecodingReports"/> withdrew take their place (#402). Called
+    /// only as a document opens, before its diagnostics are handed out, as that method is.
+    /// </summary>
+    internal void MoveRecordedSince(int count, int at)
+    {
+        if (at >= count)
+        {
+            return;
+        }
+
+        var moved = _entries.GetRange(count, _entries.Count - count);
+        _entries.RemoveRange(count, moved.Count);
+        _entries.InsertRange(at, moved);
     }
 
     /// <summary>

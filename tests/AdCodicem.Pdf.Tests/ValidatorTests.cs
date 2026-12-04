@@ -101,6 +101,7 @@ public class ValidatorTests
             PdfValidationRuleIds.StreamLengthWrong,
             PdfValidationRuleIds.StreamEndStreamMissing,
             PdfValidationRuleIds.StreamEndUnconfirmed,
+            PdfValidationRuleIds.StreamKeywordEolWrong,
             PdfValidationRuleIds.StreamDecodeParmsMismatch,
             PdfValidationRuleIds.StreamImageEntryWrong,
             PdfValidationRuleIds.StreamDataLost,

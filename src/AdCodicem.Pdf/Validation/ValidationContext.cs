@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Validation;
 
@@ -50,6 +51,7 @@ internal sealed class ValidationContext
     private ObjectStreamDependencies? _objectStreams;
     private ArlingtonWalk? _arlington;
     private StreamDataCheck? _streamData;
+    private List<JudgedStream>? _judgedStreams;
     private FontCheck? _fonts;
     private NavigationWalk? _navigation;
     private readonly List<PdfValidationFinding> _findings = [];
@@ -98,6 +100,12 @@ internal sealed class ValidationContext
     public StreamDataCheck StreamData => _streamData ??= StreamDataCheck.Run(Document, Graph, Room);
 
     /// <summary>
+    /// Gets the streams the stream rules that read no data judge, those the reader found something of, worked out the first
+    /// time a rule asks for them (<see cref="JudgedStreams"/>).
+    /// </summary>
+    public IReadOnlyList<JudgedStream> JudgedStreams => _judgedStreams ??= FindJudgedStreams();
+
+    /// <summary>
     /// Gets what judging every font a <c>/Font</c> resource dictionary names found, made the first time a font rule asks for
     /// it.
     /// </summary>
@@ -111,6 +119,67 @@ internal sealed class ValidationContext
 
     /// <summary>Gets which object streams need themselves to be read, worked out the first time a rule asks for it.</summary>
     public ObjectStreamDependencies ObjectStreams => _objectStreams ??= ObjectStreamDependencies.Run(Document, Room);
+
+    /// <summary>
+    /// Lists, of the streams the reader read for the document, those it found a length the file did not confirm of, or data
+    /// past white space after the <c>stream</c> keyword: the streams reachable from the trailer (<see cref="ObjectGraph.Streams"/>),
+    /// in the order of their numbers; then the object streams the chain's index places objects in
+    /// (<see cref="CrossReferenceProbe.ObjectStreams"/>), as the probe's reading found them, so that what the caller read
+    /// before, or a walk since, changes nothing (ADR 50); then the cross-reference streams the chain read, as their reading for the chain found them, in the chain's
+    /// order (#516). A stream is listed once, by where its data starts.
+    /// </summary>
+    private List<JudgedStream> FindJudgedStreams()
+    {
+        var reader = Document.Reader;
+        var judged = new List<JudgedStream>();
+        var listed = new HashSet<long>(SeededComparer.Instance);
+        var flagged = Graph.StreamsAfterKeywordWhiteSpace;
+        var next = 0;
+
+        foreach (var id in Graph.Streams)
+        {
+            var afterWhiteSpace = next < flagged.Count && flagged[next].Id == id;
+
+            // A fault recorded under the number by a reading of another definition — a cross-reference stream the chain read
+            // under it — is not this stream's, whose data starts where the walk read it.
+            var hasFault = reader.TryGetStreamLengthFault(id.Number, out var fault) &&
+                (!afterWhiteSpace || fault.DataStart == flagged[next].DataStart);
+
+            if (afterWhiteSpace || hasFault)
+            {
+                var dataStart = afterWhiteSpace ? flagged[next].DataStart : fault.DataStart;
+                listed.Add(dataStart);
+                judged.Add(new JudgedStream(id, dataStart, hasFault ? fault : null, afterWhiteSpace));
+            }
+
+            if (afterWhiteSpace)
+            {
+                next++;
+            }
+        }
+
+        foreach (var stream in Probe.ObjectStreams)
+        {
+            if (listed.Add(stream.DataStart))
+            {
+                judged.Add(stream);
+            }
+        }
+
+        foreach (var section in Structure.Sections)
+        {
+            if (section.Kind == XRefSectionKind.Stream && section.StreamFinding is { } found && listed.Add(found.DataStart))
+            {
+                judged.Add(new JudgedStream(
+                    new PdfObjectId(section.StreamObjectNumber, found.Generation),
+                    found.DataStart,
+                    found.LengthFault,
+                    found.AfterKeywordWhiteSpace));
+            }
+        }
+
+        return judged;
+    }
 
     /// <summary>
     /// Gets how many findings the report can still keep: its capacity less those it keeps, none once it is full. It only

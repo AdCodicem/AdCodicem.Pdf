@@ -32,6 +32,12 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
     /// <summary>Gets a value indicating whether reaching a guard throws rather than warns.</summary>
     public bool ThrowsOnLimit => throwOnLimit;
 
+    /// <summary>
+    /// Gives the guards at the same bounds, which neither throw nor report anywhere but where an operation is told to: for a
+    /// decoding made apart to learn whether it reaches one.
+    /// </summary>
+    public PdfLimitGuard Apart() => new(limits, throwOnLimit: false);
+
     /// <summary>Gets the bound <paramref name="limit"/> stands at.</summary>
     public int Bound(PdfLimit limit) => limit switch
     {

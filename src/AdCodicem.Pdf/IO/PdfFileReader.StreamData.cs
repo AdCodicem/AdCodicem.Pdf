@@ -10,7 +10,7 @@ internal sealed partial class PdfFileReader
     long IPdfStreamDataProvider.SourceLength => _source.Length;
 
     /// <inheritdoc/>
-    PdfStreamData IPdfStreamDataProvider.Create(long absoluteOffset, int length, bool cutByGuard, bool endHidden)
+    PdfStreamData IPdfStreamDataProvider.Create(long absoluteOffset, int length, bool cutByGuard, bool endHidden, bool afterKeywordWhiteSpace)
     {
         // A declared length is a claim made by the file, so it is clamped to what the file can hold.
         // Without this, "/Length 2147483647" would ask for two gigabytes of memory.
@@ -25,6 +25,11 @@ internal sealed partial class PdfFileReader
         if (endHidden)
         {
             data.MarkEndHidden();
+        }
+
+        if (afterKeywordWhiteSpace)
+        {
+            data.MarkAfterKeywordWhiteSpace();
         }
 
         return data;
@@ -1652,6 +1657,8 @@ internal sealed partial class PdfFileReader
 
         private bool _endHidden;
 
+        private bool _afterKeywordWhiteSpace;
+
         public override int Length => length;
 
         public override long Position => offset;
@@ -1662,12 +1669,16 @@ internal sealed partial class PdfFileReader
 
         internal override bool EndHidden => _endHidden;
 
+        internal override bool AfterKeywordWhiteSpace => _afterKeywordWhiteSpace;
+
         // The trailer as read so far: what a rebuild merges is added to it, never taken from it.
         internal override bool MayBeEncrypted => reader.Trailer.ContainsKey(PdfName.Encrypt);
 
         public void MarkCutByGuard() => _cutByGuard = true;
 
         public void MarkEndHidden() => _endHidden = true;
+
+        public void MarkAfterKeywordWhiteSpace() => _afterKeywordWhiteSpace = true;
 
         /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
         /// <exception cref="Diagnostics.PdfLimitExceededException">
