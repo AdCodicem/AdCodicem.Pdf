@@ -29,6 +29,7 @@ internal sealed partial class PdfFileReader
             _refusedOrder = null;
             ReleaseRefusedRanges();
             _rowsLost = null;
+            _rowsNotedAt = null;
             _streamsPassedOver = null;
             _sectionsReadAt.Clear();
             _sectionsReadAt.TrimExcess();

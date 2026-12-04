@@ -414,9 +414,9 @@ public class HostileInputTests
         // A hundred streams, each header a space past where the data of the one before starts, each /Length object 999, which
         // MaxObjectLength cuts in a string after the integer it starts with, 256 KB, whole and no reference's number, that
         // each stream's own endstream follows: the integer was taken for each stream's length unchecked, and reading each
-        // one's raw data read the stretch again, 90 times the file. It is weighed as a declared length is: past what the
-        // lengths taken unread may keep, the data ends at the header the index places inside it, which is said, the length
-        // the cut left named; the last, inside whose data the index places nothing, reads empty (#280).
+        // one's raw data read the stretch again, 90 times the file. It is a declared length, the cut object holding it whole
+        // (#425), weighed as one is: past what the lengths taken unread may keep, the data ends at the header the index places
+        // inside it, which is said; the last, inside whose data the index places nothing, reads empty (#280).
         const int Streams = 100;
         const int Length = 256 * 1024;
         var file = OverlappingWithCutLength(Streams, Length);
@@ -445,15 +445,16 @@ public class HostileInputTests
         reports.Should().HaveCount(Streams - first)
             .And.ContainSingle(d => d.Position == at).Which.Message.Should().Be(string.Create(
                 CultureInfo.InvariantCulture,
-                $"The stream's /Length names object 999 0, which one of the reader's limits cut; an endstream follows the {Length} bytes the integer read from it before the cut gives, but the index places an object inside them, at {at + 1}, and the 1 byte up to it is taken as the stream's data, the streams that overlap having kept as much of the file as they may."));
+                $"The stream declared {Length} bytes, which an endstream follows, but the index places an object inside the data, at {at + 1}, and the 1 byte up to it is taken as the stream's data, the streams that overlap having kept as much of the file as they may."));
         reports.Should().ContainSingle(d => d.Position == lastAt).Which.Message.Should().Be(string.Create(
             CultureInfo.InvariantCulture,
-            $"The stream's /Length names object 999 0, which one of the reader's limits cut; an endstream follows the {Length} bytes the integer read from it before the cut gives, but the stream's data reads empty, the streams that overlap having kept as much of the file as they may."));
+            $"The stream declared {Length} bytes, which an endstream follows, but the stream's data reads empty, the streams that overlap having kept as much of the file as they may."));
         document.Reader.TryGetStreamLengthFault(3 + first, out var fault).Should().BeTrue();
         fault.Should().Be(new StreamLengthFault
         {
-            Form = StreamLengthForm.ObjectCut,
+            Form = StreamLengthForm.Integer,
             Reference = new PdfObjectId(999),
+            Declared = Length,
             Taken = 1,
             Found = Length,
             EndStream = EndStreamState.PastPlacedObject,
@@ -2366,6 +2367,35 @@ public class HostileInputTests
         source.Reads.Values.Max().Should().BeLessThanOrEqualTo(17, "a stream is read once for each depth it is asked from, 17 at most");
     }
 
+    [Theory]
+    [InlineData("its own")]
+    [InlineData("a stream's /Filter")]
+    public void An_object_stream_whose_header_the_loads_nesting_cut_is_left_unread_for_the_guard_not_reported(string what)
+    {
+        // Seventy object streams, each taking its /Filter from an object the next holds, ISO-valid; and, for the second row,
+        // object stream 19, holding 4, taking its /Filter from 200, which the first of them holds. Past the loads' nesting, a
+        // /Filter reads as null for the read in progress, its stream's data taken raw: no header holds numbers there, which is
+        // the cut's, not the file's. Nothing is reported unreadable, and, with the bound lifted, everything reads whole (#411).
+        var file = ObjectStreamsTakingTheirFilterFromTheNext(70, more: what == "its own" ? null : (file, rows) =>
+        {
+            var data = Compress("4 0 (four) "u8.ToArray());
+            rows[19] = (1, file.Object(19, string.Create(
+                CultureInfo.InvariantCulture,
+                $"<< /Type /ObjStm /N 1 /First 4 /Filter 200 0 R /Length {data.Length} >>\nstream\n{Encoding.Latin1.GetString(data)}\nendstream")), 0);
+            rows[4] = (2, 19, 0);
+        });
+        var asked = what == "its own" ? 3 : 4;
+        using var document = PdfDocument.Open(file);
+        using var lifted = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 1000 } });
+
+        document.GetObject(new PdfObjectId(asked));
+
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitNestedLoads);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.ObjectStreamUnreadable);
+        lifted.GetObject(new PdfObjectId(asked)).ToString().Should().Be(what == "its own" ? "\"three\"" : "\"four\"");
+        lifted.Diagnostics.Should().BeEmpty();
+    }
+
     [Fact]
     public void Under_ThrowOnLimit_an_object_stream_whose_decoding_the_nesting_cut_throws_again_for_another_of_its_objects_without_decoding()
     {
@@ -3195,6 +3225,42 @@ public class HostileInputTests
         document.IsEncrypted.Should().BeFalse();
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptInvalid)
             .Which.Message.Should().Be(message);
+    }
+
+    [Theory]
+    [InlineData("an encryption dictionary")]
+    [InlineData("a length")]
+    public void A_member_named_under_another_generation_is_none_the_file_defines_whatever_a_guard_did_to_its_object_stream(string named)
+    {
+        // Object stream 3's decoded data passes MaxDecodedStreamLength, lowered to 1 KB, before its members start: 8 and 9 are
+        // unread for the guard. The trailer's /Encrypt names 9, or stream 5's /Length names 8, under generation 1; a member of
+        // an object stream carries generation 0 (ISO 32000-1, 7.5.7), which its entry says before it is read, so the reference
+        // names an object the file does not define, whatever the guard did, as one read whole would (#185, #456).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+            [3] = (1, file.PaddedObjectStream(3, [(9, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>"), (8, "3")], 4096), 0),
+            [5] = (1, file.Object(5, "<< /Length 8 1 R >>\nstream\nabc\nendstream"), 0),
+            [8] = (2, 3, 1),
+            [9] = (2, 3, 0),
+        };
+        var encrypt = named == "an encryption dictionary" ? " /Encrypt 9 1 R /ID [<01> <02>]" : string.Empty;
+        file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R" + encrypt);
+        using var document = PdfDocument.Open(
+            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 1024 } });
+
+        if (named == "an encryption dictionary")
+        {
+            document.IsEncrypted.Should().BeFalse();
+            document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.TrailerEncryptInvalid);
+        }
+        else
+        {
+            document.GetObject(new PdfObjectId(5)).AsStream().Required().Data.Length.Should().Be(3);
+            document.Diagnostics.Should().Contain(diagnostic => diagnostic.Message.Contains("8 1, which the file lacks", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
@@ -8861,7 +8927,10 @@ public class HostileInputTests
 
         var first = await Task.WhenAny(load, Task.Delay(Budget, cancellation));
         first.Should().BeSameAs(load, "the window stops growing at 16 MB");
-        (await load).Should().BeOfType<PdfString>().Which.Length.Should().BeLessThanOrEqualTo(16 * 1024 * 1024);
+
+        // The string the guard's edge leaves open is none the file wrote, and is dropped (#420).
+        (await load).Should().BeSameAs(PdfNull.Instance);
+        document.Reader.IsCutAtLimit(5).Should().BeTrue();
         source.BytesRead.Should().BeLessThan(24L * 1024 * 1024);
     }
 

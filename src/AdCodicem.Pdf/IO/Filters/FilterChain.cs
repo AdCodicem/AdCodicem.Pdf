@@ -757,7 +757,10 @@ internal sealed class FilterChain
 
     /// <summary>
     /// Follows each value as <see cref="PdfReference.Resolve"/> does, and ends the reading at one that leads to an object
-    /// one of the reader's guards cut, or left out of the index (<see cref="PdfFileReader.LeftByGuard"/>).
+    /// one of the reader's guards cut, or left out of the index (<see cref="PdfFileReader.LeftByGuard"/>), where what it
+    /// gives is the guard's: null, or an array or a dictionary the cut may have left open. A name, a number or any other
+    /// value the cut object still holds is whole — the parser keeps no token a guard's edge parts (#262, #279) —, and is
+    /// read as the file's (#425).
     /// </summary>
     private struct Resolving : IFilterValueReader
     {
@@ -765,7 +768,8 @@ internal sealed class FilterChain
         {
             value = written?.Resolve();
 
-            if (written is PdfReference reference && reference.Source is PdfFileReader reader && reader.LeftByGuard(reference))
+            if (value is null or PdfNull or PdfArray or PdfDictionary &&
+                written is PdfReference reference && reference.Source is PdfFileReader reader && reader.LeftByGuard(reference))
             {
                 value = null;
                 return false;

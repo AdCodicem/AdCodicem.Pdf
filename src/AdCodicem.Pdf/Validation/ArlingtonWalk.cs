@@ -116,11 +116,18 @@ internal sealed class ArlingtonWalk
     /// </summary>
     private int _decodeIndex = -1;
 
+    /// <summary>
+    /// Whether the document's strings may be ciphertext, which the reader returns as is before M16 decrypts them: its dates
+    /// are not judged.
+    /// </summary>
+    private readonly bool _encrypted;
+
     private ArlingtonWalk(PdfDocument document, PageTreeWalk pages, byte version)
     {
         _document = document;
         _reader = document.Reader;
         _pages = pages;
+        _encrypted = MayBeEncrypted(document);
         Version = version;
         _applicable = version == ArlingtonVersion.None ? (byte)20 : version;
     }
@@ -136,6 +143,9 @@ internal sealed class ArlingtonWalk
 
     /// <summary>Gets the keys the file's version deprecates, one finding per type and key.</summary>
     public List<ProbeFinding> KeysDeprecated { get; } = [];
+
+    /// <summary>Gets the dates no reader reads as one, one finding per type and key (<see cref="DateSyntax"/>).</summary>
+    public List<ProbeFinding> DatesMalformed { get; } = [];
 
     /// <summary>
     /// Gets the version the file declares, as <see cref="ArlingtonVersion"/> codes it, or
@@ -481,6 +491,14 @@ internal sealed class ArlingtonWalk
             !row.HasValue(slot, name.Value))
         {
             Record(Rule.TypeValueWrong, row, work, key, element, detail: name, length: -1);
+        }
+
+        // A value the model types as a date alone — an annotation's /M, a date or a text string, may be either — is judged by
+        // the forms readers accept, as the file wrote it; an encrypted document's strings are ciphertext.
+        if (slot == ArlingtonType.Date && !_encrypted && (row.Types & OtherStrings) == 0 &&
+            (resolved ?? Resolve(raw)) is PdfString date && !DateSyntax.IsDate(date.Bytes.Span) && !MayBeCiphertext(date))
+        {
+            Record(Rule.DateMalformed, row, work, key, element, detail: date, length: -1);
         }
 
         // A /Parent points back up the graph whatever row describes it: one a wildcard row allows is no less a back-link.
@@ -1334,8 +1352,11 @@ internal sealed class ArlingtonWalk
                 case Rule.TypeValueWrong:
                     TypeValuesWrong.Add(finding);
                     break;
-                default:
+                case Rule.KeyDeprecated:
                     KeysDeprecated.Add(finding);
+                    break;
+                default:
+                    DatesMalformed.Add(finding);
                     break;
             }
         }
@@ -1399,13 +1420,63 @@ internal sealed class ArlingtonWalk
         return trailer >= 0 ? PdfValidationLocation.AtPosition(trailer) : default;
     }
 
-    /// <summary>The generated rules, in the order the profile runs them.</summary>
+    /// <summary>
+    /// Determines whether the document's strings may be ciphertext: it was found encrypted, or a trailer the reader read
+    /// gives <c>/Encrypt</c>, whatever it reads as — damage may have left the document read as unencrypted (#514).
+    /// </summary>
+    private static bool MayBeEncrypted(PdfDocument document)
+    {
+        if (document.IsEncrypted || document.Trailer.ContainsKey(PdfName.Encrypt))
+        {
+            return true;
+        }
+
+        foreach (var section in document.Reader.Structure.Sections)
+        {
+            if (section.Trailer?.ContainsKey(PdfName.Encrypt) == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="date"/> may be ciphertext of a document whose index was rebuilt: a rebuild may have
+    /// lost the trailer that gives <c>/Encrypt</c>, and a string with a byte outside printable ASCII, no text string's byte
+    /// order mark before it, is then left unjudged, as an encrypted document's dates are.
+    /// </summary>
+    private bool MayBeCiphertext(PdfString date)
+    {
+        var bytes = date.Bytes.Span;
+
+        if (!_reader.WasRepaired || bytes is [0xFE, 0xFF, ..] or [0xEF, 0xBB, 0xBF, ..])
+        {
+            return false;
+        }
+
+        foreach (var value in bytes)
+        {
+            if (value is < 0x20 or > 0x7E)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The string types beside <c>date</c> a row may allow, under which any string is a value it allows.</summary>
+    private const ArlingtonTypes OtherStrings = ArlingtonTypes.String | ArlingtonTypes.StringAscii | ArlingtonTypes.StringByte | ArlingtonTypes.StringText;
+
     internal enum Rule
     {
         KeyMissing,
         ValueTypeWrong,
         TypeValueWrong,
         KeyDeprecated,
+        DateMalformed,
     }
 
     /// <summary>What a value is, as the rules judge it: its class, or why it is not judged.</summary>

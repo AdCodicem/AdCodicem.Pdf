@@ -28,7 +28,9 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// the stream's; a <c>/Size</c> is <see cref="PdfValidationRuleIds.FileSizeWrong"/>'s. Only the sections the reader read
 /// are judged — and of a cross-reference stream whose rows it could not read, the chain going on through its <c>/Prev</c>,
 /// that <c>/Prev</c> alone, the one value the reader read (#208), as of a classic table read on past a fault among its rows
-/// to its trailer, the chain going on through that trailer's <c>/Prev</c> (#324).
+/// to its trailer, the chain going on through that trailer's <c>/Prev</c> (#324), or judging that <c>/Prev</c>, written
+/// whole before <see cref="Documents.PdfReaderLimits.MaxTrailerLength"/> cut the trailer, as a whole read of the table judges it
+/// (#434).
 /// </para>
 /// <para>
 /// Each trailer is judged as the file wrote it; a reference it holds is followed as any read follows it, through the index
@@ -69,11 +71,12 @@ internal sealed class TrailerValueWrongRule : IValidationRule
 
         foreach (var section in sections)
         {
-            if (section.PreviousHandedOn)
+            if (section.PreviousHandedOn || section is { Kind: XRefSectionKind.Table, State: XRefSectionState.Malformed, TrailerCutByLimit: true, Trailer: not null })
             {
                 // A cross-reference stream whose rows the reader could not read, or a classic table read on past a fault
-                // among its rows to its trailer, the chain going on through its /Prev: that value is the one the chain
-                // followed, as a whole read follows it, and is judged so (#208, #324).
+                // among its rows to its trailer, the chain going on through its /Prev, or judging it where a guard cut that
+                // trailer: that value is the one the chain followed, as a whole read follows it, and is judged so (#208,
+                // #324, #434).
                 if (IsFollowed(sections, section, PdfName.Prev))
                 {
                     var table = section.Kind == XRefSectionKind.Table;

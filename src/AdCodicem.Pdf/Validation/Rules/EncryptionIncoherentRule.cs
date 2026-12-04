@@ -54,6 +54,13 @@ internal sealed class EncryptionIncoherentRule : IValidationRule
             Report(context, encryption, Invariant($"{subject} gives /V {given} and /R {revision}, where /V {given} asks for {Revisions(given)} of the standard security handler."));
         }
 
+        // Revision 2 is for a /V below 2 that sets none of the permissions revision 3 brings, bits 9 to 12 of /P (Table 21).
+        if (encryption.Revision == 2 && encryption.Integer(EncryptionDictionary.P) is { } permissions and >= int.MinValue and <= uint.MaxValue &&
+            (unchecked((uint)permissions) & 0xF00) != 0xF00)
+        {
+            Report(context, encryption, Invariant($"{subject} gives /R 2 and /P {permissions}, which clears some of bits 9 to 12: restrictions only revision 3 or later expresses (Table 21)."));
+        }
+
         if (version == 1 && encryption.Integer(PdfName.Length) is { } length and not 40)
         {
             Report(context, encryption, Invariant($"{subject} gives /V 1, which encrypts with a 40-bit key, and /Length {length}."));
@@ -61,7 +68,7 @@ internal sealed class EncryptionIncoherentRule : IValidationRule
 
         if (version >= 4)
         {
-            var filters = dictionary.GetRaw(EncryptionDictionary.CF)?.Resolve() as PdfDictionary;
+            var filters = encryption.Value(dictionary, EncryptionDictionary.CF) as PdfDictionary;
 
             foreach (var key in (ReadOnlySpan<PdfName>)[StmF, StrF, Eff])
             {
@@ -73,7 +80,7 @@ internal sealed class EncryptionIncoherentRule : IValidationRule
         {
             foreach (var key in (ReadOnlySpan<PdfName>)[PdfName.Get("OE"), PdfName.Get("UE"), PdfName.Get("Perms")])
             {
-                if (dictionary.GetRaw(key)?.Resolve() is null or PdfNull)
+                if (encryption.Lacks(dictionary, key))
                 {
                     Report(context, encryption, Invariant($"{subject} gives /R {encryption.Revision} and no {IO.FileQuote.Name(key)}, which that revision of the standard security handler requires."));
                 }
@@ -92,25 +99,46 @@ internal sealed class EncryptionIncoherentRule : IValidationRule
             return;
         }
 
-        if (filters?.GetRaw(name)?.Resolve() is not PdfDictionary filter)
+        // A /CF a guard cut or left out may give the filter past the cut.
+        if (filters is null && !encryption.Lacks(encryption.Dictionary!, EncryptionDictionary.CF))
+        {
+            return;
+        }
+
+        if (encryption.Value(filters, name) is not PdfDictionary filter)
         {
             Report(context, encryption, $"{subject} names the crypt filter {IO.FileQuote.Name(name)} under {IO.FileQuote.Name(key)}, which its /CF does not give.");
             return;
         }
 
-        var method = EncryptionDictionary.Name(filter, Cfm)?.Value;
+        // A method ISO 32000 does not define is security.encryption-invalid's alone.
+        if (encryption.Name(filter, Cfm) is not { } named || !EncryptionInvalidRule.IsMethod(named, encryption.Pdf20))
+        {
+            return;
+        }
+
+        var method = named.Value;
         var fits = method switch
         {
-            "AESV3" or "AESV4" => version >= 5,
+            "AESV4" => version >= 6,
+            "AESV3" => version >= 5,
             "V2" or "AESV2" => version < 5,
             _ => true,
         };
 
         if (!fits)
         {
-            Report(context, encryption, Invariant($"{subject} gives /V {version} and names under {IO.FileQuote.Name(key)} the crypt filter {IO.FileQuote.Name(name)}, whose method /{method} {(version < 5 ? "uses a 256-bit key, which only a /V of 5 or more gives" : "a /V of 5 or more does not use")}."));
+            Report(context, encryption, Invariant($"{subject} gives /V {version} and names under {IO.FileQuote.Name(key)} the crypt filter {IO.FileQuote.Name(name)}, whose method /{method} {Mismatch(method)}."));
         }
     }
+
+    /// <summary>Says why a method does not fit the <c>/V</c> it is used under.</summary>
+    private static string Mismatch(string method) => method switch
+    {
+        "AESV4" => "is ISO/TS 32003's, which a /V of 6 uses",
+        "AESV3" => "uses a 256-bit key, which only a /V of 5 or more gives",
+        _ => "a /V of 5 or more does not use",
+    };
 
     private void Report(ValidationContext context, EncryptionDictionary encryption, string message)
     {

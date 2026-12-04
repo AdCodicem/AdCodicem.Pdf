@@ -197,10 +197,11 @@ public class StreamRuleTests
     }
 
     [Fact]
-    public void A_length_a_guard_cut_does_not_move_where_the_data_starts_past_white_space_after_the_keyword()
+    public void A_length_a_cut_object_holds_whole_moves_where_the_data_starts_as_a_length_read_whole_does()
     {
-        // Object 5 holds 5, then a string MaxObjectLength cuts: the 5 is a place to look for endstream at, never a length
-        // that says where the data starts.
+        // Object 5 holds 5, then a string MaxObjectLength cuts: the 5 is whole, the parser keeping no token a guard's edge
+        // parts, and is the declared length (#425), which says where the data starts past the white space after the keyword
+        // as one read whole does (#517).
         var file = new HandWrittenFile();
         var rows = Skeleton(file, "/Contents 4 0 R");
         rows[4] = file.Object(4, "<< /Length 5 0 R >>\nstream \n" + Content + "\nendstream");
@@ -208,10 +209,13 @@ public class StreamRuleTests
         file.Table(6, rows, "/Size 6 /Root 1 0 R");
 
         using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+        using var whole = PdfDocument.Open(file.Bytes);
         var report = new PdfValidator().Validate(document);
+        var wholeReport = new PdfValidator().Validate(whole);
 
-        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
-        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeFalse(Describe(report));
+        wholeReport.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue(Describe(wholeReport));
+        document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamKeywordWhiteSpace);
+        report.Contains(PdfValidationRuleIds.StreamKeywordEolWrong).Should().BeTrue(Describe(report));
     }
 
     [Fact]
@@ -234,6 +238,122 @@ public class StreamRuleTests
         file.CrossReferenceStream(4, 5, regular, "/Root 1 0 R /Length 30", length: false);
 
         Single(Validate(file.Bytes), PdfValidationRuleIds.StreamLengthWrong).Location.Object.Should().Be(new PdfObjectId(4));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_stream_the_file_ends_inside_is_judged_once_the_index_is_rebuilt(bool objectStream, bool readFirst)
+    {
+        // The file ends inside the object stream that holds the catalog, or inside the cross-reference stream: no chain, the
+        // index rebuilt by scanning the file, which serves the stream the chain would have read.
+        byte[] whole;
+        int stream;
+
+        if (objectStream)
+        {
+            whole = InObjectStream(0, "");
+            stream = 5;
+        }
+        else
+        {
+            var file = new HandWrittenFile();
+            var rows = Skeleton(file, "");
+            var regular = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+            foreach (var (number, at) in rows)
+            {
+                regular[number] = (1, at, 0);
+            }
+
+            file.CrossReferenceStream(4, 5, regular, "/Root 1 0 R");
+            whole = file.Bytes;
+            stream = 4;
+        }
+
+        var dataStart = Encoding.Latin1.GetString(whole).IndexOf(stream + " 0 obj", StringComparison.Ordinal);
+        dataStart = Encoding.Latin1.GetString(whole).IndexOf("stream\n", dataStart, StringComparison.Ordinal) + "stream\n".Length;
+        using var document = PdfDocument.Open(whole.AsSpan(0, dataStart + 20).ToArray());
+
+        if (readFirst)
+        {
+            // What the caller read before validating changes nothing (ADR 50).
+            foreach (var number in document.ObjectNumbers)
+            {
+                document.Reader.GetObject(new PdfObjectId(number));
+            }
+        }
+
+        var report = new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        var finding = Single(report, PdfValidationRuleIds.StreamEndUnconfirmed);
+        finding.Location.Object.Should().Be(new PdfObjectId(stream));
+        finding.Location.Position.Should().Be(dataStart);
+    }
+
+    [Theory]
+    [InlineData(false, "")]
+    [InlineData(true, "")]
+    [InlineData(false, " ")]
+    public void A_rebuilt_index_judges_the_cross_reference_streams_its_scan_met_and_no_other_stream(bool reached, string afterKeyword)
+    {
+        // The last startxref names no section: the index is rebuilt. Object 5, which nothing reaches, has a wrong /Length,
+        // which no rule judges; the cross-reference stream's white space after its keyword, or its length, is, once, though
+        // the catalog reaches it.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, reached ? "<< /Type /Catalog /Pages 2 0 R /Extra 4 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"),
+            [5] = file.Object(5, "<< /Length 2 >>\nstream\nhello\nendstream"),
+        };
+        var regular = new Dictionary<int, (int Type, long Field2, int Field3)>();
+
+        foreach (var (number, at) in rows)
+        {
+            regular[number] = (1, at, 0);
+        }
+
+        if (afterKeyword.Length > 0)
+        {
+            file.CrossReferenceStream(4, 6, regular, "/Root 1 0 R", afterKeyword: afterKeyword);
+        }
+        else
+        {
+            file.CrossReferenceStream(4, 6, regular, "/Root 1 0 R /Length 50", length: false);
+        }
+
+        file.Raw("startxref\n5\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+        var report = new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        var finding = Single(report, afterKeyword.Length > 0 ? PdfValidationRuleIds.StreamKeywordEolWrong : PdfValidationRuleIds.StreamLengthWrong);
+        finding.Location.Object.Should().Be(new PdfObjectId(4));
+        report.Findings.Where(each => each.RuleId.StartsWith("stream.", StringComparison.Ordinal)).Should().ContainSingle(Describe(report));
+    }
+
+    [Fact]
+    public void Listing_a_rebuilt_files_cross_reference_streams_reads_no_object_stream_member()
+    {
+        // No header, and the cross-reference stream at the file's first byte, where every compressed entry's place reads too:
+        // object stream 5 holds the catalog and, unreferenced, member 7, written as a stream, which reads as null and is
+        // reported once read. Listing the cross-reference streams reads none of the members.
+        const string Members = "1 0 7 34 << /Type /Catalog /Pages 2 0 R >> << /Length 3 >>\nstream\nabc\nendstream ";
+        var text = "9 0 obj\n<< /Type /XRef /Size 10 /W [1 2 1] /Root 1 0 R /Length 12 >>\nstream\n\u0001\0\0\0\u0001\0\0\0\u0001\0\0\0\nendstream\nendobj\n"
+            + "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+            + "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>\nendobj\n"
+            + "5 0 obj\n<< /Type /ObjStm /N 2 /First 9 /Length " + Members.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " >>\nstream\n" + Members + "\nendstream\nendobj\n";
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+
+        new PdfValidator().Validate(document);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectStreamMemberStream);
     }
 
     [Fact]

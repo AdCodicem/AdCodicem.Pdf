@@ -3,6 +3,7 @@ using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 
@@ -811,6 +812,237 @@ public class WindowEdgeTests
         var read = document.GetObject(new PdfObjectId(ObjectNumber)).Should().BeOfType<PdfString>().Subject;
 
         (read.Length > 4096).Should().Be(whole);
+    }
+
+    [Theory]
+    [InlineData(PdfFileReader.MaxPlacedHeadersInValue, false)]
+    [InlineData(PdfFileReader.MaxPlacedHeadersInValue + 6, true)]
+    public void Settling_reads_a_header_rows_part_as_a_load_reads_it(int lines, bool rebuilds)
+    {
+        // Object 5's header, "5 0", lines of comment each holding a header the table places, then obj. Past the bound, a load
+        // refuses the header and rebuilds the index: settling, which the validator runs first, rebuilds it too, rather than
+        // vouch for a header the load then refuses; up to the bound, neither rebuilds (#450).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [ObjectNumber] = file.Position,
+        };
+        file.Raw("5 0");
+
+        for (var k = 0; k < lines; k++)
+        {
+            file.Raw("\n% ");
+            rows[100 + k] = file.Position;
+            var header = string.Create(CultureInfo.InvariantCulture, $"{100 + k} 0 obj ");
+            file.Raw(header + new string('x', 150 - header.Length));
+        }
+
+        file.Raw("\nobj (five)\nendobj\n");
+        file.Table(100 + lines, rows, string.Create(CultureInfo.InvariantCulture, $"/Size {100 + lines} /Root 1 0 R"));
+        using var settled = PdfDocument.Open(file.Bytes);
+        using var loaded = PdfDocument.Open(file.Bytes);
+
+        settled.Reader.SettleIndex();
+        settled.WasRepaired.Should().Be(rebuilds);
+        settled.GetObject(new PdfObjectId(ObjectNumber));
+        loaded.GetObject(new PdfObjectId(ObjectNumber));
+
+        settled.WasRepaired.Should().Be(rebuilds);
+        loaded.WasRepaired.Should().Be(rebuilds);
+    }
+
+    [Theory]
+    [InlineData("rows past the header", true)]
+    [InlineData("the row past the bound at obj's last byte", true)]
+    [InlineData("the row past the bound a byte before", false)]
+    [InlineData("obj ending the first window", true)]
+    [InlineData("obj ending the largest window", false)]
+    public void Settling_refuses_a_header_rows_part_where_a_load_refuses_it(string shape, bool placed)
+    {
+        // Object 5's header, "5 0", comment lines each holding a row the table places, then obj past the first window a load
+        // reads. A load refuses it where more than MaxPlacedHeadersInValue rows follow the place and the window that ends a
+        // byte past the row past the bound — the first window, or one grown to it — cuts it: not where the rows past the
+        // bound lie past obj, nor where that window ends at obj's last byte or later, nor where the first window ends there;
+        // and where the largest window ends at obj's last byte, the rows part it short of that window. Settling, and the
+        // validator's probe, place the header as the load does (#450).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [ObjectNumber] = file.Position,
+        };
+        var place = file.Position;
+        var (lines, length) = shape switch
+        {
+            "rows past the header" => (40, 220),
+            "obj ending the first window" => (PdfFileReader.MaxPlacedHeadersInValue + 1, 120),
+            "obj ending the largest window" => (PdfFileReader.MaxPlacedHeadersInValue + 6, 150),
+            _ => (PdfFileReader.MaxPlacedHeadersInValue, 150),
+        };
+        file.Raw("5 0");
+
+        for (var k = 0; k < lines; k++)
+        {
+            file.Raw("\n% ");
+            rows[100 + k] = file.Position;
+            var header = string.Create(CultureInfo.InvariantCulture, $"{100 + k} 0 obj ");
+            file.Raw(header + new string('x', length - header.Length));
+        }
+
+        if (shape == "obj ending the first window")
+        {
+            // A comment line that brings obj's last byte to the first window's.
+            var room = (int)(place + PdfFileReader.InitialObjectWindow - file.Position) - "\nobj".Length;
+            file.Raw("\n%" + new string('p', room - 2));
+        }
+
+        file.Raw("\nobj");
+        var objEnd = file.Position;
+
+        switch (shape)
+        {
+            case "rows past the header":
+                file.Raw(" (");
+
+                for (var k = 0; k < 40; k++)
+                {
+                    file.Raw("\n");
+                    rows[200 + k] = file.Position;
+                    file.Raw(string.Create(CultureInfo.InvariantCulture, $"{200 + k} 0 obj filler"));
+                }
+
+                file.Raw(")\nendobj\n");
+                break;
+            default:
+                if (shape.StartsWith("the row past the bound", StringComparison.Ordinal))
+                {
+                    rows[99] = objEnd - (shape.EndsWith("last byte", StringComparison.Ordinal) ? 1 : 2);
+                }
+
+                file.Raw(" (five)\nendobj\n");
+                break;
+        }
+
+        file.Table(300, rows, "/Size 300 /Root 1 0 R");
+        var guard = shape == "obj ending the largest window" ? (int)(objEnd - place) : PdfReaderLimits.Default.MaxObjectLength;
+        using var document = PdfDocument.Open(
+            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = guard } });
+        document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
+
+        document.Reader.PlaceHeader(ObjectNumber, entry, new HeaderReading(document.Reader.HeaderReadingAllowance)).Place.Should().Be(
+            placed ? HeaderPlace.AtOffset : HeaderPlace.NotFound);
+    }
+
+    [Fact]
+    public void Settling_answers_from_what_a_load_learned_where_rows_part_a_header_short_of_the_guard()
+    {
+        // Object 5's row places a header, "5 0", whose obj 90 comment lines holding rows the table places push past
+        // MaxObjectLength; object 5 is written whole a little before it. A load refuses the header at the row where the rows
+        // part it short of the guard, reports nothing, and finds the object near the row. What it learned answers settling
+        // there: no header at the row, and no guard reached (#450).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        file.Object(ObjectNumber, "(near)");
+        rows[ObjectNumber] = file.Position;
+        file.Raw("5 0");
+
+        for (var k = 0; k < 90; k++)
+        {
+            file.Raw("\n% ");
+            rows[100 + k] = file.Position;
+            var header = string.Create(CultureInfo.InvariantCulture, $"{100 + k} 0 obj ");
+            file.Raw(header + new string('x', 150 - header.Length));
+        }
+
+        file.Raw("\nobj (five)\nendobj\n");
+        file.Table(190, rows, "/Size 190 /Root 1 0 R");
+        using var document = PdfDocument.Open(
+            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 12_000 } });
+
+        document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be("near");
+        document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
+        var placement = document.Reader.PlaceHeader(ObjectNumber, entry, new HeaderReading(document.Reader.HeaderReadingAllowance));
+
+        placement.Place.Should().Be(HeaderPlace.Nearby);
+        placement.GuardAtOffset.Should().BeFalse();
+        document.WasRepaired.Should().BeFalse();
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public void Settling_answers_a_header_a_load_cut_before_as_the_load_answers_it()
+    {
+        // Objects 3 and 4 share a place whose header runs past MaxObjectLength behind comment lines; a load of 3 reaches the
+        // guard there, and what it learned answers the next reading of the place: settling, then a load of 4, reach the guard
+        // as the first load did, rebuild nothing, and report nothing more (#450).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[3] = rows[4] = file.Position;
+
+        for (var k = 0; k < 40; k++)
+        {
+            file.Raw("% " + new string('c', 100) + "\n");
+        }
+
+        file.Raw("3 0 obj (three)\nendobj\n");
+        file.Table(5, rows, "/Size 5 /Root 1 0 R");
+        using var document = PdfDocument.Open(
+            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+
+        document.GetObject(new PdfObjectId(3));
+        var reported = document.Diagnostics.Select(entry => entry.Code).ToList();
+        document.Reader.SettleIndex();
+
+        document.Diagnostics.Select(entry => entry.Code).Should().Equal(reported);
+        document.Diagnostics.Select(entry => entry.Code).Should().Contain(PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Theory]
+    [InlineData(3, 4)]
+    [InlineData(4, 3)]
+    public void A_guard_reached_on_a_header_several_rows_place_is_reported_alike_whichever_is_read_first(int first, int second)
+    {
+        // Objects 3 to 8 share a place whose header runs past MaxObjectLength behind comment lines: the guard is reported once
+        // for the place, and names none of them, whichever is read first (#451).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        var place = file.Position;
+
+        for (var number = 3; number <= 8; number++)
+        {
+            rows[number] = place;
+        }
+
+        for (var k = 0; k < 40; k++)
+        {
+            file.Raw("% " + new string('c', 100) + "\n");
+        }
+
+        file.Raw("3 0 obj (three)\nendobj\n");
+        file.Table(9, rows, "/Size 9 /Root 1 0 R");
+        using var document = PdfDocument.Open(
+            file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 } });
+
+        document.GetObject(new PdfObjectId(first));
+        document.GetObject(new PdfObjectId(second));
+
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitObject).Which.Message.Should().Be(
+            "The header of the object at this place runs past 1 KB; no object was read there. Raise PdfReaderLimits.MaxObjectLength to read past it.");
     }
 
     [Theory]

@@ -983,19 +983,30 @@ internal sealed partial class PdfFileReader
     /// that names it does, and only the nearest can name the run the header ends. Null when none does.
     /// </summary>
     /// <remarks>
-    /// The rows held since a proof last asked are sorted in first, but while a place a search near an offset tries is read,
-    /// whose rows wait until it is kept or dropped.
+    /// The rows held since a proof last asked are sorted in first, but those a place a search near an offset tries noted
+    /// while it is read, which wait until it is kept or dropped: the rows held before the place began are the file's
+    /// whatever becomes of it, and are sorted in, the mark moved to the start of what stays held (#437). The list is let go
+    /// once drained, so that a place costs the 8 bytes <see cref="SortedOffsets"/> keeps it in.
     /// </remarks>
     private long? RowNotTakenAtOrBefore(long position)
     {
-        if (_rowsNotTakenMark < 0 && _rowsNotTakenHeld is { Count: > 0 } held)
+        if (_rowsNotTakenHeld is { } held && (_rowsNotTakenMark < 0 ? held.Count : _rowsNotTakenMark) is > 0 and var ready)
         {
-            foreach (var place in held)
+            for (var i = 0; i < ready; i++)
             {
-                (_rowsNotTaken ??= new()).Add(place);
+                (_rowsNotTaken ??= new()).Add(held[i]);
             }
 
-            held.Clear();
+            if (ready == held.Count)
+            {
+                _rowsNotTakenHeld = null;
+            }
+            else
+            {
+                held.RemoveRange(0, ready);
+            }
+
+            _rowsNotTakenMark = _rowsNotTakenMark < 0 ? -1 : 0;
         }
 
         return _rowsNotTaken?.LastBefore(position + 1) is >= 0 and var at ? at : null;
@@ -1144,8 +1155,9 @@ internal sealed partial class PdfFileReader
         // A null a guard against re-entry gave says nothing of the object: it could not be read from here.
         presence = value is PdfNull && reentries != _reentries ? ObjectPresence.Unproduced : GetReferencePresence(id);
 
-        // What the object holds, or the one a chain of references from it leads to, is the guard's when a guard cut it or
-        // left it out of the index: a value the cut left, null or an integer it left whole, is none the file gave (#224). A
+        // What the object holds, or the one a chain of references from it leads to, is the guard's when a guard left it out of
+        // the index; when a guard cut it, the parse judges what the cut left — null, or a container it may have left open, is
+        // the guard's; a whole value, the file's (#224, #425). A
         // reference that names a generation its object does not carry leads to no object, whatever a guard did (#185).
         if (presence is not ObjectPresence.Unindexed and not ObjectPresence.Missing)
         {

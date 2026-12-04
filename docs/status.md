@@ -882,18 +882,21 @@ One pull request per batch, each design question put to the maintainer after mea
    40. [#411], [#424], [#425], [#416], [#456] and [#479]: an object stream's `/N`, `/First` and `/Type`, and a stream's
        `/Length`, `/Filter` and `/DecodeParms`, that a cut object holds whole or a nesting cut hides, a member read through
        a stack cut, and, which batch 28 filed, a member under another generation taken for one a guard cut, and, which
-       batch 32 filed, the reports a read the stack cut leaves behind ([#479]).
+       batch 32 filed, the reports a read the stack cut leaves behind ([#479]) — done, in [#556] (journal of 2026-12-04),
+       which filed [#557], [#558] and [#559] under M23.
    41. [#412], [#413], [#410], [#414], [#455] and [#459]: the nesting guards under `ThrowOnLimit`, the validator's walk
        and probe of object streams, the mutants of the nesting defenses [#409] left, and, which batch 28 filed, the
        validator's walks that key references by number, and, which batch 29 filed, the mutants of the chain-of-references
        defenses no test tells apart yet.
    42. [#420], [#421], [#422], [#423], [#450] and [#451]: the parser at a guard's edge — a string or a delimiter left
        undecided, a whole token's syntax report, a signed generation —, a trailer `/Root` the guard parts, and, which
-       batch 38 filed, the headers settling reads and a guard reported at a place several rows share.
+       batch 38 filed, the headers settling reads and a guard reported at a place several rows share — done, in [#541] (journal of
+       2026-12-04), which filed [#544], [#545] and [#546] under M23.
    43. [#428], [#429], [#430], [#431], [#435] and [#449]: the chain and the loads at guards — white space before a
        header, a trailer cut not taken for a section, the chain's own stop, a deferred `/Length` after a rebuild, the
        first section's report — and, which batch 38 filed, the chain's stale rows a load counts after a rebuild.
-   44. [#433], [#434] and [#437]: classic tables read on past a fault, and the tally of the rows the chain does not take.
+   44. [#433], [#434] and [#437]: classic tables read on past a fault, and the tally of the rows the chain does not take —
+       done, in [#537] (journal of 2026-12-03); it filed [#538] and [#539] under M23.
    45. [#401], [#402] and [#403]: filter reports — two that depend on how much was decoded, the retake of a deferred
        cross-reference stream's data, an object stream whose filters decode nothing — done, in [#536] (journal of
        2026-12-03).
@@ -907,7 +910,8 @@ One pull request per batch, each design question put to the maintainer after mea
        a `/Prev` leaves untried, and an imprecise naming tied past the reach of a header's number —, opened on
        2026-11-29 for the five it filed, its own batch closed.
    48. [#484]: the seeded-comparer reading swept again against .NET 11's shared framework — opened on 2026-11-30 by
-       the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code.
+       the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code — done, in its pull request
+       (journal of 2026-12-04), which filed nothing.
    49. [#516] and [#517]: the lengths of streams the stream rules of slice 4 ([#60]) judge wrongly or not at all — an
        object stream's or a cross-reference stream's `/Length` the file does not confirm, and a `stream` keyword whose
        spaces before its end of line make a sound `/Length` read as wrong —, both real-file shapes, opened on 2026-12-03
@@ -917,7 +921,8 @@ One pull request per batch, each design question put to the maintainer after mea
    50. [#531]: a rebuilt document's object streams and cross-reference streams, which the stream length rules batch 49
        widened do not reach once the index is rebuilt — a truncated object stream or cross-reference stream left without
        `stream.end-unconfirmed` —, a real-file shape, opened on 2026-12-03, alone: no open batch shares the list of judged
-       streams batch 49 wrote, and batch 39, whose rebuild it follows, is under way.
+       streams batch 49 wrote, and batch 39, whose rebuild it follows, is under way — done, in its pull request (journal
+       of 2026-12-03), which filed [#540] under M23.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1060,12 +1065,18 @@ One pull request per batch, each design question put to the maintainer after mea
      `security.permissions-invalid`; after a rebuild of an encrypted document, a reference to what an object stream the
      rebuild could not decode may hold is left unjudged, `xref.checked-in-part` counting such references. Its review, one
      round, filed [#514] under M02, placed in the third pull request, which shares its rules' files.
-   - The second pull request, annotations and destinations, on `claude/m02-slice-5`: `annotation.widget-field-missing`,
+   - The second pull request, annotations and destinations, [#521]: `annotation.widget-field-missing`,
      `destination.target-invalid` and `destination.name-unresolved`, read by one navigation walk (`NavigationWalk`) over
      the outline, `/OpenAction`, `/AA`, the pages' annotations, actions and their `/Next`, the form's fields and the
      named destinations; the `destination` family added to ADR 36's. Six documents gain a finding, each checked against
      qpdf's uncompressed output and an independent walk: names no tree defines (two LaTeX articles), pages given as names
      (two Word theses through Quartz), a page number in a local destination (wkhtmltopdf), a page outside the tree.
+   - The third pull request, metadata dates with [#514], on `claude/m02-slice-5`: `metadata.date-malformed` over every
+     value the Arlington model types as a date and nothing else, read as poppler reads one (`DateSyntax`); an encrypted
+     document's dates, or a rebuilt one's that may be ciphertext, left unjudged. [#514]'s faults of the first pull
+     request's rules mended: guards honored in the encryption dictionary and `/ID`, Revision 2's permissions, AESV4 under
+     Version 6, an update's trailer that drops the `/ID`. Three corpus documents gain the finding. The `/Info`–XMP check
+     moved to M20 by ADR 36's amendment. Review: two rounds; mutation: [#543] filed under M23.
 7. Slice 6 ([#62]): the report's JSON, its schema and documentation, the budgets restated, warmed once — done on
    2026-12-03 (journal of 2026-12-03). Settled with
    the maintainer on 2026-12-02: `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, written by
@@ -1483,4 +1494,18 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#532]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/532
 [#533]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/533
 [#534]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/534
+[#541]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/541
+[#544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/544
+[#545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/545
+[#546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/546
+[#540]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/540
+[#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
+[#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
+[#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
 [#536]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/536
+[#556]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/556
+[#557]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/557
+[#558]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/558
+[#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
+[#521]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/521
+[#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543

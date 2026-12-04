@@ -481,10 +481,16 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private static readonly SearchValues<byte> TableBytes = SearchValues.Create("0123456789+-nf\0\t\n\f\r "u8);
 
     /// <summary>
-    /// The bytes that may start a comment, the trailer keyword, a dictionary, or a <c>startxref</c> or <c>xref</c> keyword,
-    /// which ends a table's revision, among what no table holds.
+    /// The bytes that may start a comment, a name, a literal string, the trailer keyword, a dictionary, or a <c>startxref</c>
+    /// or <c>xref</c> keyword, which ends a table's revision, among what no table holds.
     /// </summary>
-    private static readonly SearchValues<byte> TrailerSearchBytes = SearchValues.Create("%t<sx"u8);
+    private static readonly SearchValues<byte> TrailerSearchBytes = SearchValues.Create("%t<sx/("u8);
+
+    /// <summary>The bytes the search for a trailer stops at within a literal string: parentheses, a backslash, an end of line.</summary>
+    private static readonly SearchValues<byte> StringSearchBytes = SearchValues.Create("()\\\r\n"u8);
+
+    /// <summary>The bytes that end a name: white space and the delimiters (ISO 32000-1, 7.2.2).</summary>
+    private static readonly SearchValues<byte> NameEndBytes = SearchValues.Create("\0\t\n\f\r ()<>[]{}/%"u8);
 
     private PdfFileSource _source;
     private readonly PdfDiagnostics _diagnostics;
@@ -1031,6 +1037,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private ScanMemo? _scanMemo;
 
+    /// <summary>Where the cross-reference streams the last rebuild's scan met start (<see cref="ScannedCrossReferenceStreams"/>).</summary>
+    private List<long>? _scannedCrossReferenceStreams;
+
     /// <summary>
     /// How many times a load answered null because the object was being loaded already, or because the object
     /// stream holding it was: that null says nothing of the object, and is not cached (#51).
@@ -1103,6 +1112,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// made deciding it rather than the file.
     /// </summary>
     private int _transientCuts;
+
+    /// <summary>
+    /// How many objects <see cref="_holdersReadAsNull"/> read as null, which <see cref="_transientCuts"/> counts too: a probe's
+    /// choice, not a guard's, which a read they moved during says nothing of a guard about (#411).
+    /// </summary>
+    private int _holderNulls;
 
     /// <summary>
     /// The objects, object streams and exceptions kept from reads <see cref="_transientCuts"/> counts, each by number, let go
@@ -1279,7 +1294,10 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </remarks>
     private SortedOffsets? _rowsNotTaken;
 
-    /// <summary>The places of rows not taken noted since a proof last asked, in the order they were noted; null until one is.</summary>
+    /// <summary>
+    /// The places of rows not taken noted since a proof last asked, in the order they were noted; null until one is, and
+    /// again once a proof drains it.
+    /// </summary>
     private List<long>? _rowsNotTakenHeld;
 
     /// <summary>How many rows not taken were noted, those held and those sorted in.</summary>
@@ -1287,10 +1305,25 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// How many places <see cref="_rowsNotTakenHeld"/> held when the reading of a place a search near an offset tries began,
-    /// which a place dropped gives back to (<see cref="RollBackIndex"/>); -1 outside such a reading, which keeps the rows
-    /// held until it ends.
+    /// which a place dropped gives back to (<see cref="RollBackIndex"/>), 0 once a proof sorted those in; -1 outside such a
+    /// reading, which keeps the rows it notes held until it ends.
     /// </summary>
     private int _rowsNotTakenMark = -1;
+
+    /// <summary>
+    /// Where the sections whose rows not taken were noted start, in the file: one read again there notes none again
+    /// (<see cref="NoteRowNotTaken"/>, #437). Null until a section is read; let go once the chain is read.
+    /// </summary>
+    private HashSet<long>? _rowsNotedAt;
+
+    /// <summary>Whether the section being read was read before where it starts, so that it notes no row not taken.</summary>
+    private bool _rowsNotedAgain;
+
+    /// <summary>
+    /// Where the place a search near an offset tries starts, while it is read, when its reading added it to
+    /// <see cref="_rowsNotedAt"/>, which a place dropped takes it out of; -1 otherwise.
+    /// </summary>
+    private long _placeRowsNotedAt = -1;
 
     /// <summary>Whether a row the chain did not take found the rows noted at the bound, which reported the guard.</summary>
     private bool _rowsNotTakenFull;
@@ -1348,6 +1381,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// after it.
     /// </summary>
     private bool _rowsLostPast;
+
+    /// <summary>
+    /// Whether the row that is no row the classic table being read last met left rows of its subsection unread, which the
+    /// lexer then reads as headers and rows (<see cref="TryReadClassicTable"/>, #433).
+    /// </summary>
+    private bool _faultLeftRows;
 
     /// <summary>
     /// Where the index first had no room for an object number, <see cref="PdfReaderLimits.MaxIndexEntries"/> reached: the
@@ -1749,6 +1788,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             _holdersReadAsNull.Contains(held.ObjectStreamNumber))
         {
             _transientCuts++;
+            _holderNulls++;
             _reentries++;
             return PdfNull.Instance;
         }
@@ -2318,6 +2358,18 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         return true;
     }
 
+    /// <summary>Gets where the counts of the cuts a read keeps for itself alone stand now (<see cref="CutTransientlySince"/>).</summary>
+    internal TransientCutMark TransientCuts => new(_nestingCuts, _transientCuts, _holderNulls);
+
+    /// <summary>
+    /// Determines whether a guard cut a load, or a parse, for the read in progress alone since <paramref name="mark"/> —
+    /// <see cref="PdfReaderLimits.MaxNestedLoads"/>, or the thread's stack (#163) —, and no probe's choice of what to read as
+    /// null moved meanwhile: what was read since may be what the cut made of it, which a read from a shallower place, or on
+    /// a thread with room, reads whole, and a fault it seems to hold is none of the file's (#411, #479).
+    /// </summary>
+    internal bool CutTransientlySince(TransientCutMark mark) =>
+        (mark.Nesting != _nestingCuts || mark.Transient != _transientCuts) && mark.Holders == _holderNulls;
+
     /// <summary>
     /// Gives how deep the read that started from <paramref name="depthBase"/> loads in flight went, the counts of cuts it
     /// started with being <paramref name="nestingCuts"/> and <paramref name="transientCuts"/>.
@@ -2470,10 +2522,14 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// Determines whether <paramref name="id"/> names a generation other than the one the object of its number carries, once
-    /// read: a reference to an object the file does not define.
+    /// read — or, before it is read, the one an object stream's member carries, 0 (ISO 32000-1, 7.5.7), which its entry
+    /// says whether or not a guard leaves its object stream unread (#456): a reference to an object the file does not
+    /// define.
     /// </summary>
     internal bool NamesAnotherGeneration(PdfObjectId id) =>
-        _carriedGenerations.TryGetValue(id.Number, out var carried) && carried != id.Generation;
+        _carriedGenerations.TryGetValue(id.Number, out var carried)
+            ? carried != id.Generation
+            : id.Generation != 0 && _xref.TryGet(id.Number, out var entry) && entry.Kind == XRefEntryKind.Compressed;
 
     /// <summary>
     /// Determines whether object <paramref name="number"/> is one a guard cut, or left out of the index: what
@@ -2481,6 +2537,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// already — the validator's walk of the object streams' dependencies, which follows it as decoding does (#277).
     /// </summary>
     internal bool IsLeftByGuard(int number) => IsCutAtLimit(number) || GetPresence(number) == ObjectPresence.Unindexed;
+
+    /// <summary>
+    /// Gets where the cross-reference streams the rebuild's scan met start, in the order of the file, once the index was
+    /// rebuilt: those it merged trailers from, attached files' aside (<see cref="ScannedTrailers.Streams"/>), 8 bytes each.
+    /// Empty where the index was not rebuilt: only a rebuild, which marks the document repaired once and for all, sets it.
+    /// </summary>
+    internal IReadOnlyList<long> ScannedCrossReferenceStreams => _scannedCrossReferenceStreams ?? [];
 
     /// <summary>
     /// Determines whether object <paramref name="number"/>, as it was read, is a stream whose length the file did not
@@ -2688,6 +2751,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _xref.Release();
         _chainIndex = null;
         _scanMemo = null;
+        _scannedCrossReferenceStreams = null;
         _cutTrailer = null;
 
         // What it noted of each object grows with a damaged file, past what the file weighs: nothing reads it once closed.
