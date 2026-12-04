@@ -23,6 +23,13 @@ public class ReaderLimitsTests
     /// <summary>The data of attached file 20 in <see cref="MissedLengths"/>, which spells object 77.</summary>
     private const string MissedData = "77 0 obj (inner) endobj\n";
 
+    /// <summary>
+    /// Attached file 30 in <see cref="MissedLengths"/>, whose direct length is wrong: a PDF file whose startxref names its own
+    /// table, its end-of-file marker before its stream's endstream.
+    /// </summary>
+    private const string AttachedBeforeLength =
+        "30 0 obj\n<< /Type /EmbeddedFile /Length 5 >>\nstream\n%PDF-1.4\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n9\n%%EOF\nendstream\nendobj\n";
+
     /// <summary>A guard for each bound of <see cref="PdfReaderLimits"/>, the trailer's reached three ways.</summary>
     public static TheoryData<string> Guards =>
         ["decoded stream", "stream length", "object", "section length", "section count", "trailer", "cross-reference stream", "rebuilt cross-reference stream", "index entries", "filter chain", "rebuild reads", "object-stream decodes", "nesting depth", "nested loads"];
@@ -2700,6 +2707,32 @@ public class ReaderLimitsTests
         using var document = PdfDocument.Open(file);
 
         file.Length.Should().Be((confirmedFirst ? 66_276 : where == "before it" ? 66_136 : 66_218) + padding);
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.GetPresence(77).Should().Be(confirmed ? ObjectPresence.Missing : ObjectPresence.Defined);
+    }
+
+    [Theory]
+    [InlineData(82, true, false)]
+    [InlineData(83, true, true)]
+    [InlineData(83, false, true)]
+    public void A_search_for_an_endstream_charges_its_reads_past_a_marker_to_none_of_the_bound_the_searches_for_lengths_share(
+        int padding, bool cut, bool confirmed)
+    {
+        // The case above with the length's object before stream 20, and attached file 30 between the fourth miss and it: its
+        // direct length wrong, the scan ends its data where its own bytes do, searching for its first endstream from its data's
+        // start (#512). With 82 bytes of padding, the misses read exactly the bound, and the scan reads stream 20's data as the
+        // bytes give it, object 77 taken there; with 83, a byte short of it, and the scan confirms the stream. The source gives
+        // the scan's read of the whole file up to object 30's own end-of-file marker: the search for its endstream reads the 64
+        // bytes past that marker from the file, to tell whether it ends a revision, and charges them to no budget — charged to
+        // the searches for lengths' objects, they would reach the bound before object 21 is read (#391).
+        var file = MissedLengths(4, "before it", prefix: 25, padding: padding, attachedBeforeLength: true);
+        var marker = OffsetOf(file, "%%EOF\nendstream") + "%%EOF".Length;
+        using var source = new ShortCountSource(file, (offset, held) => cut && offset == 0 && held == file.Length ? marker : held);
+
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        file.Length.Should().Be(66_136 + AttachedBeforeLength.Length + padding);
+        source.ShortReads.Should().Be(cut ? 1 : 0);
         document.WasRepaired.Should().BeTrue();
         document.Reader.GetPresence(77).Should().Be(confirmed ? ObjectPresence.Missing : ObjectPresence.Defined);
     }
@@ -9543,10 +9576,12 @@ public class ReaderLimitsTests
     /// trailer, and an end-of-file marker where <paramref name="marked"/>. Object 21, the length's object of stream 20, lies
     /// <paramref name="where"/>: right after it, before it, past a line after it, or past the comment lines after it. Where
     /// <paramref name="confirmedFirst"/>, stream 15, whose length object 16 before it confirms, comes before the misses, and an
-    /// end-of-file marker that an endstream follows comes after each.
+    /// end-of-file marker that an endstream follows comes after each. Where <paramref name="attachedBeforeLength"/>, attached file
+    /// 30, whose direct length is wrong and whose own end-of-file marker ends its data, comes after the misses, before object 21
+    /// where that lies before stream 20.
     /// </summary>
     private static byte[] MissedLengths(
-        int misses, string where = "right after it", string? named = null, bool marked = true, int prefix = 2000, int padding = 0, bool confirmedFirst = false)
+        int misses, string where = "right after it", string? named = null, bool marked = true, int prefix = 2000, int padding = 0, bool confirmedFirst = false, bool attachedBeforeLength = false)
     {
         var length = string.Create(CultureInfo.InvariantCulture, $"21 0 obj\n{MissedData.Length}\nendobj\n");
         var text = new StringBuilder("%PDF-1.7\n1 0 obj\n" + Catalog + "\nendobj\n2 0 obj\n" + Pages + "\nendobj\n%").Append('-', prefix).Append('\n');
@@ -9564,6 +9599,7 @@ public class ReaderLimitsTests
                 .Append(confirmedFirst ? "%%EOF\nendstream\n" : "");
         }
 
+        text.Append(attachedBeforeLength ? AttachedBeforeLength : "");
         text.Append(where == "before it" ? length : "").Append("20 0 obj\n<< /Type /EmbeddedFile /Length 21 0 R >>\nstream\n").Append(MissedData)
             .Append("endstream\nendobj\n").Append(where == "right after it" ? length : where == "past a line after it" ? "%" + new string('-', 80) + "\n" + length : "");
 

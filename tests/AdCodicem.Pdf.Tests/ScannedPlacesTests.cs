@@ -2479,6 +2479,49 @@ public class ScannedPlacesTests
         Headers(cut, 0, cut.WholeUntil).Select(header => header.Number).Should().Equal(1, 2, 5, 9, 7);
     }
 
+    [Fact]
+    public void Headers_past_an_attached_file_met_while_a_stream_s_length_is_awaited_stay_in_the_data_where_a_short_read_hid_its_endstream()
+    {
+        // Stream 3 lost the object that holds its length, and its data opens with object 5's header, whose data, a PDF file
+        // whose bytes end it, ends at the first endstream past there; objects 6, which holds object 5's length, and 7 follow,
+        // before stream 3's own endstream, and the row for object 7 lies 3 bytes before its header. A comment of 70,000 bytes
+        // keeps the reads that open the file off a read of the whole file. Read whole, the scan's search for stream 3's
+        // endstream finds the attached file's, and object 7's header is held as taken between objects. The source gives the
+        // read of the whole file up to 20 bytes into the attached file's data, and the search's read past there one byte: the
+        // search ends at the end of the file, and object 7's header is held as taken in stream 3's data, which neither the
+        // attached file's end nor object 5's length past it ends — the reader cannot tell it lies between objects (#512).
+        var file = new HandWrittenFile();
+        file.Raw("%" + new string('-', 70_000) + "\n");
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages) };
+        rows[3] = file.Position;
+        file.Raw("3 0 obj\n<< /Length 8 0 R >>\nstream\n");
+        rows[5] = file.Position;
+        file.Raw("5 0 obj\n<< /Length 6 0 R >>\nstream\n");
+        var attached = file.Position;
+        const string Body = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n";
+        file.Raw(Body + "xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\n");
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{Body.Length}\n%%EOF\nendstream\nendobj\n"));
+        rows[6] = file.Object(6, "0");
+        var seven = file.Object(7, "(seven)");
+        rows[7] = seven - 3;
+        file.Raw("endstream\nendobj\n");
+        file.Table(8, rows, "/Size 8 /Root 1 0 R");
+        var bytes = file.Bytes;
+        var cut = (int)attached + 20;
+        using var whole = PdfDocument.Open(bytes);
+        using var document = PdfDocument.Open(
+            new ShortCountSource(bytes, (offset, held) => offset == 0 && held == bytes.Length ? cut : offset > attached && offset < cut ? 1 : held),
+            options: null,
+            ownsSource: true);
+
+        whole.Reader.GetScanMemo().TryGetHeaderAt(seven, out var sound).Should().BeTrue();
+        document.Reader.GetScanMemo().TryGetHeaderAt(seven, out var hidden).Should().BeTrue();
+
+        (sound.Kind, hidden.Kind).Should().Be((ScannedPlaceKind.Clean, ScannedPlaceKind.Raw));
+        new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.Location.Object == new PdfObjectId(7))
+            .Which.RuleId.Should().Be(PdfValidationRuleIds.XRefEntryUnconfirmed);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
