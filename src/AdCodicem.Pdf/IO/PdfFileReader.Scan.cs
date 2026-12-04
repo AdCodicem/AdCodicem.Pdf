@@ -1489,15 +1489,28 @@ internal sealed partial class PdfFileReader
             return end + StreamEnds.EndStreamKeyword.Length;
         }
 
-        end = NestedFileEnd(dataStart, span, windowStart, ref scan, out var marker);
+        Span<long> starts = stackalloc long[NestOpenStarts];
+        end = NestedFileEnd(dataStart, span, windowStart, ref scan, starts, out var open, out var closedTo, out var marker);
 
         if (end >= 0)
         {
             return marker < 0 || NamesOwnSection(dataStart, marker + EndOfFileMarker.Length, span, windowStart) ? end + StreamEnds.EndStreamKeyword.Length : -1;
         }
 
-        return end == NestUnended && unbounded && IsCutInAttachedFile(dataStart, span, windowStart, ref scan) ? _source.Length : -1;
+        return end == NestUnended && unbounded && IsCutInAttachedFile(dataStart, starts[..open], closedTo, span, windowStart, ref scan) ? _source.Length : -1;
     }
+
+    /// <summary>
+    /// How many starts of the files the attached data attaches in turn, still open, <see cref="NestedFileEnd"/> keeps, the
+    /// outermost first: those whose sections the file's last <c>startxref</c> may name where the file is cut inside them
+    /// (<see cref="IsCutInAttachedFile"/>).
+    /// </summary>
+    /// <remarks>
+    /// Not a guard (ADR 34): the starts are read only where the file is taken for cut inside an attached file, and a
+    /// <c>startxref</c> of a file nested deeper than this, which none of the starts kept names, leaves the attached file's
+    /// data read as the bytes give it, a confirmation lost, never a wrong one (<see cref="AttachedFileEnd"/>).
+    /// </remarks>
+    private const int NestOpenStarts = 8;
 
     /// <summary><see cref="NestedFileEnd"/> where the data runs to the end of the file.</summary>
     private const long NestUnended = -1;
@@ -1548,6 +1561,7 @@ internal sealed partial class PdfFileReader
     /// <see cref="LengthSearchReadPasses"/> readings of the file), end the walk.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The end of a file the attached file attaches whole, raw, is then none of its own, nor a marker the attached file's
     /// incremental update follows, nor a first-page trailer's: an object header follows those. The bytes come from the piece
     /// the scan holds where it holds a read whole, from the file otherwise, in reads that grow from <see cref="XRefWindow"/>
@@ -1555,21 +1569,34 @@ internal sealed partial class PdfFileReader
     /// one before, so that where the reads end changes nothing. A walk reads from the data's start to its end; the data so
     /// ended is passed, and the next walk starts past it, but where the attached file's <c>startxref</c> names none of its
     /// sections, the data is read as the bytes give it, and the walk from a nested file's start reads again what the one
-    /// before read: the reads' bound keeps a file of nested starts to a few readings of it. Not a guard
-    /// (<see cref="AttachedFileEnd"/>).
+    /// before read: the reads' bound keeps a file of nested starts to a few readings of it. A read the source serves counts
+    /// whole, one from the piece the scan holds as far as the walk tries it, so that the walks of a small file, whose reads
+    /// that piece holds to the file's end, count the bytes they try, not that end. Not a guard (<see cref="AttachedFileEnd"/>).
+    /// </para>
+    /// <para>
+    /// Where none ends the data, <paramref name="closedTo"/> tells where the last file the data attaches in turn ended, and
+    /// <paramref name="starts"/> where those still open start, the outermost <paramref name="open"/> of them, at most as many
+    /// as it holds (<see cref="NestOpenStarts"/>): what tells a nested file's <c>startxref</c> from the document's
+    /// (<see cref="IsCutInAttachedFile"/>).
+    /// </para>
     /// </remarks>
     /// <param name="dataStart">Where the attached file's data starts.</param>
     /// <param name="span">The piece the scan holds.</param>
     /// <param name="windowStart">Where the piece starts in the file.</param>
     /// <param name="scan">Where the scan stands.</param>
+    /// <param name="starts">Where the files the data attaches in turn start, those still open, the outermost first.</param>
+    /// <param name="open">How many of <paramref name="starts"/> are still open.</param>
+    /// <param name="closedTo">Where the <c>endstream</c> that ended the last file the data attaches in turn lies, or -1.</param>
     /// <param name="marker">Where the end-of-file marker before the <c>endstream</c> found starts, or -1.</param>
-    private long NestedFileEnd(long dataStart, ReadOnlySpan<byte> span, long windowStart, ref ScanState scan, out long marker)
+    private long NestedFileEnd(long dataStart, ReadOnlySpan<byte> span, long windowStart, ref ScanState scan, Span<long> starts, out int open, out long closedTo, out long marker)
     {
         marker = -1;
+        closedTo = -1;
+        open = 0;
         var holdsHeader = false;
         var depth = 1L;
         var pending = -1L;
-        var open = -1L;
+        var awaited = -1L;
         var first = true;
         var position = dataStart;
         var from = 0;
@@ -1581,7 +1608,7 @@ internal sealed partial class PdfFileReader
             var held = position >= windowStart && position - windowStart + asked <= span.Length;
             using var window = held ? PdfWindow.Empty : _source.GetWindow(position, asked);
             var bytes = held ? span.Slice((int)(position - windowStart), asked) : window.Memory.Span;
-            scan.NestRead += bytes.Length;
+            scan.NestRead += held ? 0 : bytes.Length;
             var last = position + asked >= _source.Length;
 
             if (bytes.Length < asked)
@@ -1596,9 +1623,10 @@ internal sealed partial class PdfFileReader
                 var found = bytes[from..].IndexOf(StreamEnds.EndStreamKeyword);
                 var ends = found >= 0 && from + found < done;
                 var to = ends ? from + found : Math.Max(from, done);
-                depth += CountAttachedStarts(bytes, from, to);
+                scan.NestRead += held ? (ends ? to + StreamEnds.EndStreamKeyword.Length : to) - from : 0;
+                depth += CountAttachedStarts(bytes, position, from, to, starts, depth);
 
-                if (LosesStream(bytes, position, from, to, ends, ref open, out var early))
+                if (LosesStream(bytes, position, from, to, ends, ref awaited, out var early))
                 {
                     return NestLost;
                 }
@@ -1624,10 +1652,15 @@ internal sealed partial class PdfFileReader
                     break;
                 }
 
-                if ((pending >= 0 || early) && --depth == 0)
+                if (pending >= 0 || early)
                 {
-                    marker = pending;
-                    return position + to;
+                    if (--depth == 0)
+                    {
+                        marker = pending;
+                        return position + to;
+                    }
+
+                    closedTo = position + to;
                 }
 
                 if (first && !holdsHeader && pending < 0)
@@ -1642,6 +1675,7 @@ internal sealed partial class PdfFileReader
 
             if (last)
             {
+                open = (int)Math.Min(depth - 1, starts.Length);
                 return NestUnended;
             }
 
@@ -1738,20 +1772,30 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Counts the file headers <c>%PDF-</c> and <c>%FDF-</c> that start between <paramref name="from"/> and
-    /// <paramref name="to"/> in <paramref name="bytes"/> where a <c>stream</c> keyword, a whole token, then white space alone
-    /// within the <see cref="PdfObjectParser.EndObjLookahead"/> bytes before them, precede them, as an attached file's data
-    /// starts (<see cref="StartsAttachedFile"/>): the keyword whose start or the byte before it <paramref name="bytes"/> do
-    /// not hold is not told.
+    /// <paramref name="to"/> in <paramref name="bytes"/>, read from <paramref name="position"/>, where a <c>stream</c>
+    /// keyword, a whole token, then white space alone within the <see cref="PdfObjectParser.EndObjLookahead"/> bytes before
+    /// them, precede them, as an attached file's data starts (<see cref="StartsAttachedFile"/>): the keyword whose start or
+    /// the byte before it <paramref name="bytes"/> do not hold is not told. Each start found is kept in
+    /// <paramref name="starts"/> at the nesting <paramref name="depth"/> it opens, less 1, where it holds that many.
     /// </summary>
-    private static int CountAttachedStarts(ReadOnlySpan<byte> bytes, int from, int to)
+    private static int CountAttachedStarts(ReadOnlySpan<byte> bytes, long position, int from, int to, Span<long> starts, long depth)
     {
         var count = 0;
 
-        for (var at = from; at < to && bytes[at..to].IndexOf((byte)'%') is var found and >= 0; at += found + 1)
-        {
-            var header = at + found;
+        // Both headers end with the same three bytes, which a vectorized search finds where a search for every percent sign
+        // would stop at each byte of a comment's padding; the "DF-" of a header that starts before to ends by to + 4.
+        var searched = bytes[..Math.Min(bytes.Length, to + 4)];
 
-            if (!bytes[header..].StartsWith("%PDF-"u8) && !bytes[header..].StartsWith("%FDF-"u8))
+        for (var at = from + 2; at < searched.Length && searched[at..].IndexOf("DF-"u8) is var found and >= 0; at += found + 1)
+        {
+            var header = at + found - 2;
+
+            if (header >= to)
+            {
+                break;
+            }
+
+            if (searched[header] != (byte)'%' || (searched[header + 1] != (byte)'P' && searched[header + 1] != (byte)'F'))
             {
                 continue;
             }
@@ -1767,6 +1811,11 @@ internal sealed partial class PdfFileReader
 
             if (keywordEnd < header && keyword > 0 && bytes[keyword..keywordEnd].SequenceEqual("stream"u8) && !PdfCharacters.IsRegular(bytes[keyword - 1]))
             {
+                if (depth - 1 + count < starts.Length)
+                {
+                    starts[(int)(depth - 1 + count)] = position + header;
+                }
+
                 count++;
             }
         }
@@ -1836,24 +1885,52 @@ internal sealed partial class PdfFileReader
     /// whose end its nesting does not give (<see cref="NestedFileEnd"/>): the last <c>startxref</c> of the file, within its
     /// last <see cref="TailSearchLength"/> bytes, the one a reader opens the file from, lies before that start, or there is
     /// none, or none an offset the end of the file does not cut follows, the document's own lost with the file's end; or it
-    /// names, read from that start, a section of the attached file (<see cref="NamesAttachedSection"/>), the file
-    /// cut past the attached file's own <c>startxref</c>. A <c>startxref</c> of the document's names, read from there, no
-    /// section but by a coincidence: the document's end is the file's, and its objects past the attached data are its own.
+    /// lies before <paramref name="closedTo"/>, where a file the data attaches in turn ended, a <c>startxref</c> of a file
+    /// nested there; or it names a section of a file the data attaches in turn that is still open at the end of the file,
+    /// read from where that file starts (<paramref name="starts"/>, the innermost tried first), or, where it names, read
+    /// from the start of the file, no section of the document's, a section of the attached file
+    /// (<see cref="NamesAttachedSection"/>): the file cut past that file's own <c>startxref</c>. The document's
+    /// <c>startxref</c> names, read from an attached file's start, no section but by a coincidence: the document's end is
+    /// the file's, and its objects past the attached data are its own.
     /// </summary>
-    private bool IsCutInAttachedFile(long dataStart, ReadOnlySpan<byte> span, long windowStart, ref ScanState scan)
+    /// <remarks>
+    /// A document's last <c>startxref</c> comes past the end of every file the data attaches in turn that the walk counted,
+    /// and names a section the document wrote past its header: an offset of 0 names none of the document's. A file attached
+    /// in turn that is still open at the end of the file is one the file is cut inside, or one whose end was lost too, and
+    /// its sections are tried before the document's. The attached file's own data, which the walk did not end, is cut, or
+    /// lost its end to a damage that leaves the document's end the file's: a <c>startxref</c> that names, read from the
+    /// start of the file, a section of the document's is the document's, as a linearized document's last one names its
+    /// first-page section at the offset where an attached file written alike has its own.
+    /// </remarks>
+    private bool IsCutInAttachedFile(long dataStart, ReadOnlySpan<long> starts, long closedTo, ReadOnlySpan<byte> span, long windowStart, ref ScanState scan)
     {
         if (scan.TailStartXRefAt == ScanState.TailUnread)
         {
             ReadTailStartXRef(ref scan);
         }
 
-        if (scan.TailStartXRefAt == ScanState.TailUntold)
+        var at = scan.TailStartXRefAt;
+        var offset = scan.TailStartXRefOffset;
+
+        if (at == ScanState.TailUntold)
         {
             return false;
         }
 
-        return scan.TailStartXRefAt < dataStart || scan.TailStartXRefOffset < 0 ||
-            NamesAttachedSection(dataStart, scan.TailStartXRefOffset, scan.TailStartXRefAt, span, windowStart);
+        if (at < dataStart || offset < 0 || at < closedTo)
+        {
+            return true;
+        }
+
+        for (var level = starts.Length - 1; level >= 0; level--)
+        {
+            if (NamesAttachedSection(starts[level], offset, at, span, windowStart))
+            {
+                return true;
+            }
+        }
+
+        return !(offset > 0 && NamesAttachedSection(0, offset, dataStart, span, windowStart)) && NamesAttachedSection(dataStart, offset, at, span, windowStart);
     }
 
     /// <summary>
@@ -1917,10 +1994,11 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
-    /// Determines whether <paramref name="offset"/>, read from <paramref name="dataStart"/> as an attached file's offsets
-    /// are, names a cross-reference section of that file before its <c>startxref</c> at <paramref name="before"/>: an
-    /// <c>xref</c> keyword, or the header of a cross-reference stream, within the <see cref="PdfObjectParser.EndObjLookahead"/>
-    /// bytes there, from the piece the scan holds where it holds them, from the file otherwise. An offset of 0 names the
+    /// Determines whether <paramref name="offset"/>, read from <paramref name="dataStart"/> as the offsets of the file that
+    /// starts there are — an attached file's, or the document's from 0 —, names a cross-reference section of that file
+    /// before its <c>startxref</c> at <paramref name="before"/>: an <c>xref</c> keyword, or the header of a cross-reference
+    /// stream, within the <see cref="PdfObjectParser.EndObjLookahead"/> bytes there, from the piece the scan holds where it
+    /// holds them, from the file otherwise. An offset of 0 names the
     /// file's header, as a linearized file's first-page trailer writes it: the first-page section that follows the file's
     /// linearization dictionary, where its first object is one, and no section otherwise.
     /// </summary>
@@ -3856,7 +3934,8 @@ internal sealed partial class PdfFileReader
 
         /// <summary>
         /// How many bytes the walks that tell where an attached file's data ends by its nesting read (<see cref="NestedFileEnd"/>),
-        /// which <see cref="LengthSearchReadBound"/> bounds.
+        /// a read the source serves whole, one from the piece the scan holds as far as a walk tries it, which
+        /// <see cref="LengthSearchReadBound"/> bounds.
         /// </summary>
         public long NestRead;
 
