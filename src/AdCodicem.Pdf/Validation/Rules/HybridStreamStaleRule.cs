@@ -26,12 +26,12 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// wrote it, as its <c>/Size</c> is judged there (<see cref="SizeWrongRule"/>): the sections between are every one the
 /// chain read past it, a table between that names it again among them, whose rows come after the stream's all the same.
 /// Only a section the chain read, where it was named or found moved, counts: one it could not read gives no row, and a
-/// naming again reads nothing. A stream that starts past the oldest table that names it is passed over, nothing judged: an
-/// appended revision writes its stream, then its table, and the rule takes that table for the revision that wrote the
-/// stream only where the stream lies before it. An older table's <c>/XRefStm</c> gone stale toward a newer revision's
-/// stream, which the newer table names as its own, is so passed over; so are a linearized file's first-page table, which
-/// names its own revision's stream written past it, and a table older than the stream that names it too, whose naming is
-/// then the oldest, where a copy past updates should be reported (#473).
+/// naming again reads nothing. The oldest naming is the oldest a table of the revision that wrote the stream could make
+/// (<see cref="MayHaveWritten"/>): an appended revision writes its stream, then its table, so that a table older than the
+/// stream that names it — an <c>/XRefStm</c> gone stale toward a newer revision's stream, which the newer table names as
+/// its own — is not taken for it, and a linearized file's first-page table, which names its own revision's stream written
+/// past it, is, by its <c>/Prev</c>, which points forward (#473). A stream no such table names is passed over, nothing
+/// judged.
 /// </para>
 /// <para>
 /// A stream that an older section's <c>/Prev</c> reads again, one that starts before that section, is an older revision's,
@@ -64,16 +64,18 @@ internal sealed class HybridStreamStaleRule : IValidationRule
     {
         var sections = context.Structure.Sections;
 
-        // The oldest naming again of each hybrid file's stream: the first met from the oldest section on, made only for a chain
-        // that names a stream again.
+        // The oldest naming again of each hybrid file's stream that a revision writing the stream could make: the first met
+        // from the oldest section on, made only for a chain that names a stream again (#473).
         Dictionary<XRefSectionRecord, int>? oldest = null;
+        Dictionary<long, long>? previousOf = null;
 
         for (var index = sections.Count - 1; index >= 0; index--)
         {
-            if (sections[index] is { State: XRefSectionState.NamedAgain, ReadAs: { IsHybridStream: true } stream })
+            if (sections[index] is { State: XRefSectionState.NamedAgain, ReadAs: { IsHybridStream: true } stream } naming &&
+                (oldest is null || !oldest.ContainsKey(stream)) && MayHaveWritten(naming.NamedFrom, stream, sections, ref previousOf))
             {
                 oldest ??= new(ReferenceEqualityComparer.Instance);
-                oldest.TryAdd(stream, index);
+                oldest.Add(stream, index);
             }
         }
 
@@ -112,13 +114,9 @@ internal sealed class HybridStreamStaleRule : IValidationRule
 
             var between = readBefore[table] - readBefore[index + 1];
 
-            // An appended revision writes its stream, then its table: a stream that starts past the oldest table that names
-            // it is taken for a newer revision's, that table's /XRefStm for the stale link, not the newer's copy, and
-            // passed over, a linearized file's first-page table among those, which names its own revision's stream past it
-            // (#473).
             // Past the report's room, the stream is counted, its finding not written (#168): there are as many as the chain
             // reads hybrid files' streams.
-            if (between <= 0 || stream.Offset > sections[table].Offset || !context.HasRoomFor(this))
+            if (between <= 0 || !context.HasRoomFor(this))
             {
                 continue;
             }
@@ -140,6 +138,46 @@ internal sealed class HybridStreamStaleRule : IValidationRule
                     $"The /XRefStm of the cross-reference table at offset {stream.NamedFrom} names the cross-reference stream at offset {stream.Offset}, which the older table at offset {olderFrom} names too: read with the newer table, the stream's rows stand over those of {Between(between, sections[first])}, and an object both give reads as the stream gives it."),
                 "Name through /XRefStm only the cross-reference stream of the table's own revision: remove the /XRefStm the newer table copies from an older trailer, or point it at the stream of its own revision.");
         }
+    }
+
+    /// <summary>
+    /// Determines whether the table at <paramref name="table"/>, whose <c>/XRefStm</c> names <paramref name="stream"/> again,
+    /// may belong to the revision that wrote the stream: an appended revision writes its stream, then its table, so that a
+    /// table the stream starts before may; and a linearized file's first-page table, written before its revision's stream,
+    /// names through <c>/Prev</c> a section past it, where appended updates point <c>/Prev</c> backward (ISO 32000-1,
+    /// Annex F). An older table whose <c>/XRefStm</c> has gone stale toward a newer revision's stream may not, nor one older
+    /// than the stream that names it too (#473).
+    /// </summary>
+    /// <param name="table">Where the table lies, in the file.</param>
+    /// <param name="stream">The record of the stream the chain read.</param>
+    /// <param name="sections">The chain's records.</param>
+    /// <param name="previousOf">
+    /// Where the section each table's <c>/Prev</c> led the chain to lies, by the table's offset: made at the first table
+    /// before its stream, in one pass over the records.
+    /// </param>
+    private static bool MayHaveWritten(
+        long table, XRefSectionRecord stream, IReadOnlyList<XRefSectionRecord> sections, ref Dictionary<long, long>? previousOf)
+    {
+        if (stream.Offset < table)
+        {
+            return true;
+        }
+
+        if (previousOf is null)
+        {
+            previousOf = new(SeededComparer.Instance);
+
+            foreach (var section in sections)
+            {
+                // Only a section the chain found there, or found moved: a /Prev that led nowhere tells no first-page table.
+                if (section.NamedBy == "/Prev" && section.NamedFrom >= 0 && IsRead(section))
+                {
+                    previousOf.TryAdd(section.NamedFrom, section.Offset);
+                }
+            }
+        }
+
+        return previousOf.TryGetValue(table, out var previous) && previous > stream.Offset;
     }
 
     /// <summary>

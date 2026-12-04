@@ -183,6 +183,13 @@ internal sealed class FileStructure
     public void Add(XRefSectionRecord section) => _sections.Add(section);
 
     /// <summary>
+    /// Forgets the records made since the structure held <paramref name="count"/>: what the reading of a place the search near
+    /// an offset dropped recorded (#472).
+    /// </summary>
+    /// <param name="count">How many records the structure held before that reading.</param>
+    public void ForgetFrom(int count) => _sections.RemoveRange(count, _sections.Count - count);
+
+    /// <summary>
     /// Puts <paramref name="replacement"/> where <paramref name="section"/>, a section the chain named, is recorded: an
     /// <c>/XRefStm</c>'s reading in the stream's place that becomes the naming of what its table's <c>/Prev</c> read (#156).
     /// </summary>

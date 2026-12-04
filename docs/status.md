@@ -914,7 +914,8 @@ One pull request per batch, each design question put to the maintainer after mea
        telling an older stream in the search near a `/Prev` (its side, its trailer's lexing, a dropped stream's
        reports), the stale rule in a linearized file and past a table older than the stream, the shapes the search near
        a `/Prev` leaves untried, and an imprecise naming tied past the reach of a header's number —, opened on
-       2026-11-29 for the five it filed, its own batch closed.
+       2026-11-29 for the five it filed, its own batch closed — done, in [#565] (journal of 2026-12-04); [#474] left as
+       the maintainer chose that day, [#475] on the record `main` held; it filed [#563] under M23.
    48. [#484]: the seeded-comparer reading swept again against .NET 11's shared framework — opened on 2026-11-30 by
        the move to `net11.0` (ADR 56), alone, no open batch sharing that test's code — done, in its pull request
        (journal of 2026-12-04), which filed nothing.
@@ -1522,3 +1523,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#530]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/530
 [#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
+[#565]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/565
+[#563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/563

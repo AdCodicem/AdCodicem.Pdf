@@ -337,7 +337,9 @@ internal sealed partial class PdfFileReader
     /// <see cref="WithdrawReportsSince"/>. It copies what it records: it is taken as a rebuild's scan begins — brought past
     /// the scan to mark the loads in flight and their finish (<see cref="BringForward"/>) —, as the expansion of the object
     /// streams of a rebuild run with no load in flight begins (<see cref="ExpandEachObjectStream"/>), and as each finish after
-    /// one the source failed begins: twice a document at most, and once more for each rebuild or finish the source fails.
+    /// one the source failed begins: twice a document at most, and once more for each rebuild or finish the source fails;
+    /// and as the chain reads a place the search near a hybrid table's <c>/Prev</c> tries that may give way to the table that
+    /// tells it, within <see cref="MaxRelocationCandidates"/>, while the chain's reports are few (#472).
     /// </summary>
     private ReportsMark MarkReports() => new(
         _diagnostics.GetMarkWithDecodingReports(),

@@ -348,8 +348,10 @@ internal sealed partial class PdfFileReader
 
             // A row the section gives for the stream the table before it read through /XRefStm, read where it is named or where
             // its search finds it, tells that stream the section's own revision's, should its /Prev reach it; that search passes
-            // over the stream the table before it gives a row for (#466).
-            _watchedStream = streamsPlace is { Kind: XRefSectionKind.Stream } ? streamsPlace : null;
+            // over the stream the table before it gives a row for (#466). So does a row for the stream that table's /XRefStm
+            // named again, a newer table having copied it and read it first (#471).
+            _watchedStream = streamsPlace is { Kind: XRefSectionKind.Stream } ? streamsPlace
+                : namedAgainStream is { Kind: XRefSectionKind.Stream } ? namedAgainStream : null;
             _watchedStreamIndexedBy = null;
             _tablesOwnStream = tablesOwn;
             long previous, hybrid;
