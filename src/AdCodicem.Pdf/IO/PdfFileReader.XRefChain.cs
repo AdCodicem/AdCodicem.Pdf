@@ -416,10 +416,15 @@ internal sealed partial class PdfFileReader
                     // written whole before the cut apart too (#324), but its fault stopped its rows, not a guard: that /Prev
                     // is judged as a whole read of the table judges it, once the table is reported, as that read reports it
                     // first, and its /XRefStm, which a whole read does not follow, is not judged. Where it starts is
-                    // reached, as for a stream the chain goes on past (#208): a /Prev that names it again loops.
-                    var judged = section is { TrailerCutByLimit: true, Trailer: { } cutTrailer }
-                        ? SectionOffset(cutTrailer, PdfName.Prev, section.Offset, out _)
-                        : _previousPastGuard;
+                    // reached, as for a stream the chain goes on past (#208): a /Prev that names it again loops. A /Prev that
+                    // leads to what a guard hides is the section's to say, as a whole read's would be (#434).
+                    var judged = _previousPastGuard;
+
+                    if (section is { TrailerCutByLimit: true, Trailer: { } cutTrailer })
+                    {
+                        judged = SectionOffset(cutTrailer, PdfName.Prev, section.Offset, out var hidden);
+                        section.ChainHiddenByGuard = hidden;
+                    }
 
                     if (judged >= 0)
                     {
@@ -2585,13 +2590,14 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Notes where a row the chain did not take places object <paramref name="number"/>, when it places one in the file
     /// directly, elsewhere than the entry the index holds for the number (<see cref="_rowsNotTaken"/>, #287): a row read
-    /// again, whose entry the index took from the same row, gives no new place. Past
+    /// again, whose entry the index took from the same row, gives no new place, nor does a section read again where it
+    /// starts (<see cref="_rowsNotedAt"/>). Past
     /// <see cref="PdfReaderLimits.MaxIndexEntries"/> rows noted, none is, and the guard is reported once, where the first
     /// left out places its object.
     /// </summary>
     private void NoteRowNotTaken(int number, XRefEntry entry)
     {
-        if (entry.Kind != XRefEntryKind.Regular)
+        if (entry.Kind != XRefEntryKind.Regular || _rowsNotedAgain)
         {
             return;
         }
@@ -2607,9 +2613,14 @@ internal sealed partial class PdfFileReader
         {
             if (!_rowsNotTakenFull)
             {
+                // Reported once by its own flag, through the guard directly: kept among the places a guard was reported at,
+                // it would hide the index's own report where the first row left out places its object at the section's
+                // offset — a cross-reference stream's row of itself — and the index fills there (#437).
                 _rowsNotTakenFull = true;
-                ReachLimit(
+                _guardsReached++;
+                _guard.Reach(
                     PdfLimit.IndexEntries,
+                    _diagnostics,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"The cross-reference sections hold more than {CountText.Of(_guard.Bound(PdfLimit.IndexEntries), "row", "rows")} the index does not take; where those past them place objects is not kept, and an endstream they alone would prove the stream's own is not."),

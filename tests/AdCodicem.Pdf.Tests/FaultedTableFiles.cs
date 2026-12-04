@@ -25,9 +25,15 @@ internal static class FaultedTableFiles
     /// <param name="fault">
     /// The rows of each middle table: "sound", rows for objects 4 and 5; "row", a subsection of three rows whose second, for
     /// object 5, ends in <c>x</c>, the third read as a subsection header and an <c>f</c>; "row then count", as "row", but the
-    /// third row <c>2147483647 00002 f</c>, read as a header that numbers its rows past the last object number; "header", the
+    /// third row <c>2147483647 00002 f</c>, read as a header that numbers its rows past the last object number; "row then
+    /// row", a subsection of four rows whose second, for object 5, ends in <c>x</c>, the third
+    /// <c>0000000008 00001</c>, without its <c>f</c>, read as a header of one row for object 8, whose row the fourth, a sound
+    /// row for object 5, would be, then <c>/Bad 1</c>; "row then a subsection", a subsection of three rows whose second, for
+    /// object 5, ends in <c>x</c>, the third <c>0000000005 00000</c>, read as a header of no row, then a subsection of two
+    /// rows for objects 10 and 11, both placing object 5; "header", the
     /// row for object 4, then the header <c>5 x</c> and the row for object 5; "count", the row for object 4, then the header
-    /// <c>5 2147483647</c> and the row for object 5; "stray", the rows for objects 4 and 5, then <c>/Bad 1</c>; "header
+    /// <c>5 2147483647</c> and the row for object 5; "stray", the rows for objects 4 and 5, then <c>/Bad 1</c>; "stray "
+    /// and some text, the rows for objects 4 and 5, then that text on a line of its own; "header
     /// first", the header <c>4 x</c>, then the rows for objects 4 and 5, so that no row is read before the fault.
     /// </param>
     /// <param name="prev">
@@ -82,10 +88,13 @@ internal static class FaultedTableFiles
                 "sound" => Invariant($"4 2\n{four}{Row(five)}"),
                 "row" => Invariant($"4 3\n{four}{five:D10} 00000 x \n0000000000 00000 f \n"),
                 "row then count" => Invariant($"4 3\n{four}{five:D10} 00000 x \n2147483647 00002 f \n"),
+                "row then a subsection" => Invariant($"4 3\n{four}{five:D10} 00000 x \n0000000005 00000\n10 2\n{Row(five)}{Row(five)}"),
+                "row then row" => Invariant($"4 4\n{four}{five:D10} 00000 x \n0000000008 00001\n{Row(five)}/Bad 1\n"),
                 "header" => Invariant($"4 1\n{four}5 x\n{Row(five)}"),
                 "count" => Invariant($"4 1\n{four}5 2147483647\n{Row(five)}"),
                 "stray" => Invariant($"4 2\n{four}{Row(five)}/Bad 1\n"),
                 "header first" => Invariant($"4 x\n{four}{Row(five)}"),
+                _ when fault.StartsWith("stray ", StringComparison.Ordinal) => Invariant($"4 2\n{four}{Row(five)}{fault[6..]}\n"),
                 _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, null),
             };
             var named = (prev ?? "{previous}")
@@ -130,13 +139,19 @@ internal static class FaultedTableFiles
     /// <c>/Size 7</c>, <c>/Prev</c> the oldest table and an <c>/ID</c>; "head without f", as "head", the head of the free
     /// list written without its <c>f</c>; "head without f, info first", as "head without f", the trailer's first key an
     /// <c>/Info</c> that refers to object 2147483647, generation 2; "lost", a sound row for object 5 and the head of the
-    /// free list, then <c>/Bad 1</c>, and no trailer; "dictionary", a row for object 5 that ends in <c>x</c>, then a line
+    /// free list, then <c>/Bad 1</c>, and no trailer; "lost in a string", as "lost", a line <c>(open</c>, a string
+    /// that does not close, in place of <c>/Bad 1</c>; "dictionary", a row for object 5 that ends in <c>x</c>, then a line
     /// <c>0000000000 00002</c>, which reads as a subsection header, a dictionary <c>&lt;&lt; /A 1 &gt;&gt;</c>, which its
     /// first row starts with, and <c>/Bad 1</c>, and no trailer.
     /// </param>
     /// <param name="between">What lies between the middle table and the newest table, before the last revision's objects.</param>
     /// <param name="objectsBetween">Whether the last revision's objects lie between the two tables, past <paramref name="between"/>.</param>
-    public static (byte[] File, long Oldest, long Middle, long Newest) Pdfmaker(string rest, string between = "", bool objectsBetween = false)
+    /// <param name="eight">
+    /// Whether the first revision also writes object 8 <c>(eight)</c>, which the oldest table indexes, its <c>/Size</c> then 9:
+    /// above the middle table's <c>/Size</c>, no newer table indexes it.
+    /// </param>
+    public static (byte[] File, long Oldest, long Middle, long Newest) Pdfmaker(
+        string rest, string between = "", bool objectsBetween = false, bool eight = false)
     {
         var file = new HandWrittenFile();
         var newest = new Dictionary<int, long>();
@@ -148,9 +163,10 @@ internal static class FaultedTableFiles
 
         var oldFour = file.Object(4, "(old four)");
         var oldFive = file.Object(5, "(old five)");
+        var eightRow = eight ? "8 1\n" + Row(file.Object(8, "(eight)")) : string.Empty;
         var oldest = file.Position;
         file.Raw(Invariant(
-            $"xref\n0 1\n0000000000 65535 f \n4 2\n{Row(oldFour)}{Row(oldFive)}trailer\n<< /Size 7 >>\nstartxref\n{oldest}\n%%EOF\n"));
+            $"xref\n0 1\n0000000000 65535 f \n4 2\n{Row(oldFour)}{Row(oldFive)}{eightRow}trailer\n<< /Size {(eight ? 9 : 7)} >>\nstartxref\n{oldest}\n%%EOF\n"));
         var four = file.Object(4, "(four)");
         var five = file.Object(5, "(five)");
         var middle = file.Position;
@@ -161,6 +177,7 @@ internal static class FaultedTableFiles
             "head without f, info first" => Invariant(
                 $"{five:D10} 00000 x \n0000000000 65535\ntrailer\n<< /Info 2147483647 2 R /Size 7 /Prev {oldest} /ID [<0102> <0304>] >>\n"),
             "lost" => Row(five) + "0000000000 65535 f \n/Bad 1\n",
+            "lost in a string" => Row(five) + "0000000000 65535 f \n(open\n",
             "dictionary" => Invariant($"{five:D10} 00000 x \n0000000000 00002\n<< /A 1 >>\n/Bad 1\n"),
             _ => throw new ArgumentOutOfRangeException(nameof(rest), rest, null),
         });

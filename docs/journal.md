@@ -87,6 +87,28 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Checks.** The whole unit suite, 14,680 tests, 3 skipped without seven remote documents; CI and `Remote corpus` on the
   branch.
 
+## 2026-12-03 — Batch 44: classic tables read on past a fault, and the tally of rows not taken
+
+- **Paid.** [#433]: past a row that is no row whose subsection has rows left, a classic table's rows are only looked at;
+  where the looking ends in a fault the table is read on from its first fault with nothing past it counted — no misread
+  row indexed, no misread header's range (PDFMaker's free-list head read as 65,535 rows) refused —, and where it ends
+  anywhere else the rows are read from the fault on, as before. Once a window, so two readings at most; for every table.
+  [#434]: the search for a faulted table's trailer skips names and literal strings, a string to the end of its line at
+  most; a trailer `MaxTrailerLength` cuts keeps its `/Prev`'s guard note and `file.trailer-value-wrong`; the hybrid
+  `/XRefStm` of a table read on stays unfollowed, as `HandOnPrevious` writes. [#437]: a proof during a place's reading
+  sorts in the rows held before it; the rows-not-taken bound no longer hides the index's own report; a section read again
+  where it starts notes none again; the held list is let go once drained.
+- **Rounds.** One (ADR 54), three lenses — correctness, hostile input, real damage. No blocker, no major: the loop
+  stopped. One minor on a hand-made shape whose fix changes behavior, filed; one nit, found by all three (a backslash on
+  a piece's last byte), fixed with a test.
+- **The differential.** The 168 corpus documents held locally identical to `main`.
+- **Mutation.** 24 mutants over the defenses among the changed lines: 14 killed by the batch's tests, 5 by tests
+  written for them — a timing bound for the once-a-window looking, a final backslash that hung, the rows a dropped place
+  noted —, 3 equivalent, each checked by a second agent, 2 filed.
+- **Filed.** [#538] and [#539] under M23: the rows a smaller window reads live past a fault and a larger one does not
+  take back; the two mutants no test kills yet.
+- **Checks.** The batch check; CI and `Remote corpus` on the branch's head.
+
 ## 2026-12-03 — Slice 6: the report as JSON
 
 - **API.** `PdfValidationReport.WriteJson(Utf8JsonWriter)` and `WriteJson(Stream)`, as settled with the maintainer on
@@ -2355,3 +2377,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/523
 [#524]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/524
 [#520]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/520
+[#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
+[#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
+[#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
