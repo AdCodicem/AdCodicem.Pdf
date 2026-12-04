@@ -632,7 +632,8 @@ Known gaps:
   remarks): one on a loop itself is circular in its own right, and modeling every read order of its loop costs much for
   little; one the reader meets again in its loads, or cuts at its nesting, decodes as the reader's history makes it;
   one a rebuilt index places otherwise could be followed through the reader's index, some 100 to 150 lines at moderate
-  risk, for a shape no document of the corpus has. `ObjectRuleTests` pins each.
+  risk, for a shape no document of the corpus has — walked there for the probe alone, which reads its objects as the
+  reader serves them where it decodes alike there ([#410]). `ObjectRuleTests` pins each.
 - [#473] `xref.hybrid-stream-stale` passes over a stream that starts past the oldest table that names it: a linearized
   file's first-page table, which names its own revision's stream past it, and a table older than the stream that names
   it too, hide a copy past updates.
@@ -990,6 +991,7 @@ before it writes code.
 [#401]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/401
 [#402]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/402
 [#403]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/403
+[#410]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/410
 [#415]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/415
 [#428]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/428
 [#429]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/429
