@@ -4864,6 +4864,48 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
+    [InlineData(32 * 1024, 8 * 1024)]
+    [InlineData(1024, 100)]
+    public void A_header_of_another_object_a_load_s_largest_window_cuts_past_white_space_is_judged_as_the_load_takes_it(int bound, int lead)
+    {
+        // Object 3's row holds blanks, then object 7's number and generation, blanks, and objx, whose obj ends where the window
+        // a load grows to past the blanks ends: the guard's bound past the header's first token, never past the bound from the
+        // row where that is smaller than a load's first window. A load cut there takes object 7's header as the window holds
+        // it, and the validator says the row places object 7, whether the blanks fill a load's first window or not.
+        var text = new StringBuilder().Append(' ', lead).Append("7 0");
+        text.Append(' ', bound - 3 - text.Length).Append("objx\n");
+        var file = WithRowsWritten(text.ToString(), [(3, 0)], out var at);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } };
+        using var document = PdfDocument.Open(file, options);
+
+        var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(3));
+
+        findings.Select(finding => finding.Message).Should().Equal(
+            Invariant($"The entry of object 3 gives offset {at}, where there is the header of object 7, and the object is not within 512 bytes of it."));
+    }
+
+    [Fact]
+    public void A_header_of_another_object_past_a_comment_a_row_read_before_reached_is_judged_from_its_own_row_s_white_space()
+    {
+        // Object 4's row holds 5,000 blanks, then object 7's number and generation, blanks, a comment line, and objx, whose obj
+        // ends 40 KB past the row, the guard's bound; object 3's row lies inside the blanks after 7 0, and is read first. From
+        // object 4's row, the window a load grows to past its own blanks ends past that obj, the comment and the blanks
+        // before it parting the header: no header there. What object 3's reading learned counts its window from its own row.
+        const int Bound = 40 * 1024;
+        var text = new StringBuilder();
+        text.Append(' ', 5000).Append("7 0").Append(' ', Bound - 64 - 5003).Append("%c\n");
+        text.Append(' ', Bound - 3 - text.Length).Append("objx\n");
+        var file = WithRowsWritten(text.ToString(), [(3, 5004), (4, 0)], out var at);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Bound } };
+        using var document = PdfDocument.Open(file, options);
+
+        var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
+
+        findings.Select(finding => finding.Message).Should().Equal(
+            Invariant($"The entry of object 4 gives offset {at}, where there is no object header, and the object is not within 512 bytes of it."));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void A_header_the_object_guard_cuts_where_its_row_names_it_is_the_guard_s_for_the_validator_as_for_a_load(bool comment)
@@ -5598,6 +5640,30 @@ public class CrossReferenceRuleTests
     /// The sound one-page document with <paramref name="written"/> where object 4's row places it, which nothing names, then
     /// a padding object of 1,200 bytes and a later object 4, <c>(four)</c>: a rebuild finds that one.
     /// </summary>
+    /// <summary>
+    /// A catalog and an empty page tree, then <paramref name="written"/>, each of <paramref name="rows"/> placing its object
+    /// that many bytes into it; <paramref name="at"/> is where it starts.
+    /// </summary>
+    private static byte[] WithRowsWritten(string written, (int Number, int Into)[] rows, out long at)
+    {
+        var file = new HandWrittenFile();
+        var placed = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        at = file.Position;
+        file.Raw(written);
+
+        foreach (var (number, into) in rows)
+        {
+            placed[number] = at + into;
+        }
+
+        file.Table(5, placed, "/Size 5 /Root 1 0 R");
+        return file.Bytes;
+    }
+
     private static byte[] WithFourWritten(string written, out long row)
     {
         var file = new HandWrittenFile();

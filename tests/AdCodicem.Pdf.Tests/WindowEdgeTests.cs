@@ -3140,6 +3140,70 @@ public class WindowEdgeTests
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
     }
 
+    [Fact]
+    public void A_read_a_failure_stopped_after_its_first_window_keeps_where_an_earlier_read_found_the_header_s_first_token()
+    {
+        // Object 3's row holds 30,000 blanks, then 3 0, blanks, and obj ending 70,000 bytes past the row; the reader reads no
+        // object past 64 KB, counted from the header's first token. A first read finds that token past the blanks and reads
+        // the object whole. A read where the chain places it, stopped by a failing source after its first window, which
+        // holds only blanks, must not forget where the first read found the token: a read after it grows its window past
+        // the blanks again, and reads the object whole, no guard reached.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        var at = file.Position;
+        var text = new StringBuilder().Append(' ', 30000).Append("3 0");
+        text.Append(' ', 70000 - 3 - text.Length).Append("obj\n(three)\nendobj\n");
+        file.Raw(text.ToString());
+        rows[3] = at;
+        file.Table(4, rows, "/Size 4 /Root 1 0 R");
+        using var source = new FailingAtSource(file.Bytes);
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 65536 } }, ownsSource: false);
+        document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("three");
+        document.Reader.ChainIndex!.TryGet(3, out var entry).Should().BeTrue();
+
+        source.Arm(at, failOn: 2);
+        FluentActions.Invoking(() => document.Reader.ReadWhereChainPlaces(3, entry)).Should().Throw<IOException>();
+        source.Disarm();
+
+        document.Reader.ReadWhereChainPlaces(3, entry).Should().BeOfType<PdfString>().Which.ToText().Should().Be("three");
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    /// <summary>A source that throws on the given read of those starting at an offset, or the byte before it, once armed.</summary>
+    private sealed class FailingAtSource(byte[] data) : PdfFileSource
+    {
+        private long _at = -1;
+        private int _failOn;
+        private int _count;
+
+        public override long Length => data.Length;
+
+        public void Arm(long at, int failOn)
+        {
+            _at = at;
+            _failOn = failOn;
+            _count = 0;
+        }
+
+        public void Disarm() => _at = -1;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            if (_at >= 0 && (offset == _at || offset == _at - 1) && ++_count == _failOn)
+            {
+                throw new IOException("The source failed.");
+            }
+
+            var count = (int)Math.Min(buffer.Length, data.Length - offset);
+            data.AsSpan((int)offset, count).CopyTo(buffer);
+            return count;
+        }
+    }
+
     private static string Shorten(string text) => text.Length <= 200 ? text : text[..100] + " … " + text[^100..];
 
     private static string Describe(string endOfLine) => endOfLine switch
