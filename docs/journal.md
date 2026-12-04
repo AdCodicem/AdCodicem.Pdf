@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-04 — Batch 47: hybrid streams told by their tables, and copies judged from their revision's naming
+
+- **Paid.** [#473]: `xref.hybrid-stream-stale` judges a copied stream from the oldest naming a table of its revision could
+  make — one the stream starts before, or a linearized file's first-page table, whose `/Prev` points past the stream —,
+  so a linearized hybrid file's copied `/XRefStm`, and a table older than the stream that names it too, are reported.
+  [#472]: the search near a `/Prev` tells an older stream by a table's `/Prev` only past the stream; the trailer's links
+  are read key by value, closers matched, 64 levels at most; a stream dropped for its table withdraws what it reported
+  and recorded, its faults reported once when read again. [#471]: the watch for a table's own revision's stream covers
+  the stream a copied `/XRefStm` names again; #330's builder gives its stream no row.
+- **Decided.** [#474], with the maintainer on 2026-12-04: a farther section the search leaves untried stays so, no new
+  code, the choice recorded in `TryRelocateXRefSection` and the threat model. [#475]: closed on the record `main` held.
+- **Rounds.** One (ADR 54), two reviewers over three lenses, the corpus's hybrid files traced. No blocker, no major; two
+  nits fixed with tests (the reports a dropped stream's reading made; a `/Prev` that led nowhere counted by the rule).
+- **The differential.** The 168 corpus documents held locally identical to `main`.
+- **Mutation.** Four mutants of the nesting bound and closer check: two killed by the batch's tests, two by a row written
+  after a second agent disputed their classing as equivalent (a masked shift lets 64 levels closed by `]` through).
+- **Filed.** [#563] under M23: #471's three hand-made paths.
+- **Checks.** The batch check; CI and `Remote corpus` on the branch's head.
+
 ## 2026-12-04 — Batch 39: the lengths a rebuild reads, and an attached PDF held as attached
 
 - **Paid.** [#391], [#393], [#405] and [#512]. #393 and #405 were already mended by batch 35's rounds; tests hold them
@@ -2573,3 +2592,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543
 [#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
+[#565]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/565
+[#563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/563
