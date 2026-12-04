@@ -353,9 +353,9 @@ public class SeededComparerTests
         // held by its own tests, as PdfObjectId's and PdfDiagnostic's are. The library builds no hash collection over a
         // key holding a type parameter, at any depth, whatever its comparer: its callers choose its key, and no reading
         // follows them; nor does it give such a table type where a new() constraint, Activator, Lazy, LazyInitializer,
-        // a ConditionalWeakTable's GetOrCreateValue, a BindingList, Marshal.PtrToStructure, ActivatorUtilities or the
-        // options of Microsoft.Extensions.Options, registered or built, builds it, a Lazy or a
-        // BindingList one of them builds counting as the table it builds in turn, nor build a type parameter it is
+        // a ConditionalWeakTable's GetOrCreateValue, a BindingList, Marshal.PtrToStructure, ActivatorUtilities, the
+        // options or a container it registers or resolves the type with builds it, a Lazy or a BindingList one of them
+        // builds counting as the table it builds in turn, nor build a type parameter it is
         // given, whatever its constraints, its own new() compiling to Activator, since what its callers give it is not
         // all read — no new() constraint of .NET 11's shared framework can stand for a table, and one of the library's
         // is read in its own body —, nor deserialize JSON into a type argument, which builds every table that type
@@ -406,9 +406,9 @@ public class SeededComparerTests
         // on one path only, a base constructor, a factory, a collection expression lowered to one, a method group, a
         // table over a key holding a type parameter, at any depth, whatever its comparer, a table type a new()
         // constraint, or one or any type parameter that the library's own new(), Activator, Lazy, LazyInitializer, a
-        // ConditionalWeakTable, a BindingList, Marshal.PtrToStructure, ActivatorUtilities or an option's builder builds,
-        // or a Lazy or a BindingList one of them
-        // builds, a JSON deserializer whatever its type argument, a table keyed by object, ValueType or any interface,
+        // ConditionalWeakTable, a BindingList, Marshal.PtrToStructure, ActivatorUtilities, the options or a container
+        // builds, or a Lazy or a BindingList one of them builds, a JSON deserializer, or a cache that keeps its values as
+        // JSON, whatever its type argument, a table keyed by object, ValueType or any interface,
         // a type deriving from a tuple, read through the tuple it hashes as, a record that is not sealed, a non-generic
         // hash table, and a collection that enumerates by hash, seeded or not: the order the process's seed gives it
         // would reach what the library reports or writes (invariant 6). The samples hold, one per condition, shapes the
@@ -561,6 +561,13 @@ public class SeededComparerTests
             nameof(Unseeded.OptionsRegistered),
             nameof(Unseeded.OptionsBuilt),
             nameof(Unseeded.OptionsValidated),
+            nameof(Unseeded.OptionsAsked),
+            nameof(Unseeded.OptionsSnapshotted),
+            nameof(Unseeded.ServiceRegistered),
+            nameof(Unseeded.ServiceTried),
+            nameof(Unseeded.ServiceDescribed),
+            nameof(Unseeded.ServiceResolved),
+            nameof(Unseeded.HybridCached),
             nameof(Unseeded.Deserialized),
             nameof(Unseeded.Fetched),
             nameof(Unseeded.ReadAsJson),
@@ -1281,7 +1288,7 @@ public class SeededComparerTests
             Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<HashSet<int>>(services).Count;
 
         public static int ServiceOrCreated(IServiceProvider services) =>
-            Microsoft.Extensions.DependencyInjection.ActivatorUtilities.GetServiceOrCreateInstance<Hashtable>(services).Count;
+            Microsoft.Extensions.DependencyInjection.ActivatorUtilities.GetServiceOrCreateInstance<HashSet<int>>(services).Count;
 
         public static object ServiceFactory() => Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateFactory<HashSet<int>>(Type.EmptyTypes);
 
@@ -1298,6 +1305,24 @@ public class SeededComparerTests
 
         public static object OptionsValidated(Microsoft.Extensions.Options.OptionsBuilder<HashSet<int>> options) =>
             Microsoft.Extensions.DependencyInjection.OptionsBuilderExtensions.ValidateOnStart(options);
+
+        public static int OptionsAsked(Microsoft.Extensions.Options.IOptions<HashSet<int>> options) => options.Value.Count;
+
+        public static int OptionsSnapshotted(Microsoft.Extensions.Options.IOptionsSnapshot<HashSet<int>> options) => options.Get(null).Count;
+
+        public static object ServiceRegistered(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+            Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<HashSet<int>>(services);
+
+        public static void ServiceTried(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+            Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddTransient<HashSet<int>>(services);
+
+        public static object ServiceDescribed() => Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Transient<HashSet<int>, HashSet<int>>();
+
+        public static int ServiceResolved(IServiceProvider services) =>
+            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<HashSet<int>>(services).Count;
+
+        public static ValueTask<Dictionary<int, int>> HybridCached(Microsoft.Extensions.Caching.Hybrid.HybridCache cache) =>
+            cache.GetOrCreateAsync("key", static _ => ValueTask.FromResult(new Dictionary<int, int>(SeededComparer.Instance)));
 
         public static int Deserialized() => System.Text.Json.JsonSerializer.Deserialize<Dictionary<int, int>>("{}")!.Count;
 
@@ -1829,8 +1854,12 @@ public class SeededComparerTests
             Microsoft.Extensions.DependencyInjection.OptionsBuilderExtensions.ValidateOnStart(
                 Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.AddOptions<List<int>>(services));
 
-        public static int OptionsOfLists(Microsoft.Extensions.Options.OptionsMonitor<List<int>> options) =>
-            new Microsoft.Extensions.Options.OptionsFactory<List<int>>([], []).Create(string.Empty).Count + options.CurrentValue.Count;
+        public static int OptionsOfLists(Microsoft.Extensions.Options.OptionsMonitor<List<int>> options, Microsoft.Extensions.Options.IOptions<List<int>> asked) =>
+            new Microsoft.Extensions.Options.OptionsFactory<List<int>>([], []).Create(string.Empty).Count + options.CurrentValue.Count + asked.Value.Count;
+
+        public static int ServicesOfLists(IServiceProvider services, Microsoft.Extensions.DependencyInjection.IServiceCollection collection) =>
+            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<List<int>>(services).Count
+            + Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<List<int>>(collection).Count;
     }
 
     /// <summary>Every number type at each place a key may hold it, one table each.</summary>
@@ -2857,10 +2886,11 @@ public class SeededComparerTests
         /// the library's own <c>new()</c>, which compiles to Activator, and the framework's builders do without a
         /// factory or a value — Activator, Lazy, LazyInitializer, a ConditionalWeakTable's GetOrCreateValue, a
         /// BindingList for AddNew and Marshal.PtrToStructure, those a sweep of .NET 10's shared framework found that
-        /// may build a table, none handing it a comparer, and ActivatorUtilities, OptionsFactory, OptionsManager,
-        /// OptionsMonitor and the members that register options, those .NET 11's adds —; or whether it deserializes JSON into a type argument, which
-        /// builds every table that type holds with .NET's default comparer unless its options or the type say
-        /// otherwise, out of the reading's sight: the library reads no JSON.
+        /// may build a table, none handing it a comparer, and those a sweep of .NET 11's adds: ActivatorUtilities, the
+        /// options and the members that register or resolve a type for a container to build —; or whether it
+        /// deserializes JSON into a type argument, itself or through a cache that keeps its values as JSON, which builds
+        /// every table that type holds with .NET's default comparer unless its options or the type say otherwise, out
+        /// of the reading's sight: the library reads no JSON.
         /// </summary>
         private static bool BuildsTypeArgument(MemberInfo member)
         {
@@ -2879,12 +2909,11 @@ public class SeededComparerTests
                 }
 
                 // .NET 11's shared framework builds a type argument out of sight too: ActivatorUtilities through whichever
-                // public constructor it can fill, and the extensions that register options hand the type to OptionsFactory,
-                // which a host's container builds with Activator.
-                if (type.FullName is "Microsoft.Extensions.DependencyInjection.ActivatorUtilities"
-                        or "Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions"
-                        or "Microsoft.Extensions.DependencyInjection.OptionsBuilderExtensions"
-                    && BuildsTable(generic.GetGenericArguments()[0]))
+                // public constructor it can fill, and a container through the types registered with it, resolved, or
+                // their options configured — what the generic members of the dependency injection namespaces register or
+                // resolve, each refused where a type it is given builds a table.
+                if (type.Namespace is { } injection && injection.StartsWith("Microsoft.Extensions.DependencyInjection", StringComparison.Ordinal)
+                    && Array.Exists(generic.GetGenericArguments(), BuildsTable))
                 {
                     return true;
                 }
@@ -2893,6 +2922,7 @@ public class SeededComparerTests
                 // .NET's default comparer unless its options or the type say otherwise, which cannot be read where it
                 // is called: refused whatever that type, since the library reads no JSON.
                 if ((type.FullName == "System.Text.Json.JsonSerializer" && generic.Name.StartsWith("Deserialize", StringComparison.Ordinal))
+                    || (type.FullName == "Microsoft.Extensions.Caching.Hybrid.HybridCache" && generic.Name == "GetOrCreateAsync")
                     || (type.FullName is "System.Net.Http.Json.HttpClientJsonExtensions" or "System.Net.Http.Json.HttpContentJsonExtensions"
                         && generic.Name.Contains("FromJson", StringComparison.Ordinal)))
                 {
@@ -2935,11 +2965,11 @@ public class SeededComparerTests
                 return true;
             }
 
-            // OptionsFactory, and the OptionsManager and OptionsMonitor that ask it, build the options with Activator, and an
-            // OptionsBuilder registers them for a host's container to build: each is refused wherever it is reached.
-            if (definition.FullName is "Microsoft.Extensions.Options.OptionsFactory`1" or "Microsoft.Extensions.Options.OptionsManager`1"
-                    or "Microsoft.Extensions.Options.OptionsMonitor`1" or "Microsoft.Extensions.Options.OptionsBuilder`1"
-                && BuildsTable(arguments[0]))
+            // OptionsFactory builds the options it makes with Activator, and every type of the options namespace reaches it:
+            // the managers, monitors and snapshots that ask it, through the interfaces a container hands out — whose
+            // dispatch the sweep did not follow, read in the code instead —, and the builders that configure the options it
+            // builds. Each is refused wherever it is reached over a table type.
+            if (definition.Namespace == "Microsoft.Extensions.Options" && BuildsTable(arguments[0]))
             {
                 return true;
             }
