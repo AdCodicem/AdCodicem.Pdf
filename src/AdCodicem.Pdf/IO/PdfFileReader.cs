@@ -1114,6 +1114,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private int _transientCuts;
 
     /// <summary>
+    /// How many objects <see cref="_holdersReadAsNull"/> read as null, which <see cref="_transientCuts"/> counts too: a probe's
+    /// choice, not a guard's, which a read they moved during says nothing of a guard about (#411).
+    /// </summary>
+    private int _holderNulls;
+
+    /// <summary>
     /// The objects, object streams and exceptions kept from reads <see cref="_transientCuts"/> counts, each by number, let go
     /// once no load is in flight: within one read they serve the loads made again from the same base, which would otherwise
     /// be read again, each time in full, as many times as the reads above them repeat; past it, the thread may have room.
@@ -1782,6 +1788,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             _holdersReadAsNull.Contains(held.ObjectStreamNumber))
         {
             _transientCuts++;
+            _holderNulls++;
             _reentries++;
             return PdfNull.Instance;
         }
@@ -2351,6 +2358,18 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         return true;
     }
 
+    /// <summary>Gets where the counts of the cuts a read keeps for itself alone stand now (<see cref="CutTransientlySince"/>).</summary>
+    internal TransientCutMark TransientCuts => new(_nestingCuts, _transientCuts, _holderNulls);
+
+    /// <summary>
+    /// Determines whether a guard cut a load, or a parse, for the read in progress alone since <paramref name="mark"/> —
+    /// <see cref="PdfReaderLimits.MaxNestedLoads"/>, or the thread's stack (#163) —, and no probe's choice of what to read as
+    /// null moved meanwhile: what was read since may be what the cut made of it, which a read from a shallower place, or on
+    /// a thread with room, reads whole, and a fault it seems to hold is none of the file's (#411, #479).
+    /// </summary>
+    internal bool CutTransientlySince(TransientCutMark mark) =>
+        (mark.Nesting != _nestingCuts || mark.Transient != _transientCuts) && mark.Holders == _holderNulls;
+
     /// <summary>
     /// Gives how deep the read that started from <paramref name="depthBase"/> loads in flight went, the counts of cuts it
     /// started with being <paramref name="nestingCuts"/> and <paramref name="transientCuts"/>.
@@ -2503,10 +2522,14 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// Determines whether <paramref name="id"/> names a generation other than the one the object of its number carries, once
-    /// read: a reference to an object the file does not define.
+    /// read — or, before it is read, the one an object stream's member carries, 0 (ISO 32000-1, 7.5.7), which its entry
+    /// says whether or not a guard leaves its object stream unread (#456): a reference to an object the file does not
+    /// define.
     /// </summary>
     internal bool NamesAnotherGeneration(PdfObjectId id) =>
-        _carriedGenerations.TryGetValue(id.Number, out var carried) && carried != id.Generation;
+        _carriedGenerations.TryGetValue(id.Number, out var carried)
+            ? carried != id.Generation
+            : id.Generation != 0 && _xref.TryGet(id.Number, out var entry) && entry.Kind == XRefEntryKind.Compressed;
 
     /// <summary>
     /// Determines whether object <paramref name="number"/> is one a guard cut, or left out of the index: what

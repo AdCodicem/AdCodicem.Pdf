@@ -229,15 +229,13 @@ stream ends, and why, is explained in [Diagnostics](../concepts/diagnostics.md#w
 A file that ends on the `stream` keyword, or on the carriage return after it, holds a stream whose data starts where the
 file ends and holds nothing: its missing `endstream` is reported as after a line feed, as the table gives it.
 
-A `/Length` that names an object one of the reader's limits cut — directly or through a chain of references — is the
-guard's, which reported it: what the cut left of it, null or an integer it left whole
-([Tokens a bound parts](reader-limits.md#tokens-a-bound-parts)), is no length the reader judges. An
-integer read before the cut is only a place to look for `endstream` at — the data ends there when one follows it —,
-never kept as a length where none follows; the data is otherwise found by its `endstream`, as for a stream with no
-length, and nothing is said of the length — but where an `endstream` follows the integer: weighed as a declared length
-an `endstream` confirms, the data may end short of it, at a place an index gives inside it, or read empty, as the table
-above gives it, the report naming the object the guard cut. A missing `endstream` is still the file's, and is reported,
-the message naming the object the guard cut. A `/Length` that names an object a guard left out of the index, directly or through a chain of references, is not
+A `/Length` that names an object one of the reader's limits cut — directly or through a chain of references — is judged
+by what the cut left of it. An integer, or any other value the cut object still holds, is whole
+([Tokens a bound parts](reader-limits.md#tokens-a-bound-parts)) and is the file's: it is judged as a length read whole
+is, its faults reported as the table above gives them
+([#425](https://github.com/AdCodicem/AdCodicem.Pdf/issues/425)). Null is the guard's, which reported it: the data is
+found by its `endstream`, as for a stream with no length, and nothing is said of the length. A missing `endstream` is
+still the file's, and is reported, the message naming the object the guard cut. A `/Length` that names an object a guard left out of the index, directly or through a chain of references, is not
 judged either: the data is found by its `endstream` the same way, and a missing one is the file's, the message naming the
 object the guard left out — `The stream's /Length names object 21 0, which one of the reader's limits left out of the
 index, and no endstream follows its data`, then where the search stopped and what was taken. For either, an object

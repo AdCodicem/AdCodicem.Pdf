@@ -64,6 +64,47 @@ public class GuardCutValueTests
             cut == "after a wrong value" ? ["The stream declared 4 bytes but ended after 5."] : []);
     }
 
+    [Theory]
+    [InlineData("/Length 20 0 R", "4", true)]
+    [InlineData("/Length 5 /Filter 20 0 R", "/FlateDecode", true)]
+    [InlineData("/Length 5 /Filter [20 0 R]", "/FlateDecode", true)]
+    [InlineData("/Length 5 /Filter 20 0 R", "[/FlateDecode]", false)]
+    [InlineData("/Length 5 /Filter /FlateDecode /DecodeParms 20 0 R", "<< /Predictor 99 >>", false)]
+    public void A_stream_s_value_a_cut_object_holds_whole_is_judged_as_the_file_s_and_a_container_stays_the_guard_s(
+        string entries, string twenty, bool judged)
+    {
+        // Object 4's /Length, /Filter or /DecodeParms names object 20, which holds a value, then a string MaxObjectLength cuts:
+        // the value before the cut is whole, the parser keeping no token a guard's edge parts, and a length, a filter's name
+        // or a number is judged as read whole, its fault reported as there; an array or a dictionary the cut may have left
+        // open stays the guard's, as null does, and nothing is said of it (#425).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = file.Object(3, Page),
+            [4] = file.Object(4, "<< " + entries + " >>\nstream\n0 0 m\nendstream"),
+            [20] = file.Object(20, twenty + " (" + new string('x', 3000) + ")"),
+        };
+        file.Table(21, rows, "/Size 21 /Root 1 0 R");
+        using var guarded = PdfDocument.Open(file.Bytes, ObjectGuard);
+        using var whole = PdfDocument.Open(file.Bytes);
+
+        _ = guarded.GetObject(new PdfObjectId(4)).AsStream().Required().Decode(guarded.Diagnostics);
+        _ = whole.GetObject(new PdfObjectId(4)).AsStream().Required().Decode(whole.Diagnostics);
+
+        var said = OfTheStream(whole);
+        said.Should().NotBeEmpty("read whole, the value is the file's fault");
+        OfTheStream(guarded).Should().Equal(judged ? said : []);
+        guarded.Reader.IsCutAtLimit(20).Should().BeTrue();
+
+        // What is said of the stream's data and filters; object 20's own syntax, read whole, is no part of it.
+        static List<string> OfTheStream(PdfDocument document) => document.Diagnostics
+            .Where(entry => entry.Code.StartsWith("stream.", StringComparison.Ordinal) || entry.Code.StartsWith("filter.", StringComparison.Ordinal))
+            .Select(entry => entry.Code + ": " + entry.Message)
+            .ToList();
+    }
+
     [Fact]
     public void A_length_a_guard_cut_leaves_a_missing_endstream_the_file_s_fault()
     {
