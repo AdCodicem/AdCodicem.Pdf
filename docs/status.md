@@ -886,7 +886,8 @@ One pull request per batch, each design question put to the maintainer after mea
    41. [#412], [#413], [#410], [#414], [#455] and [#459]: the nesting guards under `ThrowOnLimit`, the validator's walk
        and probe of object streams, the mutants of the nesting defenses [#409] left, and, which batch 28 filed, the
        validator's walks that key references by number, and, which batch 29 filed, the mutants of the chain-of-references
-       defenses no test tells apart yet.
+       defenses no test tells apart yet — done, in [#550] (journal of 2026-12-04), which filed [#552], [#553] and [#554]
+       under M23.
    42. [#420], [#421], [#422], [#423], [#450] and [#451]: the parser at a guard's edge — a string or a delimiter left
        undecided, a whole token's syntax report, a signed generation —, a trailer `/Root` the guard parts, and, which
        batch 38 filed, the headers settling reads and a guard reported at a place several rows share.
@@ -1484,3 +1485,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#533]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/533
 [#534]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/534
 [#536]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/536
+[#550]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/550
+[#552]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/552
+[#553]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/553
+[#554]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/554
