@@ -877,8 +877,9 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// The chain's rows still count after a rebuild, even those the rebuild did not take. Counted only where the rebuilt index
     /// confirms them, a reading that starts at a row the rebuild did not take would read past every such row, once for each
-    /// (#387); and a value read where the rebuilt index places the object would end elsewhere before a rebuild than after, so
-    /// what a load serves would depend on what was read before it (#449).
+    /// (#387); and a value the chain's rows end would end elsewhere before a rebuild than after, so what a load serves would
+    /// depend on what was read before it (#449). Rows only the rebuilt index places count from the rebuild on: a value they
+    /// end is read whole before it.
     /// </remarks>
     private int CountPlacedRows(int number, long from, out long first, out long last)
     {
@@ -1331,7 +1332,7 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Says what a guard cut where <see cref="TryParseNumberedAt"/> reached it, for the message that names the guard: a
-    /// trailer, a numbered object, or the object read as a cross-reference stream — its dictionary where the reading met
+    /// trailer, a numbered object, or the object read where a cross-reference section may lie — its dictionary where the reading met
     /// one, the object otherwise, so that the message names no dictionary the reading never met.
     /// </summary>
     /// <param name="number">The number asked for, <see cref="AnyObject"/> or <see cref="DirectObject"/>.</param>
@@ -1347,10 +1348,10 @@ internal sealed partial class PdfFileReader
         AnyObject => read switch
         {
             PdfDictionary =>
-                $"The dictionary of the object read as a cross-reference stream runs past {PdfLimitGuard.FormatLength(bound)}; only what lies within it was read.",
+                $"The dictionary of the object read where a cross-reference section may lie runs past {PdfLimitGuard.FormatLength(bound)}; only what lies within it was read.",
             null =>
-                $"The object read as a cross-reference stream runs past {PdfLimitGuard.FormatLength(bound)} before it says what it is; only what lies within it was read.",
-            _ => $"The object read as a cross-reference stream runs past {PdfLimitGuard.FormatLength(bound)}; only what lies within it was read.",
+                $"The object read where a cross-reference section may lie runs past {PdfLimitGuard.FormatLength(bound)} before it says what it is; only what lies within it was read.",
+            _ => $"The object read where a cross-reference section may lie runs past {PdfLimitGuard.FormatLength(bound)}; only what lies within it was read.",
         },
         _ => string.Create(
             CultureInfo.InvariantCulture,

@@ -9339,7 +9339,7 @@ public class CrossReferenceChainTests
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.XRefOffsetAdjusted);
         document.Diagnostics[0].Position.Should().Be(at);
         document.Diagnostics[0].Message.Should().Be(Invariant(
-            $"The dictionary of the object read as a cross-reference stream runs past {(maxTrailerLength > 0 ? "256 bytes" : "64 KB")}; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
+            $"The dictionary of the object read where a cross-reference section may lie runs past {(maxTrailerLength > 0 ? "256 bytes" : "64 KB")}; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
         document.Diagnostics[1].Message.Should().Be(Invariant($"The cross-reference section /Prev names at offset {at - 7} was found 7 bytes after it."));
         document.GetObject(new PdfObjectId(10)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
@@ -9359,7 +9359,7 @@ public class CrossReferenceChainTests
         var open = () => PdfDocument.Open(file, new PdfReaderOptions { ThrowOnLimit = true });
 
         open.Should().Throw<PdfLimitExceededException>().Which.Message.Should().Be(
-            "The dictionary of the object read as a cross-reference stream runs past 64 KB; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.");
+            "The dictionary of the object read where a cross-reference section may lie runs past 64 KB; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.");
     }
 
     [Fact]
@@ -11301,8 +11301,8 @@ public class CrossReferenceChainTests
         validated.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer).Select(diagnostic => diagnostic.Message).Should().Equal(
             cut
                 ? [maxTrailerLength == JustPastTheHeader
-                    ? Invariant($"The dictionary of the object read as a cross-reference stream runs past {limits.MaxTrailerLength} bytes; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")
-                    : Invariant($"The object read as a cross-reference stream runs past {limits.MaxTrailerLength} bytes before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
+                    ? Invariant($"The dictionary of the object read where a cross-reference section may lie runs past {limits.MaxTrailerLength} bytes; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")
+                    : Invariant($"The object read where a cross-reference section may lie runs past {limits.MaxTrailerLength} bytes before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
                 : []);
         var findings = new PdfValidator().Validate(validated).Findings.Select(finding => finding.RuleId).ToList();
         findings.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().Be(cut);
@@ -11354,7 +11354,7 @@ public class CrossReferenceChainTests
             (named, XRefSectionState.Malformed, XRefSectionKind.Unknown, true, stream));
         document.Reader.Structure.Sections[^1].Fault.Should().Be("holds object 7, whose value one of the reader's limits cut before it said what it is");
         document.Diagnostics[0].Message.Should().Be(Invariant(
-            $"The object read as a cross-reference stream runs past {(maxTrailerLength == 0 ? "64 KB" : $"{maxTrailerLength} bytes")} before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
+            $"The object read where a cross-reference section may lie runs past {(maxTrailerLength == 0 ? "64 KB" : $"{maxTrailerLength} bytes")} before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
 
         if (named == "startxref")
         {
@@ -11416,7 +11416,7 @@ public class CrossReferenceChainTests
             whole.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Prepend((PdfDiagnosticCodes.LimitTrailer, stream)));
         whole.Diagnostics.Select(diagnostic => diagnostic.Code).Contains(PdfDiagnosticCodes.XRefSectionMissing).Should().Be(named == "startxref");
         document.Diagnostics[0].Message.Should().Be(Invariant(
-            $"The object read as a cross-reference stream runs past {(maxTrailerLength == 0 ? "64 KB" : $"{maxTrailerLength} bytes")}; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
+            $"The object read where a cross-reference section may lie runs past {(maxTrailerLength == 0 ? "64 KB" : $"{maxTrailerLength} bytes")}; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
         Text(document, 5).Should().Be(named == "startxref" ? "new five" : "old five").And.Be(Text(whole, 5));
         document.WasRepaired.Should().Be(named == "startxref").And.Be(whole.WasRepaired);
         document.Reader.ChainStoppedByGuard.Should().BeFalse();
@@ -11462,7 +11462,7 @@ public class CrossReferenceChainTests
         {
             Code = PdfDiagnosticCodes.LimitTrailer,
             Position = stream,
-            Message = "The dictionary of the object read as a cross-reference stream runs past 64 KB; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.",
+            Message = "The dictionary of the object read where a cross-reference section may lie runs past 64 KB; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.",
         });
 
         if (named == "startxref")
@@ -11563,7 +11563,7 @@ public class CrossReferenceChainTests
         var open = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = LeadingZeros + 14 }, ThrowOnLimit = true });
 
         open.Should().Throw<PdfLimitExceededException>().Which.Message.Should().Be(Invariant(
-            $"The dictionary of the object read as a cross-reference stream runs past {LeadingZeros + 14} bytes; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
+            $"The dictionary of the object read where a cross-reference section may lie runs past {LeadingZeros + 14} bytes; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
     }
 
     [Fact]

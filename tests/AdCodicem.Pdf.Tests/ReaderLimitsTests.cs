@@ -1766,7 +1766,7 @@ public class ReaderLimitsTests
     [InlineData("object", "The header of the object at this place runs past 1 byte; no object was read there.")]
     [InlineData("section length", "The cross-reference table runs past 1 byte before its first entry; none of its entries was read.")]
     [InlineData("section count", "The cross-reference chain has more than 1 section; the older ones were not read.")]
-    [InlineData("cross-reference stream", "The object read as a cross-reference stream runs past 1 byte before it says what it is; only what lies within it was read.")]
+    [InlineData("cross-reference stream", "The object read where a cross-reference section may lie runs past 1 byte before it says what it is; only what lies within it was read.")]
     [InlineData("filter chain", "The /Filter entry names more than 1 filter; decoding stopped after the first.")]
     [InlineData("rebuild reads", "Past streams' direct lengths, the scan for objects read the length of the file; the data of each stream it could not confirm after that was read up to its first endstream, the object headers there not taken.")]
     [InlineData("object-stream decodes", "The search for a catalog decoded again the object streams the reader let go as much as what its first decodings of them weighed, 35651712 bytes: object stream 4 was not decoded again, and the objects it holds read as null until the search for a catalog ends.")]
@@ -9918,7 +9918,7 @@ public class ReaderLimitsTests
                 PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 },
                 IndexState,
                 "as written",
-                "The dictionary of the object read as a cross-reference stream runs past 64 KB; only what lies within it was read.",
+                "The dictionary of the object read where a cross-reference section may lie runs past 64 KB; only what lies within it was read.",
                 OffsetOf(file, "<< /Type /XRef") - "4 0 obj\n".Length,
                 ThrowsOnOpening: true,
                 ReportsNothingElse: false);
@@ -9949,7 +9949,7 @@ public class ReaderLimitsTests
                 PdfReaderLimits.Default with { MaxTrailerLength = 1024 * 1024 },
                 document => string.Create(CultureInfo.InvariantCulture, $"{document.Trailer.GetRaw(PdfName.Root)}"),
                 "3 0 R",
-                "The dictionary of the object read as a cross-reference stream runs past 64 KB; only what lies within it was read.",
+                "The dictionary of the object read where a cross-reference section may lie runs past 64 KB; only what lies within it was read.",
                 newest,
                 ThrowsOnOpening: true,
                 ReportsNothingElse: false)

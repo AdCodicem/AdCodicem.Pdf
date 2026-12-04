@@ -1085,7 +1085,7 @@ public class DocumentReaderTests
         document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer)
             .Select(diagnostic => (diagnostic.Position, diagnostic.Message)).Should().Equal(
                 cut
-                    ? [(stream, "The object read as a cross-reference stream runs past 64 KB before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
+                    ? [(stream, "The object read where a cross-reference section may lie runs past 64 KB before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
                     : []);
         document.Catalog.Should().BeSameAs(cut ? null : document.GetObject(new PdfObjectId(1)) as PdfDictionary);
     }

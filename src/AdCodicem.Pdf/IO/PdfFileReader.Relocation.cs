@@ -491,7 +491,9 @@ internal sealed partial class PdfFileReader
                 section.Fault = string.Create(
                     CultureInfo.InvariantCulture, $"lies where one of the reader's limits cut the place it may have been moved to, at offset {candidate}");
 
-                // The place read no link: its reading gave no /Prev and no /XRefStm.
+                // The place read no link: its reading gave no /Prev and no /XRefStm. What the reading where the section is
+                // named left on it — its kind, a stream's number, a dictionary of another type — stays: a section the guard
+                // cut is judged by no rule that reads them.
                 return false;
             }
 

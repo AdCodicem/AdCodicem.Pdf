@@ -7862,8 +7862,8 @@ public class HostileInputTests
     {
         // Lines "% S 0 obj (" whose headers a cross-reference stream places, each S the object stream that holds an object of
         // its own, and a stale row for the catalog, so that opening rebuilds: the rebuilt index takes none of the headers the
-        // comments hold. Validating reads each object stream where the chain places it, and a value left open there counted
-        // only the rebuilt index's rows toward the bound, reading every line after it, in time in the square of the lines
+        // comments hold. Validating reads each object stream where the chain places it: a value left open there that counted
+        // only the rebuilt index's rows toward the bound would read every line after it, in time in the square of the lines
         // (#449, #387).
         const int Lines = 1_000;
 
