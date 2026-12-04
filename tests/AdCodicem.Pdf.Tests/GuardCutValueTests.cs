@@ -4163,13 +4163,16 @@ public class GuardCutValueTests
         throwing.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(thrown);
     }
 
-    [Fact]
-    public void A_value_the_chain_reads_past_white_space_its_row_names_is_bounded_apart_from_the_white_space()
+    [Theory]
+    [InlineData(200, 256)]
+    [InlineData(9000, 0)]
+    public void A_value_the_chain_reads_past_white_space_its_row_names_is_bounded_apart_from_the_white_space(int blanks, int bound)
     {
-        // The newer table's /Prev is object 9, whose row lies 200 blanks before its header, which 80 blanks part between its
-        // generation and its obj; the reader reads no object past 256 bytes. The first window cuts the header, whose first token
-        // starts within it, and the blanks before it count toward no object's length: the chain reads object 9 whole, past
-        // them, and follows its /Prev to the older table, no guard reached (#428).
+        // The newer table's /Prev is object 9, whose row lies blanks before its header, which 80 blanks part between its
+        // generation and its obj. Where the reader reads no object past 256 bytes, the first window cuts the header, whose first
+        // token starts within it; at the default bound, the first window holds blanks alone. The blanks before the header count
+        // toward no object's length: the chain reads object 9 whole, past them, and follows its /Prev to the older table, no
+        // guard reached (#428).
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long>
         {
@@ -4179,12 +4182,13 @@ public class GuardCutValueTests
         };
         var older = file.Table(4, rows, "/Size 4 /Root 1 0 R");
         var at = file.Position;
-        file.Raw(Invariant($"{new string(' ', 200)}9 0{new string(' ', 80)}obj\n{older}\nendobj\n"));
+        file.Raw(Invariant($"{new string(' ', blanks)}9 0{new string(' ', 80)}obj\n{older}\nendobj\n"));
         var four = file.Object(4, "(an update)");
         var newer = file.Position;
         file.Raw(Invariant(
             $"xref\n4 1\n{four:D10} 00000 n \n9 1\n{at:D10} 00000 n \ntrailer\n<< /Size 10 /Root 1 0 R /Prev 9 0 R >>\nstartxref\n{newer}\n%%EOF\n"));
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 256 } });
+        var limits = bound == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxObjectLength = bound };
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits });
 
         document.Diagnostics.Should().BeEmpty();
         document.WasRepaired.Should().BeFalse();
@@ -4442,6 +4446,26 @@ public class GuardCutValueTests
         document.WasRepaired.Should().BeTrue();
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid).Select(entry => entry.Message)
             .Should().Contain(message);
+    }
+
+    [Fact]
+    public void A_length_that_leads_to_a_missing_object_stays_the_file_s_where_no_chain_was_read_and_the_scan_left_a_header_out()
+    {
+        // The file has no cross-reference section, so no chain places object 8: the scan leaving object 12's header out under
+        // MaxObjectLength does not make a /Length that leads to 8 the guard's (#431).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources << >> >>");
+        file.Raw(Invariant($"12 0{new string(' ', 3000)}obj\n5\nendobj\n"));
+        file.Object(5, "<< /Length 8 0 R >>\nstream\nabcde\nendstream");
+        using var document = PdfDocument.Open(file.Bytes, ObjectGuard);
+
+        _ = document.GetObject(new PdfObjectId(5));
+
+        document.WasRepaired.Should().BeTrue();
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.StreamLengthInvalid).Select(entry => entry.Message)
+            .Should().Contain("The stream's /Length names object 8 0, which could not be read; its data ends after 5 bytes.");
     }
 
     [Fact]
