@@ -4759,14 +4759,14 @@ public class DocumentReaderTests
 
     [Theory]
     [InlineData("<< /A 1 /B >>", 64 * 1024)]
-    [InlineData("<< /Producer (an object longer than the trailer guard allows, which a place the section was moved to is only a guess at; it is read as itself when it is asked for, under the guard that bounds objects) >>", 128)]
     [InlineData("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Foo /DW 1000 /W [0 [500] 1 [500] 2 [500] 3 [500] 4 [500] 5 [500] 6 [500] 7 [500] 8 [500] 9 [500] 10 [500] 11 [500] 12 [500] 13 [500] 14 [500] 15 [500] 16 [500] 17 [500] 18 [500] 19 [500] 20 [500] 21 [500] 22 [500] 23 [500] 24 [500] 25 [500] 26 [500] 27 [500] 28 [500] 29 [500]] >>", 128)]
     public void A_place_a_section_may_have_moved_to_that_holds_another_object_leaves_nothing_of_its_reading(string six, int maxTrailerLength)
     {
         // /Prev names a place 2 bytes into object 6, just before the older stream: object 6, nearer, is tried first, and is
-        // no section — a dictionary with a key short of a value, or one the trailer guard cuts, a CIDFont's whose /W gives
-        // its glyphs' widths among them. Neither its syntax fault nor the guard is reported: it was read as a section, and
-        // is read as itself when asked for. The font, once taken for the moved section, ended the chain as the guard's.
+        // no section — a dictionary with a key short of a value, or a CIDFont's, whose /W gives its glyphs' widths, which the
+        // trailer guard cuts past its /Type /Font. Neither its syntax fault nor the guard is reported: it was read as a
+        // section, and is read as itself when asked for. The font, once taken for the moved section, ended the chain as the
+        // guard's.
         var built = ChainFiles.UnderAnUpdate("/Type /XRef /Size 8 /W [1 4 2] /Length {length}", "0", compressed: false, predicted: false, placed: true, six: six);
         var stream = PdfTemplate.OffsetOf(built, "\n7 0 obj") + 1;
         var named = PdfTemplate.OffsetOf(built, "\n6 0 obj") + 3;
@@ -4783,15 +4783,21 @@ public class DocumentReaderTests
         document.GetObject(new PdfObjectId(6)).Should().NotBeSameAs(PdfNull.Instance);
     }
 
-    [Fact]
-    public void A_place_a_section_may_have_moved_to_whose_dictionary_a_guard_cuts_is_no_section_the_chain_ends_at()
+    [Theory]
+    [InlineData("<< /Producer (an object longer than the trailer guard allows, which a place the section was moved to is only a guess at; it is read as itself when it is asked for, under the guard that bounds objects) >>")]
+    [InlineData("<< /Subtype /CIDFontType2 /W [0 [500] 1 [500] 2 [500] 3 [500] 4 [500] 5 [500] 6 [500] 7 [500] 8 [500] 9 [500] 10 [500] 11 [500] 12 [500] 13 [500] 14 [500] 15 [500] 16 [500] 17 [500] 18 [500] 19 [500] 20 [500] 21 [500] 22 [500] 23 [500] 24 [500] 25 [500] 26 [500] 27 [500] 28 [500] 29 [500]] /Type /Font >>")]
+    public void A_place_a_section_may_have_moved_to_whose_dictionary_a_guard_cuts_before_it_says_what_it_is_ends_the_search_for_the_guard(string six)
     {
-        // Object 6 is a CIDFont that writes its /Type past a /W the trailer guard cuts: cut before it says what it is, the
-        // dictionary may be a section's, and the guard that hid it is reported. It is not the section all the same — only a
-        // value a section is read with that leads to an object a guard cut is (#263) —: the older stream, farther, is found.
-        var built = ChainFiles.UnderAnUpdate("/Type /XRef /Size 8 /W [1 4 2] /Length {length}", "0", compressed: false, predicted: false, placed: true, six: "<< /Subtype /CIDFontType2 /W [0 [500] 1 [500] 2 [500] 3 [500] 4 [500] 5 [500] 6 [500] 7 [500] 8 [500] 9 [500] 10 [500] 11 [500] 12 [500] 13 [500] 14 [500] 15 [500] 16 [500] 17 [500] 18 [500] 19 [500] 20 [500] 21 [500] 22 [500] 23 [500] 24 [500] 25 [500] 26 [500] 27 [500] 28 [500] 29 [500]] /Type /Font >>");
+        // Object 6, nearer than the older stream, is a dictionary the trailer guard cuts before it gives a /Type: one that
+        // gives none, or a CIDFont that writes its /Type past a /W the guard cuts. What lies past the cut may make it the
+        // section moved there — a /W, a /Type /XRef — or no section, a /Type /Font: the guard's, reported, and the search
+        // ends there, the section the guard's where the /Prev names it, the chain ending at it. The search went on past the
+        // guard to the older stream, which then stood for what object 6 may hold, the guard dropped with the first and
+        // reported with the second (#263, #429, ADR 34).
+        var built = ChainFiles.UnderAnUpdate("/Type /XRef /Size 8 /W [1 4 2] /Length {length}", "0", compressed: false, predicted: false, placed: true, six: six);
         var stream = PdfTemplate.OffsetOf(built, "\n7 0 obj") + 1;
-        var named = PdfTemplate.OffsetOf(built, "\n6 0 obj") + 3;
+        var object6 = PdfTemplate.OffsetOf(built, "\n6 0 obj") + 1;
+        var named = object6 + 2;
         var file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(built).Replace(
             string.Create(CultureInfo.InvariantCulture, $"/Prev {stream}"),
             string.Create(CultureInfo.InvariantCulture, $"/Prev {named}"),
@@ -4801,9 +4807,11 @@ public class DocumentReaderTests
         using var document = PdfDocument.Open(file, options);
 
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.XRefOffsetAdjusted);
-        document.Diagnostics[1].Message.Should().EndWith(string.Create(CultureInfo.InvariantCulture, $"was found {stream - named} bytes after it."));
-        document.GetObject(new PdfObjectId(6)).AsDictionary().IsOfType(PdfName.Font).Should().BeTrue();
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.LimitTrailer, object6));
+        document.Reader.Structure.Sections[^1].Should().BeEquivalentTo(
+            new { NamedBy = "/Prev", State = XRefSectionState.Malformed, CutByLimit = true, Offset = named });
+        document.Reader.ChainStoppedByGuard.Should().BeTrue();
+        document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance, "only the older stream, past the guard, indexes object 6");
     }
 
     [Fact]

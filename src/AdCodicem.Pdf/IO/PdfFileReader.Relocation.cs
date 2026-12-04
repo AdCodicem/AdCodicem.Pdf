@@ -31,10 +31,13 @@ internal sealed partial class PdfFileReader
     /// guard's cut, its token starting its line
     /// (<see cref="StartsItsLine"/>) —, as at the offset named, so that no older section farther off stands for its lost
     /// rows in silence (#281), or where a value it is read with led to an object a guard cut (#263). An object that only
-    /// gives a <c>/W</c>, or a dictionary a guard cut before it said what it is, may be anything, and is dropped, the
-    /// search going on to the next place — near the offset a hybrid table's <c>/Prev</c> names, such an object that may
-    /// be the table's own, as below, is passed over first, and is not reported where the search takes another section
-    /// before it comes back to it.
+    /// gives a <c>/W</c> may be anything, and is dropped, the search going on to the next place — near the offset a hybrid
+    /// table's <c>/Prev</c> names, such an object that may be the table's own, as below, is passed over first, and is not
+    /// reported where the search takes another section before it comes back to it. A place a guard cut before it said what
+    /// it is — its header, its object before its value said, or a dictionary it left open that gives no <c>/Type</c> that
+    /// is a name, a <c>/W</c> or not (<see cref="XRefSectionRecord.CutBeforeItSaid"/>) — may be the section moved there:
+    /// the guard's, reported, the search ending there and the section the guard's where it was named, not found moved, the
+    /// chain ending at it, so that no place farther off, read past the guard, stands for it (#429).
     /// Two kinds of place are passed over, and count toward no limit: where the section was named, which holds no section
     /// that reads; and every place where a section the chain reached starts — read where it was named, or found moved,
     /// or lost there though it declares itself one; for a stream's header, wherever the object number of a stream the
@@ -82,7 +85,7 @@ internal sealed partial class PdfFileReader
     /// <c>/Prev</c> names another offset is tried where it comes nearest, the stream the <c>/XRefStm</c> read, or names
     /// again, among them. A dictionary a guard cut keeps its nearest-first place, whatever <c>/Prev</c> the cut may hide:
     /// where it declared itself a section before the cut, it is the section found moved, and the
-    /// guard's, as any such place is (ADR 34). A stream taken whose <c>/Prev</c> names no older section is read whole
+    /// guard's, as any such place is (ADR 34); where it said nothing yet, the search ends there, as above (#429). A stream taken whose <c>/Prev</c> names no older section is read whole
     /// all the same, and its <c>/Prev</c> reported as the chain finds it: a loop, an offset outside the file, or no
     /// offset. To tell, the search reads nothing it would not read trying the place, but the objects a <c>/Prev</c>
     /// written as a reference leads to, as the chain reads them, nothing loaded or reported — what they lead to through
@@ -474,14 +477,31 @@ internal sealed partial class PdfFileReader
                 continue;
             }
 
+            // A place the guard cut before it said what it is — its header, its object before its value said, or a dictionary
+            // it left open that gave no /Type that is a name, a /W or not —, which no place nearer stood for, may be the section
+            // moved there: what lies past the cut is the guard's, and so is the section, whose search ends here, reported by the
+            // guard alone, the chain ending at it, as where it is named. A place farther off would be read past the guard, and
+            // stand for it (#429, ADR 34). Not found there, the section stays where it was named.
+            if (attempt.CutBeforeItSaid)
+            {
+                ForgetReadThrough(readThrough);
+                RollBackIndex(indexMark);
+                section.CutByLimit = true;
+                section.State = XRefSectionState.Malformed;
+                section.Fault = string.Create(
+                    CultureInfo.InvariantCulture, $"lies where one of the reader's limits cut the place it may have been moved to, at offset {candidate}");
+
+                // The place read no link: its reading gave no /Prev and no /XRefStm.
+                return false;
+            }
+
             // A section that cannot be read is the section all the same where what is there declared itself one — the xref
             // keyword, /Type /XRef —, before a guard's cut or a fault (#281), or where a guard cut an object a value it is read
             // with leads to (#263): found where it was moved, it is reported there, as where it is named, rather than passed
             // over for an older section farther off, whose rows would stand for its lost ones in silence. A value cut is a
-            // guard's cut. A place that said nothing of what it is — an object that gives only a /W, or a dictionary a guard cut
-            // before it said — may be anything, and is dropped as any other is, with what it read through. That the scan took
-            // the place does not tell: where it reads the bytes as they come, it takes the word in a comment or a string
-            // (StartsItsLine).
+            // guard's cut. A place that said nothing of what it is and no guard cut — an object that gives only a /W — may be
+            // anything, and is dropped as any other is, with what it read through. That the scan took the place does not tell:
+            // where it reads the bytes as they come, it takes the word in a comment or a string (StartsItsLine).
             if (state == XRefSectionState.Read ||
                 (state == XRefSectionState.Malformed &&
                     (attempt.CutByValue ||

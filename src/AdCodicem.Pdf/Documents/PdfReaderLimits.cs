@@ -191,7 +191,11 @@ public sealed record PdfReaderLimits
     /// value that starts before the bound with anything else — a number, <c>null</c>, a string — is no cross-reference
     /// stream however it goes on. What the bound cuts keeps no token it parts, as <see cref="MaxObjectLength"/> says: a
     /// cross-reference stream's dictionary whose <c>/Type</c> the bound parts has not said what it is, and where the chain
-    /// names it is a section the guard cut (#279).
+    /// names it is a section the guard cut (#279); so is any dictionary the bound cuts open there, whatever <c>/Type</c> it
+    /// gave before the cut, since a <c>/W</c> past the cut would make it the section (#429). A place the search near an
+    /// offset tries that the bound cuts before it says what it is — its header, its object before its value says, or a
+    /// dictionary that gives no <c>/Type</c> that is a name — ends that search, the guard reached, the section the guard's
+    /// where it was named (#429).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxTrailerLength { get; init => field = Length(value); } = 64 * 1024;

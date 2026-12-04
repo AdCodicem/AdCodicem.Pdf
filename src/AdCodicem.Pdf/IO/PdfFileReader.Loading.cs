@@ -372,16 +372,15 @@ internal sealed partial class PdfFileReader
     /// Whether the reading kept met a fault of the syntax, or may have, the pending diagnostics full: reported now or
     /// already, by an earlier reading of the same bytes.
     /// </param>
-    /// <param name="valueKindCut">
-    /// Whether the guard the reading kept reached cut the object before its value said what it is
-    /// (<see cref="PdfObjectParser.ValueKindCut"/>): white space or a comment past the header running on past the guard,
-    /// or a <c>&lt;</c> the guard's last byte, which may open a dictionary past it.
+    /// <param name="valueCut">
+    /// Where the guard the reading kept reached cut an object read by its header (<see cref="CutOfValue"/>).
     /// </param>
     /// <param name="initialWindow">The window the first attempt reads through.</param>
     /// <param name="keep">
-    /// Whether what was read is what was looked for: when it says no, nothing the reading met is reported or recorded —
-    /// a search for a stream's <c>endstream</c> aside, which is kept as every search is (<see cref="IPdfStreamDataProvider.FindEndStream"/>)
-    /// —, a guard its window reached included, and the method returns false.
+    /// Whether what was read is what was looked for, told with where the guard cut it, <see cref="ValueCut.None"/> where none
+    /// did: when it says no, nothing the reading met is reported or recorded — a search for a stream's <c>endstream</c>
+    /// aside, which is kept as every search is (<see cref="IPdfStreamDataProvider.FindEndStream"/>) —, a guard its window
+    /// reached included, and the method returns false.
     /// </param>
     /// <param name="recordedAt">
     /// Where the object's header must start for what the reading notes of it by its number — its <c>endobj</c>, its stream's
@@ -403,9 +402,9 @@ internal sealed partial class PdfFileReader
         out long headerAt,
         out long numberEnd,
         out bool syntaxFault,
-        out bool valueKindCut,
+        out ValueCut valueCut,
         int initialWindow = InitialObjectWindow,
-        Func<PdfObject, bool>? keep = null,
+        Func<PdfObject, ValueCut, bool>? keep = null,
         long recordedAt = RecordedAnywhere,
         bool atRow = false)
     {
@@ -415,7 +414,7 @@ internal sealed partial class PdfFileReader
         headerAt = offset;
         numberEnd = offset;
         syntaxFault = false;
-        valueKindCut = false;
+        valueCut = ValueCut.None;
 
         if (offset < 0 || offset >= _source.Length)
         {
@@ -605,7 +604,7 @@ internal sealed partial class PdfFileReader
                         continue;
                     }
 
-                    if (keep?.Invoke(parsed) == false)
+                    if (keep?.Invoke(parsed, CutOfValue(parser)) == false)
                     {
                         return false;
                     }
@@ -617,7 +616,7 @@ internal sealed partial class PdfFileReader
                     syntaxFault = SyntaxFaultSince(_pending, mark);
                     ReachLimit(limit, LimitSubject(number, maxWindow, parser.ValueKindCut ? null : parsed), offset);
                     MarkCutByGuard(parsed, offset + bytes.Length);
-                    valueKindCut = parser.ValueKindCut;
+                    valueCut = CutOfValue(parser);
 
                     // What the chain reads of a cross-reference stream is the section's, which records its cut: the object of that
                     // number a load reads is noted when it is read (#175).
@@ -632,7 +631,7 @@ internal sealed partial class PdfFileReader
                     // is the limit's, and was dropped with what it reported.
                     lengthFault = null;
                 }
-                else if (keep?.Invoke(parsed) == false)
+                else if (keep?.Invoke(parsed, ValueCut.None) == false)
                 {
                     return false;
                 }
