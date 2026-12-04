@@ -1466,6 +1466,7 @@ internal sealed partial class PdfFileReader
     private ObjectStreamContents? DecodeObjectStream(int number, ref ExceptionDispatchInfo? reached)
     {
         ObjectStreamContents? contents;
+        ReadDepth depth;
         var reentries = _reentries;
         var depthBase = _loading.Count;
         var outerDeepest = _deepest;
@@ -1494,6 +1495,10 @@ internal sealed partial class PdfFileReader
             {
                 _objectStreamUndecoded = true;
             }
+
+            // How deep the decoding went, taken before the deepest load of the reads before it is restored below: kept with
+            // that, the contents would serve only reads made from as shallow as those reads went.
+            depth = DepthSince(depthBase, nestingCuts, transientCuts);
         }
         catch (PdfLimitExceededException exception)
         {
@@ -1511,7 +1516,7 @@ internal sealed partial class PdfFileReader
         // Contents decoded without an object the index did not hold yet are decoded again when first asked for.
         if (contents is not null && reentries == _reentries)
         {
-            KeepObjectStream(number, contents, DepthSince(depthBase, nestingCuts, transientCuts));
+            KeepObjectStream(number, contents, depth);
         }
 
         return contents;
