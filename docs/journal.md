@@ -7,6 +7,36 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-03 — Batch 45: filter reports of deferred and undecodable streams
+
+- **Paid.** [#401], [#402] and [#403], all hand-made shapes filed by batch 26.
+- **#401.** A deferred cross-reference stream whose length row lies past rows that spell `endstream`: once the chain is
+  read, its data is decoded again at the length an `endstream` confirms, and those reports replace the ones made over
+  the data as the chain took it — a load of the stream adds nothing. A Flate step whose deflate body ended gives its
+  predictor and the filters after it data whose end is the file's, however the stream's end was cut or hidden.
+- **#402.** The retake (`DecodeAgainAtLength`) covers the three edges. It keeps the first decoding's reports where the
+  data at the length holds fewer whole rows than were read; the rows are not read again. The reports made again take
+  the place of the first withdrawn, so the order is the direct twin's. A length that is no length leaves the carriage
+  return to the end-of-line. Two rules: a guard's report is never withdrawn, and the decoding at the length is first
+  made apart (`PdfLimitGuard.Apart`). A guard only that decoding reaches leaves its reports to a load: opening throws
+  nothing under `ThrowOnLimit`.
+- **#403.** An object stream whose filters decode nothing of its data is reported as "has data its filters could not
+  decode", by the reader and by the validator, only where its header lists no pair or its `/First` lies past the data.
+  A header that lists pairs is served as on `main`, as plain data under a wrong `/FlateDecode` label needs. This
+  departs from the issue, which wanted no header read at all. The walk's test files rely on such headers, and
+  round 1 showed a truncated stream of that kind losing its page tree.
+- **Callers.** One changed expectation: the carriage-return retake under a guard on decoding now reports what its direct
+  twin reports. No public API.
+- **Corpus.** Differential identical to `main` over 403 documents (235 of 242 remote), every stream decoded, validated.
+- **Rounds.** Two (ADR 54). Round 1: one major from the real-damage lens, the #403 rule above, fixed by narrowing it.
+  Also nits: a length past `MaxStreamLength` now withdraws its reports too, plus texts and test gaps. Round 2: no
+  findings.
+- **Mutation.** 27 mutants over the retake's gate, its `MaxStreamLength` check, the apart guard, the row check, the
+  guard-report loop, `RowsRead`, the `limit.*` skip and `cut &= !ended`: 20 killed, 6 killed by tests written for them,
+  1 equivalent — the gate's hidden end, which no cross-reference stream's data carries, the chain parsing it with its
+  lengths deferred —, checked by a second agent; the condition stays, defensive.
+- **Filed.** Nothing.
+
 ## 2026-12-03 — Batch 49: object and cross-reference streams' lengths, white space after a stream keyword
 
 - **Paid.** [#516] and [#517], the stream length slice 4 left (both real-file shapes from its real-damage review).

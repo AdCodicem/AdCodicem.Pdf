@@ -87,14 +87,13 @@ internal sealed partial class PdfFileReader
     /// rebuilt, the length the guard's (#292). A length the <c>endstream</c> the chain stopped at confirms — the white
     /// space before it counted, or not all of it — is the stream's own, as the parser takes it for any stream, and says
     /// nothing; so is one the data was taken again to, the section's own row placing it (<see cref="RetakeDeferred"/>).
-    /// One that leaves out the carriage return the data the chain took ends in makes that byte the end-of-line's: what
-    /// decoding the data reported is made again without it (<see cref="DecodeAgainWithoutCarriageReturn"/>), the rows read
-    /// with it standing, but for data a guard cut, or whose end it hides, whose end is the guard's (#288): the reports made
-    /// again are appended to the diagnostics, those of the first decoding withdrawn from where they stood, so that they may
-    /// come after reports made in between, where a direct twin's stand where its decoding made them. One confirmed by
-    /// an <c>endstream</c> past it gives data the chain did not read, rows included — the section's row for the
-    /// <c>/Length</c> among them, or one that does not stand —: they are not read again, and the report says so. The stream
-    /// is not parsed again, and each is reported once.
+    /// One that leaves out the carriage return the data the chain took ends in makes that byte the end-of-line's, as a
+    /// length that is no length does, the stream then parsed as any such stream: what decoding the data reported is made
+    /// again without it (<see cref="DecodeAgainAtLength"/>), the rows read with it standing (#288, #402). One confirmed by an
+    /// <c>endstream</c> past it gives data the chain did not read, rows included — the section's row for the
+    /// <c>/Length</c> among them, or one that does not stand —: they are not read again, and the report says so, but what
+    /// decoding the data reported is made again at the length, as a load of the stream reports it (#401). The stream is not
+    /// parsed again, and each is reported once.
     /// </remarks>
     private void CheckDeferredLengths()
     {
@@ -158,10 +157,17 @@ internal sealed partial class PdfFileReader
                 message = string.Create(
                     CultureInfo.InvariantCulture,
                     $"The /Length of cross-reference stream {deferred.Stream} names object {number} {generation}, {held}; the chain took its data up to its endstream, after {CountText.Bytes(deferred.Taken)}.");
+
+                // A stream whose length is no length is parsed as any such stream, its end-of-line before its endstream
+                // stripped, a carriage return included: its data, decoded so, reports as the stream does (#402).
+                if (EndsInCarriageReturn(deferred.Read))
+                {
+                    DecodeAgainAtLength(deferred, deferred.Taken - 1);
+                }
             }
-            else if (LeavesOutCarriageReturn(dataStart, deferred.Taken, length) && deferred.Read.Data is { CutByGuard: false, EndHidden: false })
+            else if (LeavesOutCarriageReturn(dataStart, deferred.Taken, length))
             {
-                DecodeAgainWithoutCarriageReturn(deferred.Read, (int)length);
+                DecodeAgainAtLength(deferred, (int)length);
             }
             else if (length != deferred.Taken)
             {
@@ -173,6 +179,9 @@ internal sealed partial class PdfFileReader
                 }
                 else if (dataStart + length > stopped)
                 {
+                    // The data runs past where the chain stopped: decoded at its length, it reports as the stream does when
+                    // it is loaded, the rows read standing (#401).
+                    DecodeAgainAtLength(deferred, (int)length);
                     message = string.Create(
                         CultureInfo.InvariantCulture,
                         $"The /Length of cross-reference stream {deferred.Stream} gives {CountText.Bytes(length)}, which an endstream confirms; the chain, which could not read it, took the data up to an endstream {CountText.Bytes(deferred.Taken)} in, and read no row past it.");
@@ -187,28 +196,62 @@ internal sealed partial class PdfFileReader
     }
 
     /// <summary>
-    /// Decodes again, at the <paramref name="length"/> its <c>/Length</c> gives, the data of cross-reference stream
-    /// <paramref name="taken"/>, which the chain took with the carriage return before its <c>endstream</c>, a row's last byte
-    /// being one (#220): what decoding the data with that byte reported is withdrawn from the document's diagnostics, and
-    /// what decoding it without that byte reports is added, as for the stream's direct twin (#288). The diagnostics are not
-    /// handed out yet, the document opening (<see cref="PdfDiagnostics.WithdrawDecodingReports"/>). Data whose decoding
-    /// reaches a guard is left as decoded: what it holds is the guard's.
+    /// Decodes again, at <paramref name="length"/>, the data of the cross-reference stream <paramref name="deferred"/> holds,
+    /// which the chain took up to an <c>endstream</c> without its <c>/Length</c>: what decoding the data as taken reported is
+    /// withdrawn from the document's diagnostics, and what decoding it at the length reports takes its place, as for the
+    /// stream's direct twin and for a load of the stream (#288, #401, #402). The diagnostics are not handed out yet, the
+    /// document opening (<see cref="PdfDiagnostics.WithdrawDecodingReports"/>).
     /// </summary>
-    private void DecodeAgainWithoutCarriageReturn(PdfStream taken, int length)
+    /// <remarks>
+    /// The reports stand as they were where the data was cut, or its end hidden, by a guard, whose end is the guard's, and
+    /// where the data at the length holds fewer whole rows than the chain read from it, the reports then describing the rows
+    /// the index holds. A guard's report is never withdrawn: the guard was reached. The decoding at the length is first made
+    /// apart, under guards that neither throw nor report: where it reaches a guard the decoding as taken did not, what it
+    /// reports is left to a load of the stream, which reaches the guard as the caller asked.
+    /// </remarks>
+    private void DecodeAgainAtLength(DeferredLength deferred, int length)
     {
-        // The decoding the chain made is made again apart, to know what it reported: the reports are the document's to hold
-        // once each, whatever the data the stream was decoded from, and only their messages tell them apart (#144).
-        var first = new PdfDiagnostics { Capacity = int.MaxValue };
-        _ = Filters.PdfFilterPipeline.Decode(taken, first);
+        var taken = deferred.Read;
 
-        if (first.LimitsReached > 0)
+        if (taken.Data.CutByGuard || taken.Data.EndHidden)
         {
             return;
         }
 
-        _diagnostics.WithdrawDecodingReports(first);
+        // Each decoding is made apart, to know what it reports: the reports are the document's to hold once each, whatever the
+        // data the stream was decoded from, and only their messages tell them apart (#144).
+        var first = new PdfDiagnostics { Capacity = int.MaxValue };
+        _ = Filters.PdfFilterPipeline.Decode(taken, first);
+
+        // Data past MaxStreamLength is the guard's to cut, where a load of the stream reaches it, as for a guard on decoding.
+        if (length > _guard.Bound(PdfLimit.StreamLength))
+        {
+            _ = _diagnostics.WithdrawDecodingReports(first);
+            return;
+        }
+
+        var apart = new PdfDiagnostics { Capacity = int.MaxValue };
+        var decoded = Filters.PdfFilterPipeline.Decode(new PdfStream(taken.Dictionary, new FileStreamData(this, taken.Data.Position, length, _guard.Apart())), apart);
+
+        if (deferred.Row > 0 && decoded.Length / deferred.Row < deferred.RowsRead)
+        {
+            return;
+        }
+
+        var at = _diagnostics.WithdrawDecodingReports(first);
+
+        foreach (var entry in apart)
+        {
+            if (entry.Code.StartsWith("limit.", StringComparison.Ordinal) && !first.Contains(entry))
+            {
+                return;
+            }
+        }
+
+        var count = _diagnostics.Count;
         var data = ((IPdfStreamDataProvider)this).Create(taken.Data.Position, length);
         _ = Filters.PdfFilterPipeline.Decode(new PdfStream(taken.Dictionary, data), _diagnostics);
+        _diagnostics.MoveRecordedSince(count, at);
     }
 
     /// <summary>
@@ -303,6 +346,12 @@ internal sealed partial class PdfFileReader
     {
         /// <summary>Gets how many bytes of data the chain took.</summary>
         public int Taken => Read.Data.Length;
+
+        /// <summary>Gets how long a row of the section is; 0 where the data holds none whole.</summary>
+        public int Row { get; init; }
+
+        /// <summary>Gets how many rows the chain read from the data.</summary>
+        public long RowsRead { get; init; }
     }
 
     /// <summary>

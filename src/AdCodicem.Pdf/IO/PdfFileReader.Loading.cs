@@ -1671,7 +1671,8 @@ internal sealed partial class PdfFileReader
             return ObjectStreamHeaderResult.Unreadable;
         }
 
-        var data = Filters.PdfFilterPipeline.Decode(stream, _diagnostics, out var leftEncoded, out var cut);
+        var data = Filters.PdfFilterPipeline.Decode(
+            stream, _diagnostics, endHidden: false, reachedBefore: false, out var leftEncoded, out var cut, out var undecoded);
 
         // Data the guard on filters left encoded holds none of the stream's objects: what its header says is unknown.
         if (leftEncoded)
@@ -1681,11 +1682,12 @@ internal sealed partial class PdfFileReader
 
         if (first > data.Length)
         {
-            fault = ObjectStreamHeader.FirstPastData(first, data.Length);
+            fault = undecoded ? ObjectStreamHeader.DataUndecoded : ObjectStreamHeader.FirstPastData(first, data.Length);
             return cut ? ObjectStreamHeaderResult.CutByLimit : ObjectStreamHeaderResult.Unreadable;
         }
 
-        // The reader's own reading of the header: the objects it serves are those the pairs read list (#275).
+        // The reader's own reading of the header: the objects it serves are those the pairs read list (#275); a fault before
+        // the first in data the filters decoded nothing of is the data's, as ObjectStreamContents.TryCreate says (#403).
         var header = ObjectStreamHeader.Read(data.Span, count, (int)first, cut);
         numbers = header.Numbers;
         streamMembers = StreamMembers(number, stream.Data.Position, data, header, (int)first, cut);
@@ -1695,7 +1697,7 @@ internal sealed partial class PdfFileReader
             return ObjectStreamHeaderResult.Read;
         }
 
-        fault = header.Describe(count, data.Length);
+        fault = undecoded && header.Count == 0 ? ObjectStreamHeader.DataUndecoded : header.Describe(count, data.Length);
         return ObjectStreamHeaderResult.Unreadable;
     }
 
@@ -2772,7 +2774,8 @@ internal sealed partial class PdfFileReader
                 return HiddenOrUnreadable(PdfName.First, ObjectStreamHeader.NoFirst, count, out hiddenByGuard);
             }
 
-            var data = Filters.PdfFilterPipeline.Decode(stream, diagnostics, out var leftEncoded, out var cutByGuard);
+            var data = Filters.PdfFilterPipeline.Decode(
+                stream, diagnostics, endHidden: false, reachedBefore: false, out var leftEncoded, out var cutByGuard, out var undecoded);
 
             // Data the guard on filters left encoded holds none of the stream's objects, as data a guard cut before /First.
             if (leftEncoded)
@@ -2788,7 +2791,13 @@ internal sealed partial class PdfFileReader
                 if (!cutByGuard)
                 {
                     ReportUnreadable(
-                        diagnostics, reports, number, position, ObjectStreamHeader.FirstPastData(first, data.Length), 0, count);
+                        diagnostics,
+                        reports,
+                        number,
+                        position,
+                        undecoded ? ObjectStreamHeader.DataUndecoded : ObjectStreamHeader.FirstPastData(first, data.Length),
+                        0,
+                        count);
                 }
 
                 return null;
@@ -2796,9 +2805,20 @@ internal sealed partial class PdfFileReader
 
             var header = ObjectStreamHeader.Read(data.Span, count, (int)first, cutByGuard);
 
+            // Data the filters decoded nothing of — a filter the library does not know, an element of /Filter that names
+            // none, Flate data corrupt before its first byte decodes — is read as the filters before the one that stopped
+            // left it, as data a filter labels wrongly may be, and serves the objects its header lists. A header that lists
+            // none says nothing of the stream: the fault is the data's, which could not be decoded (#403).
             if (header.Fault != ObjectStreamHeaderFault.None)
             {
-                ReportUnreadable(diagnostics, reports, number, position, header.Describe(count, data.Length), header.Count, count);
+                ReportUnreadable(
+                    diagnostics,
+                    reports,
+                    number,
+                    position,
+                    undecoded && header.Count == 0 ? ObjectStreamHeader.DataUndecoded : header.Describe(count, data.Length),
+                    header.Count,
+                    count);
             }
 
             return header.Count > 0
