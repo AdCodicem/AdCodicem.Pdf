@@ -937,6 +937,47 @@ public class WindowEdgeTests
     }
 
     [Fact]
+    public void A_header_whose_row_past_the_bound_lies_at_the_first_window_s_end_is_read_in_the_window_a_byte_larger()
+    {
+        // Object 5's header, "5 0", 64 comment lines each holding a row the table places, then obj, whose last byte lies one
+        // past the window a load starts with, white space after it; a 65th row, of an object no one reads, places it at that
+        // window's end, on obj's last byte. The first window cuts the header; the window that holds the byte at the row past
+        // the bound is one byte larger, and holds obj whole: the header is read there, not refused, by a load and by settling
+        // after it, which answers from what the load learned as the load would (#387, #452).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [ObjectNumber] = file.Position,
+        };
+        var place = file.Position;
+        file.Raw("5 0");
+
+        for (var k = 0; k < PdfFileReader.MaxPlacedHeadersInValue; k++)
+        {
+            file.Raw("\n% ");
+            rows[100 + k] = file.Position;
+            var header = string.Create(CultureInfo.InvariantCulture, $"{100 + k} 0 obj ");
+            file.Raw(header + new string('x', 120 - header.Length));
+        }
+
+        // A comment line that brings obj's last byte to one past the first window's.
+        var room = (int)(place + Window + 1 - file.Position) - "\nobj".Length;
+        file.Raw("\n%" + new string('p', room - 2) + "\nobj");
+        rows[99] = file.Position - 1;
+        file.Raw(" (five)\nendobj\n");
+        file.Table(200, rows, "/Size 200 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetObject(new PdfObjectId(ObjectNumber)).AsText().Should().Be("five");
+        document.WasRepaired.Should().BeFalse();
+        document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
+        document.Reader.PlaceHeader(ObjectNumber, entry, new HeaderReading(document.Reader.HeaderReadingAllowance)).Place
+            .Should().Be(HeaderPlace.AtOffset);
+    }
+
+    [Fact]
     public void Settling_answers_from_what_a_load_learned_where_rows_part_a_header_short_of_the_guard()
     {
         // Object 5's row places a header, "5 0", whose obj 90 comment lines holding rows the table places push past

@@ -175,7 +175,24 @@ public class ParserTests
     }
 
     [Theory]
-    [InlineData("7 0 obj", false, true)]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Takes_an_obj_the_end_of_the_buffer_reaches_for_the_keyword_only_where_the_file_says_it_ends_there(bool? endsTokens, bool read)
+    {
+        // "5 0 obj" ends at the end of a buffer that is no end of the data: the file may go on "5 0 objx", which no header is.
+        // Where the file says the keyword ends there, the header is read; where it goes on, or nothing says, the header is
+        // undecided and a larger buffer asked for, so that whether a place holds a header does not depend on the window it was
+        // read in (#452). Either way the buffer ended before the value, or before the keyword was known.
+        var parser = new PdfObjectParser(
+            "5 0 obj"u8.ToArray(), endsData: false, fileEdge: endsTokens is { } ends ? new FixedEdge(ends) : null);
+
+        parser.TryReadIndirectObject(out _, out _).Should().Be(read);
+        parser.IsTruncated.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("7 0 obj", false, false)]
     [InlineData("7 0 obj\n   ", false, true)]
     [InlineData("7 0 obj\n% a comment that runs on", false, true)]
     [InlineData("7 0 obj\n<", false, true)]
@@ -194,7 +211,8 @@ public class ParserTests
         // A buffer that does not end the data, past a header read whole, may end before any byte of the value — white space
         // or a comment running on to its end —, or right after a < that may open a dictionary past it: what the value is lies
         // past the end. Any other first byte starts what is no dictionary however it goes on, and bytes that end the data cut
-        // nothing; a header the end cuts reads no object.
+        // nothing; a header the end cuts reads no object — an obj the end reaches among them, which may be the start of a
+        // longer keyword (#452).
         var parser = new PdfObjectParser(Encoding.ASCII.GetBytes(text), endsData: endsData);
 
         parser.TryReadIndirectObject(out _, out _);
