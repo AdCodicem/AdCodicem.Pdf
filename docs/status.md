@@ -922,6 +922,9 @@ One pull request per batch, each design question put to the maintainer after mea
        `stream.end-unconfirmed` —, a real-file shape, opened on 2026-12-03, alone: no open batch shares the list of judged
        streams batch 49 wrote, and batch 39, whose rebuild it follows, is under way — done, in its pull request (journal
        of 2026-12-03), which filed [#540] under M23.
+   51. [#309]: the Arlington walk's queue holding the values written inside each object until their turn, past the
+       reader's cache — opened on 2026-12-04, alone: no open batch holds it since #173's closed, and batch 41's
+       validator walks keep clear of the Arlington walk — done, in its pull request (journal of 2026-12-04).
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under

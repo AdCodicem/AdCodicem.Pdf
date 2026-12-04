@@ -14,8 +14,12 @@ namespace AdCodicem.Pdf.Validation;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The walk is breadth-first, from the trailer, along the model's <c>Link</c> column, with an explicit queue: nothing
-/// recurses. The trailer is never checked — its entries are the <c>file.*</c> rules' —, and only the entries that lead
+/// The walk goes from the trailer along the model's <c>Link</c> column, with explicit queues: nothing recurses. The
+/// objects still to check wait by number, in the order of the level each is reached at — each object and each value
+/// written inside another counting as a level, as a breadth-first walk of every value would reach them —; what is
+/// written inside an object is checked with that object, before the next one, and an indirect node of a name or number
+/// tree is expanded once what is written inside the object being checked is, the nodes of one tree in the order it
+/// lists them, depth first, and those of a tree met later before those of one met earlier (#309). The trailer is never checked — its entries are the <c>file.*</c> rules' —, and only the entries that lead
 /// into the document are followed: <c>/Encrypt</c>, <c>/Info</c> and <c>/Root</c>, not the arrays a trailer or a
 /// cross-reference stream holds of its own, nor <c>/Prev</c> or <c>/XRefStm</c>. A dictionary's keys are taken in
 /// ordinal order, an array's elements in order, so that two validations of a file give the same findings in the same
@@ -25,8 +29,9 @@ namespace AdCodicem.Pdf.Validation;
 /// A value the model links to several objects is typed by the candidates of its kind (the arrays for an array, the
 /// others for a dictionary or a stream): the discriminator plan the generator worked out decides on an exact plain
 /// value, and otherwise the candidates are scored, a tie leaving the value unchecked. An indirect object is typed by
-/// the first context that types it, and checked once; one a context leaves untyped may still be typed by a later
-/// one; a later context that disagrees is not heard. Nothing is typed through a key that points back up the graph
+/// the context that reaches it at the shallowest level — among those at one level, by one that gives it a type of the
+/// model's own rather than the universal dictionary or array, and then by the first one met —, and checked once; one a
+/// context leaves untyped may still be typed by a later one; a later context that disagrees is not heard. Nothing is typed through a key that points back up the graph
 /// (a <c>/Parent</c>, whatever row allows it, the <c>/P</c> of a structure element or an annotation, an outline item's
 /// <c>/Prev</c>): such a key is checked, and the object it names left to the context that reaches it top down.
 /// </para>
@@ -39,8 +44,11 @@ namespace AdCodicem.Pdf.Validation;
 /// limit, and an ancestor so cut gives any key an object would inherit from it.
 /// </para>
 /// <para>
-/// Memory follows what is walked: a byte per object number met, a queue of the objects still to check, and a step per
-/// value written inside another object that is checked. What is wrong is tallied per rule, per row of the model — a
+/// Memory follows what is walked: a byte per object number met, a queue of the objects still to check, by number —
+/// of each, the claims that reached it at a better rank than every earlier one —, an indirect tree node waiting by its
+/// reference, and a step per value written inside another object that is checked; what is written inside an object is
+/// held no longer than that object's check, so that the values the walk holds follow the reader's cache rather than the
+/// file (#309). What is wrong is tallied per rule, per row of the model — a
 /// type and a key, or the wildcard that stands for every key the type does not name —: the first occurrence and how
 /// many objects break the row, however many of their keys or elements do, and messages are written once the walk is
 /// over.
@@ -82,7 +90,11 @@ internal sealed class ArlingtonWalk
     private readonly PdfFileReader _reader;
     private readonly PageTreeWalk _pages;
     private readonly byte _applicable;
-    private readonly Queue<Work> _queue = new();
+    private readonly PriorityQueue<Work, long> _queue = new();
+    private readonly Queue<Work> _inner = new();
+    private readonly Dictionary<int, int> _pending = new(SeededComparer.Instance);
+    private long _sequence;
+    private int _level;
     private readonly Dictionary<int, byte> _numbers = new(SeededComparer.Instance);
 
     /// <summary>
@@ -100,6 +112,7 @@ internal sealed class ArlingtonWalk
     private readonly HashSet<int> _treeNodes = new(SeededComparer.Instance);
     private readonly HashSet<long> _ties = new(SeededComparer.Instance);
     private readonly Stack<TreeNode> _tree = new();
+    private readonly Stack<TreeWork> _trees = new();
     private KeyValuePair<PdfName, PdfObject>[] _entries = [];
     private KeyValuePair<PdfName, PdfObject>[] _candidateEntries = [];
     private bool _acroFormDefaultAppearance;
@@ -206,8 +219,48 @@ internal sealed class ArlingtonWalk
 
         FollowTrailer();
 
-        while (_queue.TryDequeue(out var work))
+        // What is written inside the object being checked is checked before the next object (#309): the queue holds the
+        // objects still to check by number, and what is written inside one is held no longer than that object's check.
+        // An object is typed by the context that reaches it at the shallowest level, counting a value written inside
+        // another as a level, as a breadth-first walk of every value would type it; among those at one level, by one that
+        // gives it a type of the model's own rather than the universal dictionary or array, which says nothing of it, and
+        // then by the first one met: a context reaches it as the queue gives it, the claims of deeper contexts passed over.
+        while (true)
         {
+            // An indirect node of a name or number tree is expanded once what is written inside the object being checked is,
+            // at the level of the value that holds the tree, so that neither that value nor the values written in a node
+            // expanded before it are held while the walk reads the nodes below; the nodes are taken in the order the tree
+            // lists them, depth first, as the stack that expanded them in one go took them.
+            if (_inner.Count == 0 && _trees.TryPop(out var deferred))
+            {
+                _level = deferred.Level;
+                _decodeFilters = null;
+                _tree.Push(new TreeNode(deferred.Raw, deferred.Holder, deferred.Step, deferred.Key, deferred.Element));
+                ExpandTree(deferred.Names, deferred.Link);
+                continue;
+            }
+
+            if (!_inner.TryDequeue(out var work) && !_queue.TryDequeue(out work, out _))
+            {
+                break;
+            }
+
+            if (work.Claimed != 0)
+            {
+                var number = work.Claimed;
+
+                // The queue gives an object's best claim first: the others come off it once the object is typed.
+                if ((_numbers[number] & Typed) != 0)
+                {
+                    continue;
+                }
+
+                _numbers[number] |= Typed;
+                _pending.Remove(number);
+            }
+
+            _level = work.Level;
+
             if (work.Type.Index is ArlingtonModel.XRefStream or ArlingtonModel.LinearizationParameterDict)
             {
                 // The index's and the linearization's own: the file family's to judge.
@@ -528,10 +581,21 @@ internal sealed class ArlingtonWalk
             return;
         }
 
-        // An object two candidates tied on ties again in every context that links the same candidates: remembering it
-        // keeps an object many contexts name from being weighed as many times.
+        // No claim made here ranks better than a type of the model's own at the next level: an object a claim that good
+        // already waits for is not weighed again, so that the references to an object waiting in the queue cost what they
+        // cost once it is typed. A universal claim is no candidate set's — no set the model links holds the universal
+        // dictionary or array —, so that weighing a reference against one waiting reads one candidate and copies nothing.
+        var level = _level + 1;
+
+        if (number != 0 && _pending.TryGetValue(number, out var already) && already <= 2 * level)
+        {
+            return;
+        }
+
         var tie = number != 0 && link.IsCandidateSet ? ((long)number << 16) | (uint)link.CandidateSet : -1;
 
+        // An object two candidates tied on ties again in every context that links the same candidates: remembering it
+        // keeps an object many contexts name from being weighed as many times.
         if (tie >= 0 && _ties.Contains(tie))
         {
             return;
@@ -567,12 +631,25 @@ internal sealed class ArlingtonWalk
 
         if (number != 0)
         {
-            _numbers[number] |= Typed;
-            _queue.Enqueue(new Work(type, IdOf((PdfReference)raw), Step: -1, Direct: null, carried));
+            // A claim that ranks no better than one waiting for the object is passed over now: the queue holds, of each
+            // object, the claims that ranked better than every earlier one. The rank is the level, twice, a universal type
+            // one more: a claim of the model's own type at a level comes before a universal one there. It goes into the
+            // queue's priority above the order of arrival, which takes the low 32 bits: a rank past what an int holds takes
+            // a level of a billion, each level an object or a value nested in one, and an arrival order that wraps four
+            // billion claims, both files of gigabytes, and either only reorders the queue.
+            var rank = (2 * level) + (IsUniversal(type) ? 1 : 0);
+
+            if (_pending.TryGetValue(number, out var waiting) && waiting <= rank)
+            {
+                return;
+            }
+
+            _pending[number] = rank;
+            _queue.Enqueue(new Work(type, IdOf((PdfReference)raw), Step: -1, Direct: null, level, carried, number, rank), ((long)rank << 32) | (uint)_sequence++);
             return;
         }
 
-        _queue.Enqueue(new Work(type, holder, AddStep(parentStep, key, element), value, carried));
+        _inner.Enqueue(new Work(type, holder, AddStep(parentStep, key, element), value, level, carried));
     }
 
     /// <summary>
@@ -640,7 +717,16 @@ internal sealed class ArlingtonWalk
         }
 
         _tree.Push(new TreeNode(root, holder, step, key, element));
+        ExpandTree(names, link);
+    }
 
+    /// <summary>
+    /// Expands the nodes on the stack and the nodes written inside them, discovering their values; an indirect kid waits,
+    /// by its reference alone, to be expanded once the value being checked is (#309): what is written inside an object is
+    /// held no longer than that object's expansion.
+    /// </summary>
+    private void ExpandTree(bool names, ArlingtonLink link)
+    {
         while (_tree.TryPop(out var node))
         {
             var kind = Classify(node.Raw, out var resolved, out var number);
@@ -682,7 +768,14 @@ internal sealed class ArlingtonWalk
 
                     if (Enters(kid))
                     {
-                        _tree.Push(new TreeNode(kid, kidsHolder, kidsStep, kidsKey, index));
+                        if (kid is PdfReference)
+                        {
+                            _trees.Push(new TreeWork(kid, kidsHolder, kidsStep, kidsKey, index, names, link, _level));
+                        }
+                        else
+                        {
+                            _tree.Push(new TreeNode(kid, kidsHolder, kidsStep, kidsKey, index));
+                        }
                     }
                 }
             }
@@ -1227,6 +1320,9 @@ internal sealed class ArlingtonWalk
     private PdfObjectId IdOf(PdfReference reference) =>
         _chainTargets?.TryGetValue(reference.Id.Number, out var target) == true && target.Number != 0 ? target : reference.Id;
 
+    /// <summary>Whether <paramref name="type"/> is the model's universal dictionary or array, which says nothing of an object.</summary>
+    private static bool IsUniversal(ArlingtonObject type) => type.NameIs("_UniversalDictionary") || type.NameIs("_UniversalArray");
+
     /// <summary>
     /// Gives the value <paramref name="raw"/> leads to: itself, or what a reference names, through a chain of references the
     /// walk has yet to classify too (#173).
@@ -1542,12 +1638,29 @@ internal sealed class ArlingtonWalk
     /// <param name="Holder">The indirect object that holds it.</param>
     /// <param name="Step">The step that leads to it from its holder, or -1 for the holder itself.</param>
     /// <param name="Direct">The value written inside the holder, or null for the holder itself.</param>
+    /// <param name="Level">
+    /// How deep it lies, counting each object and each value written inside another as a level: the order a breadth-first
+    /// walk of every value would reach it in.
+    /// </param>
     /// <param name="Filters">For an array of filter parameters, the filters of its stream; null otherwise.</param>
-    private readonly record struct Work(ArlingtonObject Type, PdfObjectId Holder, int Step, PdfObject? Direct, PdfObject? Filters = null);
+    /// <param name="Claimed">
+    /// For an object a context claims, the number <see cref="Classify"/> judges it under, which the claim types once it
+    /// ranks first among those left; 0 for a value written inside another.
+    /// </param>
+    /// <param name="Rank">For a claim, its level twice, one more for a universal type: the queue gives the lowest first.</param>
+    private readonly record struct Work(
+        ArlingtonObject Type, PdfObjectId Holder, int Step, PdfObject? Direct, int Level, PdfObject? Filters = null, int Claimed = 0, int Rank = 0);
 
     /// <summary>A step from an object to a value written inside it: a key, an element, or a key's element.</summary>
     private readonly record struct Step(int Parent, PdfName? Key, int Element);
 
     /// <summary>A node of a name or number tree still to walk, and where it lies.</summary>
     private readonly record struct TreeNode(PdfObject Raw, PdfObjectId Holder, int ParentStep, PdfName? Key, int Element);
+
+    /// <summary>
+    /// An indirect node of a name or number tree waiting to be expanded: its reference and where it lies, the kind of tree
+    /// and the link its values take, and the level of the value that holds the tree.
+    /// </summary>
+    private readonly record struct TreeWork(
+        PdfObject Raw, PdfObjectId Holder, int Step, PdfName? Key, int Element, bool Names, ArlingtonLink Link, int Level);
 }
