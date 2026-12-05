@@ -81,6 +81,47 @@ public class ObjectRuleTests
     }
 
     [Fact]
+    public void An_undecodable_object_stream_that_lists_no_member_leaves_nothing_unjudged()
+    {
+        // /N 0: the stream holds no object the rebuilt index could lack, and the references to what it lacks are judged.
+        var text = Encoding.Latin1.GetString(Unrebuildable(encrypted: true, decodable: false)).Replace("/N 1 /First 4", "/N 0 /First 4", StringComparison.Ordinal);
+
+        var report = SecurityRuleTests.Validate(Encoding.Latin1.GetBytes(text));
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().HaveCount(2);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.XRefCheckedInPart);
+    }
+
+    [Theory]
+    [InlineData("/Encrypt 5 0 R", false)]
+    [InlineData("/Encrypt 42", true)]
+    public void After_a_rebuild_after_opening_references_are_left_unjudged_only_where_the_encryption_it_found_is_a_dictionary(string encrypt, bool judged)
+    {
+        // The newer cross-reference stream gives no /Encrypt and places object 9 past the end of the file: the validation's
+        // settling rebuilds the index, which merges the older stream's /Encrypt and cannot decode object stream 6. A
+        // dictionary may encrypt that stream, which may hold the /PageLabels the index lacks; 42 encrypts nothing.
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R /PageLabels 12 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"), 0),
+            [3] = (1, file.Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>"), 0),
+            [5] = (1, file.Object(5, SecurityRuleTests.Rc4), 0),
+            [6] = (1, file.Object(6, "<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length 16 >>\nstream\n\u00ff\u00fe\u00fd\u00fc\u00fb\u00fa\u00f9\u00f8\u00f7\u00f6\u00f5\u00f4\u00f3\u00f2\u00f1\u00f0\nendstream"), 0),
+        };
+        file.CrossReferenceStream(7, 8, rows, "/Root 1 0 R " + encrypt + " " + SecurityRuleTests.IdEntry);
+        rows.Remove(5);
+        rows[9] = (1, 999_999, 0);
+        file.CrossReferenceStream(10, 11, rows, "/Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var report = new PdfValidator().Validate(document);
+
+        document.Reader.EncryptFoundAfterOpening.Should().BeTrue();
+        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Should().Be(judged);
+    }
+
+    [Fact]
     public void A_stream_a_stale_round_of_the_expansion_could_not_decode_leaves_nothing_unjudged()
     {
         // Object stream 5 takes its /N from a member of stream 9, written before it: the first round of the rebuild's expansion

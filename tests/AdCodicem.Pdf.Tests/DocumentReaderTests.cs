@@ -1085,7 +1085,7 @@ public class DocumentReaderTests
         document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer)
             .Select(diagnostic => (diagnostic.Position, diagnostic.Message)).Should().Equal(
                 cut
-                    ? [(stream, "The object read as a cross-reference stream runs past 64 KB before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
+                    ? [(stream, "The object read where a cross-reference section may lie runs past 64 KB before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
                     : []);
         document.Catalog.Should().BeSameAs(cut ? null : document.GetObject(new PdfObjectId(1)) as PdfDictionary);
     }
@@ -4759,14 +4759,14 @@ public class DocumentReaderTests
 
     [Theory]
     [InlineData("<< /A 1 /B >>", 64 * 1024)]
-    [InlineData("<< /Producer (an object longer than the trailer guard allows, which a place the section was moved to is only a guess at; it is read as itself when it is asked for, under the guard that bounds objects) >>", 128)]
     [InlineData("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Foo /DW 1000 /W [0 [500] 1 [500] 2 [500] 3 [500] 4 [500] 5 [500] 6 [500] 7 [500] 8 [500] 9 [500] 10 [500] 11 [500] 12 [500] 13 [500] 14 [500] 15 [500] 16 [500] 17 [500] 18 [500] 19 [500] 20 [500] 21 [500] 22 [500] 23 [500] 24 [500] 25 [500] 26 [500] 27 [500] 28 [500] 29 [500]] >>", 128)]
     public void A_place_a_section_may_have_moved_to_that_holds_another_object_leaves_nothing_of_its_reading(string six, int maxTrailerLength)
     {
         // /Prev names a place 2 bytes into object 6, just before the older stream: object 6, nearer, is tried first, and is
-        // no section — a dictionary with a key short of a value, or one the trailer guard cuts, a CIDFont's whose /W gives
-        // its glyphs' widths among them. Neither its syntax fault nor the guard is reported: it was read as a section, and
-        // is read as itself when asked for. The font, once taken for the moved section, ended the chain as the guard's.
+        // no section — a dictionary with a key short of a value, or a CIDFont's, whose /W gives its glyphs' widths, which the
+        // trailer guard cuts past its /Type /Font. Neither its syntax fault nor the guard is reported: it was read as a
+        // section, and is read as itself when asked for. The font, once taken for the moved section, ended the chain as the
+        // guard's.
         var built = ChainFiles.UnderAnUpdate("/Type /XRef /Size 8 /W [1 4 2] /Length {length}", "0", compressed: false, predicted: false, placed: true, six: six);
         var stream = PdfTemplate.OffsetOf(built, "\n7 0 obj") + 1;
         var named = PdfTemplate.OffsetOf(built, "\n6 0 obj") + 3;
@@ -4783,15 +4783,21 @@ public class DocumentReaderTests
         document.GetObject(new PdfObjectId(6)).Should().NotBeSameAs(PdfNull.Instance);
     }
 
-    [Fact]
-    public void A_place_a_section_may_have_moved_to_whose_dictionary_a_guard_cuts_is_no_section_the_chain_ends_at()
+    [Theory]
+    [InlineData("<< /Producer (an object longer than the trailer guard allows, which a place the section was moved to is only a guess at; it is read as itself when it is asked for, under the guard that bounds objects) >>")]
+    [InlineData("<< /Subtype /CIDFontType2 /W [0 [500] 1 [500] 2 [500] 3 [500] 4 [500] 5 [500] 6 [500] 7 [500] 8 [500] 9 [500] 10 [500] 11 [500] 12 [500] 13 [500] 14 [500] 15 [500] 16 [500] 17 [500] 18 [500] 19 [500] 20 [500] 21 [500] 22 [500] 23 [500] 24 [500] 25 [500] 26 [500] 27 [500] 28 [500] 29 [500]] /Type /Font >>")]
+    public void A_place_a_section_may_have_moved_to_whose_dictionary_a_guard_cuts_before_it_says_what_it_is_ends_the_search_for_the_guard(string six)
     {
-        // Object 6 is a CIDFont that writes its /Type past a /W the trailer guard cuts: cut before it says what it is, the
-        // dictionary may be a section's, and the guard that hid it is reported. It is not the section all the same — only a
-        // value a section is read with that leads to an object a guard cut is (#263) —: the older stream, farther, is found.
-        var built = ChainFiles.UnderAnUpdate("/Type /XRef /Size 8 /W [1 4 2] /Length {length}", "0", compressed: false, predicted: false, placed: true, six: "<< /Subtype /CIDFontType2 /W [0 [500] 1 [500] 2 [500] 3 [500] 4 [500] 5 [500] 6 [500] 7 [500] 8 [500] 9 [500] 10 [500] 11 [500] 12 [500] 13 [500] 14 [500] 15 [500] 16 [500] 17 [500] 18 [500] 19 [500] 20 [500] 21 [500] 22 [500] 23 [500] 24 [500] 25 [500] 26 [500] 27 [500] 28 [500] 29 [500]] /Type /Font >>");
+        // Object 6, nearer than the older stream, is a dictionary the trailer guard cuts before it gives a /Type: one that
+        // gives none, or a CIDFont that writes its /Type past a /W the guard cuts. What lies past the cut may make it the
+        // section moved there — a /W, a /Type /XRef — or no section, a /Type /Font: the guard's, reported, and the search
+        // ends there, the section the guard's where the /Prev names it, the chain ending at it. The search went on past the
+        // guard to the older stream, which then stood for what object 6 may hold, the guard dropped with the first and
+        // reported with the second (#263, #429, ADR 34).
+        var built = ChainFiles.UnderAnUpdate("/Type /XRef /Size 8 /W [1 4 2] /Length {length}", "0", compressed: false, predicted: false, placed: true, six: six);
         var stream = PdfTemplate.OffsetOf(built, "\n7 0 obj") + 1;
-        var named = PdfTemplate.OffsetOf(built, "\n6 0 obj") + 3;
+        var object6 = PdfTemplate.OffsetOf(built, "\n6 0 obj") + 1;
+        var named = object6 + 2;
         var file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(built).Replace(
             string.Create(CultureInfo.InvariantCulture, $"/Prev {stream}"),
             string.Create(CultureInfo.InvariantCulture, $"/Prev {named}"),
@@ -4801,9 +4807,43 @@ public class DocumentReaderTests
         using var document = PdfDocument.Open(file, options);
 
         document.WasRepaired.Should().BeFalse();
-        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.XRefOffsetAdjusted);
-        document.Diagnostics[1].Message.Should().EndWith(string.Create(CultureInfo.InvariantCulture, $"was found {stream - named} bytes after it."));
-        document.GetObject(new PdfObjectId(6)).AsDictionary().IsOfType(PdfName.Font).Should().BeTrue();
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.LimitTrailer, object6));
+        document.Reader.Structure.Sections[^1].Should().BeEquivalentTo(
+            new { NamedBy = "/Prev", State = XRefSectionState.Malformed, CutByLimit = true, Offset = named });
+        document.Reader.ChainStoppedByGuard.Should().BeTrue();
+        document.GetObject(new PdfObjectId(6)).Should().BeSameAs(PdfNull.Instance, "only the older stream, past the guard, indexes object 6");
+    }
+
+    [Fact]
+    public void What_a_place_the_search_drops_for_the_guard_read_through_another_guard_is_forgotten_with_it()
+    {
+        // The /Prev names the white space after object 7's header. Object 7 is a dictionary the trailer guard leaves open,
+        // whose /Type is a reference: resolving it reads object 9, which the object guard cuts past a whole value. The place
+        // ends the search for the trailer guard, and what its reading read through goes with it: object 9 is no value the
+        // chain holds, so the opening loads nothing more and reports the trailer guard alone.
+        var text = new StringBuilder("%PDF-1.4\n");
+        var catalog = text.Length;
+        text.Append("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        var pages = text.Length;
+        text.Append("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var nine = text.Length;
+        text.Append("9 0 obj\n10 0 R\n").Append(' ', 400).Append("\nendobj\n");
+        var seven = text.Length;
+        text.Append("7 0 obj\n<< /Type 9 0 R /W [1 2 1] /Size 11").Append(' ', 400).Append(">>\nendobj\n");
+        var table = text.Length;
+        static string Row(int offset) => offset.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n \n";
+        const string Free = "0000000000 00001 f \n";
+        text.Append("xref\n0 11\n0000000000 65535 f \n").Append(Row(catalog)).Append(Row(pages));
+        text.Append(Free).Append(Free).Append(Free).Append(Free).Append(Row(seven)).Append(Free).Append(Row(nine)).Append(Free);
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size 11 /Root 1 0 R /Prev {seven + 8} >>\nstartxref\n{table}\n%%EOF\n");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 100, MaxObjectLength = 128 } };
+
+        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text.ToString()), options);
+
+        document.WasRepaired.Should().BeFalse();
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer);
+        document.Reader.Structure.Sections[^1].Should().BeEquivalentTo(
+            new { NamedBy = "/Prev", State = XRefSectionState.Malformed, CutByLimit = true, Offset = seven + 8L });
     }
 
     [Fact]
@@ -6836,6 +6876,95 @@ public class DocumentReaderTests
         stream.Data.Length.Should().Be(10);
         document.Reader.TryGetStreamLengthFault(8, out _).Should().BeFalse();
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamLengthInvalid);
+    }
+
+    [Theory]
+    [InlineData("endstream", "before it")]
+    [InlineData("endstream", "after it")]
+    [InlineData("endstreem", "before it")]
+    [InlineData("endstreem", "after it")]
+    public void A_rebuild_reads_an_object_stream_whose_length_another_object_stream_holds_with_that_length(string end, string lengthWritten)
+    {
+        // Object stream 60's /Length is object 28, which object stream 4 holds, a placement ISO 32000-1 (7.5.7) forbids. The
+        // expansion loaded 60, to tell it an object stream, before 4's members were in the index, and reported its length
+        // unreadable, whether or not an endstream ends its data (#393): only a misspelled endstream is reported.
+        const string Data = "61 0 (sixty-one) ";
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+
+        if (lengthWritten == "before it")
+        {
+            file.ObjectStream(4, [(28, Data.Length.ToString(CultureInfo.InvariantCulture))]);
+        }
+
+        file.Object(60, $"<< /Type /ObjStm /N 1 /First 5 /Length 28 0 R >>\nstream\n{Data}\n{end}");
+
+        if (lengthWritten == "after it")
+        {
+            file.ObjectStream(4, [(28, Data.Length.ToString(CultureInfo.InvariantCulture))]);
+        }
+
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(61)).AsText().Should().Be("sixty-one");
+        document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamLengthInvalid).Select(diagnostic => diagnostic.Message)
+            .Should().AllSatisfy(message => message.Should().Contain("no endstream follows them")).And.HaveCount(end == "endstream" ? 0 : 1);
+    }
+
+    [Theory]
+    [InlineData("/N", 0, false)]
+    [InlineData("/N", 1, false)]
+    [InlineData("/Filter", 0, false)]
+    [InlineData("/Filter", 0, true)]
+    public void A_rebuild_takes_in_an_object_stream_s_members_through_the_value_a_stream_it_expands_later_gives_its_dictionary(
+        string entry, int index, bool throwOnLimit)
+    {
+        // Object stream 6 takes its /N or /Filter from object 11, written directly, then again in object stream 8, past it;
+        // the cross-reference stream places 7 at index 0 or 1 of 6, and object 9 outside the file, so that reading 9 rebuilds
+        // the index. Taken in first, 6 was decoded through the definition of 11 written directly: one member short, or, under
+        // MaxFilterChainLength 1, hidden by the guard, which reported a chain the stream does not have, and 7 read as null
+        // (#405). The definition of 6 that takes the /Filter lists 7 at index 1, where the chain does not place it. A document
+        // opened to throw on a guard throws none, the guard being reached only through the definition 8 replaces.
+        (int Number, string Body)[] members = index == 0 ? [(7, "(seven)")] : [(12, "(twelve)"), (7, "(seven)")];
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+            [7] = (2, 6, index),
+            [9] = (1, 999_999, 0),
+        };
+
+        if (entry == "/N")
+        {
+            file.Object(11, index.ToString(CultureInfo.InvariantCulture));
+            file.ObjectStream(8, [(11, (index + 1).ToString(CultureInfo.InvariantCulture))]);
+            var header = string.Concat(members.Select((member, at) => string.Create(CultureInfo.InvariantCulture, $"{member.Number} {9 * at} ")));
+            var data = header + string.Concat(members.Select(member => member.Body.PadRight(9)));
+            var body = string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 11 0 R /First {header.Length} /Length {data.Length} >>");
+            rows[6] = (1, file.Object(6, $"{body}\nstream\n{data}\nendstream"), 0);
+        }
+        else
+        {
+            file.Object(11, "[/ASCIIHexDecode /ASCIIHexDecode]");
+            rows[6] = (1, file.ObjectStream(6, [(7, "(seven)")]), 0);
+            file.ObjectStream(8, [(11, "[]")]);
+            file.ObjectStream(6, [(13, "(thirteen)"), (7, "(seven, again)")], "/Filter 11 0 R ");
+        }
+
+        file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
+        var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        document.GetObject(new PdfObjectId(9)).Should().BeSameAs(PdfNull.Instance);
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(new PdfObjectId(7)).AsText().Should().Be(entry == "/N" ? "seven" : "seven, again");
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().BeSubsetOf(
+            [PdfDiagnosticCodes.XRefEntryOutOfRange, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.ObjectRedefined]);
     }
 
     [Theory]

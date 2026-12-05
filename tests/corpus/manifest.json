@@ -3973,6 +3973,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "metadata.date-malformed"
+        ],
         "hasExtractableText": true,
         "textContains": [
           "document with a signature placeholder"
@@ -7437,7 +7440,8 @@
         "findings": [
           "file.startxref-wrong",
           "font.metrics-missing",
-          "font.not-embedded"
+          "font.not-embedded",
+          "metadata.date-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -10881,7 +10885,8 @@
         "findings": [
           "stream.data-lost",
           "font.not-embedded",
-          "font.unicode-unmapped"
+          "font.unicode-unmapped",
+          "metadata.date-malformed"
         ]
       }
     },

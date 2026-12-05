@@ -102,16 +102,26 @@ public sealed record PdfReaderLimits
     /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitObject"/>, once for each object, and for each object an object
     /// stream holds, once for each definition of that stream.
     /// <para>
+    /// An object is measured from its header. The white space and comments a cross-reference entry's offset falls short of
+    /// the header by count toward no object: the bound holds them apart, so that the header's first token must start
+    /// within the bound's length of the offset, the object then read up to the bound past it; a run the bound's length
+    /// does not see the end of is the guard's, reported at the offset (#428).
+    /// </para>
+    /// <para>
     /// The object is kept as far as the bound, but for a token the bound parts: a name, a real or a keyword the byte past
     /// the bound says goes on — <c>/Flate</c> of <c>/FlateDecode</c>, <c>1.</c> of <c>1.5</c> — is dropped (#279). An
     /// integer is not asked of that byte: one the bound reaches is dropped, whole or not — <c>1</c> of <c>15</c> —, and so
     /// are the one or two integers before the bound that may start a reference past it — <c>4 0</c> of <c>4 0 R</c>
-    /// (#262). An array leaves what is dropped out, a dictionary the key whose value it was, and a value alone reads as
-    /// null. A closed string, and a name, a real or a keyword the byte past the bound ends, are kept: an object stream
-    /// member that ends at the bound with one of them, a closed array or a whole reference reads as under a larger bound
-    /// (#282), while one that ends with an integer, or with a dictionary a <c>stream</c> keyword past the bound may
-    /// follow, is cut. A <c>stream</c> a regular byte follows is no stream keyword, and leaves the dictionary
-    /// before it alone (#294). A member read up to the end of data <see cref="MaxDecodedStreamLength"/> or
+    /// (#262), a sign before the bound that may start the generation among them — <c>4 -</c> of <c>4 -0 R</c> (#422). A
+    /// string the bound leaves open — <c>(ab</c> of <c>(abc)</c>, a lone <c>&lt;</c> — is dropped too, and so is a lone
+    /// <c>&gt;</c>, which may be the first byte of <c>&gt;&gt;</c> (#420). An array leaves what is dropped out, a
+    /// dictionary the key whose value it was, and a value alone reads as null. A closed string, a delimiter no byte
+    /// extends — <c>]</c>, <c>&gt;&gt;</c>, <c>{</c>, <c>}</c>, <c>)</c> —, and a name, a real or a keyword the byte past
+    /// the bound ends, are whole, read and reported as under a larger bound (#421): an object stream member that ends at
+    /// the bound with one of them, a closed array or a whole reference reads as under a larger bound (#282), a keyword that
+    /// only begins <c>stream</c> after a dictionary among them, while one that ends with an integer, or with a dictionary a
+    /// <c>stream</c> keyword past the bound may follow, is cut. A <c>stream</c> a regular byte follows is no stream keyword,
+    /// and leaves the dictionary before it alone (#294). A member read up to the end of data <see cref="MaxDecodedStreamLength"/> or
     /// <see cref="MaxStreamLength"/> cut is read alike, but no byte past that end says a name, a real or a keyword ends
     /// there, <c>stream</c> among them: each that reaches it is taken as parted.
     /// </para>
@@ -181,7 +191,11 @@ public sealed record PdfReaderLimits
     /// value that starts before the bound with anything else — a number, <c>null</c>, a string — is no cross-reference
     /// stream however it goes on. What the bound cuts keeps no token it parts, as <see cref="MaxObjectLength"/> says: a
     /// cross-reference stream's dictionary whose <c>/Type</c> the bound parts has not said what it is, and where the chain
-    /// names it is a section the guard cut (#279).
+    /// names it is a section the guard cut (#279); so is any dictionary the bound cuts open there, whatever <c>/Type</c> it
+    /// gave before the cut, since a <c>/W</c> past the cut would make it the section (#429). A place the search near an
+    /// offset tries that the bound cuts before it says what it is — its header, its object before its value says, or a
+    /// dictionary that gives no <c>/Type</c> that is a name — ends that search, the guard reached, the section the guard's
+    /// where it was named (#429).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxTrailerLength { get; init => field = Length(value); } = 64 * 1024;

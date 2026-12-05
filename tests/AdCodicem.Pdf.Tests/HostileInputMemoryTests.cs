@@ -399,6 +399,102 @@ public class HostileInputMemoryTests
         held.Should().BeLessThan(16L * 1024 * 1024, $"memory was sampled {source.Samples} times");
     }
 
+    [Theory]
+    [InlineData(500)]
+    [InlineData(1_000)]
+    public void The_Arlington_walk_holds_what_the_reader_keeps_of_values_written_inside_pages_whatever_their_number(int pages)
+    {
+        // Pages whose resources are written in the page, each holding an array of 5,000 integers, opened with a cache of 64
+        // objects. The walk kept what was written inside every page of a level until the next level: 86 MB for 500 pages,
+        // 176 MB for 1,000 (#309). It checks what is written inside an object with that object, and what stays live is what
+        // the reader keeps, its cache.
+        var big = string.Join(' ', Enumerable.Repeat("12345", 5_000));
+        var builder = new TestPdfBuilder().WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var kids = new StringBuilder();
+
+        for (var page = 0; page < pages; page++)
+        {
+            var number = 3 + page;
+            kids.Append(CultureInfo.InvariantCulture, $"{number} 0 R ");
+            builder.WithObject(number, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XBig [{big}] >> >>"));
+        }
+
+        builder.WithObject(2, string.Create(CultureInfo.InvariantCulture, $"<< /Type /Pages /Kids [{kids}] /Count {pages} >>"));
+        var held = ArlingtonWalkHeld(builder.BuildClassic(rootNumber: 1), out var walk);
+
+        walk.Checked.Should().BeGreaterThan(2 * pages);
+        held.Should().BeLessThan(8L * 1024 * 1024);
+    }
+
+    [Fact]
+    public void The_Arlington_walk_holds_no_tree_node_written_inline_past_the_object_that_holds_it()
+    {
+        // A name tree whose nodes form a chain of 300 objects, each listing, after the kid that descends, a kid written inline
+        // that names 1,000 destinations, opened with a cache of 64 objects. The walk kept every inline kid on its stack while
+        // it descended through the chain (#309). It expands what is written inside a node before any kid it names, and what
+        // stays live is what the reader keeps.
+        const int Chain = 300;
+        var names = string.Join(' ', Enumerable.Range(0, 1_000).Select(index => string.Create(CultureInfo.InvariantCulture, $"(n{index:D5}) 4 0 R")));
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>")
+            .WithObject(4, "[3 0 R /Fit]");
+
+        for (var node = 10; node < 10 + Chain; node++)
+        {
+            builder.WithObject(node, string.Create(CultureInfo.InvariantCulture, $"<< /Kids [{node + 1} 0 R << /Limits [(a) (z)] /Names [{names}] >>] >>"));
+        }
+
+        builder.WithObject(10 + Chain, "<< /Limits [(a) (a)] /Names [(a) 4 0 R] >>");
+        var held = ArlingtonWalkHeld(builder.BuildClassic(rootNumber: 1), out _);
+
+        held.Should().BeLessThan(14L * 1024 * 1024);
+    }
+
+    [Fact]
+    public void The_Arlington_walk_holds_what_the_reader_keeps_of_a_tree_whose_values_are_written_in_its_nodes()
+    {
+        // A name tree of 300 nodes in a chain, each naming 100 destinations written in the node, opened with a cache of 64
+        // objects. Expanding every node before checking the values written in the ones expanded held them all (#309). The
+        // values written in a node are checked before the next node is expanded, and what stays live is what the reader
+        // keeps.
+        const int Chain = 300;
+        var zeros = string.Join(' ', Enumerable.Repeat("0", 200));
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>");
+
+        for (var node = 10; node < 10 + Chain; node++)
+        {
+            var names = string.Join(' ', Enumerable.Range(0, 100).Select(index => string.Create(CultureInfo.InvariantCulture, $"(n{node:D3}{index:D3}) [3 0 R /XYZ {zeros}]")));
+            var kids = node + 1 < 10 + Chain ? string.Create(CultureInfo.InvariantCulture, $"/Kids [{node + 1} 0 R] ") : string.Empty;
+            builder.WithObject(node, string.Create(CultureInfo.InvariantCulture, $"<< {kids}/Limits [(a) (z)] /Names [{names}] >>"));
+        }
+
+        var held = ArlingtonWalkHeld(builder.BuildClassic(rootNumber: 1), out var walk);
+
+        walk.Checked.Should().BeGreaterThan(Chain * 100);
+        held.Should().BeLessThan(24L * 1024 * 1024);
+    }
+
+    private static long ArlingtonWalkHeld(byte[] file, out Validation.ArlingtonWalk walk)
+    {
+        var source = new SamplingSource(file) { Every = 4 };
+        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: true);
+        document.Reader.SettleIndex();
+        var pages = Validation.PageTreeWalk.Run(document);
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        source.Sampling = true;
+
+        walk = Validation.ArlingtonWalk.Run(document, pages);
+
+        source.Sampling = false;
+        GC.KeepAlive(pages);
+        return source.MostLive - before;
+    }
+
     [Fact]
     public void The_walk_of_the_object_streams_dependencies_holds_what_the_reader_keeps_whatever_it_reaches()
     {

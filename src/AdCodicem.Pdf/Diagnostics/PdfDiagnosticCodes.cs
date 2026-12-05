@@ -48,8 +48,9 @@ public static class PdfDiagnosticCodes
     /// offset, at the section whose trailer named it. The section <c>startxref</c> names is not looked for nearby: where
     /// nothing at the offset reads as a section, or it lies outside the file, the report says the whole index is rebuilt by
     /// scanning the file, which it is as the document opens, and is placed at the offset, or, outside the file, at the
-    /// <c>startxref</c> keyword (#323). A section one of the reader's limits met as it was read is the limit's, whose report
-    /// stands for it.
+    /// <c>startxref</c> keyword (#323). A section one of the reader's limits cut as it was read is the limit's, whose report
+    /// stands for it; where a limit was met but lost no section — a value of another type written whole before its cut, a
+    /// token no header starts —, the section is the file's to lack, reported beside the limit (#435).
     /// </summary>
     public const string XRefSectionMissing = "xref.section-missing";
 
@@ -197,17 +198,16 @@ public static class PdfDiagnosticCodes
     /// filled —, the limit's report standing for what it left unread. Nor is anything reported anywhere in the document
     /// where <c>MaxTrailerLength</c> may have hidden a link the chain would have followed, or cut what would end it:
     /// wherever it cut the reading at an offset the chain names, whatever it cut, that the reading does not take for a
-    /// section the guard cut — a dictionary whose <c>/Type</c> is a name written whole before the cut, the parser keeping
-    /// it as far as it read it and the object then read as one of another type, or a token where no header starts, no
-    /// object then read; where the reading takes it for the guard's section — a dictionary whose <c>/Type</c> lies past the
-    /// cut, or that the cut parted, the parser dropping it (#279), or the object's header —, the chain's own cut withholds
-    /// the reports already. At an offset a <c>/Prev</c> or <c>startxref</c> names, where any <c>/W</c> makes a stream of
-    /// any <c>/Type</c> the section (#263), the cut may have hidden one — a stream of another <c>/Type</c> that gives a
-    /// <c>/W</c>, or a <c>/Type</c> given twice whose later value is <c>/XRef</c> —, the object's <c>/Prev</c> not
-    /// followed, wherever it lies; at one an <c>/XRefStm</c> names, whose stream's <c>/Prev</c> the chain never follows,
-    /// the cut is what would end the chain, as a guard's cut of that stream does (#264). The reader cannot tell what the
-    /// cut hid without reading past the guard: a dictionary of another type cut where it gives no <c>/W</c>, or a token no
-    /// header starts, withholds the report too. A cut that leaves nothing unread — data past a stream's last row, an
+    /// section the guard cut — a dictionary read whole before the cut, which hides only what follows it, one of another
+    /// type that gives a <c>/W</c>, a value that starts as no dictionary, or a token where no header starts, no object then
+    /// read; where the reading takes it for the guard's section — a dictionary the cut leaves open, whatever <c>/Type</c> it
+    /// gave before the cut (#429), or one whose <c>/Type</c> the cut parted, the parser dropping it (#279), or the object's
+    /// header —, the chain's own cut withholds the reports already. At an offset a <c>/Prev</c> or <c>startxref</c> names,
+    /// where any <c>/W</c> makes a stream of any <c>/Type</c> the section (#263), the cut may have hidden whether the object
+    /// is a stream, its <c>/Prev</c> not followed, wherever it lies; at one an <c>/XRefStm</c> names, whose stream's
+    /// <c>/Prev</c> the chain never follows, the cut is what would end the chain, as a guard's cut of that stream does
+    /// (#264). The reader cannot tell what the cut hid without reading past the guard: a token no header starts withholds
+    /// the report too. A cut that leaves nothing unread — data past a stream's last row, an
     /// object past a whole reference it holds — leaves the report made,
     /// and so does the cut of the trailer of a classic table an <c>/XRefStm</c> names, whose links the chain never follows
     /// (#263): it hides no link the chain follows and ends nothing, the chain going on through the table that names it. Nor
@@ -435,7 +435,11 @@ public static class PdfDiagnosticCodes
     /// <summary>
     /// The trailer's <c>/Root</c> did not lead to a document catalog, and the reader found the catalog among the
     /// file's objects: among those the file indexes when its index is sound, in a rebuilt index otherwise. A rebuild after
-    /// opening that takes the same object again reports nothing more; one that takes another object reports it.
+    /// opening that takes the same object again reports nothing more; one that takes another object reports it. A
+    /// <c>/Root</c> a guard hid is no fault of the file's — one the trailers lack where a guard kept one of them from being
+    /// read whole, such as <see cref="LimitTrailer"/> cutting it before its <c>/Root</c> or inside its reference, or one that
+    /// names an object a guard left out of the index —: the catalog is found as before, and the guard's report stands for
+    /// it, this code not reported (#423).
     /// </summary>
     public const string TrailerRootRecovered = "trailer.root-recovered";
 
@@ -575,9 +579,14 @@ public static class PdfDiagnosticCodes
     /// was not read from that offset. That white space, an object's header the bound cuts there, or an object the bound cuts
     /// past its header before its value says what it is, makes the section the guard's, cut where it is named and not looked
     /// for near the offset, the chain ending at it; for the one <c>startxref</c> names, which leaves the chain no section,
-    /// the index is rebuilt (#289). The message then names no dictionary, none having been read. A value that starts before
-    /// the cut as no dictionary, or a first token no header starts with, is no section's whatever the cut hid, and the
-    /// section is looked for as one that is not there.
+    /// the index is rebuilt (#289). The message then names no dictionary, none having been read. So does a dictionary the
+    /// bound cuts open there, whatever <c>/Type</c> it gave before the cut, a <c>/W</c>, which makes a stream of any
+    /// <c>/Type</c> the section (#263), possibly past it (#429). A value that starts before the cut as no dictionary, a
+    /// dictionary the cut leaves whole, or a first token no header starts with, is no section's whatever the cut hid, and the
+    /// section is looked for as one that is not there. A place the search near an offset tries that the bound cuts before it
+    /// says what it is — its header, its object before its value says, or a dictionary that gives no <c>/Type</c> that is a
+    /// name — keeps the report and ends the search: the section is the guard's, cut where it is named, the chain ending at
+    /// it (#429).
     /// </summary>
     public const string LimitTrailer = "limit.trailer";
 

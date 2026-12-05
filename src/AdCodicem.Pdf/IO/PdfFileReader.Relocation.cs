@@ -31,10 +31,13 @@ internal sealed partial class PdfFileReader
     /// guard's cut, its token starting its line
     /// (<see cref="StartsItsLine"/>) —, as at the offset named, so that no older section farther off stands for its lost
     /// rows in silence (#281), or where a value it is read with led to an object a guard cut (#263). An object that only
-    /// gives a <c>/W</c>, or a dictionary a guard cut before it said what it is, may be anything, and is dropped, the
-    /// search going on to the next place — near the offset a hybrid table's <c>/Prev</c> names, such an object that may
-    /// be the table's own, as below, is passed over first, and is not reported where the search takes another section
-    /// before it comes back to it.
+    /// gives a <c>/W</c> may be anything, and is dropped, the search going on to the next place — near the offset a hybrid
+    /// table's <c>/Prev</c> names, such an object that may be the table's own, as below, is passed over first, and is not
+    /// reported where the search takes another section before it comes back to it. A place a guard cut before it said what
+    /// it is — its header, its object before its value said, or a dictionary it left open that gives no <c>/Type</c> that
+    /// is a name, a <c>/W</c> or not (<see cref="XRefSectionRecord.CutBeforeItSaid"/>) — may be the section moved there:
+    /// the guard's, reported, the search ending there and the section the guard's where it was named, not found moved, the
+    /// chain ending at it, so that no place farther off, read past the guard, stands for it (#429).
     /// Two kinds of place are passed over, and count toward no limit: where the section was named, which holds no section
     /// that reads; and every place where a section the chain reached starts — read where it was named, or found moved,
     /// or lost there though it declares itself one; for a stream's header, wherever the object number of a stream the
@@ -82,7 +85,7 @@ internal sealed partial class PdfFileReader
     /// <c>/Prev</c> names another offset is tried where it comes nearest, the stream the <c>/XRefStm</c> read, or names
     /// again, among them. A dictionary a guard cut keeps its nearest-first place, whatever <c>/Prev</c> the cut may hide:
     /// where it declared itself a section before the cut, it is the section found moved, and the
-    /// guard's, as any such place is (ADR 34). A stream taken whose <c>/Prev</c> names no older section is read whole
+    /// guard's, as any such place is (ADR 34); where it said nothing yet, the search ends there, as above (#429). A stream taken whose <c>/Prev</c> names no older section is read whole
     /// all the same, and its <c>/Prev</c> reported as the chain finds it: a loop, an offset outside the file, or no
     /// offset. To tell, the search reads nothing it would not read trying the place, but the objects a <c>/Prev</c>
     /// written as a reference leads to, as the chain reads them, nothing loaded or reported — what they lead to through
@@ -109,6 +112,12 @@ internal sealed partial class PdfFileReader
     /// offset the chain names may, whatever it cut (<see cref="ReportStreamsPassedOver"/>): an object that gives only a
     /// <c>/W</c> is not, whether it reads or not. The search is never asked for a section that is there and cannot be read
     /// (<see cref="DeclaresItselfASection"/>): what is near it is another.
+    /// A section no table tells as an older stream's revision (<see cref="TableOfStream"/>) keeps its nearest-first place,
+    /// whatever it is: where the search takes a nearer section — a first revision's stream or table —, one farther off
+    /// within the bytes searched, a middle revision's, is never tried, and nothing reports it but the section found moved
+    /// and the streams passed over. That is chosen, as the maintainer settled it on 2026-12-04: telling which of two
+    /// sections a stale <c>/Prev</c> meant would read past the place found, and a report would name a section no reading
+    /// confirmed (#474).
     /// </remarks>
     /// <param name="offset">The offset that names the section, as written.</param>
     /// <param name="section">The record of the section, which takes what was read where it was found.</param>
@@ -421,6 +430,12 @@ internal sealed partial class PdfFileReader
             }
 
             var attempt = new XRefSectionRecord(section.NamedBy, candidate, section.NamedFrom);
+            // What the reading reports and records, kept apart where the stream may give way to the table that tells it, and
+            // what it holds as reported once — its decodings', its parse's, a wrong /Length's —, so that the stream's reading
+            // again through that table's /XRefStm makes them again (#472). Within the bound on places, as the tell.
+            var mayBeTold = candidate < streamStart && !readAgain && toldByTable < 0 && _relocationCandidatesTried < MaxRelocationCandidates;
+            var reports = mayBeTold ? MarkReports() : null;
+            var recorded = _structure.Sections.Count;
             var indexMark = MarkIndex();
             XRefSectionState state;
 
@@ -444,29 +459,51 @@ internal sealed partial class PdfFileReader
             // stream of a revision whose table lies past it, as a hybrid file's revision writes its stream, then its table: the
             // table that tells it is the section the /Prev means, tried in its place, the stream right past it, read again
             // where the table is not taken (TableOfStream, #333). One the chain read through a newer table's /XRefStm is told as
-            // such a stream is (#330). What the stream read is dropped as a place dropped is. The table is counted, and tried
-            // only where the bound leaves it room, the stream not counted again: each place counted is read twice at most.
-            if (state == XRefSectionState.Read && attempt.Kind == XRefSectionKind.Stream && candidate < streamStart && !readAgain &&
-                toldByTable < 0 && _relocationCandidatesTried < MaxRelocationCandidates &&
-                TableOfStream(window.Span, start - lead, lead, candidates, i + 1, inWindow, numberEnd, previous) is var table and >= 0)
+            // such a stream is (#330). What the stream read is dropped as a place dropped is, and what its reading reported or
+            // recorded with it — its /Prev, which the chain does not follow once the table's /XRefStm reads the stream —, a
+            // guard it reached standing (#472). The table is counted, and tried only where the bound leaves it room, the stream
+            // not counted again: each place counted is read twice at most.
+            if (mayBeTold && state == XRefSectionState.Read && attempt.Kind == XRefSectionKind.Stream &&
+                TableOfStream(window.Span, start - lead, lead, candidates, i + 1, inWindow, numberEnd, previous, candidate) is var table and >= 0)
             {
                 toldByTable = candidate;
                 ForgetReadThrough(readThrough);
                 RollBackIndex(indexMark);
+                WithdrawReportsSince(reports!);
+                _structure.ForgetFrom(recorded);
                 candidates.Insert(i, candidates[table]);
                 candidates.RemoveAt(table + 1);
                 i--;
                 continue;
             }
 
+            // A place the guard cut before it said what it is — its header, its object before its value said, or a dictionary
+            // it left open that gave no /Type that is a name, a /W or not —, which no place nearer stood for, may be the section
+            // moved there: what lies past the cut is the guard's, and so is the section, whose search ends here, reported by the
+            // guard alone, the chain ending at it, as where it is named. A place farther off would be read past the guard, and
+            // stand for it (#429, ADR 34). Not found there, the section stays where it was named.
+            if (attempt.CutBeforeItSaid)
+            {
+                ForgetReadThrough(readThrough);
+                RollBackIndex(indexMark);
+                section.CutByLimit = true;
+                section.State = XRefSectionState.Malformed;
+                section.Fault = string.Create(
+                    CultureInfo.InvariantCulture, $"lies where one of the reader's limits cut the place it may have been moved to, at offset {candidate}");
+
+                // The place read no link: its reading gave no /Prev and no /XRefStm. What the reading where the section is
+                // named left on it — its kind, a stream's number, a dictionary of another type — stays: a section the guard
+                // cut is judged by no rule that reads them.
+                return false;
+            }
+
             // A section that cannot be read is the section all the same where what is there declared itself one — the xref
             // keyword, /Type /XRef —, before a guard's cut or a fault (#281), or where a guard cut an object a value it is read
             // with leads to (#263): found where it was moved, it is reported there, as where it is named, rather than passed
             // over for an older section farther off, whose rows would stand for its lost ones in silence. A value cut is a
-            // guard's cut. A place that said nothing of what it is — an object that gives only a /W, or a dictionary a guard cut
-            // before it said — may be anything, and is dropped as any other is, with what it read through. That the scan took
-            // the place does not tell: where it reads the bytes as they come, it takes the word in a comment or a string
-            // (StartsItsLine).
+            // guard's cut. A place that said nothing of what it is and no guard cut — an object that gives only a /W — may be
+            // anything, and is dropped as any other is, with what it read through. That the scan took the place does not tell:
+            // where it reads the bytes as they come, it takes the word in a comment or a string (StartsItsLine).
             if (state == XRefSectionState.Read ||
                 (state == XRefSectionState.Malformed &&
                     (attempt.CutByValue ||
@@ -570,12 +607,9 @@ internal sealed partial class PdfFileReader
     /// allocated, reported or indexed for it: one whose trailer runs past them, as that lexing counts it, or whose
     /// <c>/XRefStm</c> names a place past them, tells nothing, as a place counts only where what starts there lies whole
     /// within them. The window, which <see cref="NearbySearchRadius"/> bounds, is no new bound: a valid file's sections are
-    /// where its chain names them, and no search is made for one. A table on either side of the stream tells it, by its
-    /// <c>/Prev</c> as by its <c>/XRefStm</c>, though a hybrid revision writes its table past its stream: an older table
-    /// that lies before the stream and gives through <c>/Prev</c> what the stream's <c>/Prev</c> gives is taken in its
-    /// place. And the stream, read before the tell, keeps what its reading reported where the table takes its place,
-    /// though the chain then reads the stream through the table's <c>/XRefStm</c> alone, which leaves its <c>/Prev</c>
-    /// unread (#472).
+    /// where its chain names them, and no search is made for one. A table tells the stream by its <c>/Prev</c> only where it
+    /// starts past the stream, as a hybrid revision writes its table past its stream; by its <c>/XRefStm</c> on either
+    /// side, a linearized file's first-page table lying before its revision's stream (#472).
     /// </remarks>
     /// <param name="span">The bytes searched, and the byte before them where the window holds one.</param>
     /// <param name="spanStart">Where <paramref name="span"/> starts in the file.</param>
@@ -585,8 +619,17 @@ internal sealed partial class PdfFileReader
     /// <param name="last">Where the places the window holds end.</param>
     /// <param name="streamNumberEnd">Where the stream's object number ends.</param>
     /// <param name="streamPrevious">The offset the stream's <c>/Prev</c> gives, as the chain reads it, or -1.</param>
+    /// <param name="streamAt">Where the stream's place starts, in the file.</param>
     private int TableOfStream(
-        ReadOnlySpan<byte> span, long spanStart, int from, List<long> candidates, int first, int last, long streamNumberEnd, long streamPrevious)
+        ReadOnlySpan<byte> span,
+        long spanStart,
+        int from,
+        List<long> candidates,
+        int first,
+        int last,
+        long streamNumberEnd,
+        long streamPrevious,
+        long streamAt)
     {
         for (var j = first; j < last; j++)
         {
@@ -603,7 +646,9 @@ internal sealed partial class PdfFileReader
             var namesStream = named >= from && named < span.Length &&
                 new PdfLexer(span, (int)named).Read() is { Kind: PdfTokenKind.Integer } token && spanStart + token.End == streamNumberEnd;
 
-            if ((namesStream || (streamPrevious >= 0 && tablePrevious == streamPrevious)) &&
+            // A hybrid revision writes its stream, then its table: a table that tells the stream by its /Prev starts past it. One
+            // that names it through /XRefStm may lie before it, as a linearized file's first-page table does (#472).
+            if ((namesStream || (streamPrevious >= 0 && tablePrevious == streamPrevious && at > streamAt)) &&
                 CheckPlace(span, spanStart, from, at) != PlaceCheck.Skipped)
             {
                 return j;
@@ -775,14 +820,12 @@ internal sealed partial class PdfFileReader
     /// Reads, in the bytes searched near an offset, the <c>/Prev</c> and the <c>/XRefStm</c> the trailer of the classic table
     /// whose <c>xref</c> keyword starts at <paramref name="at"/> gives, each written as an integer, -1 for one it does not give
     /// so — a reference, which only a reading through the index tells, among them —, the last of each standing, as a parse
-    /// keeps it (<see cref="TableOfStream"/>, #333). A name <c>/Prev</c> or <c>/XRefStm</c> met at the dictionary's own
-    /// depth is taken for a key, even where it is another key's value, as in <c>/Type /Prev</c> (#472). False where the
-    /// bytes end before the trailer's dictionary closes, where its <c>trailer</c> keyword is followed by no
-    /// <c>&lt;&lt;</c>, and where another table's keyword or a <c>startxref</c> ends its revision before a trailer, as for
-    /// the search for a trailer past the rows (<see cref="ReadTrailerPastRows"/>). The dictionary closes where the depth
-    /// the lexing counts comes back to nothing, each <c>&lt;&lt;</c> and <c>[</c> opening a level and each
-    /// <c>&gt;&gt;</c> and <c>]</c> closing one, whichever opened it: a stray <c>]</c> closes it as <c>&gt;&gt;</c> does,
-    /// and a trailer that runs past the bytes then counts as whole (#472).
+    /// keeps it (<see cref="TableOfStream"/>, #333). A key is a name the dictionary's own depth holds where a key is
+    /// awaited, and its value is skipped whole, so that a name value <c>/Prev</c>, as in <c>/Type /Prev</c>, is none (#472).
+    /// False where the bytes end before the trailer's dictionary closes, where its <c>trailer</c> keyword is followed by no
+    /// <c>&lt;&lt;</c>, where a closer does not match what it closes — a stray <c>]</c> closes no dictionary — or the
+    /// containers nest past 64 levels (#472), and where another table's keyword or a <c>startxref</c> ends its revision
+    /// before a trailer, as for the search for a trailer past the rows (<see cref="ReadTrailerPastRows"/>).
     /// </summary>
     /// <remarks>
     /// The lexer reads on from the keyword to the dictionary's end or the end of the bytes, whose end stops it; past a
@@ -816,6 +859,11 @@ internal sealed partial class PdfFileReader
             return false;
         }
 
+        // Which container each level opened, a set bit a dictionary, the trailer's own the lowest: a closer that does not
+        // match it ends the reading, as the parse refuses it. Past 64 levels the trailer is no table's to tell by.
+        var opened = 1UL;
+        var expectKey = true;
+
         for (var depth = 1; depth > 0;)
         {
             token = lexer.Read();
@@ -825,16 +873,42 @@ internal sealed partial class PdfFileReader
                 case PdfTokenKind.EndOfInput:
                     return false;
                 case PdfTokenKind.DictionaryStart or PdfTokenKind.ArrayStart:
+                    if (depth == 64)
+                    {
+                        return false;
+                    }
+
+                    opened |= (token.Kind == PdfTokenKind.DictionaryStart ? 1UL : 0UL) << depth;
                     depth++;
                     break;
                 case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
                     depth--;
+
+                    if (((opened >> depth) & 1UL) != (token.Kind == PdfTokenKind.DictionaryEnd ? 1UL : 0UL))
+                    {
+                        return false;
+                    }
+
+                    opened &= ~(1UL << depth);
+
+                    // A container closed back to the trailer's own depth is a value read.
+                    expectKey |= depth == 1;
                     break;
-                case PdfTokenKind.Name when depth == 1 && token.Text.SequenceEqual("Prev"u8):
-                    previous = IntegerValue(lexer);
+                case PdfTokenKind.Name when depth == 1 && expectKey:
+                    if (token.Text.SequenceEqual("Prev"u8))
+                    {
+                        previous = IntegerValue(lexer);
+                    }
+                    else if (token.Text.SequenceEqual("XRefStm"u8))
+                    {
+                        stream = IntegerValue(lexer);
+                    }
+
+                    expectKey = false;
                     break;
-                case PdfTokenKind.Name when depth == 1 && token.Text.SequenceEqual("XRefStm"u8):
-                    stream = IntegerValue(lexer);
+                case not PdfTokenKind.Unknown when depth == 1 && !expectKey:
+                    // A scalar value: the rest of a reference, an integer and R, is read where a key is awaited, and is none.
+                    expectKey = true;
                     break;
             }
         }
@@ -1148,7 +1222,8 @@ internal sealed partial class PdfFileReader
         _xref.StartTentative();
         _refusedOrder = [];
         _rowsNotTakenMark = _rowsNotTakenHeld?.Count ?? 0;
-        return new(_refusedOrder, _rowsNotTakenMark, _indexIncomplete, _cutByGuard);
+        _placeRowsNotedAt = -1;
+        return new(_refusedOrder, _indexIncomplete, _cutByGuard);
     }
 
     /// <summary>
@@ -1161,8 +1236,16 @@ internal sealed partial class PdfFileReader
     private void RollBackIndex(IndexMark mark)
     {
         _xref.DropTentative();
-        GiveBackRowsNotTaken(mark.RowsNotTaken);
+
+        // From the mark as it stands: a proof made while the place was read sorted in the rows held before it (#437).
+        GiveBackRowsNotTaken(_rowsNotTakenMark);
         _rowsNotTakenMark = -1;
+
+        if (_placeRowsNotedAt >= 0)
+        {
+            _rowsNotedAt!.Remove(_placeRowsNotedAt);
+            _placeRowsNotedAt = -1;
+        }
 
         foreach (var number in mark.Refused)
         {
@@ -1179,13 +1262,17 @@ internal sealed partial class PdfFileReader
     /// Keeps the rows not taken the reading of a place the search took noted, held until a proof asks: the place is a
     /// section of the file's, and so are its rows.
     /// </summary>
-    private void KeepRowsNotTaken() => _rowsNotTakenMark = -1;
+    private void KeepRowsNotTaken()
+    {
+        _rowsNotTakenMark = -1;
+        _placeRowsNotedAt = -1;
+    }
 
     /// <summary>
-    /// What the reading of a place refused, how many rows not taken were held before it, whether the index was incomplete
-    /// before it, and whether a guard had cut the chain.
+    /// What the reading of a place refused, whether the index was incomplete before it, and whether a guard had cut the
+    /// chain.
     /// </summary>
-    private readonly record struct IndexMark(List<int> Refused, int RowsNotTaken, bool Incomplete, bool CutByGuard);
+    private readonly record struct IndexMark(List<int> Refused, bool Incomplete, bool CutByGuard);
 
     /// <summary>What the scan's memo says of a place the search near an offset found (<see cref="CheckPlace"/>).</summary>
     private enum PlaceCheck

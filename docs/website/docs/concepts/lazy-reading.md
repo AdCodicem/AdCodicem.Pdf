@@ -246,9 +246,12 @@ A section an offset names short of its first token, white space and comments bet
 that token — a cross-reference stream from its object's header, a classic table from its `xref` keyword, its rows
 bounded by `MaxXRefSectionLength` alone ([#295](https://github.com/AdCodicem/AdCodicem.Pdf/issues/295)) —, as long as
 they run for no more than `MaxTrailerLength`: white space and comments that run on past it reach that guard, as does an
-object it cuts there before the object says what it is, and the section is the guard's, not looked for nearby, the chain
-ending there, the map rebuilt for the one `startxref` names ([Reader limits](reader-limits.md),
-[#289](https://github.com/AdCodicem/AdCodicem.Pdf/issues/289)). A section is never found where a section the chain
+object it cuts there before the object says what it is, or a dictionary it leaves open, whatever its `/Type`, and the
+section is the guard's, not looked for nearby, the chain ending there, the map rebuilt for the one `startxref` names
+([Reader limits](reader-limits.md), [#289](https://github.com/AdCodicem/AdCodicem.Pdf/issues/289),
+[#429](https://github.com/AdCodicem/AdCodicem.Pdf/issues/429)). A place the search near an offset tries that the guard
+cuts before it says what it is ends the search the same way: what lies past the cut may be the section moved there,
+the guard's ([#429](https://github.com/AdCodicem/AdCodicem.Pdf/issues/429)). A section is never found where a section the chain
 reached starts — one it read, or one there that it could not read though it declares itself a section, and a stream it
 reached from any byte of its header's object number, a `+` of the run of signs it is written with or a digit, found at
 its digit, wherever the run starts, or at the first sign of a run a `+` starts within the bytes searched, where the line
@@ -295,17 +298,17 @@ rows, a trailer, an object a value the rows or a link are read with leads to, or
 link that names the stream, the limit's report stands for what it left unread, and nothing is said of the stream. Nor
 is anything said of any stream passed over in the document where `MaxTrailerLength` may have hidden a link the chain
 would have followed, or cut what would end it: wherever it cut the reading at an offset the chain names, whatever it
-cut, which the reading does not take for a section the guard cut — a dictionary whose `/Type`, written whole before the
-cut, names another type, the object then read as one of another type
-([#279](https://github.com/AdCodicem/AdCodicem.Pdf/issues/279)), or a token where no header starts, no object then
-read. Where a `/Prev` or `startxref` names the offset, any `/W` makes a stream of any `/Type` the section
-([#263](https://github.com/AdCodicem/AdCodicem.Pdf/issues/263)), and the cut may have hidden one — a stream of another
-`/Type` that gives a `/W`, or a `/Type` given twice —, its `/Prev` not followed, wherever it lies; where an `/XRefStm`
+cut, which the reading does not take for a section the guard cut — a dictionary read whole before the cut, the object
+then read as one of another type ([#279](https://github.com/AdCodicem/AdCodicem.Pdf/issues/279)), a value that starts
+as no dictionary, or a token where no header starts, no object then read. Where a `/Prev` or `startxref` names the
+offset, any `/W` makes a stream of any `/Type` the section ([#263](https://github.com/AdCodicem/AdCodicem.Pdf/issues/263)),
+and the cut may have hidden whether such a dictionary is a stream's, its `/Prev` not followed, wherever it lies; where an `/XRefStm`
 names it, the cut is what would end the chain there, as a guard's cut of that stream does
 ([#264](https://github.com/AdCodicem/AdCodicem.Pdf/issues/264)). The reader cannot tell what the cut hid without
-reading past the guard, and says nothing even where it hid nothing, a dictionary of another type that gives no `/W`, or
-a token no header starts, among them. Where that limit makes the section at such an offset the guard's — white space and
-comments running on past it, or an object it cuts there before the object says what it is —, the chain ends there, and
+reading past the guard, and says nothing even where it hid nothing, a dictionary of another type read whole that gives
+no `/W`, or a token no header starts, among them. Where that limit makes the section at such an offset the guard's —
+white space and comments running on past it, an object it cuts there before the object says what it is, or a
+dictionary it leaves open ([#429](https://github.com/AdCodicem/AdCodicem.Pdf/issues/429)) —, the chain ends there, and
 nothing is said of a stream passed over either ([#289](https://github.com/AdCodicem/AdCodicem.Pdf/issues/289)). A cut
 that leaves nothing unread — data past a stream's last row, an object past a whole reference it holds — leaves the
 report made, and so does the cut of the trailer of a classic table an `/XRefStm` names, whose links the chain never
@@ -322,9 +325,10 @@ declares itself one — an `xref` keyword, or a stream whose dictionary gives `/
 reported where it is, any section near it being another ([#281](https://github.com/AdCodicem/AdCodicem.Pdf/issues/281)).
 Where the offset holds no section, the search near it, nearest first, tries only the places the scan that rebuilds a
 damaged map takes, as far as what that scan keeps reaches, above: the word `xref`, or a header, inside another object —
-in the data of a stream whose length an `endstream` confirms, a string or a comment — or in a comment or a
-string between objects is no place, is never read, and counts toward nothing, so that an attached file's own table,
-or a cross-reference stream the data quotes, is neither taken nor reported as passed over
+in the data of a stream whose length an `endstream` confirms, or that the scan holds whole as an attached file's, a
+string or a comment — or in a comment or a string between objects is no place, is never read, and counts toward
+nothing, so that an attached file's own table, or a cross-reference stream the data quotes, is neither taken nor
+reported as passed over
 ([#171](https://github.com/AdCodicem/AdCodicem.Pdf/issues/171)) — but for one the scan takes in a stream's data past
 where a load ends it, below, which is a place. The search ends at a place
 that declares itself a section and cannot be read — an `xref` keyword, or the header of a stream of `/Type /XRef`,
@@ -334,8 +338,9 @@ declaring nothing ([#327](https://github.com/AdCodicem/AdCodicem.Pdf/issues/327)
 section found moved, reported where it was found, rather than passed over for an older section farther off whose rows
 would stand for its lost ones in silence. Where the scan takes the bytes as they come and does not count what it takes
 as found between objects, below — in the data of a stream whose length it does not confirm, short of where a load ends
-that data, or in a comment or a string past there; in an attached file's data; or in what a string that runs past its
-object runs into —, a section found there is taken all the same — after any place farther off that may be a section
+that data, or in a comment or a string past there; in an attached file's data it does not hold whole; or in what a
+string that runs past its object runs into —, a section found there is taken all the same — after any place farther
+off that may be a section
 and that the scan counts as found between objects, or that lies past what it keeps, unless the chain names it, or a
 classic table there names that section through its own `/Prev`, an older revision's
 ([#370](https://github.com/AdCodicem/AdCodicem.Pdf/issues/370)) —, and the validator reports it as
@@ -424,8 +429,9 @@ holds an object header at a line's start — a string a cut left open, which an 
 The data of a stream whose length it does not confirm — a direct `/Length` no `endstream` follows, an indirect one whose
 object it does not find there, one in an object stream for instance, or whose length no `endstream` follows — it
 reads as the bytes give it, up to the first `endstream`, taking the headers there and reading no comment, whatever that
-length says: a length it cannot confirm may be no length of the stream's — a direct one in bytes an attached file
-spells, an indirect one whose object is an older revision's or an attached file's —, and a rebuild serves the same
+length says — data that starts with a file's header aside, below —: a length it cannot confirm may be no length of
+the stream's — a direct one in bytes an attached file spells, an indirect one whose object is an older revision's or
+an attached file's —, and a rebuild serves the same
 objects whatever such a length says. It changes only how the headers and sections the scan takes there count, which
 the scan the searches near a row or an offset ask for learns, and a rebuild's own scan does not. Once the
 reads that confirm direct lengths reach `MaxRebuildReadPasses` times the file, though, the scan reads such data up to
@@ -448,7 +454,15 @@ that header, where a load that reads the index ends it before a section
 the stream waiting for its length's object waits for its own in its place. The data of an attached file — a stream of
 `/Type /EmbeddedFile`, or data that starts with `%PDF-` or `%FDF-`, white space before it — holds objects of its own:
 none of them gives its length, a stream waiting for its own length's object stops waiting there, and what the scan
-takes in it counts as found in the data. Where its own length shows where the stream ends — an `endstream` there, or,
+takes in it counts as found in the data. Data that starts with a file's header, though, the scan holds whole up to
+where that file's bytes end it, whatever its length says — at the attached file's own end, the files it attaches in
+turn counted, or at the end of a file cut inside it —, taking none of its objects and merging none of its trailers: a
+rebuilt file that carries an attached PDF written as it is, nested attachments included, serves the document's
+objects and catalog, not the attached file's, also when it is cut inside the attached data
+([#512](https://github.com/AdCodicem/AdCodicem.Pdf/issues/512)). Where those bytes do not tell that end, the data is
+read as above, and a few hand-made shapes, where another file's `startxref` coincides with the attached file's, are
+still misjudged ([#547](https://github.com/AdCodicem/AdCodicem.Pdf/issues/547)). Where the scan does not hold the
+data so and its own length shows where the stream ends — an `endstream` there, or,
 that lost, the end of its object, an `endobj` or, that lost too, the next object's header —, all the data up to there
 counts so, past its first `endstream` too, and what follows as found between objects
 ([#366](https://github.com/AdCodicem/AdCodicem.Pdf/issues/366)). A few hand-made shapes near a lost `endstream` still
