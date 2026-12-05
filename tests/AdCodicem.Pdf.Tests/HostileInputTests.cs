@@ -59,6 +59,55 @@ public class HostileInputTests
         (source.BytesRead - before).Should().BeLessThan(8L * file.Length, "the walk reads each leaf about once, and the link with its 20,000 actions a few times");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Destinations_going_to_more_large_objects_than_the_cache_holds_resolve_each_object_once(bool named)
+    {
+        // 65 dictionaries of 1,000 entries each, no page, opened with a cache of 64 objects, and 20,000 destinations that go
+        // to them one after another: named in the tree and never referenced but once, or explicit in a link's actions.
+        // Resolving the object a destination goes to for each destination cost their count times an object's length; each is
+        // resolved once, however many destinations go to it (#575).
+        const int Objects = 65;
+        const int Destinations = 20_000;
+        var builder = new TestPdfBuilder()
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [4 0 R] >>");
+        var entries = string.Join(' ', Enumerable.Range(0, 1_000).Select(index => string.Create(CultureInfo.InvariantCulture, $"/K{index} {index}")));
+
+        for (var number = 100; number < 100 + Objects; number++)
+        {
+            builder.WithObject(number, "<< " + entries + " >>");
+        }
+
+        var targets = Enumerable.Range(0, Destinations).Select(index => string.Create(CultureInfo.InvariantCulture, $"[{100 + index % Objects} 0 R /Fit]")).ToList();
+
+        if (named)
+        {
+            var names = string.Join(' ', targets.Select((target, index) => string.Create(CultureInfo.InvariantCulture, $"(k{index:D5}) {target}")));
+            builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
+                .WithObject(10, "<< /Names [" + names + "] >>")
+                .WithObject(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest (k00000) >>");
+        }
+        else
+        {
+            builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /GoTo /D [3 0 R /Fit] /Next [" + string.Join(string.Empty, targets.Select(target => "<< /S /GoTo /D " + target + " >>")) + "] >> >>");
+        }
+
+        var file = builder.BuildClassic(rootNumber: 1);
+        using var source = new CountingSource(file);
+        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        document.Reader.SettleIndex();
+        var pages = PageTreeWalk.Run(document);
+        var before = source.BytesRead;
+
+        var walk = NavigationWalk.Run(document, pages);
+
+        walk.InvalidTargets.Total.Should().Be(named ? 1 : Destinations);
+        (source.BytesRead - before).Should().BeLessThan(8L * file.Length, "each object a destination goes to is resolved once");
+    }
+
 
     /// <summary>
     /// The longest a read of a hostile input may take, in the processor time of the thread that reads it, which waiting for

@@ -26,10 +26,11 @@ namespace AdCodicem.Pdf.Validation;
 /// file writes: an outline whose <c>/Next</c> leads back, an action that is its own <c>/Next</c>, a field among its own
 /// <c>/Kids</c>, a name tree's node among its kids. A direct dictionary or array nests no deeper than the parser let it
 /// (<see cref="PdfReaderLimits.MaxNestingDepth"/>), and is walked from the same stack. What it keeps is the set of numbers,
-/// the fields' numbers, and each key of the catalog's <c>/Dests</c> and of the <c>/Dests</c> name tree with what it keeps of
-/// the verdict its destination earned, judged once when the key is read — nothing for a sound one, a message's text kept
-/// once however many earn it —, never the destination. It resolves every object through the reader, so that its cache, not
-/// the walk, holds what was read (#168, #575).
+/// the fields' numbers, and each key of the catalog's <c>/Dests</c> and of the <c>/Dests</c> name tree with the verdict its
+/// destination earned, judged once when the key is read — the fault and the few values its message quotes, nothing for a
+/// sound one —, never the destination; and what each object a destination goes to was found to be, resolved once however
+/// many go to it. It resolves every object through the reader, so that its cache, not the walk, holds what was read (#168,
+/// #575).
 /// </para>
 /// <para>
 /// What one of the reader's limits cut or left out of the index is the guard's, not the file's (ADR 34): a destination that
@@ -71,8 +72,12 @@ internal sealed class NavigationWalk
     private bool _fieldsPartial;
     private Dictionary<string, NamedEntry>? _named;
 
-    /// <summary>The verdicts the named destinations earned, each text kept once however many destinations earn it.</summary>
-    private Dictionary<(string, string, bool), Verdict>? _verdicts;
+    /// <summary>
+    /// What each object a destination goes to was found to be, and the number of the object its reference leads to, keyed
+    /// by the number and generation the reference names (<see cref="PageOf"/>): each is resolved once however many
+    /// destinations go to it.
+    /// </summary>
+    private readonly Dictionary<long, (PageCheck Check, int Target)> _pageChecks = new(SeededComparer.Instance);
     private bool _namedPartial;
     private bool _hasForm;
 
@@ -358,9 +363,9 @@ internal sealed class NavigationWalk
             return;
         }
 
-        if (entry.Verdict is { } verdict)
+        if (entry.Verdict.Fault != Fault.None)
         {
-            Invalid(holder, path, verdict.Through ? $"{verdict.Verb} through the named destination {shown} {verdict.Rest}" : $"{verdict.Verb} {shown}{verdict.Rest}");
+            Invalid(holder, path, What(entry.Verdict, shown));
         }
     }
 
@@ -370,38 +375,53 @@ internal sealed class NavigationWalk
     /// </summary>
     private void Explicit(PdfArray destination, Holder holder, string path, string? named)
     {
-        if (Judge(destination) is { } verdict)
+        if (Judge(destination) is { Fault: not Fault.None } verdict)
         {
-            Invalid(holder, path, named is null ? $"{verdict.Verb} {verdict.Rest}" : $"{verdict.Verb} through the named destination {named} {verdict.Rest}");
+            Invalid(holder, path, What(verdict, named));
         }
     }
 
     /// <summary>
-    /// Judges an explicit destination (12.3.2.2), as <see cref="Explicit"/> says: null where it is sound, or where it goes to
-    /// an object a guard cut or left out, or the file lacks, which leaves it unjudged.
+    /// Judges an explicit destination (12.3.2.2): a page of the page tree, by reference, and a view ISO 32000 defines with
+    /// the parameters it takes, each a number or null. <see cref="Fault.None"/> where it is sound, or where it goes to an
+    /// object a guard cut or left out, or the file lacks, which leaves it unjudged.
     /// </summary>
-    private Verdict? Judge(PdfArray destination)
+    private Verdict Judge(PdfArray destination)
     {
         if (destination.Count == 0)
         {
-            return Give("gives", "an empty destination array, which names no page", through: true);
+            return new(Fault.Empty);
         }
 
         switch (destination[0])
         {
-            case PdfReference page when _reader.LeftByGuard(page) || IsLacked(page):
-                return null;
-            case PdfReference page when _pages.Partial || _pages.IsPage(page.Target().Number) || (!TreeWhole && IsPageObject(page)):
-                break;
             case PdfReference page:
-                return Give("goes", string.Create(CultureInfo.InvariantCulture, $"to object {page.Target().Number}, which is not a page of the page tree"), through: true);
+                var (check, target) = PageOf(page);
+
+                if (check == PageCheck.Unjudged)
+                {
+                    return default;
+                }
+
+                if (check == PageCheck.NotPage)
+                {
+                    return new(Fault.NotAPage, target);
+                }
+
+                break;
             case PdfInteger number:
-                return Give("goes", string.Create(CultureInfo.InvariantCulture, $"to page {number.Value} given as a number, which only a destination in another file is (12.3.2.2)"), through: true);
+                return new(Fault.PageNumber, number.Value);
             case var other:
-                return Give("goes", $"to {RuleText.Kind(other)}, not a page", through: true);
+                return new(Fault.NotAPageKind, Kind: RuleText.Kind(other));
         }
 
-        var parameters = destination.Count < 2 ? -1 : (destination[1].Resolve() as PdfName)?.Value switch
+        if (destination.Count < 2)
+        {
+            return new(Fault.NoView);
+        }
+
+        var view = destination[1].Resolve();
+        var parameters = (view as PdfName)?.Value switch
         {
             "Fit" or "FitB" => 0,
             "FitH" or "FitV" or "FitBH" or "FitBV" => 1,
@@ -410,43 +430,72 @@ internal sealed class NavigationWalk
             _ => -1,
         };
 
+        // A view is quoted as its name, or said by its kind.
+        var name = view as PdfName;
+        var kind = name is null ? RuleText.Kind(view) : null;
+
         if (parameters < 0)
         {
-            return Give("gives", $"{(destination.Count < 2 ? "no view" : "the view " + Describe(destination[1]))}, where ISO 32000 defines /XYZ, /Fit, /FitH, /FitV, /FitR, /FitB, /FitBH and /FitBV (Table 151)", through: true);
+            return new(Fault.View, View: name, Kind: kind);
         }
 
         if (destination.Count - 2 < parameters)
         {
-            return Give("gives", string.Create(CultureInfo.InvariantCulture, $"the view {Describe(destination[1])} {destination.Count - 2} parameters, where it takes {parameters} (Table 151)"), through: true);
+            return new(Fault.Parameters, parameters, destination.Count - 2, name, kind);
         }
 
         for (var index = 2; index < 2 + parameters; index++)
         {
             if (destination[index].Resolve() is not (PdfInteger or PdfReal or PdfNull))
             {
-                return Give("gives", string.Create(CultureInfo.InvariantCulture, $"the view {Describe(destination[1])} {RuleText.Kind(destination[index].Resolve())} as parameter {index - 2}, where it takes a number or null (Table 151)"), through: true);
+                return new(Fault.Parameter, index - 2, View: name, Kind: kind, Item: RuleText.Kind(destination[index].Resolve()));
             }
         }
 
-        return null;
+        return default;
     }
 
     /// <summary>
-    /// Gives the verdict <paramref name="verb"/> and <paramref name="rest"/> say, kept once for a named destination however
-    /// many earn it: a message gives a destination that <paramref name="verb"/>, then, where <paramref name="through"/>,
-    /// through the name the reference gives, then <paramref name="rest"/>; else the name, then <paramref name="rest"/>.
+    /// Tells what the object <paramref name="page"/> names is to a destination: a page of the page tree, or one the walk
+    /// cannot tell from one — a guard cut or left it out, the file lacks it —, or neither. Resolved once for each object,
+    /// however many destinations go to it, so that what a destination costs does not follow what it names.
     /// </summary>
-    private Verdict Give(string verb, string rest, bool through)
+    private (PageCheck Check, int Target) PageOf(PdfReference page)
     {
-        var verdicts = _verdicts ??= [];
+        // The reference's own number keys it: where it leads, through a chain of references, is read only the first time.
+        var key = ((long)page.Id.Number << 16) | (uint)(page.Id.Generation & 0xFFFF);
 
-        if (!verdicts.TryGetValue((verb, rest, through), out var verdict))
+        if (!_pageChecks.TryGetValue(key, out var found))
         {
-            verdict = new Verdict(verb, rest, through);
-            verdicts.Add((verb, rest, through), verdict);
+            var target = page.Target().Number;
+            var check = _reader.LeftByGuard(page) || IsLacked(page)
+                ? PageCheck.Unjudged
+                : _pages.Partial || _pages.IsPage(target) || (!TreeWhole && IsPageObject(page)) ? PageCheck.Page : PageCheck.NotPage;
+            found = (check, target);
+            _pageChecks.Add(key, found);
         }
 
-        return verdict;
+        return found;
+    }
+
+    /// <summary>Says what a destination that earned <paramref name="verdict"/> does, through <paramref name="named"/> where a name gave it.</summary>
+    private static string What(in Verdict verdict, string? named)
+    {
+        var through = named is null ? string.Empty : $" through the named destination {named}";
+        var view = verdict.View is { } name ? FileQuote.Name(name) : verdict.Kind;
+
+        return verdict.Fault switch
+        {
+            Fault.Empty => $"gives{through} an empty destination array, which names no page",
+            Fault.NotAPage => string.Create(CultureInfo.InvariantCulture, $"goes{through} to object {verdict.Number}, which is not a page of the page tree"),
+            Fault.PageNumber => string.Create(CultureInfo.InvariantCulture, $"goes{through} to page {verdict.Number} given as a number, which only a destination in another file is (12.3.2.2)"),
+            Fault.NotAPageKind => $"goes{through} to {verdict.Kind}, not a page",
+            Fault.NoView => $"gives{through} no view, where ISO 32000 defines /XYZ, /Fit, /FitH, /FitV, /FitR, /FitB, /FitBH and /FitBV (Table 151)",
+            Fault.View => $"gives{through} the view {view}, where ISO 32000 defines /XYZ, /Fit, /FitH, /FitV, /FitR, /FitB, /FitBH and /FitBV (Table 151)",
+            Fault.Parameters => string.Create(CultureInfo.InvariantCulture, $"gives{through} the view {view} {verdict.Count} parameters, where it takes {verdict.Number} (Table 151)"),
+            Fault.Parameter => string.Create(CultureInfo.InvariantCulture, $"gives{through} the view {view} {verdict.Item} as parameter {verdict.Number}, where it takes a number or null (Table 151)"),
+            _ => $"names the destination {named}, which is {verdict.Kind}, not a destination",
+        };
     }
 
     private void Invalid(Holder holder, string path, string what)
@@ -642,8 +691,8 @@ internal sealed class NavigationWalk
     }
 
     /// <summary>
-    /// Judges the named destination written as <paramref name="written"/> as <see cref="Named"/> judges it, once, when its
-    /// key is read: what a reference to it reports, kept in place of the destination (#575). A named destination is an
+    /// Judges the named destination written as <paramref name="written"/>, once, when its key is read: what a reference to it
+    /// reports, kept in place of the destination, and said when a reference names it (#575). A named destination is an
     /// array, or a dictionary whose <c>/D</c> is one (12.3.2.3).
     /// </summary>
     private NamedEntry Entry(PdfObject written)
@@ -659,7 +708,7 @@ internal sealed class NavigationWalk
         {
             PdfArray array => new NamedEntry(Judge(array)),
             null or PdfNull => default,
-            _ => new NamedEntry(Give("names the destination", $", which is {RuleText.Kind(target)}, not a destination", through: false)),
+            _ => new NamedEntry(new Verdict(Fault.NotADestination, Kind: RuleText.Kind(target))),
         };
     }
 
@@ -749,15 +798,38 @@ internal sealed class NavigationWalk
 
     private readonly record struct Pending(PdfObject Value, Holder Holder, string Path, Kind Kind);
 
-    /// <summary>
-    /// What a destination earned: a message gives a destination that <paramref name="Verb"/>, then, where
-    /// <paramref name="Through"/>, through the name a reference gives, then <paramref name="Rest"/>; else that name, then
-    /// <paramref name="Rest"/>.
-    /// </summary>
-    private sealed record Verdict(string Verb, string Rest, bool Through);
+    /// <summary>What is wrong with a destination, if anything (<see cref="What"/>).</summary>
+    private enum Fault : byte
+    {
+        None,
+        Empty,
+        NotAPage,
+        PageNumber,
+        NotAPageKind,
+        NoView,
+        View,
+        Parameters,
+        Parameter,
+        NotADestination,
+    }
 
-    /// <summary>A named destination's key's entry: the verdict its destination earned, null where it is sound or unjudged.</summary>
-    private readonly record struct NamedEntry(Verdict? Verdict);
+    /// <summary>What an object a destination goes to is to it (<see cref="PageOf"/>).</summary>
+    private enum PageCheck : byte
+    {
+        Unjudged,
+        Page,
+        NotPage,
+    }
+
+    /// <summary>
+    /// What a destination earned, as little as says it: its <paramref name="Fault"/>, and what the message quotes — a number,
+    /// an object's or a page's or the parameters a view takes, or the parameter's index; a count of parameters; the view,
+    /// by name; kinds, as <see cref="RuleText.Kind"/> says them, its texts shared.
+    /// </summary>
+    private readonly record struct Verdict(Fault Fault, long Number = 0, int Count = 0, PdfName? View = null, string? Kind = null, string? Item = null);
+
+    /// <summary>A named destination's key's entry: the verdict its destination earned, <see cref="Fault.None"/> where it is sound or unjudged.</summary>
+    private readonly record struct NamedEntry(Verdict Verdict);
 
     /// <summary>The object that holds a value, and what a message calls it, with the path to the value inside it.</summary>
     private readonly record struct Holder(PdfObjectId Id, string? What, string Path = "")
