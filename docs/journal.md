@@ -7,6 +7,36 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-05 — M02 closed
+
+- **Delivered.** The structural profile, in seven slices: the engine and the report (ADR 36); the file and
+  cross-reference rules under ADR 45's severities; the object, page tree and Arlington object-shape rules (ADR 44); the
+  stream and font rules (ADR 57); the security, annotation, destination and date rules; the report's JSON under a
+  published schema; and the adversarial review ([#137], `docs/reviews/M02.md`). 76 rules in ten families, each in the
+  reference's rule table.
+- **Step 4.** Fifty-two batches of reader and validation debts, filed by the reader's own work, the threat model's
+  first version ([#135]), M01's review after the fact ([#136]) and the batches themselves. The last, batch 52, paid
+  the four issues the review filed under M02, [#574] to [#577], and [#591], which the maintainer's answer to its R-03
+  added, in [#595].
+- **The closing's evidence.**
+  - `Remote corpus` run 214, dispatched at `ded6a7d`, the head of `main`, all 242 remote documents fetched: green,
+    15,985 acceptance tests, 3 skipped as `status.md` says, and 4,194 referee checks, 107 skipped where the referee
+    cannot judge, a referee that cannot start failing the run ([#576]);
+  - CI run 1793 green on `main` at `ded6a7d`;
+  - M02.md's four remaining exit criteria ticked, each naming what holds it: the engine, report and profile
+    (`ValidationRuleIdTests`); the acceptance conditions on the corpus, no document skipped but by the laziness test on
+    the two [#47] documents; the referees, qpdf for the file, cross-reference, page tree and security rules and for
+    streams at the reader's level, poppler's `pdffonts` for the font rules' two information findings; the review, and
+    every issue it filed closed;
+  - the GitHub milestone, 234 issues closed and none open, which the `Tracking` workflow closes once the roadmap's row
+    reaches `main`.
+- **State.** The roadmap's row is done, the `structural-validation` feature available and the feature tables
+  regenerated; the user documentation's "being built" notes now say what the profile is.
+- **Left for later.** No referee holds `font.descriptor-mismatch`, `font.metrics-missing`, the `destination` rules or
+  `metadata.date-malformed` ([#39], M07, the review's R-34). The debt filed onward waits under its milestones: M23
+  holds 77 open issues, M03 ten.
+- **Next.** M03, writing and round-trip fidelity, not started: its slices open when it starts.
+
 ## 2026-12-05 — Batch 52: what M02's review filed under M02
 
 - **Paid.** [#574], [#575], [#576], [#577] and [#591], in [#595].
@@ -2767,3 +2797,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#593]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/593
 [#594]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/594
 [#595]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/595
+[#39]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/39

@@ -8,10 +8,10 @@ description: The validator, its options and profiles, and the report it returns 
 The types of `AdCodicem.Pdf.Validation`. Every rule the validator runs is in [Validation rules](validation-rules.md);
 what validation is for, and how it differs from reading, is explained in [Validation](../concepts/validation.md).
 
-:::info Being built
+:::info Preview
 
-Validation arrives rule by rule, in the order the [M02 milestone](/project/milestones/M02) gives. Like everything in
-a preview, the API may still change.
+The structural profile is complete: the [M02 milestone](/project/milestones/M02) delivered it. Like everything in a
+preview, the API may still change.
 
 :::
 

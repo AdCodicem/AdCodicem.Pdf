@@ -13,15 +13,14 @@ document into your system. [Validate a document before accepting it](../guides/v
 shows how; the [reference](../reference/validation.md) describes the report, and
 [Validation rules](../reference/validation-rules.md) every rule.
 
-:::info Being built
+:::info What the structural profile checks
 
-Validation arrived rule by rule, in the order the [M02 milestone](/project/milestones/M02) gives, and its rules are
+Validation arrived rule by rule, in the order the [M02 milestone](/project/milestones/M02) gave, and its rules are
 all there: the structural profile checks the file's **structure and cross-references** — its header, `startxref`, its
 trailer, each cross-reference section and each entry of its index —, the **objects** its trailer reaches —
 references to objects the file lacks, `endobj`, names, and each object's **shape** against the Arlington PDF Model —,
 its **page tree**, its **streams** and what they decode to, its **annotations and destinations**, its **metadata**, its
-**security** dictionary and its **fonts**. What remains of the milestone is its closing; the PDF/A and PDF/UA profiles
-come later, with their own milestones.
+**security** dictionary and its **fonts**. The PDF/A and PDF/UA profiles come later, with their own milestones.
 
 :::
 
