@@ -58,6 +58,9 @@ jobs:
 
       # The independent referees run in containers, on the runner's Docker daemon.
       - name: Integration tests
+        # Docker is on the runner: a referee that fails to start fails the run (ADR 27).
+        env:
+          ADCODICEM_REFEREE_REQUIRED: "true"
         run: dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release --no-build
 
   # Packs the release and freezes its documentation, in a job that holds no credential and waits for no

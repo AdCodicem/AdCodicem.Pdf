@@ -8,10 +8,17 @@ namespace AdCodicem.Pdf.Validation;
 /// these. The default value designates the document as a whole.
 /// </summary>
 /// <remarks>
-/// A finding nobody can locate is not actionable, so every rule says where it looked. A finding whose object is a page
-/// of the page tree gives the page too: one about the page's dictionary, or about a value written directly in it, such as
-/// a font in the page's own <c>/Resources</c>. An object the page names by reference — an annotation, a content stream, a
-/// font of its own, a <c>/Resources</c> dictionary written as an object — is located as itself, without the page.
+/// <para>
+/// A finding nobody can locate is not actionable, so every rule says where it looked. A finding about what an object holds
+/// gives the page too where the object is a page of the page tree: one about the page's dictionary, or about a value
+/// written directly in it, such as a font in the page's own <c>/Resources</c>; one the page tree's rules make about a page
+/// written directly in a <c>/Kids</c> array, which ISO 32000 rules out, gives the page at the node that writes it.
+/// </para>
+/// <para>
+/// An object the page names by reference — an annotation, a content stream, a font of its own, a <c>/Resources</c>
+/// dictionary written as an object — is located as itself, without the page; and so is an object a finding about where
+/// the file places it names — the cross-reference rules', a stream's length —, with the offset, whatever it is.
+/// </para>
 /// </remarks>
 public readonly record struct PdfValidationLocation
 {

@@ -112,6 +112,9 @@ jobs:
           if-no-files-found: warn
 
       - name: Referee checks
+        # Docker is on the runner: a referee that fails to start fails the run (ADR 27).
+        env:
+          ADCODICEM_REFEREE_REQUIRED: "true"
         run: dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release
 
       - name: Report documents that could not be fetched

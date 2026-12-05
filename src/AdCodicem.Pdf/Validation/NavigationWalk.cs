@@ -26,10 +26,11 @@ namespace AdCodicem.Pdf.Validation;
 /// file writes: an outline whose <c>/Next</c> leads back, an action that is its own <c>/Next</c>, a field among its own
 /// <c>/Kids</c>, a name tree's node among its kids. A direct dictionary or array nests no deeper than the parser let it
 /// (<see cref="PdfReaderLimits.MaxNestingDepth"/>), and is walked from the same stack. What it keeps is the set of numbers,
-/// the fields' numbers, and each key of the <c>/Dests</c> name tree with where the tree defines it — the object, and the
-/// index among its pairs —, never a destination: a named destination is read again where a reference names it, and the
-/// catalog's <c>/Dests</c> looked up then. It resolves every object through the reader, so that its cache, not the walk,
-/// holds what was read (#168, #575).
+/// the fields' numbers, and each key of the catalog's <c>/Dests</c> and of the <c>/Dests</c> name tree with what it keeps of
+/// the destination: a reference, or a value as small as a destination is, which costs about what the key does; any other,
+/// which no viewer takes, is read again where it is written when a reference names it, within a bound
+/// (<see cref="MaxReadAgain"/>). It resolves every object through the reader, so that its cache, not the walk, holds what
+/// was read (#168, #575).
 /// </para>
 /// <para>
 /// What one of the reader's limits cut or left out of the index is the guard's, not the file's (ADR 34): a destination that
@@ -69,13 +70,26 @@ internal sealed class NavigationWalk
     private readonly Stack<Pending> _work = new();
     private HashSet<int>? _fields;
     private bool _fieldsPartial;
-    private Dictionary<string, NamedPlace>? _named;
+    private Dictionary<string, NamedEntry>? _named;
 
     /// <summary>
     /// The name tree's <c>/Names</c> arrays written inside no indirect object of their own — in a node or a dictionary written
-    /// directly in the one that holds it —, which the walk can find again only by holding them, as their holder does.
+    /// directly in the one that holds it —, which hold a destination read again, and which the walk can find again only by
+    /// holding them, as their holder does.
     /// </summary>
     private List<PdfArray>? _directPairs;
+
+    /// <summary>How many values the walk has read again to find destinations it did not keep (<see cref="MaxReadAgain"/>).</summary>
+    private long _readAgain;
+
+    /// <summary>
+    /// The values the walk reads again, in all, to find the destinations it did not keep, past which a reference to one is
+    /// left unjudged. An internal constant: only a destination no viewer takes is read again — a dictionary whose /D is no
+    /// destination, an array of more than six values or of containers, a string —, which no valid file writes, and each
+    /// reading again costs the array or dictionary that holds it, so that references cycling through more of them than the
+    /// reader's cache holds would cost their count times the arrays' length.
+    /// </summary>
+    private const long MaxReadAgain = 1L << 20;
     private bool _namedPartial;
     private bool _hasForm;
 
@@ -349,25 +363,35 @@ internal sealed class NavigationWalk
 
     private void Named(string key, string shown, Holder holder, string path)
     {
-        if (!TryFindNamed(key, out var value))
+        PdfObject? target;
+
+        switch (FindNamed(key, out var value))
         {
-            if (!_namedPartial && UnresolvedNames.Take())
-            {
-                UnresolvedNames.Keep(new ProbeFinding(
-                    Locate(holder),
-                    $"{holder.Describe()} gives under {path} the named destination {shown}, which neither the catalog's /Dests nor its /Dests name tree defines: a viewer goes nowhere."));
-            }
+            case Found.Missing:
+                if (!_namedPartial && UnresolvedNames.Take())
+                {
+                    UnresolvedNames.Keep(new ProbeFinding(
+                        Locate(holder),
+                        $"{holder.Describe()} gives under {path} the named destination {shown}, which neither the catalog's /Dests nor its /Dests name tree defines: a viewer goes nowhere."));
+                }
 
-            return;
+                return;
+            case Found.Unjudged:
+                return;
+            case Found.Target:
+                // The /D of a dictionary written in the tree, kept without the dictionary.
+                target = value?.Resolve();
+                break;
+            default:
+                // A named destination is an array, or a dictionary whose /D is one (12.3.2.3).
+                if (value is PdfReference reference && (_reader.LeftByGuard(reference) || IsLacked(reference)))
+                {
+                    return;
+                }
+
+                target = value!.Resolve() is PdfDictionary dictionary ? dictionary.GetRaw(D)?.Resolve() : value.Resolve();
+                break;
         }
-
-        // A named destination is an array, or a dictionary whose /D is one (12.3.2.3).
-        if (value is PdfReference reference && (_reader.LeftByGuard(reference) || IsLacked(reference)))
-        {
-            return;
-        }
-
-        var target = value.Resolve() is PdfDictionary dictionary ? dictionary.GetRaw(D)?.Resolve() : value.Resolve();
 
         if (target is PdfArray array)
         {
@@ -541,58 +565,68 @@ internal sealed class NavigationWalk
     }
 
     /// <summary>
-    /// Finds the destination the document names <paramref name="key"/>: the catalog's <c>/Dests</c> looked up, then the
-    /// <c>/Dests</c> name tree's pairs read again where its keys say it defines the name — the first definition met of a
-    /// key winning, the catalog's before the tree's. False where neither defines it, or where what defines it was read in
-    /// part and cannot be found again, which leaves the reference unjudged (<see cref="_namedPartial"/>).
+    /// Finds the destination the document names <paramref name="key"/>, the first definition met of a key winning, the
+    /// catalog's <c>/Dests</c> before the tree's: what was kept of it with its key, or what is read again where it is
+    /// written (<see cref="NamedEntry"/>). <see cref="Found.Unjudged"/> where it cannot be read again — what defines it read
+    /// otherwise, or the reading again past <see cref="MaxReadAgain"/>.
     /// </summary>
-    private bool TryFindNamed(string key, out PdfObject value)
+    private Found FindNamed(string key, out PdfObject? value)
     {
-        value = PdfNull.Instance;
-        var named = NamedKeys();
-        var dests = _document.Catalog!.GetRaw(PdfName.Dests);
+        value = null;
 
-        // The catalog's dictionary is keyed by names, every one read from the file interned: a key no name interned is none of
-        // its keys, and none is interned to ask.
-        if (dests is not null && !(dests is PdfReference left && (_reader.LeftByGuard(left) || IsLacked(left))) &&
-            dests.Resolve() is PdfDictionary dictionary && PdfName.TryGetInterned(key, out var name) &&
-            dictionary.TryGetValue(name, out var written))
+        if (!NamedKeys().TryGetValue(key, out var entry))
         {
-            value = written;
-            return true;
+            return Found.Missing;
         }
 
-        if (!named.TryGetValue(key, out var place))
+        if (entry.Kind != EntryKind.ReadAgain)
         {
-            return false;
+            value = entry.Kept;
+            return entry.Kind == EntryKind.Target ? Found.Target : Found.Value;
         }
 
-        var pairs = place.Holder.Number > 0
-            ? _reader.GetObject(place.Holder) switch
-            {
-                PdfArray array when !place.InNode => array,
-                PdfDictionary node when place.InNode => node.GetRaw(PdfName.Names)?.Resolve() as PdfArray,
-                _ => null,
-            }
-            : _directPairs![place.Direct];
+        var place = entry.Place;
+        PdfObject? written = null;
+        int read;
 
-        // The object reads the same however often it is read (ADR 34): the pair is where the keys were read.
-        if (pairs is null || place.Index + 1 >= pairs.Count)
+        if (place.Dests)
         {
-            _namedPartial = true;
-            return false;
+            var dictionary = _document.Catalog!.GetRaw(PdfName.Dests)?.Resolve() as PdfDictionary;
+            read = dictionary?.Count ?? 0;
+            written = dictionary?.GetRaw((PdfName)entry.Kept!);
+        }
+        else
+        {
+            var pairs = place.Holder.Number > 0
+                ? _reader.GetObject(place.Holder) switch
+                {
+                    PdfArray array when !place.InNode => array,
+                    PdfDictionary node when place.InNode => node.GetRaw(PdfName.Names)?.Resolve() as PdfArray,
+                    _ => null,
+                }
+                : _directPairs![place.Direct];
+            read = pairs?.Count ?? 0;
+            written = pairs is not null && place.Index + 1 < pairs.Count ? pairs[place.Index + 1] : null;
         }
 
-        value = pairs[place.Index + 1];
-        return true;
+        // A guard on the object streams decoded may make an object read again read as null, the reader's limit reported.
+        _readAgain += read;
+
+        if (written is null || _readAgain > MaxReadAgain)
+        {
+            return Found.Unjudged;
+        }
+
+        value = written;
+        return Found.Value;
     }
 
     /// <summary>
-    /// Gives the keys of the <c>/Dests</c> name tree (7.9.6), read once, each with where it is defined — the first definition
-    /// met of a key winning —, and notes in <see cref="_namedPartial"/> whether a guard or the file's loss hid any of the
-    /// named destinations, the catalog's <c>/Dests</c> among them.
+    /// Gives the keys of the catalog's <c>/Dests</c> and of the <c>/Dests</c> name tree (7.9.6), read once, each with what
+    /// is kept of its destination — the first definition met of a key winning, the catalog's before the tree's —, and notes
+    /// in <see cref="_namedPartial"/> whether a guard or the file's loss hid any of the named destinations.
     /// </summary>
-    private Dictionary<string, NamedPlace> NamedKeys()
+    private Dictionary<string, NamedEntry> NamedKeys()
     {
         if (_named is not null)
         {
@@ -602,9 +636,19 @@ internal sealed class NavigationWalk
         _named = new(StringComparer.Ordinal);
         var catalog = _document.Catalog!;
 
-        if (catalog.GetRaw(PdfName.Dests) is PdfReference reference && (_reader.LeftByGuard(reference) || IsLacked(reference)))
+        if (catalog.GetRaw(PdfName.Dests) is { } dests)
         {
-            _namedPartial = true;
+            if (dests is PdfReference reference && (_reader.LeftByGuard(reference) || IsLacked(reference)))
+            {
+                _namedPartial = true;
+            }
+            else if (dests.Resolve() is PdfDictionary dictionary)
+            {
+                foreach (var (key, value) in dictionary)
+                {
+                    _named.TryAdd(Key(key), Entry(value, new NamedPlace(default, InNode: false, Dests: true, Direct: 0, Index: 0), key));
+                }
+            }
         }
 
         if (Open(catalog.GetRaw(PdfName.Names), ref _namedPartial, out var namesValue) && namesValue is PdfDictionary names &&
@@ -616,7 +660,7 @@ internal sealed class NavigationWalk
         return _named;
     }
 
-    /// <summary>Reads a name tree's keys and where each is defined (7.9.6), each node once, iteratively.</summary>
+    /// <summary>Reads a name tree's keys, and what is kept of each destination (7.9.6), each node once, iteratively.</summary>
     private void ReadNameTree(PdfObject root)
     {
         var nodes = new Stack<PdfObject>();
@@ -650,17 +694,27 @@ internal sealed class NavigationWalk
 
             if (Open(written, ref _namedPartial, out var pairsValue) && pairsValue is PdfArray pairs)
             {
-                var place = written is PdfReference array
-                    ? new NamedPlace(array.Target(), InNode: false, Direct: 0, Index: 0)
-                    : value is PdfReference holder
-                        ? new NamedPlace(holder.Target(), InNode: true, Direct: 0, Index: 0)
-                        : new NamedPlace(default, InNode: false, Direct: Hold(pairs), Index: 0);
+                NamedPlace? place = null;
 
                 for (var index = 0; index + 1 < pairs.Count; index += 2)
                 {
-                    if (pairs[index].Resolve() is PdfString key)
+                    if (pairs[index].Resolve() is PdfString text && Encoding.Latin1.GetString(text.Bytes.Span) is var key && !_named!.ContainsKey(key))
                     {
-                        _named!.TryAdd(Encoding.Latin1.GetString(key.Bytes.Span), place with { Index = index });
+                        place ??= written is PdfReference array
+                            ? new NamedPlace(array.Target(), InNode: false, Dests: false, Direct: 0, Index: 0)
+                            : value is PdfReference holder
+                                ? new NamedPlace(holder.Target(), InNode: true, Dests: false, Direct: 0, Index: 0)
+                                : new NamedPlace(default, InNode: false, Dests: false, Direct: -1, Index: 0);
+                        var entry = Entry(pairs[index + 1], place.Value with { Index = index }, name: null);
+
+                        // A /Names array no object of its own holds is found again only by holding it, as its holder does.
+                        if (entry.Kind == EntryKind.ReadAgain && place.Value.Direct < 0)
+                        {
+                            place = place.Value with { Direct = Hold(pairs) };
+                            entry = entry with { Place = place.Value with { Index = index } };
+                        }
+
+                        _named.Add(key, entry);
                     }
                 }
             }
@@ -673,6 +727,54 @@ internal sealed class NavigationWalk
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Gives what is kept of a destination written as <paramref name="written"/> at <paramref name="place"/>: a reference,
+    /// or a value as small as a destination is, kept as written; a dictionary's <c>/D</c>, where it is such, kept without
+    /// the dictionary; anything else — no destination a viewer takes — read again where it is written, under
+    /// <paramref name="name"/> in the catalog's <c>/Dests</c>.
+    /// </summary>
+    private static NamedEntry Entry(PdfObject written, NamedPlace place, PdfName? name)
+    {
+        if (IsSmall(written))
+        {
+            return new NamedEntry(written, EntryKind.Value, place);
+        }
+
+        if (written is PdfDictionary dictionary && dictionary.GetRaw(D) is var target && (target is null || IsSmall(target)))
+        {
+            return new NamedEntry(target, EntryKind.Target, place);
+        }
+
+        return new NamedEntry(name, EntryKind.ReadAgain, place);
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="value"/> is a reference, a value no container holds, or an array of at most six
+    /// such — as small as a destination is (12.3.2.2): kept with its key, it costs about what the key does.
+    /// </summary>
+    private static bool IsSmall(PdfObject value)
+    {
+        if (value is not PdfArray array)
+        {
+            return value is not (PdfDictionary or PdfStream or PdfString);
+        }
+
+        if (array.Count > 6)
+        {
+            return false;
+        }
+
+        foreach (var item in array)
+        {
+            if (item is PdfArray or PdfDictionary or PdfStream or PdfString)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Holds a <c>/Names</c> array written in no indirect object of its own, and gives where it is held.</summary>
@@ -768,14 +870,43 @@ internal sealed class NavigationWalk
 
     private readonly record struct Pending(PdfObject Value, Holder Holder, string Path, Kind Kind);
 
-    /// <summary>The object that holds a value, and what a message calls it, with the path to the value inside it.</summary>
-    /// <summary>
-    /// Where the name tree defines a key: the pair at <paramref name="Index"/> of a <c>/Names</c> array that is object
-    /// <paramref name="Holder"/>, or that node <paramref name="Holder"/> writes directly (<paramref name="InNode"/>), or, where
-    /// no object of its own holds it, the one the walk holds at <paramref name="Direct"/>.
-    /// </summary>
-    private readonly record struct NamedPlace(PdfObjectId Holder, bool InNode, int Direct, int Index);
+    /// <summary>What <see cref="FindNamed"/> found of a named destination.</summary>
+    private enum Found
+    {
+        Missing,
+        Value,
+        Target,
+        Unjudged,
+    }
 
+    /// <summary>What a named destination's entry keeps of it.</summary>
+    private enum EntryKind
+    {
+        /// <summary>The destination as written: a reference, or a value as small as a destination.</summary>
+        Value,
+
+        /// <summary>The <c>/D</c> of a dictionary written in the tree, or null where it gives none.</summary>
+        Target,
+
+        /// <summary>Nothing: the destination is read again where <see cref="NamedEntry.Place"/> says.</summary>
+        ReadAgain,
+    }
+
+    /// <summary>
+    /// A named destination's key's entry: what is <paramref name="Kept"/> of it, by <paramref name="Kind"/> — for one read
+    /// again from the catalog's <c>/Dests</c>, its key there —, and where it is written.
+    /// </summary>
+    private readonly record struct NamedEntry(PdfObject? Kept, EntryKind Kind, NamedPlace Place);
+
+    /// <summary>
+    /// Where a destination is written: in the catalog's <c>/Dests</c> (<paramref name="Dests"/>), or at the pair at
+    /// <paramref name="Index"/> of a <c>/Names</c> array that is object <paramref name="Holder"/>, or that node
+    /// <paramref name="Holder"/> writes directly (<paramref name="InNode"/>), or, where no object of its own holds it, the
+    /// one the walk holds at <paramref name="Direct"/>.
+    /// </summary>
+    private readonly record struct NamedPlace(PdfObjectId Holder, bool InNode, bool Dests, int Direct, int Index);
+
+    /// <summary>The object that holds a value, and what a message calls it, with the path to the value inside it.</summary>
     private readonly record struct Holder(PdfObjectId Id, string? What, string Path = "")
     {
         public static Holder Of(PdfObjectId id, string? what) => new(id, what);

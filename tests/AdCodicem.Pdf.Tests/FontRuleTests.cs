@@ -74,7 +74,7 @@ public class FontRuleTests
     [Theory]
     [InlineData("/FirstChar 32 /LastChar 32 /Widths [250]")]
     [InlineData("/FirstChar 0 /LastChar 2 /Widths [0 0 0]")]
-    public void Widths_as_many_as_the_codes_however_few_or_empty_raise_nothing(string metrics)
+    public void Widths_as_many_as_the_codes_however_few_or_all_zero_raise_nothing(string metrics)
     {
         // One code given one width, and codes whose widths are all zero, are unusual but legal (9.6.2.1).
         var font = "<< " + TrueType.Replace("/FirstChar 32 /LastChar 34 /Widths [250 300 350]", metrics, StringComparison.Ordinal) + " >>";
@@ -103,14 +103,16 @@ public class FontRuleTests
 
     [Theory]
     [InlineData(
-        "/Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /FirstChar 32 /LastChar 32 /Widths [1] /FontDescriptor 6 0 R",
-        "/Glyphs")]
+        "/Type /Font /Subtype /Type3 /BaseFont /Glyphs /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /FirstChar 32 /LastChar 32 /Widths [1] /FontDescriptor 6 0 R",
+        "/Ornaments")]
     [InlineData("/Type /Font /Subtype /TrueType /BaseFont /Lato,Bold /FirstChar 32 /LastChar 34 /Widths [250 300 350] /FontDescriptor 6 0 R", "/Lato,Bold")]
-    public void A_descriptor_a_type_3_font_names_without_a_base_font_or_one_that_names_a_style_as_the_font_does_raises_nothing(string entries, string fontName)
+    public void A_descriptor_a_type_3_font_names_otherwise_or_one_that_names_a_style_as_the_font_does_raises_nothing(string entries, string fontName)
     {
-        // A Type 3 font has no /BaseFont to compare (Table 112), and a descriptor that names the font with its style as the
-        // font names it agrees with it, however unusual the name.
+        // A Type 3 font's /BaseFont, which Table 112 does not define, names nothing a reader looks the font up by, so its
+        // descriptor may name it otherwise; a descriptor that names the font with its style as the font names it agrees with
+        // it, however unusual the name. A Type 3 font's descriptor embeds no program.
         var descriptor = Descriptor.Replace("/FontName /ABCDEF+Lato", "/FontName " + fontName, StringComparison.Ordinal);
+        descriptor = entries.Contains("/Type3", StringComparison.Ordinal) ? descriptor.Replace(" /FontFile2 9 0 R", string.Empty, StringComparison.Ordinal) : descriptor;
 
         Validate(WithFont("<< " + entries + " >>", descriptor)).Contains(PdfValidationRuleIds.FontDescriptorMismatch).Should().BeFalse();
     }
