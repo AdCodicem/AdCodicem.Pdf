@@ -33,6 +33,257 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   apart), filed as [#555]. Of #414's and #459's twelve: eight killed, two equivalent, two filed.
 - **Filed.** [#552] and [#553] (review nits, on `main` already), [#554] and [#555] (mutants), under M23.
 
+## 2026-12-04 — Batch 43: the chain and the loads at guards
+
+- **Paid.** [#428], [#429], [#430], [#431], [#435] and [#449], hand-made shapes, in [#572].
+- **#428.** White space and comments before an object's header are bounded apart from `MaxObjectLength`. A load window's
+  cap starts at the bound and rises to the bound plus the lead once a window holds the header's first token, which must
+  start within the bound. The validator's settling mirrors it through its memory of runs crossed.
+- **#429.** A dictionary the trailer guard leaves open at an offset the chain names is the guard's section, whatever
+  `/Type` it gave; one closed before the cut, typed or not, is the file's. A place the search near an offset tries,
+  cut before it says what it is, keeps its `limit.trailer` and ends the search: the section stays where it was named,
+  cut by the limit. `ThrowOnLimit` now throws there. The object guard's message names "the object read where a
+  cross-reference section may lie".
+- **#430.** The chain's own load stops at a header a row inside a number reaches, and every reading of the served
+  definition decides the stop's mark again.
+- **#431.** A `/Length` leading to an object whose header a guard cut, or the rebuild's scan left out, is the guard's.
+- **#435.** The first section's report is withheld only where the guard's cut lost the section.
+- **#449.** Kept as a decision: the chain's rows still count after a rebuild. Counting the rebuilt index alone made
+  reads quadratic (round 1), and counting it only for a reading at a rebuilt place made a value depend on the read
+  order (round 2). Tests hold the kept behavior, and one kills the own-row mutant.
+- **Corpus.** The 403 documents' diagnostics, findings and repairs are byte-identical to `main`; about 95,000 damaged
+  cases read alike at default limits.
+- **Rounds.** Three (ADR 54). Round 1: one blocker (the quadratic count) and one minor (the search ending at a large
+  untyped dictionary, lowered by the refuter, filed). Round 2: one major (the read order), fixed by going back to
+  `main`'s count. Round 3: no blocker or major; its minors and nits fixed in the final pass or filed.
+- **Mutation.** 134 mutants over the loads, the chain and the lengths: 3 stillborn, 83 killed by existing tests (7 by
+  timeout), 25 by tests written for them, 21 equivalent, 2 filed. A second agent checked every equivalence and refuted
+  three claims (two then killed, one filed), and killed three the first left unsettled.
+- **Filed.** [#566] to [#571] under M23.
+- **ADR 34.** Not amended: the batch extends its 2026-11-24 amendment to white space before a header and to open
+  dictionaries and search candidates.
+
+## 2026-12-04 — Batch 47: hybrid streams told by their tables, and copies judged from their revision's naming
+
+- **Paid.** [#473]: `xref.hybrid-stream-stale` judges a copied stream from the oldest naming a table of its revision could
+  make — one the stream starts before, or a linearized file's first-page table, whose `/Prev` points past the stream —,
+  so a linearized hybrid file's copied `/XRefStm`, and a table older than the stream that names it too, are reported.
+  [#472]: the search near a `/Prev` tells an older stream by a table's `/Prev` only past the stream; the trailer's links
+  are read key by value, closers matched, 64 levels at most; a stream dropped for its table withdraws what it reported
+  and recorded, its faults reported once when read again. [#471]: the watch for a table's own revision's stream covers
+  the stream a copied `/XRefStm` names again; #330's builder gives its stream no row.
+- **Decided.** [#474], with the maintainer on 2026-12-04: a farther section the search leaves untried stays so, no new
+  code, the choice recorded in `TryRelocateXRefSection` and the threat model. [#475]: closed on the record `main` held.
+- **Rounds.** One (ADR 54), two reviewers over three lenses, the corpus's hybrid files traced. No blocker, no major; two
+  nits fixed with tests (the reports a dropped stream's reading made; a `/Prev` that led nowhere counted by the rule).
+- **The differential.** The 168 corpus documents held locally identical to `main`.
+- **Mutation.** Four mutants of the nesting bound and closer check: two killed by the batch's tests, two by a row written
+  after a second agent disputed their classing as equivalent (a masked shift lets 64 levels closed by `]` through).
+- **Filed.** [#563] under M23: #471's three hand-made paths.
+- **Checks.** The batch check; CI and `Remote corpus` on the branch's head.
+
+## 2026-12-04 — Batch 46: a header's obj at a window's edge, and the memo's mutants
+
+- **Paid.** [#452] and [#453], hand-made shapes and test debt.
+- **#452.** `TryReadIndirectObject` takes an `obj` the end of its buffer reaches for the keyword only where the file says
+  it ends there (`IsWholeKeyword`): `5 0 objx` is no header at any window, and whether a place holds a header no longer
+  depends on the window it was read in. A file that ends right after `N G obj` is read as before. The refusal at the
+  first window's end is held for the load and for settling: a 65th placed row at that end, `obj` ending one byte past
+  it, is read in the window a byte larger — the two mutants batch 38 left there are killed.
+- **#453.** Of the memo's four mutants, two are killed by tests reading a place twice in one document — a
+  cross-reference stream the chain reads again near a `/Prev`, and a header number held whole up to `MaxObjectLength` by
+  the chain's wider window, then settled —; two (the latest window noted in place of the largest that cut, and of the
+  smallest that held none) are equivalent, checked by a second agent: only bytes read could differ.
+- **Corpus.** The 168 local documents' diagnostics and findings are unchanged.
+- **Rounds.** One (ADR 54): no blocker, no major; one minor — settling still takes an `obj` ending the largest window
+  whatever follows — and two nits, filed.
+- **Mutation.** The one defense changed, the keyword's wholeness, mutated back: killed.
+- **Filed.** [#561] under M23.
+- **Slip.** An agent's worktree was committed as a gitlink and removed in the next commit; the squash carries neither.
+
+## 2026-12-04 — Batch 39: the lengths a rebuild reads, and an attached PDF held as attached
+
+- **Paid.** [#391], [#393], [#405] and [#512]. #393 and #405 were already mended by batch 35's rounds; tests hold them
+  now (Ghostscript's lengths in object streams, a member a later stream's definition replaces).
+- **#512.** A stream whose data starts with a file header is an attached file's: the rebuild's scan holds its data as
+  attached until the `%%EOF` and `endstream` of a revision whose `startxref` names its own section, or the file's cut
+  end. bfo's 2875 cut anywhere inside no longer serves the attached catalog.
+- **Nesting.** `NestedFileEnd` walks the attached data counting the files nested in it, each closed where its own
+  `startxref` names its section, in windows of 1 MiB, within a budget of four times the file's length shared with the
+  length searches. A cut file whose last `startxref` lies before the data's walked end, or names a section of a file
+  left open, is cut inside the attached file; one that names a document section before the data is the document's.
+- **#391.** A marker in stream data ends a revision only where it is one (`EndsRevision`); `NoteRevisionEnds` walks back
+  from the end. Its item 3, stopping the length search at a later attached file, was reverted in round 1: it served a
+  nested attachment's catalog in a qpdf rewrite of bfo's file. The rest is filed.
+- **Corpus.** The 168 local documents read as before; two damaged variants read better. Over the attached-file corpus
+  documents' 22,610 cuts, 1,832 read better and none worse.
+- **Rounds.** Three (ADR 54). Round 1: a major, the nested regression above (lowered from blocker by the refuter, the
+  forced rebuild being a guard's), and three minors. Round 2: a major, a nested file's own `startxref` in the tail taken
+  for the document's (as on `main`), mended with the walk's closed end and its open starts (`NestOpenStarts`, 8, an
+  internal constant). Round 3: no blocker or major; one remark fixed, the rest filed.
+- **Mutation.** 133 mutants over the tail read, the revision-end tests, the walk, its windows and budget, the open
+  starts and the sections named: 55 killed by the batch's tests, 62 by tests written for them, 16 equivalent. A second
+  agent checked them and refuted two: one is now killed, one kept under batch 36's precedent (a source that gives the
+  same read other bytes later). Patch coverage of `PdfFileReader.Scan.cs`: 229 of 230 lines, the last a defensive branch.
+- **Filed.** [#547] (attached ends another file's `startxref` decides, the walk's leftovers, the `DF-` search's cost),
+  [#548] (#391's leftovers: lengths in object streams, a later attached file, a marker in a string), both under M23.
+
+## 2026-12-04 — Batch 51: the Arlington walk holds what the reader keeps
+
+- **Paid.** [#309]: `ArlingtonWalk` was breadth-first over every value, its queue keeping what was written inside each
+  object until its turn — 156 MB for 1,000 pages writing 5,000 integers of resources, under a cache of 64 objects
+  (invariant 2).
+- **Design.** The issue's "depth first within an object", keeping the breadth-first typing order as far as levels go:
+  what is written inside an object is checked with it; the objects still to check wait by number in a priority queue,
+  by rank — the level a breadth-first walk of every value reaches them at, twice, one more for the model's universal
+  dictionary or array — then arrival; an object is typed when its best claim comes off the queue, a reference that
+  cannot claim better passed over before it is weighed; an indirect node of a name or number tree waits on a stack,
+  expanded once what is written inside the object being checked is. Not a public API choice: settled by measurement.
+- **Measured.** 1,000 pages: 156 MB → 0.3 MB; a 300-node name tree chain with inline kids: 36 MB → the cache; one with
+  destinations written in its nodes: cache-bound. `HostileInputMemoryTests` holds four shapes.
+- **Corpus.** The exact diff of every `object.*` finding, committed and remote: none lost, no rule set changed; one
+  finding's place in the report moves (pikepdf's cyclic table of contents), pdfmaker707's first occurrence moves (89
+  arrays either way), and OmniPage's USGS paper reports four ActionURI objects rather than one, the universal type now
+  ranking after the model's own at a level, as it lost the one it had to the structure tree first.
+- **Rounds.** Two (ADR 54). Round 1, two majors, each confirmed by a test that failed before its fix: deferred tree
+  nodes expanded before the values written in the nodes already expanded held a whole tree (67.6 MB), and every
+  reference to an object waiting in the queue weighed it again, in time the square of the file (13 s for 130 KB).
+  Round 2, minors: the tree's order held by a test, a universal-choice memo no candidate set reaches removed (a model
+  test holds that none does), the order across trees written down.
+- **Mutation.** Thirteen mutants over the claim checks, the queue's order, the deferral and the universal rank: nine
+  killed (five by tests written for them), two equivalent, checked by a second agent, and a claim condition the queue's
+  order implies removed as dead.
+- **Filed.** Nothing.
+
+
+## 2026-12-04 — Batch 40: what a cut object holds whole, and what a transient cut leaves behind
+
+- **Paid.** [#411] (its reader half), [#416], [#424], [#425], [#456] and [#479], all hand-made shapes.
+- **#424, #425.** A value an object a guard cut still holds is whole, the parser keeping no token a guard's edge parts
+  ([#262], [#279]). An object stream's `/Type`, `/N` or `/First` read through it is the guard's only where it reads as
+  null. A stream's `/Length`, `/Filter`, `/DecodeParms` and step parameters are judged as read whole where the value
+  is no null, array or dictionary — an integer a cut `/Length` holds is now the declared length, its faults reported,
+  rather than a place to look for `endstream` at; a container the cut may have left open stays the guard's.
+  `DeclaredLength.Hint` and its overlap wording went with it. Cross-reference streams' deferred lengths are unchanged.
+- **#456.** A reference under a generation other than 0 to an object stream's member names no object before the member
+  is read as after, whatever a guard did to its stream.
+- **#411, #416, #479.** `TransientCutMark` and `CutTransientlySince`: an object stream's faults met through a cut the
+  loads' nesting or the thread's stack made for the read in progress are not reported, and its member reads as null
+  without being taken as unproduced; the decoding is still kept for its depth (#163). The probe's holder nulls (#313)
+  are counted apart. A first try returned a member's stream as "not yet" and kept nothing, which undid #163's bound:
+  the suite hung on a 70-stream chain; the rule moved to the member's read.
+- **Decisions.** Taken without a question, no public API changed: #425's whole scalars the file's, containers the
+  guard's; #411's validator half — the dependency walk would have to tell a stream left unlike by `MaxNestedLoads` from
+  one unlike for the file's reasons — filed rather than widened.
+- **Corpus.** The 168 local documents' diagnostics and findings are unchanged.
+- **Rounds.** One (ADR 54): no blocker, no major; one minor and seven nits. Texts and tests fixed in the final pass (the
+  docs on cut containers, what the hint left behind, rows for every value kind); behavior fixes filed.
+- **Mutation.** 26 mutants over the generation check, the header values, the cut length and filter values, the
+  transient-cut counts and their reports: 22 killed, one by a row written for it; four filed in [#558], one after the
+  second agent showed it told apart by a regular entry a rebuild after a cut chain keeps.
+- **Filed.** [#557] (#411's probe), [#558] (the transient-cut edges and four mutants), [#559] (the validator's mirrors
+  and the containers' rule), all under M23.
+## 2026-12-04 — Slice 5, third pull request: metadata dates, with #514
+
+- **Rule.** `metadata.date-malformed` (warning) judges every value the Arlington model types as a date and nothing else:
+  a key the model also allows any text string for is left alone. A date is what poppler reads as one (`DateSyntax`).
+  - It drops a leading `D:`, then reads, as `sscanf` does, a year and the fields that follow.
+  - It checks no range, so a month 42 is a date to it as to the reader.
+  - It reads Distiller 3's 19100 as such.
+  - It looks at most at the first 256 bytes and 64 characters.
+- **Ciphertext.** Before M16 an encrypted document's dates are not judged, nor those of a document any read trailer
+  says is encrypted. After a rebuild, a string with a byte outside printable ASCII and no text string's mark may be
+  ciphertext and is left alone.
+- **#514.** Faults of the first pull request's rules, mended:
+  - a guard honored on each value of the encryption dictionary and on `/ID`;
+  - Revision 2 with permissions only Revision 3 expresses;
+  - AESV4 under a version below 6;
+  - the newest trailer of an update dropping the `/ID` an older one gives;
+  - an undecodable object stream that lists no member no longer counted as leaving references unjudged.
+- **Decided.** Whether `/Info` and XMP agree moves to M20's `pdfa-metadata`, by ADR 36's amendment and M02's profile
+  table: the structural profile opens no XML surface.
+- **Corpus.** Three documents gain the finding: pdfkit's signing placeholder, PDFBox 3940 and the 1994 transportation
+  statistics through Distiller 1.0.2.
+- **Rounds.** Two (ADR 54). Round 1 found the faults of #514's first fixes and poppler's real reading, which replaced
+  an ISO-only reading. Round 2 found no blocker or major. One minor was fixed there: the bytes a date is looked at
+  through are now bounded.
+- **Mutation.** 118 mutants: 59 killed by the existing tests, 49 by tests written for them. 10 survived:
+  - 5 are equivalent, confirmed by the second agent.
+  - 4 the second agent refuted, and each now has a test. Among them is the loop over the section trailers once thought
+    dead: a malformed cross-reference stream keeps its `/Encrypt` only in its section's trailer.
+  - The tenth is [#543].
+- **Filed.** [#543] under M23: a single-section encrypted file whose `/ID` only a rebuilt orphan trailer gives.
+
+## 2026-12-04 — Batch 48: the seeded-comparer reading swept against .NET 11's shared framework
+
+- **Paid.** [#484], opened by the move to `net11.0` (ADR 56): `SeededComparerTests` reads as building a table the
+  framework members that may build a type argument without a comparer, a list a sweep of .NET 10's shared framework
+  gave.
+- **Sweep.** The same sweep, written down this time and run over both frameworks: the IL of every assembly of
+  `Microsoft.NETCore.App` read for `new()` constraints, calls to an instance creator on a type the generic parameters
+  give, a type parameter's token handed to a member that builds a type it is given at run time, and, to a fixed point,
+  a type parameter handed to a member already found. Over .NET 10 it gives the test's list exactly; .NET 11 adds the
+  `Microsoft.Extensions.*` abstractions to the shared framework.
+- **What the reading now refuses** over a table type: `ActivatorUtilities`; every generic member of the dependency
+  injection namespaces, which registers or resolves a type for a container to build; every type of the options
+  namespace, whose factory builds the options with `Activator`, the interfaces a container hands out read in the code,
+  the sweep following no dispatch; and `HybridCache.GetOrCreateAsync`, which deserializes its values as JSON. One
+  refused sample each, and the same members over a list let be. `Argb<T>`, `Rgba<T>`, `Interlocked.And` and `Or` go
+  through `new()` constraints the reading already reads; the new JSON `GetTypeInfo<T>` and `SerializeAsyncEnumerable<T>`
+  build no T. The library uses none of these types.
+- **Rounds.** One (ADR 54): only nits — the options' interfaces, the container's registrations and the cache, which
+  the sweep could not see, added; samples a Hashtable already refused rewritten; the comments reflowed. The sweep does
+  not follow members the compiler lowered into state machines or lambdas: a pass that did found nothing more.
+- **Mutation.** Twenty mutants over the conditions the test gains, in two rounds as the conditions changed: all killed,
+  three by samples written for them.
+- **Filed.** Nothing.
+
+## 2026-12-04 — Batch 42: the parser at a guard's edge, settling's headers, a root a guard hid
+
+- **Paid.** [#420], [#421], [#422], [#423], [#450] and [#451], all hand-made shapes.
+- **#420.** At a guard's edge, a string the edge leaves open, a lone `<` and a lone `>` are dropped as a parted name is
+  ([#279]): no value the file wrote. A string longer than `MaxObjectLength` now reads as null, `limit.object` reported,
+  rather than as its prefix. `]`, `>>`, `{`, `}` and `)` are whole wherever they end (`EndsAtGuardEdge`).
+- **#421.** A whole token at a guard's edge keeps its syntax report (`MayBeCut` in the report checks); a member's keyword
+  that only begins `stream`, which the data ends, no longer cuts the member.
+- **#422.** A sign the edge parts after an integer counts as a generation's start (`SignPartedAtGuardEdge`).
+- **#423.** `TakeCatalog` leaves `trailer.root-recovered` unreported where a guard hid `/Root`.
+- **#450.** Settling's `HeaderAt` answers from the loads' memo of cut headers and refuses a header the rows part as a
+  load does (`AnswerFromCut`, `PartedByPlacedRows`).
+- **#451.** A guard on a header the guard cut names no object (`HeaderCutSubject`): the report no longer depends on which
+  of the rows sharing the place is read first.
+- **Decisions.** Taken without a question, no public API changed: dropping, not keeping, what the edge leaves undecided;
+  a message that names no object rather than every number the index gives there.
+- **Corpus.** The 168 local documents' diagnostics and findings are unchanged; `Remote corpus` run 184 green.
+- **Rounds.** One (ADR 54): no blocker, no major; two minors with one root and eight nits. Texts fixed (a comment, two
+  documentation pages); the behavior fixes filed, not made, the loop having stopped.
+- **Mutation.** 52 mutants over the dropped and whole tokens, the report checks, the sign, the member's cut, the hidden
+  root, settling's memo and refusal and the message: 43 killed, ten by tests written for them (one after the second
+  agent showed a claimed equivalent told apart by a trailer the table's window bounds); seven equivalent, checked by a
+  second agent; two filed in [#544].
+- **Filed.** [#544] (settling past the guard, past its allowance, another object's number, two mutants), [#545] (a whole
+  token after a value, a whole `obj`, at a guard's edge) and [#546] (the hidden root's edges), all under M23.
+## 2026-12-03 — Batch 50: a rebuilt index's object streams and cross-reference streams judged
+
+- **Paid.** [#531], which batch 49 filed (a real-file shape from its real-damage review): a file cut inside an object
+  stream or a cross-reference stream, its index rebuilt for want of a chain, left the cut stream without
+  `stream.end-unconfirmed`, where a plain stream cut the same way had one.
+- **What changed.** Once the index is rebuilt, the probe keeps what its reading found of the object streams the rebuilt
+  index alone places objects in, as it does of the chain's (`CrossReferenceProbe.ReadRebuiltObjectStream`); the reader
+  keeps where the cross-reference streams the rebuild's scan met start (`PdfFileReader.ScannedCrossReferenceStreams`, 8
+  bytes each, set by `Rebuild`), and the validation reads the objects the rebuilt index serves there, listed once by
+  where their data starts.
+- **Corpus.** No document moves. On 105 damaged files the real-damage review built from the corpus, every finding added
+  is `stream.end-unconfirmed` on the stream cut, or `stream.keyword-eol-wrong` on a shifted file's cross-reference
+  stream; qpdf agrees where it opens the file; nothing changes when every object is read first.
+- **Rounds.** One (ADR 54): no blocker, no major; a misplaced summary fixed, and a minor on a hand-made shape filed
+  ([#540]: a cut inside an attached PDF's cross-reference stream named at the attachment's object).
+- **Mutation.** Twelve mutants over the kept readings, the scanned list, its lookup and its dedupe: seven killed (six by
+  tests written for them, one the second agent's check turned from equivalent: a file whose cross-reference stream starts
+  at byte 0 matched every compressed entry), four equivalent, checked by a second agent, one told apart only by [#534]'s
+  input.
+- **Filed.** [#540] under M23.
+
 ## 2026-12-03 — Batch 45: filter reports of deferred and undecodable streams
 
 - **Paid.** [#401], [#402] and [#403], all hand-made shapes filed by batch 26.
@@ -112,6 +363,28 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   after a second agent overturned their first classing as equivalent; 5 equivalent, the second agent agreeing; none filed.
 - **Checks.** The whole unit suite, 14,680 tests, 3 skipped without seven remote documents; CI and `Remote corpus` on the
   branch.
+
+## 2026-12-03 — Batch 44: classic tables read on past a fault, and the tally of rows not taken
+
+- **Paid.** [#433]: past a row that is no row whose subsection has rows left, a classic table's rows are only looked at;
+  where the looking ends in a fault the table is read on from its first fault with nothing past it counted — no misread
+  row indexed, no misread header's range (PDFMaker's free-list head read as 65,535 rows) refused —, and where it ends
+  anywhere else the rows are read from the fault on, as before. Once a window, so two readings at most; for every table.
+  [#434]: the search for a faulted table's trailer skips names and literal strings, a string to the end of its line at
+  most; a trailer `MaxTrailerLength` cuts keeps its `/Prev`'s guard note and `file.trailer-value-wrong`; the hybrid
+  `/XRefStm` of a table read on stays unfollowed, as `HandOnPrevious` writes. [#437]: a proof during a place's reading
+  sorts in the rows held before it; the rows-not-taken bound no longer hides the index's own report; a section read again
+  where it starts notes none again; the held list is let go once drained.
+- **Rounds.** One (ADR 54), three lenses — correctness, hostile input, real damage. No blocker, no major: the loop
+  stopped. One minor on a hand-made shape whose fix changes behavior, filed; one nit, found by all three (a backslash on
+  a piece's last byte), fixed with a test.
+- **The differential.** The 168 corpus documents held locally identical to `main`.
+- **Mutation.** 24 mutants over the defenses among the changed lines: 14 killed by the batch's tests, 5 by tests
+  written for them — a timing bound for the once-a-window looking, a final backslash that hung, the rows a dropped place
+  noted —, 3 equivalent, each checked by a second agent, 2 filed.
+- **Filed.** [#538] and [#539] under M23: the rows a smaller window reads live past a fault and a larger one does not
+  take back; the two mutants no test kills yet.
+- **Checks.** The batch check; CI and `Remote corpus` on the branch's head.
 
 ## 2026-12-03 — Slice 6: the report as JSON
 
@@ -2370,6 +2643,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#532]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/532
 [#533]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/533
 [#534]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/534
+[#540]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/540
 [#518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/518
 [#525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/525
 [#526]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/526
@@ -2386,3 +2660,25 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#553]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/553
 [#554]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/554
 [#555]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/555
+[#544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/544
+[#545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/545
+[#546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/546
+[#537]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/537
+[#538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/538
+[#539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/539
+[#557]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/557
+[#558]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/558
+[#559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/559
+[#543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/543
+[#561]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/561
+[#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
+[#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
+[#565]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/565
+[#563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/563
+[#566]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/566
+[#567]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/567
+[#568]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/568
+[#569]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/569
+[#570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/570
+[#571]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/571
+[#572]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/572

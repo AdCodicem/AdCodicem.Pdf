@@ -136,10 +136,6 @@ internal sealed partial class PdfFileReader
         var offset = PositionOf(entry);
         generation = 0;
 
-        // What a stop of the chain's own load marked is the opening's: this load reads the object as any load does, and what
-        // it reads decides whether the object is cut (#292).
-        _cutAtStop?.Remove(id.Number);
-
         if (!IsInFile(offset))
         {
             // No position in the file names the entry, which the index does not keep where it was read. Only a row of the
@@ -150,7 +146,8 @@ internal sealed partial class PdfFileReader
                     CultureInfo.InvariantCulture, $"The entry of object {id.Number} places it at offset {DescribeOffset(entry.Offset)}, outside the file."));
         }
 
-        if (TryParseWhereEntryPlaces(id.Number, entry, RecordedAnywhere, out var found, out var nearby, out generation, out _, out var stopped))
+        if (TryParseWhereEntryPlaces(
+            id.Number, entry, RecordedAnywhere, out var found, out var nearby, out generation, out _, out var stopped, out var headerPastGuard))
         {
             if (nearby < 0)
             {
@@ -173,23 +170,42 @@ internal sealed partial class PdfFileReader
         // null is not kept: a later read of the object loads it again, as any read does.
         if (stopped)
         {
-            (_cutAtStop ??= new(SeededComparer.Instance)).Add(id.Number);
             _reentries++;
             return null;
         }
 
         if (_repaired)
         {
+            MarkHeaderCut(id.Number, headerPastGuard);
             return null;
         }
 
         Repair();
 
-        return _xref.TryGet(id.Number, out var rebuilt) &&
-               rebuilt.Kind == XRefEntryKind.Regular &&
-               TryParseObjectAt(id.Number, PositionOf(rebuilt), out var afterRebuild, out generation)
-            ? afterRebuild
-            : null;
+        if (!_xref.TryGet(id.Number, out var rebuilt) || rebuilt.Kind != XRefEntryKind.Regular)
+        {
+            return null;
+        }
+
+        if (TryParseNumberedAt(PositionOf(rebuilt), id.Number, PdfLimit.Object, out var afterRebuild, out var foundAfter, out generation, out _, out _, out _, out _))
+        {
+            return afterRebuild;
+        }
+
+        MarkHeaderCut(id.Number, foundAfter == HeaderPastGuard);
+        return null;
+    }
+
+    /// <summary>
+    /// Notes object <paramref name="number"/> in <see cref="_headerCutAtLoad"/>, where <paramref name="headerPastGuard"/>: the
+    /// load that rebuilds nothing more found it nowhere, a guard having cut its header where it last looked.
+    /// </summary>
+    private void MarkHeaderCut(int number, bool headerPastGuard)
+    {
+        if (headerPastGuard)
+        {
+            (_headerCutAtLoad ??= new(SeededComparer.Instance)).Add(number);
+        }
     }
 
     /// <summary>
@@ -214,10 +230,11 @@ internal sealed partial class PdfFileReader
     /// reader cannot vouch for the header it takes so (<see cref="PlaceHeader"/>).
     /// <para>
     /// The outermost of the loads the chain makes of its own values once it is read (<see cref="_loadingChainValues"/>)
-    /// stops where a guard cuts the header at the offset itself, the guard reported or thrown: the chain ended there for
-    /// the guard (ADR 34), and a search near the offset, or the rebuild that follows it, would read past the guard for
-    /// what its report names. Nothing near is searched, and the load marks the object cut until a later load decides again
-    /// (<see cref="IsCutAtLimit"/>); a later read of it, or a validation, looks for it as any read does (#292). A guard a
+    /// stops where a guard cuts the header at the offset itself, or at a row that cuts a number read as written once
+    /// nothing was found near it, the guard reported or thrown: the chain ended there for the guard (ADR 34), and a search
+    /// near the offset, or the rebuild that follows it, would read past the guard for what its report names. Nothing near
+    /// the offset is searched, and the load marks the object cut until a later reading of it here decides again
+    /// (<see cref="IsCutAtLimit"/>): a later read of it, or a validation, looks for it as any read does (#292, #430). A guard a
     /// load the header's value sets off reaches — a stream's indirect <c>/Length</c>, under a header that names another
     /// object or the object's own — is that load's, and stops nothing here.
     /// </para>
@@ -233,11 +250,28 @@ internal sealed partial class PdfFileReader
     /// entry to give, which a row a few bytes early does not.
     /// </param>
     /// <param name="stopped">Whether the load stopped at a header a guard cut at the offset, as the chain's own load does.</param>
+    /// <param name="headerPastGuard">
+    /// Whether the reading found the object nowhere, a guard having cut its header where it last looked: at the offset, or at
+    /// a row that cuts a number read as written.
+    /// </param>
     private bool TryParseWhereEntryPlaces(
-        int number, XRefEntry entry, long recordedAt, out PdfObject value, out long nearby, out int generation, out long headerAt, out bool stopped)
+        int number,
+        XRefEntry entry,
+        long recordedAt,
+        out PdfObject value,
+        out long nearby,
+        out int generation,
+        out long headerAt,
+        out bool stopped,
+        out bool headerPastGuard)
     {
         var offset = PositionOf(entry);
         nearby = -1;
+        headerPastGuard = false;
+
+        // What a stop of the chain's own load marked is decided again by every reading of the definition the reader serves,
+        // from what it reads, whether it is a load or not (#430).
+        var marked = recordedAt == RecordedAnywhere && _cutAtStop?.Remove(number) == true;
 
         if (TryParseNumberedAt(
             offset,
@@ -259,24 +293,47 @@ internal sealed partial class PdfFileReader
 
         // Only a guard that cut the header at the offset stops the chain's own load: one a load its value set off reached is
         // that load's.
-        stopped = _loadingChainValues && _loading.Count == 1 && found == HeaderPastGuard;
+        stopped = StopsChainLoad(found);
 
-        if (stopped)
+        if (!stopped)
         {
-            generation = 0;
-            return false;
+            if (TryFindObjectHeader(number, entry, reportsBound: true, out var header, out generation, out _))
+            {
+                nearby = header;
+                headerAt = header;
+                return TryParseObjectAt(number, header, out value, out generation, recordedAt);
+            }
+
+            headerAt = offset;
+
+            // A row that cuts a number is read as written once nothing was found near it: a guard that cuts the header there
+            // stops the chain's own load as one at any offset does.
+            if (found == HeaderCutsNumber &&
+                TryParseNumberedAt(offset, number, PdfLimit.Object, out value, out found, out generation, out _, out _, out _, out _, recordedAt: recordedAt))
+            {
+                return true;
+            }
+
+            stopped = StopsChainLoad(found);
         }
 
-        if (TryFindObjectHeader(number, entry, reportsBound: true, out var header, out generation, out _))
+        generation = 0;
+        headerPastGuard = found == HeaderPastGuard;
+
+        // The stop marks the object cut; a reading that meets the same guard where the entry places it keeps the mark.
+        if (stopped || (marked && headerPastGuard))
         {
-            nearby = header;
-            headerAt = header;
-            return TryParseObjectAt(number, header, out value, out generation, recordedAt);
+            (_cutAtStop ??= new(SeededComparer.Instance)).Add(number);
         }
 
-        headerAt = offset;
-        return found == HeaderCutsNumber && TryParseObjectAt(number, offset, out value, out generation, recordedAt);
+        return false;
     }
+
+    /// <summary>
+    /// Determines whether the outermost of the loads the chain makes of its own values once it is read stops where a reading
+    /// found <paramref name="found"/>: a guard that cut the header where the entry places it.
+    /// </summary>
+    private bool StopsChainLoad(long found) => _loadingChainValues && _loading.Count == 1 && found == HeaderPastGuard;
 
     /// <summary>
     /// Parses what starts at an exact offset — object <paramref name="number"/>, any object for
@@ -315,16 +372,15 @@ internal sealed partial class PdfFileReader
     /// Whether the reading kept met a fault of the syntax, or may have, the pending diagnostics full: reported now or
     /// already, by an earlier reading of the same bytes.
     /// </param>
-    /// <param name="valueKindCut">
-    /// Whether the guard the reading kept reached cut the object before its value said what it is
-    /// (<see cref="PdfObjectParser.ValueKindCut"/>): white space or a comment past the header running on past the guard,
-    /// or a <c>&lt;</c> the guard's last byte, which may open a dictionary past it.
+    /// <param name="valueCut">
+    /// Where the guard the reading kept reached cut an object read by its header (<see cref="CutOfValue"/>).
     /// </param>
     /// <param name="initialWindow">The window the first attempt reads through.</param>
     /// <param name="keep">
-    /// Whether what was read is what was looked for: when it says no, nothing the reading met is reported or recorded —
-    /// a search for a stream's <c>endstream</c> aside, which is kept as every search is (<see cref="IPdfStreamDataProvider.FindEndStream"/>)
-    /// —, a guard its window reached included, and the method returns false.
+    /// Whether what was read is what was looked for, told with where the guard cut it, <see cref="ValueCut.None"/> where none
+    /// did: when it says no, nothing the reading met is reported or recorded — a search for a stream's <c>endstream</c>
+    /// aside, which is kept as every search is (<see cref="IPdfStreamDataProvider.FindEndStream"/>) —, a guard its window
+    /// reached included, and the method returns false.
     /// </param>
     /// <param name="recordedAt">
     /// Where the object's header must start for what the reading notes of it by its number — its <c>endobj</c>, its stream's
@@ -346,9 +402,9 @@ internal sealed partial class PdfFileReader
         out long headerAt,
         out long numberEnd,
         out bool syntaxFault,
-        out bool valueKindCut,
+        out ValueCut valueCut,
         int initialWindow = InitialObjectWindow,
-        Func<PdfObject, bool>? keep = null,
+        Func<PdfObject, ValueCut, bool>? keep = null,
         long recordedAt = RecordedAnywhere,
         bool atRow = false)
     {
@@ -358,7 +414,7 @@ internal sealed partial class PdfFileReader
         headerAt = offset;
         numberEnd = offset;
         syntaxFault = false;
-        valueKindCut = false;
+        valueCut = ValueCut.None;
 
         if (offset < 0 || offset >= _source.Length)
         {
@@ -366,6 +422,10 @@ internal sealed partial class PdfFileReader
         }
 
         var maxWindow = _guard.Bound(limit);
+
+        // The largest window: the guard's, from the header of an object asked for by its number once a window holds where the
+        // header starts, past the white space and comments before it, which the bound holds apart (WindowPast).
+        var windowCap = maxWindow;
         var windowSize = Math.Min(initialWindow, maxWindow);
         var mark = _pending.GetMark();
         var lead = atRow && offset > 0 ? ByteBeforeRow : 0;
@@ -411,7 +471,7 @@ internal sealed partial class PdfFileReader
                 // inside the value ends the data there (MaxPlacedHeadersInValue).
                 var cut = dataEnd < 0 && bytes.Length == windowSize && offset + bytes.Length < _source.Length;
                 var parser = new PdfObjectParser(
-                    bytes, offset, this, _pending, this, endsData: !cut, maxDepth: MaxNestingDepth, guard: _guard, guardEdge: windowSize >= maxWindow,
+                    bytes, offset, this, _pending, this, endsData: !cut, maxDepth: MaxNestingDepth, guard: _guard, guardEdge: windowSize >= windowCap,
                     endsAtPlacedHeader: dataEnd >= 0 && offset + bytes.Length == dataEnd);
                 PdfObject parsed;
 
@@ -436,7 +496,8 @@ internal sealed partial class PdfFileReader
 
                     _pending.RollBackToRetry(mark);
                     headerCut = true;
-                    var named = NoteHeaderCut(offset, bytes.Span);
+                    var named = NoteHeaderCut(offset, bytes.Span, out var headerLead);
+                    windowCap = number > 0 ? Math.Max(windowCap, WindowPast(maxWindow, headerLead)) : windowCap;
 
                     // A header whose number the window holds whole names its object however its tokens go on: one that names
                     // another than the object asked for is not it, under any guard, and a window grown for it would read on
@@ -446,12 +507,12 @@ internal sealed partial class PdfFileReader
                         return false;
                     }
 
-                    if (windowSize >= maxWindow)
+                    if (windowSize >= windowCap)
                     {
                         // The guard cut the header itself, under which no value was read: a caller that asked for a number
                         // is told so, apart from a guard a load a value set off reached (TryParseWhereEntryPlaces). One that
                         // asked for any object reads no number there.
-                        ReachLimit(limit, LimitSubject(number, maxWindow, read: null), offset);
+                        ReachLimit(limit, HeaderCutSubject(number, maxWindow), offset);
                         foundNumber = number == AnyObject ? 0 : (int)HeaderPastGuard;
                         return false;
                     }
@@ -466,18 +527,18 @@ internal sealed partial class PdfFileReader
                             return false;
                         }
 
-                        windowSize = (int)Math.Min(Math.Min((long)windowSize * 8, maxWindow), partedAt - offset + 1);
+                        windowSize = (int)Math.Min(Math.Min((long)windowSize * 8, windowCap), partedAt - offset + 1);
                         continue;
                     }
 
-                    windowSize = (int)Math.Min((long)windowSize * 8, maxWindow);
+                    windowSize = (int)Math.Min((long)windowSize * 8, windowCap);
                     continue;
                 }
                 else if (number != AnyObject && found.Number != number)
                 {
                     if (headerCut)
                     {
-                        NoteHeaderCut(offset, bytes.Span, whole: true);
+                        NoteHeaderCut(offset, bytes.Span, out _, whole: true);
                     }
 
                     return false;
@@ -486,10 +547,11 @@ internal sealed partial class PdfFileReader
                 {
                     foundNumber = found.Number;
                     foundGeneration = found.Generation;
+                    windowCap = number > 0 ? Math.Max(windowCap, WindowPast(maxWindow, parser.HeaderStart)) : windowCap;
 
                     if (headerCut)
                     {
-                        NoteHeaderCut(offset, bytes.Span, whole: true);
+                        NoteHeaderCut(offset, bytes.Span, out _, whole: true);
                     }
                 }
 
@@ -499,11 +561,11 @@ internal sealed partial class PdfFileReader
                 // follows its value: a rebuild, which loads them all, or a validation, would take time in the square of the
                 // lines (#362). At the largest window the guard allows, the guard is reached and reported, as without the rule.
                 var truncated = parser.IsTruncated && cut &&
-                    (windowSize >= maxWindow || !WindowHoldsPlacedHeader(foundNumber, offset, bytes.Span, parser.WholeValueEnd));
+                    (windowSize >= windowCap || !WindowHoldsPlacedHeader(foundNumber, offset, bytes.Span, parser.WholeValueEnd));
 
                 // A value left open past more rows than MaxPlacedHeadersInValue ends at the first, and one whole before them is
                 // kept as read: each object a run of lines places would otherwise read every line after it (#387).
-                if (truncated && windowSize < maxWindow && number != DirectObject)
+                if (truncated && windowSize < windowCap && number != DirectObject)
                 {
                     var whole = parser.WholeValueEnd >= 0;
                     var passed = CountPlacedRows(foundNumber, offset + (whole ? parser.WholeValueEnd : parser.HeaderEnd), out var firstRow, out var boundRow);
@@ -528,21 +590,21 @@ internal sealed partial class PdfFileReader
                     {
                         // The window grows to hold the row past the bound, and no further: the bytes a load reads follow the rows.
                         _pending.RollBackToRetry(mark);
-                        windowSize = (int)Math.Min(Math.Min((long)windowSize * 8, maxWindow), boundRow - offset + HeaderCheckWindow);
+                        windowSize = (int)Math.Min(Math.Min((long)windowSize * 8, windowCap), boundRow - offset + HeaderCheckWindow);
                         continue;
                     }
                 }
 
                 if (truncated)
                 {
-                    if (windowSize < maxWindow)
+                    if (windowSize < windowCap)
                     {
                         _pending.RollBackToRetry(mark);
-                        windowSize = (int)Math.Min((long)windowSize * 8, maxWindow);
+                        windowSize = (int)Math.Min((long)windowSize * 8, windowCap);
                         continue;
                     }
 
-                    if (keep?.Invoke(parsed) == false)
+                    if (keep?.Invoke(parsed, CutOfValue(parser)) == false)
                     {
                         return false;
                     }
@@ -554,7 +616,7 @@ internal sealed partial class PdfFileReader
                     syntaxFault = SyntaxFaultSince(_pending, mark);
                     ReachLimit(limit, LimitSubject(number, maxWindow, parser.ValueKindCut ? null : parsed), offset);
                     MarkCutByGuard(parsed, offset + bytes.Length);
-                    valueKindCut = parser.ValueKindCut;
+                    valueCut = CutOfValue(parser);
 
                     // What the chain reads of a cross-reference stream is the section's, which records its cut: the object of that
                     // number a load reads is noted when it is read (#175).
@@ -569,7 +631,7 @@ internal sealed partial class PdfFileReader
                     // is the limit's, and was dropped with what it reported.
                     lengthFault = null;
                 }
-                else if (keep?.Invoke(parsed) == false)
+                else if (keep?.Invoke(parsed, ValueCut.None) == false)
                 {
                     return false;
                 }
@@ -666,13 +728,15 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Notes in <see cref="_headerCuts"/> what <paramref name="bytes"/>, read from <paramref name="offset"/>, tell of the header
-    /// there: that it runs past them, its tokens cut, unless <paramref name="whole"/>; and the integer they start with, past
-    /// white space and comments, where their edge does not cut it, which it gives.
+    /// there: that it runs past them, its tokens cut, unless <paramref name="whole"/>; where its first token starts, past
+    /// white space and comments, which <paramref name="lead"/> gives (<see cref="HeaderLead"/>); and the integer they start
+    /// with, where their edge does not cut it, which it gives.
     /// </summary>
-    private long? NoteHeaderCut(long offset, ReadOnlySpan<byte> bytes, bool whole = false)
+    private long? NoteHeaderCut(long offset, ReadOnlySpan<byte> bytes, out int lead, bool whole = false)
     {
         var token = new PdfLexer(bytes).Read();
         long? number = token.Kind == PdfTokenKind.Integer && token.End < bytes.Length ? token.Integer : null;
+        lead = token.Kind == PdfTokenKind.EndOfInput ? 0 : token.Start;
         var cuts = _headerCuts ??= new(SeededComparer.Instance);
         cuts.TryGetValue(offset, out var known);
         cuts[offset] = known with
@@ -680,9 +744,36 @@ internal sealed partial class PdfFileReader
             Number = number ?? known.Number,
             NumberEnd = number is null ? known.NumberEnd : (int)token.End,
             CutPast = whole ? known.CutPast : Math.Max(known.CutPast, bytes.Length),
+            Lead = Math.Max(known.Lead, lead),
         };
         return number;
     }
+
+    /// <summary>
+    /// Gives where the first token of <paramref name="bytes"/> starts, past the white space and comments they start with; 0
+    /// where they hold none, a comment or white space running to their end.
+    /// </summary>
+    private static int HeaderLead(ReadOnlySpan<byte> bytes)
+    {
+        var token = new PdfLexer(bytes).Read();
+        return token.Kind == PdfTokenKind.EndOfInput ? 0 : token.Start;
+    }
+
+    /// <summary>
+    /// Gives the largest window a reading of an object's header grows to from a place whose first token starts
+    /// <paramref name="lead"/> bytes on, past white space and comments, once a window has held that start: the guard's
+    /// <paramref name="bound"/> past it, so that what precedes the header counts toward no object's length, the bound
+    /// holding it apart.
+    /// </summary>
+    /// <remarks>
+    /// ISO 32000-1 has a cross-reference entry give the header's first byte; a row that falls short of it is read as a
+    /// Warning, as the white space before a section is (ADR 45), and nothing bounds how much: the bound holds what precedes
+    /// the header apart, as <see cref="PdfReaderLimits.MaxTrailerLength"/> holds the white space before a section apart
+    /// (<see cref="PaddingAt"/>), and a run that fills the guard's window from the place, the header's first token not
+    /// starting within it, is the guard's. Each reading reads at most twice the guard, and a run longer than the guard,
+    /// which no window holds the end of, is read as far as the guard's window, as before the header was held apart.
+    /// </remarks>
+    private static int WindowPast(int bound, long lead) => (int)Math.Min((long)bound + lead, Math.Max(bound, Array.MaxLength));
 
     /// <summary>
     /// Notes in <see cref="_headerCuts"/> that the <paramref name="length"/> bytes from <paramref name="offset"/>, read past a
@@ -711,30 +802,57 @@ internal sealed partial class PdfFileReader
     {
         foundNumber = 0;
 
-        if ((known.NoneWithin > 0 && known.NoneWithin <= maxWindow) ||
-            (known.NumberEnd > 0 && known.NumberEnd < maxWindow && known.Number != number))
+        switch (AnswerFromCut(known, offset, number, firstWindow, maxWindow))
         {
-            return false;
+            case HeaderCutAnswer.NoHeader:
+                return false;
+
+            case HeaderCutAnswer.PastGuard:
+                ReachLimit(limit, HeaderCutSubject(number, maxWindow), offset);
+                foundNumber = (int)HeaderPastGuard;
+                return false;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Says what <see cref="AnswersFromCut"/> answers, reporting nothing: a load and the settling's reading of a header
+    /// (<see cref="HeaderAt"/>) answer alike from what loads learned (#450).
+    /// </summary>
+    private HeaderCutAnswer? AnswerFromCut(HeaderCut known, long offset, int number, int firstWindow, int maxWindow)
+    {
+        // The largest window grows past the white space and comments before the header, once a window holds its first byte.
+        var largest = WindowPast(maxWindow, known.Lead);
+
+        if ((known.NoneWithin > 0 && known.NoneWithin <= largest) ||
+            (known.NumberEnd > 0 && known.NumberEnd < largest && known.Number != number))
+        {
+            return HeaderCutAnswer.NoHeader;
         }
 
         if (CountPlacedRows(number, offset + 1, out _, out var partedAt) > MaxPlacedHeadersInValue)
         {
             var refusing = firstWindow > partedAt - offset ? firstWindow : partedAt - offset + 1;
 
-            if (refusing < maxWindow && refusing <= known.CutPast)
+            if (refusing < (refusing > known.Lead ? largest : maxWindow) && refusing <= known.CutPast)
             {
-                return false;
+                return HeaderCutAnswer.NoHeader;
             }
         }
 
-        if (known.CutPast >= maxWindow)
-        {
-            ReachLimit(limit, LimitSubject(number, maxWindow, read: null), offset);
-            foundNumber = (int)HeaderPastGuard;
-            return false;
-        }
+        return known.CutPast >= largest ? HeaderCutAnswer.PastGuard : null;
+    }
 
-        return null;
+    /// <summary>What loads learned of a header a window's edge cut answers a reading of it (<see cref="AnswerFromCut"/>).</summary>
+    private enum HeaderCutAnswer
+    {
+        /// <summary>No header of the object asked for is at the place.</summary>
+        NoHeader,
+
+        /// <summary>The largest window the guard allows cuts the header.</summary>
+        PastGuard,
     }
 
     /// <summary>
@@ -744,7 +862,11 @@ internal sealed partial class PdfFileReader
     /// <param name="NumberEnd">Where that integer ends; 0 where no window held it whole.</param>
     /// <param name="CutPast">The longest window that cut the header's tokens.</param>
     /// <param name="NoneWithin">The shortest window, read past one that cut it, found to hold no header; 0 where none was.</param>
-    private readonly record struct HeaderCut(long Number, int NumberEnd, int CutPast, int NoneWithin);
+    /// <param name="Lead">
+    /// Where the header's first token starts, past white space and comments, where a window that cut it held that start; 0
+    /// where none did (<see cref="WindowPast"/>).
+    /// </param>
+    private readonly record struct HeaderCut(long Number, int NumberEnd, int CutPast, int NoneWithin, int Lead);
 
     /// <summary>
     /// Counts the rows an index places from <paramref name="from"/> on, in the file — of the chain's index, and of the
@@ -752,6 +874,13 @@ internal sealed partial class PdfFileReader
     /// over —, up to one past <see cref="MaxPlacedHeadersInValue"/>, and gives where the first lies and where the last
     /// counted does; -1 for each where none is.
     /// </summary>
+    /// <remarks>
+    /// The chain's rows still count after a rebuild, even those the rebuild did not take. Counted only where the rebuilt index
+    /// confirms them, a reading that starts at a row the rebuild did not take would read past every such row, once for each
+    /// (#387); and a value the chain's rows end would end elsewhere before a rebuild than after, so what a load serves would
+    /// depend on what was read before it (#449). Rows only the rebuilt index places count from the rebuild on: a value they
+    /// end is read whole before it.
+    /// </remarks>
     private int CountPlacedRows(int number, long from, out long first, out long last)
     {
         var index = SearchIndex;
@@ -1044,6 +1173,7 @@ internal sealed partial class PdfFileReader
         }
 
         var maxWindow = _guard.Bound(PdfLimit.Object);
+        var windowCap = maxWindow;
         var windowSize = Math.Min(InitialObjectWindow, maxWindow);
         var mark = _pending.GetMark();
 
@@ -1055,7 +1185,7 @@ internal sealed partial class PdfFileReader
                 var cut = window.Length == windowSize && offset + window.Length < _source.Length;
                 // The file says where a token the window's edge reaches ends, as it does to a load; no stream's data is read.
                 var parser = new PdfObjectParser(
-                    window.Memory, offset, this, _pending, endsData: !cut, fileEdge: this, maxDepth: MaxNestingDepth, guard: _guard, guardEdge: windowSize >= maxWindow);
+                    window.Memory, offset, this, _pending, endsData: !cut, fileEdge: this, maxDepth: MaxNestingDepth, guard: _guard, guardEdge: windowSize >= windowCap);
                 var read = parser.TryReadIndirectObject(out var found, out var parsed);
 
                 // A header read whole that names another object, or another generation, is not this object, however far
@@ -1068,7 +1198,10 @@ internal sealed partial class PdfFileReader
 
                 if (parser.IsTruncated && cut)
                 {
-                    if (windowSize >= maxWindow)
+                    // What precedes the header is held apart from the object, as a load holds it (WindowPast).
+                    windowCap = Math.Max(windowCap, WindowPast(maxWindow, read ? parser.HeaderStart : HeaderLead(window.Memory.Span)));
+
+                    if (windowSize >= windowCap)
                     {
                         // What the cut left of the object, which a caller may take as a place to look at, never as its value: a
                         // header read whole that names another object, or a stream, returned above.
@@ -1078,7 +1211,7 @@ internal sealed partial class PdfFileReader
                     }
 
                     _pending.RollBackToRetry(mark);
-                    windowSize = (int)Math.Min((long)windowSize * 8, maxWindow);
+                    windowSize = (int)Math.Min((long)windowSize * 8, windowCap);
                     continue;
                 }
 
@@ -1199,7 +1332,7 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Says what a guard cut where <see cref="TryParseNumberedAt"/> reached it, for the message that names the guard: a
-    /// trailer, a numbered object, or the object read as a cross-reference stream — its dictionary where the reading met
+    /// trailer, a numbered object, or the object read where a cross-reference section may lie — its dictionary where the reading met
     /// one, the object otherwise, so that the message names no dictionary the reading never met.
     /// </summary>
     /// <param name="number">The number asked for, <see cref="AnyObject"/> or <see cref="DirectObject"/>.</param>
@@ -1215,15 +1348,27 @@ internal sealed partial class PdfFileReader
         AnyObject => read switch
         {
             PdfDictionary =>
-                $"The dictionary of the object read as a cross-reference stream runs past {PdfLimitGuard.FormatLength(bound)}; only what lies within it was read.",
+                $"The dictionary of the object read where a cross-reference section may lie runs past {PdfLimitGuard.FormatLength(bound)}; only what lies within it was read.",
             null =>
-                $"The object read as a cross-reference stream runs past {PdfLimitGuard.FormatLength(bound)} before it says what it is; only what lies within it was read.",
-            _ => $"The object read as a cross-reference stream runs past {PdfLimitGuard.FormatLength(bound)}; only what lies within it was read.",
+                $"The object read where a cross-reference section may lie runs past {PdfLimitGuard.FormatLength(bound)} before it says what it is; only what lies within it was read.",
+            _ => $"The object read where a cross-reference section may lie runs past {PdfLimitGuard.FormatLength(bound)}; only what lies within it was read.",
         },
         _ => string.Create(
             CultureInfo.InvariantCulture,
             $"Object {number} runs past {PdfLimitGuard.FormatLength(bound)}, its stream data aside; only what lies within it was read."),
     };
+
+    /// <summary>
+    /// Says what a guard cut where it cut the header of the object asked for by its number, at a place: the object there,
+    /// which the header would have named, not the one asked for, which several rows may place there alike — the report is
+    /// made once for the place, and names no object, whichever of them was read first (#451). Any other object asked for
+    /// is said as <see cref="LimitSubject"/> says it.
+    /// </summary>
+    /// <param name="number">The number asked for, <see cref="AnyObject"/> or <see cref="DirectObject"/>.</param>
+    /// <param name="bound">The guard's bound.</param>
+    internal static string HeaderCutSubject(int number, int bound) => number > 0
+        ? $"The header of the object at this place runs past {PdfLimitGuard.FormatLength(bound)}; no object was read there."
+        : LimitSubject(number, bound);
 
     /// <summary>
     /// Reports a guard reached at <paramref name="position"/>, once: an object read again, after the cache
@@ -1567,7 +1712,7 @@ internal sealed partial class PdfFileReader
     /// <param name="entry">The regular entry of the chain's index that places it.</param>
     /// <param name="generation">The generation the header of the object read gives, which it carries; 0 where none was read.</param>
     internal PdfObject? ReadCarryingWhereChainPlaces(int number, XRefEntry entry, out int generation) =>
-        TryParseWhereEntryPlaces(number, entry, RecordedAtFor(number, entry), out var value, out _, out generation, out _, out _) ? value : null;
+        TryParseWhereEntryPlaces(number, entry, RecordedAtFor(number, entry), out var value, out _, out generation, out _, out _, out _) ? value : null;
 
     /// <summary>
     /// Reads which objects the object stream <paramref name="number"/> holds, in order, from the header its data
@@ -1632,7 +1777,7 @@ internal sealed partial class PdfFileReader
         streamMembers = [];
 
         var guards = _guardsReached;
-        var found = TryParseWhereEntryPlaces(number, entry, RecordedAtFor(number, entry), out var value, out _, out _, out headerAt, out _);
+        var found = TryParseWhereEntryPlaces(number, entry, RecordedAtFor(number, entry), out var value, out _, out _, out headerAt, out _, out _);
         read = found ? value as PdfStream : null;
 
         // A dictionary one of the reader's limits cut is the limit's, not the file's: what it would have said is unknown. A
@@ -1713,10 +1858,13 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Determines whether the value <paramref name="dictionary"/>, an object stream's, gives under <paramref name="key"/> is
     /// a reference whose object a guard cut or left out of the index, the walk in progress's guard among them
-    /// (<see cref="IsCutAtLimit"/>): what it holds is the guard's, not the file's (#395). Call it once the value is resolved.
+    /// (<see cref="IsCutAtLimit"/>), and reads as null: what it would hold is the guard's, not the file's (#395). A value the
+    /// cut object still holds is whole — the parser keeps no token a guard's edge parts (#262, #279) — and is the file's,
+    /// whatever its kind: a <c>/Type</c> that is not <c>/ObjStm</c>, a <c>/N</c> that is a string (#424). Call it once the
+    /// value is resolved.
     /// </summary>
     private bool HeaderValueHidden(PdfDictionary dictionary, PdfName key) =>
-        dictionary.GetRaw(key) is PdfReference reference && LeftByGuard(reference);
+        dictionary.GetRaw(key) is PdfReference reference && LeftByGuard(reference) && reference.Resolve() is PdfNull;
 
     /// <summary>
     /// Gives the places in <paramref name="header"/> of the members of object stream <paramref name="number"/> written as a
@@ -2114,6 +2262,7 @@ internal sealed partial class PdfFileReader
 
     private PdfObject? LoadCompressedObject(PdfObjectId id, XRefEntry entry)
     {
+        var transient = TransientCuts;
         var contents = GetObjectStream(entry.ObjectStreamNumber, id.Number, out var notYet);
 
         if (contents is null)
@@ -2131,6 +2280,16 @@ internal sealed partial class PdfFileReader
             if (_objectStreamsHiddenByGuard.Contains(entry.ObjectStreamNumber))
             {
                 _cutAtLimit.Add(id.Number);
+                return null;
+            }
+
+            // One that serves nothing, decoded or served from what a decoding kept, through what a guard cut for the read in
+            // progress alone — its dictionary, a value it names — says nothing of the stream, nor of the object, which is
+            // read again when asked again, and is not taken for one the reader cannot produce (#411, #416, #479). The decoding
+            // itself is kept for the depth it was made from, as any a cut reached (#163).
+            if (CutTransientlySince(transient))
+            {
+                return PdfNull.Instance;
             }
 
             return null;
@@ -2257,6 +2416,7 @@ internal sealed partial class PdfFileReader
         // recursing, and is not kept as null.
         _objectStreamsLoading.Add(number);
         var before = (Reentries: _reentries, Repaired: _repaired, WalkCuts: _walkCuts, NestingCuts: _nestingCuts, TransientCuts: _transientCuts, Deepest: _deepest);
+        var holderNulls = _holderNulls;
         var expansionCuts = _expansionCuts;
         _deepest = depthBase;
 
@@ -2294,7 +2454,8 @@ internal sealed partial class PdfFileReader
                 // Counted before it is made: a decoding that throws costs the round as one that gives contents.
                 _expansion?.CountDecoding(number);
                 keeping = DecodingStep.Decoding;
-                contents = ObjectStreamContents.TryCreate(this, number, stream, _diagnostics, _objectStreamReports, out hidden);
+                contents = ObjectStreamContents.TryCreate(
+                    this, number, stream, _diagnostics, _objectStreamReports, new TransientCutMark(before.NestingCuts, before.TransientCuts, holderNulls), out hidden);
                 keeping = DecodingStep.None;
             }
             else
@@ -2309,6 +2470,7 @@ internal sealed partial class PdfFileReader
             // in, where a mark of a guard's would outlive the round.
             var roundWhole = expansionCuts == _expansionCuts;
             var whole = before.WalkCuts == _walkCuts && roundWhole;
+
 
             if (contents is null && hidden && whole)
             {
@@ -2741,7 +2903,13 @@ internal sealed partial class PdfFileReader
         /// cut, which drops one it parts or that may start a reference past it, as
         /// <see cref="PdfReaderLimits.MaxObjectLength"/> says (#395). Where it gives one, it is the file's, and the stream
         /// is read with it as read whole: an integer the cut object still holds is whole, the one the file wrote (#415). A
-        /// <c>/Type</c> such an object gives is the guard's wherever it names no <c>/ObjStm</c>.
+        /// <c>/Type</c> such an object gives is the guard's where it reads as null, and the file's otherwise, as a <c>/N</c>
+        /// or a <c>/First</c> of the wrong kind is (#424).
+        /// </para>
+        /// <para>
+        /// Nor is a fault met where a guard cut a load or a parse for the read in progress alone — the loads' nesting, the
+        /// thread's stack — reported: a <c>/Filter</c> or a <c>/N</c> read as null there is the cut's, which a read from a
+        /// shallower place, or on a thread with room, reads whole (#411, #479).
         /// </para>
         /// </remarks>
         /// <param name="reader">Says whether a guard cut what a value of the stream's dictionary leads to.</param>
@@ -2749,9 +2917,19 @@ internal sealed partial class PdfFileReader
         /// <param name="stream">The object stream.</param>
         /// <param name="diagnostics">Receives what is wrong with the stream.</param>
         /// <param name="reports">Says which streams were reported already.</param>
+        /// <param name="mark">
+        /// Where the counts of the cuts a read keeps for itself alone stood as the stream's load began: a fault met past a cut
+        /// since is none the stream is reported for (<see cref="ReportUnlessTransient"/>).
+        /// </param>
         /// <param name="hiddenByGuard">Whether a guard, not the file, left the stream unable to serve its objects.</param>
         public static ObjectStreamContents? TryCreate(
-            PdfFileReader reader, int number, PdfStream stream, PdfDiagnostics diagnostics, ObjectStreamReports reports, out bool hiddenByGuard)
+            PdfFileReader reader,
+            int number,
+            PdfStream stream,
+            PdfDiagnostics diagnostics,
+            ObjectStreamReports reports,
+            TransientCutMark mark,
+            out bool hiddenByGuard)
         {
             hiddenByGuard = false;
             var position = stream.Data.Position;
@@ -2799,7 +2977,9 @@ internal sealed partial class PdfFileReader
 
                 if (!cutByGuard)
                 {
-                    ReportUnreadable(
+                    ReportUnlessTransient(
+                        reader,
+                        mark,
                         diagnostics,
                         reports,
                         number,
@@ -2820,7 +3000,9 @@ internal sealed partial class PdfFileReader
             // none says nothing of the stream: the fault is the data's, which could not be decoded (#403).
             if (header.Fault != ObjectStreamHeaderFault.None)
             {
-                ReportUnreadable(
+                ReportUnlessTransient(
+                    reader,
+                    mark,
                     diagnostics,
                     reports,
                     number,
@@ -2841,7 +3023,7 @@ internal sealed partial class PdfFileReader
 
                 if (!hidden)
                 {
-                    ReportUnreadable(diagnostics, reports, number, position, fault, 0, declared);
+                    ReportUnlessTransient(reader, mark, diagnostics, reports, number, position, fault, 0, declared);
                 }
 
                 return null;
@@ -2944,6 +3126,29 @@ internal sealed partial class PdfFileReader
         /// Reports, unless it was already, that object stream <paramref name="number"/> serves <paramref name="kept"/> of
         /// its objects at most.
         /// </summary>
+        /// <summary>
+        /// Reports object stream <paramref name="number"/> unreadable, as <see cref="ReportUnreadable"/> does, unless a guard
+        /// cut a load or a parse for the read in progress alone since <paramref name="mark"/>: what the stream's dictionary
+        /// gave may be what that cut made of it — a <c>/Filter</c>, a <c>/N</c> read as null —, which a read from a shallower
+        /// place, or on a thread with room, reads whole (<see cref="PdfFileReader.CutTransientlySince"/>, #411, #479).
+        /// </summary>
+        private static void ReportUnlessTransient(
+            PdfFileReader reader,
+            TransientCutMark mark,
+            PdfDiagnostics diagnostics,
+            ObjectStreamReports reports,
+            int number,
+            long position,
+            string fault,
+            int kept,
+            long count)
+        {
+            if (!reader.CutTransientlySince(mark))
+            {
+                ReportUnreadable(diagnostics, reports, number, position, fault, kept, count);
+            }
+        }
+
         private static void ReportUnreadable(
             PdfDiagnostics diagnostics, ObjectStreamReports reports, int number, long position, string fault, int kept, long count)
         {

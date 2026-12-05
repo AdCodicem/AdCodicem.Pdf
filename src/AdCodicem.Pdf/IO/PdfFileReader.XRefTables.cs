@@ -69,14 +69,34 @@ internal sealed partial class PdfFileReader
 
         section.Padding = padding;
 
-        if (table)
+        // A section read again where it starts — a hybrid table's /XRefStm read in the stream's place what its /Prev reads
+        // again (#156) — notes none of its rows not taken a second time: those it noted the first time stand (#437).
+        var start = absolute + padding;
+        _rowsNotedAgain = _rowsNotedAt?.Contains(start) == true;
+
+        try
         {
-            section.Kind = XRefSectionKind.Table;
-            section.State = TryReadClassicTable(absolute, section, out previous, out hybrid, candidate);
-            return section.State;
+            if (table)
+            {
+                section.Kind = XRefSectionKind.Table;
+                section.State = TryReadClassicTable(absolute, section, out previous, out hybrid, candidate);
+            }
+            else
+            {
+                section.State = TryReadXRefStream(absolute, section, out previous, candidate, tablePrevious: tablePrevious);
+            }
+        }
+        finally
+        {
+            if (!_rowsNotedAgain && (_rowsNotedAt ??= new(SeededComparer.Instance)).Add(start) && candidate)
+            {
+                // A place a search tries and drops gives back what it noted, and is no section whose rows were noted.
+                _placeRowsNotedAt = start;
+            }
+
+            _rowsNotedAgain = false;
         }
 
-        section.State = TryReadXRefStream(absolute, section, out previous, candidate, tablePrevious: tablePrevious);
         return section.State;
     }
 
@@ -292,6 +312,17 @@ internal sealed partial class PdfFileReader
             // misreading of the rows after it stops, which may have taken the table's own trailer keyword for a row's token.
             var firstFault = -1;
 
+            // Past a row that is no row whose subsection has rows left, which the lexer then reads as headers and rows, the rows
+            // are only looked at (#433): misread, a row would be indexed under
+            // a wrong number and a header's range refused, the free-list head PDFMaker writes before the trailer keyword read as
+            // a header of 65,535 rows. Where the looking ends in the table's trailer, or anywhere but a fault, the misreading
+            // realigned on a real subsection, and the rows are read from there on. A row that is no row ending its subsection
+            // leaves the next header in step, and the rows past it are read. The rows are looked at once a window: read again
+            // from the fault, they are read whole, so that a window's rows cost two readings at most however many faults.
+            var looking = false;
+            var looked = false;
+            var resume = lexer;
+
             if (!truncated && !keyword.IsKeyword("xref"u8))
             {
                 // A first token the window reads whole that is not the keyword, where the probe took the start of it for the
@@ -330,11 +361,21 @@ internal sealed partial class PdfFileReader
                 // of "3270" — so it is read again in a larger window rather than taken for what it seems.
                 if (token.Kind == PdfTokenKind.EndOfInput || (windowFull && token.End >= span.Length))
                 {
+                    if (ReadFromFault(ref lexer, resume, ref looking))
+                    {
+                        continue;
+                    }
+
                     break;
                 }
 
                 if (token.IsKeyword(TrailerKeyword))
                 {
+                    if (ReadFromFault(ref lexer, resume, ref looking))
+                    {
+                        continue;
+                    }
+
                     section.TrailerPosition = at + token.Start;
 
                     // A trailer keyword that follows the xref keyword ends a table of no subsection, which indexes nothing,
@@ -368,11 +409,21 @@ internal sealed partial class PdfFileReader
                     // runs to the end of the file, a window whose edge may cut a token having been grown.
                     if (token.End == span.Length && CutTrailerKeyword(token))
                     {
+                        if (ReadFromFault(ref lexer, resume, ref looking))
+                        {
+                            continue;
+                        }
+
                         break;
                     }
 
                     if (token.Kind == PdfTokenKind.DictionaryStart && TrailerKeywordPast(at + token.Start) < 0)
                     {
+                        if (ReadFromFault(ref lexer, resume, ref looking))
+                        {
+                            continue;
+                        }
+
                         // The rows run into a dictionary no trailer keyword introduces, nor follows: the trailer is missing, and
                         // the dictionary, where the trailer would be, is read as it, its /Prev and /XRefStm followed and its
                         // /Root, /Encrypt and /ID kept, which a rebuild, finding trailers by their keyword, would lose. Whether
@@ -410,6 +461,11 @@ internal sealed partial class PdfFileReader
 
                 if (countToken.Kind == PdfTokenKind.EndOfInput || (windowFull && countToken.End >= span.Length))
                 {
+                    if (ReadFromFault(ref lexer, resume, ref looking))
+                    {
+                        continue;
+                    }
+
                     break;
                 }
 
@@ -438,7 +494,24 @@ internal sealed partial class PdfFileReader
                 // A count is bounded by what it numbers, and its rows by the window, which MaxXRefSectionLength bounds: the
                 // most rows an int counts lie far past any window, and a count past them describes rows that are not read.
                 subsections++;
-                truncated = !ReadSubsection(ref lexer, span, (int)first, (int)Math.Min(countToken.Integer, int.MaxValue), section, at, ref firstFault);
+                var rowCount = (int)Math.Min(countToken.Integer, int.MaxValue);
+
+                if (looking)
+                {
+                    // A window that ends among the rows looked at is read from the fault on, as any other end but a fault.
+                    truncated = !LookAtSubsection(ref lexer, rowCount) && !ReadFromFault(ref lexer, resume, ref looking);
+                    continue;
+                }
+
+                _faultLeftRows = false;
+                truncated = !ReadSubsection(ref lexer, span, (int)first, rowCount, section, at, ref firstFault);
+
+                if (_faultLeftRows && !looked && !truncated)
+                {
+                    looking = true;
+                    looked = true;
+                    resume = lexer;
+                }
 
                 if (_indexFullAt >= 0)
                 {
@@ -528,7 +601,8 @@ internal sealed partial class PdfFileReader
     /// <remarks>
     /// <para>
     /// The rows are searched a piece at a time for the first byte no table holds, so that reaching the trailer costs a
-    /// read of them, not memory for them. A comment is skipped, as the lexer skips it. Anything else that is no part of a
+    /// read of them, not memory for them. A comment is skipped, as the lexer skips it, and so are a name and a literal string,
+    /// whose bytes start no keyword (#434), a string up to the end of its line at most. Anything else that is no part of a
     /// table — a damaged row, a stray token — is the section's fault, and the search goes on past it to the trailer
     /// keyword, which a reader that read the rows would reach as well: the trailer names the encryption, which must not be
     /// lost to damage the guard hid. <paramref name="from"/> starts a line, or a token, outside any comment.
@@ -537,7 +611,7 @@ internal sealed partial class PdfFileReader
     /// The search ends at the trailer keyword, at a dictionary no keyword introduces nor follows — one the keyword follows
     /// is something no table holds, and the keyword's dictionary the trailer (<see cref="TrailerKeywordPast"/>, #375) —, at
     /// the end of the table's revision, or at the end of the file. The revision ends at a <c>startxref</c> keyword, or
-    /// another table's <c>xref</c>, outside any comment: a token no table holds, as a reader that read the rows would take
+    /// another table's <c>xref</c>, outside any comment, name or string: a token no table holds, as a reader that read the rows would take
     /// it, so that the search never takes another revision's trailer for the table's, and ends there with none. A
     /// dictionary or the end of the file is a missing trailer, as where no guard stopped the reader, unless something no
     /// table holds came first, which is then all the section is judged by; a dictionary the rows run into is read as the
@@ -563,7 +637,8 @@ internal sealed partial class PdfFileReader
         var stray = -1L;
         var found = -1L;
         var dictionary = -1L;
-        var comment = false;
+        var skipping = Skipped.Nothing;
+        var depth = 0L;
         var revisionEnded = false;
         var piece = XRefWindow;
 
@@ -587,9 +662,13 @@ internal sealed partial class PdfFileReader
             while (at < span.Length)
             {
                 var rest = span[at..];
-                var next = comment ? rest.IndexOfAny((byte)'\r', (byte)'\n')
-                    : stray < 0 ? rest.IndexOfAnyExcept(TableBytes)
-                    : rest.IndexOfAny(TrailerSearchBytes);
+                var next = skipping switch
+                {
+                    Skipped.Comment => rest.IndexOfAny((byte)'\r', (byte)'\n'),
+                    Skipped.Name => rest.IndexOfAny(NameEndBytes),
+                    Skipped.String => rest.IndexOfAny(StringSearchBytes),
+                    _ => stray < 0 ? rest.IndexOfAnyExcept(TableBytes) : rest.IndexOfAny(TrailerSearchBytes),
+                };
 
                 if (next < 0)
                 {
@@ -599,9 +678,32 @@ internal sealed partial class PdfFileReader
 
                 at += next;
 
-                if (comment)
+                if (skipping == Skipped.String && span[at] is not ((byte)'\r' or (byte)'\n'))
                 {
-                    comment = false;
+                    // A backslash escapes the byte after it, which may start the next piece; parentheses nest, balanced
+                    // (7.3.4.2), as the lexer reads them. An end of line, escaped or not, ends what is skipped: a string
+                    // that runs over lines in damaged bytes would otherwise carry the search past the end of the revision,
+                    // and each table's search over the rest of the file.
+                    var b = span[at];
+
+                    if (b == (byte)'\\' && at + 1 == span.Length && start + length < _source.Length)
+                    {
+                        // The byte it escapes starts the next piece, which starts with the backslash, so that the pair is
+                        // looked at whole: an end of line there ends what is skipped all the same.
+                        break;
+                    }
+
+                    at += b == (byte)'\\' && !(at + 1 < span.Length && span[at + 1] is (byte)'\r' or (byte)'\n') ? 2 : 1;
+                    depth += b == (byte)'(' ? 1 : b == (byte)')' ? -1 : 0;
+                    skipping = depth == 0 ? Skipped.Nothing : Skipped.String;
+                    continue;
+                }
+
+                if (skipping != Skipped.Nothing)
+                {
+                    // The end of a comment's or a string's line, or what ends a name, which is looked at next as anything else
+                    // is.
+                    skipping = Skipped.Nothing;
                     continue;
                 }
 
@@ -614,7 +716,16 @@ internal sealed partial class PdfFileReader
 
                 if (head[0] == (byte)'%')
                 {
-                    comment = true;
+                    skipping = Skipped.Comment;
+                    at++;
+                }
+                else if (head[0] is (byte)'/' or (byte)'(')
+                {
+                    // A name, or a literal string, is skipped as the lexer reads it, so that a keyword written within it ends
+                    // nothing and starts no trailer (#434): /startxref, (a startxref) or /trailer.
+                    NoteStray(head, start + at, ref stray, section);
+                    skipping = head[0] == (byte)'/' ? Skipped.Name : Skipped.String;
+                    depth = 1;
                     at++;
                 }
                 else if (head.StartsWith("<<"u8))
@@ -722,6 +833,22 @@ internal sealed partial class PdfFileReader
         section.Fault ??= string.Create(
             CultureInfo.InvariantCulture,
             $"it holds {DescribeToken(new PdfLexer(head).Read())} at offset {position}, where a subsection or the trailer should start");
+    }
+
+    /// <summary>What the search for a trailer past the rows is crossing (<see cref="ReadTrailerPastRows"/>).</summary>
+    private enum Skipped
+    {
+        /// <summary>Nothing: each byte is looked at.</summary>
+        Nothing,
+
+        /// <summary>A comment, up to the end of its line.</summary>
+        Comment,
+
+        /// <summary>A name, up to the white space or delimiter that ends it.</summary>
+        Name,
+
+        /// <summary>A literal string, up to the parenthesis that balances its first, or the end of a line.</summary>
+        String,
     }
 
     /// <summary>
@@ -1073,6 +1200,50 @@ internal sealed partial class PdfFileReader
     private static bool CutTrailerKeyword(PdfToken token) => token.Kind == PdfTokenKind.Keyword && TrailerKeyword.StartsWith(token.Text);
 
     /// <summary>
+    /// Goes back to where the rows of a table past its first row that is no row started being only looked at
+    /// (<paramref name="resume"/>), so that they are read from there on, and gives true; false where they were read already.
+    /// </summary>
+    private static bool ReadFromFault(ref PdfLexer lexer, PdfLexer resume, ref bool looking)
+    {
+        if (!looking)
+        {
+            return false;
+        }
+
+        lexer = resume;
+        looking = false;
+        return true;
+    }
+
+    /// <summary>
+    /// Looks at the <paramref name="count"/> rows of a subsection past a table's first row that is no row, as
+    /// <see cref="ReadSubsection"/> reads them but indexing, refusing and noting nothing, and gives false where the window
+    /// ends among them; a row that is no row ends the subsection, as it ends one read.
+    /// </summary>
+    private static bool LookAtSubsection(ref PdfLexer lexer, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var offsetToken = lexer.Read();
+            var generationToken = lexer.Read();
+            var kindToken = lexer.Read();
+
+            if (kindToken.Kind == PdfTokenKind.EndOfInput)
+            {
+                return false;
+            }
+
+            if (offsetToken.Kind != PdfTokenKind.Integer || generationToken.Kind != PdfTokenKind.Integer ||
+                !(kindToken.IsKeyword("n"u8) || kindToken.IsKeyword("f"u8)))
+            {
+                return true;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Reads the <paramref name="count"/> rows of a subsection from object <paramref name="first"/> into the index, and
     /// gives false where the window ends among them, which a larger one reads again or the end of the file cut.
     /// </summary>
@@ -1115,6 +1286,7 @@ internal sealed partial class PdfFileReader
                 _indexIncomplete = true;
                 section.Incomplete = true;
                 LoseRows(number, (long)first + count);
+                _faultLeftRows = i + 1 < count;
                 firstFault = firstFault < 0 ? offsetToken.Start : firstFault;
                 section.Fault ??= string.Create(
                     CultureInfo.InvariantCulture,

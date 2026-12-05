@@ -156,7 +156,8 @@ internal sealed class HandWrittenFile
     /// one row each from <paramref name="rows"/> — its own aside, a number it lacks is free —, its dictionary holding
     /// <paramref name="entries"/> and, unless <paramref name="length"/> says not to, the <c>/Length</c> of its data, and the
     /// <c>startxref</c> naming it. Its header is written <paramref name="header"/> where one is given, <c>N 0 obj</c> otherwise,
-    /// and its <c>stream</c> keyword followed by <paramref name="afterKeyword"/> before the end of line.
+    /// and its <c>stream</c> keyword followed by <paramref name="afterKeyword"/> before the end of line. Its dictionary opens
+    /// with <paramref name="typeEntry"/>, <c>/Type /XRef</c> unless another is given.
     /// </summary>
     public long CrossReferenceStream(
         int number,
@@ -165,7 +166,8 @@ internal sealed class HandWrittenFile
         string entries,
         bool length = true,
         string? header = null,
-        string afterKeyword = "")
+        string afterKeyword = "",
+        string typeEntry = "/Type /XRef")
     {
         var at = Position;
         var data = new StringBuilder();
@@ -183,7 +185,7 @@ internal sealed class HandWrittenFile
 
         var body = string.Create(
             CultureInfo.InvariantCulture,
-            $"<< /Type /XRef /Size {size} /W [1 4 2] {entries}{(length ? $" /Length {data.Length}" : "")} >>{_eol}stream{afterKeyword}{_eol}{data}{_eol}endstream");
+            $"<< {typeEntry} /Size {size} /W [1 4 2] {entries}{(length ? $" /Length {data.Length}" : "")} >>{_eol}stream{afterKeyword}{_eol}{data}{_eol}endstream");
 
         if (header is null)
         {

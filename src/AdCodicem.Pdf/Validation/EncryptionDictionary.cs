@@ -43,8 +43,11 @@ internal sealed class EncryptionDictionary
 
     private static readonly PdfName Standard = PdfName.Get("Standard");
 
-    private EncryptionDictionary(PdfObject written, PdfObject resolved, PdfValidationLocation location, bool pdf20)
+    private readonly IO.PdfFileReader _reader;
+
+    private EncryptionDictionary(IO.PdfFileReader reader, PdfObject written, PdfObject resolved, PdfValidationLocation location, bool pdf20)
     {
+        _reader = reader;
         Written = written;
         Resolved = resolved;
         Location = location;
@@ -102,7 +105,9 @@ internal sealed class EncryptionDictionary
 
         var resolved = written.Resolve();
 
-        if (resolved is PdfNull || (written is PdfReference reference && reader.LeftByGuard(reference)))
+        // An object whose endobj is missing may be one the end of the file cut, a truncated file's last: its values may be
+        // what the cut left of them.
+        if (resolved is PdfNull || (written is PdfReference reference && (reader.LeftByGuard(reference) || reader.IsEndObjMissing(reference.Target().Number, out _))))
         {
             return null;
         }
@@ -110,7 +115,7 @@ internal sealed class EncryptionDictionary
         var location = written is PdfReference named
             ? PdfValidationLocation.OfObject(named.Target())
             : reader.TrailerLocation >= 0 ? PdfValidationLocation.AtPosition(reader.TrailerLocation) : default;
-        return new EncryptionDictionary(written, resolved, location, ArlingtonWalk.DeclaredVersion(context.Document) == 20);
+        return new EncryptionDictionary(reader, written, resolved, location, ArlingtonWalk.DeclaredVersion(context.Document) == 20);
     }
 
     /// <summary>Gets the integer <paramref name="key"/> gives, through a reference too, or null when it gives none.</summary>
@@ -119,12 +124,34 @@ internal sealed class EncryptionDictionary
     /// <summary>Gets the name <paramref name="key"/> gives, through a reference too, or null when it gives none.</summary>
     public PdfName? Name(PdfName key) => Name(Dictionary, key);
 
-    /// <summary>Gets the integer <paramref name="key"/> of <paramref name="dictionary"/> gives, through a reference too.</summary>
-    public static long? Integer(PdfDictionary? dictionary, PdfName key) =>
-        dictionary?.GetRaw(key)?.Resolve() is PdfInteger integer ? integer.Value : null;
+    /// <summary>
+    /// Gets what <paramref name="key"/> of <paramref name="dictionary"/> reads as, through a reference too; null when it gives
+    /// none, or names an object one of the reader's limits cut or left out of the index, whose value is the guard's.
+    /// </summary>
+    public PdfObject? Value(PdfDictionary? dictionary, PdfName key)
+    {
+        if (dictionary?.GetRaw(key) is not { } written)
+        {
+            return null;
+        }
 
-    /// <summary>Gets the name <paramref name="key"/> of <paramref name="dictionary"/> gives, through a reference too.</summary>
-    public static PdfName? Name(PdfDictionary? dictionary, PdfName key) => dictionary?.GetRaw(key)?.Resolve() as PdfName;
+        var value = written.Resolve();
+        return written is PdfReference reference && _reader.LeftByGuard(reference) ? null : value;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="dictionary"/> lacks <paramref name="key"/>: none, or a value that reads as null —
+    /// not one that names an object a guard cut or left out, which may be there.
+    /// </summary>
+    public bool Lacks(PdfDictionary dictionary, PdfName key) =>
+        dictionary.GetRaw(key) is not { } written ||
+        (written.Resolve() is PdfNull && !(written is PdfReference reference && _reader.LeftByGuard(reference)));
+
+    /// <summary>Gets the integer <paramref name="key"/> of <paramref name="dictionary"/> gives, as <see cref="Value"/> reads it.</summary>
+    public long? Integer(PdfDictionary? dictionary, PdfName key) => Value(dictionary, key) is PdfInteger integer ? integer.Value : null;
+
+    /// <summary>Gets the name <paramref name="key"/> of <paramref name="dictionary"/> gives, as <see cref="Value"/> reads it.</summary>
+    public PdfName? Name(PdfDictionary? dictionary, PdfName key) => Value(dictionary, key) as PdfName;
 
     /// <summary>
     /// Gets the <c>/V</c> the dictionary gives, where it is one ISO 32000 defines: 1 to 5, and 6 in a file that declares PDF

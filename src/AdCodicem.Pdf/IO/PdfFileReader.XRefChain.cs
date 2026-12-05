@@ -344,12 +344,13 @@ internal sealed partial class PdfFileReader
                 namedWithPrevious = null;
             }
 
-            var sectionGuards = _guardsReached;
 
             // A row the section gives for the stream the table before it read through /XRefStm, read where it is named or where
             // its search finds it, tells that stream the section's own revision's, should its /Prev reach it; that search passes
-            // over the stream the table before it gives a row for (#466).
-            _watchedStream = streamsPlace is { Kind: XRefSectionKind.Stream } ? streamsPlace : null;
+            // over the stream the table before it gives a row for (#466). So does a row for the stream that table's /XRefStm
+            // named again, a newer table having copied it and read it first (#471).
+            _watchedStream = streamsPlace is { Kind: XRefSectionKind.Stream } ? streamsPlace
+                : namedAgainStream is { Kind: XRefSectionKind.Stream } ? namedAgainStream : null;
             _watchedStreamIndexedBy = null;
             _tablesOwnStream = tablesOwn;
             long previous, hybrid;
@@ -366,7 +367,7 @@ internal sealed partial class PdfFileReader
                 {
                     // What gives a /W and says it is another type holds no section, as where a /Prev names it (#281).
                     NoSectionWhereAnotherType(section);
-                    ReportFirstSectionLost(section, guardMet: _guardsReached != sectionGuards);
+                    ReportFirstSectionLost(section);
                     return false;
                 }
 
@@ -416,10 +417,15 @@ internal sealed partial class PdfFileReader
                     // written whole before the cut apart too (#324), but its fault stopped its rows, not a guard: that /Prev
                     // is judged as a whole read of the table judges it, once the table is reported, as that read reports it
                     // first, and its /XRefStm, which a whole read does not follow, is not judged. Where it starts is
-                    // reached, as for a stream the chain goes on past (#208): a /Prev that names it again loops.
-                    var judged = section is { TrailerCutByLimit: true, Trailer: { } cutTrailer }
-                        ? SectionOffset(cutTrailer, PdfName.Prev, section.Offset, out _)
-                        : _previousPastGuard;
+                    // reached, as for a stream the chain goes on past (#208): a /Prev that names it again loops. A /Prev that
+                    // leads to what a guard hides is the section's to say, as a whole read's would be (#434).
+                    var judged = _previousPastGuard;
+
+                    if (section is { TrailerCutByLimit: true, Trailer: { } cutTrailer })
+                    {
+                        judged = SectionOffset(cutTrailer, PdfName.Prev, section.Offset, out var hidden);
+                        section.ChainHiddenByGuard = hidden;
+                    }
 
                     if (judged >= 0)
                     {
@@ -810,10 +816,11 @@ internal sealed partial class PdfFileReader
     /// <see cref="PdfReaderLimits.MaxTrailerLength"/> where the chain names a section among them, which make that section
     /// the guard's (#289) —, nor anywhere in the document where that guard may have hidden a link the chain would have
     /// followed, or cut what would end it (<see cref="_guardMayHideLink"/>): wherever it cut the reading at an offset the
-    /// chain names, whatever it cut, that the reading does not take for a section the guard cut — a dictionary whose
-    /// <c>/Type</c> is a name written whole before the cut, which then reads as one of another type, its <c>/Prev</c> not
-    /// followed, or a token where no header starts, which leaves no object read (ADR 34); where the reading takes it for
-    /// the guard's section, the chain's own cut withholds the reports already. Nor is it asked where the chain indexed
+    /// chain names, whatever it cut, that the reading does not take for a section the guard cut — a dictionary read whole
+    /// before the cut, which hides whether a stream follows, a value that starts as no dictionary, or a token where no
+    /// header starts, which leaves no object read (ADR 34); where the reading takes it for the guard's section — a
+    /// dictionary the cut leaves open among it, whatever <c>/Type</c> it gave (#429) —, the chain's own cut withholds the
+    /// reports already. Nor is it asked where the chain indexed
     /// nothing, the whole file then rebuilt.
     /// </summary>
     /// <remarks>
@@ -834,19 +841,18 @@ internal sealed partial class PdfFileReader
     /// that a value the rows or a link are read with leads to — may hide the link that names the stream, as an older
     /// table's <c>/XRefStm</c> or <c>/Prev</c> may name any offset: what lies past the guard is the guard's, unknown rather
     /// than missing (#264). So may a trailer's window that cuts the reading at an offset a <c>/Prev</c> or <c>startxref</c>
-    /// names, whatever it cuts: a dictionary whose <c>/Type</c> is a name written whole before the cut, which the parser
-    /// keeps as far as it read it, the object read as one of another type, its <c>/Prev</c> not followed, wherever it lies,
-    /// past the cut or before it; or a token where no header starts, which leaves no object read, the section looked for as
-    /// one not there. Any <c>/W</c> makes a stream of any <c>/Type</c> the section there (#263), and the cut may have hidden
-    /// one — a stream of another <c>/Type</c> that gives a <c>/W</c>, or a <c>/Type</c> given twice whose later
-    /// <c>/XRef</c> lies past the cut. A <c>/Type</c> the cut parted, which the parser drops, leaves the dictionary the
-    /// guard's section (#279), and so does a cut of the object's header — its number, its generation or its <c>obj</c>
-    /// keyword running on past the window, or white space or a comment between its tokens — (#289), the chain's own cut
-    /// then withholding the reports. Where an <c>/XRefStm</c> names the offset, the chain never follows that stream's
+    /// names, whatever it cuts: a dictionary read whole before the cut, which may be a stream's — any <c>/W</c> makes a
+    /// stream of any <c>/Type</c> the section there (#263), a CIDFont's among them —, its <c>/Prev</c> not followed; a value
+    /// that starts as no dictionary; or a token where no header starts, which leaves no object read, the section looked
+    /// for as one not there. A dictionary the cut leaves open, whatever <c>/Type</c> it gave before the cut, may hide a
+    /// <c>/W</c> or a later <c>/Type /XRef</c>, and is the guard's section (#429), as is one whose <c>/Type</c> the cut
+    /// parted, which the parser drops (#279), and a cut of the object's header — its number, its generation or its
+    /// <c>obj</c> keyword running on past the window, or white space or a comment between its tokens — (#289), the chain's
+    /// own cut then withholding the reports. Where an <c>/XRefStm</c> names the offset, the chain never follows that stream's
     /// <c>/Prev</c>, and the cut hides no link the chain follows, but it is what would end the chain there, as the guard's
     /// cut of that stream does (#264): the reports are withheld alike. The reader cannot tell what the cut hid without
-    /// reading past the guard, and withholds them even where it hid nothing, a dictionary of another type that gives no
-    /// <c>/W</c>, or a token no header starts, among them. A cut that leaves nothing unread — data past a stream's last
+    /// reading past the guard, and withholds them even where it hid nothing, a dictionary of another type read whole that
+    /// gives no <c>/W</c>, or a token no header starts, among them. A cut that leaves nothing unread — data past a stream's last
     /// row, an object past a whole reference it holds — hides no
     /// link, and leaves the report made, and so does the cut of the trailer of a classic table an <c>/XRefStm</c> names,
     /// whose links the chain never follows (#263): it hides no link the chain follows and ends nothing, the chain going on
@@ -1115,10 +1121,10 @@ internal sealed partial class PdfFileReader
     /// dictionary gives <c>/Type /XRef</c>, read or not —, or the object reads there as a section, whole or in part —
     /// whatever it is, so long as it gives a <c>/W</c> —: <see cref="KeptPlace.Section"/>. A guard cut it there — its
     /// object's header, which leaves no object read (#289), the object before its value said what it is
-    /// (<see cref="PdfObjectParser.ValueKindCut"/>), its dictionary before it said what it is, a <c>/Type</c> that is no
-    /// name saying nothing, or a value its rows are read with —: <see cref="KeptPlace.Guard"/>, the guard's to hide.
-    /// Anything else — an object that gives a <c>/W</c> and does not read as a section, a font whose header was read
-    /// whole, cut or not, a string, no object — keeps no place: <see cref="KeptPlace.None"/>, the <c>/Prev</c> looking for
+    /// (<see cref="PdfObjectParser.ValueKindCut"/>), its dictionary, which it left open, whatever <c>/Type</c> it gave
+    /// before the cut (#429), or a value its rows are read with —: <see cref="KeptPlace.Guard"/>, the guard's to hide.
+    /// Anything else — an object that gives a <c>/W</c> and does not read as a section, a CIDFont among them, cut or not, a
+    /// font whose dictionary was read whole, a string, no object — keeps no place: <see cref="KeptPlace.None"/>, the <c>/Prev</c> looking for
     /// its section nearby. Asked only of a <c>/Prev</c> the chain reads next: one that names what the chain has reached
     /// ends the chain in a loop, reading nothing, and keeps no place, nor does one that names white space and comments
     /// running on past a trailer's window, whose reading from the offset comes to no start past them, the section past them
@@ -1171,6 +1177,32 @@ internal sealed partial class PdfFileReader
         Guard,
     }
 
+    /// <summary>Where a guard's window cut an object read by its header (<see cref="CutOfValue"/>).</summary>
+    private enum ValueCut : byte
+    {
+        /// <summary>
+        /// It cut nothing of the value: no guard was reached, or one cut only what the parse looks at past a value it read
+        /// whole — the token after it, a dictionary's <c>stream</c> keyword.
+        /// </summary>
+        None,
+
+        /// <summary>It cut the object before its value said what it is (<see cref="PdfObjectParser.ValueKindCut"/>).</summary>
+        BeforeKind,
+
+        /// <summary>It cut the value itself, which it left open: a dictionary whose keys past the cut are unknown.</summary>
+        Inside,
+    }
+
+    /// <summary>
+    /// Says where the guard's window, which <paramref name="parser"/> read an object through by its header, cut it: before
+    /// its value said what it is, inside its value, or past a value read whole (<see cref="ValueCut"/>). Asked only of a
+    /// parse the window's edge cut.
+    /// </summary>
+    private static ValueCut CutOfValue(in PdfObjectParser parser) =>
+        parser.ValueKindCut ? ValueCut.BeforeKind
+        : parser.WholeValueEnd < 0 ? ValueCut.Inside
+        : ValueCut.None;
+
     /// <summary>
     /// Parses what starts at <paramref name="offset"/> as <see cref="TryParseNumberedAt"/> reads an object the chain names as
     /// a cross-reference stream — any object, through the windows a trailer's is read through, grown eightfold no further
@@ -1191,20 +1223,17 @@ internal sealed partial class PdfFileReader
     /// Whether the guard's window cut what was read, where <see cref="TryParseNumberedAt"/> reaches the guard: the object, or
     /// its header, which leaves none read.
     /// </param>
-    /// <param name="valueKindCut">
-    /// Whether that cut came before the object's value said what it is, as <see cref="TryParseNumberedAt"/> tells it
-    /// (<see cref="PdfObjectParser.ValueKindCut"/>).
-    /// </param>
+    /// <param name="valueCut">Where that cut fell, as <see cref="TryParseNumberedAt"/> tells it (<see cref="CutOfValue"/>).</param>
     /// <returns>Whether an object starts there, whole or cut.</returns>
     private bool TryParseUnrecordedAt(
-        long offset, out PdfObject value, out int foundNumber, out long headerAt, out long numberEnd, out bool cut, out bool valueKindCut)
+        long offset, out PdfObject value, out int foundNumber, out long headerAt, out long numberEnd, out bool cut, out ValueCut valueCut)
     {
         value = PdfNull.Instance;
         foundNumber = 0;
         headerAt = offset;
         numberEnd = offset;
         cut = false;
-        valueKindCut = false;
+        valueCut = ValueCut.None;
 
         if (offset < 0 || offset >= _source.Length)
         {
@@ -1247,7 +1276,7 @@ internal sealed partial class PdfFileReader
                 if (cut)
                 {
                     MarkCutByGuard(parsed, offset + window.Length);
-                    valueKindCut = parser.ValueKindCut;
+                    valueCut = CutOfValue(parser);
                 }
 
                 value = parsed;
@@ -2463,18 +2492,19 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Reports the section <c>startxref</c> names that the chain could not read, the whole index to be rebuilt for it: one
     /// that is there and cannot be read, as <see cref="PdfDiagnosticCodes.XRefSectionUnreadable"/>, and an offset that holds
-    /// no section, as <see cref="PdfDiagnosticCodes.XRefSectionMissing"/> (#323). A section a guard met in reading it — cut
-    /// it, or hid what lies at the offset — is the guard's, whose report names it.
+    /// no section, as <see cref="PdfDiagnosticCodes.XRefSectionMissing"/> (#323). A section a guard cut is the guard's, whose
+    /// report names it (<see cref="XRefSectionRecord.CutByLimit"/>). Where a guard was met but its cut lost no section — a
+    /// value of another type written whole before it, a token no header starts —, what lies at the offset is the file's, and
+    /// is reported as a whole read reports it, beside the guard (#435).
     /// </summary>
     /// <remarks>
     /// The section is not looked for near the offset, as one a <c>/Prev</c> names is: the rebuild that follows finds every
     /// section the file holds. What became of it is the validator's to judge (<see cref="FileStructure.Sections"/>).
     /// </remarks>
     /// <param name="section">The record of the section <c>startxref</c> names.</param>
-    /// <param name="guardMet">Whether a guard was reached as the section was read.</param>
-    private void ReportFirstSectionLost(XRefSectionRecord section, bool guardMet)
+    private void ReportFirstSectionLost(XRefSectionRecord section)
     {
-        if (guardMet || section.CutByLimit)
+        if (section.CutByLimit)
         {
             return;
         }
@@ -2585,13 +2615,14 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Notes where a row the chain did not take places object <paramref name="number"/>, when it places one in the file
     /// directly, elsewhere than the entry the index holds for the number (<see cref="_rowsNotTaken"/>, #287): a row read
-    /// again, whose entry the index took from the same row, gives no new place. Past
+    /// again, whose entry the index took from the same row, gives no new place, nor does a section read again where it
+    /// starts (<see cref="_rowsNotedAt"/>). Past
     /// <see cref="PdfReaderLimits.MaxIndexEntries"/> rows noted, none is, and the guard is reported once, where the first
     /// left out places its object.
     /// </summary>
     private void NoteRowNotTaken(int number, XRefEntry entry)
     {
-        if (entry.Kind != XRefEntryKind.Regular)
+        if (entry.Kind != XRefEntryKind.Regular || _rowsNotedAgain)
         {
             return;
         }
@@ -2607,9 +2638,14 @@ internal sealed partial class PdfFileReader
         {
             if (!_rowsNotTakenFull)
             {
+                // Reported once by its own flag, through the guard directly: kept among the places a guard was reported at,
+                // it would hide the index's own report where the first row left out places its object at the section's
+                // offset — a cross-reference stream's row of itself — and the index fills there (#437).
                 _rowsNotTakenFull = true;
-                ReachLimit(
+                _guardsReached++;
+                _guard.Reach(
                     PdfLimit.IndexEntries,
+                    _diagnostics,
                     string.Create(
                         CultureInfo.InvariantCulture,
                         $"The cross-reference sections hold more than {CountText.Of(_guard.Bound(PdfLimit.IndexEntries), "row", "rows")} the index does not take; where those past them place objects is not kept, and an endstream they alone would prove the stream's own is not."),

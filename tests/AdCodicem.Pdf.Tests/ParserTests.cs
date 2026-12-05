@@ -175,7 +175,24 @@ public class ParserTests
     }
 
     [Theory]
-    [InlineData("7 0 obj", false, true)]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Takes_an_obj_the_end_of_the_buffer_reaches_for_the_keyword_only_where_the_file_says_it_ends_there(bool? endsTokens, bool read)
+    {
+        // "5 0 obj" ends at the end of a buffer that is no end of the data: the file may go on "5 0 objx", which no header is.
+        // Where the file says the keyword ends there, the header is read; where it goes on, or nothing says, the header is
+        // undecided and a larger buffer asked for, so that whether a place holds a header does not depend on the window it was
+        // read in (#452). Either way the buffer ended before the value, or before the keyword was known.
+        var parser = new PdfObjectParser(
+            "5 0 obj"u8.ToArray(), endsData: false, fileEdge: endsTokens is { } ends ? new FixedEdge(ends) : null);
+
+        parser.TryReadIndirectObject(out _, out _).Should().Be(read);
+        parser.IsTruncated.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("7 0 obj", false, false)]
     [InlineData("7 0 obj\n   ", false, true)]
     [InlineData("7 0 obj\n% a comment that runs on", false, true)]
     [InlineData("7 0 obj\n<", false, true)]
@@ -194,7 +211,8 @@ public class ParserTests
         // A buffer that does not end the data, past a header read whole, may end before any byte of the value — white space
         // or a comment running on to its end —, or right after a < that may open a dictionary past it: what the value is lies
         // past the end. Any other first byte starts what is no dictionary however it goes on, and bytes that end the data cut
-        // nothing; a header the end cuts reads no object.
+        // nothing; a header the end cuts reads no object — an obj the end reaches among them, which may be the start of a
+        // longer keyword (#452).
         var parser = new PdfObjectParser(Encoding.ASCII.GetBytes(text), endsData: endsData);
 
         parser.TryReadIndirectObject(out _, out _);
@@ -1421,18 +1439,105 @@ public class ParserTests
     }
 
     [Theory]
-    [InlineData("[1 (x", "[1 (x)]")]
     [InlineData("[1 [", "[1 []]")]
     [InlineData("<< /A <<", "<</A <<>>>>")]
-    public void Keeps_a_string_or_a_container_a_guard_s_edge_leaves_open_as_far_as_it_was_read(string text, string read)
+    public void Keeps_a_container_a_guard_s_edge_leaves_open_as_far_as_it_was_read(string text, string read)
     {
-        // A string the guard's edge leaves open is kept as far as it was read, and a container the edge opens is read as one
-        // left open there, even with nothing to ask what follows the bytes: neither is a token the edge parts, and what holds
-        // them is one the guard cut.
+        // A container the guard's edge opens is read as one left open there, even with nothing to ask what follows the bytes:
+        // it is no token the edge parts, and what holds it is one the guard cut.
         var parser = new PdfObjectParser(Encoding.ASCII.GetBytes(text), endsData: false, guardEdge: true);
 
         Describe(parser.ParseObject()).Should().Be(read);
         parser.IsTruncated.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("(ab", "null")]
+    [InlineData("<4142", "null")]
+    [InlineData("<", "null")]
+    [InlineData(">", "null")]
+    [InlineData("[1 (x", "[1]")]
+    [InlineData("[1 <", "[1]")]
+    [InlineData("[1 2 >", "[1 2]")]
+    [InlineData("<< /A 1 /B (x", "<</A 1>>")]
+    [InlineData("<< /A 1 /A (x", "<</A 1>>")]
+    public void Drops_a_string_or_a_delimiter_a_guard_s_edge_leaves_undecided(string text, string read)
+    {
+        // A string the guard's edge leaves open is none the file wrote, nor is a lone < that may open a dictionary, or a lone >
+        // that may be the first half of >>: each is dropped as a parted name is, an array leaving it out and a dictionary
+        // giving its key nothing, the value given before kept, which the repeat's report says; nothing is reported of the token,
+        // and the parse met the edge (#420).
+        var diagnostics = new PdfDiagnostics();
+        var parser = new PdfObjectParser(Encoding.ASCII.GetBytes(text), diagnostics: diagnostics, endsData: false, guardEdge: true);
+
+        Describe(parser.ParseObject()).Should().Be(read);
+        parser.IsTruncated.Should().BeTrue();
+        diagnostics.Select(entry => entry.Message).Should().Equal(
+            text.Contains("/A 1 /A", StringComparison.Ordinal)
+                ? ["The dictionary gives the key /A more than once; its last value runs past what was read, and the value given before is kept."]
+                : []);
+    }
+
+    private const string Zeros400 =
+        "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" +
+        "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" +
+        "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" +
+        "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+
+    [Theory]
+    [InlineData("]", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
+    [InlineData(">>", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
+    [InlineData("{", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
+    [InlineData("}", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
+    [InlineData(")", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
+    [InlineData("foo", "null", PdfDiagnosticCodes.SyntaxUnexpectedToken)]
+    [InlineData("/A#4", "/A#4", PdfDiagnosticCodes.SyntaxNameEscapeInvalid)]
+    [InlineData("<41 4G>", "(A@)", PdfDiagnosticCodes.SyntaxHexStringInvalid)]
+    [InlineData("1" + Zeros400 + ".0", "null", PdfDiagnosticCodes.SyntaxNumberOutOfRange)]
+    public void Judges_a_whole_token_a_guard_s_edge_ends_as_under_a_larger_window(string text, string read, string code)
+    {
+        // A delimiter no byte extends, a closed string, and a name or a keyword the data goes on past with no regular byte end
+        // at the guard's edge: each is read and reported as under a larger window, the parse not cut (#420, #421).
+        var diagnostics = new PdfDiagnostics();
+        var parser = new PdfObjectParser(
+            Encoding.ASCII.GetBytes(text), diagnostics: diagnostics, endsData: false, fileEdge: new FixedEdge(endsTokens: true), guardEdge: true);
+
+        Describe(parser.ParseObject()).Should().Be(read);
+        parser.IsTruncated.Should().BeFalse();
+        diagnostics.Select(entry => entry.Code).Should().Equal(code);
+    }
+
+    [Theory]
+    [InlineData("<< /A 1 /A {", "<<>>")]
+    [InlineData("<< /A 1 /A ]", "<<>>")]
+    [InlineData("<< /A 1 /A )", "<<>>")]
+    public void A_whole_delimiter_a_guard_s_edge_ends_is_a_dictionary_s_value_as_under_a_larger_window(string text, string read)
+    {
+        // The delimiter, given as the second /A's value, reads as null, which leaves the key out as a whole reading does, and
+        // both are reported; the dictionary the edge leaves open is cut (#420).
+        var diagnostics = new PdfDiagnostics();
+        var parser = new PdfObjectParser(Encoding.ASCII.GetBytes(text), diagnostics: diagnostics, endsData: false, guardEdge: true);
+
+        Describe(parser.ParseObject()).Should().Be(read);
+        parser.IsTruncated.Should().BeTrue();
+        diagnostics.Select(entry => entry.Code).Should().Equal(PdfDiagnosticCodes.SyntaxUnexpectedToken, PdfDiagnosticCodes.SyntaxKeyRepeated);
+        diagnostics[^1].Message.Should().Contain("left out");
+    }
+
+    [Theory]
+    [InlineData("[3 0 R 4 -", false, "[3 0 R]")]
+    [InlineData("[3 0 R 4 +", false, "[3 0 R]")]
+    [InlineData("[3 0 R 4 +-", false, "[3 0 R]")]
+    [InlineData("<< /A 3 0 R /B 4 -", false, "<</A 3 0 R>>")]
+    [InlineData("[3 0 R 4 -", true, "[3 0 R 4 null]")]
+    public void Drops_the_number_of_a_reference_whose_signed_generation_a_guard_s_edge_parts(string text, bool signEnds, string read)
+    {
+        // A sign the guard's edge parts may start the generation, "4 -0 R": the number before it is dropped with it, as before
+        // a generation the edge may cut. A sign the data ends at the edge is no generation: the number is kept, and the sign
+        // reads as the token it is, as under a larger window (#422).
+        var parser = new PdfObjectParser(Encoding.ASCII.GetBytes(text), endsData: false, fileEdge: new FixedEdge(signEnds), guardEdge: true);
+
+        Describe(parser.ParseObject()).Should().Be(read);
     }
 
     [Fact]

@@ -125,7 +125,7 @@ internal sealed partial class PdfFileReader
         bool syntaxFault;
         bool objectRead;
         bool cutByGuard;
-        var valueKindCut = false;
+        var cutOfValue = ValueCut.None;
         var generation = 0;
 
         // A place the section may have been moved to is a guess: what is there and does not declare itself a cross-reference
@@ -137,7 +137,7 @@ internal sealed partial class PdfFileReader
         // section, the guard is reported; where it is only checked, the guard's cut is known and nothing is reported.
         if (checkOnly)
         {
-            objectRead = TryParseUnrecordedAt(at, out value, out number, out header, out numberEnd, out cutByGuard, out valueKindCut);
+            objectRead = TryParseUnrecordedAt(at, out value, out number, out header, out numberEnd, out cutByGuard, out cutOfValue);
             syntaxFault = false;
         }
         else
@@ -147,7 +147,7 @@ internal sealed partial class PdfFileReader
             // search passes over it, to try it again once every other place was (TryRelocateXRefSection).
             PdfDictionary? passedOver = null;
             objectRead = tablePrevious >= 0
-                ? TryParseNearHybridPrev(at, tablePrevious, out value, out number, out generation, out header, out numberEnd, out syntaxFault, out passedOver)
+                ? TryParseNearHybridPrev(at, tablePrevious, out value, out number, out generation, out header, out numberEnd, out syntaxFault, out cutOfValue, out passedOver)
                 : TryParseNumberedAt(
                     at,
                     AnyObject,
@@ -158,9 +158,9 @@ internal sealed partial class PdfFileReader
                     out header,
                     out numberEnd,
                     out syntaxFault,
-                    out valueKindCut,
+                    out cutOfValue,
                     XRefWindow,
-                    candidate ? DeclaresOnlyCrossReferenceStream : null);
+                    candidate ? KeepsPlace : null);
 
             if (passedOver is not null)
             {
@@ -174,7 +174,8 @@ internal sealed partial class PdfFileReader
             cutByGuard = _guardsReached != guards;
 
             // A guard that cut the reading at an offset the chain names hid what lay past the cut, whatever it cut: a
-            // dictionary, which the parser keeps as far as it read it, a token the cut parted dropped (#279); the object's
+            // dictionary, which the parser keeps as far as it read it, a token the cut parted dropped (#279), and which is the
+            // guard's section where the cut leaves it open (#429); the object's
             // header — its number, its generation or its obj keyword running on past the guard, or white space or a comment
             // between its tokens —, which leaves no object read and is the guard's section (#289); the white space or
             // comment between a header read whole and its value, or the < that may open its dictionary, which leaves the
@@ -183,16 +184,17 @@ internal sealed partial class PdfFileReader
             // trailer's, a value it reads through a reference is read without loading, no guard counted
             // (ReadWithoutLoading), and the stream's data is neither read nor decoded yet. Where a /Prev or startxref
             // names the offset, any /W makes a stream of any /Type the section there (#263): the cut may have hidden a /Prev
-            // the chain would follow — a stream of another /Type, whole before the cut, that gives a /W, or a /Type given
-            // twice whose later /XRef lies past the cut —, which the reading, finding an object of another type there, does
-            // not follow, wherever it lies. Where an /XRefStm names the offset, the chain never follows that stream's /Prev,
-            // but the guard's cut is what would end the chain there (#264). Either way no stream passed over is reported
-            // anywhere in the document (ReportStreamsPassedOver), whatever the cut left: the reader cannot tell what it hid
-            // without reading past the guard (ADR 34), and a cut that hid nothing — a dictionary of another type that gives
-            // no /W, a token no header starts — withholds the reports too. What is there is read as written all the same —
-            // an object of another type, or none, the section then looked for as one not there —; where the reading takes it
-            // for the guard's section, the chain's own cut withholds the reports already. A place the search tries is a
-            // guess, and what the guard cut there, a dictionary or a header, hides no link the chain names.
+            // the chain would follow — a stream of another /Type, its dictionary whole before the cut, that gives a /W —,
+            // which the reading, finding an object of another type there, does not follow, wherever it lies. Where an
+            // /XRefStm names the offset, the chain never follows that stream's /Prev, but the guard's cut is what would end
+            // the chain there (#264). Either way no stream passed over is reported anywhere in the document
+            // (ReportStreamsPassedOver), whatever the cut left: the reader cannot tell what it hid without reading past the
+            // guard (ADR 34), and a cut that hid nothing — a dictionary of another type read whole that gives no /W, a token
+            // no header starts — withholds the reports too. What is there is read as written all the same — an object of
+            // another type, or none, the section then looked for as one not there —; where the reading takes it for the
+            // guard's section, the chain's own cut withholds the reports already. A place the search tries is a guess, and
+            // what the guard cut there, a dictionary or a header, hides no link the chain names: where the cut came before it
+            // said what it is, the search ends there, the guard's (#429).
             if (!candidate && cutByGuard)
             {
                 _guardMayHideLink = true;
@@ -201,43 +203,52 @@ internal sealed partial class PdfFileReader
 
         if (!objectRead || !(candidate ? DeclaresOnlyCrossReferenceStream(value) : DeclaresCrossReferenceStream(value)))
         {
-            if (!candidate && cutByGuard && !objectRead && MayStartHeader(at))
+            if (cutByGuard && !objectRead && MayStartHeader(at))
             {
                 // A header MaxTrailerLength cut — its number, its generation or its obj keyword running on past the guard,
                 // or white space or a comment between its tokens, all of which ISO 32000-1 allows — leaves no object read,
                 // and may be the section's: the guard's, as a dictionary cut before it said what it is (ADR 34), and not
                 // looked for nearby, where a search would read past the guard to another section. A first token the cut
-                // parts that no header starts with is no section however it goes on, and the file's (MayStartHeader).
+                // parts that no header starts with is no section however it goes on, and the file's (MayStartHeader). A
+                // place the search tries that the guard cut so may be the section moved there, and ends the search, the
+                // guard's (#429).
                 section.CutByLimit = true;
+                section.CutBeforeItSaid = candidate;
                 section.Fault = "holds an object header one of the reader's limits cut";
                 return XRefSectionState.Malformed;
             }
 
-            if (!candidate && valueKindCut)
+            if (cutOfValue == ValueCut.BeforeKind)
             {
                 // So does a header read whole whose value MaxTrailerLength cut before it said what it is: white space or a
                 // comment after obj running on past the guard, which ISO 32000-1 allows too, or a < the guard's last byte,
                 // which may open a dictionary past it. A value whose first byte lies before the cut and opens no dictionary —
                 // a number, null, a string, an array, a name — is no cross-reference stream however it goes on, and the
-                // file's, looked for nearby (PdfObjectParser.ValueKindCut). A place the search tries keeps only an object that
-                // declares a section, a dictionary no cut left unsaid.
+                // file's, looked for nearby (PdfObjectParser.ValueKindCut), at a place the search tries as where it is named.
                 section.CutByLimit = true;
+                section.CutBeforeItSaid = candidate;
                 section.Fault = string.Create(
                     CultureInfo.InvariantCulture, $"holds object {number}, whose value one of the reader's limits cut before it said what it is");
                 return XRefSectionState.Malformed;
             }
 
-            if (!candidate && cutByGuard && value is PdfDictionary { } cut && cut.GetRaw(PdfName.Type) is not PdfName)
+            if (cutOfValue == ValueCut.Inside && value is PdfDictionary { } cut &&
+                (!candidate || cut.GetRaw(PdfName.Type) is not PdfName))
             {
-                // A dictionary MaxTrailerLength cut before it said what it is may be the section's: unknown, and the
-                // guard's, which says so (ADR 34), rather than a section missing. One whose /Type is no name has not said
-                // it either: such a /Type declares nothing, as everywhere the reader asks what a dictionary declares, and
-                // the dictionary declares a section only through a /W, which the cut may have hidden
-                // (DeclaresOnlyCrossReferenceStream). Nor has one whose /Type the cut parted, which the parser drops, the
-                // dictionary then lacking it (#279). An array, a dictionary whose /Type names another type, written whole
-                // before the cut, or a stream whose dictionary was read whole is no cross-reference stream, cut or not:
-                // where a guard cut any of them, the cut withholds only the report of streams passed over, as set above.
+                // A dictionary MaxTrailerLength cut, which it left open, may be the section's: unknown, and the guard's,
+                // which says so (ADR 34), rather than a section missing. Where the chain names it, whatever it said before
+                // the cut: any /W makes a stream of any /Type the section there (#263), and the cut may have hidden one, or
+                // a later /Type /XRef, as it may have hidden the /W of a dictionary that gives no /Type, or a /Type that is
+                // no name, which declares nothing, or a /Type the cut parted, which the parser drops (#279, #429). At a
+                // place the search tries, which is kept only where it declares itself a section and no other type
+                // (DeclaresOnlyCrossReferenceStream), a /Type that names another, written whole before the cut, says what
+                // it is: the place is no section, dropped. One that said nothing yet may be the section moved there, and
+                // ends the search, the guard's (#429). A dictionary the guard cut only past its >>, which hides whether
+                // stream follows, its keys read whole, an array, or a stream whose dictionary was read whole is no
+                // cross-reference stream, cut or not: where a guard cut any of them where the chain names it, the cut
+                // withholds only the report of streams passed over, as set above.
                 section.CutByLimit = true;
+                section.CutBeforeItSaid = candidate;
                 section.Fault = string.Create(
                     CultureInfo.InvariantCulture,
                     $"holds object {number}, whose dictionary one of the reader's limits cut before it declared a cross-reference stream");
@@ -281,6 +292,10 @@ internal sealed partial class PdfFileReader
         // whose /W gives widths — has no stream data read whole, and is no section. A stream of that type, which the cut
         // hides, would be read as the section whole: the cut takes it for none (#263).
         section.CutByLimit |= cutByGuard && DeclaresOnlyCrossReferenceStream(value);
+
+        // At a place the search tries, a dictionary the guard left open that gives only a /W has not said what it is either:
+        // a /Type past the cut may name another type, which would make it no section, or /XRef (#429).
+        section.CutBeforeItSaid = candidate && CutBeforeItSaid(value, cutOfValue);
 
         if (value is not PdfStream xrefStream)
         {
@@ -781,7 +796,8 @@ internal sealed partial class PdfFileReader
     /// Parses what starts at <paramref name="at"/>, in a place the search near the offset a hybrid table's <c>/Prev</c> names
     /// tries where the table's <c>/XRefStm</c> read a cross-reference stream, or names again one a newer table's read, and
     /// the place starts no sooner than that stream, as <see cref="TryReadXRefStream"/> parses any place: kept only where it
-    /// declares a cross-reference stream and no other type, and not where it is a stream, its dictionary read whole, that
+    /// declares a cross-reference stream and no other type, or the guard cut it before it said what it is
+    /// (<see cref="KeepsPlace"/>), and not where it is a stream, its dictionary read whole, that
     /// may be the table's own (<see cref="MayBeTablesOwn"/>), which <paramref name="passedOver"/> says. A dictionary a guard
     /// cut, which says nothing of a <c>/Prev</c> past the cut, is kept, and the guard reached as
     /// <see cref="TryParseNumberedAt"/> reaches it. What the test refuses leaves nothing of its reading — a search for its
@@ -799,6 +815,7 @@ internal sealed partial class PdfFileReader
     /// <param name="header">Where the object's header starts.</param>
     /// <param name="numberEnd">Where the object's number ends, past its last digit.</param>
     /// <param name="syntaxFault">Whether the reading kept met a fault of the syntax.</param>
+    /// <param name="valueCut">Where the guard cut the object kept (<see cref="CutOfValue"/>).</param>
     /// <param name="passedOver">
     /// The dictionary of what is there, where it is a cross-reference stream, its dictionary read whole, that may be the
     /// table's own; null otherwise.
@@ -812,6 +829,7 @@ internal sealed partial class PdfFileReader
         out long header,
         out long numberEnd,
         out bool syntaxFault,
+        out ValueCut valueCut,
         out PdfDictionary? passedOver)
     {
         PdfDictionary? mayBeOwn = null;
@@ -825,13 +843,13 @@ internal sealed partial class PdfFileReader
             out header,
             out numberEnd,
             out syntaxFault,
-            out _,
+            out valueCut,
             XRefWindow,
-            parsed =>
+            (parsed, cut) =>
             {
                 if (!DeclaresOnlyCrossReferenceStream(parsed))
                 {
-                    return false;
+                    return CutBeforeItSaid(parsed, cut);
                 }
 
                 mayBeOwn = parsed is PdfStream stream && MayBeTablesOwn(parsed, tablePrevious) ? stream.Dictionary : null;
@@ -1445,6 +1463,25 @@ internal sealed partial class PdfFileReader
     private static bool DeclaresOnlyCrossReferenceStream(PdfObject value) =>
         (value is PdfStream stream ? stream.Dictionary : value as PdfDictionary) is { } dictionary &&
         (dictionary.IsOfType(PdfName.XRef) || (dictionary.ContainsKey(PdfName.W) && dictionary.GetRaw(PdfName.Type) is not PdfName));
+
+    /// <summary>
+    /// Determines whether the reading of a place a section may have been moved to keeps what it read, cut where
+    /// <paramref name="cut"/> says: what declares itself a cross-reference stream and no other type
+    /// (<see cref="DeclaresOnlyCrossReferenceStream"/>), or what the guard cut before it said what it is — the object before
+    /// its value said (<see cref="ValueCut.BeforeKind"/>), or a dictionary it left open that gives no <c>/Type</c> that is a
+    /// name —, which may be the section moved there, the guard reported (#429).
+    /// </summary>
+    private static bool KeepsPlace(PdfObject value, ValueCut cut) =>
+        DeclaresOnlyCrossReferenceStream(value) || CutBeforeItSaid(value, cut);
+
+    /// <summary>
+    /// Determines whether the guard cut what a place a section may have been moved to holds before it said what it is:
+    /// before its value said (<see cref="ValueCut.BeforeKind"/>), or inside a dictionary that gives no <c>/Type</c> that is
+    /// a name (<see cref="ValueCut.Inside"/>), which declares no other type, its <c>/W</c> or its <c>/Type</c> possibly past
+    /// the cut.
+    /// </summary>
+    private static bool CutBeforeItSaid(PdfObject value, ValueCut cut) =>
+        cut == ValueCut.BeforeKind || (cut == ValueCut.Inside && value is PdfDictionary dictionary && dictionary.GetRaw(PdfName.Type) is not PdfName);
 
     /// <summary>
     /// Determines whether a cross-reference stream near the offset a hybrid table's <c>/Prev</c> names, starting no sooner

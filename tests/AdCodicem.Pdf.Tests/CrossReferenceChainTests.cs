@@ -2250,6 +2250,80 @@ public class CrossReferenceChainTests
         new PdfValidator().Validate(document).Findings.Select(f => f.RuleId).Should().NotContain(PdfValidationRuleIds.XRefChainLoop);
     }
 
+    [Fact]
+    public void A_header_misread_past_a_table_s_fault_refuses_no_number_to_the_older_rows()
+    {
+        // The head of the free list PDFMaker writes before the trailer keyword reads, past the middle table's row that is no
+        // row, as a header of 65,535 rows whose first takes the keyword. Rows misread past the first fault are no rows of the
+        // table's: no range they lose is refused, only the numbers below the trailer's /Size and the rest of the subsection
+        // the fault ended, so that the oldest table's row for object 8, above that /Size, stands (#433).
+        var (file, _, _, _) = FaultedTableFiles.Pdfmaker("head", eight: true);
+
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.ChainIndex!.TryGet(8, out _).Should().BeTrue();
+        Text(document, 8).Should().Be("eight");
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(-10, false)]
+    [InlineData(0, true)]
+    public void Rows_looked_at_past_a_table_s_fault_up_to_where_a_guard_cuts_the_table_are_read_as_its_rows(int shift, bool both)
+    {
+        // Past the middle table's row that is no row, the misreading realigns on a subsection of two rows; MaxXRefSectionLength
+        // cuts the table within the second row, or right before the next subsection's header, ten free rows before the fault
+        // making the table longer than the newest one, which the guard leaves whole. The looking ends at the guard's edge, not
+        // at a fault: the rows are read from the fault on, as where no row was looked at, and the rows of that subsection the
+        // guard leaves whole are indexed (#433).
+        var (file, _, middle, _) = FaultedTableFiles.Revisions("row then a subsection", lead: 10);
+        var cut = (int)(PdfTemplate.OffsetOf(file, "7 1\n", 2) - middle + shift);
+
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = cut } });
+
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.CutByLimit);
+        document.Reader.ChainIndex!.TryGet(10, out _).Should().BeTrue();
+        document.Reader.ChainIndex.TryGet(11, out _).Should().Be(both);
+    }
+
+    [Fact]
+    public void Rows_looked_at_past_a_table_s_fault_up_to_a_trailer_keyword_the_end_of_the_file_cuts_are_read_as_its_rows()
+    {
+        // The table startxref names lies past it, at the end of the file, which cuts its trailer keyword to "trai". Past its row
+        // that is no row, which leaves a row of its subsection, the misreading realigns on a subsection of two rows: the looking ends at the cut keyword, not at a
+        // fault, and the rows are read from the fault on, the table kept read in part with both rows of that subsection (#433).
+        var file = new HandWrittenFile();
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var pages = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var five = file.Object(5, "(five)");
+        var table = file.Position + 27;
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{table:D10}\n%%EOF\n"));
+        file.Position.Should().Be(table);
+        file.Raw(string.Create(
+            CultureInfo.InvariantCulture,
+            $"xref\n0 4\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 x \n0000000005 00000\n10 2\n{five:D10} 00000 n \n{five:D10} 00000 n \ntrai"));
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.Reader.Structure.Sections.Should().ContainSingle().Which.Incomplete.Should().BeTrue();
+        document.Reader.ChainIndex!.TryGet(10, out _).Should().BeTrue();
+        document.Reader.ChainIndex.TryGet(11, out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_row_misread_past_a_table_s_fault_is_not_indexed()
+    {
+        // Past the middle table's row that is no row, the next row reads as a header of one row for object 8, and the row
+        // after it as that row; a stray token follows, and the table is read on to its trailer. Rows misread past the first
+        // fault are no rows of the table's, and object 8, which no revision writes, is not indexed (#433).
+        var (file, _, _, _) = FaultedTableFiles.Revisions("row then row");
+
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.ChainIndex!.TryGet(8, out _).Should().BeFalse();
+        Text(document, 5).Should().Be("five");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("startxref\n0\n%%EOF\n")]
@@ -2280,6 +2354,66 @@ public class CrossReferenceChainTests
         Text(document, 4).Should().Be("four");
         document.Trailer.GetRaw(PdfName.ID).Should().BeNull();
         new PdfValidator().Validate(document).Findings.Select(f => f.RuleId).Should().NotContain(PdfValidationRuleIds.XRefChainLoop);
+    }
+
+    [Fact]
+    public void A_backslash_that_ends_a_piece_of_the_search_for_a_faulted_table_s_trailer_leaves_the_end_of_line_it_escapes_to_end_the_string()
+    {
+        // Past the middle table's rows, a string closes, then another runs to a backslash that is the last byte of the table's
+        // 64 KB window, which the search looks at first; the end of line it escapes starts the file's next piece, then
+        // startxref and a parenthesis. The end of line ends what the search skips, as within a piece, and the startxref keyword
+        // ends the table's revision with no trailer, rather than the string running on over that line (#434).
+        var (probe, _, probeMiddle, _) = FaultedTableFiles.Revisions("stray (a) (");
+        var padding = 65535 - (int)(PdfTemplate.OffsetOf(probe, "(a) (") + 5 - probeMiddle);
+        var (file, _, middle, _) = FaultedTableFiles.Revisions("stray (a) (" + new string('a', padding) + "\\\nstartxref)");
+        PdfTemplate.OffsetOf(file, "\\\nstartxref").Should().Be(middle + 65535);
+
+        using var document = PdfDocument.Open(file);
+
+        var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
+        faulted.Trailer.Should().BeNull();
+        faulted.PreviousHandedOn.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_backslash_that_ends_the_file_within_a_string_past_a_table_s_fault_ends_the_search_for_its_trailer()
+    {
+        // The table startxref names lies past it and names through /Prev a faulted table that ends the file, its rows ending in
+        // a stray token, then a string whose last byte, the file's, is a backslash. The search for the faulted table's trailer
+        // reaches the end of the file there and ends with none, rather than looking at that backslash again and again (#434).
+        var file = new HandWrittenFile();
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var pages = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var newest = file.Position + 27;
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"startxref\n{newest:D10}\n%%EOF\n"));
+        var newestTable = string.Create(
+            CultureInfo.InvariantCulture,
+            $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev ########## >>\n");
+        var faulted = newest + newestTable.Length;
+        file.Raw(newestTable.Replace("##########", faulted.ToString("D10", CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        file.Raw(string.Create(CultureInfo.InvariantCulture, $"xref\n0 2\n0000000000 65535 f \n{catalog:D10} 00000 n \n/Bad (open\\"));
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var section = document.Reader.Structure.Sections.Should().ContainSingle(each => each.Offset == faulted).Which;
+        section.State.Should().Be(XRefSectionState.Malformed);
+        section.Trailer.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_string_that_does_not_close_past_a_table_s_fault_carries_the_search_for_its_trailer_no_further_than_its_line()
+    {
+        // The middle table's rows end in a string that does not close, and it has no trailer: its revision ends past it, and
+        // the next revision holds a parenthesis, then a trailer keyword with no table before it. The search skips the string to
+        // the end of its line only, ends at the startxref keyword, and takes no other revision's trailer for the table's (#434).
+        var (file, _, middle, _) = FaultedTableFiles.Pdfmaker("lost in a string", "startxref\n0\n%%EOF\n%)\ntrailer\n<< /Size 7 /ID [<05> <06>] >>\n");
+
+        using var document = PdfDocument.Open(file);
+
+        var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
+        faulted.Trailer.Should().BeNull();
+        faulted.PreviousHandedOn.Should().BeFalse();
+        document.Trailer.GetRaw(PdfName.ID).Should().BeNull();
     }
 
     [Fact]
@@ -2431,6 +2565,59 @@ public class CrossReferenceChainTests
             .Where(f => f.RuleId != PdfValidationRuleIds.XRefCheckedInPart).Select(f => (f.RuleId, f.Message, f.Location.Position));
         cutFindings.Should().Equal(new PdfValidator().Validate(whole).Findings.Select(f => (f.RuleId, f.Message, f.Location.Position)));
         cut.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.TrailerCutByLimit);
+    }
+
+    [Theory]
+    [InlineData("/startxref 1")]
+    [InlineData("/xref 1")]
+    [InlineData("/trailer 1")]
+    [InlineData("(a startxref)")]
+    [InlineData("(a (trailer) \\) xref)")]
+    public void A_keyword_within_a_name_or_a_string_past_a_table_s_fault_neither_ends_nor_starts_its_trailer(string stray)
+    {
+        // Past the middle table's rows, a name or a literal string holds the startxref, xref or trailer keyword: the search
+        // for the table's trailer skips them as the lexer reads them, finds the table's own trailer, merges its /ID and goes
+        // on through its /Prev to the oldest table (#434).
+        var (file, oldest, middle, _) = FaultedTableFiles.Revisions("stray " + stray);
+
+        using var document = PdfDocument.Open(file);
+
+        var faulted = document.Reader.Structure.Sections.Should().ContainSingle(section => section.Offset == middle).Which;
+        faulted.PreviousHandedOn.Should().BeTrue();
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == oldest && section.NamedFrom == middle);
+        document.Trailer.GetRaw(PdfName.ID).Should().BeOfType<PdfArray>();
+    }
+
+    [Theory]
+    [InlineData("8 0 R", true)]
+    [InlineData("{previous}.0", false)]
+    public void A_prev_written_whole_before_a_guard_cut_a_faulted_table_s_trailer_is_judged_as_a_whole_read_judges_it(string prev, bool hidden)
+    {
+        // The faulted table's trailer runs past MaxTrailerLength, its /Prev written whole before the cut: a reference to object
+        // 8, which MaxObjectLength cuts, or a real with no fractional part. The validator says of it what it says of the whole
+        // read: the value written as the specification does not allow, and, where it leads to what a guard hides, that the
+        // older sections were not checked (#434).
+        var (file, _, middle, _) = FaultedTableFiles.Revisions(
+            "stray", prev, trailer: " /Pad (" + new string('p', 70 * 1024) + ")", eight: "(" + new string('e', 2048) + ")");
+        var limits = PdfReaderLimits.Default with { MaxObjectLength = 1024 };
+
+        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits with { MaxTrailerLength = 1024 * 1024 } });
+        using var cut = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
+
+        cut.Reader.Structure.Sections.Should().Contain(section => section.Offset == middle && section.TrailerCutByLimit);
+        var judged = Judged(cut);
+        judged.Should().Equal(Judged(whole));
+        judged.Select(f => f.RuleId).Should().Equal(hidden
+            ? [PdfValidationRuleIds.FileTrailerValueWrong, PdfValidationRuleIds.XRefCheckedInPart]
+            : [PdfValidationRuleIds.FileTrailerValueWrong]);
+
+        static List<(string RuleId, string Message, long? Position)> Judged(PdfDocument document) =>
+        [
+            .. new PdfValidator().Validate(document).Findings
+                .Where(f => f.RuleId == PdfValidationRuleIds.FileTrailerValueWrong ||
+                    (f.RuleId == PdfValidationRuleIds.XRefCheckedInPart && f.Message.Contains("names older sections", StringComparison.Ordinal)))
+                .Select(f => (f.RuleId, f.Message, f.Location.Position)),
+        ];
     }
 
     [Theory]
@@ -4616,14 +4803,14 @@ public class CrossReferenceChainTests
 
     [Theory]
     [InlineData("array")]
-    [InlineData("dictionary")]
     [InlineData("image")]
     [InlineData("stream")]
     public void An_object_a_guard_cut_where_prev_names_a_section_is_a_section_missing_when_it_cannot_be_one(string kind)
     {
-        // The update's /Prev names object 3, which runs past MaxTrailerLength: an array, a dictionary of another type, or a
-        // stream whose dictionary was read whole is no cross-reference stream, cut or not. It was taken for one the guard
-        // cut before it declared itself, and what only the original section indexes read as unknown, with no rebuild.
+        // The update's /Prev names object 3, which runs past MaxTrailerLength: an array, or a stream whose dictionary was read
+        // whole, is no cross-reference stream, cut or not. It was taken for one the guard cut before it declared itself, and
+        // what only the original section indexes read as unknown, with no rebuild. A dictionary the cut leaves open, which may
+        // give a /W past it, whatever its /Type, is the guard's (#429).
         var pad = new string('x', 70 * 1024);
         var builder = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
@@ -4631,7 +4818,6 @@ public class CrossReferenceChainTests
             .WithObject(3, kind switch
             {
                 "array" => "[" + string.Concat(Enumerable.Repeat("0 ", 36 * 1024)) + "]",
-                "dictionary" => $"<< /Type /Annot /Pad ({pad}) >>",
                 "image" => $"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /Length 4 0 R >>\nstream\n{pad}\nendstream",
                 _ => $"<< /Length 4 0 R >>\nstream\n{pad}\nendstream",
             })
@@ -7233,7 +7419,7 @@ public class CrossReferenceChainTests
     [InlineData("a font whose dictionary a lowered guard cuts", 1024, true)]
     [InlineData("a dictionary whose type is no name that a lowered guard cuts before its /W", 1024, true)]
     [InlineData("a dictionary whose type a lowered guard parts", 1024, true)]
-    [InlineData("a font whose type a lowered guard reads before its cut", 1024, false)]
+    [InlineData("a font whose type a lowered guard reads before its cut", 1024, true)]
     [InlineData("a font past white space a guard cuts", 0, true)]
     [InlineData("a font past white space a guard cuts", 1024 * 1024, false)]
     [InlineData("a font past a comment a guard cuts", 0, true)]
@@ -7262,12 +7448,13 @@ public class CrossReferenceChainTests
         // dictionary, a stream whose /W gives a negative width —, which the search stopped at, as at a section the /Prev
         // would read, leaving the stream unread and an older revision of object 7 served. The /Prev keeps its place where a
         // guard cut what is there before it said what it is — before its value starts, or at a < that may open its
-        // dictionary, before its /Type, inside the name it gives, which the parser drops (#279), or before the /W of a
-        // dictionary whose /Type is no name, which declares nothing —, the guard's, and the /XRefStm's search stops there,
-        // leaving it to the /Prev, the naming the guard's too: no report, the index not left incomplete, where the naming
-        // was reported, as if the file were at fault, and what only the stream indexes found by rebuilding the index.
-        // Anywhere else — the end of the file, and a dictionary a guard cut past a /Type that names another type,
-        // among it —, the /Prev looks for its own section nearby, and the search goes on to the stream (#156, #264).
+        // dictionary, before its /Type, inside the name it gives, which the parser drops (#279), before the /W of a
+        // dictionary whose /Type is no name, which declares nothing, or anywhere inside a dictionary, a /Type that names
+        // another type read before the cut, a /W possibly past it (#429) —, the guard's, and the /XRefStm's search stops
+        // there, leaving it to the /Prev, the naming the guard's too: no report, the index not left incomplete, where the
+        // naming was reported, as if the file were at fault, and what only the stream indexes found by rebuilding the index.
+        // Anywhere else — the end of the file among it —, the /Prev looks for its own section nearby, and the search goes on
+        // to the stream (#156, #264).
         var body = four switch
         {
             "a font whose dictionary a guard cuts" => "<< /Pad (" + new string('-', 70_000) + ") /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
@@ -9174,7 +9361,7 @@ public class CrossReferenceChainTests
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.LimitTrailer, PdfDiagnosticCodes.XRefOffsetAdjusted);
         document.Diagnostics[0].Position.Should().Be(at);
         document.Diagnostics[0].Message.Should().Be(Invariant(
-            $"The dictionary of the object read as a cross-reference stream runs past {(maxTrailerLength > 0 ? "256 bytes" : "64 KB")}; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
+            $"The dictionary of the object read where a cross-reference section may lie runs past {(maxTrailerLength > 0 ? "256 bytes" : "64 KB")}; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
         document.Diagnostics[1].Message.Should().Be(Invariant($"The cross-reference section /Prev names at offset {at - 7} was found 7 bytes after it."));
         document.GetObject(new PdfObjectId(10)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
@@ -9194,7 +9381,7 @@ public class CrossReferenceChainTests
         var open = () => PdfDocument.Open(file, new PdfReaderOptions { ThrowOnLimit = true });
 
         open.Should().Throw<PdfLimitExceededException>().Which.Message.Should().Be(
-            "The dictionary of the object read as a cross-reference stream runs past 64 KB; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.");
+            "The dictionary of the object read where a cross-reference section may lie runs past 64 KB; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.");
     }
 
     [Fact]
@@ -9477,6 +9664,9 @@ public class CrossReferenceChainTests
     [InlineData("opens no dictionary")]
     [InlineData("lost its trailer")]
     [InlineData("lost its trailer before a quoted one")]
+    [InlineData("closes with a stray ] and ends a byte past the bytes searched")]
+    [InlineData("gives /Prev as a name's value")]
+    [InlineData("nests 64 levels, a ] closing it")]
     public void A_stream_before_the_one_a_hybrid_table_s_xrefstm_read_is_taken_where_it_comes_nearest_where_its_table_tells_nothing_within_the_bytes_searched(
         string table)
     {
@@ -9489,8 +9679,12 @@ public class CrossReferenceChainTests
         // what follows a trailer keyword that opens no dictionary; or the table lost its trailer, its revision ending at its
         // startxref, though a stream's data past it quote one. None of those trailers gives a /Prev. The stream is taken where it comes nearest, as an older revision's: the chain goes on through it to
         // the oldest table, its own table unread, and what only that table indexes, object 7, reads as null (#156, #333).
+        // Nor does a trailer a stray ] closes, whose end lies past the bytes searched, nor one whose /Prev is a name's value,
+        // the oldest table's offset following it, nor one whose values nest 64 levels deep (#472).
         var (file, oldest, older, _, stream, newest) = table switch
         {
+            "closes with a stray ] and ends a byte past the bytes searched" =>
+                HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, trailerEndsPast: 1, table: "closes with a stray ]"),
             "its trailer ends a byte past the bytes searched" => HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, trailerEndsPast: 1),
             "its trailer starts past the bytes searched" => HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, trailerEndsPast: 70),
             _ => HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, table: table),
@@ -9508,6 +9702,68 @@ public class CrossReferenceChainTests
         Text(document, 5).Should().Be("new five");
         document.GetObject(new PdfObjectId(7)).Should().BeSameAs(PdfNull.Instance);
         document.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_stream_update_gives_way_to_no_older_table_before_it_that_gives_what_its_prev_gives()
+    {
+        // The newest table's /Prev falls 12 bytes into a pure-stream update's stream, whose /Prev names the first table, as the
+        // /Prev of an older update's table, 200 bytes or so before the stream, does. A hybrid revision writes its table past its
+        // stream: the older table, before the stream, tells nothing of it by its /Prev, and the stream is taken where it comes
+        // nearest, object 5 read as it rewrote it and object 8, which only it indexes, found (#472).
+        var (file, oldest, table, older, stream, newest) = HybridFiles.StreamUpdateCopyingAnOlderTablesPrev();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+            ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Stream, older),
+            ("/Prev", XRefSectionState.Read, XRefSectionKind.Table, oldest));
+        Text(document, 5).Should().Be("stream five");
+        Text(document, 8).Should().Be("eight, only in the stream");
+        document.WasRepaired.Should().BeFalse();
+        (older - table).Should().BeLessThan(512);
+    }
+
+    [Theory]
+    [InlineData("/Junk")]
+    [InlineData("-5")]
+    [InlineData("99 0 R")]
+    public void A_stream_that_gives_way_to_its_table_leaves_nothing_its_reading_reported(string prev)
+    {
+        // As above, the table naming the stream through /XRefStm and the oldest table through /Prev; the stream's own /Prev
+        // is no offset. The stream, read first, gives way to its table, and the chain reads it through the table's /XRefStm
+        // alone, which leaves its /Prev unread: what its first reading reported of that /Prev, a section missing, is dropped
+        // with it, and nothing is recorded of it (#472).
+        var (file, _, older, _, _, _) = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderPrevWritten: prev);
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted);
+        document.Reader.Structure.Sections.Should().NotContain(section => section.State == XRefSectionState.NotFound);
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().NotContain(PdfValidationRuleIds.XRefSectionNotFound);
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == older && section.NamedBy == "/XRefStm");
+    }
+
+    [Theory]
+    [InlineData("its checksum wrong")]
+    [InlineData("its /Type given twice")]
+    public void A_stream_that_gives_way_to_its_table_reports_its_own_fault_once_read_again(string fault)
+    {
+        // As above, stream 10's rows Flate-compressed, their checksum wrong, or its dictionary giving /Type twice, and its /Prev
+        // the oldest table's offset. Its first reading reports the fault, then gives way to its table, its reports dropped with
+        // it: its reading again through the table's /XRefStm reports the fault once more, the file's (#472).
+        var checksum = fault == "its checksum wrong";
+        var oldest = HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true).Oldest;
+        var (file, _, older, _, _, _) = checksum
+            ? HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderGivesPrev: true, olderChecksumWrong: true)
+            : HybridFiles.PrevFallingShortOfAnOlderRevisionsStream(olderPrevWritten: Invariant($"{oldest} /Type /XRef"));
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Where(diagnostic => checksum
+                ? diagnostic.Code == PdfDiagnosticCodes.FilterChecksumMismatch
+                : diagnostic.Code.StartsWith("syntax.", StringComparison.Ordinal))
+            .Should().ContainSingle();
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == older && section.NamedBy == "/XRefStm");
     }
 
     [Fact]
@@ -10597,15 +10853,15 @@ public class CrossReferenceChainTests
     [InlineData("a table", "spaces", false, "/XRef", -3, "cut", false)]
     [InlineData("a table", "spaces", false, "/XRef", 5, "cut", false)]
     [InlineData("stream 6", "spaces", false, "/Catalog", 2, "cut", false)]
-    [InlineData("stream 6", "spaces", false, "/Catalog", 12, "missing", false)]
+    [InlineData("stream 6", "spaces", false, "/Catalog", 12, "cut", false)]
     [InlineData("a table", "spaces", false, "/Catalog", 2, "cut", false)]
     [InlineData("stream 6", "spaces", true, "/Catalog", 2, "cut", false)]
-    [InlineData("stream 6", "spaces", true, "/Catalog", 9, "missing", false)]
+    [InlineData("stream 6", "spaces", true, "/Catalog", 9, "cut", false)]
     [InlineData("stream 6", "spaces", true, "/Catalog", 28, "missing", false)]
     [InlineData("stream 6", "spaces", true, "/Catalog", 62, "missing", false)]
     [InlineData("a table", "spaces", true, "/ObjStm", 27, "missing", false)]
     [InlineData("stream 6", "spaces", true, "/Foo /Type /XRef", 2, "cut", false)]
-    [InlineData("stream 6", "spaces", true, "/Foo /Type /XRef", 11, "missing", false)]
+    [InlineData("stream 6", "spaces", true, "/Foo /Type /XRef", 11, "cut", false)]
     [InlineData("stream 6", "spaces", true, "/X#52ef", 3, "cut", false)]
     [InlineData("stream 6", "spaces", true, "/X#52ef", 4, "cut", false)]
     [InlineData("stream 6", "spaces", true, "/#58Ref", 2, "cut", false)]
@@ -10615,9 +10871,9 @@ public class CrossReferenceChainTests
     [InlineData("stream 6", "spaces", true, "/X#52ef", 5, "cut", false)]
     [InlineData("stream 6", "spaces", false, "/X", 0, "read", true)]
     [InlineData("stream 6", "spaces", false, "/X", 0, "missing", true, false)]
-    [InlineData("stream 6", "spaces", false, "/X", 12, "missing", false)]
-    [InlineData("stream 6", "spaces", false, "/X", 2, "missing", false)]
-    [InlineData("stream 6", "spaces", true, "/Catalog", 8, "missing", false)]
+    [InlineData("stream 6", "spaces", false, "/X", 12, "cut", false)]
+    [InlineData("stream 6", "spaces", false, "/X", 2, "cut", false)]
+    [InlineData("stream 6", "spaces", true, "/Catalog", 8, "cut", false)]
     public void A_stream_passed_over_near_a_hybrid_table_s_prev_is_reported_where_no_link_the_chain_read_reaches_it_and_no_trailer_guard_cut_a_dictionary_at_an_offset_the_chain_names(
         string near, string padding, bool oldestNamesOwn, string type, int window, string oldestRead, bool reported, bool data = true)
     {
@@ -10629,13 +10885,13 @@ public class CrossReferenceChainTests
         // /#58Ref, inside a #xx escape; the C of /Catalog; the F of a /Foo given before a /Type /XRef —, the parser drops what
         // the window holds of the name (#279): the dictionary has not said what it is, and the section is the guard's, the
         // chain stopped there, as where the guard cuts the dictionary before its /Type, or past a /Type /XRef read whole
-        // (ADR 34). A name the cut leaves whole reads as written, stream 7 an object of another type, the section missing,
-        // its /Prev not followed, wherever it lies — past the cut, or before it and read: /Catalog or /ObjStm, which may be a
-        // stream whose /W, past the cut or before it, makes it the section where it reads whole (#263); /X, which the reader
-        // does not tell from /XRef parted where the cut comes past the name; the /Foo of a /Type given twice, whose later
-        // value the cut parts or leaves past it. Stream 11 was reported where the cut left a name XRef does not begin with,
-        // the guard's cut laid on the file where stream 7's /Prev names it. Nothing is reported of it now, whatever the cut
-        // left and whatever stream 7 names (#289). Where no guard is reached, the report stands where no link reaches stream
+        // (ADR 34). So is it where the cut leaves the name whole and the dictionary open before its /W — /Catalog, /X, the
+        // /Foo of a /Type given twice, whose later value the cut parts or leaves past it —: the /W past the cut makes a stream
+        // of any /Type the section where it reads whole (#263), and the dictionary has not said it is none (#429). Where its
+        // /W lies before the cut — /Catalog or /ObjStm read past it —, it is an object of another type that gives a /W, the
+        // section missing, its /Prev not followed, wherever it lies (#263). Stream 11 was reported where the cut left a name
+        // XRef does not begin with, the guard's cut laid on the file where stream 7's /Prev names it. Nothing is reported of
+        // it now, whatever the cut left and whatever stream 7 names (#289). Where no guard is reached, the report stands where no link reaches stream
         // 11, the name X included: stream 7 is read as the section whole (#263), and a dictionary of that type alone, no data
         // following it, is no section. Object 8, right before stream 7, opens on the same padding: the search near stream 7
         // tries it, its /XObject cut as stream 7's /Type is, as a place the section may have been moved to, a guess, which
@@ -10784,8 +11040,8 @@ public class CrossReferenceChainTests
     [InlineData("/XRef", 5, "cut")]
     [InlineData("/Catalog", 0, "read")]
     [InlineData("/Catalog", 2, "cut")]
-    [InlineData("/Catalog", 8, "missing")]
-    [InlineData("/Catalog", 9, "missing")]
+    [InlineData("/Catalog", 8, "cut")]
+    [InlineData("/Catalog", 9, "cut")]
     [InlineData("5", 3, "cut")]
     [InlineData("/XRef", 80, "read")]
     public void A_stream_passed_over_near_a_hybrid_table_s_prev_is_reported_where_no_trailer_guard_cut_the_stream_an_older_table_s_xrefstm_names_nor_the_comment_the_newest_table_s_prev_names(
@@ -10798,11 +11054,11 @@ public class CrossReferenceChainTests
         // follows the /Prev of a stream an /XRefStm names: what MaxTrailerLength, lowered, cuts of stream 9's dictionary
         // hides no link the chain would follow. Its cut is what would end the chain there all the same, as it does where it
         // falls before stream 9's /Type, or past a /Type /XRef read whole, or past a /Type that is no name, which declares
-        // nothing, or inside the name its /Type gives — XRef parted, or the C of /Catalog, which the parser drops (#279) —:
-        // the guard's, the chain stopped, the oldest table unread and object 5 null (#264). Where the cut leaves /Catalog
-        // whole, stream 9 is not a cross-reference stream, the /XRefStm names a section missing, and the chain goes on
-        // through the table's /Prev: no stream passed over is reported anywhere in the document, as where the guard's cut
-        // ends the chain (#156, ADR 34). The dashes at the place the newest table's /Prev names make one token,
+        // nothing, or inside the name its /Type gives — XRef parted, or the C of /Catalog, which the parser drops (#279) —,
+        // or past /Catalog whole, the /W that makes stream 9 a section possibly past the cut (#429): the guard's, the chain
+        // stopped, the oldest table unread and object 5 null (#264), no stream passed over reported anywhere in the
+        // document, as where the guard's cut ends the chain (#156, ADR 34). The dashes at the place the newest table's /Prev
+        // names make one token,
         // which the lowered guard cuts too, the guard reported first: no header starts there, and where the guard, lowered
         // less, cuts that token alone, stream 9 is read whole, and no stream passed over is reported all the same. The
         // guard cut the reading at an offset a /Prev names, which may have hidden a /Prev the chain would follow, whatever
@@ -10823,17 +11079,6 @@ public class CrossReferenceChainTests
                     window == 0
                         ? [(PdfDiagnosticCodes.XRefOffsetAdjusted, older), (PdfDiagnosticCodes.XRefStreamPassedOver, own)]
                         : [(PdfDiagnosticCodes.LimitTrailer, named), (PdfDiagnosticCodes.XRefOffsetAdjusted, older)]);
-                Text(document, 5).Should().Be("five");
-                break;
-
-            case "missing":
-                sections.Select(section => (section.NamedBy, section.State, section.Offset)).Skip(3).Should().Equal(
-                    ("/XRefStm", XRefSectionState.NotFound, nine), ("/Prev", XRefSectionState.Read, oldest));
-                document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
-                    (PdfDiagnosticCodes.LimitTrailer, named),
-                    (PdfDiagnosticCodes.XRefOffsetAdjusted, older),
-                    (PdfDiagnosticCodes.LimitTrailer, nine),
-                    (PdfDiagnosticCodes.XRefSectionMissing, nine));
                 Text(document, 5).Should().Be("five");
                 break;
 
@@ -11078,8 +11323,8 @@ public class CrossReferenceChainTests
         validated.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitTrailer).Select(diagnostic => diagnostic.Message).Should().Equal(
             cut
                 ? [maxTrailerLength == JustPastTheHeader
-                    ? Invariant($"The dictionary of the object read as a cross-reference stream runs past {limits.MaxTrailerLength} bytes; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")
-                    : Invariant($"The object read as a cross-reference stream runs past {limits.MaxTrailerLength} bytes before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
+                    ? Invariant($"The dictionary of the object read where a cross-reference section may lie runs past {limits.MaxTrailerLength} bytes; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")
+                    : Invariant($"The object read where a cross-reference section may lie runs past {limits.MaxTrailerLength} bytes before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.")]
                 : []);
         var findings = new PdfValidator().Validate(validated).Findings.Select(finding => finding.RuleId).ToList();
         findings.Contains(PdfValidationRuleIds.XRefCheckedInPart).Should().Be(cut);
@@ -11131,7 +11376,7 @@ public class CrossReferenceChainTests
             (named, XRefSectionState.Malformed, XRefSectionKind.Unknown, true, stream));
         document.Reader.Structure.Sections[^1].Fault.Should().Be("holds object 7, whose value one of the reader's limits cut before it said what it is");
         document.Diagnostics[0].Message.Should().Be(Invariant(
-            $"The object read as a cross-reference stream runs past {(maxTrailerLength == 0 ? "64 KB" : $"{maxTrailerLength} bytes")} before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
+            $"The object read where a cross-reference section may lie runs past {(maxTrailerLength == 0 ? "64 KB" : $"{maxTrailerLength} bytes")} before it says what it is; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
 
         if (named == "startxref")
         {
@@ -11176,8 +11421,9 @@ public class CrossReferenceChainTests
         // past the header. However the value goes on past the cut — 12 may start a reference there —, it is no dictionary,
         // and the object no cross-reference stream: the section is the file's to lack, read as the bound raised reads it,
         // the guard reported first. The /Prev's search near the offset takes the older table, and serves object 5's old
-        // revision; the /XRefStm leaves the stream to the /Prev; startxref has the index rebuilt, and is said to be wrong
-        // (#289, ADR 34). A lowered bound is counted past the leading zeros of the header's number, as above.
+        // revision; the /XRefStm leaves the stream to the /Prev; startxref has the index rebuilt, and is said to be wrong,
+        // the section it names reported missing beside the guard, which lost no section: it was withheld wherever a guard
+        // was met (#289, #435, ADR 34). A lowered bound is counted past the leading zeros of the header's number, as above.
         var zeros = maxTrailerLength == 0 ? 0 : LeadingZeros;
         maxTrailerLength += zeros;
         var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, AfterStreamSevensHeader(afterHeader), zeros);
@@ -11188,15 +11434,11 @@ public class CrossReferenceChainTests
 
         document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset, section.Fault))
             .Should().Equal(whole.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset, section.Fault)));
-        // The guard's report stands in for the report of the section startxref names as missing: the reader withholds that
-        // report wherever a guard was met, though this cut lost no section (#435).
         document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
-            whole.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position))
-                .Where(diagnostic => diagnostic.Code != PdfDiagnosticCodes.XRefSectionMissing)
-                .Prepend((PdfDiagnosticCodes.LimitTrailer, stream)));
+            whole.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Prepend((PdfDiagnosticCodes.LimitTrailer, stream)));
         whole.Diagnostics.Select(diagnostic => diagnostic.Code).Contains(PdfDiagnosticCodes.XRefSectionMissing).Should().Be(named == "startxref");
         document.Diagnostics[0].Message.Should().Be(Invariant(
-            $"The object read as a cross-reference stream runs past {(maxTrailerLength == 0 ? "64 KB" : $"{maxTrailerLength} bytes")}; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
+            $"The object read where a cross-reference section may lie runs past {(maxTrailerLength == 0 ? "64 KB" : $"{maxTrailerLength} bytes")}; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
         Text(document, 5).Should().Be(named == "startxref" ? "new five" : "old five").And.Be(Text(whole, 5));
         document.WasRepaired.Should().Be(named == "startxref").And.Be(whole.WasRepaired);
         document.Reader.ChainStoppedByGuard.Should().BeFalse();
@@ -11209,6 +11451,161 @@ public class CrossReferenceChainTests
                 _ => PdfValidationRuleIds.XRefHybridStreamWrong,
             });
         findings.Should().Equal(new PdfValidator().Validate(whole).Findings.Select(finding => finding.RuleId));
+    }
+
+    [Theory]
+    [InlineData("startxref", "/W")]
+    [InlineData("startxref", "/Type /XRef")]
+    [InlineData("/Prev", "/W")]
+    [InlineData("/Prev", "/Type /XRef")]
+    [InlineData("/XRefStm", "/W")]
+    [InlineData("/XRefStm", "/Type /XRef")]
+    public void A_dictionary_a_trailer_guard_cuts_open_past_a_type_of_another_type_at_an_offset_the_chain_names_is_the_guard_s_section(
+        string named, string pastTheCut)
+    {
+        // Cross-reference stream 7's dictionary opens with /Type /Foo, then 70,000 spaces, which run past the default 64 KB of
+        // MaxTrailerLength, before its /W — or before a second /Type, /XRef, its /W past it too. Read whole, any /W makes a
+        // stream of any /Type the section where the chain names it (#263), and a key given twice keeps its last value: the
+        // stream is the section. What the reading met before the cut says the object is of another type, but what lies past
+        // the cut may make it the section: the guard's, cut where it is named and not looked for nearby, as a dictionary cut
+        // before its /Type is, the chain ending there. The /Prev's search near the offset read past the guard and took the
+        // older table, serving object 5's old revision, the validator charging the file with the shift; the /XRefStm left the
+        // stream to the /Prev, said wrong; startxref was said to be wrong. Where startxref names the place, the index is
+        // rebuilt as the document opens, as for any guard that leaves the chain no section (#429, ADR 34).
+        var type = "/Type /Foo" + new string(' ', 70_000) + (pastTheCut == "/W" ? string.Empty : "/Type /XRef");
+        var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, string.Empty, type: type);
+        using var document = PdfDocument.Open(file);
+        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } });
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Last().Should().Be(
+            (named, XRefSectionState.Malformed, XRefSectionKind.Unknown, true, stream));
+        document.Reader.Structure.Sections[^1].Fault.Should().Be("holds object 7, whose dictionary one of the reader's limits cut before it declared a cross-reference stream");
+        document.Diagnostics[0].Should().BeEquivalentTo(new
+        {
+            Code = PdfDiagnosticCodes.LimitTrailer,
+            Position = stream,
+            Message = "The dictionary of the object read where a cross-reference section may lie runs past 64 KB; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it.",
+        });
+
+        if (named == "startxref")
+        {
+            document.Reader.Structure.Sections.Should().ContainSingle();
+            document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Contain(PdfDiagnosticCodes.XRefRebuilt).And.NotContain(PdfDiagnosticCodes.XRefSectionMissing);
+            Text(document, 5).Should().Be("new five");
+            document.WasRepaired.Should().BeTrue();
+        }
+        else
+        {
+            document.Reader.Structure.Sections.Should().HaveCount(2);
+            document.Diagnostics.Should().ContainSingle();
+            document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance, "only the sections past the guard index object 5");
+            Text(document, 4).Should().Be("four");
+            document.WasRepaired.Should().BeFalse();
+        }
+
+        document.Reader.ChainStoppedByGuard.Should().Be(named != "startxref");
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefCheckedInPart);
+
+        whole.Reader.Structure.Sections.Should().Contain(section => section.NamedBy == named && section.State == XRefSectionState.Read && section.Kind == XRefSectionKind.Stream);
+        Text(whole, 5).Should().Be("new five");
+    }
+
+    [Theory]
+    [InlineData("startxref")]
+    [InlineData("/Prev")]
+    [InlineData("/XRefStm")]
+    public void A_dictionary_of_another_type_a_trailer_guard_cuts_only_past_its_end_at_an_offset_the_chain_names_is_judged_as_read_whole(string named)
+    {
+        // As above, but object 7's value is the dictionary << /Type /Foo >>, closed before the 70,000 spaces past which the
+        // cross-reference stream's dictionary would follow: the cut hides only what follows it, its keys read whole, and no
+        // /W past them makes the object a section. It is no cross-reference stream, the file's to lack, read as the bound
+        // raised reads it, the guard reported first: the /Prev's search near the offset takes the older table, the /XRefStm
+        // leaves the stream to the /Prev, and startxref has the index rebuilt (#429, ADR 34).
+        var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, string.Empty, type: "/Type /Foo >>" + new string(' ', 70_000) + "<<");
+        using var document = PdfDocument.Open(file);
+        using var whole = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 128 * 1024 } });
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset, section.Fault))
+            .Should().Equal(whole.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset, section.Fault)));
+        document.Diagnostics[0].Should().BeEquivalentTo(new { Code = PdfDiagnosticCodes.LimitTrailer, Position = stream });
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Contains(PdfDiagnosticCodes.XRefSectionMissing).Should().Be(named == "startxref");
+        Text(document, 5).Should().Be(named == "startxref" ? "new five" : "old five").And.Be(Text(whole, 5));
+        document.Reader.ChainStoppedByGuard.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("/Prev", 7, 7)]
+    [InlineData("/Prev", 7, 14)]
+    [InlineData("/Prev", 7, 21)]
+    [InlineData("/Prev", 8, 7)]
+    [InlineData("/Prev", 8, 14)]
+    [InlineData("/Prev", 8, 21)]
+    [InlineData("/XRefStm", 7, 7)]
+    [InlineData("/XRefStm", 8, 14)]
+    [InlineData("/XRefStm", 8, 21)]
+    public void A_place_the_search_near_an_offset_tries_that_a_trailer_guard_cuts_before_it_says_what_it_is_ends_the_search_for_the_guard(
+        string named, int shift, int maxTrailerLength)
+    {
+        // The newest table names stream 7 through /Prev or /XRefStm 7 or 8 bytes past its header, on the end of line after obj
+        // or on its <<, where no section starts. The search near the offset comes first to stream 7's header, which
+        // MaxTrailerLength cuts — 7, 14 or 21 bytes past the leading zeros of the header's number, which keep the bound past
+        // the newest table's trailer (#379) —: at obj, before its value says what it is, past <<, or past /Type, before its
+        // value. The place was dropped with its guard, unreported, and the search took the older table 209 bytes farther
+        // off, serving object 5's old revision, the validator charging the file with the shift — or, past the /XRefStm, left
+        // the stream to the /Prev and said that naming wrong. What lies past the cut may be the section moved there: the
+        // guard's, which keeps its report, and the search ends there, the section cut where it was named and the chain ending
+        // at it, as where the guard cuts it at the offset named (#429, ADR 34). The bound raised finds stream 7 moved.
+        var (file, _, stream, _) = NearbyFiles.StreamNearAnOlderTable(named, string.Empty, LeadingZeros, LeadingZeros + shift);
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = LeadingZeros + maxTrailerLength } });
+        using var whole = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, false, document.Reader.Structure.Sections[0].Offset),
+            (named, XRefSectionState.Malformed, XRefSectionKind.Unknown, true, stream + LeadingZeros + shift));
+        document.Reader.Structure.Sections[^1].Fault.Should().Be(Invariant($"lies where one of the reader's limits cut the place it may have been moved to, at offset {stream}"));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.LimitTrailer, stream));
+        document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance, "only the sections past the guard index object 5");
+        Text(document, 4).Should().Be("four");
+        document.WasRepaired.Should().BeFalse();
+        document.Reader.ChainStoppedByGuard.Should().BeTrue();
+        new PdfValidator().Validate(document).Findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefCheckedInPart);
+
+        whole.Reader.Structure.Sections[1].Should().BeEquivalentTo(new { NamedBy = named, State = XRefSectionState.Relocated, Kind = XRefSectionKind.Stream, Offset = stream });
+        whole.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.XRefOffsetAdjusted, stream));
+        Text(whole, 5).Should().Be("new five");
+    }
+
+    [Fact]
+    public void A_place_the_search_near_an_offset_tries_that_a_trailer_guard_cuts_before_it_says_what_it_is_throws_under_throw_on_limit()
+    {
+        // As above, past the /Prev, under ThrowOnLimit: the guard throws as the document opens, where the search took the older
+        // table, nothing thrown (#429).
+        var (file, _, _, _) = NearbyFiles.StreamNearAnOlderTable("/Prev", string.Empty, LeadingZeros, LeadingZeros + 8);
+
+        var open = () => PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = LeadingZeros + 14 }, ThrowOnLimit = true });
+
+        open.Should().Throw<PdfLimitExceededException>().Which.Message.Should().Be(Invariant(
+            $"The dictionary of the object read where a cross-reference section may lie runs past {LeadingZeros + 14} bytes; only what lies within it was read. Raise PdfReaderLimits.MaxTrailerLength to read past it."));
+    }
+
+    [Fact]
+    public void A_place_near_a_hybrid_table_s_prev_that_a_trailer_guard_cuts_before_it_says_what_it_is_ends_the_search_for_the_guard()
+    {
+        // Object 12, 7 bytes past the offset the table's /Prev names, past the stream its /XRefStm read, is a dictionary that
+        // gives no /Type, whose /Pad of 300 bytes runs past a MaxTrailerLength of 256: what lies past the cut may make it the
+        // section moved there, a /W or a /Type /XRef. It was dropped with its guard, unreported, and the search took stream 6
+        // beyond it, which the /XRefStm read. The search ends there, the section the guard's where the /Prev names it, the
+        // chain ending at it (#429, ADR 34).
+        var (file, _, stream, at, newest) = HybridFiles.PrevFallingShortOfAPlaceBesideTheStream("stream 12", "/Pad (" + new string('.', 300) + ") ");
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = 256 } });
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.CutByLimit, section.Offset)).Should().Equal(
+            ("startxref", XRefSectionState.Read, XRefSectionKind.Table, false, newest),
+            ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, false, stream),
+            ("/Prev", XRefSectionState.Malformed, XRefSectionKind.Unknown, true, at - 7));
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.LimitTrailer, at));
+        document.Reader.ChainStoppedByGuard.Should().BeTrue();
+        document.WasRepaired.Should().BeFalse();
     }
 
     [Theory]
@@ -11266,39 +11663,45 @@ public class CrossReferenceChainTests
     [InlineData(100, false)]
     [InlineData(0, true)]
     [InlineData(85, true)]
-    public void A_stream_passed_over_near_a_hybrid_table_s_prev_is_reported_beside_a_place_the_search_drops_whether_or_not_a_trailer_guard_cut_it(
+    public void A_stream_passed_over_near_a_hybrid_table_s_prev_is_reported_beside_a_place_the_search_drops_and_left_to_a_trailer_guard_that_cuts_the_place(
         int maxTrailerLength, bool commentParted)
     {
         // Past the stream the table's /XRefStm read, the table's /Prev falls 20 bytes short of object 9, of /Type /XRef, which
         // gives no /Prev: the search passes it over as possibly the table's own, the stream the /XRefStm read with it, and
-        // tries object 13 next, before that stream, a dictionary that gives a /W and no /Type, then a /Pad string: read whole,
-        // or cut inside the string by MaxTrailerLength lowered to 100, the guard reported, it gives only a /W, says nothing of
-        // what it is, and is dropped. So is it where a comment of 80 dashes parts its header's tokens, which MaxTrailerLength
-        // lowered to 85 cuts, the guard reported, no object read there. The search takes the oldest table, and object 9,
-        // which no link the chain read reaches, is reported. A place the search tries is a guess: what the guard cut there,
-        // a dictionary or a header, hides no link the chain names, and withholds nothing, as a guard's cut of what lies at
-        // an offset the chain names does (#156, ADR 34).
+        // tries object 13 next, before that stream, a dictionary that gives a /W and no /Type, then a /Pad string. Read whole,
+        // it gives only a /W, says nothing of what it is, and is dropped; so is it where a comment of 80 dashes parts its
+        // header's tokens. The search takes the oldest table, and object 9, which no link the chain read reaches, is
+        // reported. Where MaxTrailerLength, lowered to 100, cuts it inside the string, or, lowered to 85, cuts its header,
+        // what lies past the cut may make it the section moved there — a /Type /XRef — or no section: the guard's, reported,
+        // and the search ends there, the section the guard's where the /Prev names it, the chain ending at it and object 9
+        // left to the guard. The place was dropped with the search going on past the guard to the oldest table, serving
+        // object 5 (#156, #429, ADR 34).
         var (file, oldest, padded, stream, place, newest) = HybridFiles.PrevFallingShortOfAPlacePastAPaddedDictionaryAndTheStream(
             commentParted ? "13 0 %" + new string('-', 80) + "\nobj" : "13 0 obj");
         var limits = maxTrailerLength == 0 ? PdfReaderLimits.Default : PdfReaderLimits.Default with { MaxTrailerLength = maxTrailerLength };
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = limits });
-        var expected = new List<(string Code, long Position)>();
 
-        if (maxTrailerLength != 0)
+        if (maxTrailerLength == 0)
         {
-            expected.Add((PdfDiagnosticCodes.LimitTrailer, padded));
+            document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
+                ("startxref", XRefSectionState.Read, newest),
+                ("/XRefStm", XRefSectionState.Read, stream),
+                ("/Prev", XRefSectionState.Relocated, oldest));
+            document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+                (PdfDiagnosticCodes.XRefOffsetAdjusted, oldest), (PdfDiagnosticCodes.XRefStreamPassedOver, place));
+            Text(document, 5).Should().Be("old five");
+        }
+        else
+        {
+            document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.CutByLimit)).Should().Equal(
+                ("startxref", XRefSectionState.Read, false),
+                ("/XRefStm", XRefSectionState.Read, false),
+                ("/Prev", XRefSectionState.Malformed, true));
+            document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal((PdfDiagnosticCodes.LimitTrailer, padded));
+            document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance, "only the oldest table, past the guard, indexes object 5");
         }
 
-        expected.Add((PdfDiagnosticCodes.XRefOffsetAdjusted, oldest));
-        expected.Add((PdfDiagnosticCodes.XRefStreamPassedOver, place));
-
-        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Offset)).Should().Equal(
-            ("startxref", XRefSectionState.Read, newest),
-            ("/XRefStm", XRefSectionState.Read, stream),
-            ("/Prev", XRefSectionState.Relocated, oldest));
-        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(expected);
-        document.Reader.ChainStoppedByGuard.Should().BeFalse();
-        Text(document, 5).Should().Be("old five");
+        document.Reader.ChainStoppedByGuard.Should().Be(maxTrailerLength != 0);
         document.WasRepaired.Should().BeFalse();
     }
 
@@ -12622,6 +13025,26 @@ public class CrossReferenceChainTests
             diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost || diagnostic.Code == PdfDiagnosticCodes.XRefChainCycle);
         document.Reader.Structure.LoopOffset.Should().Be(-1);
         document.Reader.Structure.Sections.Should().HaveCount(3).And.Subject.Last().Offset.Should().Be(table);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(-6)]
+    public void A_table_s_prev_stale_at_its_own_revision_s_stream_is_told_where_a_newer_table_copies_the_xrefstm(int prevFrom)
+    {
+        // The file of the test above, the table giving stream 11 a row in use and its /Prev naming the stream, the end of line
+        // before it or its %%EOF, and a newer update whose table copies the /XRefStm: the chain reads the stream through the
+        // copy first, and the table before the faulted one only names it again. The row tells the stream the table's own
+        // revision's all the same: the /Prev is stale, the search near it passes the stream over and finds the oldest table,
+        // and no stream is reported lost (#471).
+        var (file, oldest, _, _, _) = HybridFiles.UpdateWritingItsStreamBeforeItsTables(prevFrom, "in use", copied: true);
+        using var document = PdfDocument.Open(file);
+
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamLost);
+        document.Reader.Structure.Sections.Should().Contain(section => section.Offset == oldest && section.State == XRefSectionState.Relocated);
+        Text(document, 4).Should().Be("four");
+        document.WasRepaired.Should().BeFalse();
     }
 
     [Fact]
