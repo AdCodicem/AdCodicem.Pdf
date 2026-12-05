@@ -315,11 +315,32 @@ class PlanningDependencies(unittest.TestCase):
         actions = sync_tracking.plan_dependencies({Dependency(60, 55), Dependency(60, 56)},
                                                   {Dependency(60, 56), Dependency(61, 60)})
         self.assertEqual([(a.kind, a.number, a.fields) for a in actions],
-                         [("create", 60, {"blocking": 55}), ("delete", 61, {"blocking": 60})])
-        self.assertEqual(actions[0].what, "#60 blocked by #55")
+                         [("delete", 61, {"blocking": 60}), ("create", 60, {"blocking": 55})])
+        self.assertEqual(actions[1].what, "#60 blocked by #55")
 
     def test_changes_nothing_when_github_matches(self):
         self.assertEqual(sync_tracking.plan_dependencies({Dependency(2, 1)}, {Dependency(2, 1)}), [])
+
+    def test_keeps_at_most_the_blockers_github_holds_open_ones_first_then_the_lowest_numbers(self):
+        bound = sync_tracking.MAX_BLOCKED_BY
+        blockers = list(range(1, bound + 4))
+        closed = {1, 2, 3, 50}
+        issues = [issue(number, state="closed" if number in closed else "open") for number in blockers]
+        issues.append(issue(1000, "Blocked by: " + ", ".join(f"#{number}" for number in blockers), state="closed"))
+        wanted, ignored = sync_tracking.wanted_dependencies(issues)
+        self.assertEqual(len(wanted), bound)
+        self.assertEqual({Dependency(1000, number) for number in blockers} - wanted,
+                         {Dependency(1000, number) for number in (2, 3, 50)})
+        self.assertEqual(ignored,
+                         [f"#1000: GitHub holds at most {bound} issues blocking one; 3 left out: #2, #3, #50"])
+
+    def test_leaves_an_issue_at_github_s_bound_whole(self):
+        bound = sync_tracking.MAX_BLOCKED_BY
+        issues = [issue(number) for number in range(1, bound + 1)]
+        issues.append(issue(1000, "Blocked by: " + ", ".join(f"#{number}" for number in range(1, bound + 1))))
+        wanted, ignored = sync_tracking.wanted_dependencies(issues)
+        self.assertEqual(len(wanted), bound)
+        self.assertEqual(ignored, [])
 
 
 class FakeGitHub:
@@ -364,10 +385,10 @@ class SyncingDependencies(unittest.TestCase):
         summary: list[str] = []
         sync_tracking.sync_dependencies(github, dry_run=False, summary=summary)
         self.assertEqual(github.sent, [
-            ("POST", "/issues/60/dependencies/blocked_by", {"issue_id": 1055}),
             ("DELETE", "/issues/60/dependencies/blocked_by/1056", None),
+            ("POST", "/issues/60/dependencies/blocked_by", {"issue_id": 1055}),
         ])
-        self.assertEqual(summary, ["- dependency create: #60 blocked by #55", "- dependency delete: #60 blocked by #56"])
+        self.assertEqual(summary, ["- dependency delete: #60 blocked by #56", "- dependency create: #60 blocked by #55"])
 
     def test_a_dry_run_changes_nothing(self):
         github = FakeGitHub([issue(55), issue(60, "Blocked by: #55")], {})
