@@ -42,8 +42,8 @@ jobs:
   # against it. A push publishes nothing, and needs no version.
   version:
     name: compute the version
-    # The nuget environment deploys from main only. A dispatch from another branch stops here, rather than
-    # after the tests.
+    # This ref check, and the plan job's, are what tie publishing to main: the nuget environment's deployment
+    # setting also admits v* tags (#178). A dispatch from another branch stops here, rather than after the tests.
     if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10

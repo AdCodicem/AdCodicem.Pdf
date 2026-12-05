@@ -181,6 +181,10 @@ Two environments (Settings → Environments), each named by its policy:
   This is the approval of a stable release: the dispatch starts the workflow, and the job that holds the
   credentials waits for it.
 
+The setting `GOVERNANCE.md` records for both environments also admits `v*` tags, which no workflow deploys from;
+narrowing it to `main` is #178. Until then, what keeps a preview on `main` is `preview.yml`'s own ref check, and
+what holds a stable release is the required reviewer.
+
 **No secret is involved in publishing.** `NuGet/login` requires a `user`, because OIDC proves the run is
 authorized without saying which account the short-lived key belongs to, and that account name is
 `AdCodicem` — the owner of this repository, the prefix of every package, and public on every page nuget.org
@@ -301,7 +305,8 @@ and the attestation of an assembly restored from nuget.org names the run that bu
   next commit on `main` moves the number.
 - **The plan failed because a version "was packed from …, which is not an ancestor of …".** A version on
   nuget.org, from the last stable tag on, was packed from a commit `main` does not have: a preview pushed from a
-  branch, which the `nuget` environment limited to `main` prevents (#178), or a rewritten history. Every run
+  branch whose copy of `preview.yml` dropped its ref check, which only the `nuget` environment limited to `main` would
+  prevent (#178), or a rewritten history. Every run
   fails until a stable release raises the floor above it, or the version is accounted for by hand; unlisting it
   does not help, since the gate reads unlisted versions too.
 - **The pack failed on the API baseline (`CP0001` and the like).** The commits since the last release are
@@ -448,8 +453,8 @@ Without them the release job stops at its first step, before anything is publish
 | "Require contributors to sign off on web-based commits" | Settings → General | A merge or an edit made in the web interface carries a sign-off, as the `DCO` check asks of every other commit |
 | "Require actions to be pinned to a full-length commit SHA" | Settings → Actions → General | No workflow can run an action by tag |
 | The ruleset `main`: no deletion, no force push, linear history, pull requests only, squash only, review threads resolved, no approval required, the required status checks below, not strict. Bypass: the release App, *Always allow*; the Admin role, *For pull requests only* | Settings → Rules → Rulesets | Every change, bots' included, lands through a pull request whose checks passed. The release App pushes the release commit and the tag |
-| The ruleset `main-human-gates`: the same checks, strict (the branch up to date with `main`), plus **`CodeQL`**, code quality (errors) and code coverage (61 % at least). Exempt: the release App and the Renovate App | Settings → Rules → Rulesets | People meet the whole bar; the two bots meet `main`'s, so a Renovate update merges without being rebased onto `main` first |
-| Required status checks **`gate`**, **`pr-title`**, **`pre-commit`** and **`workflows`**, and **`CodeQL`** in `main-human-gates` | Both rulesets | `gate` succeeds only when every job of `ci.yml` has. The checks are job names: renaming one leaves every pull request waiting for a check that never reports |
+| The ruleset `main-human-gates`: the same checks, strict (the branch up to date with `main`), plus code quality (errors) and code coverage (61 % at least). Exempt: the release App and the Renovate App | Settings → Rules → Rulesets | People meet the whole bar; the two bots meet `main`'s, so a Renovate update merges without being rebased onto `main` first |
+| Required status checks **`gate`**, **`pr-title`**, **`pre-commit`**, **`workflows`** and **`CodeQL`** | Both rulesets | `gate` succeeds only when every job of `ci.yml` has. The checks are job names: renaming one leaves every pull request waiting for a check that never reports |
 | Discussions, Sponsors | Settings → Features, and the GitHub account | The discussion template and `FUNDING.yml` |
 
 ## The documentation site

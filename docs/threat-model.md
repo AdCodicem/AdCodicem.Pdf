@@ -671,8 +671,8 @@ Known gaps:
 - **The core has no dependency** (invariant 1): it references no package and no other project. `ci.yml` fails a pull
   request whose packed core declares a dependency in its nuspec; a native one, through `[DllImport]`, is kept out by
   review alone ([#179]). The AOT and trimming analyzers run, warnings fail the build, and unsafe code is off.
-- **Workflows** declare read-only permissions at their top and raise one per job where needed. Every action is pinned to
-  a commit SHA. CI and the commit checks run on `pull_request`, so a fork's pull request gets no secret and no write
+- **Workflows** declare no permission at their top (`permissions: {}`; `scorecards.yml` `read-all`) and grant each job
+  the ones it needs. Every action is pinned to a commit SHA. CI and the commit checks run on `pull_request`, so a fork's pull request gets no secret and no write
   token. No workflow runs on `pull_request_target`, and a dispatch's inputs reach `run:` through `env:` only.
 - **Dependency updates come from Renovate** ([ADR 55](adr/0055-renovate-replaces-dependabot-for-dependency-updates.md)),
   a self-hosted GitHub App with write access to the repository, whose key lives in the maintainer's private runner. It
@@ -697,19 +697,19 @@ Known gaps:
 - **Test data is pinned**: remote corpus documents by size and SHA-256, the Arlington model by a lock file a test
   checks.
 - **Measured, not asserted**: OpenSSF Scorecard runs weekly and on every push to `main`; CodeQL runs on every pull
-  request and push, from `codeql.yml`, and the `main-human-gates` ruleset requires its check; zizmor lints the workflows
-  in the required `workflows` check. The repository's own threats are in the
+  request and push, from `codeql.yml`, and both the `main` and `main-human-gates` rulesets require its check; zizmor
+  lints the workflows in the required `workflows` check. The repository's own threats are in the
   [security assessment](security-assessment.md).
 
 Known gaps:
 
 - [#177] The qpdf referee's and the commitlint action's images are pinned by tag, not by digest.
-- [#178] A branch can publish a package without review: nothing ties the `nuget` environment to `main`.
+- [#178] A branch can publish a package without review: what ties a preview to `main` is `preview.yml`'s own ref
+  check, which a branch's copy of the workflow can drop. The environments' deployment setting, as `GOVERNANCE.md`
+  records it, admits `main` and `v*` tags, though no workflow deploys from a tag.
 - [#179] Only the packed nuspec is checked for a dependency of the core: not the assembly's references, a
   `FrameworkReference` or a `[DllImport]`.
 - [#43] The NuGet restore is not locked.
-- [#41] The release App on the ruleset's bypass list, and the CI checks required by name, are settings the maintainer
-  has yet to make; until then the stable release stops at its first step.
 - [#44] The project has no OpenSSF Best Practices badge.
 - [#195] The corpus build's Python producers are pinned by version, without hashes, and the packages they pull in are
   not pinned.
@@ -819,7 +819,6 @@ before it writes code.
 [#36]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/36
 [#37]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/37
 [#38]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/38
-[#41]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/41
 [#43]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/43
 [#44]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/44
 [#47]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/47
