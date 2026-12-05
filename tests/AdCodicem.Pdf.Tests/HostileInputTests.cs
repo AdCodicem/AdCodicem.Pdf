@@ -26,8 +26,8 @@ public class HostileInputTests
     public void Named_destinations_cycling_through_more_leaves_than_the_cache_holds_read_each_leaf_about_once(string destination)
     {
         // 65 leaves of 500 named destinations each, opened with a cache of 64 objects, and 20,000 references that name them
-        // leaf after leaf: reading a leaf again for each reference cost their count times a leaf's length (#575). What the
-        // walk keeps of each destination is as small as it is, and no leaf is read again for a reference.
+        // leaf after leaf: reading a leaf again for each reference would cost their count times a leaf's length. The walk
+        // judges each destination once, when its key is read, and keeps the verdict (#575).
         const int Leaves = 65;
         const int Pairs = 500;
         var builder = new TestPdfBuilder()
@@ -59,37 +59,6 @@ public class HostileInputTests
         (source.BytesRead - before).Should().BeLessThan(8L * file.Length, "the walk reads each leaf about once, and the link with its 20,000 actions a few times");
     }
 
-    [Fact]
-    public void Named_destinations_no_viewer_takes_are_read_again_within_a_bound_past_which_they_are_left_unjudged()
-    {
-        // 65 leaves of 50 named destinations each, every one an array of eight values, which no viewer takes, opened with a
-        // cache of 64 objects, and 15,000 references that name them leaf after leaf: each such destination is read again
-        // where it is written, its leaf with it, and past about a million values read again the rest are left unjudged.
-        const int Leaves = 65;
-        const int Pairs = 50;
-        const int References = 15_000;
-        var builder = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [4 0 R] >>")
-            .WithObject(10, "<< /Kids [" + string.Join(' ', Enumerable.Range(11, Leaves).Select(number => number + " 0 R")) + "] >>");
-
-        for (var leaf = 0; leaf < Leaves; leaf++)
-        {
-            var names = string.Join(' ', Enumerable.Range(0, Pairs).Select(pair => string.Create(CultureInfo.InvariantCulture, $"(k{leaf:D2}_{pair:D2}) [3 0 R /Zoom 1 2 3 4 5 6]")));
-            builder.WithObject(11 + leaf, "<< /Limits [(a) (z)] /Names [" + names + "] >>");
-        }
-
-        var actions = string.Join(string.Empty, Enumerable.Range(1, References - 1).Select(index => string.Create(CultureInfo.InvariantCulture, $"<< /S /GoTo /D (k{index % Leaves:D2}_{index / Leaves % Pairs:D2}) >>")));
-        builder.WithObject(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /GoTo /D (k00_00) /Next [" + actions + "] >> >>");
-        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1), PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
-        document.Reader.SettleIndex();
-
-        var walk = NavigationWalk.Run(document, PageTreeWalk.Run(document));
-
-        walk.UnresolvedNames.Total.Should().Be(0);
-        walk.InvalidTargets.Total.Should().BeInRange(5_000, References - 1, "about 10,000 leaves of a hundred values are read again before the bound");
-    }
 
     /// <summary>
     /// The longest a read of a hostile input may take, in the processor time of the thread that reads it, which waiting for

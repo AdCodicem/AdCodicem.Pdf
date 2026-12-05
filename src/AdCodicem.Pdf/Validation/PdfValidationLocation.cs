@@ -16,8 +16,9 @@ namespace AdCodicem.Pdf.Validation;
 /// </para>
 /// <para>
 /// An object the page names by reference — an annotation, a content stream, a font of its own, a <c>/Resources</c>
-/// dictionary written as an object — is located as itself, without the page; and so is an object a finding about where
-/// the file places it names — the cross-reference rules', a stream's length —, with the offset, whatever it is.
+/// dictionary written as an object — is located as itself, without the page; and so is an object the cross-reference
+/// rules or the stream rules name, with its offset, whatever it is. <c>object.endobj-missing</c> gives the offset and,
+/// for a page, the page.
 /// </para>
 /// </remarks>
 public readonly record struct PdfValidationLocation

@@ -482,10 +482,10 @@ public class HostileInputMemoryTests
     [Fact]
     public void The_navigation_walk_keeps_no_named_destination_past_the_reference_that_asks_for_it()
     {
-        // A name tree of 300 nodes in a chain, each naming 100 destinations written in the node, as a word processor writes one
-        // per heading, opened with a cache of 64 objects; a link on the page names one of them. The walk kept every key with
-        // its value as written for the whole walk, memory that followed the name tree (#575). It keeps each key with where the
-        // tree defines it, and reads a destination again where a reference names it.
+        // A name tree of 300 nodes in a chain, each naming 100 destinations written in the node, each a dictionary that gives
+        // its /D and more, opened with a cache of 64 objects; a link on the page names one of them. The walk kept every key with
+        // its value as written for the whole walk, memory that followed the name tree (#575). It keeps each key with the
+        // verdict its destination earned, nothing for a sound one.
         const int Chain = 300;
         var zeros = string.Join(' ', Enumerable.Repeat("0", 50));
         var builder = new TestPdfBuilder()
@@ -496,7 +496,7 @@ public class HostileInputMemoryTests
 
         for (var node = 10; node < 10 + Chain; node++)
         {
-            var names = string.Join(' ', Enumerable.Range(0, 100).Select(index => string.Create(CultureInfo.InvariantCulture, $"(n{node - 10:D3}{index:D3}) [3 0 R /Zoom {zeros}]")));
+            var names = string.Join(' ', Enumerable.Range(0, 100).Select(index => string.Create(CultureInfo.InvariantCulture, $"(n{node - 10:D3}{index:D3}) << /D [3 0 R /Fit] /Notes [{zeros}] >>")));
             var kids = node + 1 < 10 + Chain ? string.Create(CultureInfo.InvariantCulture, $"/Kids [{node + 1} 0 R] ") : string.Empty;
             builder.WithObject(node, string.Create(CultureInfo.InvariantCulture, $"<< {kids}/Limits [(a) (z)] /Names [{names}] >>"));
         }
@@ -509,7 +509,7 @@ public class HostileInputMemoryTests
         var walk = Validation.NavigationWalk.Run(document, pages);
         var kept = GC.GetTotalMemory(forceFullCollection: true) - before;
 
-        walk.InvalidTargets.Total.Should().Be(1, "the destination the link names is read again, and judged");
+        walk.InvalidTargets.Total.Should().Be(0, "the destination the link names is sound");
         walk.UnresolvedNames.Total.Should().Be(0);
         kept.Should().BeLessThan(12L * 1024 * 1024, "what stays is the keys and the nodes the reader keeps, not every value met");
         GC.KeepAlive(walk);
