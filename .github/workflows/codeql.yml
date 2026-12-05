@@ -2,7 +2,8 @@ name: codeql
 
 # Advanced setup, so that each pull request gets a `CodeQL` check, which both the main and main-human-gates
 # rulesets require, the Renovate App's updates included: it fails on new alerts at or above the repository's
-# threshold, compared with main, honors dismissed alerts, and a `neutral` result counts as passing. This reverses T35 (docs/adr/README.md), which had kept the default setup; the default setup is turned
+# threshold, compared with main, honors dismissed alerts, and a `neutral` result counts as passing. This reverses
+# T35 (docs/adr/README.md), which had kept the default setup; the default setup is turned
 # off once this workflow is on main, since GitHub refuses advanced results while it is on.
 #
 # No `paths` filter: a required check that never reports blocks the merge.
