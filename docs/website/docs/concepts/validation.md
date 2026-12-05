@@ -15,11 +15,13 @@ shows how; the [reference](../reference/validation.md) describes the report, and
 
 :::info Being built
 
-Validation arrives rule by rule, in the order the [M02 milestone](/project/milestones/M02) gives. The
-structural profile checks the file's **structure and cross-references** — its header, `startxref`, its
+Validation arrived rule by rule, in the order the [M02 milestone](/project/milestones/M02) gives, and its rules are
+all there: the structural profile checks the file's **structure and cross-references** — its header, `startxref`, its
 trailer, each cross-reference section and each entry of its index —, the **objects** its trailer reaches —
-references to objects the file lacks, `endobj`, names, and each object's **shape** against the Arlington PDF Model —
-and its **page tree**; streams, fonts and the rest follow.
+references to objects the file lacks, `endobj`, names, and each object's **shape** against the Arlington PDF Model —,
+its **page tree**, its **streams** and what they decode to, its **annotations and destinations**, its **metadata**, its
+**security** dictionary and its **fonts**. What remains of the milestone is its closing; the PDF/A and PDF/UA profiles
+come later, with their own milestones.
 
 :::
 
@@ -189,7 +191,8 @@ keep or let go, so that a long chain of references or a deep tree holds what the
 hostile file: the arrays of kids along the page tree's path
 ([#311](https://github.com/AdCodicem/AdCodicem.Pdf/issues/311)). They read an object they found something wrong in
 again once the walk is done, to say where in it the first fault lies, while the report has room for its finding; on the
-corpus's thousand-page journal, opening it and validating it allocates about 3.8 MB. Pages are
+corpus's thousand-page journal, opening it and validating it allocates about 7 MB, the content rules,
+on by default, decoding its 1,000 content streams included. Pages are
 counted as the tree lists
 them, as qpdf counts them: a kid that is null, or that names an object the file lacks, takes the place of a page
 with nothing on it. Where the index is sound and whole — the reader rebuilt it neither as the document opened nor

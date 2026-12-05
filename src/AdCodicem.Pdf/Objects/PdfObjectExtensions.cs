@@ -44,6 +44,9 @@ public static class PdfObjectExtensions
     {
         PdfInteger integer => integer.Value,
 
+        // An integral real is read as the integer it writes, not refused: nothing is substituted, the value read being the
+        // one written, as MuPDF reads it, and the validator reports it where the syntax asks for an integer — a stream's
+        // /Length or /DecodeParms, an object stream's /N and /First — rather than the reader (#215, #219).
         // 2^63 is the first double past long.MaxValue, which no double holds exactly; -2^63 is long.MinValue itself.
         PdfReal real when double.IsInteger(real.Value) && real.Value is >= -9223372036854775808.0 and < 9223372036854775808.0 =>
             (long)real.Value,

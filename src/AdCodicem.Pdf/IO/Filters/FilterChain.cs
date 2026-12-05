@@ -124,8 +124,9 @@ internal sealed class FilterChain
     /// </summary>
     /// <remarks>
     /// That walk keeps, of each of these entries, only a reference, which it follows, an integer or a real: decoding reads
-    /// every one of them but <c>/Name</c> through <see cref="PdfObjectExtensions.AsInteger"/>, which reads a value of any
-    /// other kind as it reads an entry absent (#181), and <c>/Name</c> as a name, which says what to report and decides
+    /// every one of them but <c>/Name</c> through <see cref="PdfObjectExtensions.AsInteger"/>, which takes a real with no
+    /// fractional part as the integer it writes, as MuPDF decodes it, the validator reporting it (#215, #219), and
+    /// reads a value of any other kind as it reads an entry absent (#181), and <c>/Name</c> as a name, which says what to report and decides
     /// nothing decoding reads after it, so that the walk, which follows what decoding loads, needs none of it but a
     /// reference. A filter that reads one of them as another kind, and reads on as it says, widens what the walk keeps.
     /// </remarks>

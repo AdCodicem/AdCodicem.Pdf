@@ -28,7 +28,8 @@ if (report.HasErrors)
 }
 else
 {
-    // Accept it. Warnings, if any, break the specification in ways every reader reads past: keep the report.
+    // Accept it. Warnings, if any, break the specification, and the reader read past them as the file evidently
+    // meant, though a stricter reader may refuse it: keep the report.
 }
 ```
 

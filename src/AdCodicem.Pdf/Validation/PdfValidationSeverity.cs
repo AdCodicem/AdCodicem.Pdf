@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Validation;
 /// </remarks>
 public enum PdfValidationSeverity
 {
-    /// <summary>Worth knowing; nothing is wrong with the document.</summary>
+    /// <summary>Worth knowing: nothing is wrong with the document, or something in it was not checked.</summary>
     Information,
 
     /// <summary>

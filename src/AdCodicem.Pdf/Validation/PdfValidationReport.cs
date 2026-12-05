@@ -122,8 +122,10 @@ public sealed class PdfValidationReport
     /// </summary>
     /// <param name="writer">Where to write; its options decide the layout and the escaping, and it is flushed, not disposed.</param>
     /// <remarks>
-    /// The members are written in a fixed order, a location's members only where they are known. Written through a writer
-    /// with the same options, two reports that are equal give the same bytes.
+    /// The members are written in a fixed order, a location's members only where they are known. The rules that reported,
+    /// <c>rules</c>, are the profile's <see cref="ValidationProfile.RuleIds"/> that <see cref="Contains"/> answers true for,
+    /// in the profile's order. Written through a writer with the same options, the same document validated with the same
+    /// options gives the same bytes.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="writer"/> is where no value can start, such as inside an object before a property's name.</exception>
