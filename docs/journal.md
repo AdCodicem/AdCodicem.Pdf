@@ -9,7 +9,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 ## 2026-12-05 — Batch 52: what M02's review filed under M02
 
-- **Paid.** [#574], [#575], [#576], [#577] and [#591], in [#PR].
+- **Paid.** [#574], [#575], [#576], [#577] and [#591], in [#595].
 - **#575.** The navigation walk kept every named destination as written for the whole walk. It now keeps, for each key
   of the catalog's `/Dests` and of the `/Dests` name tree, only the verdict its destination earned, judged once when
   the keys are read: a fault and the few values its message quotes, the message said when a reference names the
@@ -2766,3 +2766,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#591]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/591
 [#593]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/593
 [#594]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/594
+[#595]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/595

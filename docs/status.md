@@ -75,7 +75,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `/Length` after a rebuild, the first section's report, and the chain's rows that still count after a rebuild —, in
   [#572]; the fifty-second, [#574] to [#577] and [#591] — a page's own font located on its page, the navigation walk
   keeping each named destination's verdict in place of the destination, a referee that cannot start failing the runs
-  that require it, the font rules' silent cases, and an encrypted document's undecoded streams reported —, in [#PR].
+  that require it, the font rules' silent cases, and an encrypted document's undecoded streams reported —, in [#595].
   Every one of those batches is done. The milestone's adversarial review, slice 7 ([#137], ADR 46), ran on 2026-12-05
   (`docs/reviews/M02.md`): 57 findings kept of 60, 35 fixed in its pull request, five filed under M02 — [#574] to
   [#577] and [#591], batch 52 —, nine under M23 ([#578] to [#586]) and three under none ([#587] to [#589]). What remains is
@@ -950,7 +950,7 @@ One pull request per batch, each design question put to the maintainer after mea
        R-06, R-32, R-36, R-03): a font in a page's own `/Resources` located without its page, the navigation walk
        keeping every named destination, a referee that fails to start skipped in silence in CI, three font rules
        without a silent case, and an encrypted document's unread streams made visible in the report, as the
-       maintainer decided on 2026-12-05 — done, in [#PR] (journal of 2026-12-05), which filed [#593] and [#594]
+       maintainer decided on 2026-12-05 — done, in [#595] (journal of 2026-12-05), which filed [#593] and [#594]
        under M23.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
@@ -1567,3 +1567,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#591]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/591
 [#593]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/593
 [#594]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/594
+[#595]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/595
