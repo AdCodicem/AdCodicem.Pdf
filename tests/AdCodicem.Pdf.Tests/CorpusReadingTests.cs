@@ -20,6 +20,12 @@ namespace AdCodicem.Pdf.Tests;
 public class CorpusReadingTests
 {
     /// <summary>
+    /// The thousand-page journal, the largest document the budgets measure: named by its manifest entry, so that a
+    /// document added before it under the same feature does not change what they measure.
+    /// </summary>
+    internal const string LargestDocument = "documents/stress/reportlab-journal-1000-pages.pdf";
+
+    /// <summary>
     /// The longest any one operation on a corpus document may take — opening it, reading every object, walking its pages,
     /// validating it, refusing it encrypted (#193) —, in the processor time of the thread that runs it, which waiting for
     /// a core does not add to, though contention from elsewhere can add up to about a quarter (#342,
@@ -506,7 +512,7 @@ public class CorpusReadingTests
     [Fact]
     public void Reading_every_page_of_the_largest_document_stays_within_its_memory_budget()
     {
-        var entry = Corpus.Documents.First(document => document.Features.Contains("many-pages"));
+        var entry = Corpus.Documents.Single(document => document.File == LargestDocument);
         var bytes = Corpus.Read(entry.File);
 
         // A first reading pays what any first call does once, the reader's statics and the names it interns, as much

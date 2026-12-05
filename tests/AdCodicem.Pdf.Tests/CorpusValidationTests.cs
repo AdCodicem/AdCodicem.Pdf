@@ -214,7 +214,7 @@ public class CorpusValidationTests
     [Fact]
     public void Validating_the_largest_document_stays_within_its_budget()
     {
-        var entry = Corpus.Documents.First(document => document.Features.Contains("many-pages"));
+        var entry = Corpus.Documents.Single(document => document.File == CorpusReadingTests.LargestDocument);
         var bytes = Corpus.Read(entry.File);
 
         // Warmed once, as the reading budget beside it is (#193): the reader's statics and the names it interns are paid by
