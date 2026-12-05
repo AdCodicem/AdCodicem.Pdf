@@ -58,6 +58,16 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </remarks>
     internal const int MaxPlacedHeadersInValue = 64;
 
+    /// <summary>
+    /// The size of the window a cross-reference section or a trailer is first read through, and the first size of the reads
+    /// that grow from it.
+    /// </summary>
+    /// <remarks>
+    /// Mostly a window's first size, which grows to what the guards allow. Where it bounds what is read, it is not yet
+    /// classified under ADR 34 and is known debt: a rebuild reads each classic trailer it merges through this window alone,
+    /// whatever <see cref="PdfReaderLimits.MaxTrailerLength"/> allows, so a valid trailer longer than 64 KB loses the keys
+    /// past its edge unreported. Not a guard yet: #49 (M23) grows that window on demand, which makes the cut the guard's.
+    /// </remarks>
     internal const int XRefWindow = 64 * 1024;
 
     /// <summary>What the codes of the faults of the object syntax start with.</summary>

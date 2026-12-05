@@ -28,7 +28,8 @@ public sealed record PdfReaderLimits
 
     /// <summary>
     /// Every guard at the most the implementation can hold: <see cref="Array.MaxLength"/> for a length,
-    /// <see cref="int.MaxValue"/> for a count. For documents the application trusts.
+    /// <see cref="int.MaxValue"/> for a count and for <see cref="MaxContentCheckLength"/>, a budget across a document
+    /// rather than the length of one read. For documents the application trusts.
     /// </summary>
     public static PdfReaderLimits Unbounded { get; } = new()
     {
@@ -168,8 +169,9 @@ public sealed record PdfReaderLimits
     /// trailer. Defaults to 64 KB; real ones are a few hundred bytes.
     /// </summary>
     /// <remarks>
-    /// A classic trailer is bounded wherever it lies, within the window its cross-reference table was read through or past
-    /// it (#379). A cross-reference stream's data is not a trailer: one whose <c>/Length</c> the reader cannot read while it
+    /// A classic trailer the chain reads is bounded wherever it lies, within the window its cross-reference table was read
+    /// through or past it (#379); a rebuild, though, still reads each classic trailer it merges through a fixed window of
+    /// 64 KB, whatever this bound, and merges only the keys before that window's edge, unreported (#49). A cross-reference stream's data is not a trailer: one whose <c>/Length</c> the reader cannot read while it
     /// reads the chain is searched for its <c>endstream</c> in the file, up to the next object or the end of the file. A
     /// value above <see cref="Array.MaxLength"/> is taken as that length. Reaching it reports
     /// <see cref="Diagnostics.PdfDiagnosticCodes.LimitTrailer"/>, and ends the cross-reference chain at the section cut: an

@@ -7,6 +7,39 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-05 — M02's adversarial review (slice 7, [#137])
+
+- **Run** by a fresh session, as `docs/milestone-review.md` asks, over `74ce382`..`638c0ac` (882 commits). Pass 1 was
+  blind: six critics, one per area, wrote 93 candidates before any journal, issue or later ADR was read. Pass 2 dropped
+  32, most of them to open debt (#37, #49, #146, #149, #251, #310) or to a decision beside the code, and raised 8 where
+  records disagree. Five refuters settled the 58 findings: 3 refuted, 25 narrowed, 30 standing. Two more surfaced while
+  fixing. The report is `docs/reviews/M02.md`.
+- **Fixed here, 35**:
+  - M02.md's Fonts and Resources rows, the hul-35 pair, the acceptance rows' tests, the twenty rules no corpus document
+    triggers, and the exit boxes tests prove;
+  - the roadmap, `.NET 10` in M22 and M23, and `features.json`;
+  - the validation pages and XML: `limit.content-check`, the read-order dependences, the rule table's order and
+    `Information`;
+  - `XRefWindow` classified beside #49;
+  - the security documents brought in line with the workflows and the live rulesets: CodeQL required by both rulesets,
+    no code-owner review, the shared release App's key, and the dependencies' licenses.
+- **Filed under M02, batch 52**: [#574] a font in a page's own resources located without its page, [#575] the
+  navigation walk keeping every named destination, [#576] a referee that fails to start skipped in silence in CI, and
+  [#577] three font rules without a silent case. M02 waits on them.
+- **Filed elsewhere**:
+  - under M23: [#578] to [#586], among them three rules judging a value a guard cut, the three ciphertext predicates, and
+    the tracker numbers in the public XML documentation;
+  - under no milestone: [#587] the DCO exemption, [#588] pre-commit pinned by tag, and [#589] JsonSchema.Net's EULA, for
+    the maintainer;
+  - recorded on #39 and #178.
+- **The maintainer decided, at the triage**:
+  - the four stay under M02;
+  - the workflow files are authoritative on what ties `nuget` to `main`;
+  - this pull request closes #41 and #439, whose settings were made on 2026-11-30;
+  - the rule of 2026-12-02 for placing debt goes into the `batch` skill.
+- **Left**: ADR 57's "never passes for a check it did not make" beside its silence on encrypted streams (R-03), and ADR
+  55's line 17 on CodeQL (R-55). Both are for those ADRs' next amendment.
+
 ## 2026-12-04 — Batch 41: nesting cuts under ThrowOnLimit, object streams and generations in the validator's walks
 
 - **Paid.** [#412], [#413], [#410], [#414], [#455] and [#459], all hand-made shapes, in four stages run in parallel.
@@ -2682,3 +2715,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/570
 [#571]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/571
 [#572]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/572
+[#574]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/574
+[#575]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/575
+[#576]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/576
+[#577]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/577
+[#578]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/578
+[#586]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/586
+[#587]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/587
+[#588]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/588
+[#589]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/589

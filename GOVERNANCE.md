@@ -16,7 +16,7 @@ sensitive resource, and how decisions are made.
 | --- | --- |
 | Repository administration, rulesets, settings | @AdCodicem, the only admin (multi-factor authentication required). The Admin role bypasses the rulesets through a pull request only |
 | `nuget-stable` environment (stable releases): required reviewer, deployments from `main` and `v*` tags, the secret `RELEASE_APP_PRIVATE_KEY` and the variable `RELEASE_APP_CLIENT_ID` | @AdCodicem, the required reviewer. The key is readable only by `release.yml`'s release job, once the reviewer has approved the run |
-| `nuget` environment (weekly previews): deployments from `main` and `v*` tags, no reviewer, no secret | `preview.yml`'s publish job |
+| `nuget` environment (weekly previews): deployments from `main` and `v*` tags, no reviewer, no secret. No workflow deploys from a tag: what keeps a preview on `main` is `preview.yml`'s own ref check, and narrowing both environments to `main` is [#178](https://github.com/AdCodicem/AdCodicem.Pdf/issues/178) | `preview.yml`'s publish job |
 | Tags and GitHub Releases: `v*` and the stable releases; `preview/*` and the prereleases | For `v*`, `release.yml`: the release GitHub App below tags and drafts, and the provenance job attaches the attestation and publishes. For `preview/*`, `preview.yml`'s prerelease job, the one job of that workflow whose token may write (`contents: write`), after the push to nuget.org. It creates a tag and a prerelease, never moves or deletes one, and runs no npm package or project code |
 | `github-pages` environment: deployments from `main` | `docs.yml`, called by `preview.yml` and `release.yml` |
 | `copilot` environment: no protection rule, no secret | Created by GitHub for the Copilot coding agent; nothing in the repository's workflows deploys to it |
@@ -39,7 +39,7 @@ installed only on the repositories they serve.
 
 ## Secrets and credentials
 
-- **Storage**: secrets live in GitHub environment secrets limited to `main`, apart from the one repository secret
+- **Storage**: secrets live in GitHub environment secrets, behind `nuget-stable`'s reviewer, apart from the one repository secret
   below, and never in files, issues or logs.
   gitleaks, in pre-commit and its CI job, and GitHub's push protection refuse a commit that contains one.
 - **The one repository secret**: `REMOTE_CORPUS_CACHE_KEY` encrypts the remote corpus that `remote-corpus.yml` keeps in

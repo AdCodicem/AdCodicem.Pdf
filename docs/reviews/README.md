@@ -8,9 +8,12 @@ to refute it, its verdict and what became of it, and what each axis examined and
 | Milestone | Date | Kept | Fixed in the review | Filed | Issue |
 |---|---|---|---|---|---|
 | [M01 — Object model and tolerant reading](M01.md), after the fact | 2026-10-01 | 23 | 9 | 14, in 12 issues: 9 under M02, 1 under M03, 1 under M23, 1 under none | [#136] |
+| [M02 — Document validation](M02.md) | 2026-12-05 | 57 | 35 | 20, in 16 issues: 4 under M02, 9 under M23, 3 under none; 2 more recorded on open issues | [#137] |
 
-M01's review was done after the fact, under M02, which now waits on the nine issues it filed there. M02's own review,
-its last slice ([#137]), comes next.
+M01's review was done after the fact, under M02, which waited on the nine issues it filed there. M02's own review
+filed four more under it, [#574] to [#577], which the milestone now waits on.
 
 [#136]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/136
 [#137]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/137
+[#574]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/574
+[#577]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/577

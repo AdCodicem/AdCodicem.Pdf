@@ -201,28 +201,6 @@ are not decoded, `limit.content-check` is reported once, or thrown under `ThrowO
 names the first stream left ([ADR 57](/project/adr/content-rules-are-skippable-and-bounded-across-a-document)). An
 encrypted document's streams wait for decryption (M16), and the content rules say nothing of them.
 
-### Fonts
-
-| Rule | Severity | Meaning | Reads |
-|---|---|---|---|
-| `font.subtype-invalid` | Warning | A font has no `/Subtype`, or one that names no font a resource dictionary may name — `/Type0`, `/Type1`, `/MMType1`, `/Type3`, `/TrueType` —, a CIDFont named directly included: the subtype tells a font's kinds apart, and readers draw its text as they guess (iPRES `t02-04-01-005`, `-006`). Such a font is judged by this rule alone. | Each font of the census ([below](#where-fonts-are-found)) |
-| `font.metrics-missing` | Warning | A simple font lacks `/FirstChar`, `/LastChar` or `/Widths`, or, but for a Type 3 font, `/FontDescriptor`; a Type 0 font's CIDFont lacks `/FontDescriptor` (Tables 111, 112, 117). A `/Subtype /Type1` font named exactly as one of the standard 14 is spared, as ISO 32000-1 spares it. Readers take the widths from the program, or guess them. | As `font.subtype-invalid` |
-| `font.widths-mismatch` | Warning | A simple font's `/Widths` does not hold one width for each code from `/FirstChar` to `/LastChar`, or `/FirstChar` is past `/LastChar` (Table 111). Widths checked against the embedded program's advances are PDF/A's rule, M20's. | As `font.subtype-invalid` |
-| `font.descriptor-mismatch` | Warning | A font's descriptor's `/FontName` is not its `/BaseFont`, the subset tag (`ABCDEF+`) compared with the rest (Table 122): a reader that looks the font up by one name finds another. A Type 3 font is not judged. | As `font.subtype-invalid` |
-| `font.encoding-invalid` | Warning | A simple font's `/Encoding`, or its encoding dictionary's `/BaseEncoding`, names none of `MacRomanEncoding`, `MacExpertEncoding` and `WinAnsiEncoding`, or its `/Differences` is not codes followed by names; a Type 0 font's names no predefined CMap and is no embedded CMap (Tables 111, 114, 121; 9.7.5.2). | As `font.subtype-invalid` |
-| `font.not-embedded` | Information | A font embeds no program — no `/FontFile`, `/FontFile2` or `/FontFile3` in its descriptor, a Type 0 font's CIDFont's — and its `/BaseFont` is not exactly one of the standard 14 names: readers draw its text with a font of their own. A Type 3 font holds its glyphs, and is never reported. | As `font.subtype-invalid` |
-| `font.unicode-unmapped` | Information | A font's text maps to Unicode by no method of 9.10.2: no `/ToUnicode`, and, for a simple font, a `/Differences` naming a character outside the standard Latin set and the Symbol font's (Annex D) — a predefined encoding, or none, maps, and `.notdef` draws no character —; for a Type 0 font, neither a predefined CMap other than Identity nor a CIDFont of the Adobe-GB1, -CNS1, -Japan1 or -Korea1 collection. A symbolic simple font — its descriptor's flag 3 set, or Symbol or ZapfDingbats — names glyphs of its own, which no method maps, and is left out. Its text cannot be extracted or searched. | As `font.subtype-invalid` |
-
-#### Where fonts are found
-
-The font rules judge every font a `/Font` resource dictionary names wherever the document draws: the pages and the
-nodes of the page tree, the form XObjects and tiling patterns they use, Type 3 fonts' own resources, the appearance
-streams of the pages' annotations, and the interactive form's default resources (`/AcroForm /DR`). Each font is judged
-once, in the order of its number, then those written in a resource dictionary, by the object that holds it; a Type 0
-font's CIDFont is judged with it. The census keeps object numbers, never values, and reads each object once whatever names
-it — a resource dictionary pages share, a form that draws itself —; a font written in a resource dictionary is placed at
-the nearest object that holds it. A font a graphics state's `/Font` names is not judged. The rules read dictionaries and arrays, never a font program.
-
 ### Object shapes, from the Arlington PDF Model
 
 `object.key-missing`, `object.value-type-wrong`, `object.type-value-wrong` and `object.key-deprecated` are generated,
@@ -408,6 +386,28 @@ right type say. Findings are located at the encryption dictionary's object, or a
 | `security.encryption-incoherent` | Warning | Values the encryption dictionary gives, each one ISO 32000 defines, disagree: the standard handler's `/R` against `/V` — revision 2 for a `/V` below 2, 3 for a `/V` of 1 to 3, 4 for 4, 5 or 6 for 5, 7 for 6 (Table 21) —; a `/V` of 1, which uses a 40-bit key, with a `/Length` other than 40; from a `/V` of 4, a `/StmF`, `/StrF` or `/EFF` that names neither `/Identity` nor a crypt filter `/CF` gives (7.6.5), or names one whose method the algorithm does not use — `/AESV3` under a `/V` below 5, `/AESV4` under a `/V` below 6 (ISO/TS 32003), `/V2` or `/AESV2` from 5 (ISO 32000-2, Table 25), a method ISO 32000 does not define being `security.encryption-invalid`'s alone; revision 2 with a `/P` that clears some of bits 9 to 12, restrictions only revision 3 expresses (Table 21); from revision 5, an `/OE`, `/UE` or `/Perms` absent, which that revision requires. One finding per disagreement. | As `security.encryption-invalid` |
 | `security.permissions-invalid` | Warning | The standard handler's `/P` does not set the bits Table 22 reserves as it writes them — bits 1 and 2 clear, bits 7 and 8 and 13 to 32 set, bit 1 the low-order one —, judged as written for every revision, or is an integer no 32-bit quantity holds. `/P` is read by its low 32 bits, written signed, `-4`, or unsigned, `4294967292`. A writer of 16-bit integers leaves bits 17 to 32 clear, as the corpus's IRS form of 1996 shows. The permissions the other bits give read all the same. | The standard handler's `/P` |
 | `security.handler-unknown` | Information | The encryption dictionary names a security handler ISO 32000 does not define: neither the standard one, `/Filter /Standard`, nor the public-key one, told by its `/SubFilter` — `/adbe.pkcs7.s3`, `/adbe.pkcs7.s4` or `/adbe.pkcs7.s5` — whatever its `/Filter` (7.6.4). The document is legal, and only a reader that has the handler decrypts it. Its dictionary is judged by Table 20 alone. | The dictionary's `/Filter` and `/SubFilter` |
+
+### Fonts
+
+| Rule | Severity | Meaning | Reads |
+|---|---|---|---|
+| `font.subtype-invalid` | Warning | A font has no `/Subtype`, or one that names no font a resource dictionary may name — `/Type0`, `/Type1`, `/MMType1`, `/Type3`, `/TrueType` —, a CIDFont named directly included: the subtype tells a font's kinds apart, and readers draw its text as they guess (iPRES `t02-04-01-005`, `-006`). Such a font is judged by this rule alone. | Each font of the census ([below](#where-fonts-are-found)) |
+| `font.metrics-missing` | Warning | A simple font lacks `/FirstChar`, `/LastChar` or `/Widths`, or, but for a Type 3 font, `/FontDescriptor`; a Type 0 font's CIDFont lacks `/FontDescriptor` (Tables 111, 112, 117). A `/Subtype /Type1` font named exactly as one of the standard 14 is spared, as ISO 32000-1 spares it. Readers take the widths from the program, or guess them. | As `font.subtype-invalid` |
+| `font.widths-mismatch` | Warning | A simple font's `/Widths` does not hold one width for each code from `/FirstChar` to `/LastChar`, or `/FirstChar` is past `/LastChar` (Table 111). Widths checked against the embedded program's advances are PDF/A's rule, M20's. | As `font.subtype-invalid` |
+| `font.descriptor-mismatch` | Warning | A font's descriptor's `/FontName` is not its `/BaseFont`, the subset tag (`ABCDEF+`) compared with the rest (Table 122): a reader that looks the font up by one name finds another. A Type 3 font is not judged. | As `font.subtype-invalid` |
+| `font.encoding-invalid` | Warning | A simple font's `/Encoding`, or its encoding dictionary's `/BaseEncoding`, names none of `MacRomanEncoding`, `MacExpertEncoding` and `WinAnsiEncoding`, or its `/Differences` is not codes followed by names; a Type 0 font's names no predefined CMap and is no embedded CMap (Tables 111, 114, 121; 9.7.5.2). | As `font.subtype-invalid` |
+| `font.not-embedded` | Information | A font embeds no program — no `/FontFile`, `/FontFile2` or `/FontFile3` in its descriptor, a Type 0 font's CIDFont's — and its `/BaseFont` is not exactly one of the standard 14 names: readers draw its text with a font of their own. A Type 3 font holds its glyphs, and is never reported. | As `font.subtype-invalid` |
+| `font.unicode-unmapped` | Information | A font's text maps to Unicode by no method of 9.10.2: no `/ToUnicode`, and, for a simple font, a `/Differences` naming a character outside the standard Latin set and the Symbol font's (Annex D) — a predefined encoding, or none, maps, and `.notdef` draws no character —; for a Type 0 font, neither a predefined CMap other than Identity nor a CIDFont of the Adobe-GB1, -CNS1, -Japan1 or -Korea1 collection. A symbolic simple font — its descriptor's flag 3 set, or Symbol or ZapfDingbats — names glyphs of its own, which no method maps, and is left out. Its text cannot be extracted or searched. | As `font.subtype-invalid` |
+
+#### Where fonts are found
+
+The font rules judge every font a `/Font` resource dictionary names wherever the document draws: the pages and the
+nodes of the page tree, the form XObjects and tiling patterns they use, Type 3 fonts' own resources, the appearance
+streams of the pages' annotations, and the interactive form's default resources (`/AcroForm /DR`). Each font is judged
+once, in the order of its number, then those written in a resource dictionary, by the object that holds it; a Type 0
+font's CIDFont is judged with it. The census keeps object numbers, never values, and reads each object once whatever names
+it — a resource dictionary pages share, a form that draws itself —; a font written in a resource dictionary is placed at
+the nearest object that holds it. A font a graphics state's `/Font` names is not judged. The rules read dictionaries and arrays, never a font program.
 
 ### Silent on purpose
 

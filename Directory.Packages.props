@@ -31,7 +31,7 @@
 
   <ItemGroup Label="Comparison">
     <!-- Referenced by benchmarks/AdCodicem.Pdf.Benchmarks.Comparison only, to measure this library against
-         others on the same documents; never by src/ or the tests. iText is AGPL-3.0: the project that uses it
+         others on the same documents; never by src/ or the tests. iText and PDFsharp are AGPL-3.0: the project that uses them
          is never packed or distributed. -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="PDFsharp" Version="6.5.0" />

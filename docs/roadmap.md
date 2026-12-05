@@ -117,8 +117,9 @@ is wrong with it — separately from whether it could be read at all.
 **Deliverables**: in the core, under `AdCodicem.Pdf.Validation` (ADR 36), a rule engine (`IValidationRule`,
 `ValidationProfile`, `PdfValidator`) whose findings carry a stable rule identifier, a severity, the object
 they concern and a remedy hint; a `PdfValidationReport` that serializes; and the **structural profile** —
-file structure, object graph integrity, page tree consistency, stream integrity, font embedding, resource
-resolution, metadata coherence, annotation and destination targets. The object-shape rules — the keys each
+file structure, object graph integrity, page tree consistency, stream integrity, font embedding, metadata
+(dates and `/ID`), security, annotation and destination targets; resource resolution waits for M15's interpreter,
+and whether `/Info` and XMP agree is M20's (ADR 36). The object-shape rules — the keys each
 dictionary type requires, their types, the keys a version deprecates — are generated from the PDF Association's
 Arlington PDF Model by a tool, into tables committed and checked by a test, at warning severity at most (ADR 44).
 

@@ -79,7 +79,8 @@ npm run build`).
   request's body.
 - Post the collected issue comments; file the debts under the milestones that will pay them, each one filed under M02
   placed in a batch — an existing one whose code it shares, within six issues, or a new one — in `docs/status.md`'s
-  step 4 list and named in its body (`CLAUDE.md`, *Tracking*).
+  step 4 list and named in its body (`CLAUDE.md`, *Tracking*). Since 2026-12-02 (the maintainer's decision), a debt
+  only a hand-made input reaches is filed under M23; one a real file reaches stays under M02.
 - Open the pull request: a `fix!:` or `fix:` title, its body naming one `Closes #n` per line. Never merge it.
 
 ## Resources

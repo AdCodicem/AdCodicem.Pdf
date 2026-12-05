@@ -56,7 +56,7 @@ Its supply-chain posture is measured rather than asserted, and the report is pub
 Every GitHub Action used by a
 workflow here is pinned to a commit hash, NuGet dependency versions
 are set in one central file, dependency updates wait seven days after their release, and every pull request is
-analyzed by CodeQL, whose check a person's change must pass before it merges. How the repository itself is protected is in the
+analyzed by CodeQL, whose check it must pass before it merges. How the repository itself is protected is in the
 [security assessment](https://github.com/AdCodicem/AdCodicem.Pdf/blob/main/docs/security-assessment.md); who holds
 which access is in [GOVERNANCE.md](GOVERNANCE.md).
 
