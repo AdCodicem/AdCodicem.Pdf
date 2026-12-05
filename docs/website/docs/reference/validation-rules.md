@@ -180,7 +180,7 @@ run.
 | `stream.image-entry-wrong` | Warning | An image XObject lacks an entry its filter requires, or gives one a value its filter does not allow (8.9.5, Table 89): `/BitsPerComponent` or `/ColorSpace` missing where neither `/ImageMask true` nor `JPXDecode` supplies it; a depth other than 1, 2, 4, 8 or 16, other than 1 for a mask, a `CCITTFaxDecode` or a `JBIG2Decode` image, other than 8 for a `DCTDecode` image; a `/ColorSpace` on a mask. The filter that decides is the last. `/Width` and `/Height`, and a value of the wrong kind, are the object-shape rules'. One finding per image. | Each reachable image's dictionary; no data |
 | `stream.data-lost` | Error | A stream's data does not decode whole: Flate data cut short or corrupt, an end marker missing inside a unit, bytes that encode nothing passed over, an ASCII85 group past four bytes, predicted rows that do not fit — each a warning of `filter.failed` in the document's diagnostics. What decoded before the fault is kept, and what it was to give is lost or may be wrong. A content rule. One finding per stream, quoting what decoding met first. | Each reachable stream's data, decoded once ([below](#what-the-content-rules-decode)) |
 | `stream.data-malformed` | Warning | A stream's data decodes whole but is not as its filters write it: a Flate checksum that disagrees with whole data (`filter.checksum-mismatch`), data that is not zlib, an end marker missing after a whole unit — a repair of `filter.failed` —, or a filter no reader decodes (`filter.unsupported`). A content rule. One finding per stream. | As `stream.data-lost` |
-| `stream.checked-in-part` | Information | A stream's data was not decoded whole because one of the reader's limits stopped it — `MaxDecodedStreamLength`, `MaxStreamLength`, `MaxFilterChainLength`, or a value its filters read that a guard cut —, or the streams left once the content rules decoded as much as `MaxContentCheckLength` lets them were not checked, one finding naming the first. Raising the limit lets the rest be checked. A content rule. | As `stream.data-lost` |
+| `stream.checked-in-part` | Information | A stream's data was not decoded whole because one of the reader's limits stopped it — `MaxDecodedStreamLength`, `MaxStreamLength`, `MaxFilterChainLength`, or a value its filters read that a guard cut —, or the streams left once the content rules decoded as much as `MaxContentCheckLength` lets them were not checked, one finding naming the first. Raising the limit lets the rest be checked. In an encrypted document, one finding also gives how many streams the content rules did not decrypt, naming the first. A content rule. | As `stream.data-lost` |
 
 The stream rules judge the streams the object rules' walk reaches from the trailer, in the order of their numbers;
 cross-reference and object streams are the `xref` family's, which judges their data and values but not yet their `/Length`, nor the linearization hint stream's, which nothing reachable names. The length rules read no data: the reader settled where each
@@ -199,7 +199,8 @@ predictor reads it. What they read and decode across the document — each strea
 is weighed against `PdfReaderLimits.MaxContentCheckLength` (1 GB) before each stream: once it is spent, the streams left
 are not decoded, `limit.content-check` is reported once, or thrown under `ThrowOnLimit`, and `stream.checked-in-part`
 names the first stream left ([ADR 57](/project/adr/content-rules-are-skippable-and-bounded-across-a-document)). An
-encrypted document's streams wait for decryption (M16), and the content rules say nothing of them.
+encrypted document's streams wait for decryption (M16): the content rules do not decode them, and one
+`stream.checked-in-part` says how many they left, from which object on ([#591]).
 
 ### Object shapes, from the Arlington PDF Model
 
@@ -548,3 +549,4 @@ PDF/UA profiles of the `AdCodicem.Pdf.Conformance` package (M20) take families o
 [#473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/473
 [#353]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/353
 [#355]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/355
+[#591]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/591

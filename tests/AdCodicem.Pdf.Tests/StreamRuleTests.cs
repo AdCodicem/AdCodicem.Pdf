@@ -728,9 +728,9 @@ public class StreamRuleTests
     }
 
     [Fact]
-    public void An_encrypted_documents_streams_are_not_judged_by_the_content_rules()
+    public void An_encrypted_documents_streams_are_not_judged_by_the_content_rules_and_the_report_says_so()
     {
-        // The data waits for decryption (M16): what it decodes to says nothing of the file.
+        // The data waits for decryption (M16): what it decodes to says nothing of the file, and one finding says it was left.
         var data = Encoding.Latin1.GetBytes(FlateData(Content));
         data[^1] ^= 0xFF;
         var file = new HandWrittenFile();
@@ -744,6 +744,9 @@ public class StreamRuleTests
 
         report.Contains(PdfValidationRuleIds.StreamDataMalformed).Should().BeFalse(Describe(report));
         report.Contains(PdfValidationRuleIds.StreamDataLost).Should().BeFalse(Describe(report));
+        var left = report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart).Subject;
+        left.Message.Should().Be("The document is encrypted, and the content rules do not decrypt: the data of 1 stream, the first in object 4 0, was not checked.");
+        left.Location.Object.Should().Be(new PdfObjectId(4, 0));
     }
 
     [Fact]

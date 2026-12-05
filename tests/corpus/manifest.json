@@ -305,6 +305,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "refereeCheckSucceeds": false
       }
     },
@@ -756,7 +759,8 @@
         "requiredDiagnostics": [],
         "findings": [
           "security.permissions-invalid",
-          "font.not-embedded"
+          "font.not-embedded",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -997,7 +1001,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -1286,7 +1291,8 @@
         ],
         "refereeCheckSucceeds": false,
         "findings": [
-          "font.not-embedded"
+          "font.not-embedded",
+          "stream.checked-in-part"
         ]
       }
     },
@@ -1664,7 +1670,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -2921,7 +2928,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -3258,7 +3266,8 @@
         ],
         "refereeCheckSucceeds": false,
         "findings": [
-          "font.not-embedded"
+          "font.not-embedded",
+          "stream.checked-in-part"
         ]
       }
     },
@@ -5766,6 +5775,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "encrypted": true,
         "password": "",
         "hasExtractableText": true,
@@ -7133,7 +7145,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -7191,7 +7204,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -9098,6 +9112,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "encrypted": true,
         "password": "password",
         "hasExtractableText": true,
@@ -9209,6 +9226,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "encrypted": true,
         "password": "password",
         "hasExtractableText": true,
@@ -9250,6 +9270,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "encrypted": true,
         "password": "password",
         "hasExtractableText": true,
@@ -9573,6 +9596,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "encrypted": true,
         "password": "",
         "hasExtractableText": true,
@@ -9609,6 +9635,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "encrypted": true,
         "password": "",
         "hasExtractableText": true,
@@ -9646,6 +9675,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "encrypted": true,
         "password": "password",
         "hasExtractableText": true,
@@ -9682,6 +9714,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "stream.checked-in-part"
+        ],
         "encrypted": true,
         "password": "password",
         "hasExtractableText": true,
@@ -10296,7 +10331,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -10344,7 +10380,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -10392,7 +10429,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -10432,7 +10470,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "refereeCheckSucceeds": false
@@ -11333,7 +11372,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
@@ -11536,7 +11576,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "xref.checked-in-part"
+          "xref.checked-in-part",
+          "stream.checked-in-part"
         ],
         "encrypted": true,
         "password": "",
