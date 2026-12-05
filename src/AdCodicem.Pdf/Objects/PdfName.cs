@@ -33,6 +33,13 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
         return Interned.GetOrAdd(value, static v => new PdfName(v));
     }
 
+    /// <summary>
+    /// Gives the interned name for <paramref name="value"/> where one is interned, interning none: every name read from a
+    /// file is, so a value no name is interned for is no key of a dictionary a file wrote.
+    /// </summary>
+    internal static bool TryGetInterned(string value, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PdfName? name) =>
+        Interned.TryGetValue(value, out name);
+
     /// <inheritdoc/>
     public bool Equals(PdfName? other) =>
         ReferenceEquals(this, other) || (other is not null && string.Equals(Value, other.Value, StringComparison.Ordinal));

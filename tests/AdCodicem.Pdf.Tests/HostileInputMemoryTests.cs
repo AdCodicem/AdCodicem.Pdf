@@ -479,6 +479,43 @@ public class HostileInputMemoryTests
         held.Should().BeLessThan(24L * 1024 * 1024);
     }
 
+    [Fact]
+    public void The_navigation_walk_keeps_no_named_destination_past_the_reference_that_asks_for_it()
+    {
+        // A name tree of 300 nodes in a chain, each naming 100 destinations written in the node, as a word processor writes one
+        // per heading, opened with a cache of 64 objects; a link on the page names one of them. The walk kept every key with
+        // its value as written for the whole walk, memory that followed the name tree (#575). It keeps each key with where the
+        // tree defines it, and reads a destination again where a reference names it.
+        const int Chain = 300;
+        var zeros = string.Join(' ', Enumerable.Repeat("0", 50));
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [4 0 R] >>")
+            .WithObject(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest (n150050) >>");
+
+        for (var node = 10; node < 10 + Chain; node++)
+        {
+            var names = string.Join(' ', Enumerable.Range(0, 100).Select(index => string.Create(CultureInfo.InvariantCulture, $"(n{node - 10:D3}{index:D3}) [3 0 R /Zoom {zeros}]")));
+            var kids = node + 1 < 10 + Chain ? string.Create(CultureInfo.InvariantCulture, $"/Kids [{node + 1} 0 R] ") : string.Empty;
+            builder.WithObject(node, string.Create(CultureInfo.InvariantCulture, $"<< {kids}/Limits [(a) (z)] /Names [{names}] >>"));
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(rootNumber: 1), PdfReaderOptions.Default with { ObjectCacheCapacity = 64 });
+        document.Reader.SettleIndex();
+        var pages = Validation.PageTreeWalk.Run(document);
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+
+        var walk = Validation.NavigationWalk.Run(document, pages);
+        var kept = GC.GetTotalMemory(forceFullCollection: true) - before;
+
+        walk.InvalidTargets.Total.Should().Be(1, "the destination the link names is read again, and judged");
+        walk.UnresolvedNames.Total.Should().Be(0);
+        kept.Should().BeLessThan(12L * 1024 * 1024, "what stays is the keys and the nodes the reader keeps, not every value met");
+        GC.KeepAlive(walk);
+        GC.KeepAlive(pages);
+    }
+
     private static long ArlingtonWalkHeld(byte[] file, out Validation.ArlingtonWalk walk)
     {
         var source = new SamplingSource(file) { Every = 4 };
