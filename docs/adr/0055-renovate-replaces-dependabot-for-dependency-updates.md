@@ -9,12 +9,17 @@ section *Dependabot follows the same lines* of [48](0048-one-version-for-every-p
 whose other decisions stand: the release age it set is kept, and what it said would come with the first satellite
 that ships a dependency now comes as a Renovate rule.
 
+Amended on 2026-12-05, as the maintainer chose after M02's review (`docs/reviews/M02.md`, R-55): the `main` ruleset
+requires the `CodeQL` check as well, so Renovate's updates wait on it too. CodeQL's advanced setup (`codeql.yml`)
+analyzes a GitHub App's pull requests, unlike Dependabot's, so the check passes for them. The decision is unchanged.
+
 ## Context
 
 Dependabot has proposed every update since the repository began: `dependabot.yml` with a week of cooldown per
 ecosystem, and `dependabot-auto-merge.yml` queuing what `dependabot/fetch-metadata` classified as a patch or a minor
-(ADR 48, #196). The same upgrade puts `main` under two layered rulesets: `main`, which every change meets, and
-`main-human-gates`, which adds for people a branch up to date with `main` and the `CodeQL` check, both strict. A bot
+(ADR 48, #196). The same upgrade puts `main` under two layered rulesets: `main`, which every change meets, the
+`CodeQL` check among its required checks, and `main-human-gates`, which adds for people a branch up to date with
+`main`, the same checks strict. A bot
 that merges unattended has to be exempt from the second, and Dependabot cannot be:
 
 - the auto-merge a workflow enables runs as `GITHUB_TOKEN`, which no ruleset's bypass list can name (#41 met the same

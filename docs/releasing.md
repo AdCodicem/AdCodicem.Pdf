@@ -174,16 +174,15 @@ Two things worth knowing:
 
 Two environments (Settings → Environments), each named by its policy:
 
-- **`nuget`**, for `preview.yml`'s publish job: deployment branches limited to `main`, a setting no branch
-  can rewrite (#178), and **no required reviewer**, which would hold every weekly preview until someone
-  clicks.
-- **`nuget-stable`**, for `release.yml`: deployment branches limited to `main`, and **a required reviewer**.
+- **`nuget`**, for `preview.yml`'s publish job: deployments from `main` and `v*` tags, and **no required
+  reviewer**, which would hold every weekly preview until someone clicks.
+- **`nuget-stable`**, for `release.yml`: deployments from `main` and `v*` tags, and **a required reviewer**.
   This is the approval of a stable release: the dispatch starts the workflow, and the job that holds the
   credentials waits for it.
 
-The setting `GOVERNANCE.md` records for both environments also admits `v*` tags, which no workflow deploys from;
-narrowing it to `main` is #178. Until then, what keeps a preview on `main` is `preview.yml`'s own ref check, and
-what holds a stable release is the required reviewer.
+No workflow deploys from a `v*` tag; the maintainer kept the tags in both environments on 2026-12-05. What keeps a
+preview on `main` is `preview.yml`'s own ref check, which a tag's copy of the workflow can drop (#178), and what holds
+a stable release is the required reviewer.
 
 **No secret is involved in publishing.** `NuGet/login` requires a `user`, because OIDC proves the run is
 authorized without saying which account the short-lived key belongs to, and that account name is
@@ -305,8 +304,7 @@ and the attestation of an assembly restored from nuget.org names the run that bu
   next commit on `main` moves the number.
 - **The plan failed because a version "was packed from …, which is not an ancestor of …".** A version on
   nuget.org, from the last stable tag on, was packed from a commit `main` does not have: a preview pushed from a
-  branch whose copy of `preview.yml` dropped its ref check, which only the `nuget` environment limited to `main` would
-  prevent (#178), or a rewritten history. Every run
+  tag whose copy of `preview.yml` dropped its ref check (#178), or a rewritten history. Every run
   fails until a stable release raises the floor above it, or the version is accounted for by hand; unlisting it
   does not help, since the gate reads unlisted versions too.
 - **The pack failed on the API baseline (`CP0001` and the like).** The commits since the last release are
