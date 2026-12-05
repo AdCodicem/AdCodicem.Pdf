@@ -77,9 +77,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   named destination's verdict in place of the destination, a referee that cannot start failing the runs that require
   it, and the font rules' silent cases —, in [#PR].
   Every one of those batches is done. The milestone's adversarial review, slice 7 ([#137], ADR 46), ran on 2026-12-05
-  (`docs/reviews/M02.md`): 57 findings kept of 60, 35 fixed in its pull request, four filed under M02 — [#574] to
-  [#577], batch 52 —, nine under M23 ([#578] to [#586]) and three under none ([#587] to [#589]). What remains is
-  *Next concrete step*: the closing, batch 52 done. The debts come from the reader's own work, the threat model's first
+  (`docs/reviews/M02.md`): 57 findings kept of 60, 35 fixed in its pull request, five filed under M02 — [#574] to
+  [#577] and [#591], batch 52 —, nine under M23 ([#578] to [#586]) and three under none ([#587] to [#589]). What remains is
+  *Next concrete step*: batch 52's last issue, then the closing. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
   step 4 ([#199] to [#202]), its second batch ([#207] to [#210]), its third ([#212]), its fifth ([#215], [#216]), its
   sixth ([#218] to [#224]), its eighth ([#229], [#230]), its ninth ([#237]), its tenth ([#241], [#247]), its twelfth
@@ -946,10 +946,12 @@ One pull request per batch, each design question put to the maintainer after mea
    51. [#309]: the Arlington walk's queue holding the values written inside each object until their turn, past the
        reader's cache — opened on 2026-12-04, alone: no open batch holds it since #173's closed, and batch 41's
        validator walks keep clear of the Arlington walk — done, in its pull request (journal of 2026-12-04).
-   52. [#574], [#575], [#576] and [#577], what M02's review filed under M02 (`docs/reviews/M02.md`, R-04, R-06, R-32,
-       R-36): a font in a page's own `/Resources` located without its page, the navigation walk keeping every named
-       destination, a referee that fails to start skipped in silence in CI, and three font rules without a silent
-       case — done, in [#PR] (journal of 2026-12-05), which filed [#593] and [#594] under M23.
+   52. [#574], [#575], [#576], [#577] and [#591], what M02's review filed under M02 (`docs/reviews/M02.md`, R-04,
+       R-06, R-32, R-36, R-03): a font in a page's own `/Resources` located without its page, the navigation walk
+       keeping every named destination, a referee that fails to start skipped in silence in CI, three font rules
+       without a silent case, and an encrypted document's unread streams made visible in the report, as the
+       maintainer decided on 2026-12-05 — the first four done, in [#PR] (journal of 2026-12-05), which filed [#593]
+       and [#594] under M23; [#591] to do.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1562,5 +1564,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#586]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/586
 [#587]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/587
 [#589]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/589
+[#591]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/591
 [#593]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/593
 [#594]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/594

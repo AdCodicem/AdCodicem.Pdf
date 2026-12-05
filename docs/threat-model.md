@@ -704,9 +704,9 @@ Known gaps:
 Known gaps:
 
 - [#177] The qpdf referee's and the commitlint action's images are pinned by tag, not by digest.
-- [#178] A tag can publish a package without review: the environments' deployment setting, as `GOVERNANCE.md` records
-  it, admits `v*` tags as well as `main`, though no workflow deploys from a tag, and what keeps a preview on `main` is
-  `preview.yml`'s own ref check, which a tag's copy of the workflow can drop.
+- [#178] A tag can publish a package without review: what keeps a preview on `main` is `preview.yml`'s own ref check,
+  which a `v*` tag's copy of the workflow can drop, since the environments admit `v*` tags as well as `main` — kept so
+  by the maintainer on 2026-12-05, though no workflow deploys from a tag.
 - [#179] Only the packed nuspec is checked for a dependency of the core: not the assembly's references, a
   `FrameworkReference` or a `[DllImport]`.
 - [#43] The NuGet restore is not locked.

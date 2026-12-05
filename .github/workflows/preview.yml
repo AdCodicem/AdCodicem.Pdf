@@ -43,7 +43,8 @@ jobs:
   version:
     name: compute the version
     # This ref check, and the plan job's, are what tie publishing to main: the nuget environment's deployment
-    # setting also admits v* tags (#178). A dispatch from another branch stops here, rather than after the tests.
+    # setting also admits v* tags, kept by the maintainer (#178). A dispatch from another branch stops here,
+    # rather than after the tests.
     if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10

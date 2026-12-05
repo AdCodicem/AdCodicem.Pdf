@@ -33,6 +33,15 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Filed.** [#593] and [#594] under M23.
 - **For callers.** Findings and messages are unchanged; a page's own font now gives its page.
 
+## 2026-12-05 — The maintainer's answers to M02's review
+
+- **ADR 55** amended: the `main` ruleset requires `CodeQL` as well, so Renovate's updates wait on it (R-55).
+- **`v*` tags kept** in both environments; `GOVERNANCE.md`, `releasing.md`, the threat model and `preview.yml`'s comment
+  say so, and [#178] narrows to `preview.yml`'s ref check (R-48).
+- **An encrypted document's unread streams** are to be reported, against ADR 57's last bullet: [#591] under M02, batch 52
+  (R-03).
+- **JsonSchema.Net** is to be replaced by an evaluator under an OSI license, in a pull request of its own ([#589], R-60).
+
 ## 2026-12-05 — M02's adversarial review (slice 7, [#137])
 
 - **Run** by a fresh session, as `docs/milestone-review.md` asks, over `74ce382`..`638c0ac` (882 commits). Pass 1 was
@@ -2750,5 +2759,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#587]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/587
 [#588]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/588
 [#589]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/589
+[#591]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/591
 [#593]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/593
 [#594]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/594
