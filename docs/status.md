@@ -11,7 +11,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 - **Current milestone**: M02 — Document validation (`docs/milestones/M02.md`), in progress. Slices 1 to 6 are done: the
   engine and the report (ADR 36), twenty file and cross-reference rules under ADR 45's severities, the object, page
   tree and Arlington object-shape rules (ADR 44), the stream and font rules, the security, annotation, destination and
-  date rules, and the report's JSON. What remains is *Next concrete step*: step 4's forty-seven batches of
+  date rules, and the report's JSON. Step 4's fifty-one batches of
   reader and validation debts, thirty-two settled with the maintainer on 2026-10-01, five on 2026-11-17, eight on
   2026-11-25, one on 2026-11-26 and one on 2026-11-29, the first
   four of which, [#117], [#187],
@@ -74,8 +74,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   before a header bounded apart, a trailer cut the chain does not take for a section, the chain's own stop, a
   `/Length` after a rebuild, the first section's report, and the chain's rows that still count after a rebuild —, in
   [#572].
-  Next, the other batches; then the milestone's adversarial review, slice 7 ([#137], ADR 46), once
-  every other issue filed under M02 is closed. The debts come from the reader's own work, the threat model's first
+  Every one of those batches is done. The milestone's adversarial review, slice 7 ([#137], ADR 46), ran on 2026-12-05
+  (`docs/reviews/M02.md`): 57 findings kept of 60, 35 fixed in its pull request, four filed under M02 — [#574] to
+  [#577], batch 52 —, nine under M23 ([#578] to [#586]) and three under none ([#587] to [#589]). What remains is
+  *Next concrete step*: batch 52, then the closing. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
   step 4 ([#199] to [#202]), its second batch ([#207] to [#210]), its third ([#212]), its fifth ([#215], [#216]), its
   sixth ([#218] to [#224]), its eighth ([#229], [#230]), its ninth ([#237]), its tenth ([#241], [#247]), its twelfth
@@ -96,7 +98,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
   does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23,
   the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23, the thirty-ninth [#547] and
-  [#548] under M23, the forty-third [#566] to [#571] under M23.
+  [#548] under M23, the forty-third [#566] to [#571] under M23, the milestone's review [#578] to [#586] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -453,8 +455,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   go with the next preview.
 - **No stable release yet.** `v0.1.0` is a tag with no package behind it, by design, and the stable path has
   never run. With [#227] it packs and tests without credentials, publishes from `nuget-stable` behind a reviewer,
-  pushes through a release App and attests; it waits on settings only the maintainer can make (journal of 2026-10-03,
-  *Left to the maintainer*), and stops at its first step until they are made.
+  pushes through a release App and attests; the settings it waited on (journal of 2026-10-03, *Left to the
+  maintainer*) were made on 2026-11-30, and [#41] and [#439] close with the review of M02.
 - **The site**, <https://adcodicem.github.io/AdCodicem.Pdf/>, is versioned (ADR 31). With [#227] it is redeployed by
   every preview run, and by a push to `main` that changed no package input since the version on nuget.org (ADR 49);
   before the first stable release the preview is the whole documentation. Since 2026-10-04 ([#235]) it
@@ -465,8 +467,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   people: Code-Review 0 (nothing has ever been approved by a second person), Branch-Protection 5 (T15), Maintained 0
   (the repository is younger than 90 days), Contributors 3, CII-Best-Practices 0 (T18), Signed-Releases
   unscored until a release exists (T19). What it does not measure, the threat model found in code: the release jobs
-  built and tested with the right to publish ([#177]), which [#227] moves into jobs without credentials; nothing ties
-  publishing to `main` but a setting of the environments ([#178]); and only the packed nuspec is checked for a
+  built and tested with the right to publish ([#177]), which [#227] moves into jobs without credentials; what ties a
+  preview to `main` is `preview.yml`'s own ref check, the environments' setting admitting `v*` tags as well ([#178]); and only the packed nuspec is checked for a
   dependency of the core since [#227], not the assembly's references ([#179]).
 - **Codecov**: uploaded by OIDC since 2026-11-30, with no token; the Codecov GitHub App is installed since 2026-09-27,
   and reports on each pull request as `codecov[bot]` (#40, formerly T14). The line rate also goes to the job summary.
@@ -734,7 +736,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 M02 — document validation (`docs/milestones/M02.md`), slices 1 to 6 done. Its progress is the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub, which closes when every issue
-filed under it has; the maintainer settled on 2026-09-29 that each is paid in M02 rather than moved, [#123] aside.
+filed under it has; the maintainer settled on 2026-09-29 that each is paid in M02 rather than moved, [#123] aside, and on 2026-12-02 that a
+debt only a hand-made input reaches goes under M23 (the `batch` skill).
 One pull request per batch, each design question put to the maintainer after measuring, in this order:
 
 1. The review of 2026-09-29 recorded, the specification brought up to date, the two [#47] documents held to every
@@ -744,11 +747,12 @@ One pull request per batch, each design question put to the maintainer after mea
 3. [#56], with [#134] — done, merged with [#147] on 2026-09-30 (*Earlier, in brief*): what a damaged Flate stream
    decoded is kept, and a wrong checksum over whole data reported as `filter.checksum-mismatch`. The `Remote corpus`
    run [#134] asks for on the branch, run 17, was green; it closed with the merge.
-4. The reader and validation debts, in forty-seven batches: thirty-two settled with the maintainer on 2026-10-01
+4. The reader and validation debts, in fifty-two batches: thirty-two settled with the maintainer on 2026-10-01
    (journal of 2026-10-01), five added on 2026-11-17 for the debts batches 21 and 22 filed (journal of 2026-11-17),
    eight on 2026-11-25 for the thirty-three that batches 26, 27 and 33 filed and no batch held (journal of 2026-11-25),
    one on 2026-11-26 for two that batch 38 filed and no batch held (journal of 2026-11-26), and one on 2026-11-29 for
-   the five batch 31's third pull request filed, its own batch closed (journal of 2026-11-29).
+   the five batch 31's third pull request filed, its own batch closed (journal of 2026-11-29), and one on 2026-12-05
+   for the four M02's review filed (journal of 2026-12-05).
    The ten agreed on 2026-09-29, with [#141] and [#144] placed on 2026-09-30, keep their order; the
    twenty-five the threat model filed under M02 and the nine of M01's review join them where they share code or where
    their dependencies let them, the denial-of-service debts brought forward. A batch is one pull request; its design
@@ -939,6 +943,10 @@ One pull request per batch, each design question put to the maintainer after mea
    51. [#309]: the Arlington walk's queue holding the values written inside each object until their turn, past the
        reader's cache — opened on 2026-12-04, alone: no open batch holds it since #173's closed, and batch 41's
        validator walks keep clear of the Arlington walk — done, in its pull request (journal of 2026-12-04).
+   52. [#574], [#575], [#576] and [#577], what M02's review filed under M02 (`docs/reviews/M02.md`, R-04, R-06, R-32,
+       R-36): a font in a page's own `/Resources` located without its page, the navigation walk keeping every named
+       destination, a referee that fails to start skipped in silence in CI, and three font rules without a silent
+       case — to do.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1104,8 +1112,8 @@ One pull request per batch, each design question put to the maintainer after mea
 9. M01's review after the fact ([#136]) — done on 2026-10-01 (journal of 2026-10-01, `docs/reviews/M01.md`). The
    nine issues it filed under M02, [#185] to [#190], [#192], [#193] and [#197], are among step 4's batches; [#186]
    comes before M03's slice 1, which it blocks.
-10. M02's review, slice 7 ([#137]), once every other issue filed under M02 is closed: a fresh session,
-   `/milestone-review M02`; then whatever it files under M02.
+10. M02's review, slice 7 ([#137]) — done on 2026-12-05 (`docs/reviews/M02.md`, journal of 2026-12-05); what it filed
+   under M02 is batch 52 above.
 11. The closing: a green `Remote corpus` run recorded here, M02.md's exit criteria ticked, the roadmap and
    `features.json` set to done.
 
@@ -1543,3 +1551,11 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/570
 [#571]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/571
 [#572]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/572
+[#574]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/574
+[#575]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/575
+[#576]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/576
+[#577]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/577
+[#578]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/578
+[#586]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/586
+[#587]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/587
+[#589]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/589
