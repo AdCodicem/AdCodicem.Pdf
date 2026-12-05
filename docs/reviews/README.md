@@ -11,9 +11,11 @@ to refute it, its verdict and what became of it, and what each axis examined and
 | [M02 — Document validation](M02.md) | 2026-12-05 | 57 | 35 | 20, in 16 issues: 4 under M02, 9 under M23, 3 under none; 2 more recorded on open issues | [#137] |
 
 M01's review was done after the fact, under M02, which waited on the nine issues it filed there. M02's own review
-filed four more under it, [#574] to [#577], which the milestone now waits on.
+filed four more under it, [#574] to [#577], and the maintainer's answer to its R-03 a fifth, [#591]; the milestone
+now waits on them.
 
 [#136]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/136
 [#137]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/137
 [#574]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/574
 [#577]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/577
+[#591]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/591
