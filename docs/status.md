@@ -8,12 +8,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M02 — Document validation (`docs/milestones/M02.md`), in progress. Slices 1 to 6 are done: the
+- **Current milestone**: M03 — Writing and round-trip fidelity (`docs/milestones/M03.md`), next by the roadmap's order,
+  not started: its slices open as issues when it starts, beside the debts already filed under the
+  [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4).
+- **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
+  ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
+  Slices 1 to 7 are done: the
   engine and the report (ADR 36), twenty file and cross-reference rules under ADR 45's severities, the object, page
   tree and Arlington object-shape rules (ADR 44), the stream and font rules, the security, annotation, destination and
-  date rules, and the report's JSON. Step 4's fifty-one batches of
+  date rules, the report's JSON, and the milestone's review. Step 4's fifty-two batches of
   reader and validation debts, thirty-two settled with the maintainer on 2026-10-01, five on 2026-11-17, eight on
-  2026-11-25, one on 2026-11-26 and one on 2026-11-29, the first
+  2026-11-25, one on 2026-11-26, one on 2026-11-29 and one on 2026-12-05, the first
   four of which, [#117], [#187],
   [#159] and [#193], merged with [#203] and [#211] that day and [#213] and [#214] on 2026-10-02, the fifth, [#157] and
   [#186], with [#217] that day, and the sixth, [#182] with [#215] and [#216], with [#225] on 2026-10-03, the seventh,
@@ -78,8 +83,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   that require it, the font rules' silent cases, and an encrypted document's undecoded streams reported —, in [#595].
   Every one of those batches is done. The milestone's adversarial review, slice 7 ([#137], ADR 46), ran on 2026-12-05
   (`docs/reviews/M02.md`): 57 findings kept of 60, 35 fixed in its pull request, five filed under M02 — [#574] to
-  [#577] and [#591], batch 52 —, nine under M23 ([#578] to [#586]) and three under none ([#587] to [#589]). What remains is
-  *Next concrete step*: the closing, batch 52 done. The debts come from the reader's own work, the threat model's first
+  [#577] and [#591], batch 52 —, nine under M23 ([#578] to [#586]) and three under none ([#587] to [#589]). The closing
+  followed batch 52 that day. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
   step 4 ([#199] to [#202]), its second batch ([#207] to [#210]), its third ([#212]), its fifth ([#215], [#216]), its
   sixth ([#218] to [#224]), its eighth ([#229], [#230]), its ninth ([#237]), its tenth ([#241], [#247]), its twelfth
@@ -115,8 +120,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   1,493 integration tests passed and 2 skipped with Docker, the inlining check green. The benchmarks run on
   BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11; against `main`, the lexer and the rebuild's scan are as
   fast or faster, a comment now searched a vector at a time ([#491]).
-- **Last milestone closed**: **M01 — Object model and tolerant reading**
-- **Tests**: 14,098 unit on [#480]'s branch at `00cd395`, compiled by the pinned SDK 10.0.404, with 235 of the 242
+- **Closed before it**: **M01 — Object model and tolerant reading**, on 2026-09-14.
+- **Tests**: for M02's closing, on `main` at `ded6a7d`, `Remote corpus` run 214 with all 242 remote documents: 15,985
+  acceptance tests, 15,982 passed and 3 skipped — the laziness test on the two [#47] documents and the private manifest
+  the runner lacks —, and 4,194 referee checks, 4,087 passed and 107 skipped where the referee cannot judge: 82
+  documents rebuilt as they open and 19 `pdffonts` cannot read, left out of `FontRefereeTests`, and six trees qpdf
+  cannot walk. Before it, 14,098 unit on [#480]'s branch at `00cd395`, compiled by the pinned SDK 10.0.404, with 235 of the 242
   remote documents fetched, 14,095 passed and 3 skipped; at its head, 11,244 without them, 11,220 passed and 24 skipped;
   the 72 timing and memory tests alone; `Remote corpus` run 154 green on its branch; CI green, the integration suite,
   the .NET 11 compatibility island and the seeded-comparer class under dynamic coverage among it; every changed line
@@ -366,7 +375,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: green on [#382]'s branch at `fed4109`, the integration suite against qpdf, the .NET 11 island and the site
+- **CI**: green on `main` at `ded6a7d`, [#595] merged (CI run 1793), where `Remote corpus` run 214 is green too. Before
+  it, green on [#382]'s branch at `fed4109`, the integration suite against qpdf, the .NET 11 island and the site
   included; `Remote corpus` runs 119 and 120 green on it, the second at `f72cff6`, whose library code the branch keeps;
   the patch's coverage 100 % as Codecov counts it. Before it, green on [#380]'s branch at `c367676`, the integration suite against qpdf, the .NET 11 island and the site
   included; `Remote corpus` run 118 green on it at `de0482b`, whose library code the branch keeps. Before it, green on
@@ -445,10 +455,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   third-party files under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 242 documents we may use but not redistribute, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
-  corpus`, last green in run 108 on `main` on 2026-11-11, from the cache alone. Since [#204] and [#291], 104 of them — the iPRES archive and
-  two Government of Canada forms among them — come from the project's own copy in
-  [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus) (ADR 51), and the job keeps
-  what it fetched in an encrypted Actions cache. All 410 are described in `tests/corpus/manifest.json`.
+  corpus`, last green in run 214 on 2026-12-05, dispatched at `ded6a7d`, the head of `main`, for M02's closing. Since
+  [#204] and [#291], 104 of them — the iPRES archive and two Government of Canada forms among them — come from the
+  project's own copy in [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus)
+  (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 410 are described in `tests/corpus/manifest.json`.
 - **Published**: [`AdCodicem.Pdf`](https://www.nuget.org/packages/AdCodicem.Pdf) `0.1.1-preview.10` to
   `0.1.1-preview.57`, one per push to `main` until [#227], through trusted publishing, 1,141 downloads on 2026-10-02.
   The `AdCodicem.*` prefix is reserved: nuget.org marks the package as verified. With [#227] merged, previews come
@@ -737,10 +747,14 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M02 — document validation (`docs/milestones/M02.md`), slices 1 to 6 done. Its progress is the
-[M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub, which closes when every issue
-filed under it has; the maintainer settled on 2026-09-29 that each is paid in M02 rather than moved, [#123] aside, and on 2026-12-02 that a
-debt only a hand-made input reaches goes under M23 (the `batch` skill).
+M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), the next milestone by the roadmap's order, not
+started. Its slices open as issues labeled `slice` when it starts, beside the debts already filed under the
+[M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4).
+
+M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
+[M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
+2026-09-29 that each is paid in M02 rather than moved, [#123] aside, and on 2026-12-02 that a debt only a hand-made
+input reaches goes under M23 (the `batch` skill).
 One pull request per batch, each design question put to the maintainer after measuring, in this order:
 
 1. The review of 2026-09-29 recorded, the specification brought up to date, the two [#47] documents held to every
@@ -1118,9 +1132,9 @@ One pull request per batch, each design question put to the maintainer after mea
    nine issues it filed under M02, [#185] to [#190], [#192], [#193] and [#197], are among step 4's batches; [#186]
    comes before M03's slice 1, which it blocks.
 10. M02's review, slice 7 ([#137]) — done on 2026-12-05 (`docs/reviews/M02.md`, journal of 2026-12-05); what it filed
-   under M02 is batch 52 above.
-11. The closing: a green `Remote corpus` run recorded here, M02.md's exit criteria ticked, the roadmap and
-   `features.json` set to done.
+   under M02 is batch 52 above, done with [#595] that day.
+11. The closing — done on 2026-12-05 (journal of 2026-12-05): `Remote corpus` run 214 green at `ded6a7d`, the head of
+   `main`; M02.md's exit criteria ticked; the roadmap and `features.json` set to done.
 
 A stream, object or section the reader cut at one of its limits (`limit.*`, ADR 34) is the reader's limit,
 not a fault of the file: the rules on it report at most, as information, that it was not checked whole.

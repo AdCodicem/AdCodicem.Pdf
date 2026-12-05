@@ -470,9 +470,10 @@ worth its noise:
 
 ## Families
 
-The structural profile's rules take one of these families, as M02 adds them slice by slice: `file`, `xref`,
-`object`, `page-tree`, `stream`, `font`, `resource`, `annotation`, `destination`, `metadata`, `security`. The PDF/A and
-PDF/UA profiles of the `AdCodicem.Pdf.Conformance` package (M20) take families of their own.
+The structural profile's rules take one of these families: `file`, `xref`, `object`, `page-tree`, `stream`, `font`,
+`annotation`, `destination`, `metadata`, `security`, and `resource`, which holds no rule until M15's interpreter reads
+content streams. The PDF/A and PDF/UA profiles of the `AdCodicem.Pdf.Conformance` package (M20) take families of their
+own.
 
 [#51]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/51
 [#52]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/52
