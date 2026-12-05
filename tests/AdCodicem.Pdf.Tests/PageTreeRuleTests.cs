@@ -306,6 +306,52 @@ public class PageTreeRuleTests
         PageTreeWalk.Run(document).PageCount.Should().Be(4);
     }
 
+    [Theory]
+    [InlineData("3 1 R 3 0 R 4 0 R", 0, "The kid at index 0 of page tree node 2 names object 3 1, which the file lacks, the object numbered 3 carrying generation 0: it counts as a page with nothing on it.")]
+    [InlineData("3 0 R 3 1 R 4 0 R", 1, "The kid at index 1 of page tree node 2 names object 3 1, which the file lacks, the object numbered 3 carrying generation 0: it counts as a page with nothing on it.")]
+    [InlineData("3 0 R 4 0 R 2 1 R", 3, "The kid at index 2 of page tree node 2 names object 2 1, which the file lacks, the object numbered 2 carrying generation 0: it counts as a page with nothing on it.")]
+    [InlineData("3 0 R 4 0 R 7 0 R", 3, "The kid at index 2 of page tree node 2 names object 7, which leads to object 3 1, which the file lacks, the object numbered 3 carrying generation 0: it counts as a page with nothing on it.", "3 1 R")]
+    public void A_kid_under_a_generation_its_object_does_not_carry_names_an_object_the_file_lacks(
+        string kids, int page, string message, string? seventh = null)
+    {
+        // #185: the reader reads a reference under another generation as null, whatever the object of its number is,
+        // written in the kid or at the end of the chain the kid heads. The kid is no page and no node — not the page
+        // listed beside it, which is neither listed again nor left out, and not the node listing it, which it does not
+        // loop back to.
+        var file = seventh is null
+            ? TreeWith("/Kids [3 0 R 4 0 R] /Count 3", $"/Kids [{kids}] /Count 4")
+            : TreeWith("/Kids [3 0 R 4 0 R] /Count 3", $"/Kids [{kids}] /Count 4", seventh);
+
+        using var document = PdfDocument.Open(file);
+        var report = new PdfValidator().Validate(document);
+
+        // The object a chain leads through is the one that names the object the file lacks, as ObjectGraph reports it.
+        report.Findings.Where(entry => entry.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Select(entry => entry.Location.Object)
+            .Should().Equal(seventh is null ? [] : [new PdfObjectId(7)]);
+        var finding = report.Findings.Where(entry => entry.RuleId != PdfValidationRuleIds.ObjectReferenceMissing).Should()
+            .ContainSingle($"the kid alone is at fault, among: {string.Join("; ", report.Findings)}").Which;
+        finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeKidInvalid);
+        finding.Location.Object.Should().Be(new PdfObjectId(2));
+        finding.Location.PageIndex.Should().Be(page);
+        finding.Message.Should().Be(message);
+        var walk = PageTreeWalk.Run(document);
+        walk.PageCount.Should().Be(4);
+        walk.IsPage(3).Should().BeTrue("the page is listed under the generation it carries");
+        walk.JudgedParent(3).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_parent_under_a_generation_the_node_does_not_carry_is_not_the_node_listing_it()
+    {
+        // #185: /Parent 4 1 R names an object the file lacks, not node 4, which carries generation 0.
+        var report = Validate(TreeWith("<< /Type /Page /Parent 4 0 R >>", "<< /Type /Page /Parent 4 1 R >>"));
+
+        var finding = Single(report, PdfValidationRuleIds.PageTreeParentWrong);
+        finding.Location.Object.Should().Be(new PdfObjectId(5));
+        finding.Message.Should().Be(
+            "Page object 5 gives /Parent 4 1 R, which the file lacks, the object numbered 4 carrying generation 0, and page tree node 4 lists it.");
+    }
+
     [Fact]
     public void A_kid_that_is_no_page_past_the_last_page_index_is_located_at_its_node_alone()
     {
@@ -806,6 +852,20 @@ public class PageTreeRuleTests
     }
 
     [Fact]
+    public void A_value_under_a_generation_its_object_does_not_carry_is_given_as_a_reference_to_an_object_the_file_lacks()
+    {
+        // #185: 1 1 R and 3 1 R name objects the file lacks, objects 1 and 3 carrying generation 0, not objects defined as
+        // null: the root has a /Parent, and a /MediaBox its pages inherit, which object.reference-missing judges.
+        var rooted = Validate(TreeWith("/Type /Pages /Kids [3 0 R 4 0 R]", "/Type /Pages /Parent 1 1 R /Kids [3 0 R 4 0 R]"));
+        var boxed = Validate(TreeWith(" /MediaBox [0 0 595 842]", " /MediaBox 3 1 R"));
+
+        Single(rooted, PdfValidationRuleIds.PageTreeParentWrong).Message.Should().Be(
+            "The root of the page tree, object 2, has a /Parent, which only the nodes below it may have.");
+        boxed.Contains(PdfValidationRuleIds.PageTreeMediaBoxInvalid).Should().BeFalse("the node gives a /MediaBox, to an object the file lacks");
+        boxed.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+    }
+
+    [Fact]
     public void Pages_that_inherit_no_media_box_are_each_reported()
     {
         var report = Validate(TreeWith(" /MediaBox [0 0 595 842]", string.Empty));
@@ -1075,6 +1135,24 @@ public class PageTreeRuleTests
         new PdfValidator().Validate(document).Findings.Should().BeEmpty("what lies past the cut is the limit's, not the file's");
         document.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject);
         PageTreeWalk.Run(document).Partial.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("2 0 R", true)]
+    [InlineData("2 1 R", false)]
+    public void A_root_under_a_generation_the_object_a_limit_cut_does_not_carry_leaves_the_tree_known(string pages, bool partial)
+    {
+        // Object 2, a string, runs past the reader's limit, which cuts it: named under the generation it carries, the root
+        // is the guard's, and the tree unknown; under another, the catalog names an object the file lacks, whatever the guard
+        // did to object 2 (#185).
+        var file = PdfTemplate.Build(PdfTemplate.Sound
+            .Replace("/Type /Catalog /Pages 2 0 R", "/Type /Catalog /Pages " + pages, StringComparison.Ordinal)
+            .Replace("<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "(" + new string('x', 300) + ")", StringComparison.Ordinal));
+
+        using var document = PdfDocument.Open(file, CutAt(128));
+
+        PageTreeWalk.Run(document).Partial.Should().Be(partial);
+        document.Reader.IsCutAtLimit(2).Should().BeTrue();
     }
 
     [Fact]

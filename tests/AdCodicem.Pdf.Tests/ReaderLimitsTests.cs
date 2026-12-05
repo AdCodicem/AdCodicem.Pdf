@@ -277,6 +277,82 @@ public class ReaderLimitsTests
     }
 
     [Fact]
+    public void A_cut_chain_resolved_in_a_walk_whose_report_the_full_record_drops_is_not_read_again_against_the_walk_s_budget()
+    {
+        // Object 3's /Chain heads a chain of references: objects 30 to 60, in object stream 10, then 61, in object stream 11,
+        // each naming the next, past the 32 a resolution follows. Both streams decode to 17 MB, which the reader cannot keep
+        // together, and its cache keeps the fewest objects it can, 64. A walk that may decode each stream again once reads
+        // objects 30 to 45, then 40 objects of their own, 100 to 139, and resolves the chain, decoding stream 11 for its last
+        // link: the cache lets go of the first links. The record keeps no diagnostic, so the chain's report is dropped
+        // undescribed, and its objects are not read again: read again, they would decode stream 10 again, and the walk could
+        // not read object 70, which stream 10 holds, after object 71, which stream 11 holds (#173).
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        var tree = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var holder = file.Object(3, "<< /Chain 30 0 R >>");
+        var fillers = Enumerable.Range(100, 40).Select(number => file.Object(number, "(filler)")).ToArray();
+        (int Number, string Body)[] tenMembers =
+            [.. Enumerable.Range(30, 31).Select(number => (number, string.Create(CultureInfo.InvariantCulture, $"{number + 1} 0 R"))), (70, "(seventy)")];
+        var ten = file.PaddedObjectStream(10, tenMembers, 17 * 1024 * 1024);
+        var eleven = file.PaddedObjectStream(11, [(61, "62 0 R"), (71, "(seventy-one)")], 17 * 1024 * 1024);
+        file.CompressedCrossReferenceStream(
+            150,
+            151,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                3 => (1, holder, 0),
+                10 => (1, ten, 0),
+                11 => (1, eleven, 0),
+                >= 30 and <= 60 => (2, 10, number - 30),
+                61 => (2, 11, 0),
+                70 => (2, 10, 31),
+                71 => (2, 11, 1),
+                >= 100 and < 140 => (1, fillers[number - 100], 0),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var options = new PdfReaderOptions
+        {
+            DiagnosticCapacity = 0,
+            ObjectCacheCapacity = 0,
+            Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 },
+        };
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var chain = document.GetObject(new PdfObjectId(3)).AsDictionary().Required().GetRaw(PdfName.Get("Chain")).Should().BeOfType<PdfReference>().Which;
+        PdfObject resolved, seventyOne, seventy;
+        document.Reader.BeginWalk("validation");
+
+        try
+        {
+            for (var number = 30; number < 46; number++)
+            {
+                document.GetObject(new PdfObjectId(number)).Should().BeOfType<PdfReference>();
+            }
+
+            for (var number = 100; number < 140; number++)
+            {
+                document.GetObject(new PdfObjectId(number)).Should().BeOfType<PdfString>();
+            }
+
+            resolved = chain.Resolve();
+            seventyOne = document.GetObject(new PdfObjectId(71));
+            seventy = document.GetObject(new PdfObjectId(70));
+        }
+        finally
+        {
+            document.Reader.EndWalk();
+        }
+
+        resolved.Should().BeSameAs(PdfNull.Instance);
+        seventyOne.Should().BeOfType<PdfString>();
+        seventy.Should().BeOfType<PdfString>();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.ObjectReferenceChainCut).Should().BeTrue();
+        document.Diagnostics.Contains(PdfDiagnosticCodes.LimitObjectStreamDecodes).Should().BeFalse();
+    }
+
+    [Fact]
     public void An_object_stream_decoded_with_a_value_a_walk_s_guard_read_as_null_is_neither_hidden_nor_kept_and_reads_whole_after()
     {
         // Object stream 6's /DecodeParms names object 14, which the search for a catalog, past what it may decode again,
@@ -771,6 +847,36 @@ public class ReaderLimitsTests
         {
             document.GetObject(new PdfObjectId(number)).AsDictionary().Required().IsOfType(PdfName.Page).Should().BeTrue();
         }
+    }
+
+    [Fact]
+    public void A_stream_a_walk_read_through_its_guard_s_cut_and_past_the_loads_nesting_reads_whole_once_the_walk_ends()
+    {
+        // The search for a catalog, past what it may decode again, reads stream 40, whose data spells an endstream before its
+        // own, and whose /Length is 41, which object stream 42 holds. 42 takes its /Length from a chain past a bound of 4 loads,
+        // and its /Filter from 28, which the search's guard cuts: the search reads 40 cut by both, to the first endstream. What
+        // it kept of 40 for that depth is let go as the walk ends: read by the caller after it, 42 decodes, and 40 reads its
+        // 15 bytes (#163, #181).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = WriteStreamsCutInTurn(file, "/FlateDecode", catalog: 0);
+        const string Data = "ab\nendstream\ncd";
+        rows[40] = (1, file.Object(40, string.Create(CultureInfo.InvariantCulture, $"<< /Length 41 0 R >>\nstream\n{Data}\nendstream")), 0);
+        var (members, first) = ConvergenceShapes.ObjectStreamData((41, Data.Length.ToString(CultureInfo.InvariantCulture)));
+        var compressed = Encoding.Latin1.GetString(HostileInputTests.Compress(Encoding.Latin1.GetBytes(members)));
+        rows[42] = (1, file.Object(42, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 1 /First {first} /Filter 28 0 R /Length 43 0 R >>\nstream\n{compressed}\nendstream")), 0);
+        rows[41] = (2, 42, 0);
+        rows[43] = (1, file.Object(43, "<< /Length 44 0 R >>\nstream\nx\nendstream"), 0);
+        rows[44] = (1, file.Object(44, "<< /Length 45 0 R >>\nstream\nx\nendstream"), 0);
+        rows[45] = (1, file.Object(45, "1"), 0);
+        rows[200] = (1, file.Object(200, Catalog), 0);
+        file.CompressedCrossReferenceStream(201, 202, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
+        var limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1, MaxNestedLoads = 4 };
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = limits, ObjectCacheCapacity = 64 });
+
+        document.Reader.CatalogFoundAs.Should().Be(200);
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.LimitObjectStreamDecodes);
+
+        document.GetObject(new PdfObjectId(40)).AsStream().Required().GetRawBytes().Length.Should().Be(Data.Length);
     }
 
     [Theory]
@@ -4399,8 +4505,9 @@ public class ReaderLimitsTests
     {
         // The file of the test before, opened to throw on a guard: read on a small thread beneath calls that took 96 KB to
         // 160 KB of its stack, a step at a time, each read is cut at another place, the reader's probe cutting the load of 3,
-        // of 7 or of object stream 10 at some of them. Each load the probe cuts throws, under MaxNestedLoads' code, and is
-        // not reported in its stead.
+        // of 7 or of object stream 10 at some of them, and the parser's stack check cutting a dictionary at others, object
+        // stream 10's as 7 is read through it among them. Each cut throws, under MaxNestedLoads' code or MaxNestingDepth's,
+        // and is not reported in its stead.
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
         {
@@ -4417,17 +4524,36 @@ public class ReaderLimitsTests
         {
             using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnLimit = true });
 
-            var code = Stacks.Run(Stacks.Small, () => Beneath(taken, () => ReadPastGuard(document, 3)?.Code));
+            var (code, length) = Stacks.Run(Stacks.Small, () => Beneath(taken, () => DecodedLength(document)));
 
             if (code is not null)
             {
                 codes.Add(code);
             }
+            else
+            {
+                length.Should().Be(15, $"a read beneath {taken} bytes that threw nothing was cut nowhere");
+            }
 
-            document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitNestedLoads).Should().BeEmpty($"each load cut beneath {taken} bytes threw");
+            document.Diagnostics.Where(entry => entry.Code is PdfDiagnosticCodes.LimitNestedLoads or PdfDiagnosticCodes.LimitNestingDepth)
+                .Should().BeEmpty($"each load or parse cut beneath {taken} bytes threw");
         }
 
         codes.Should().Contain(PdfDiagnosticCodes.LimitNestedLoads, "the reader's probe cut some reads");
+        codes.Should().Contain(PdfDiagnosticCodes.LimitNestingDepth, "the parser's stack check cut some reads");
+
+        // Reads stream 3's data, 15 bytes long where nothing cut its /Length, or gives the code of the guard that threw.
+        static (string? Code, int Length) DecodedLength(PdfDocument document)
+        {
+            try
+            {
+                return (null, document.GetObject(new PdfObjectId(3)).AsStream().Required().Decode().Length);
+            }
+            catch (PdfLimitExceededException exception)
+            {
+                return (exception.Code, 0);
+            }
+        }
 
         // Runs work beneath a frame that takes bytes of the thread's stack.
         static T Beneath<T>(int bytes, Func<T> work)
@@ -4628,6 +4754,126 @@ public class ReaderLimitsTests
         }
 
         Read(throwOnLimit: true).Should().Be(Read(throwOnLimit: false));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Under_ThrowOnLimit_a_nesting_cut_the_reader_keeps_is_thrown_worded_alike_and_not_reported(bool inObjectStream)
+    {
+        // Object 3 nests 129 arrays, written directly or held by object stream 10, read under ThrowOnLimit with room in the
+        // diagnostics and with none: the cut throws, as every guard does, and is not reported besides; its message, the
+        // member's placement included, is the same whatever room the diagnostics have.
+        var nested = new string('[', 129) + new string(']', 129);
+        byte[] bytes;
+
+        if (inObjectStream)
+        {
+            var file = new HandWrittenFile(version: "1.5");
+            var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+            {
+                [1] = (1, file.Object(1, Catalog), 0),
+                [2] = (1, file.Object(2, Pages), 0),
+                [10] = (1, file.ObjectStream(10, [(3, nested)]), 0),
+                [3] = (2, 10, 0),
+            };
+            file.CrossReferenceStream(20, 21, rows, "/Root 1 0 R");
+            bytes = file.Bytes;
+        }
+        else
+        {
+            bytes = new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, nested).BuildClassic(rootNumber: 1);
+        }
+
+        var roomy = Thrown(1000);
+        var full = Thrown(0);
+
+        roomy.Code.Should().Be(PdfDiagnosticCodes.LimitNestingDepth);
+        full.Message.Should().Be(roomy.Message);
+        roomy.Message.Should().StartWith("An array nested inside 128 others reads as null, and what it holds is not read.")
+            .And.EndWith(" Raise PdfReaderLimits.MaxNestingDepth to read past it.");
+        roomy.Message.Contains("It was met in object 3, at byte ", StringComparison.Ordinal).Should().Be(inObjectStream);
+
+        PdfLimitExceededException Thrown(int capacity)
+        {
+            using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true, DiagnosticCapacity = capacity });
+            var thrown = ReadPastGuard(document, 3);
+            document.Diagnostics.Contains(PdfDiagnosticCodes.LimitNestingDepth).Should().BeFalse("the cut is thrown, not reported");
+            return thrown!;
+        }
+    }
+
+    [Fact]
+    public void A_trailer_value_nested_past_the_bound_that_a_rebuild_merges_throws_under_ThrowOnLimit_once_the_index_is_whole()
+    {
+        // The table's xref keyword is damaged, and its trailer gives a value nested 129 arrays deep: the rebuild merges the
+        // trailer after the keyword, the cut container read as null and reported. Opened to throw, the cut is held as any
+        // guard a rebuild reaches, and thrown once the index is whole, not reported.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages), [3] = file.Object(3, "(three)") };
+        file.Table(4, rows, "/Size 4 /Root 1 0 R /Deep " + new string('[', 129) + new string(']', 129));
+        var bytes = file.Bytes;
+        bytes[OffsetOf(bytes, "\nxref") + 4] = (byte)'g';
+
+        using (var document = PdfDocument.Open(bytes))
+        {
+            string.Create(CultureInfo.InvariantCulture, $"{document.GetObject(new PdfObjectId(3))}").Should().Be("\"three\"");
+            document.Diagnostics.Select(entry => entry.Code).Should().Equal(
+                PdfDiagnosticCodes.XRefSectionMissing, PdfDiagnosticCodes.XRefRebuilt, PdfDiagnosticCodes.LimitNestingDepth);
+        }
+
+        var opening = () => PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true }).Dispose();
+
+        opening.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitNestingDepth);
+    }
+
+    [Fact]
+    public void Under_ThrowOnLimit_a_rebuild_throws_the_nesting_cut_of_the_newest_trailer_it_merges_first()
+    {
+        // Two tables, both xref keywords damaged: the older trailer gives a value nested 129 dictionaries deep, the newer one
+        // 129 arrays. The rebuild merges the newest trailer first, and holds its cut; the older one's, met next, is not held
+        // in its place.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long> { [1] = file.Object(1, Catalog), [2] = file.Object(2, Pages), [3] = file.Object(3, "(three)") };
+        file.Table(4, rows, "/Size 4 /Root 1 0 R /Deep " + new StringBuilder().Insert(0, "<< /A ", 129) + new StringBuilder().Insert(0, " >>", 129));
+        file.Table(4, rows, "/Size 4 /Root 1 0 R /Deep " + new string('[', 129) + new string(']', 129));
+        var bytes = file.Bytes;
+
+        for (var at = OffsetOf(bytes, "\nxref"); at >= 0; at = bytes.AsSpan(at + 1).IndexOf("\nxref"u8) is var next and >= 0 ? at + 1 + next : -1)
+        {
+            bytes[at + 4] = (byte)'g';
+        }
+
+        var opening = () => PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true }).Dispose();
+
+        opening.Should().Throw<PdfLimitExceededException>().Which.Message.Should().StartWith("An array nested inside ");
+    }
+
+    [Fact]
+    public void Under_ThrowOnLimit_the_cuts_after_the_first_in_one_parse_cost_no_message_of_their_own()
+    {
+        // Object 3 holds, inside 128 arrays, 2,000 or 8,000 arrays each nested past the bound, read under ThrowOnLimit: the
+        // first cut's message is the one thrown, and nothing reports the others, so that none is formatted for nothing — a
+        // file can cut a container every few bytes.
+        Allocated(8_000).Should().BeLessThan(Allocated(2_000) + (512 * 1024), "the cuts after the first are counted, not worded");
+
+        static long Allocated(int cuts)
+        {
+            var nested = new string('[', 128) + new StringBuilder().Insert(0, "[]", cuts) + new string(']', 128);
+            var bytes = new TestPdfBuilder().WithObject(1, Catalog).WithObject(2, Pages).WithObject(3, nested).BuildClassic(rootNumber: 1);
+
+            return Allocations.Least(
+                () => PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true }),
+                static document =>
+                {
+                    using (document)
+                    {
+                        return ReadPastGuard(document!, 3)!.Code;
+                    }
+                },
+                out _,
+                out _);
+        }
     }
 
     [Theory]

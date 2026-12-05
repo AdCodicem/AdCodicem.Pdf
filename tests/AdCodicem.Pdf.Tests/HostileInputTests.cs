@@ -2451,6 +2451,94 @@ public class HostileInputTests
     }
 
     [Fact]
+    public void A_load_read_as_null_for_having_been_loaded_before_is_reported_where_only_the_thread_s_stack_cut_the_read()
+    {
+        // A tree of 255 object streams, each taking its /N and its /First from objects its two children hold, eight loads deep
+        // at the leaves, each of which takes its /Filter from array 99, nested deeper than a thread of 1.5 MB parses. No load is
+        // past the nesting: the thread's stack alone cuts the read, in 99's parse, reported under limit.nesting-depth. What
+        // the read gives through it is kept for that read alone, more of it than a cache of 64 holds: a leaf that asks for 99
+        // again once the cache let it go has it read as null, which is the only report of limit.nested-loads (#163).
+        var file = ObjectStreamTreeOverADeepArray(levels: 8, nesting: 20_000);
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 64, Limits = PdfReaderLimits.Default with { MaxNestingDepth = int.MaxValue } };
+
+        var codes = Stacks.Run(Stacks.Large, () =>
+        {
+            using var document = PdfDocument.Open(file, options);
+            document.GetObject(new PdfObjectId(1001));
+            return document.Diagnostics.Select(entry => entry.Code).ToList();
+        });
+
+        codes.Should().ContainSingle(code => code == PdfDiagnosticCodes.LimitNestingDepth);
+        codes.Should().ContainSingle(code => code == PdfDiagnosticCodes.LimitNestedLoads);
+    }
+
+    [Fact]
+    public void An_object_stream_a_rebuild_decodes_after_a_deep_read_serves_its_objects_to_reads_as_shallow_as_its_own_decoding()
+    {
+        // Streams 50 to 58 each take their /Length from the next, and the last from 4, whose row points at the catalog: read
+        // ten loads deep under a bound of 10, 4 rebuilds the index, which takes in object stream 20 once the loads are done,
+        // holding 70 and a member of about 100 KB that does not compress. The decoding goes a load deep, and serves a read of
+        // 70 from a load in flight without decoding again: kept as deep as the read that set the rebuild off, it would serve
+        // only a read from no load in flight (#163).
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[4] = rows[1];
+
+        for (var number = 50; number < 59; number++)
+        {
+            rows[number] = file.Object(number, string.Create(CultureInfo.InvariantCulture, $"<< /Length {(number < 58 ? number + 1 : 4)} 0 R >>\nstream\nx\nendstream"));
+        }
+
+        var random = new Random(7);
+        var noise = string.Concat(Enumerable.Range(0, 50_000).Select(_ => random.Next(256).ToString("x2", CultureInfo.InvariantCulture)));
+        file.PaddedObjectStream(20, [(70, "1"), (71, $"<{noise}>")], 0);
+        file.Table(59, rows, "/Size 59 /Root 1 0 R");
+        using var source = new OffsetCountingSource(file.Bytes);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 10 } };
+        using var document = PdfDocument.Open(source, options, ownsSource: false);
+
+        document.GetObject(new PdfObjectId(50));
+        document.Diagnostics.Should().Contain(entry => entry.Code == PdfDiagnosticCodes.XRefRebuilt);
+        var read = source.BytesRead;
+
+        document.GetObject(new PdfObjectId(70)).ToString().Should().Be("1");
+        source.BytesRead.Should().Be(read, "the rebuild's decoding of 20 serves the read");
+    }
+
+    [Fact]
+    public void A_rebuild_reads_an_object_a_member_redefines_from_the_member_where_the_loads_nesting_cut_its_first_definition()
+    {
+        // A file with no index to read: stream 5 takes its /Length from a chain past a bound of 3 loads, and object stream 20,
+        // written after it, holds 5 again, 1. The rebuild tells each object it found, 5 among them, read cut from no load in
+        // flight; it then takes in 20, whose 5 replaces the stream, and 10, written before 20, which takes its /N from 5. Read
+        // from no load in flight again, 5 is the member, and 10 serves 11: what the cut read of the stream kept for that depth
+        // is let go with the definition it read (#163).
+        var file = new HandWrittenFile(version: "1.5");
+        file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        file.Object(5, "<< /Length 6 0 R >>\nstream\nx\nendstream");
+
+        for (var number = 6; number < 9; number++)
+        {
+            file.Object(number, string.Create(CultureInfo.InvariantCulture, $"<< /Length {number + 1} 0 R >>\nstream\nx\nendstream"));
+        }
+
+        file.Object(9, "1");
+        var (data, first) = ConvergenceShapes.ObjectStreamData((11, "(eleven)"));
+        file.Object(10, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 5 0 R /First {first} /Length {data.Length} >>\nstream\n{data}\nendstream"));
+        file.ObjectStream(20, [(5, "1")]);
+        file.Raw("trailer\n<< /Root 1 0 R >>\nstartxref\n9\n%%EOF\n");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestedLoads = 3 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+
+        document.GetObject(new PdfObjectId(11)).ToString().Should().Be("\"eleven\"");
+    }
+
+    [Fact]
     public void Once_a_read_past_the_loads_nesting_ends_the_reader_keeps_of_each_object_it_cut_what_it_last_gave()
     {
         // Under a bound of 4 loads, stream 10 heads a chain of streams each taking its /Length from the next, and streams 20 to
@@ -10807,6 +10895,35 @@ public class HostileInputTests
 
         file.CompressedCrossReferenceStream(9000, 9001, number => rows.TryGetValue(number, out var row) ? row : (0, 0, 0), "/Root 1 0 R");
         return file.Bytes;
+    }
+
+    /// <summary>
+    /// Writes a file of a complete binary tree of object streams over <paramref name="levels"/> levels, 101 and on in heap
+    /// order: stream 100 + i holds object 1000 + i, <c>1</c> where i is even and <c>7</c> where it is odd, and takes its
+    /// <c>/N</c> and <c>/First</c> from 1000 + 2i and 1001 + 2i, which its children hold; a leaf gives them directly and takes
+    /// its <c>/Filter</c> from object 99, an array nested <paramref name="nesting"/> deep. Object 1001, in the root, reads
+    /// through every stream.
+    /// </summary>
+    internal static byte[] ObjectStreamTreeOverADeepArray(int levels, int nesting)
+    {
+        var objects = new SortedDictionary<int, (string Entries, byte[]? Data)>
+        {
+            [99] = (new string('[', nesting) + new string(']', nesting), null),
+        };
+        var members = new Dictionary<int, (int Stream, int Index)>();
+        var nodes = (1 << levels) - 1;
+
+        for (var i = 1; i <= nodes; i++)
+        {
+            var (data, _) = ConvergenceShapes.ObjectStreamData((1000 + i, i % 2 == 0 ? "1" : "7"));
+            members[1000 + i] = (100 + i, 0);
+            var entries = 2 * i <= nodes
+                ? string.Create(CultureInfo.InvariantCulture, $"/N {1000 + (2 * i)} 0 R /First {1001 + (2 * i)} 0 R")
+                : "/N 1 /First 7 /Filter 99 0 R";
+            objects[100 + i] = ($"/Type /ObjStm {entries} /Length @L", Encoding.Latin1.GetBytes(data));
+        }
+
+        return ConvergenceShapes.StreamsAndMembers(objects, members);
     }
 
     /// <summary>

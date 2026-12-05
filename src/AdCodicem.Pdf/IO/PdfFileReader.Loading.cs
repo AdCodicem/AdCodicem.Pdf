@@ -1702,8 +1702,17 @@ internal sealed partial class PdfFileReader
     /// </remarks>
     /// <param name="number">The object's number.</param>
     /// <param name="entry">The regular entry of the chain's index that places it.</param>
-    internal PdfObject? ReadWhereChainPlaces(int number, XRefEntry entry) =>
-        TryParseWhereEntryPlaces(number, entry, RecordedAtFor(number, entry), out var value, out _, out _, out _, out _, out _) ? value : null;
+    internal PdfObject? ReadWhereChainPlaces(int number, XRefEntry entry) => ReadCarryingWhereChainPlaces(number, entry, out _);
+
+    /// <summary>
+    /// Reads object <paramref name="number"/> where an entry of the chain's index places it, as
+    /// <see cref="ReadWhereChainPlaces"/> does, and gives the generation it carries.
+    /// </summary>
+    /// <param name="number">The object's number.</param>
+    /// <param name="entry">The regular entry of the chain's index that places it.</param>
+    /// <param name="generation">The generation the header of the object read gives, which it carries; 0 where none was read.</param>
+    internal PdfObject? ReadCarryingWhereChainPlaces(int number, XRefEntry entry, out int generation) =>
+        TryParseWhereEntryPlaces(number, entry, RecordedAtFor(number, entry), out var value, out _, out generation, out _, out _, out _) ? value : null;
 
     /// <summary>
     /// Reads which objects the object stream <paramref name="number"/> holds, in order, from the header its data

@@ -69,6 +69,37 @@ public class ArlingtonRuleTests
             [PdfValidationRuleIds.ObjectKeyMissing, PdfValidationRuleIds.PageTreePageOrphaned], "the page nothing lists is another fault");
     }
 
+    [Theory]
+    [InlineData("2 1 R")]
+    [InlineData("9 0 R")]
+    public void Pages_under_a_generation_its_object_does_not_carry_are_given_and_name_an_object_the_file_lacks(string pages)
+    {
+        // #185: a reference under another generation names an object the file lacks, as one to a free entry does: the key is
+        // given, and the reference is object.reference-missing's alone.
+        var report = Validate(Pdf($"<< /Type /Catalog /Pages {pages} >>", Root, Page));
+
+        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+        report.Contains(PdfValidationRuleIds.ObjectKeyMissing).Should().BeFalse("the catalog gives /Pages");
+    }
+
+    [Theory]
+    [InlineData("/A 4 1 R /Outlines 4 0 R")]
+    [InlineData("/Outlines 4 0 R /PageLabels 4 1 R")]
+    public void A_reference_under_another_generation_neither_takes_nor_gives_the_class_of_the_object_of_its_number(string entries)
+    {
+        // #185: object 4 carries generation 0. Classes are remembered by number: 4 1 R, met first, must not leave object 4 a
+        // null, nor, met after, take object 4's class.
+        var report = Validate(Pdf(
+            $"<< /Type /Catalog /Pages 2 0 R {entries} >>",
+            Root,
+            Page,
+            "<< /Type /Wrong /Count 0 /Length 0 >>\nstream\n\nendstream"));
+
+        Single(report, PdfValidationRuleIds.ObjectValueTypeWrong).Message.Should().Be(
+            "Object 1 0, a Catalog in the Arlington model, has /Outlines as a stream, where the model wants a dictionary.");
+        report.Contains(PdfValidationRuleIds.ObjectReferenceMissing).Should().BeTrue();
+    }
+
     [Fact]
     public void A_root_typed_pagez_has_a_type_the_model_does_not_list()
     {
@@ -1190,6 +1221,70 @@ public class ArlingtonRuleTests
     }
 
     [Theory]
+    [InlineData("[4 0 R 4 1 R]")]
+    [InlineData("[4 0 R 10 1 R]")]
+    [InlineData("[4 0 R 12 0 R]")]
+    [InlineData("[4 0 R 11 0 R]")]
+    [InlineData("[13 0 R]")]
+    public void A_tree_kid_under_a_generation_its_object_does_not_carry_leaves_the_node_of_its_number_to_be_expanded(string kids)
+    {
+        // The catalog's /Legal names object 10, which names node 4, and /Legal2 object 12, which names 4 1 R, both judged
+        // before /PageLabels; object 11 names 4 1 R too, and 13 names node 4, neither judged before. A kid under a generation
+        // its object does not carry — directly, or through a chain, judged before or not — names no object, and leaves node 4,
+        // which the tree lists after it, to be expanded, its label's /S judged; a kid that leads to node 4 under its own
+        // generation expands it (#185).
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Legal 10 0 R /Legal2 12 0 R /PageLabels << /Kids " + kids + " >> >>")
+            .WithObject(2, Root)
+            .WithObject(3, Page)
+            .WithObject(4, "<< /Nums [0 << /S 5 >>] >>")
+            .WithObject(10, "4 0 R")
+            .WithObject(11, "4 1 R")
+            .WithObject(12, "4 1 R")
+            .WithObject(13, "4 0 R")
+            .BuildClassic(rootNumber: 1);
+
+        var report = Validate(file);
+
+        report.Findings.Any(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong && finding.Message.Contains("/S", StringComparison.Ordinal))
+            .Should().BeTrue(string.Join("; ", report.Findings));
+    }
+
+    [Theory]
+    [InlineData("/A 4 1 R /Outlines 4 0 R")]
+    [InlineData("/A 12 0 R /Outlines 4 0 R")]
+    [InlineData("/A 12 0 R /Outlines 4 0 R /PageLabels 12 0 R")]
+    public void A_chain_under_a_generation_its_object_does_not_carry_neither_takes_nor_gives_the_class_of_the_object_of_its_number(string entries)
+    {
+        // #185: object 4 carries generation 0, and no walk read it before the Arlington walk; object 12 names 4 1 R. A
+        // reference under another generation, met before object 4 is read, or a chain that ends at one, judged first or met
+        // again, must not leave object 4 a null, nor take object 4's class.
+        var file = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R " + entries + " >>")
+            .WithObject(2, Root)
+            .WithObject(3, Page)
+            .WithObject(4, "<< /Type /Wrong /Count 0 /Length 0 >>\nstream\n\nendstream")
+            .WithObject(12, "4 1 R")
+            .BuildClassic(rootNumber: 1);
+        using var document = PdfDocument.Open(file);
+        var pages = PageTreeWalk.Run(document);
+        ArlingtonWalk walk;
+        document.Reader.BeginWalk("validation");
+
+        try
+        {
+            walk = ArlingtonWalk.Run(document, pages);
+        }
+        finally
+        {
+            document.Reader.EndWalk();
+        }
+
+        walk.ValueTypesWrong.Select(finding => finding.Message).Should().Equal(
+            "Object 1 0, a Catalog in the Arlington model, has /Outlines as a stream, where the model wants a dictionary.");
+    }
+
+    [Theory]
     [InlineData("[11 0 R 20 0 R]")]
     [InlineData("[20 0 R 11 0 R]")]
     public void A_tree_node_named_directly_is_expanded_though_a_link_a_limit_cut_also_names_it(string kids)
@@ -1632,6 +1727,75 @@ public class ArlingtonRuleTests
 
         finding.Message.Should().StartWith("The dictionary under /Info of the trailer");
         finding.Location.IsDocument.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_parent_whose_cut_chain_the_walk_s_guard_cuts_later_gives_the_keys_it_is_asked_for_at_its_next_visit()
+    {
+        // Pages 20 and 21, which the tree does not list, take their /Parent from object 40, a reference to itself, in object
+        // stream 10. Page 20, reached first, through /OpenAction, lacks /MediaBox and /Resources: its parent's chain loops and
+        // gives nothing. Its annotations, read next, lie in turn in streams 10 and 11, of 17 MB each, past what a walk may
+        // decode again, and the last is a stream whose /Length is object 40: read as null for the walk's guard, object 40 is
+        // one it cut. Page 21, reached last, through an outline item, asks the same parent again: an ancestor a guard cut
+        // gives the key, for it may lie past the cut, though the chain was found looping before (#173).
+        const string Annotation = "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>";
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, "<< /Type /Catalog /Pages 2 0 R /OpenAction [20 0 R /Fit] /Outlines 5 0 R >>");
+        var root = file.Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] /Resources << >> >>");
+        var page = file.Object(3, "<< /Type /Page /Parent 2 0 R >>");
+        var outlines = file.Object(5, "<< /Type /Outlines /First 50 0 R /Last 50 0 R /Count 1 >>");
+        var first = file.Object(20, "<< /Type /Page /Parent 40 0 R /Annots 23 0 R >>");
+        var second = file.Object(21, "<< /Type /Page /Parent 40 0 R >>");
+        var annotations = string.Join(' ', Enumerable.Range(100, 140).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        var array = file.Object(23, "[" + annotations + " 30 0 R]");
+        var measured = file.Object(30, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Length 40 0 R >>\nstream\nxx\nendstream");
+        var item = file.Object(50, "<< /Title (item) /Parent 5 0 R /Dest [21 0 R /Fit] >>");
+        var ten = file.PaddedObjectStream(
+            10, [(40, "40 0 R"), .. Enumerable.Range(100, 140).Where(number => number % 2 == 0).Select(number => (number, Annotation))], 17 * 1024 * 1024);
+        var eleven = file.PaddedObjectStream(
+            11, [.. Enumerable.Range(100, 140).Where(number => number % 2 == 1).Select(number => (number, Annotation))], 17 * 1024 * 1024);
+        file.CompressedCrossReferenceStream(
+            250,
+            251,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, root, 0),
+                3 => (1, page, 0),
+                5 => (1, outlines, 0),
+                10 => (1, ten, 0),
+                11 => (1, eleven, 0),
+                20 => (1, first, 0),
+                21 => (1, second, 0),
+                23 => (1, array, 0),
+                30 => (1, measured, 0),
+                40 => (2, 10, 0),
+                50 => (1, item, 0),
+                >= 100 and < 240 => number % 2 == 0 ? (2, 10, 1 + ((number - 100) / 2)) : (2, 11, (number - 101) / 2),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        var options = new PdfReaderOptions { ObjectCacheCapacity = 0, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var pages = PageTreeWalk.Run(document);
+        ArlingtonWalk walk;
+        bool cut;
+        document.Reader.BeginWalk("validation");
+
+        try
+        {
+            walk = ArlingtonWalk.Run(document, pages);
+            cut = document.Reader.IsCutAtLimit(40);
+        }
+        finally
+        {
+            document.Reader.EndWalk();
+        }
+
+        cut.Should().BeTrue();
+        walk.KeysMissing.Select(finding => finding.Message).Should().Equal(
+            "Object 20 0, a PageObject in the Arlington model, lacks /MediaBox, which the model requires.",
+            "Object 20 0, a PageObject in the Arlington model, lacks /Resources, which the model requires.");
     }
 
     private static PdfReaderOptions Limited(int maxObjectLength) =>

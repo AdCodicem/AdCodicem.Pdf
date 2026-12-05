@@ -526,8 +526,9 @@ internal sealed partial class PdfFileReader
     /// What follows a keyword is read through a window of 64 KB, a longer trailer cut at its edge unreported (#49); a
     /// cross-reference stream's header and dictionary up to <see cref="PdfReaderLimits.MaxTrailerLength"/>, as the chain
     /// reads them, the guard reported where it cuts them (<see cref="MergeCrossReferenceStreamTrailer"/>, #355). The merge
-    /// so reaches no other guard, and merges the same trailers whatever reads are in flight as it runs — the object one is
-    /// loading reads as null meanwhile — and whether the document was opened to throw on a guard or not.
+    /// so reaches no other guard but the nesting of a dictionary's containers (<see cref="MergeTrailerAfterKeyword"/>), and
+    /// merges the same trailers whatever reads are in flight as it runs — the object one is loading reads as null meanwhile —
+    /// and whether the document was opened to throw on a guard or not.
     /// </para>
     /// <para>
     /// A nested stream ends the parse only within the nesting the parser follows: past its 128 levels, or where the stack
@@ -545,7 +546,8 @@ internal sealed partial class PdfFileReader
     /// <param name="trailers">Where the trailers the scan met lie.</param>
     /// <param name="reached">
     /// The exception a guard reached held, for a document opened to throw on one: one a cross-reference stream's
-    /// dictionary reaches is held unless one is held already (<see cref="MergeCrossReferenceStreamTrailer"/>).
+    /// dictionary reaches (<see cref="MergeCrossReferenceStreamTrailer"/>), or a nesting cut in the dictionary after a
+    /// keyword (<see cref="MergeTrailerAfterKeyword"/>), is held unless one is held already.
     /// </param>
     private void MergeScannedTrailers(ScannedTrailers trailers, ref ExceptionDispatchInfo? reached)
     {
@@ -563,7 +565,7 @@ internal sealed partial class PdfFileReader
             }
             else
             {
-                MergeTrailerAfterKeyword(keywords[keyword--]);
+                MergeTrailerAfterKeyword(keywords[keyword--], ref reached);
             }
         }
     }
@@ -572,7 +574,15 @@ internal sealed partial class PdfFileReader
     /// Merges into the trailer the dictionary after the <c>trailer</c> keyword that ends at <paramref name="position"/>
     /// (<see cref="MergeScannedTrailers"/>).
     /// </summary>
-    private void MergeTrailerAfterKeyword(long position)
+    /// <remarks>
+    /// A container nested past <see cref="PdfReaderLimits.MaxNestingDepth"/>, or past what the thread's stack holds, reads as
+    /// null and the rest of the dictionary is merged; the cut is reported, or, for a document opened to throw on a guard,
+    /// held in <paramref name="reached"/>, unless one is held already, and thrown once the index is whole, as every guard a
+    /// rebuild reaches is.
+    /// </remarks>
+    /// <param name="position">Where the keyword ends.</param>
+    /// <param name="reached">The exception a guard reached held, for a document opened to throw on one.</param>
+    private void MergeTrailerAfterKeyword(long position, ref ExceptionDispatchInfo? reached)
     {
         // A trailer longer than the window is cut at its edge, which is not the file's end (#49): what the edge cuts
         // short is not reported. A window shorter than asked holds the end of the data, as every window does. One the
@@ -632,10 +642,33 @@ internal sealed partial class PdfFileReader
             }
 
             KeepPending(mark);
+            HoldNestingCutInRebuild(NestingCut.Of(parser), ref reached);
         }
         finally
         {
             _pending.RollBack(mark);
+        }
+    }
+
+    /// <summary>
+    /// Holds in <paramref name="reached"/>, unless one is held already, the exception a document opened to throw on a guard
+    /// asks for of a nesting cut the rebuild keeps (<see cref="MergeTrailerAfterKeyword"/>), for the rebuild to throw once the
+    /// index is whole; does nothing for a parse no container's nesting cut, or a document that reports guards.
+    /// </summary>
+    private void HoldNestingCutInRebuild(NestingCut nesting, ref ExceptionDispatchInfo? reached)
+    {
+        if (!nesting.Cut)
+        {
+            return;
+        }
+
+        try
+        {
+            _guard.ThrowIfAsked(PdfLimit.NestingDepth, nesting.Message!, nesting.At);
+        }
+        catch (PdfLimitExceededException exception)
+        {
+            reached ??= ExceptionDispatchInfo.Capture(exception);
         }
     }
 
@@ -1437,6 +1470,7 @@ internal sealed partial class PdfFileReader
     private ObjectStreamContents? DecodeObjectStream(int number, ref ExceptionDispatchInfo? reached)
     {
         ObjectStreamContents? contents;
+        ReadDepth depth;
         var reentries = _reentries;
         var depthBase = _loading.Count;
         var outerDeepest = _deepest;
@@ -1468,6 +1502,10 @@ internal sealed partial class PdfFileReader
                 // A stream that lists no member holds none the index could lack.
                 _objectStreamUndecoded = true;
             }
+
+            // How deep the decoding went, taken before the deepest load of the reads before it is restored below: kept with
+            // that, the contents would serve only reads made from as shallow as those reads went.
+            depth = DepthSince(depthBase, nestingCuts, transientCuts);
         }
         catch (PdfLimitExceededException exception)
         {
@@ -1485,7 +1523,7 @@ internal sealed partial class PdfFileReader
         // Contents decoded without an object the index did not hold yet are decoded again when first asked for.
         if (contents is not null && reentries == _reentries)
         {
-            KeepObjectStream(number, contents, DepthSince(depthBase, nestingCuts, transientCuts));
+            KeepObjectStream(number, contents, depth);
         }
 
         return contents;

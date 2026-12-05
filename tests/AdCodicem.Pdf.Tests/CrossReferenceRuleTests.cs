@@ -2731,6 +2731,173 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
+    [InlineData("/N 6 1 R /Filter 7 0 R /Length @L", "2", false, "Object stream 10, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects.")]
+    [InlineData("/N 6 0 R /Filter 7 0 R /Length @L", "2", true, null)]
+    [InlineData("/N 2 /Filter /FlateDecode /Length 6 1 R", "7 0 R", false, null)]
+    [InlineData("/N 2 /Filter /FlateDecode /Length 6 0 R", "7 0 R", true, null)]
+    [InlineData("/N 6 1 R /Filter 7 0 R /Length @L", "12 0 R", false, "Object stream 10, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects.")]
+    [InlineData("/N 9 0 R /Filter 7 0 R /Length @L", "12 0 R", false, "Object stream 10, where the index places 2 objects, cannot be read: it has no /N that gives a count of objects.")]
+    [InlineData("/N 6 0 R /Filter 7 0 R /Length @L", "12 0 R", true, null)]
+    public void A_header_value_under_a_generation_its_object_does_not_carry_names_no_object_for_the_walk_of_the_object_streams(
+        string entries, string six, bool circular, string? broken)
+    {
+        // Object stream 10 holds 7, which its /Filter names, or 6 leads its /Length to: read, the stream would need its own 7.
+        // A reference under a generation object 6 does not carry reads as null (7.3.10), and leads nowhere: its /N reads as no
+        // count, and the reader never reads the /Filter; its /Length reads as none, and the data is found by its endstream.
+        // Neither is a loop, whether 6 holds the value or leads to 12, which does, and whether the chain reaches 6 at once or
+        // through 9. Under the generation 6 carries, each is.
+        var (data, first) = ConvergenceShapes.ObjectStreamData((7, "/FlateDecode"), (8, "(eight)"));
+        var objects = new SortedDictionary<int, (string Entries, byte[]? Data)>
+        {
+            [6] = (six, null),
+            [9] = ("6 1 R", null),
+            [12] = ("2", null),
+            [10] = (string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /First {first} {entries}"), HostileInputTests.Compress(Encoding.Latin1.GetBytes(data))),
+        };
+        var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [7] = (10, 0), [8] = (10, 1) });
+
+        var report = Validate(file);
+
+        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken).Select(finding => finding.Message).Should().Equal(
+            broken is null ? [] : [broken]);
+    }
+
+    [Theory]
+    [InlineData("/N 6 1 R /Filter 7 0 R /Length @L", "2", false)]
+    [InlineData("/N 2 /Filter /FlateDecode /Length 6 1 R", "7 0 R", false)]
+    [InlineData("/N 2 /Filter /FlateDecode /Length 6 0 R", "7 0 R", true)]
+    public void A_header_value_under_a_generation_its_object_does_not_carry_names_no_object_where_no_chain_gave_an_index(
+        string entries, string six, bool circular)
+    {
+        // The shapes of the theory above, the file cut before its cross-reference stream: no chain gives an index, and the
+        // walk of the object streams reads each object as the rebuilt index places it. A reference under a generation
+        // object 6 does not carry still leads nowhere; under the one it carries, the /Length still needs 10's own 7.
+        var (data, first) = ConvergenceShapes.ObjectStreamData((7, "/FlateDecode"), (8, "(eight)"));
+        var objects = new SortedDictionary<int, (string Entries, byte[]? Data)>
+        {
+            [6] = (six, null),
+            [10] = (string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /First {first} {entries}"), HostileInputTests.Compress(Encoding.Latin1.GetBytes(data))),
+        };
+        var whole = ConvergenceShapes.StreamsAndMembers(objects, new() { [7] = (10, 0), [8] = (10, 1) });
+        var text = Encoding.Latin1.GetString(whole);
+        var file = Encoding.Latin1.GetBytes(text[..text.LastIndexOf("11 0 obj", StringComparison.Ordinal)] + "startxref\n0\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file);
+        var report = new PdfValidator().Validate(document);
+
+        document.Reader.ChainIndex.Should().BeNull("no chain gave an index");
+        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+    }
+
+    [Theory]
+    [InlineData("9 1 R", false)]
+    [InlineData("9 0 R", true)]
+    public void A_link_under_a_generation_an_object_stream_s_member_does_not_carry_ends_the_chain_for_the_walk_of_the_object_streams(
+        string six, bool circular)
+    {
+        // Object stream 10 takes its /Length from 6, which leads to 9, held by stream 11, whose value names 8, held by 10:
+        // followed, the chain needs 10 decoded to decode 10. A member carries generation 0: 9 1 R names an object the file
+        // lacks, which the reader loads, decoding 11, and reads as null, the chain ending there.
+        var (data, first) = ConvergenceShapes.ObjectStreamData((7, "(seven)"), (8, "(eight)"));
+        var (other, otherFirst) = ConvergenceShapes.ObjectStreamData((9, "8 0 R"));
+        var objects = new SortedDictionary<int, (string Entries, byte[]? Data)>
+        {
+            [6] = (six, null),
+            [10] = (string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /N 2 /First {first} /Filter /FlateDecode /Length 6 0 R"), HostileInputTests.Compress(Encoding.Latin1.GetBytes(data))),
+            [11] = (string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /N 1 /First {otherFirst} /Length @L"), Encoding.Latin1.GetBytes(other)),
+        };
+        var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [7] = (10, 0), [8] = (10, 1), [9] = (11, 0) });
+
+        var report = Validate(file);
+
+        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+    }
+
+    [Theory]
+    [InlineData("6 1 R", true)]
+    [InlineData("6 0 R", false)]
+    public void A_parameter_under_a_generation_an_object_a_guard_cut_does_not_carry_is_no_value_the_guard_left_for_the_walk_of_the_object_streams(
+        string parameters, bool circular)
+    {
+        // Object stream 10's first Flate step takes its parameters from 6, which MaxObjectLength cuts, its second from 12,
+        // which 10 holds. Under the generation 6 carries, decoding ends at the value the guard cut, and never needs 12; under
+        // another, the reference names an object the file lacks, whatever the guard did to 6: the step has no parameters,
+        // and the second needs 10 decoded to decode 10.
+        var (data, first) = ConvergenceShapes.ObjectStreamData((7, "(seven)"), (12, "<< /Predictor 1 >>"));
+        var objects = new SortedDictionary<int, (string Entries, byte[]? Data)>
+        {
+            [6] = ("(" + new string('x', 2000) + ")", null),
+            [10] = (
+                string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /N 2 /First {first} /Filter [/FlateDecode /FlateDecode] /DecodeParms [{parameters} 12 0 R] /Length @L"),
+                HostileInputTests.Compress(HostileInputTests.Compress(Encoding.Latin1.GetBytes(data)))),
+        };
+        var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [7] = (10, 0), [12] = (10, 1) });
+
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 512 } });
+        var report = new PdfValidator().Validate(document);
+
+        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().Be(circular);
+    }
+
+    [Fact]
+    public void A_parameter_the_chain_places_where_no_object_is_and_a_rebuild_leaves_out_of_the_index_ends_decoding_for_the_walk_of_the_object_streams()
+    {
+        // Object stream 10's first Flate step takes its parameters from 6, which the chain's row places at offset 1, where no
+        // object is, its second from 12, which 10 holds. Reading 6 rebuilds the index, which fills at MaxIndexEntries before
+        // the scan reaches 6, written last: a guard left 6 out of the index, decoding ends at it, and never needs 12.
+        var file = new HandWrittenFile(version: "1.5");
+        var rows = new Dictionary<int, (int Type, long Field2, int Field3)>
+        {
+            [1] = (1, file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"), 0),
+            [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0),
+            [6] = (1, 1, 0),
+            [7] = (2, 10, 0),
+            [12] = (2, 10, 1),
+        };
+        var (data, first) = ConvergenceShapes.ObjectStreamData((7, "(seven)"), (12, "<< /Predictor 1 >>"));
+        var compressed = Encoding.Latin1.GetString(HostileInputTests.Compress(HostileInputTests.Compress(Encoding.Latin1.GetBytes(data))));
+        rows[10] = (1, file.Object(10, string.Create(CultureInfo.InvariantCulture, $"<< /Type /ObjStm /N 2 /First {first} /Filter [/FlateDecode /FlateDecode] /DecodeParms [6 0 R 12 0 R] /Length {compressed.Length} >>\nstream\n{compressed}\nendstream")), 0);
+
+        for (var number = 100; number < 130; number++)
+        {
+            file.Object(number, "1");
+        }
+
+        file.Object(6, "<< /Predictor 1 >>");
+        file.CrossReferenceStream(13, 14, rows, "/Root 1 0 R");
+
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 20 } });
+        var report = new PdfValidator().Validate(document);
+
+        document.Reader.GetPresence(6).Should().Be(ObjectPresence.Unindexed);
+        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeFalse(string.Join("; ", report.Findings));
+    }
+
+    [Theory]
+    [InlineData("6 1 R 6 0 R")]
+    [InlineData("6 0 R 6 1 R")]
+    public void A_value_followed_under_one_generation_is_followed_again_under_another_by_the_walk_of_the_object_streams(string parameters)
+    {
+        // Object stream 10's two Flate steps take their parameters from 6, under another generation and under the one it
+        // carries, in either order. 6 leads to 12, which 10 holds: under its own generation, 6 needs 10 decoded to decode 10,
+        // whatever the walk found of 6 1 R, which names an object the file lacks, before it.
+        var (data, first) = ConvergenceShapes.ObjectStreamData((7, "(seven)"), (12, "<< /Predictor 1 >>"));
+        var objects = new SortedDictionary<int, (string Entries, byte[]? Data)>
+        {
+            [6] = ("12 0 R", null),
+            [10] = (
+                string.Create(CultureInfo.InvariantCulture, $"/Type /ObjStm /N 2 /First {first} /Filter [/FlateDecode /FlateDecode] /DecodeParms [{parameters}] /Length @L"),
+                HostileInputTests.Compress(HostileInputTests.Compress(Encoding.Latin1.GetBytes(data)))),
+        };
+        var file = ConvergenceShapes.StreamsAndMembers(objects, new() { [7] = (10, 0), [12] = (10, 1) });
+
+        var report = Validate(file);
+
+        report.Contains(PdfValidationRuleIds.XRefObjectStreamCircular).Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(90)]
     public void An_object_stream_whose_filters_decode_nothing_of_its_data_is_reported_as_one_whose_data_could_not_be_decoded(int padding)

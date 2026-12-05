@@ -424,7 +424,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>
     /// Counts a parse the reader keeps that a container's nesting cut — the bound, which makes object <paramref name="number"/>
     /// one a guard cut, or the thread's stack, whose cut the reads in progress keep for themselves alone —, and throws where
-    /// the document asks; nothing for one it did not cut. The parse reported the cut already. It is no cut of a window: what
+    /// the document asks; nothing for one it did not cut. The parse reported the cut already, unless the document throws on a
+    /// guard: the cut is then thrown here, and not reported, as every guard is. It is no cut of a window: what
     /// the parse read past the cut container is the file's, a trailer's keys and its /Prev among them.
     /// </summary>
     /// <param name="nesting">What the parse said of its nesting: whether it cut a container, the stack cut it, and the report.</param>

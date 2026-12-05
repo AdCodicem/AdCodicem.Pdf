@@ -8715,6 +8715,28 @@ public class CrossReferenceChainTests
             .Should().Equal(PdfValidationRuleIds.XRefSectionNotFound, PdfValidationRuleIds.XRefHybridStreamWrong);
     }
 
+    [Fact]
+    public void A_stream_near_a_hybrid_table_s_prev_dropped_unread_reports_nothing_of_the_cut_chain_its_own_prev_heads()
+    {
+        // The newest table's /Prev names a place inside object 7, past the stream its /XRefStm read: a stream whose /W no
+        // cross-reference stream gives, whose own /Prev heads a chain of 33 objects, one more than a section's offset is read
+        // through. The search weighs that /Prev, to tell whether the stream may be the table's own, then drops the stream,
+        // whose rows cannot be read, and takes the table farther off: the chain is never followed, and nothing of it is
+        // reported, as it would be had the stream been taken (#173).
+        var (file, previous, stream, _, newest) = HybridFiles.PrevFallingInsideAnUnreadableStreamPastTheTablesOwn();
+        using var document = PdfDocument.Open(file);
+
+        document.Reader.Structure.Sections.Select(section => (section.NamedBy, section.State, section.Kind, section.Offset)).Should().StartWith(
+            [
+                ("startxref", XRefSectionState.Read, XRefSectionKind.Table, newest),
+                ("/XRefStm", XRefSectionState.Read, XRefSectionKind.Stream, stream),
+                ("/Prev", XRefSectionState.Relocated, XRefSectionKind.Table, previous),
+            ]);
+        document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.XRefOffsetAdjusted);
+        Text(document, 3).Should().Be("three as the middle revision has it");
+        document.WasRepaired.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(true, "nothing", false)]
     [InlineData(false, "nothing", false)]
