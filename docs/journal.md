@@ -9,7 +9,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 ## 2026-12-05 — Batch 52: what M02's review filed under M02
 
-- **Paid.** [#574], [#575], [#576] and [#577], in [#PR].
+- **Paid.** [#574], [#575], [#576], [#577] and [#591], in [#PR].
 - **#575.** The navigation walk kept every named destination as written for the whole walk. It now keeps, for each key
   of the catalog's `/Dests` and of the `/Dests` name tree, only the verdict its destination earned, judged once when
   the keys are read: a fault and the few values its message quotes, the message said when a reference names the
@@ -21,17 +21,21 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   preview, the release and the remote corpus runs. A sandbox without Docker still skips.
 - **#577.** The width, descriptor and encoding rules each gain unusual but legal cases that stay silent; the Type 3
   case now holds the exemption.
+- **#591.** An encrypted document's streams, which the content rules leave undecoded, earn one `stream.checked-in-part`
+  giving their count and the first: the maintainer chose on 2026-12-05 to reuse that rule rather than add an identifier.
+  ADR 57 is amended; the 23 encrypted corpus documents declare it.
 - **Corpus.** The 168 local documents' findings are identical to `main`. The damage review ran 19,896 cases: no
   difference but the page a page's own font now gives.
 - **Rounds.** Four (ADR 54). Round 1: one blocker (re-reading a leaf for each reference, time in references times a
   leaf's length, confirmed by a refuter), two minors, four nits. Round 2: one blocker (a destination read again costing
   its holder each time). Round 3: one blocker (judging every key resolving the object each destination goes to), one
-  minor (a verdict text for each key), nits. Round 4: nits, fixed in the final pass.
+  minor (a verdict text for each key), nits. Round 4: nits, fixed in the final pass. #591, joined after, had its own
+  round: one minor (the finding had no offset) and one nit, fixed in the final pass.
 - **Mutation.** 11 mutants over the walk's guards, its memo and its page checks: 8 killed, one more by a
   row added for a `/Dests` a limit cuts, one equivalent (a lacked reference reads as null, which the judging
-  passes over as the guard does), one that does not compile.
+  passes over as the guard does), one that does not compile. #591 adds no defense: a count, no bound.
 - **Filed.** [#593] and [#594] under M23.
-- **For callers.** Findings and messages are unchanged; a page's own font now gives its page.
+- **For callers.** A page's own font now gives its page; an encrypted document's report gains one information.
 
 ## 2026-12-05 — The maintainer's answers to M02's review
 

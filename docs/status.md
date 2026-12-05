@@ -73,13 +73,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   its data serves as the document —, in [#530]; the forty-third, [#428] to [#431], [#435] and [#449] — white space
   before a header bounded apart, a trailer cut the chain does not take for a section, the chain's own stop, a
   `/Length` after a rebuild, the first section's report, and the chain's rows that still count after a rebuild —, in
-  [#572]; the fifty-second, [#574] to [#577] — a page's own font located on its page, the navigation walk keeping each
-  named destination's verdict in place of the destination, a referee that cannot start failing the runs that require
-  it, and the font rules' silent cases —, in [#PR].
+  [#572]; the fifty-second, [#574] to [#577] and [#591] — a page's own font located on its page, the navigation walk
+  keeping each named destination's verdict in place of the destination, a referee that cannot start failing the runs
+  that require it, the font rules' silent cases, and an encrypted document's undecoded streams reported —, in [#PR].
   Every one of those batches is done. The milestone's adversarial review, slice 7 ([#137], ADR 46), ran on 2026-12-05
   (`docs/reviews/M02.md`): 57 findings kept of 60, 35 fixed in its pull request, five filed under M02 — [#574] to
   [#577] and [#591], batch 52 —, nine under M23 ([#578] to [#586]) and three under none ([#587] to [#589]). What remains is
-  *Next concrete step*: batch 52's last issue, then the closing. The debts come from the reader's own work, the threat model's first
+  *Next concrete step*: the closing, batch 52 done. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
   step 4 ([#199] to [#202]), its second batch ([#207] to [#210]), its third ([#212]), its fifth ([#215], [#216]), its
   sixth ([#218] to [#224]), its eighth ([#229], [#230]), its ninth ([#237]), its tenth ([#241], [#247]), its twelfth
@@ -950,8 +950,8 @@ One pull request per batch, each design question put to the maintainer after mea
        R-06, R-32, R-36, R-03): a font in a page's own `/Resources` located without its page, the navigation walk
        keeping every named destination, a referee that fails to start skipped in silence in CI, three font rules
        without a silent case, and an encrypted document's unread streams made visible in the report, as the
-       maintainer decided on 2026-12-05 — the first four done, in [#PR] (journal of 2026-12-05), which filed [#593]
-       and [#594] under M23; [#591] to do.
+       maintainer decided on 2026-12-05 — done, in [#PR] (journal of 2026-12-05), which filed [#593] and [#594]
+       under M23.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under

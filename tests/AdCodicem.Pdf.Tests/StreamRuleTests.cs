@@ -747,6 +747,7 @@ public class StreamRuleTests
         var left = report.Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleIds.StreamCheckedInPart).Subject;
         left.Message.Should().Be("The document is encrypted, and the content rules do not decrypt: the data of 1 stream, the first in object 4 0, was not checked.");
         left.Location.Object.Should().Be(new PdfObjectId(4, 0));
+        left.Location.Position.Should().BePositive();
     }
 
     [Fact]

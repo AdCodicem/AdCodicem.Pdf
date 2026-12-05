@@ -80,6 +80,7 @@ internal sealed class StreamDataCheck
         var streams = _graph.Streams;
         var encrypted = 0;
         var first = default(PdfObjectId);
+        long? position = null;
 
         for (var index = 0; index < streams.Count; index++)
         {
@@ -92,7 +93,12 @@ internal sealed class StreamDataCheck
 
             if (stream.Data.MayBeEncrypted)
             {
-                first = encrypted++ == 0 ? id : first;
+                if (encrypted++ == 0)
+                {
+                    first = id;
+                    position = stream.Data.Position >= 0 ? stream.Data.Position : null;
+                }
+
                 continue;
             }
 
@@ -106,20 +112,20 @@ internal sealed class StreamDataCheck
             CheckOne(id, stream);
         }
 
-        LeaveEncrypted(encrypted, first);
+        LeaveEncrypted(encrypted, first, position);
     }
 
     /// <summary>
-    /// Says, once a validation, that the data of the <paramref name="count"/> encrypted streams the checks met, the first in
-    /// <paramref name="first"/>, was not checked: it waits for decryption, and a report never passes for a check it did not
+    /// Says, once a validation, that the data of the <paramref name="count"/> streams of an encrypted document the checks
+    /// met, the first in <paramref name="first"/> at <paramref name="position"/>, was not checked: it waits for decryption, and a report never passes for a check it did not
     /// make (ADR 57).
     /// </summary>
-    private void LeaveEncrypted(int count, PdfObjectId first)
+    private void LeaveEncrypted(int count, PdfObjectId first, long? position)
     {
         if (count > 0 && CheckedInPart.Take())
         {
             CheckedInPart.Keep(new ProbeFinding(
-                PdfValidationLocation.OfObject(first),
+                PdfValidationLocation.OfObject(first, position),
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The document is encrypted, and the content rules do not decrypt: the data of {CountText.Of(count, "stream", "streams")}, the first in object {first.Number} {first.Generation}, was not checked.")));

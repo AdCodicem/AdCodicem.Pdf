@@ -412,8 +412,8 @@ public static class PdfValidationRuleIds
     /// <summary>
     /// A stream's data was not decoded whole because one of the reader's limits stopped it, or the streams left once the
     /// content rules decoded as much as <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/> lets them were not
-    /// checked: raising the limit lets them be. Or the document is encrypted, and the data of its encrypted streams, which
-    /// the content rules do not decrypt, was not checked: one finding gives their count. A content rule (<see cref="ValidationProfile.ContentRuleIds"/>).
+    /// checked: raising the limit lets them be. Or the document is encrypted, and the data of its streams, which the content
+    /// rules do not decrypt, was not checked: one finding gives their count. A content rule (<see cref="ValidationProfile.ContentRuleIds"/>).
     /// <see cref="PdfValidationSeverity.Information"/>.
     /// </summary>
     public const string StreamCheckedInPart = "stream.checked-in-part";
