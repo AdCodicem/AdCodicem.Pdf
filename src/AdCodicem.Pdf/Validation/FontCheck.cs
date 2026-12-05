@@ -47,6 +47,7 @@ internal sealed class FontCheck
     private static readonly PdfName[] Programs = [PdfName.Get("FontFile"), PdfName.Get("FontFile2"), PdfName.Get("FontFile3")];
 
     private readonly PdfFileReader _reader;
+    private readonly PageTreeWalk _pages;
 
     /// <summary>The font being judged, and the object that holds it when it is written in a resource dictionary.</summary>
     private FontEntry _current;
@@ -57,9 +58,10 @@ internal sealed class FontCheck
     private int _fontsHolder;
     private FontHolder _fontsKind;
 
-    private FontCheck(PdfDocument document, int room)
+    private FontCheck(PdfDocument document, PageTreeWalk pages, int room)
     {
         _reader = document.Reader;
+        _pages = pages;
         MetricsMissing = new(room);
         WidthsMismatch = new(room);
         DescriptorMismatch = new(room);
@@ -90,10 +92,13 @@ internal sealed class FontCheck
     /// <summary>Gets the fonts whose text no method of ISO 32000-1 9.10.2 maps to Unicode.</summary>
     public ProbeFindings UnicodeUnmapped { get; }
 
-    /// <summary>Judges every font of <paramref name="census"/>.</summary>
-    public static FontCheck Run(PdfDocument document, FontCensus census, int room)
+    /// <summary>
+    /// Judges every font of <paramref name="census"/>, a font written in a page's own <c>/Resources</c> located on that page
+    /// of <paramref name="pages"/>.
+    /// </summary>
+    public static FontCheck Run(PdfDocument document, FontCensus census, PageTreeWalk pages, int room)
     {
-        var check = new FontCheck(document, room);
+        var check = new FontCheck(document, pages, room);
 
         foreach (var entry in census.Fonts)
         {
@@ -141,7 +146,10 @@ internal sealed class FontCheck
         font = (_fonts.GetRaw(entry.Key!) as PdfDictionary)!;
         var id = _reader.TryGetCarriedGeneration(entry.Holder, out var generation) ? new PdfObjectId(entry.Holder, generation) : new PdfObjectId(entry.Holder);
         _holder = id;
-        location = PdfValidationLocation.OfObject(id);
+
+        // A font written in a page's own resources is about an object the page holds: the finding gives the page, as every
+        // rule's does for that object.
+        location = _pages.Locate(id);
         return font is not null;
     }
 

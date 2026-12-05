@@ -71,6 +71,17 @@ public class FontRuleTests
         Single(Validate(WithFont(font)), PdfValidationRuleIds.FontWidthsMismatch).Message.Should().Be("The font in object 5 0 " + fault);
     }
 
+    [Theory]
+    [InlineData("/FirstChar 32 /LastChar 32 /Widths [250]")]
+    [InlineData("/FirstChar 0 /LastChar 2 /Widths [0 0 0]")]
+    public void Widths_as_many_as_the_codes_however_few_or_empty_raise_nothing(string metrics)
+    {
+        // One code given one width, and codes whose widths are all zero, are unusual but legal (9.6.2.1).
+        var font = "<< " + TrueType.Replace("/FirstChar 32 /LastChar 34 /Widths [250 300 350]", metrics, StringComparison.Ordinal) + " >>";
+
+        Validate(WithFont(font)).Contains(PdfValidationRuleIds.FontWidthsMismatch).Should().BeFalse();
+    }
+
     [Fact]
     public void A_first_code_past_the_last_gives_no_code_a_width()
     {
@@ -88,6 +99,33 @@ public class FontRuleTests
         var report = Validate(WithFont("<< " + TrueType + " >>", Descriptor.Replace("/FontName /ABCDEF+Lato", "/FontName " + name, StringComparison.Ordinal)));
 
         Single(report, PdfValidationRuleIds.FontDescriptorMismatch).Message.Should().StartWith("The font in object 5 0 " + fault);
+    }
+
+    [Theory]
+    [InlineData(
+        "/Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << >> /Encoding << /Differences [32 /space] >> /FirstChar 32 /LastChar 32 /Widths [1] /FontDescriptor 6 0 R",
+        "/Glyphs")]
+    [InlineData("/Type /Font /Subtype /TrueType /BaseFont /Lato,Bold /FirstChar 32 /LastChar 34 /Widths [250 300 350] /FontDescriptor 6 0 R", "/Lato,Bold")]
+    public void A_descriptor_a_type_3_font_names_without_a_base_font_or_one_that_names_a_style_as_the_font_does_raises_nothing(string entries, string fontName)
+    {
+        // A Type 3 font has no /BaseFont to compare (Table 112), and a descriptor that names the font with its style as the
+        // font names it agrees with it, however unusual the name.
+        var descriptor = Descriptor.Replace("/FontName /ABCDEF+Lato", "/FontName " + fontName, StringComparison.Ordinal);
+
+        Validate(WithFont("<< " + entries + " >>", descriptor)).Contains(PdfValidationRuleIds.FontDescriptorMismatch).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("/Encoding << /Differences [32 /space] >>")]
+    [InlineData("/Encoding << /Differences [128 /Euro 32 /space /exclam] >>")]
+    [InlineData("/Encoding << /BaseEncoding /MacExpertEncoding /Differences [] >>")]
+    public void An_encoding_of_differences_alone_out_of_order_or_empty_raises_nothing(string encoding)
+    {
+        // /BaseEncoding may be left out, the font's own encoding standing for it; the runs of /Differences need not ascend,
+        // and may be none (Table 114).
+        var font = "<< " + TrueType.Replace("/Encoding /WinAnsiEncoding", encoding, StringComparison.Ordinal) + " >>";
+
+        Validate(WithFont(font)).Contains(PdfValidationRuleIds.FontEncodingInvalid).Should().BeFalse();
     }
 
     [Theory]
@@ -209,8 +247,10 @@ public class FontRuleTests
     }
 
     [Fact]
-    public void A_font_written_in_a_resource_dictionary_is_found_and_placed_at_its_holder()
+    public void A_font_written_in_a_page_s_own_resources_is_found_and_placed_at_its_page()
     {
+        // The font is written in the page's dictionary: a finding about it is about the page, and gives the page, as a
+        // finding of the object-shape rules on the same object does.
         var file = new HandWrittenFile();
         var rows = new Dictionary<int, long>
         {
@@ -222,6 +262,7 @@ public class FontRuleTests
 
         var finding = Single(Validate(file.Bytes), PdfValidationRuleIds.FontSubtypeInvalid);
         finding.Location.Object.Should().Be(new PdfObjectId(3));
+        finding.Location.PageIndex.Should().Be(0);
         finding.Message.Should().StartWith("The font /F0 written in object 3 0 has /Subtype /Type7");
     }
 
@@ -257,6 +298,7 @@ public class FontRuleTests
         findings.Should().HaveCount(51);
         findings.Take(1).Select(finding => finding.Location.Object).Should().Equal(new PdfObjectId(9));
         findings.Skip(1).Should().OnlyContain(finding => finding.Location.Object == new PdfObjectId(4));
+        findings.Should().OnlyContain(finding => finding.Location.PageIndex == null, "resources written as an object are no page's own");
         findings[1].Message.Should().StartWith("The font /F0 written in object 4 0 ");
     }
 
