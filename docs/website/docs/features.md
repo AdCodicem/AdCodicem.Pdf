@@ -54,6 +54,7 @@ the next preview.
 | Every standard filter and index form: Flate with predictors, LZW, ASCII85, ASCIIHex, RunLength, cross-reference and object streams, hybrid files | ✅ Available |
 | Structural validation with stable, public rule identifiers, a severity, a location and a remedy for each finding | 🚧 In progress — M02 |
 | Object-shape rules generated from the PDF Association's Arlington model, version-aware | ✅ Available |
+| A validation report written as stable JSON under a published schema; the rules that decode content skippable, and their skipping recorded in the report | ✅ Available |
 | Revision history, what each signature covers, and changes made after signing, without cryptography | 📅 Planned — M04 |
 | Repair, conservative (incremental) or full rebuild, with a report of what was changed and what was lost | 📅 Planned — M05 |
 
