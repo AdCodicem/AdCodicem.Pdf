@@ -900,10 +900,18 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// The objects the chain's own load stopped at as the document opened, a guard having cut the header where the entry
-    /// places them (<see cref="TryParseWhereEntryPlaces"/>): cut until a load through the load rule reads them again, which
-    /// decides as any load does, or a rebuild drops them (<see cref="IsCutAtLimit"/>, #292). Null while there is none.
+    /// places them (<see cref="TryParseWhereEntryPlaces"/>): cut until a reading of them where the entry places them decides
+    /// again from what it reads — whole, or found near the entry, no longer; the same guard met there and nothing found near,
+    /// still —, or a rebuild drops them (<see cref="IsCutAtLimit"/>, #292, #430). Null while there is none.
     /// </summary>
     private HashSet<int>? _cutAtStop;
+
+    /// <summary>
+    /// The objects a load that rebuilds nothing more found nowhere, a guard having cut the header where it last looked
+    /// (<see cref="LoadRegularObject"/>): a stream's <c>/Length</c> that leads to one is the guard's, in a rebuilt reading as in
+    /// the opening's, not a length the file wrote wrong (#431). Let go with what was read. Null while there is none.
+    /// </summary>
+    private HashSet<int>? _headerCutAtLoad;
 
     /// <summary>
     /// What loads learned of a header a window's edge cut at a place, by the place (<see cref="HeaderCut"/>): a load there
@@ -2165,9 +2173,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>
     /// Determines whether object <paramref name="number"/>, as it was read, was cut by one of the reader's limits and
     /// kept as far as the limit let it be read; or, the chain's own load having stopped at a guard that cut its header, left
-    /// unread until a later load of it through the load rule (<see cref="LoadRegularObject"/>) decides again, or a rebuild
-    /// drops the mark — a read where its entry places it that makes no such load (<see cref="ReadWhereChainPlaces"/>,
-    /// <see cref="ReadObjectStreamHeaderCore"/>) leaves the mark as it is (#430); or, during one of the library's walks,
+    /// unread until a later reading of it where its entry places it — a load (<see cref="LoadRegularObject"/>), or a read
+    /// that makes none (<see cref="ReadWhereChainPlaces"/>, <see cref="ReadObjectStreamHeaderCore"/>) — decides again from
+    /// what it reads, or a rebuild drops the mark (#430); or, during one of the library's walks,
     /// read as null for <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, until the walk ends; or, during a round
     /// of a rebuild's taking in of the object streams, read as null for the same bound — the object stream that holds it
     /// spent for the round, or decoded through an object so read —, until the round ends, what the last round read being
@@ -2760,6 +2768,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         Release(_unproduced);
         Release(_cutAtLimit);
         _cutAtStop = null;
+        _headerCutAtLoad = null;
         _headerCuts = null;
         _endObjMissing.Clear();
         _endObjMissing.TrimExcess();

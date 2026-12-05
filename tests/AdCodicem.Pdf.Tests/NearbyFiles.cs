@@ -1145,9 +1145,11 @@ internal static class NearbyFiles
     /// <c>startxref</c> past it names stream 7, and the file ends. Otherwise a third revision, past a comment of 1,000 bytes
     /// that keeps it out of a search near stream 7, writes object 4, <c>(four)</c>, and a classic table, at <c>Newest</c>,
     /// which indexes it and names stream 7 through <paramref name="named"/>, <c>/Prev</c> or <c>/XRefStm</c> — and, with
-    /// <c>/XRefStm</c>, the first table through <c>/Prev</c>.
+    /// <c>/XRefStm</c>, the first table through <c>/Prev</c>. The link names <paramref name="shift"/> bytes past the stream's
+    /// header, and the stream's dictionary opens with <paramref name="type"/>.
     /// </summary>
-    public static (byte[] File, long Older, long Stream, long Newest) StreamNearAnOlderTable(string named, string afterHeader, int zeros = 0)
+    public static (byte[] File, long Older, long Stream, long Newest) StreamNearAnOlderTable(
+        string named, string afterHeader, int zeros = 0, int shift = 0, string type = "/Type /XRef")
     {
         var file = new HandWrittenFile(version: "1.5");
         var rows = new Dictionary<int, long>
@@ -1163,7 +1165,8 @@ internal static class NearbyFiles
             8,
             new Dictionary<int, (int, long, int)> { [1] = (1, rows[1], 0), [2] = (1, rows[2], 0), [5] = (1, newFive, 0) },
             string.Create(CultureInfo.InvariantCulture, $"/Root 1 0 R /Prev {older}"),
-            header: new string('0', zeros) + "7 0 obj" + afterHeader);
+            header: new string('0', zeros) + "7 0 obj" + afterHeader,
+            typeEntry: type);
 
         if (named == "startxref")
         {
@@ -1174,8 +1177,8 @@ internal static class NearbyFiles
         var four = file.Object(4, "(four)");
         var newest = file.Position;
         var links = named == "/XRefStm"
-            ? string.Create(CultureInfo.InvariantCulture, $"/Prev {older} /XRefStm {stream}")
-            : string.Create(CultureInfo.InvariantCulture, $"/Prev {stream}");
+            ? string.Create(CultureInfo.InvariantCulture, $"/Prev {older} /XRefStm {stream + shift}")
+            : string.Create(CultureInfo.InvariantCulture, $"/Prev {stream + shift}");
         file.Raw(string.Create(
             CultureInfo.InvariantCulture,
             $"xref\n0 1\n0000000000 65535 f \n4 1\n{four:D10} 00000 n \ntrailer\n<< /Size 8 /Root 1 0 R {links} >>\nstartxref\n{newest}\n%%EOF\n"));

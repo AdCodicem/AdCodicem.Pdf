@@ -781,6 +781,53 @@ public class WindowEdgeTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_value_that_stale_rows_of_the_chain_end_reads_the_same_before_and_after_a_rebuild(bool rebuildFirst)
+    {
+        // Object 200's string grew by 20,000 bytes, and the table still gives the objects written after it their places
+        // before: their rows, a hundred and one, fall inside the string, which they end at the first (#387). Object 3's row is
+        // as stale, and no header lies near it, so that loading it rebuilds the index, which places every header anew. The
+        // chain's rows still count after the rebuild, so that the string reads the same whichever is read first (#449).
+        const int Growth = 20_000;
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+
+        var string200 = file.Object(200, "(" + new string('a', Growth + 100) + ")");
+        rows[200] = string200;
+        rows[3] = file.Object(3, "(three)") - Growth;
+
+        for (var number = 10; number < 110; number++)
+        {
+            rows[number] = file.Object(number, "(moved)") - Growth;
+        }
+
+        file.Table(201, rows, "/Size 201 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        if (rebuildFirst)
+        {
+            document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+        }
+
+        var read = document.GetObject(new PdfObjectId(200)).Should().BeOfType<PdfString>().Which;
+
+        if (!rebuildFirst)
+        {
+            document.WasRepaired.Should().BeFalse();
+            document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+        }
+
+        document.WasRepaired.Should().BeTrue();
+        read.Length.Should().Be((int)(rows[3] - string200 - "200 0 obj\n(".Length));
+        document.Diagnostics.Any(entry => entry.Code == PdfDiagnosticCodes.SyntaxTruncatedObject).Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData(PdfFileReader.MaxPlacedHeadersInValue, true)]
     [InlineData(PdfFileReader.MaxPlacedHeadersInValue + 1, false)]
     public void A_value_open_past_its_first_window_with_the_bound_s_rows_inside_it_is_read_whole(int lines, bool whole)
@@ -1434,6 +1481,52 @@ public class WindowEdgeTests
 
         document.GetObject(new PdfObjectId(ObjectNumber)).AsArray().Required().Count.Should().Be(3 + PdfFileReader.MaxPlacedHeadersInValue);
         document.WasRepaired.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_place_a_rebuild_gives_an_object_inside_the_value_the_chain_places_is_not_one_the_bound_counts()
+    {
+        // The table places object 3 at bytes that hold none, whose load rebuilds the index, and object 5 at a header that opens
+        // a string never closed, past 64 comment lines, each with a row of its own, then a later header of 5, which the
+        // rebuild's scan takes, the last of its number, and more than a window of bytes. Read where the table places it, past
+        // the rebuild, object 5's string runs past the 64 rows and the rebuilt index's row of 5: that row is the object's own,
+        // which the bound steps over as it does the object's row in the chain's index, so the string is not ended at the
+        // first row (#387, #449).
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        rows[3] = file.Position + 5;
+        file.Raw("garbage garbage\n");
+        var objectAt = file.Position;
+        rows[ObjectNumber] = objectAt;
+        var text = new StringBuilder("5 0 obj\n[ 1 2 3 (");
+
+        for (var k = 0; k < PdfFileReader.MaxPlacedHeadersInValue; k++)
+        {
+            text.Append("\n% ");
+            rows[100 + k] = objectAt + text.Length;
+            text.Append(string.Create(CultureInfo.InvariantCulture, $"{100 + k} 0 obj xxxx"));
+        }
+
+        var rebuiltAt = objectAt + text.Length + 1;
+        text.Append("\n5 0 obj\n<< /Rebuilt true >>\nendobj\n").Append('y', 2 * PdfFileReader.InitialObjectWindow).Append('\n');
+        file.Raw(text.ToString());
+        file.Table(200, rows, "/Size 200 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetObject(new PdfObjectId(3)).Should().BeSameAs(PdfNull.Instance);
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Index.TryGet(ObjectNumber, out var rebuilt).Should().BeTrue();
+        rebuilt.Offset.Should().Be(rebuiltAt);
+        document.Reader.ChainIndex!.TryGet(ObjectNumber, out var entry).Should().BeTrue();
+
+        var read = document.Reader.ReadWhereChainPlaces(ObjectNumber, entry).Should().BeOfType<PdfArray>().Which;
+
+        read.Count.Should().Be(4);
+        read[3].AsText().Should().Contain("\n5 0 obj\n<< /Rebuilt true >>\nendobj\n");
     }
 
     [Fact]
@@ -3045,6 +3138,70 @@ public class WindowEdgeTests
         at.Should().Be(PdfFileReader.EndStreamSearchChunk + 1);
         document.WasRepaired.Should().BeTrue();
         document.GetObject(new PdfObjectId(3)).AsText().Should().Be("three");
+    }
+
+    [Fact]
+    public void A_read_a_failure_stopped_after_its_first_window_keeps_where_an_earlier_read_found_the_header_s_first_token()
+    {
+        // Object 3's row holds 30,000 blanks, then 3 0, blanks, and obj ending 70,000 bytes past the row; the reader reads no
+        // object past 64 KB, counted from the header's first token. A first read finds that token past the blanks and reads
+        // the object whole. A read where the chain places it, stopped by a failing source after its first window, which
+        // holds only blanks, must not forget where the first read found the token: a read after it grows its window past
+        // the blanks again, and reads the object whole, no guard reached.
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        var at = file.Position;
+        var text = new StringBuilder().Append(' ', 30000).Append("3 0");
+        text.Append(' ', 70000 - 3 - text.Length).Append("obj\n(three)\nendobj\n");
+        file.Raw(text.ToString());
+        rows[3] = at;
+        file.Table(4, rows, "/Size 4 /Root 1 0 R");
+        using var source = new FailingAtSource(file.Bytes);
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 65536 } }, ownsSource: false);
+        document.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("three");
+        document.Reader.ChainIndex!.TryGet(3, out var entry).Should().BeTrue();
+
+        source.Arm(at, failOn: 2);
+        FluentActions.Invoking(() => document.Reader.ReadWhereChainPlaces(3, entry)).Should().Throw<IOException>();
+        source.Disarm();
+
+        document.Reader.ReadWhereChainPlaces(3, entry).Should().BeOfType<PdfString>().Which.ToText().Should().Be("three");
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    /// <summary>A source that throws on the given read of those starting at an offset, or the byte before it, once armed.</summary>
+    private sealed class FailingAtSource(byte[] data) : PdfFileSource
+    {
+        private long _at = -1;
+        private int _failOn;
+        private int _count;
+
+        public override long Length => data.Length;
+
+        public void Arm(long at, int failOn)
+        {
+            _at = at;
+            _failOn = failOn;
+            _count = 0;
+        }
+
+        public void Disarm() => _at = -1;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            if (_at >= 0 && (offset == _at || offset == _at - 1) && ++_count == _failOn)
+            {
+                throw new IOException("The source failed.");
+            }
+
+            var count = (int)Math.Min(buffer.Length, data.Length - offset);
+            data.AsSpan((int)offset, count).CopyTo(buffer);
+            return count;
+        }
     }
 
     private static string Shorten(string text) => text.Length <= 200 ? text : text[..100] + " … " + text[^100..];

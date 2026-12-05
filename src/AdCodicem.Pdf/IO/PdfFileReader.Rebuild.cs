@@ -152,6 +152,7 @@ internal sealed partial class PdfFileReader
         _unproduced.Clear();
         _cutAtLimit.Clear();
         _cutAtStop = null;
+        _headerCutAtLoad = null;
         _endObjMissing.Clear();
         _streamLengthFaults.Clear();
 
@@ -1520,6 +1521,7 @@ internal sealed partial class PdfFileReader
         _walkLoadsThrown?.Remove(number);
         _unproduced.Remove(number);
         _cutAtLimit.Remove(number);
+        _headerCutAtLoad?.Remove(number);
         _endObjMissing.Remove(number);
         _streamLengthFaults.Remove(number);
         _nullWhileDecoding.Remove(number);
@@ -1544,6 +1546,7 @@ internal sealed partial class PdfFileReader
         _nullWhileDecoding.Clear();
         _unproduced.Clear();
         _cutAtLimit.Clear();
+        _headerCutAtLoad = null;
         _endObjMissing.Clear();
         _streamLengthFaults.Clear();
     }

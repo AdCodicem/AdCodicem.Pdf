@@ -7857,6 +7857,46 @@ public class HostileInputTests
         }
     }
 
+    [Fact]
+    public void Rows_of_the_chain_a_rebuild_did_not_take_still_bound_a_reading_that_starts_at_one_of_them()
+    {
+        // Lines "% S 0 obj (" whose headers a cross-reference stream places, each S the object stream that holds an object of
+        // its own, and a stale row for the catalog, so that opening rebuilds: the rebuilt index takes none of the headers the
+        // comments hold. Validating reads each object stream where the chain places it: a value left open there that counted
+        // only the rebuilt index's rows toward the bound would read every line after it, in time in the square of the lines
+        // (#449, #387).
+        const int Lines = 1_000;
+
+        var small = Validate(Lines);
+        var large = Validate(4 * Lines);
+
+        large.Should().BeLessThan(8 * small, "four times the lines must cost about four times the bytes read ({0:N0} for {1:N0})", small, Lines);
+
+        static long Validate(int lines)
+        {
+            var file = new HandWrittenFile();
+            _ = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+            var rows = new Dictionary<int, (int Type, long Field2, int Field3)> { [2] = (1, file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"), 0) };
+
+            for (var k = 0; k < lines; k++)
+            {
+                file.Raw("% ");
+                rows[10 + k] = (1, file.Position, 0);
+                file.Raw(string.Create(CultureInfo.InvariantCulture, $"{10 + k} 0 obj (\n"));
+                rows[10 + lines + k] = (2, 10 + k, 0);
+            }
+
+            rows[1] = (1, rows[10 + (lines / 2)].Field2, 0);
+            file.CrossReferenceStream(10 + (2 * lines), 10 + (2 * lines) + 1, rows, "/Root 1 0 R");
+            using var source = new StrictCountingSource(file.Bytes);
+            using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+            _ = new PdfValidator().Validate(document);
+
+            document.WasRepaired.Should().BeTrue();
+            return source.BytesRead;
+        }
+    }
+
     [Theory]
     [InlineData("one comment line")]
     [InlineData("a comment line each, then obj")]

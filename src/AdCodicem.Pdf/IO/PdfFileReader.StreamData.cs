@@ -1171,13 +1171,25 @@ internal sealed partial class PdfFileReader
 
             var target = value is PdfReference ? reference.Target() : id;
             presence = NamesAnotherGeneration(target) ? ObjectPresence.Missing
-                : IsCutAtLimit(target.Number) ? ObjectPresence.Cut
+                : IsCutAtLimit(target.Number) || _headerCutAtLoad?.Contains(target.Number) == true ? ObjectPresence.Cut
                 : target.Number != id.Number && GetPresence(target.Number) == ObjectPresence.Unindexed ? ObjectPresence.Unindexed
+                : LeftOutByScanGuard(target.Number) ? ObjectPresence.Unindexed
                 : presence;
         }
 
         return value;
     }
+
+    /// <summary>
+    /// Determines whether object <paramref name="number"/>, which the chain's index holds in use, may be one the scan of the
+    /// rebuild that made the index left out under <see cref="PdfReaderLimits.MaxObjectLength"/>
+    /// (<see cref="_headerLeftOutAt"/>): the index lacks it, and that scan left a header out. A stream's <c>/Length</c> that
+    /// leads to it is the guard's, the rebuilt reading's as the opening's, where the chain's own load stopped at that header
+    /// (#431).
+    /// </summary>
+    private bool LeftOutByScanGuard(int number) =>
+        _headerLeftOutAt >= 0 && !_xref.TryGet(number, out _) && ChainIndex?.TryGet(number, out var written) == true &&
+        written.Kind == XRefEntryKind.Regular;
 
     /// <inheritdoc/>
     bool IPdfStreamDataProvider.IsLengthFaultReported(long absoluteDataStart, bool keptShort) =>

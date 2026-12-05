@@ -4684,36 +4684,48 @@ public class CrossReferenceRuleTests
     }
 
     [Theory]
-    [InlineData(200, false)]
-    [InlineData(127, false)]
-    [InlineData(600, false)]
-    [InlineData(200, true)]
-    public void An_object_whose_row_names_more_white_space_than_the_object_guard_holds_reaches_it_and_is_said_to_be_unchecked(
-        int blanks, bool throwOnLimit)
+    [InlineData(127, "", false)]
+    [InlineData(100, "% a comment\n", false)]
+    [InlineData(128, "", false)]
+    [InlineData(200, "", false)]
+    [InlineData(600, "", false)]
+    [InlineData(200, "", true)]
+    public void White_space_before_an_object_s_header_where_its_row_names_it_is_bounded_apart_from_the_object(
+        int blanks, string comment, bool throwOnLimit)
     {
-        // Blanks, then object 4, where its row places it; the reader reads no object past 128 bytes, and the blanks count
-        // toward that bound with the header past them: 127 of them and a header of seven bytes reach it, as 200 do. A load
-        // reaches the guard on the blanks, or throws there when opened to throw on one, then looks for the object near the
-        // row: found within 512 bytes, it is served from there; past them, the index is rebuilt. What the row leads to is the
-        // limit's to say, and the validator says the entry was not checked, laying nothing on the file. Read under the
-        // default bound, the object is read past the blanks, which its row falls short of. White space before an object's
-        // header keeps counting toward the object's bound, the load reading on past the guard (#428).
-        var file = WithFourWritten(new string(' ', blanks) + "4 0 obj\n(four)\nendobj\n", out var row);
+        // Blanks, perhaps a comment, then object 4, where its row places it; the reader reads no object past 128 bytes. What
+        // precedes the header counts toward no object's length, the bound holding it apart: where the header's first token
+        // starts within 128 bytes of the row, the object is read whole from there, the validator saying only that the row
+        // falls short of the header, as under the default bound. Where the run fills the 128 bytes, it is the guard's: a load
+        // reaches the guard on it, or throws there when opened to throw on one, then looks for the object near the row, found
+        // within 512 bytes and served from there, the index rebuilt past them, and the validator says the entry was not
+        // checked (#428).
+        var file = WithFourWritten(new string(' ', blanks) + comment + "4 0 obj\n(four)\nendobj\n", out var row);
         var options = new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
+        var apart = blanks + comment.Length < 128;
         using var loaded = PdfDocument.Open(file, options);
         using var validated = PdfDocument.Open(file, options);
         using var standard = PdfDocument.Open(file);
 
-        new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4))
-            .Select(finding => (finding.RuleId, finding.Location, finding.Message)).Should().Equal((
+        var findings = new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
+
+        if (apart)
+        {
+            findings.Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefOffsetImprecise);
+        }
+        else
+        {
+            findings.Select(finding => (finding.RuleId, finding.Location, finding.Message)).Should().Equal((
                 PdfValidationRuleIds.XRefCheckedInPart,
                 PdfValidationLocation.OfObject(new PdfObjectId(4), row),
                 Invariant($"Reading the header of object 4 where its entry places it, at offset {row}, or near it, the reader reached PdfReaderLimits.MaxObjectLength: the entry was not checked. Raising the limit lets it be.")));
+        }
+
         new PdfValidator().Validate(standard).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4))
             .Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.XRefOffsetImprecise);
         standard.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
 
-        if (throwOnLimit)
+        if (throwOnLimit && !apart)
         {
             FluentActions.Invoking(() => loaded.GetObject(new PdfObjectId(4))).Should().Throw<PdfLimitExceededException>()
                 .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObject);
@@ -4723,7 +4735,11 @@ public class CrossReferenceRuleTests
         loaded.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
         var reports = loaded.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position));
 
-        if (blanks > 512)
+        if (apart)
+        {
+            reports.Should().BeEmpty();
+        }
+        else if (blanks > 512)
         {
             // The rebuild's scan meets object 6, a long string, past the same bound.
             reports.Take(2).Should().Equal((PdfDiagnosticCodes.LimitObject, row), (PdfDiagnosticCodes.XRefRebuilt, -1L));
@@ -4734,6 +4750,182 @@ public class CrossReferenceRuleTests
         }
 
         loaded.WasRepaired.Should().Be(blanks > 512);
+    }
+
+    [Theory]
+    [InlineData(113, false)]
+    [InlineData(114, true)]
+    public void An_object_past_white_space_its_row_names_is_cut_where_the_object_guard_ends_counted_from_its_header(int length, bool cut)
+    {
+        // A hundred blanks, then object 4, a string of the given length, parentheses included, between its header and its
+        // endobj; the reader reads no object past 128 bytes. The bound counts from the header: 8 bytes of header, the string,
+        // an end of line and endobj fill 128 with a string of 113 bytes, read whole; one of 114 reaches the guard, reported at
+        // the row, the closed string kept as the guard's edge leaves it (#428).
+        var file = WithFourWritten(new string(' ', 100) + "4 0 obj\n(" + new string('x', length - 2) + ")\nendobj\n", out var row);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
+        using var document = PdfDocument.Open(file, options);
+
+        var read = document.GetObject(new PdfObjectId(4));
+
+        document.Reader.IsCutAtLimit(4).Should().Be(cut);
+        document.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Equal(
+            cut ? [(PdfDiagnosticCodes.LimitObject, row)] : []);
+        read.Should().BeOfType<PdfString>().Which.Length.Should().Be(length - 2);
+    }
+
+    [Theory]
+    [InlineData(128, 60)]
+    [InlineData(int.MaxValue, 9000)]
+    public void A_header_a_first_window_cut_past_white_space_is_read_again_whole_where_its_row_names_it(int maxObjectLength, int parted)
+    {
+        // A hundred blanks, then object 4's header, blanks between its generation and its obj; the reader reads no object
+        // past the given bound, the largest an array holds where it is int.MaxValue. The first window cuts the header, whose
+        // first token starts within it, and the window then grows past the blanks before it, which count toward no object's
+        // length: object 4 is read whole. Read again where its row names it, what that first reading learned of the cut
+        // answers as the reading did, the blanks held apart however large the bound, and no guard is reached (#428).
+        var file = WithFourWritten(new string(' ', 100) + "4 0" + new string(' ', parted) + "obj\n(four)\nendobj\n", out _);
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = maxObjectLength } });
+
+        document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
+        document.Reader.ChainIndex!.TryGet(4, out var entry).Should().BeTrue();
+
+        document.Reader.ReadWhereChainPlaces(4, entry).Should().BeOfType<PdfString>().Which.ToText().Should().Be("four");
+        document.Diagnostics.Should().BeEmpty();
+        document.Reader.IsCutAtLimit(4).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_header_rows_part_past_white_space_is_judged_as_a_load_reads_it_the_white_space_held_apart(bool rowAtGuard)
+    {
+        // Object 3's row lies before 80 comment lines, then its header, which comment lines part between its generation and
+        // its obj; the reader reads no object past 32 KB, and the table places objects 500 on inside those lines. Past the
+        // comment lines before it, which count toward no object's length, the window a load grows to holds the header's
+        // first byte and the guard's bound past it. Where the row past MaxPlacedHeadersInValue lies short of that window's
+        // end, past the bound from the row, a load refuses the header there: no header, nothing near, and what the first load
+        // learned answers a reading after it once its first window is read. Where it is the window's last byte, the window
+        // cuts the header: the guard's. The validator says what a load does (#387, #428).
+        const int Bound = 32 * 1024;
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        var at = file.Position;
+        rows[3] = at;
+        var text = new StringBuilder();
+
+        for (var k = 0; k < 80; k++)
+        {
+            text.Append("\n%").Append('y', 250);
+        }
+
+        var lead = text.Length + 1;
+        text.Append("\n3 0");
+
+        // The row past the bound lies where the rows' 65th falls, past the comment lines' first byte each, or at the last byte
+        // of the window a load grows to past the white space.
+        var parted = rowAtGuard ? Bound + lead - 1 : lead + 3 + 2 + (252 * PdfFileReader.MaxPlacedHeadersInValue);
+
+        for (var k = 0; text.Length <= parted + 300; k++)
+        {
+            text.Append("\n%");
+            var place = k < PdfFileReader.MaxPlacedHeadersInValue ? text.Length : Math.Max(text.Length, parted);
+            rows[500 + k] = at + place;
+            text.Append('y', 250);
+        }
+
+        text.Append("\nobj\n(three)\nendobj\n");
+        file.Raw(text.ToString());
+        file.Table(1000, rows, "/Size 1000 /Root 1 0 R");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Bound } };
+        using var source = new StrictCountingSource(file.Bytes);
+        using var loaded = PdfDocument.Open(source, options, ownsSource: false);
+        using var validated = PdfDocument.Open(file.Bytes, options);
+
+        var read = loaded.GetObject(new PdfObjectId(3));
+        var findings = new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(3));
+
+        read.Should().BeSameAs(PdfNull.Instance);
+        findings.Select(finding => finding.RuleId).Should().Equal(
+            rowAtGuard ? PdfValidationRuleIds.XRefCheckedInPart : PdfValidationRuleIds.XRefEntryBroken);
+        loaded.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitObject).Should().Be(rowAtGuard);
+
+        if (!rowAtGuard)
+        {
+            loaded.Reader.ChainIndex!.TryGet(3, out var entry).Should().BeTrue();
+            var before = source.BytesRead;
+
+            loaded.Reader.ReadWhereChainPlaces(3, entry).Should().BeNull();
+            (source.BytesRead - before).Should().BeLessThan(2L * PdfFileReader.InitialObjectWindow);
+        }
+    }
+
+    [Theory]
+    [InlineData(32 * 1024, 8 * 1024)]
+    [InlineData(1024, 100)]
+    public void A_header_of_another_object_a_load_s_largest_window_cuts_past_white_space_is_judged_as_the_load_takes_it(int bound, int lead)
+    {
+        // Object 3's row holds blanks, then object 7's number and generation, blanks, and objx, whose obj ends where the window
+        // a load grows to past the blanks ends: the guard's bound past the header's first token, never past the bound from the
+        // row where that is smaller than a load's first window. A load cut there takes object 7's header as the window holds
+        // it, and the validator says the row places object 7, whether the blanks fill a load's first window or not.
+        var text = new StringBuilder().Append(' ', lead).Append("7 0");
+        text.Append(' ', bound - 3 - text.Length).Append("objx\n");
+        var file = WithRowsWritten(text.ToString(), [(3, 0)], out var at);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = bound } };
+        using var document = PdfDocument.Open(file, options);
+
+        var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(3));
+
+        findings.Select(finding => finding.Message).Should().Equal(
+            Invariant($"The entry of object 3 gives offset {at}, where there is the header of object 7, and the object is not within 512 bytes of it."));
+    }
+
+    [Fact]
+    public void A_header_of_another_object_past_a_comment_a_row_read_before_reached_is_judged_from_its_own_row_s_white_space()
+    {
+        // Object 4's row holds 5,000 blanks, then object 7's number and generation, blanks, a comment line, and objx, whose obj
+        // ends 40 KB past the row, the guard's bound; object 3's row lies inside the blanks after 7 0, and is read first. From
+        // object 4's row, the window a load grows to past its own blanks ends past that obj, the comment and the blanks
+        // before it parting the header: no header there. What object 3's reading learned counts its window from its own row.
+        const int Bound = 40 * 1024;
+        var text = new StringBuilder();
+        text.Append(' ', 5000).Append("7 0").Append(' ', Bound - 64 - 5003).Append("%c\n");
+        text.Append(' ', Bound - 3 - text.Length).Append("objx\n");
+        var file = WithRowsWritten(text.ToString(), [(3, 5004), (4, 0)], out var at);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = Bound } };
+        using var document = PdfDocument.Open(file, options);
+
+        var findings = new PdfValidator().Validate(document).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
+
+        findings.Select(finding => finding.Message).Should().Equal(
+            Invariant($"The entry of object 4 gives offset {at}, where there is no object header, and the object is not within 512 bytes of it."));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_header_the_object_guard_cuts_where_its_row_names_it_is_the_guard_s_for_the_validator_as_for_a_load(bool comment)
+    {
+        // Object 4's row names a header whose tokens a hundred blanks part each, or a comment line of 142 bytes before the
+        // header; the reader reads no object past 128 bytes. The blanks between the header's tokens count toward its length,
+        // and the comment, which fills the guard's window from the row, holds no first token of the header within it: a load
+        // reaches the guard at the row, and the validator says the entry was not checked, before any load (#428).
+        var header = comment ? "%" + new string('c', 140) + "\n4 0 obj" : "4" + new string(' ', 100) + "0" + new string(' ', 100) + "obj";
+        var file = WithFourWritten(header + "\n(four)\nendobj\n", out var row);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 128 } };
+        using var loaded = PdfDocument.Open(file, options);
+        using var validated = PdfDocument.Open(file, options);
+
+        var findings = new PdfValidator().Validate(validated).Findings.Where(finding => finding.Location.Object == new PdfObjectId(4));
+        _ = loaded.GetObject(new PdfObjectId(4));
+
+        findings.Select(finding => (finding.RuleId, finding.Location)).Should().Equal(
+            (PdfValidationRuleIds.XRefCheckedInPart, PdfValidationLocation.OfObject(new PdfObjectId(4), row)));
+        loaded.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Position)).Should().Contain((PdfDiagnosticCodes.LimitObject, row));
     }
 
     [Theory]
@@ -5448,6 +5640,30 @@ public class CrossReferenceRuleTests
     /// The sound one-page document with <paramref name="written"/> where object 4's row places it, which nothing names, then
     /// a padding object of 1,200 bytes and a later object 4, <c>(four)</c>: a rebuild finds that one.
     /// </summary>
+    /// <summary>
+    /// A catalog and an empty page tree, then <paramref name="written"/>, each of <paramref name="rows"/> placing its object
+    /// that many bytes into it; <paramref name="at"/> is where it starts.
+    /// </summary>
+    private static byte[] WithRowsWritten(string written, (int Number, int Into)[] rows, out long at)
+    {
+        var file = new HandWrittenFile();
+        var placed = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+        };
+        at = file.Position;
+        file.Raw(written);
+
+        foreach (var (number, into) in rows)
+        {
+            placed[number] = at + into;
+        }
+
+        file.Table(5, placed, "/Size 5 /Root 1 0 R");
+        return file.Bytes;
+    }
+
     private static byte[] WithFourWritten(string written, out long row)
     {
         var file = new HandWrittenFile();

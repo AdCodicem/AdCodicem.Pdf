@@ -171,6 +171,14 @@ internal sealed class XRefSectionRecord
     public bool CutByValue { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether, at a place the search near an offset tried, one of the reader's guards cut what is
+    /// there before it said what it is — its header, its object before its value said, or a dictionary it left open that
+    /// gives no <c>/Type</c> that is a name, a <c>/W</c> or not —: it may be the section moved there, the guard's, and the
+    /// search ends at it (#429).
+    /// </summary>
+    public bool CutBeforeItSaid { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether the cross-reference stream's dictionary, as far as it was read, gives
     /// <c>/Type /XRef</c>: what is there declared itself a section before any guard's cut.
     /// </summary>
