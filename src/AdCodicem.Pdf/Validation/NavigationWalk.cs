@@ -27,8 +27,8 @@ namespace AdCodicem.Pdf.Validation;
 /// <c>/Kids</c>, a name tree's node among its kids. A direct dictionary or array nests no deeper than the parser let it
 /// (<see cref="PdfReaderLimits.MaxNestingDepth"/>), and is walked from the same stack. What it keeps is the set of numbers,
 /// the fields' numbers, and each key of the catalog's <c>/Dests</c> and of the <c>/Dests</c> name tree with the verdict its
-/// destination earned, judged once when the key is read — the fault and the few values its message quotes, nothing for a
-/// sound one —, never the destination; and what each object a destination goes to was found to be, resolved once however
+/// destination earned, judged once when the key is read — the fault and the few values its message quotes —, never the
+/// destination; and what each object a destination goes to was found to be, resolved once however
 /// many go to it. It resolves every object through the reader, so that its cache, not the walk, holds what was read (#168,
 /// #575).
 /// </para>
@@ -457,8 +457,9 @@ internal sealed class NavigationWalk
 
     /// <summary>
     /// Tells what the object <paramref name="page"/> names is to a destination: a page of the page tree, or one the walk
-    /// cannot tell from one — a guard cut or left it out, the file lacks it —, or neither. Resolved once for each object,
-    /// however many destinations go to it, so that what a destination costs does not follow what it names.
+    /// cannot tell from one — a guard cut or left it out, the file lacks it —, or neither. Resolved once for each reference
+    /// — the number and generation it names, not where a chain of references leads —, however many destinations give it,
+    /// so that what a destination costs does not follow what it names.
     /// </summary>
     private (PageCheck Check, int Target) PageOf(PdfReference page)
     {
@@ -765,8 +766,6 @@ internal sealed class NavigationWalk
 
     /// <summary>A name's key among the named destinations: its text, as a string's key is its bytes read as Latin-1.</summary>
     private static string Key(PdfName name) => name.Value;
-
-    private static string Describe(PdfObject value) => value.Resolve() is PdfName name ? FileQuote.Name(name) : RuleText.Kind(value.Resolve());
 
     /// <summary>Quotes a string's bytes read as Latin-1, at most <see cref="FileQuote.MaxBytes"/> of them, as a name is quoted.</summary>
     private static string Quote(PdfString text)
