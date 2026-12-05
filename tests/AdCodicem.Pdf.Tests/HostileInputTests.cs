@@ -19,6 +19,96 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class HostileInputTests
 {
+    [Theory]
+    [InlineData("[3 0 R /Fit]")]
+    [InlineData("<< /D [3 0 R /Fit] >>")]
+    [InlineData("9 0 R")]
+    public void Named_destinations_cycling_through_more_leaves_than_the_cache_holds_read_each_leaf_about_once(string destination)
+    {
+        // 65 leaves of 500 named destinations each, opened with a cache of 64 objects, and 20,000 references that name them
+        // leaf after leaf: reading a leaf again for each reference would cost their count times a leaf's length. The walk
+        // judges each destination once, when its key is read, and keeps the verdict (#575).
+        const int Leaves = 65;
+        const int Pairs = 500;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [4 0 R] >>")
+            .WithObject(9, "[3 0 R /Fit]")
+            .WithObject(10, "<< /Kids [" + string.Join(' ', Enumerable.Range(11, Leaves).Select(number => number + " 0 R")) + "] >>");
+
+        for (var leaf = 0; leaf < Leaves; leaf++)
+        {
+            var names = string.Join(' ', Enumerable.Range(0, Pairs).Select(pair => string.Create(CultureInfo.InvariantCulture, $"(k{leaf:D2}_{pair:D3}) {destination}")));
+            builder.WithObject(11 + leaf, "<< /Limits [(a) (z)] /Names [" + names + "] >>");
+        }
+
+        var actions = string.Join(string.Empty, Enumerable.Range(0, 20_000).Select(index => string.Create(CultureInfo.InvariantCulture, $"<< /S /GoTo /D (k{index % Leaves:D2}_{index / Leaves % Pairs:D3}) >>")));
+        builder.WithObject(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /GoTo /D (k00_000) /Next [" + actions + "] >> >>");
+        var file = builder.BuildClassic(rootNumber: 1);
+        using var source = new CountingSource(file);
+        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        document.Reader.SettleIndex();
+        var pages = PageTreeWalk.Run(document);
+        var before = source.BytesRead;
+
+        var walk = NavigationWalk.Run(document, pages);
+
+        walk.UnresolvedNames.Total.Should().Be(0);
+        walk.InvalidTargets.Total.Should().Be(0);
+        (source.BytesRead - before).Should().BeLessThan(8L * file.Length, "the walk reads each leaf about once, and the link with its 20,000 actions a few times");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Destinations_going_to_more_large_objects_than_the_cache_holds_resolve_each_object_once(bool named)
+    {
+        // 65 dictionaries of 1,000 entries each, no page, opened with a cache of 64 objects, and 20,000 destinations that go
+        // to them one after another: named in the tree and never referenced but once, or explicit in a link's actions.
+        // Resolving the object a destination goes to for each destination cost their count times an object's length; each is
+        // resolved once, however many destinations go to it (#575).
+        const int Objects = 65;
+        const int Destinations = 20_000;
+        var builder = new TestPdfBuilder()
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Annots [4 0 R] >>");
+        var entries = string.Join(' ', Enumerable.Range(0, 1_000).Select(index => string.Create(CultureInfo.InvariantCulture, $"/K{index} {index}")));
+
+        for (var number = 100; number < 100 + Objects; number++)
+        {
+            builder.WithObject(number, "<< " + entries + " >>");
+        }
+
+        var targets = Enumerable.Range(0, Destinations).Select(index => string.Create(CultureInfo.InvariantCulture, $"[{100 + index % Objects} 0 R /Fit]")).ToList();
+
+        if (named)
+        {
+            var names = string.Join(' ', targets.Select((target, index) => string.Create(CultureInfo.InvariantCulture, $"(k{index:D5}) {target}")));
+            builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> >>")
+                .WithObject(10, "<< /Names [" + names + "] >>")
+                .WithObject(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /Dest (k00000) >>");
+        }
+        else
+        {
+            builder.WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(4, "<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /GoTo /D [3 0 R /Fit] /Next [" + string.Join(string.Empty, targets.Select(target => "<< /S /GoTo /D " + target + " >>")) + "] >> >>");
+        }
+
+        var file = builder.BuildClassic(rootNumber: 1);
+        using var source = new CountingSource(file);
+        using var document = PdfDocument.Open(source, PdfReaderOptions.Default with { ObjectCacheCapacity = 64 }, ownsSource: false);
+        document.Reader.SettleIndex();
+        var pages = PageTreeWalk.Run(document);
+        var before = source.BytesRead;
+
+        var walk = NavigationWalk.Run(document, pages);
+
+        walk.InvalidTargets.Total.Should().Be(named ? 1 : Destinations);
+        (source.BytesRead - before).Should().BeLessThan(8L * file.Length, "each object a destination goes to is resolved once");
+    }
+
+
     /// <summary>
     /// The longest a read of a hostile input may take, in the processor time of the thread that reads it, which waiting for
     /// a core does not add to, though contention from elsewhere can add up to about a quarter (#342,

@@ -658,7 +658,9 @@ def main() -> int:
            producer=versions["qpdf"], origin="derived", license="MIT (derived from our own document)",
            features=["encryption-aes256"],
            expect={"pages": page_count(encrypted, "corpus"), "encrypted": True, "password": "corpus",
-                   "clean": True, "indexRebuilt": False, "requiredDiagnostics": []})
+                   "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                   # Encrypted, its streams are left by the content rules, which say so (ADR 57).
+                   "findings": ["stream.checked-in-part"]})
 
     stress_pages = 1000
     stress = DOCUMENTS / "stress" / f"reportlab-journal-{stress_pages}-pages.pdf"

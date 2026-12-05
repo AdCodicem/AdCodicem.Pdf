@@ -161,9 +161,12 @@ jobs:
           global-json-file: global.json
 
       # These run the independent referees — qpdf today, more later — inside containers, so the same
-      # versions answer here and on a developer's machine. Docker is present on GitHub runners; where it
-      # is not, the tests skip rather than fail.
+      # versions answer here and on a developer's machine. Docker is present on GitHub runners, so a
+      # referee that fails to start fails the run here (ADR 27); where Docker is absent, as in a
+      # sandbox, the tests skip rather than fail.
       - name: Integration tests
+        env:
+          ADCODICEM_REFEREE_REQUIRED: "true"
         run: dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release
 
   docs:

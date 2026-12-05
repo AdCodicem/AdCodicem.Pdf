@@ -14,11 +14,18 @@ namespace AdCodicem.Pdf.IntegrationTests;
 ///
 /// Where Docker is not available — a sandbox, a locked-down machine — the tests using this fixture skip
 /// rather than fail. A skipped integration test is visible in the run; a broken build is noise.
+///
+/// Where the run says the referee is required — CI sets <see cref="RequiredVariable"/>, Docker being there —, a
+/// container that fails to start fails every test of the collection instead: a skip there would be a failure of the
+/// runner passed off as a green run with no comparison made (ADR 27).
 /// </remarks>
 public sealed class RefereeContainer : IAsyncLifetime
 {
     private const string Image = "alpine:3.21";
     private const string CorpusMount = "/corpus";
+
+    /// <summary>The environment variable that, set to <c>true</c>, makes a referee that cannot start a failure, not a skip.</summary>
+    public const string RequiredVariable = "ADCODICEM_REFEREE_REQUIRED";
 
     private IContainer? _container;
 
@@ -41,12 +48,16 @@ public sealed class RefereeContainer : IAsyncLifetime
 
             await _container.StartAsync().ConfigureAwait(false);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (!IsRequired)
         {
             Unavailable = $"the referee container could not start: {exception.Message}";
             _container = null;
         }
     }
+
+    /// <summary>Gets a value indicating whether the run requires the referee (<see cref="RequiredVariable"/>).</summary>
+    public static bool IsRequired =>
+        string.Equals(Environment.GetEnvironmentVariable(RequiredVariable), "true", StringComparison.OrdinalIgnoreCase);
 
     public async ValueTask DisposeAsync()
     {

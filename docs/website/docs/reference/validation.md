@@ -190,7 +190,7 @@ A record struct; its default value designates the document as a whole.
 |---|---|
 | `Object` | The object the finding concerns, a `PdfObjectId`, or null |
 | `Position` | The byte offset in the file the finding relates to, or null; an offset equal to the file's length designates its end |
-| `PageIndex` | The page the finding concerns, from 0, in the order of the page tree, or null. A finding about a page, or about an object a page holds, always gives it |
+| `PageIndex` | The page the finding concerns, from 0, in the order of the page tree, or null. A finding about what a page holds gives it: one about the page, or about a value written directly in it, such as a font in its own `/Resources`. An object the page names by reference, such as an annotation or a content stream, is located without it, and so is a page a cross-reference rule names |
 | `IsDocument` | Whether the location designates the document as a whole |
 
 `ToString()` counts pages from 1, as people do:

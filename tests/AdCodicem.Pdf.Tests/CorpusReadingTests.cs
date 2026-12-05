@@ -867,32 +867,4 @@ public class CorpusReadingTests
 
     private static string Describe(PdfDiagnostics diagnostics) =>
         diagnostics.Count == 0 ? "no diagnostics" : string.Join("; ", diagnostics.Select(entry => entry.ToString()));
-
-    private sealed class CountingSource : PdfFileSource
-    {
-        private readonly PdfFileSource _inner;
-
-        public CountingSource(byte[] data) => _inner = FromMemory(data);
-
-        public long BytesRead { get; private set; }
-
-        public override long Length => _inner.Length;
-
-        public override int Read(long offset, Span<byte> buffer)
-        {
-            var read = _inner.Read(offset, buffer);
-            BytesRead += read;
-            return read;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _inner.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
-    }
 }

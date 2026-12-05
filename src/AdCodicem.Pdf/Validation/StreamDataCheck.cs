@@ -27,8 +27,8 @@ namespace AdCodicem.Pdf.Validation;
 /// <para>
 /// What the checks read and decode is weighed against <see cref="PdfReaderLimits.MaxContentCheckLength"/> before each
 /// stream: once it is spent, the streams left are not decoded, the guard is reported once, and one finding says from which
-/// stream on the data was not checked. The data of an encrypted document's streams waits for decryption (M16), and is
-/// passed over in silence.
+/// stream on the data was not checked. The data of an encrypted document's streams waits for decryption (M16): it is not
+/// decoded, and one finding says how many streams were left so, from which object on (#591).
 /// </para>
 /// </remarks>
 internal sealed class StreamDataCheck
@@ -78,13 +78,27 @@ internal sealed class StreamDataCheck
         var guard = reader.Guard;
         var bound = guard.Bound(PdfLimit.ContentCheck);
         var streams = _graph.Streams;
+        var encrypted = 0;
+        var first = default(PdfObjectId);
+        long? position = null;
 
         for (var index = 0; index < streams.Count; index++)
         {
             var id = streams[index];
 
-            if (reader.GetObject(id) is not PdfStream stream || stream.Data.MayBeEncrypted)
+            if (reader.GetObject(id) is not PdfStream stream)
             {
+                continue;
+            }
+
+            if (stream.Data.MayBeEncrypted)
+            {
+                if (encrypted++ == 0)
+                {
+                    first = id;
+                    position = stream.Data.Position >= 0 ? stream.Data.Position : null;
+                }
+
                 continue;
             }
 
@@ -92,10 +106,29 @@ internal sealed class StreamDataCheck
             if (bound < int.MaxValue && Weighed >= bound)
             {
                 LeaveRest(guard, id, stream, streams.Count - index);
-                return;
+                break;
             }
 
             CheckOne(id, stream);
+        }
+
+        LeaveEncrypted(encrypted, first, position);
+    }
+
+    /// <summary>
+    /// Says, once a validation, that the data of the <paramref name="count"/> streams of an encrypted document the checks
+    /// met, the first in <paramref name="first"/> at <paramref name="position"/>, was not checked: it waits for decryption, and a report never passes for a check it did not
+    /// make (ADR 57).
+    /// </summary>
+    private void LeaveEncrypted(int count, PdfObjectId first, long? position)
+    {
+        if (count > 0 && CheckedInPart.Take())
+        {
+            CheckedInPart.Keep(new ProbeFinding(
+                PdfValidationLocation.OfObject(first, position),
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The document is encrypted, and the content rules do not decrypt: the data of {CountText.Of(count, "stream", "streams")}, the first in object {first.Number} {first.Generation}, was not checked.")));
         }
     }
 

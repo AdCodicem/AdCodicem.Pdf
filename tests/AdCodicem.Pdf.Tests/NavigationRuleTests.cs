@@ -136,11 +136,14 @@ public class NavigationRuleTests
     [InlineData("/Names << /Dests 20 0 R >>", "/Intro")]
     [InlineData("/Names << /Dests << /Kids [21 0 R 20 0 R] >> >>", "(Intro)")]
     [InlineData("/Names << /Dests 20 0 R >>", "(Wrapped)")]
+    [InlineData("/Names << /Dests << /Names 22 0 R >> >>", "(Intro)")]
+    [InlineData("/Names << /Dests << /Names [(Intro) [3 0 R /Fit]] >> >>", "/Intro")]
     public void A_name_and_a_string_find_each_other_s_definitions_as_viewers_find_them(string catalog, string name)
     {
         // A name is looked for among the string keys of the name tree, and a string among the catalog's /Dests, by their
         // bytes; a named destination may be a dictionary whose /D is the array (12.3.2.3); a tree's kids are walked, a node
-        // listed twice once.
+        // listed twice once; a node's pairs are found again where they are written — an array of their own, a node, or the
+        // tree's root written in the catalog's /Names.
         Validate(Document(
             catalog,
             "[11 0 R]",
@@ -149,6 +152,7 @@ public class NavigationRuleTests
                 [11] = "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /Dest " + name + " >>",
                 [20] = "<< /Names [(Intro) [3 0 R /Fit] (Wrapped) << /D [3 0 R /FitH 10] >>] >>",
                 [21] = "<< /Kids [20 0 R] >>",
+                [22] = "[(Intro) [3 0 R /Fit]]",
             })).Findings.Should().BeEmpty();
     }
 
@@ -311,6 +315,7 @@ public class NavigationRuleTests
     [InlineData("/Names 18 0 R", "[]", PdfValidationRuleIds.DestinationNameUnresolved)]
     [InlineData("/Names << /Dests << /Names 16 0 R >> >>", "[(Pad) (PAD) (Here) [3 0 R /Fit]]", PdfValidationRuleIds.DestinationNameUnresolved)]
     [InlineData("/Pad (PAD) /AcroForm << /Fields [12 0 R] >> /Dests << /Here [3 0 R /Fit] >>", "[]", PdfValidationRuleIds.AnnotationWidgetFieldMissing)]
+    [InlineData("/Dests 16 0 R", "<< /Pad (PAD) /Here [3 0 R /Fit] >>", PdfValidationRuleIds.DestinationNameUnresolved)]
     public void An_indirect_array_or_dictionary_a_limit_cut_leaves_what_it_would_say_unjudged(string catalog, string sixteen, string rule)
     {
         // MaxObjectLength cuts object 16, 17's /Kids, 18's /Dests or the catalog itself before what defines the widget's field

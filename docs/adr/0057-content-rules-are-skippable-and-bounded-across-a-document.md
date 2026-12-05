@@ -10,6 +10,9 @@ list settled on 2026-12-02, the guard's shape and default on 2026-12-03. Impleme
 `ValidationProfile.ContentRuleIds`, `PdfValidationReport.SkippedRuleIds`, `PdfReaderLimits.MaxContentCheckLength` and
 `StreamDataCheck`, and documented in `docs/website/docs/reference/validation.md`.
 
+Amended on 2026-12-05 by the maintainer, after M02's review (R-03): the streams an encrypted document's content rules
+leave unread are reported, where the decision first passed over them in silence ([#591]).
+
 ## Context
 
 Until slice 4 the validator read objects only: no rule decoded a stream, and what a validation cost followed the
@@ -36,7 +39,9 @@ their sum, because no read of the reader's decodes them all.
   that a stream's damage is judged whatever an earlier decoding reported in the document's ([#144]); and the output of a
   last Flate step that no predictor reads is counted rather than kept, so that checking a document holds none of what its
   streams decode to.
-- An encrypted document's stream data waits for decryption (M16): the content rules say nothing of it.
+- An encrypted document's stream data waits for decryption (M16): the content rules do not decode it, and one
+  `stream.checked-in-part` finding says how many streams they left so, from which object on (amended on 2026-12-05,
+  [#591]).
 
 ## Rejected alternatives
 
@@ -68,3 +73,4 @@ their sum, because no read of the reader's decodes them all.
 
 [#144]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/144
 [#168]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/168
+[#591]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/591

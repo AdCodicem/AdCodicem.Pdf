@@ -109,7 +109,7 @@ internal sealed class ValidationContext
     /// Gets what judging every font a <c>/Font</c> resource dictionary names found, made the first time a font rule asks for
     /// it.
     /// </summary>
-    public FontCheck Fonts => _fonts ??= FontCheck.Run(Document, FontCensus.Run(Document, PageTree), Room);
+    public FontCheck Fonts => _fonts ??= FontCheck.Run(Document, FontCensus.Run(Document, PageTree), PageTree, Room);
 
     /// <summary>
     /// Gets the walk of the document's navigation — its outline, actions, link and widget annotations, form fields and named
