@@ -18,7 +18,8 @@ can be filed under a milestone and its progress read there, without a second lis
   says the issue cannot close before #55 and #56; a line "Blocks: #60" says the same from the other side,
   and may name a target that is not an issue yet ("Blocks: M03 slice 1"), which is skipped until the line
   names its number. A relationship exists on GitHub exactly when one side declares it: the missing ones are
-  added, and one no body declares any more is removed. Only the bodies of issues opened by the owner, a
+  added, and one no body declares any more is removed. GitHub holds at most 100 issues blocking one: past
+  that, an issue keeps its open blockers first, then the lowest numbers, and the rest are reported. Only the bodies of issues opened by the owner, a
   member or a collaborator count, so that an issue anyone can open cannot block the project's own; a
   relationship with an issue of another repository is never touched.
 
@@ -65,6 +66,8 @@ ISSUE_REFERENCE = re.compile(r"(?<![\w/&])#(\d+)\b")
 FENCE = re.compile(r"^\s*(```|~~~)")
 # Who may declare a dependency: author_association as the REST API reports it.
 TRUSTED = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+# GitHub refuses a 101st issue blocking one issue ("cannot have more than 100 blocked-by relations").
+MAX_BLOCKED_BY = 100
 
 
 @dataclass(frozen=True)
@@ -324,15 +327,35 @@ def wanted_dependencies(issues: list[dict]) -> tuple[set[Dependency], list[str]]
                 ignored.append(f"#{number}: #{other} is not an issue of this repository")
             else:
                 wanted.add(dependency)
-    return wanted, ignored
+    return within_github_bound(wanted, issues, ignored), ignored
+
+
+def within_github_bound(wanted: set[Dependency], issues: list[dict], ignored: list[str]) -> set[Dependency]:
+    """`wanted` with at most MAX_BLOCKED_BY blockers per issue: the open ones first, then the lowest numbers;
+    what is left out is added to `ignored`, one line per issue."""
+    closed = {issue["number"] for issue in issues if issue.get("state") == "closed"}
+    blockers: dict[int, list[int]] = {}
+    for dependency in wanted:
+        blockers.setdefault(dependency.blocked, []).append(dependency.blocking)
+    kept = set(wanted)
+    for blocked, numbers in sorted(blockers.items()):
+        if len(numbers) <= MAX_BLOCKED_BY:
+            continue
+        numbers.sort(key=lambda number: (number in closed, number))
+        left = numbers[MAX_BLOCKED_BY:]
+        kept.difference_update(Dependency(blocked, number) for number in left)
+        ignored.append(f"#{blocked}: GitHub holds at most {MAX_BLOCKED_BY} issues blocking one; "
+                       f"{len(left)} left out: " + ", ".join(f"#{number}" for number in sorted(left)))
+    return kept
 
 
 def plan_dependencies(wanted: set[Dependency], existing: set[Dependency]) -> list[Action]:
-    """What makes GitHub's relationships between the repository's issues the ones the bodies declare."""
-    actions = [Action("create", str(dependency), number=dependency.blocked, fields={"blocking": dependency.blocking})
-               for dependency in sorted(wanted - existing)]
-    actions += [Action("delete", str(dependency), number=dependency.blocked, fields={"blocking": dependency.blocking})
-                for dependency in sorted(existing - wanted)]
+    """What makes GitHub's relationships between the repository's issues the ones the bodies declare: the
+    removals first, so that an issue at GitHub's bound makes room before it gains a blocker."""
+    actions = [Action("delete", str(dependency), number=dependency.blocked, fields={"blocking": dependency.blocking})
+               for dependency in sorted(existing - wanted)]
+    actions += [Action("create", str(dependency), number=dependency.blocked, fields={"blocking": dependency.blocking})
+                for dependency in sorted(wanted - existing)]
     return actions
 
 
