@@ -310,18 +310,26 @@ public class PageTreeRuleTests
     [InlineData("3 1 R 3 0 R 4 0 R", 0, "The kid at index 0 of page tree node 2 names object 3 1, which the file lacks, the object numbered 3 carrying generation 0: it counts as a page with nothing on it.")]
     [InlineData("3 0 R 3 1 R 4 0 R", 1, "The kid at index 1 of page tree node 2 names object 3 1, which the file lacks, the object numbered 3 carrying generation 0: it counts as a page with nothing on it.")]
     [InlineData("3 0 R 4 0 R 2 1 R", 3, "The kid at index 2 of page tree node 2 names object 2 1, which the file lacks, the object numbered 2 carrying generation 0: it counts as a page with nothing on it.")]
+    [InlineData("3 0 R 4 0 R 7 0 R", 3, "The kid at index 2 of page tree node 2 names object 7, which leads to object 3 1, which the file lacks, the object numbered 3 carrying generation 0: it counts as a page with nothing on it.", "3 1 R")]
     public void A_kid_under_a_generation_its_object_does_not_carry_names_an_object_the_file_lacks(
-        string kids, int page, string message)
+        string kids, int page, string message, string? seventh = null)
     {
-        // #185: the reader reads a reference under another generation as null, whatever the object of its number is. The
-        // kid is no page and no node — not the page listed beside it, which is neither listed again nor left out, and not
-        // the node listing it, which it does not loop back to.
-        var file = TreeWith("/Kids [3 0 R 4 0 R] /Count 3", $"/Kids [{kids}] /Count 4");
+        // #185: the reader reads a reference under another generation as null, whatever the object of its number is,
+        // written in the kid or at the end of the chain the kid heads. The kid is no page and no node — not the page
+        // listed beside it, which is neither listed again nor left out, and not the node listing it, which it does not
+        // loop back to.
+        var file = seventh is null
+            ? TreeWith("/Kids [3 0 R 4 0 R] /Count 3", $"/Kids [{kids}] /Count 4")
+            : TreeWith("/Kids [3 0 R 4 0 R] /Count 3", $"/Kids [{kids}] /Count 4", seventh);
 
         using var document = PdfDocument.Open(file);
         var report = new PdfValidator().Validate(document);
 
-        var finding = report.Findings.Should().ContainSingle($"the kid alone is at fault, among: {string.Join("; ", report.Findings)}").Which;
+        // The object a chain leads through is the one that names the object the file lacks, as ObjectGraph reports it.
+        report.Findings.Where(entry => entry.RuleId == PdfValidationRuleIds.ObjectReferenceMissing).Select(entry => entry.Location.Object)
+            .Should().Equal(seventh is null ? [] : [new PdfObjectId(7)]);
+        var finding = report.Findings.Where(entry => entry.RuleId != PdfValidationRuleIds.ObjectReferenceMissing).Should()
+            .ContainSingle($"the kid alone is at fault, among: {string.Join("; ", report.Findings)}").Which;
         finding.RuleId.Should().Be(PdfValidationRuleIds.PageTreeKidInvalid);
         finding.Location.Object.Should().Be(new PdfObjectId(2));
         finding.Location.PageIndex.Should().Be(page);
