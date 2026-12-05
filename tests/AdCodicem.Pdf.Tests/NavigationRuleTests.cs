@@ -315,6 +315,7 @@ public class NavigationRuleTests
     [InlineData("/Names 18 0 R", "[]", PdfValidationRuleIds.DestinationNameUnresolved)]
     [InlineData("/Names << /Dests << /Names 16 0 R >> >>", "[(Pad) (PAD) (Here) [3 0 R /Fit]]", PdfValidationRuleIds.DestinationNameUnresolved)]
     [InlineData("/Pad (PAD) /AcroForm << /Fields [12 0 R] >> /Dests << /Here [3 0 R /Fit] >>", "[]", PdfValidationRuleIds.AnnotationWidgetFieldMissing)]
+    [InlineData("/Dests 16 0 R", "<< /Pad (PAD) /Here [3 0 R /Fit] >>", PdfValidationRuleIds.DestinationNameUnresolved)]
     public void An_indirect_array_or_dictionary_a_limit_cut_leaves_what_it_would_say_unjudged(string catalog, string sixteen, string rule)
     {
         // MaxObjectLength cuts object 16, 17's /Kids, 18's /Dests or the catalog itself before what defines the widget's field

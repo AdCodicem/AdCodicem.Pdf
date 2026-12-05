@@ -73,11 +73,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   its data serves as the document —, in [#530]; the forty-third, [#428] to [#431], [#435] and [#449] — white space
   before a header bounded apart, a trailer cut the chain does not take for a section, the chain's own stop, a
   `/Length` after a rebuild, the first section's report, and the chain's rows that still count after a rebuild —, in
-  [#572].
+  [#572]; the fifty-second, [#574] to [#577] — a page's own font located on its page, the navigation walk keeping each
+  named destination's verdict in place of the destination, a referee that cannot start failing the runs that require
+  it, and the font rules' silent cases —, in [#PR].
   Every one of those batches is done. The milestone's adversarial review, slice 7 ([#137], ADR 46), ran on 2026-12-05
   (`docs/reviews/M02.md`): 57 findings kept of 60, 35 fixed in its pull request, four filed under M02 — [#574] to
   [#577], batch 52 —, nine under M23 ([#578] to [#586]) and three under none ([#587] to [#589]). What remains is
-  *Next concrete step*: batch 52, then the closing. The debts come from the reader's own work, the threat model's first
+  *Next concrete step*: the closing, batch 52 done. The debts come from the reader's own work, the threat model's first
   version ([#135], `docs/threat-model.md`), M01's review after the fact ([#136], `docs/reviews/M01.md`), the planning of
   step 4 ([#199] to [#202]), its second batch ([#207] to [#210]), its third ([#212]), its fifth ([#215], [#216]), its
   sixth ([#218] to [#224]), its eighth ([#229], [#230]), its ninth ([#237]), its tenth ([#241], [#247]), its twelfth
@@ -98,7 +100,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   debt a session files stays under M02 where real files have its input and goes under M23 where only a hand-made file
   does: the thirty-fourth filed [#503] to [#506] under M23, the thirty-fifth [#508] to [#510] under M23,
   the thirty-sixth [#513] and [#522] under M23, the thirty-seventh [#523] under M23, the thirty-ninth [#547] and
-  [#548] under M23, the forty-third [#566] to [#571] under M23, the milestone's review [#578] to [#586] under M23.
+  [#548] under M23, the forty-third [#566] to [#571] under M23, the milestone's review [#578] to [#586] under M23, the fifty-second [#593]
+  and [#594] under M23.
 - **User documentation**: organized along Diátaxis since 2026-09-30 ([ADR 47](adr/0047-the-user-documentation-follows-diataxis.md),
   [#148]), on `main`: a tutorial held to its sample by a test, four how-to guides, four reference
   pages — the validation rules among them, moved from the project documents — with the API reference under them, and
@@ -946,7 +949,7 @@ One pull request per batch, each design question put to the maintainer after mea
    52. [#574], [#575], [#576] and [#577], what M02's review filed under M02 (`docs/reviews/M02.md`, R-04, R-06, R-32,
        R-36): a font in a page's own `/Resources` located without its page, the navigation walk keeping every named
        destination, a referee that fails to start skipped in silence in CI, and three font rules without a silent
-       case — to do.
+       case — done, in [#PR] (journal of 2026-12-05), which filed [#593] and [#594] under M23.
 
    Slice 4's blockers, [#141] and [#144], are paid in [#254]; nothing else filed blocks it. The four defects the
    planning found outside every issue, [#199] to [#202], and the four batch 2 found, [#207] to [#210], are filed under
@@ -1559,3 +1562,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#586]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/586
 [#587]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/587
 [#589]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/589
+[#593]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/593
+[#594]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/594
