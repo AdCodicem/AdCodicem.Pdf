@@ -51,8 +51,8 @@ public sealed class PdfString : PdfObject
     /// back. A text string is never created in UTF-8, which only PDF 2.0 reads.
     /// </para>
     /// <para>
-    /// A U+001B in the text opens a language escape, which <see cref="ToText"/> removes up to the next U+001B: a text
-    /// written <c>"\u001Bfr\u001BBonjour"</c> carries its language, and reads back as <c>Bonjour</c>.
+    /// A U+001B in the text may open a language escape, which <see cref="ToText"/> removes: a text written
+    /// <c>"\u001Bfr\u001BBonjour"</c> carries its language, and reads back as <c>Bonjour</c>.
     /// </para>
     /// </remarks>
     public static PdfString FromText(string text)
@@ -86,13 +86,15 @@ public sealed class PdfString : PdfObject
     /// <remarks>
     /// <para>
     /// After <c>FE FF</c>, UTF-16BE; after <c>FF FE</c>, UTF-16LE, which ISO 32000 does not allow and some producers
-    /// write; after <c>EF BB BF</c>, UTF-8, as PDF 2.0 allows; otherwise PDFDocEncoding (Annex D), whose 41 codes outside
+    /// write; after <c>EF BB BF</c>, UTF-8, as PDF 2.0 allows; otherwise PDFDocEncoding (Annex D), whose 40 codes outside
     /// Latin-1 — <c>0x80</c> a bullet, <c>0x92</c> the trade mark sign, <c>0xA0</c> the euro sign — read as the table
     /// says, and whose undefined codes, about which the table says nothing, read as the character of their own number.
     /// </para>
     /// <para>
-    /// A language escape — U+001B, a language code, an optional country code, U+001B — is removed from UTF-16 and UTF-8
-    /// text, from its first U+001B to the next one; a U+001B no other follows is not an escape, and is kept as text.
+    /// A language escape — U+001B, a two-byte language code, an optional two-byte country code, U+001B — is removed from
+    /// UTF-16 and UTF-8 text where one to four code units lie between its two U+001B: <c>"\u001Ben\u001B"</c>,
+    /// <c>"\u001BenUS\u001B"</c>, or the code's bytes packed two to a UTF-16 unit as the standard writes them. Any other
+    /// U+001B is kept as text.
     /// </para>
     /// <para>
     /// Nothing throws. A sequence no encoding holds — a dangling last byte of UTF-16, half of a surrogate pair alone, an
@@ -113,9 +115,11 @@ public sealed class PdfString : PdfObject
         {
             var decoder = new PdfTextDecoder(bytes.Span);
             var written = 0;
-            while (decoder.TryRead(out var rune))
+            // The bytes are read again, and a caller's own array may have changed since they were counted: what no longer fits
+            // is dropped rather than overrun.
+            while (decoder.TryRead(out var rune) && rune.TryEncodeToUtf16(text[written..], out var length))
             {
-                written += rune.EncodeToUtf16(text[written..]);
+                written += length;
             }
         });
     }

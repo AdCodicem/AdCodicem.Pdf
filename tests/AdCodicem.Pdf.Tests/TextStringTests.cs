@@ -35,9 +35,9 @@ public sealed class TextStringTests
             bytes[i] = (byte)i;
         }
 
-        var text = new PdfString(bytes.AsMemory(2)).ToText();
+        var text = new PdfString(bytes).ToText();
 
-        for (var code = 2; code < 256; code++)
+        for (var code = 0; code < 256; code++)
         {
             var expected = code switch
             {
@@ -47,7 +47,7 @@ public sealed class TextStringTests
                 _ => (char)code,
             };
 
-            text[code - 2].Should().Be(expected, $"code 0x{code:X2} reads as Table D.2 gives it");
+            text[code].Should().Be(expected, $"code 0x{code:X2} reads as Table D.2 gives it");
         }
     }
 
@@ -152,16 +152,31 @@ public sealed class TextStringTests
     [InlineData("\u001Bfr\u001BBonjour", "Bonjour")]
     [InlineData("\u001BfrCA\u001BBonjour", "Bonjour")]
     [InlineData("Hello \u001Ben\u001Bworld \u001Bde\u001BWelt", "Hello world Welt")]
-    [InlineData("\u001B\u001B", "")]
+    [InlineData("\u001Bx\u001B", "")]
+    [InlineData("\u001B\u001B", "\u001B\u001B")]
     [InlineData("a\u001Bfr", "a\u001Bfr")]
     [InlineData("\u001Ben\u001Bb\u001Bfr", "b\u001Bfr")]
-    [InlineData("\u001B\U0001F600\u001Bz", "z")]
-    public void A_language_escape_is_removed_from_UTF_16_and_UTF_8_text_and_one_left_open_is_kept(string written, string read)
+    [InlineData("\u001B[1mBold\u001B[0m", "\u001B[1mBold\u001B[0m")]
+    [InlineData("\u001Benglish\u001Btext", "\u001Benglish\u001Btext")]
+    [InlineData("\u001B\u001Ben\u001Bz", "\u001Bz")]
+    public void A_language_escape_of_one_to_four_code_units_is_removed_from_UTF_16_and_UTF_8_text_and_any_other_kept(string written, string read)
     {
         new PdfString((byte[])[0xFE, 0xFF, .. Encoding.BigEndianUnicode.GetBytes(written)]).ToText().Should().Be(read);
         new PdfString((byte[])[0xFF, 0xFE, .. Encoding.Unicode.GetBytes(written)]).ToText().Should().Be(read);
         new PdfString((byte[])[0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(written)]).ToText().Should().Be(read);
         PdfString.FromText(written).ToText().Should().Be(read);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0x00, 0x1B, 0x65, 0x6E, 0x00, 0x1B, 0x00, 0x61 }, "a")]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0x00, 0x1B, 0x65, 0x6E, 0x55, 0x53, 0x00, 0x1B, 0x00, 0x61 }, "a")]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0x00, 0x1B, 0x00, 0x61, 0x00, 0x62, 0x00, 0x63, 0x00, 0x64, 0x00, 0x65, 0x00, 0x1B }, "\u001Babcde\u001B")]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0x00, 0x1B, 0x00, 0x61, 0x00 }, "\u001Ba\uFFFD")]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0x1B, 0x65, 0x6E, 0x55, 0x53, 0x1B, 0x61 }, "a")]
+    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0x1B, 0x65, 0x6E, 0x55, 0x53, 0x58, 0x1B, 0x61 }, "\u001BenUSX\u001Ba")]
+    public void A_language_escape_is_told_by_the_code_units_between_its_marks(byte[] bytes, string read)
+    {
+        new PdfString(bytes).ToText().Should().Be(read);
     }
 
     [Fact]
@@ -185,19 +200,22 @@ public sealed class TextStringTests
         new PdfString("a\u001Bfr\u001Bb"u8.ToArray()).ToText().Should().Be("a\u02D9fr\u02D9b");
     }
 
-    [Theory]
-    [InlineData("documents/report/libreoffice-report-fr.pdf", "Audit de la cha\u00EEne documentaire \u2014 rapport de synth\u00E8se")]
-    [InlineData("documents/invoice/word-invoice-fr.pdf", null)]
-    public void A_corpus_document_s_info_reads_its_accented_text(string file, string? title)
+    [Fact]
+    public void A_corpus_document_s_info_reads_its_accented_title()
     {
-        using var document = PdfDocument.Open(Corpus.PathOf(file));
+        using var document = PdfDocument.Open(Corpus.PathOf("documents/report/libreoffice-report-fr.pdf"));
         var info = document.Trailer.GetDictionary(PdfName.Get("Info")).Required();
 
-        info.GetText(PdfName.Get("Title")).Should().Be(title ?? "Facture F-2026-0481");
-        if (title is null)
-        {
-            info.GetText(PdfName.Get("Producer")).Should().Be("Microsoft\u00AE Word for Microsoft 365");
-        }
+        info.GetText(PdfName.Get("Title")).Should().Be("Audit de la cha\u00EEne documentaire \u2014 rapport de synth\u00E8se");
+    }
+
+    [Fact]
+    public void A_corpus_document_s_info_reads_its_registered_sign()
+    {
+        using var document = PdfDocument.Open(Corpus.PathOf("documents/invoice/word-invoice-fr.pdf"));
+        var info = document.Trailer.GetDictionary(PdfName.Get("Info")).Required();
+
+        info.GetText(PdfName.Get("Producer")).Should().Be("Microsoft\u00AE Word for Microsoft 365");
     }
 
     [Fact]

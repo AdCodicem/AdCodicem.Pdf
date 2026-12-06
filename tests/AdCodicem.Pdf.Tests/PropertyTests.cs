@@ -274,7 +274,7 @@ public class PropertyTests
     [Fact]
     public void A_text_string_survives_being_written_and_read_back()
     {
-        // A third of the texts in printable ASCII; a third over the 41 characters PDFDocEncoding holds outside Latin-1, the
+        // A third of the texts in printable ASCII; a third over the 40 characters PDFDocEncoding holds outside Latin-1, the
         // tab, the line feed and the carriage return, Latin-1's upper half and the first characters of a byte order mark;
         // a third over every Unicode scalar value: control characters and the rest of ASCII, Latin-1's upper half, the rest
         // of the basic plane on either side of the surrogates, the planes above it as surrogate pairs, and the edges of each
@@ -319,8 +319,8 @@ public class PropertyTests
     public void Any_bytes_read_as_text_without_throwing_and_as_many_characters_as_described()
     {
         // Strings of arbitrary bytes, a third behind each byte order mark, with U+001B written often enough in every encoding
-        // to open, close and leave open escapes. Whatever they hold, reading them gives a text, and the description counts the
-        // characters that text holds.
+        // to open, close and leave open escapes. Whatever they hold, reading them gives a text, and the description shows that
+        // text — checked where what it shows needs no escape — and counts the characters it holds.
         var bytes = Gen.Choose(0, 255).Select(value => (byte)value);
         var marks = Gen.Elements<byte[]>([], [0xFE, 0xFF], [0xFF, 0xFE], [0xEF, 0xBB, 0xBF]);
         var content = Gen.OneOf(bytes, Gen.Constant((byte)0x1B), Gen.Constant((byte)0x00));
@@ -335,7 +335,11 @@ public class PropertyTests
             var text = value.ToText();
             var described = value.ToString();
 
+            var shown = text[..Math.Min(text.Length, 127)];
+            var plain = shown.All(character => character is >= ' ' and <= '~' and not '"' and not '\\');
+
             return text.Length <= value.Length
+                && (!plain || described.StartsWith("\"" + shown + "\"", StringComparison.Ordinal))
                 && (text.Length <= 127
                     ? !described.Contains(" (the first ", StringComparison.Ordinal)
                     : described.EndsWith(string.Create(CultureInfo.InvariantCulture, $" of {text.Length} characters)"), StringComparison.Ordinal));

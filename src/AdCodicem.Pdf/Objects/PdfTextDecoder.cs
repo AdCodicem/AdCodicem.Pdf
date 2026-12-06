@@ -8,13 +8,21 @@ namespace AdCodicem.Pdf.Objects;
 /// <see cref="PdfString.ToText"/> documents, told by the bytes that start the string.
 /// </summary>
 /// <remarks>
-/// A language escape — U+001B, a language code, an optional country code, U+001B (ISO 32000-2 7.9.2.2.2) — is removed
-/// from UTF-16 and UTF-8 text, from its first U+001B to the next one, whatever lies between. The search for the next
-/// one reads ahead once: when none follows, no U+001B lies further on either, so every byte is read at most twice.
+/// A language escape — U+001B, a two-byte language code, an optional two-byte country code, U+001B (ISO 32000-2
+/// 7.9.2.2.2) — is removed from UTF-16 and UTF-8 text where one to <see cref="MaxEscapeContent"/> code units lie between
+/// its two U+001B: the code's bytes packed two to a UTF-16 unit, as the standard writes them, or a character a unit, as
+/// some producers do. The search for the closing U+001B so looks a few units ahead, never further, and a U+001B no other
+/// follows that closely is text.
 /// </remarks>
 internal ref struct PdfTextDecoder
 {
     private const byte Escape = 0x1B;
+
+    /// <summary>
+    /// The most code units a language escape holds between its two U+001B: a language code and a country code, two bytes
+    /// each, a character a unit.
+    /// </summary>
+    private const int MaxEscapeContent = 4;
 
     private readonly ReadOnlySpan<byte> _text;
     private readonly PdfTextForm _form;
@@ -26,12 +34,6 @@ internal ref struct PdfTextDecoder
         _form = FormOf(bytes, out var mark);
         _text = bytes[mark..];
     }
-
-    /// <summary>Gets the encoding the string's first bytes select.</summary>
-    public readonly PdfTextForm Form => _form;
-
-    /// <summary>Gets the bytes the text is read from, past the byte order mark.</summary>
-    public readonly ReadOnlySpan<byte> Text => _text;
 
     /// <summary>Says which encoding <paramref name="bytes"/> are in, and how many bytes its mark takes.</summary>
     public static PdfTextForm FormOf(ReadOnlySpan<byte> bytes, out int mark)
@@ -125,29 +127,25 @@ internal ref struct PdfTextDecoder
         : BinaryPrimitives.ReadUInt16LittleEndian(_text[at..]));
 
     /// <summary>
-    /// Moves past the U+001B that closes the escape the one just read opens, or returns false, moving nowhere, when no
-    /// other follows: the U+001B is then text.
+    /// Moves past the U+001B that closes the escape the one just read opens, one to <see cref="MaxEscapeContent"/> code
+    /// units further on, or returns false, moving nowhere, when none does: the U+001B is then text.
     /// </summary>
     private bool SkipEscape()
     {
-        if (_form == PdfTextForm.Utf8)
-        {
-            // A byte 0x1B is never part of a longer UTF-8 sequence, so the first one ahead is the next U+001B.
-            var next = _text[_position..].IndexOf(Escape);
-            if (next < 0)
-            {
-                return false;
-            }
+        // A byte 0x1B is never part of a longer UTF-8 sequence, so in UTF-8 a byte 1B ahead is a U+001B.
+        var unit = _form == PdfTextForm.Utf8 ? 1 : 2;
 
-            _position += next + 1;
-            return true;
-        }
-
-        for (var at = _position; _text.Length - at >= 2; at += 2)
+        for (var content = 0; content <= MaxEscapeContent && _text.Length - _position - (content * unit) >= unit; content++)
         {
-            if (Unit(at) == (char)Escape)
+            var at = _position + (content * unit);
+            if (unit == 1 ? _text[at] == Escape : Unit(at) == (char)Escape)
             {
-                _position = at + 2;
+                if (content == 0)
+                {
+                    return false;
+                }
+
+                _position = at + unit;
                 return true;
             }
         }

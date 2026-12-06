@@ -4,7 +4,7 @@ namespace AdCodicem.Pdf.Objects;
 /// PDFDocEncoding, the single-byte encoding of a text string with no byte order mark (ISO 32000-2 Annex D, Table D.2).
 /// </summary>
 /// <remarks>
-/// It is Latin-1 but for 41 codes: 0x18 to 0x1F hold eight spacing accents, 0x80 to 0x9E typographic marks and the
+/// It is Latin-1 but for 40 codes: 0x18 to 0x1F hold eight spacing accents, 0x80 to 0x9E typographic marks and the
 /// letters Latin-1 lacks (Œ, Š, Ž, Ł, the ligatures fi and fl), and 0xA0 the euro sign. The table leaves 0x00 to 0x08,
 /// 0x0B, 0x0C, 0x0E to 0x17, 0x7F, 0x9F and 0xAD undefined, and says nothing of how a reader takes them: one reads as the
 /// character of its own number, as Latin-1 reads it, so that a producer's control character or soft hyphen is not lost.

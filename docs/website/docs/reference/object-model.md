@@ -112,10 +112,11 @@ encoding its first bytes select, and never throws:
 | `FE FF` | UTF-16BE |
 | `FF FE` | UTF-16LE, which ISO 32000 does not allow and some producers write |
 | `EF BB BF` | UTF-8, which PDF 2.0 allows |
-| Anything else | PDFDocEncoding (Annex D): Latin-1 but for 41 codes — `0x80` is `•`, `0x92` `™`, `0xA0` `€`, `0x18` to `0x1F` the spacing accents |
+| Anything else | PDFDocEncoding (Annex D): Latin-1 but for 40 codes — `0x80` is `•`, `0x92` `™`, `0xA0` `€`, `0x18` to `0x1F` the spacing accents |
 
-- A **language escape** — U+001B, a language code, an optional country code, U+001B — is removed from UTF-16 and UTF-8
-  text: `"\u001Ben\u001BTitle"` reads as `Title`. A U+001B no other follows is kept as text.
+- A **language escape** — U+001B, a two-byte language code, an optional two-byte country code, U+001B — is removed from
+  UTF-16 and UTF-8 text where one to four code units lie between its two U+001B: `"\u001Ben\u001BTitle"` reads as
+  `Title`. Any other U+001B is kept as text: `"\u001B[1mBold\u001B[0m"` reads as written.
 - A code PDFDocEncoding leaves **undefined** — `0x00` to `0x08`, `0x0B`, `0x0C`, `0x0E` to `0x17`, `0x7F`, `0x9F`,
   `0xAD` — reads as the character of its own number, as Latin-1 reads it.
 - A sequence no encoding holds — a dangling last byte of UTF-16, half of a surrogate pair alone, an invalid or cut UTF-8
