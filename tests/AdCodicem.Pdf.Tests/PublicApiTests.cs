@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using AdCodicem.Pdf.Documents;
 using PublicApiGenerator;
@@ -20,14 +22,24 @@ public class PublicApiTests
     private static readonly Assembly[] Packages = [typeof(PdfDocument).Assembly];
 
     /// <summary>
-    /// What the baseline leaves out: the assembly's own attributes, which say how it was built — the commit, the target
-    /// framework, the assemblies that see its internals — rather than what a caller can use.
+    /// How the baseline is written: a record class as a record, which a <c>with</c> expression can copy; every namespace,
+    /// those under <c>System</c> and <c>Microsoft</c> included, where a dependency injection extension lives (D07); and
+    /// none of the attributes that say how the assembly was built or how a debugger shows a value, rather than what a
+    /// caller can use. The generator leaves out the members the compiler generates for a record — its equality, its
+    /// <c>Deconstruct</c> —, which <see cref="Generate"/> lists after its output.
     /// </summary>
     private static readonly ApiGeneratorOptions Options = new()
     {
+        TreatRecordsAsClasses = false,
+        DenyNamespacePrefixes = [],
         ExcludeAttributes =
         [
-            "System.Reflection.AssemblyMetadataAttribute",
+            "System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute",
+            "System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessageAttribute",
+            "System.Diagnostics.DebuggerBrowsableAttribute",
+            "System.Diagnostics.DebuggerDisplayAttribute",
+            "System.Diagnostics.DebuggerHiddenAttribute",
+            "System.Diagnostics.DebuggerStepThroughAttribute",
             "System.Runtime.CompilerServices.InternalsVisibleToAttribute",
             "System.Runtime.Versioning.TargetFrameworkAttribute",
         ],
@@ -53,14 +65,7 @@ public class PublicApiTests
         }
 
         File.Exists(path).Should().BeTrue($"each package has its baseline, {Path.GetFileName(path)}; run PublicApiTests with ADCODICEM_UPDATE_PUBLIC_API=1 to write it");
-        var baseline = File.ReadAllText(path).ReplaceLineEndings("\n");
-        var (added, removed) = Differences(baseline, generated);
-
-        generated.Should().Be(
-            baseline,
-            $"the public API of {package} is its baseline, which changes in the same commit as the API (#35). " +
-            $"Lines the API has and the baseline lacks: {Describe(added)}. Lines the baseline has and the API lacks: {Describe(removed)}. " +
-            "Run PublicApiTests with ADCODICEM_UPDATE_PUBLIC_API=1 to record a change made on purpose");
+        AssertMatches(package, File.ReadAllText(path).ReplaceLineEndings("\n"), generated);
     }
 
     [Fact]
@@ -101,10 +106,106 @@ public class PublicApiTests
         removed.Should().NotBe(generated);
     }
 
+    [Fact]
+    public void An_api_that_is_not_its_baseline_fails_naming_what_differs_and_one_that_is_passes()
+    {
+        const string Baseline = "namespace N\n{\n    public class A\n    {\n        public void Kept() { }\n        public void Removed() { }\n    }\n}\n";
+        var changed = Baseline.Replace("public void Removed() { }", "public void Added() { }", StringComparison.Ordinal);
+        var moved = Baseline.Replace(
+            "        public void Kept() { }\n        public void Removed() { }\n",
+            "        public void Removed() { }\n        public void Kept() { }\n",
+            StringComparison.Ordinal);
+
+        var compare = () => AssertMatches("N", Baseline, changed);
+        compare.Should().Throw<Exception>().WithMessage("*the baseline lacks: public void Added() { }.*the API lacks: public void Removed() { }.*");
+        compare = () => AssertMatches("N", Baseline, moved);
+        compare.Should().Throw<Exception>().WithMessage("*first at line 5: \"public void Removed() { }\" where the baseline has \"public void Kept() { }\"*");
+        compare = () => AssertMatches("N", Baseline, Baseline);
+        compare.Should().NotThrow();
+    }
+
+    [Fact]
+    public void What_the_compiler_generates_for_a_record_struct_is_in_the_baseline()
+    {
+        // The generator reads a positional record struct as a struct, and leaves out its Deconstruct and its equality: the
+        // list Generate appends keeps them, so that a record struct whose positional parameters change, or that stops being
+        // one, changes the baseline.
+        var generated = Generate(Packages[0].GetName().Name!);
+
+        generated.Should().Contain(
+            "// AdCodicem.Pdf.Objects.PdfObjectId.Deconstruct(out System.Int32 Number, out System.Int32 Generation) : System.Void\n");
+        generated.Should().Contain(
+            "// AdCodicem.Pdf.Objects.PdfObjectId.op_Equality(AdCodicem.Pdf.Objects.PdfObjectId left, AdCodicem.Pdf.Objects.PdfObjectId right) : System.Boolean\n");
+    }
+
     private static string BaselinePath(string package) => Path.Combine(BaselineDirectory, package + ".txt");
 
-    private static string Generate(string package) =>
-        Packages.Single(assembly => assembly.GetName().Name == package).GeneratePublicApi(Options).ReplaceLineEndings("\n") + "\n";
+    /// <summary>
+    /// Writes the public API of <paramref name="package"/>: what PublicApiGenerator gives, then the public methods the
+    /// compiler generates, which it leaves out, one per line.
+    /// </summary>
+    private static string Generate(string package)
+    {
+        var assembly = Packages.Single(assembly => assembly.GetName().Name == package);
+        var text = new StringBuilder(assembly.GeneratePublicApi(Options).ReplaceLineEndings("\n")).Append('\n');
+        var methods = assembly.GetExportedTypes()
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                .Where(method => method.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+                    && (!method.IsSpecialName || method.Name.StartsWith("op_", StringComparison.Ordinal))
+                    && !method.Name.StartsWith('<'))
+                .Select(method => $"{Name(type)}.{method.Name}({string.Join(", ", method.GetParameters().Select(Parameter))}) : {Name(method.ReturnType)}"))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        if (methods.Length > 0)
+        {
+            text.Append("// The public methods the compiler generates, which the lines above leave out:\n");
+
+            foreach (var method in methods)
+            {
+                text.Append("// ").Append(method).Append('\n');
+            }
+        }
+
+        return text.ToString();
+
+        static string Parameter(ParameterInfo parameter) =>
+            (parameter.IsOut ? "out " : parameter.ParameterType.IsByRef ? "ref " : string.Empty) + Name(parameter.ParameterType) + " " + parameter.Name;
+    }
+
+    private static string Name(Type type)
+    {
+        if (type.IsByRef)
+        {
+            return Name(type.GetElementType()!);
+        }
+
+        if (!type.IsGenericType)
+        {
+            return type.FullName ?? type.Name;
+        }
+
+        var definition = type.GetGenericTypeDefinition().FullName!;
+        return $"{definition[..definition.IndexOf('`', StringComparison.Ordinal)]}<{string.Join(", ", type.GetGenericArguments().Select(Name))}>";
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="generated"/>, the public API of <paramref name="package"/>, is <paramref name="baseline"/>,
+    /// the failure naming the lines one has and the other lacks, or, when none, the first line that moved.
+    /// </summary>
+    private static void AssertMatches(string package, string baseline, string generated)
+    {
+        var (added, removed) = Differences(baseline, generated);
+        var moved = added.Length == 0 && removed.Length == 0 && generated != baseline
+            ? $" No line was added or removed, but lines moved or blank lines changed, first at {FirstDifference(baseline, generated)}."
+            : string.Empty;
+
+        generated.Should().Be(
+            baseline,
+            $"the public API of {package} is its baseline, which changes in the same commit as the API (#35). " +
+            $"Lines the API has and the baseline lacks: {Describe(added)}. Lines the baseline has and the API lacks: {Describe(removed)}.{moved} " +
+            "Run PublicApiTests with ADCODICEM_UPDATE_PUBLIC_API=1 to record a change made on purpose");
+    }
 
     /// <summary>
     /// Gives the lines <paramref name="generated"/> has more of than <paramref name="baseline"/>, and those it has fewer of,
@@ -128,6 +229,21 @@ public class PublicApiTests
         return (
             [.. changed.Where(entry => entry.Value > 0).Select(entry => entry.Key).Order(StringComparer.Ordinal)],
             [.. changed.Where(entry => entry.Value < 0).Select(entry => entry.Key).Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>Names the first line where <paramref name="generated"/> and <paramref name="baseline"/> differ.</summary>
+    private static string FirstDifference(string baseline, string generated)
+    {
+        var before = baseline.Split('\n');
+        var after = generated.Split('\n');
+        var line = 0;
+
+        while (line < before.Length && line < after.Length && before[line] == after[line])
+        {
+            line++;
+        }
+
+        return $"line {line + 1}: \"{(line < after.Length ? after[line].Trim() : "the end")}\" where the baseline has \"{(line < before.Length ? before[line].Trim() : "the end")}\"";
     }
 
     private static string Describe(string[] lines) =>

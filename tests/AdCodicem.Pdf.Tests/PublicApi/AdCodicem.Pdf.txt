@@ -1,3 +1,6 @@
+[assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
+[assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
+[assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/adcodicem/adcodicem.pdf")]
 namespace AdCodicem.Pdf.Diagnostics
 {
     public readonly struct PdfDiagnostic : System.IEquatable<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>
@@ -135,7 +138,7 @@ namespace AdCodicem.Pdf.Documents
         public static AdCodicem.Pdf.Documents.PdfDocument Open(string path, AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
         public static AdCodicem.Pdf.Documents.PdfDocument Open(AdCodicem.Pdf.IO.PdfFileSource source, AdCodicem.Pdf.Documents.PdfReaderOptions? options, bool ownsSource) { }
     }
-    public sealed class PdfReaderLimits : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderLimits>
+    public sealed record PdfReaderLimits : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderLimits>
     {
         public PdfReaderLimits() { }
         public int MaxContentCheckLength { get; init; }
@@ -154,7 +157,7 @@ namespace AdCodicem.Pdf.Documents
         public static AdCodicem.Pdf.Documents.PdfReaderLimits Default { get; }
         public static AdCodicem.Pdf.Documents.PdfReaderLimits Unbounded { get; }
     }
-    public sealed class PdfReaderOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderOptions>
+    public sealed record PdfReaderOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderOptions>
     {
         public PdfReaderOptions() { }
         public int DiagnosticCapacity { get; init; }
@@ -221,7 +224,7 @@ namespace AdCodicem.Pdf.Objects
         public bool Remove(AdCodicem.Pdf.Objects.PdfName key) { }
         public void Set(AdCodicem.Pdf.Objects.PdfName key, AdCodicem.Pdf.Objects.PdfObject value) { }
         public override string ToString() { }
-        public bool TryGetValue(AdCodicem.Pdf.Objects.PdfName key, out AdCodicem.Pdf.Objects.PdfObject value) { }
+        public bool TryGetValue(AdCodicem.Pdf.Objects.PdfName key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out AdCodicem.Pdf.Objects.PdfObject value) { }
     }
     public sealed class PdfInteger : AdCodicem.Pdf.Objects.PdfObject
     {
@@ -393,7 +396,7 @@ namespace AdCodicem.Pdf.Objects
 }
 namespace AdCodicem.Pdf.Validation
 {
-    public sealed class PdfValidationFinding : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationFinding>
+    public sealed record PdfValidationFinding : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationFinding>
     {
         public AdCodicem.Pdf.Validation.PdfValidationLocation Location { get; }
         public string Message { get; }
@@ -518,7 +521,7 @@ namespace AdCodicem.Pdf.Validation
         public AdCodicem.Pdf.Validation.PdfValidatorOptions Options { get; }
         public AdCodicem.Pdf.Validation.PdfValidationReport Validate(AdCodicem.Pdf.Documents.PdfDocument document) { }
     }
-    public sealed class PdfValidatorOptions : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidatorOptions>
+    public sealed record PdfValidatorOptions : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidatorOptions>
     {
         public PdfValidatorOptions() { }
         public int FindingCapacity { get; init; }
@@ -536,3 +539,42 @@ namespace AdCodicem.Pdf.Validation
         public override string ToString() { }
     }
 }
+// The public methods the compiler generates, which the lines above leave out:
+// AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Deconstruct(out AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity, out System.String Code, out System.String Message, out System.Int64 Position) : System.Void
+// AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Equals(AdCodicem.Pdf.Diagnostics.PdfDiagnostic other) : System.Boolean
+// AdCodicem.Pdf.Diagnostics.PdfDiagnostic.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Diagnostics.PdfDiagnostic.op_Equality(AdCodicem.Pdf.Diagnostics.PdfDiagnostic left, AdCodicem.Pdf.Diagnostics.PdfDiagnostic right) : System.Boolean
+// AdCodicem.Pdf.Diagnostics.PdfDiagnostic.op_Inequality(AdCodicem.Pdf.Diagnostics.PdfDiagnostic left, AdCodicem.Pdf.Diagnostics.PdfDiagnostic right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfReaderLimits.Equals(AdCodicem.Pdf.Documents.PdfReaderLimits other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfReaderLimits.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfReaderLimits.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfReaderLimits.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfReaderLimits.op_Equality(AdCodicem.Pdf.Documents.PdfReaderLimits left, AdCodicem.Pdf.Documents.PdfReaderLimits right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfReaderLimits.op_Inequality(AdCodicem.Pdf.Documents.PdfReaderLimits left, AdCodicem.Pdf.Documents.PdfReaderLimits right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfReaderOptions.Equals(AdCodicem.Pdf.Documents.PdfReaderOptions other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfReaderOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfReaderOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfReaderOptions.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfReaderOptions.op_Equality(AdCodicem.Pdf.Documents.PdfReaderOptions left, AdCodicem.Pdf.Documents.PdfReaderOptions right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfReaderOptions.op_Inequality(AdCodicem.Pdf.Documents.PdfReaderOptions left, AdCodicem.Pdf.Documents.PdfReaderOptions right) : System.Boolean
+// AdCodicem.Pdf.Objects.PdfObjectId.Deconstruct(out System.Int32 Number, out System.Int32 Generation) : System.Void
+// AdCodicem.Pdf.Objects.PdfObjectId.Equals(AdCodicem.Pdf.Objects.PdfObjectId other) : System.Boolean
+// AdCodicem.Pdf.Objects.PdfObjectId.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Objects.PdfObjectId.op_Equality(AdCodicem.Pdf.Objects.PdfObjectId left, AdCodicem.Pdf.Objects.PdfObjectId right) : System.Boolean
+// AdCodicem.Pdf.Objects.PdfObjectId.op_Inequality(AdCodicem.Pdf.Objects.PdfObjectId left, AdCodicem.Pdf.Objects.PdfObjectId right) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidationFinding.Equals(AdCodicem.Pdf.Validation.PdfValidationFinding other) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidationFinding.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidationFinding.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Validation.PdfValidationFinding.op_Equality(AdCodicem.Pdf.Validation.PdfValidationFinding left, AdCodicem.Pdf.Validation.PdfValidationFinding right) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidationFinding.op_Inequality(AdCodicem.Pdf.Validation.PdfValidationFinding left, AdCodicem.Pdf.Validation.PdfValidationFinding right) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidationLocation.Equals(AdCodicem.Pdf.Validation.PdfValidationLocation other) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidationLocation.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidationLocation.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Validation.PdfValidationLocation.op_Equality(AdCodicem.Pdf.Validation.PdfValidationLocation left, AdCodicem.Pdf.Validation.PdfValidationLocation right) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidationLocation.op_Inequality(AdCodicem.Pdf.Validation.PdfValidationLocation left, AdCodicem.Pdf.Validation.PdfValidationLocation right) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidatorOptions.Equals(AdCodicem.Pdf.Validation.PdfValidatorOptions other) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidatorOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidatorOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Validation.PdfValidatorOptions.ToString() : System.String
+// AdCodicem.Pdf.Validation.PdfValidatorOptions.op_Equality(AdCodicem.Pdf.Validation.PdfValidatorOptions left, AdCodicem.Pdf.Validation.PdfValidatorOptions right) : System.Boolean
+// AdCodicem.Pdf.Validation.PdfValidatorOptions.op_Inequality(AdCodicem.Pdf.Validation.PdfValidatorOptions left, AdCodicem.Pdf.Validation.PdfValidatorOptions right) : System.Boolean

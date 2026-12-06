@@ -109,8 +109,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **Licenses.** The packages are MIT. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
   Testcontainers, BenchmarkDotNet, System.Security.Cryptography.Pkcs and PublicApiGenerator, with the Mono.Cecil and
-  System.CodeDom it brings, MIT; Microsoft.Testing.Extensions.CodeCoverage the Microsoft .NET Library terms; JsonSchema.Net MIT, under json-everything's Open Source Maintenance Fee agreement
-  for its binaries; iText and PDFsharp AGPL-3.0. The two AGPL libraries are referenced only by
+  System.CodeDom it brings, MIT; Microsoft.Testing.Extensions.CodeCoverage the Microsoft .NET Library terms;
+  JsonSchema.Net MIT, under json-everything's Open Source Maintenance Fee agreement for its binaries; iText and PDFsharp AGPL-3.0. The two AGPL libraries are referenced only by
   `benchmarks/AdCodicem.Pdf.Benchmarks.Comparison`, to measure this library against them, which is never packed or
   distributed; nothing under `src/` or the tests references them.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed

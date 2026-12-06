@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace AdCodicem.Pdf.Objects;
@@ -32,12 +33,15 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     public PdfObject? this[PdfName key] => _entries.GetValueOrDefault(key);
 
     /// <summary>Tries to get an entry, without resolving indirect references.</summary>
-    public bool TryGetValue(PdfName key, out PdfObject value) => _entries.TryGetValue(key, out value!);
+    public bool TryGetValue(PdfName key, [MaybeNullWhen(false)] out PdfObject value) => _entries.TryGetValue(key, out value);
 
     /// <summary>Determines whether the dictionary contains <paramref name="key"/>.</summary>
     public bool ContainsKey(PdfName key) => _entries.ContainsKey(key);
 
     /// <summary>Sets an entry.</summary>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="key"/> or <paramref name="value"/> is null: an entry is removed through <see cref="Remove"/>.
+    /// </exception>
     public void Set(PdfName key, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(key);

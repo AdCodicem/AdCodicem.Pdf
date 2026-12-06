@@ -19,15 +19,21 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
     `PdfEncryptedException` takes an inner exception, `PdfLimitExceededException` does not.
   - [#240]: a full rewrite removes a catalog `/Version` lower than the header it writes, reported as
     `write.catalog-version-dropped`; slice 3 holds it against MuPDF.
-  - [#483]: `PdfObject` stays `abstract`, closed or not decided before 1.0, and the issue stays under M03, whose
-    closing therefore waits on it.
+  - [#483]: `PdfObject` stays `abstract`; whether to close it is decided before M03 closes, the issue staying under
+    it.
   - [#35]: PublicApiGenerator writes the baseline from the built assembly, a test-only dependency.
   - [#52], with [#331] and [#367], right after slice 0 rather than just before slice 6.
 - **Slice 0** ([#598]). The reader is built unopened and opened by the document, so that the first reference parsed
   already carries the document's source; `PdfFileReader.Behind` gives the reader behind a source, for the filter
   chain's guard check. `PublicApiTests` holds `tests/AdCodicem.Pdf.Tests/PublicApi/AdCodicem.Pdf.txt` and fails on a
   package the solution packs without a baseline; `ADCODICEM_UPDATE_PUBLIC_API=1` rewrites it. Seen failing on a
-  member added and one removed, each named in the message.
+  member added and one removed, each named in the message. Records are written as records, and what the compiler
+  generates for one — its equality, a record struct's `Deconstruct` — is listed after the generator's output, which
+  leaves it out.
+- **Review and mutation** ([#610]). One round of three lenses (ADR 54): no blocker, no major, no minor; twelve nits,
+  fixed in a final pass. Mutation over the changed defenses: six mutants, four killed; two equivalent, checked by a
+  second agent — no public call builds a reader for no document, and both paths to an object meet the same disposed
+  check.
 - **For callers.** `PdfDictionary`'s indexer no longer sets: `Set` and `Remove` do. A reference's `Source` is no
   longer the reader.
 - **Next.** [#52], [#331] and [#367], then slice 1, serialization ([#599]).
@@ -2827,3 +2833,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#598]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/598
 [#599]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/599
 [#609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/609
+[#610]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/610

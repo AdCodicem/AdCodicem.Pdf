@@ -313,8 +313,9 @@ public sealed class PdfDocument : IDisposable
         }
         catch
         {
-            // Opening failed before the reader finished opening, so before a document could own the source — an empty
-            // input, or a guard reached while indexing by a document opened to throw on one —: the source is released here.
+            // Opening failed before the reader finished opening — an empty input, a guard reached by a document opened to
+            // throw on one, or a source that failed —: the document built over it is dropped unopened, and the source is
+            // released here.
             if (ownsSource)
             {
                 source.Dispose();
