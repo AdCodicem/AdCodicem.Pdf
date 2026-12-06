@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Validation;
 
@@ -52,7 +53,8 @@ public sealed class PdfValidator
     /// <param name="document">A document the caller opened, and keeps: it is left open.</param>
     /// <param name="progress">
     /// Where the validation reports how far it has gone (<see cref="PdfProgressStage.Validating"/>, a unit a rule, and
-    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index before its first rule), or null.
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index before its first rule), or null. It is called on
+    /// the validation's thread, in the middle of the work, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the validation, checked before each rule, and before each object, page or entry its walks visit.
@@ -60,9 +62,9 @@ public sealed class PdfValidator
     /// <returns>What the profile found, which is empty for a sound document.</returns>
     /// <remarks>
     /// A document the reader could open is reported on, never refused: what is wrong with it is what the report
-    /// is for. A validation canceled leaves the document as usable as before it: what it read stays read, a rebuild it
-    /// began is run again by the next read or validation, and the next validation gives the report an uninterrupted one
-    /// would have given.
+    /// is for. A validation canceled leaves the document as usable as before it: what it read stays read, a rebuild of the
+    /// index it began is run again before anything describes or reads the index (<see cref="PdfDocument"/>), and the next
+    /// validation gives the report an uninterrupted one would have given.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="document"/> was disposed.</exception>
@@ -73,7 +75,14 @@ public sealed class PdfValidator
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public PdfValidationReport Validate(
-        PdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+        PdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        ValidateUnder(document, new OperationMonitor(progress, cancellationToken));
+
+    /// <summary>
+    /// Validates a document as <see cref="Validate(PdfDocument, IProgress{PdfProgress}?, CancellationToken)"/> does, under a
+    /// monitor already made: the tests cancel at each of its checks in turn.
+    /// </summary>
+    internal PdfValidationReport ValidateUnder(PdfDocument document, OperationMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(document);
         document.ThrowIfDisposed();
@@ -81,7 +90,7 @@ public sealed class PdfValidator
 
         // The validation is one operation under the caller's token and reporter, its rebuild before the first rule included;
         // what the caller reads after checks and reports nothing (ADR 61).
-        reader.BeginOperation(progress, cancellationToken);
+        reader.BeginOperation(monitor);
 
         try
         {

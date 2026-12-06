@@ -515,6 +515,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private OperationMonitor _monitor;
 
+    /// <summary>
+    /// Whether the rebuild left unfinished was left so by a canceled operation, which <see cref="FinishCanceledRebuild"/> runs
+    /// again as soon as the index is described, rather than by a failing source.
+    /// </summary>
+    private bool _rebuildCanceled;
+
     /// <summary>The guards already reported, and where: an object read again is not reported again.</summary>
     private readonly HashSet<(PdfLimit Limit, long Position)> _limitsReached = new(SeededComparer.Instance);
 
@@ -1519,13 +1525,34 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// Starts an operation — the document's opening, a validation — under a caller's reporter and token, which the chain's
     /// sections, the rebuild's scan and the walks check and report to until <see cref="EndOperation"/>.
     /// </summary>
-    /// <param name="progress">Where progress is reported; null for nowhere.</param>
-    /// <param name="cancellationToken">The token checked once a unit of work.</param>
-    internal void BeginOperation(IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
-        _monitor = new OperationMonitor(progress, cancellationToken);
+    /// <param name="monitor">The operation's monitor, over the caller's reporter and token.</param>
+    internal void BeginOperation(OperationMonitor monitor) => _monitor = monitor;
 
-    /// <summary>Ends the operation <see cref="BeginOperation"/> started: what is read after checks and reports nothing.</summary>
-    internal void EndOperation() => _monitor = default;
+    /// <summary>
+    /// Ends the operation <see cref="BeginOperation"/> started: what is read after checks and reports nothing. The checks the
+    /// operation made are kept in <see cref="LastOperationChecks"/>.
+    /// </summary>
+    internal void EndOperation()
+    {
+        LastOperationChecks = _monitor.Checks;
+        _monitor = default;
+    }
+
+    /// <summary>Gets the checks the last operation that ended made, for the tests that cancel at each in turn.</summary>
+    internal long LastOperationChecks { get; private set; }
+
+    /// <summary>
+    /// Runs again, at once, a rebuild an operation's token canceled, so that what describes the index — its entries, its
+    /// numbers, its trailer — is what an uninterrupted operation would have left (ADR 61); a rebuild the source failed is left
+    /// to the next read or validation, as before (#167). Nothing while loads are in flight, which finish it themselves.
+    /// </summary>
+    internal void FinishCanceledRebuild()
+    {
+        if (_rebuildCanceled && _unfinishedRebuild is not null && _loading.Count == 0 && _objectStreamsLoading.Count == 0)
+        {
+            FinishUnfinishedRebuild();
+        }
+    }
 
     /// <summary>
     /// Gives the reader <paramref name="source"/> reads through, when it is a reader's or a document's: what a value read from

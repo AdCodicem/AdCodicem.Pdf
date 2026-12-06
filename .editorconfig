@@ -62,8 +62,9 @@ dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA5394.severity = none
 
 # Opening, validating and saving take a CancellationToken (ADR 61). xUnit1051 asks every call in a test to pass the test's
-# own: the tests open hand-made files and corpus documents in memory, in milliseconds, where a canceled run gains nothing
-# from it, and passing it would hide the default the tests otherwise exercise. The tests of cancellation pass tokens of
-# their own. It stays on in the integration tests, which wait on referees in containers.
+# own, which would mean some 3,000 calls to Open and Validate: the unit tests read in-memory files whose operations end
+# without waiting on anything, so a canceled run loses nothing by letting each finish, and the call without a token is
+# the default most of them exercise. A unit test that awaits passes the test's token by hand. The rule stays on in the
+# integration tests, which wait on referees in containers.
 [tests/AdCodicem.Pdf.Tests/**.cs]
 dotnet_diagnostic.xUnit1051.severity = none

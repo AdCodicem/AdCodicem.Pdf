@@ -411,16 +411,17 @@ internal sealed partial class PdfFileReader
     /// <returns>The exception a document opened to throw asked for, held until the index is whole; or null.</returns>
     private ExceptionDispatchInfo? ScanForObjects(ScanMemo.Builder? memo, Redefinitions? redefinitions, ScannedTrailers trailers)
     {
-        // A scan for a memo is asked for within reads that hold no promise for a failure half-way, and checks nothing; a
-        // rebuild's scan is one stage of the operation under way, reported a byte at a time and checked a piece at a time:
-        // a rebuild canceled is left for the next read or validation to run again, as one the source fails (ADR 61). What
-        // the operation was doing before the rebuild began, the indexing a load in the chain sets it off from, goes on after.
+        // A rebuild's scan is one stage of the operation under way, reported a byte at a time and checked a piece at a time:
+        // a rebuild canceled is left to run again, as one the source fails (ADR 61). A scan for a memo, asked for from within
+        // loads whose cancellation is not proved to leave the document as an uninterrupted one would, checks nothing yet.
+        // What the operation was doing before the rebuild began — the rules of a validation, which a read past the settled
+        // index never rebuilds — goes on after.
         if (memo is not null)
         {
             return ScanPieces(memo, redefinitions, trailers);
         }
 
-        var outer = _monitor;
+        var outer = _monitor.Suspend();
 
         try
         {
@@ -431,7 +432,7 @@ internal sealed partial class PdfFileReader
         }
         finally
         {
-            _monitor = outer;
+            _monitor.Resume(outer);
         }
     }
 

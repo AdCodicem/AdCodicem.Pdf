@@ -40,9 +40,10 @@ neither. And ASP.NET Core refuses a synchronous read of a request body by defaul
 - The token and the reporter live for one call: what the caller reads after the call — and a rebuild such a read sets
   off — checks and reports nothing.
 - Canceled, an operation throws `OperationCanceledException`. An opening leaves nothing open: the source it owns is
-  disposed of, as on any failure. A validation leaves the document as usable as before: a rebuild it began is left
-  for the next read or validation to run again, as one the source fails (#167), and the next validation gives the
-  report an uninterrupted one would have. A save leaves the document's change set intact; to a path, it writes a
+  disposed of, as on any failure. A validation leaves the document as usable as before: a rebuild it began is
+  withdrawn, as one the source fails (#167), and run again, under no token, as soon as anything reads the document or
+  describes its index — its trailer, its catalog, its object count or numbers —; the next validation gives the report an
+  uninterrupted one would have. A save leaves the document's change set intact; to a path, it writes a
   temporary file beside the target, moved into place, deleted on cancellation; to a stream, it leaves what it wrote.
 - Asynchronous at the I/O edges only (architecture §5). `OpenAsync(Stream)` reads the stream through `ReadAsync` alone,
   then opens from memory, synchronously; `SaveAsync` flushes with `WriteAsync` between objects, while serializing one
@@ -68,13 +69,19 @@ neither. And ASP.NET Core refuses a synchronous read of a request body by defaul
 
 - Every public operation that grows with the document has the two parameters, and every later milestone adds them to
   what it brings: an operation without them is an omission the review names.
-- A check or a report allocates nothing and costs a field read where no token and no reporter are given: the benchmarks
-  for opening and validating allocate the same with and without them, and a test holds it.
+- A check or a report allocates nothing: the benchmarks for opening and validating allocate the same with and without a
+  token and a reporter, and a test holds it. A property cancels each operation at each of its checks in turn.
+- Some stretches between units are not checked yet — the scan for the memo, a rebuild's finish, the opening after the
+  chain, the decoding of one stream by a content rule —: a cancellation waits for them, bounded by the reader limits
+  ([#620]).
+- The reporter is called in the middle of the work and must not touch the document, which belongs to one thread at a
+  time.
 - A rebuild canceled half-way withdraws what it reported, and runs again from its scan at the next read or validation:
   canceling it costs the scan done so far, never a wrong index.
 - `OpenAsync` holds the whole stream in memory, as `Open(Stream)` does: the price of a source that cannot be read at
   random.
 - A caller's `Progress<T>` posts each report to its synchronization context, allocating there: the rate bound keeps that
-  to about a hundred reports a stage.
+  to about a hundred reports for a stage whose total is known, one every 1,000 units for one whose total is not.
 
 [#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607
+[#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620

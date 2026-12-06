@@ -9,8 +9,7 @@ namespace AdCodicem.Pdf.IO;
 /// <remarks>
 /// A mutable value held in a field of whoever runs the operation and called through that field: a check is the token's
 /// own <see cref="CancellationToken.ThrowIfCancellationRequested"/>, and a report one interface call on a value, so that
-/// neither registers, captures nor allocates anything. A stage reports when it starts, when it ends, and between at the
-/// first unit of each percent of its total, or, the total unknown, once every <see cref="UnitsPerReport"/> units. The
+/// neither registers, captures nor allocates anything. It reports at the rate <see cref="PdfProgress"/> documents. The
 /// default value has neither token nor reporter: it checks and reports nothing.
 /// </remarks>
 internal struct OperationMonitor
@@ -20,6 +19,7 @@ internal struct OperationMonitor
 
     private readonly IProgress<PdfProgress>? _progress;
     private readonly CancellationToken _cancellationToken;
+    private readonly long _cancelAtCheck;
     private PdfProgressStage _stage;
     private long _total;
     private long _nextReport;
@@ -27,15 +27,42 @@ internal struct OperationMonitor
     /// <summary>Initializes a monitor over a caller's reporter and token.</summary>
     /// <param name="progress">Where progress is reported; null for nowhere.</param>
     /// <param name="cancellationToken">The token checked once a unit of work.</param>
-    public OperationMonitor(IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
+    /// <param name="cancelAtCheck">
+    /// The check, counted from 1, at which the operation is canceled whatever the token says; 0 for none. The tests cancel
+    /// an operation so at each of its checks in turn.
+    /// </param>
+    public OperationMonitor(IProgress<PdfProgress>? progress, CancellationToken cancellationToken, long cancelAtCheck = 0)
     {
         _progress = progress;
         _cancellationToken = cancellationToken;
+        _cancelAtCheck = cancelAtCheck;
     }
+
+    /// <summary>Gets the checks made so far, those <see cref="Start"/> and <see cref="Advance"/> make included.</summary>
+    public long Checks { get; private set; }
 
     /// <summary>Throws when the operation was canceled.</summary>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
-    public readonly void Check() => _cancellationToken.ThrowIfCancellationRequested();
+    public void Check()
+    {
+        if (++Checks == _cancelAtCheck)
+        {
+            throw new OperationCanceledException();
+        }
+
+        _cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>
+    /// Gets the stage under way and how far its reports have gone, for a stage run within it to give back
+    /// (<see cref="Resume"/>).
+    /// </summary>
+    public readonly (PdfProgressStage Stage, long Total, long NextReport) Suspend() => (_stage, _total, _nextReport);
+
+    /// <summary>Takes up again the stage <see cref="Suspend"/> gave, the checks made meanwhile still counted.</summary>
+    /// <param name="stage">What <see cref="Suspend"/> gave.</param>
+    public void Resume((PdfProgressStage Stage, long Total, long NextReport) stage) =>
+        (_stage, _total, _nextReport) = stage;
 
     /// <summary>Starts a stage: checks the token, and reports the stage with nothing completed.</summary>
     /// <param name="stage">What the operation now does.</param>

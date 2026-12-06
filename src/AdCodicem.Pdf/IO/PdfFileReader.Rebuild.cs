@@ -122,6 +122,7 @@ internal sealed partial class PdfFileReader
             WithdrawReportsSince(reports);
             _indexFullAt = indexFullAt;
             _unfinishedRebuild = new RebuildAwaitingScan(kept);
+            _rebuildCanceled = exception is OperationCanceledException;
             throw;
         }
     }
@@ -259,6 +260,7 @@ internal sealed partial class PdfFileReader
     {
         var unfinished = _unfinishedRebuild!;
         _unfinishedRebuild = null;
+        _rebuildCanceled = false;
 
         // A rebuild the source failed, but in a finish the outermost load ran, is run again from its scan's start, into a
         // copy of the trailer the scan merged into: a caller may have taken that one meanwhile (#167). The trailers it merged

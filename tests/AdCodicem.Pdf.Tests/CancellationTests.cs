@@ -17,8 +17,74 @@ public sealed class CancellationTests
 {
     private static readonly PdfValidator Validator = new(new PdfValidatorOptions { FindingCapacity = int.MaxValue });
 
-    /// <summary>The files the properties run on: one section, three, a rebuild as it opens, a rebuild as a validation starts.</summary>
-    public static TheoryData<string> Files => ["sound", "updated", "no-xref", "misplaced"];
+    /// <summary>
+    /// The files the properties run on: one section, three, a rebuild as it opens, a rebuild as a validation starts, of one
+    /// piece and of two.
+    /// </summary>
+    public static TheoryData<string> Files => ["sound", "updated", "no-xref", "misplaced", "misplaced-large"];
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void Opening_canceled_at_each_of_its_checks_throws_and_leaves_nothing_open(string name)
+    {
+        var bytes = File(name);
+        long checks;
+
+        using (var document = PdfDocument.Open(PdfFileSource.FromMemory(bytes), null, ownsSource: true, default(OperationMonitor)))
+        {
+            checks = document.Reader.LastOperationChecks;
+        }
+
+        checks.Should().BeGreaterThan(0);
+
+        // Every check, each in turn: the opening throws at it, whatever it was doing — a section, a piece of a scan.
+        for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
+        {
+            using var cancellation = new CancellationTokenSource();
+            var source = new CancelingSource(bytes, cancellation, cancelAt: 0);
+            FluentActions.Invoking(() => PdfDocument.Open(source, null, ownsSource: true, new OperationMonitor(null, default, cancelAt)))
+                .Should().Throw<OperationCanceledException>($"the opening was canceled at its check {cancelAt}");
+            source.Disposed.Should().BeTrue("a canceled opening leaves nothing open");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void A_validation_canceled_at_each_of_its_checks_leaves_the_document_as_an_uninterrupted_one_would(string name)
+    {
+        var bytes = File(name);
+        long checks;
+        int[] before;
+        int[] after;
+        string expected;
+        string[] diagnostics;
+
+        using (var document = PdfDocument.Open(bytes))
+        {
+            before = [.. document.ObjectNumbers];
+            expected = Json(Validator.ValidateUnder(document, default));
+            checks = document.Reader.LastOperationChecks;
+            after = [.. document.ObjectNumbers];
+            diagnostics = Describe(document.Diagnostics);
+        }
+
+        checks.Should().BeGreaterThan(0);
+
+        for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
+        {
+            using var document = PdfDocument.Open(bytes);
+            FluentActions.Invoking(() => Validator.ValidateUnder(document, new OperationMonitor(null, default, cancelAt)))
+                .Should().Throw<OperationCanceledException>($"the validation was canceled at its check {cancelAt}");
+
+            // The index is the one the document had before, or, a rebuild having begun, the one it leaves: never part of it.
+            int[] numbers = [.. document.ObjectNumbers];
+            (numbers.SequenceEqual(before) || numbers.SequenceEqual(after)).Should().BeTrue($"the index stands whole after a cancel at check {cancelAt}");
+
+            Json(Validator.Validate(document)).Should().Be(expected, $"a validation canceled at check {cancelAt} leaves the document as usable as before");
+            document.ObjectNumbers.Should().Equal(after);
+            Describe(document.Diagnostics).Should().Equal(diagnostics);
+        }
+    }
 
     [Theory]
     [MemberData(nameof(Files))]
@@ -37,30 +103,12 @@ public sealed class CancellationTests
 
     [Theory]
     [MemberData(nameof(Files))]
-    public void Opening_canceled_at_any_report_throws_and_leaves_nothing_open(string name)
-    {
-        var bytes = File(name);
-        var (_, objects) = Baseline(bytes);
-        var reports = new ProgressRecorder();
-        PdfDocument.Open(bytes, progress: reports).Dispose();
-        reports.Count.Should().BeGreaterThan(1);
-
-        Check.One(Settings, Prop.ForAll(Gen.Choose(1, reports.Count).ToArbitrary(), cancelAt =>
-        {
-            using var cancellation = new CancellationTokenSource();
-            var source = new CancelingSource(bytes, cancellation, cancelAt: 0);
-            var recorder = new ProgressRecorder(cancellation: cancellation, cancelWhen: (count, _) => count == cancelAt);
-            OpenOrCancel(source, objects, recorder, cancellation.Token);
-        }));
-    }
-
-    [Theory]
-    [MemberData(nameof(Files))]
     public void A_validation_canceled_at_any_read_leaves_the_document_to_report_as_an_uninterrupted_one_would(string name)
     {
         var bytes = File(name);
         var expected = Uninterrupted(bytes);
-        using var counted = PdfDocument.Open(new CancelingSource(bytes, new CancellationTokenSource(), 0), null, ownsSource: true);
+        using var unused = new CancellationTokenSource();
+        using var counted = PdfDocument.Open(new CancelingSource(bytes, unused, 0), null, ownsSource: true);
         var source = (CancelingSource)counted.Source;
         var opened = source.Reads;
         Validator.Validate(counted);
@@ -77,26 +125,45 @@ public sealed class CancellationTests
         }));
     }
 
+    /// <summary>The walks a validation runs, each of which checks the token once an object, a page, an entry or a font.</summary>
+    public static TheoryData<string> Walks =>
+        ["probe", "page tree", "object graph", "Arlington", "stream data", "font census", "fonts", "navigation", "object streams"];
+
     [Theory]
-    [MemberData(nameof(Files))]
-    public void A_validation_canceled_at_any_report_leaves_the_document_to_report_as_an_uninterrupted_one_would(string name)
+    [MemberData(nameof(Walks))]
+    public void Each_walk_of_a_validation_answers_to_its_token(string walk)
     {
-        var bytes = File(name);
-        var expected = Uninterrupted(bytes);
-        var reports = new ProgressRecorder();
+        // A Word document with object streams, fonts, an outline and links: every walk has something to visit.
+        using var document = PdfDocument.Open(Corpus.Read("vendor/opf-format-corpus/pdfmaker8-word-va-lms-process-reference.pdf"));
+        document.Reader.SettleIndex();
+        var pages = PageTreeWalk.Run(document);
+        var graph = ObjectGraph.Run(document, pages);
+        var census = FontCensus.Run(document, pages);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        document.Reader.BeginOperation(new OperationMonitor(null, cancellation.Token));
 
-        using (var document = PdfDocument.Open(bytes))
+        try
         {
-            Validator.Validate(document, reports);
+            Action run = walk switch
+            {
+                "probe" => () => CrossReferenceProbe.Run(document),
+                "page tree" => () => PageTreeWalk.Run(document),
+                "object graph" => () => ObjectGraph.Run(document, pages),
+                "Arlington" => () => ArlingtonWalk.Run(document, pages),
+                "stream data" => () => StreamDataCheck.Run(document, graph, int.MaxValue),
+                "font census" => () => FontCensus.Run(document, pages),
+                "fonts" => () => FontCheck.Run(document, census, pages, int.MaxValue),
+                "navigation" => () => NavigationWalk.Run(document, pages),
+                _ => () => ObjectStreamDependencies.Run(document),
+            };
+
+            run.Should().Throw<OperationCanceledException>();
         }
-
-        Check.One(Settings, Prop.ForAll(Gen.Choose(1, reports.Count).ToArbitrary(), cancelAt =>
+        finally
         {
-            using var cancellation = new CancellationTokenSource();
-            using var document = PdfDocument.Open(bytes);
-            var recorder = new ProgressRecorder(cancellation: cancellation, cancelWhen: (count, _) => count == cancelAt);
-            ValidateOrCancel(document, expected, recorder, cancellation.Token);
-        }));
+            document.Reader.EndOperation();
+        }
     }
 
     [Fact]
@@ -210,6 +277,10 @@ public sealed class CancellationTests
 
         FluentActions.Invoking(() => Validator.Validate(document, canceling, cancellation.Token)).Should().Throw<OperationCanceledException>();
         document.WasRepaired.Should().BeTrue();
+
+        // What describes the index runs the canceled rebuild again first: it is never left empty for a caller to list.
+        document.ObjectCount.Should().Be(4);
+        document.ObjectNumbers.Should().Equal(1, 2, 4, 3);
         Json(Validator.Validate(document)).Should().Be(expected);
     }
 
@@ -220,6 +291,7 @@ public sealed class CancellationTests
         var reports = new ProgressRecorder();
         using var document = PdfDocument.Open(File("misplaced"), progress: reports, cancellationToken: cancellation.Token);
         var opening = reports.Count;
+        document.WasRepaired.Should().BeFalse();
         cancellation.Cancel();
 
         // The rebuild the misplaced page sets off as it is read runs under no token, and reports to no one.
@@ -241,7 +313,8 @@ public sealed class CancellationTests
 
         using (var document = await PdfDocument.OpenAsync(new AsyncOnlyStream(bytes, seekable: false), cancellationToken: token))
         {
-            document.ObjectCount.Should().Be(PdfDocument.Open(bytes).ObjectCount);
+            using var synchronous = PdfDocument.Open(bytes);
+            document.ObjectCount.Should().Be(synchronous.ObjectCount);
         }
 
         // A seekable stream is read from its start, wherever it stands.
@@ -309,18 +382,19 @@ public sealed class CancellationTests
         using var cancellation = new CancellationTokenSource();
         var reports = new ProgressRecorder();
 
-        var without = Allocations.Least(() => PdfDocument.Open(bytes), document => Validate(document, null, default), out var first, out _);
-        var with = Allocations.Least(() => PdfDocument.Open(bytes), document => Validate(document, reports, cancellation.Token), out var second, out _);
-        first.Dispose();
-        second.Dispose();
+        var without = Allocations.Least<PdfDocument, int>(() => PdfDocument.Open(bytes), document => Validate(document, null, default), out _, out _);
+        var with = Allocations.Least<PdfDocument, int>(() => PdfDocument.Open(bytes), document => Validate(document, reports, cancellation.Token), out _, out _);
 
         with.Should().Be(without);
         reports.Count.Should().BeGreaterThan(0);
 
         static int Validate(PdfDocument document, ProgressRecorder? reports, CancellationToken token)
         {
-            reports?.Clear();
-            return Validator.Validate(document, reports, token).Findings.Count;
+            using (document)
+            {
+                reports?.Clear();
+                return Validator.Validate(document, reports, token).Findings.Count;
+            }
         }
     }
 
@@ -363,7 +437,8 @@ public sealed class CancellationTests
     /// <summary>How many reads an uncanceled opening makes, and how many objects it indexes.</summary>
     private static (long Reads, int Objects) Baseline(byte[] bytes)
     {
-        var source = new CancelingSource(bytes, new CancellationTokenSource(), 0);
+        using var cancellation = new CancellationTokenSource();
+        var source = new CancelingSource(bytes, cancellation, 0);
         using var document = PdfDocument.Open(source, null, ownsSource: true);
         return (source.Reads, document.ObjectCount);
     }
@@ -374,6 +449,10 @@ public sealed class CancellationTests
         using var document = PdfDocument.Open(bytes);
         return Json(Validator.Validate(document));
     }
+
+    /// <summary>What a record holds, in an order that does not depend on the order things were read in.</summary>
+    private static string[] Describe(Diagnostics.PdfDiagnostics diagnostics) =>
+        [.. diagnostics.Select(entry => $"{entry.Severity} {entry.Code} {entry.Position} {entry.Message}").Order(StringComparer.Ordinal)];
 
     private static string Json(PdfValidationReport report)
     {
@@ -394,6 +473,11 @@ public sealed class CancellationTests
         // The page's row places it 800 bytes into the string before it: reading the page rebuilds the index, and so does
         // the start of a validation.
         "misplaced" => PdfTemplate.Build(PdfTemplate.Spread.Replace("{row:3}", "{row:3:0:-800}", StringComparison.Ordinal)),
+
+        // The same, its string 1.5 MB long, so that the rebuild's scan reads two pieces.
+        "misplaced-large" => PdfTemplate.Build(PdfTemplate.Spread
+            .Replace(new string('x', 1200), new string('x', 1_500_000), StringComparison.Ordinal)
+            .Replace("{row:3}", "{row:3:0:-800}", StringComparison.Ordinal)),
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 

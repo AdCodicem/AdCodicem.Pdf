@@ -23,7 +23,8 @@ public class ValidationBenchmarks
 {
     private readonly PdfValidator _validator = new();
     private readonly CountingProgress _progress = new();
-    private readonly CancellationTokenSource _cancellation = new();
+    // A live token, never canceled, shared by every instance and disposed of with the process.
+    private static readonly CancellationTokenSource Cancellation = new();
     private PdfDocument? _document;
     private PageTreeWalk? _pages;
     private byte[] _bytes = [];
@@ -40,18 +41,14 @@ public class ValidationBenchmarks
     }
 
     [GlobalCleanup]
-    public void Cleanup()
-    {
-        _document?.Dispose();
-        _cancellation.Dispose();
-    }
+    public void Cleanup() => _document?.Dispose();
 
     [Benchmark(Description = "Validate under the structural profile")]
     public int Validate() => _validator.Validate(_document!).Findings.Count;
 
     [Benchmark(Description = "Validate under the structural profile, a token and a reporter")]
     public int ValidateWithTokenAndReporter() =>
-        _validator.Validate(_document!, _progress, _cancellation.Token).Findings.Count;
+        _validator.Validate(_document!, _progress, Cancellation.Token).Findings.Count;
 
     [Benchmark(Description = "Type and check the reachable objects against the Arlington model")]
     public int CheckShapes() => ArlingtonWalk.Run(_document!, _pages!).Checked;

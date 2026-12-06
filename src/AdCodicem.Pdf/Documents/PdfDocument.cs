@@ -44,6 +44,12 @@ namespace AdCodicem.Pdf.Documents;
 /// finished rebuild's.
 /// </para>
 /// <para>
+/// A rebuild the token of a validation cancels is left unfinished the same way, its reports withdrawn, but is run again,
+/// under no token, as soon as <see cref="Trailer"/>, <see cref="Catalog"/>, <see cref="ObjectCount"/> or
+/// <see cref="ObjectNumbers"/> is asked, as by the next read or validation: they never describe a rebuild half done by a
+/// cancellation (ADR 61). <see cref="Diagnostics"/> lacks the rebuild's reports until then.
+/// </para>
+/// <para>
 /// Once disposed, a document answers nothing but its <see cref="Diagnostics"/>, the record of its reading, and
 /// <see cref="Dispose"/>: every other member throws <see cref="ObjectDisposedException"/>, and so does whatever reaches
 /// back into it from an object taken before — a reference resolved, through <see cref="PdfReference.Resolve"/> or an
@@ -108,6 +114,7 @@ public sealed class PdfDocument : IDisposable
         get
         {
             ThrowIfDisposed();
+            _reader.FinishCanceledRebuild();
             return _reader.Trailer;
         }
     }
@@ -189,6 +196,7 @@ public sealed class PdfDocument : IDisposable
         get
         {
             ThrowIfDisposed();
+            _reader.FinishCanceledRebuild();
             return _reader.ObjectCount;
         }
     }
@@ -223,7 +231,8 @@ public sealed class PdfDocument : IDisposable
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
     /// <param name="progress">
     /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
-    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null.
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
@@ -236,7 +245,7 @@ public sealed class PdfDocument : IDisposable
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="cancellationToken"/> was canceled; nothing is left open.
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
     /// </exception>
     public static PdfDocument Open(
         string path, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -251,7 +260,8 @@ public sealed class PdfDocument : IDisposable
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
     /// <param name="progress">
     /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
-    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null.
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
@@ -264,7 +274,7 @@ public sealed class PdfDocument : IDisposable
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="cancellationToken"/> was canceled; nothing is left open.
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
     /// </exception>
     public static PdfDocument Open(
         ReadOnlyMemory<byte> bytes,
@@ -291,7 +301,8 @@ public sealed class PdfDocument : IDisposable
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
     /// <param name="progress">
     /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
-    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null.
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the opening, checked before the stream is copied, and before each cross-reference section and each megabyte of a rebuild's scan.
@@ -306,7 +317,7 @@ public sealed class PdfDocument : IDisposable
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="cancellationToken"/> was canceled; nothing is left open.
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
     /// </exception>
     public static PdfDocument Open(
         Stream stream, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -333,7 +344,8 @@ public sealed class PdfDocument : IDisposable
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
     /// <param name="progress">
     /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
-    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null.
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the opening: the stream's reads, then the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
@@ -349,14 +361,21 @@ public sealed class PdfDocument : IDisposable
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="cancellationToken"/> was canceled; nothing is left open.
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
     /// </exception>
-    public static async ValueTask<PdfDocument> OpenAsync(
+    public static ValueTask<PdfDocument> OpenAsync(
         Stream stream, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        // Refused at the call, not when the task is awaited.
         ArgumentNullException.ThrowIfNull(stream);
-        var source = await PdfFileSource.FromStreamAsync(stream, cancellationToken).ConfigureAwait(false);
-        return Open(source, options, ownsSource: true, progress, cancellationToken);
+        return OpenBufferedAsync(stream, options, progress, cancellationToken);
+
+        static async ValueTask<PdfDocument> OpenBufferedAsync(
+            Stream stream, PdfReaderOptions? options, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
+        {
+            var source = await PdfFileSource.FromStreamAsync(stream, cancellationToken).ConfigureAwait(false);
+            return Open(source, options, ownsSource: true, progress, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -371,7 +390,8 @@ public sealed class PdfDocument : IDisposable
     /// </param>
     /// <param name="progress">
     /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
-    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null.
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
@@ -388,14 +408,21 @@ public sealed class PdfDocument : IDisposable
     /// <see cref="PdfFileSource.Read"/> forbids.
     /// </exception>
     /// <exception cref="OperationCanceledException">
-    /// <paramref name="cancellationToken"/> was canceled; nothing is left open.
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
     /// </exception>
     public static PdfDocument Open(
         PdfFileSource source,
         PdfReaderOptions? options,
         bool ownsSource,
         IProgress<PdfProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Open(source, options, ownsSource, new OperationMonitor(progress, cancellationToken));
+
+    /// <summary>
+    /// Opens a document from a source as <see cref="Open(PdfFileSource, PdfReaderOptions?, bool, IProgress{PdfProgress}?, CancellationToken)"/>
+    /// does, under a monitor already made: the tests cancel at each of its checks in turn.
+    /// </summary>
+    internal static PdfDocument Open(PdfFileSource source, PdfReaderOptions? options, bool ownsSource, OperationMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(source);
         options ??= PdfReaderOptions.Default;
@@ -414,7 +441,7 @@ public sealed class PdfDocument : IDisposable
             // The opening is one operation under the caller's token and reporter, from the chain's first section to the
             // decision on encryption; what the caller reads after checks and reports nothing (ADR 61).
             document = new PdfDocument(source, diagnostics, guard, options.ObjectCacheCapacity, ownsSource);
-            document._reader.BeginOperation(progress, cancellationToken);
+            document._reader.BeginOperation(monitor);
             document._reader.Open();
         }
         catch
@@ -524,6 +551,7 @@ public sealed class PdfDocument : IDisposable
         get
         {
             ThrowIfDisposed();
+            _reader.FinishCanceledRebuild();
             return Numbers();
 
             IEnumerable<int> Numbers()
