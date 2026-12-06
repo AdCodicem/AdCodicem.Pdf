@@ -97,7 +97,8 @@ for text. The two agree on ASCII.
 | `PdfName.Get("Café €")` | holds U+20AC, which no byte carries | refused, `PdfWriteException` |
 
 A name holding a character past U+00FF can be built, compared and described, but not written: writing it throws
-[`PdfWriteException`](diagnostics.md#exceptions).
+[`PdfWriteException`](diagnostics.md#exceptions). The *Written* column is what the writer writes; nothing public writes
+yet, saving arrives with M03.
 
 ## A stream's data
 

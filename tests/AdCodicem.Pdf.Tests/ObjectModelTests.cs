@@ -441,7 +441,8 @@ public class ObjectModelTests
     [Fact]
     public void A_name_is_not_built_from_text_utf8_cannot_encode()
     {
-        FluentActions.Invoking(() => PdfName.FromText("a\uD800b")).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => PdfName.FromText("a\uD800b")).Should().Throw<ArgumentException>()
+            .WithMessage("The text holds a lone surrogate, U+D800 at character 1, which UTF-8 does not encode.*").And.ParamName.Should().Be("text");
         FluentActions.Invoking(() => PdfName.FromText(null!)).Should().Throw<ArgumentNullException>();
     }
 
@@ -571,7 +572,6 @@ public class ObjectModelTests
         new PdfFormatException("outer", cause).InnerException.Should().BeSameAs(cause);
         new PdfEncryptedException("outer", cause).InnerException.Should().BeSameAs(cause);
         new PdfEncryptedException("outer", cause).Message.Should().Be("outer");
-        new PdfWriteException("outer", cause).InnerException.Should().BeSameAs(cause);
         new PdfWriteException("outer").Message.Should().Be("outer");
     }
 

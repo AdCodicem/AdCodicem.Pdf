@@ -615,14 +615,18 @@ reaches it.
 ### Serializing an object
 
 - **Nesting is followed on a stack of its own**, never by recursion (`PdfObjectSerializer.Write`), bounded by the
-  parser's own bound, `MaxNestingDepth`: what the parser reads under it is written, a container past it refused. The
-  stack grows by doubling up to the bound, and is the only memory that grows with the object.
+  parser's own bound, `MaxNestingDepth`, a guard: a container past it is refused. Under a bound raised far past the
+  default, what is written may nest deeper than the parser's thread stack reads, which cuts it as it cuts what a file
+  nests. The stack grows by doubling up to the bound; it and, past depth 128, the set of containers open are the only
+  memory that grows with the object, and keep their capacity for the serializer's life.
 - **A container that holds itself is refused under any bound**, the one shape that nests without end: from depth 128,
   the default bound, the containers open are kept in a set by reference (`PdfObjectSerializer.Open`), and one met again
   while open is refused. A file's objects cannot hold themselves — a loop through a file runs through references, which
   the serializer writes and does not follow —, so only a caller's objects reach it.
-- **Names and strings are written in pieces** of at least 512 bytes, so a value of megabytes never asks the output for
-  room to hold it whole.
+- **Names and strings are written in pieces**: the output is never asked for more than 512 bytes at a time
+  (`PdfObjectSerializer.MinimumRoom`, through its `Sink`), so a value of megabytes never asks it for room to hold it
+  whole; an output that gives less than it is asked is refused with `InvalidOperationException` rather than written
+  short.
 - A refusal throws `PdfWriteException` and leaves the serializer holding nothing of the object. Of what the reader
   reads, a real is finite, a name holds bytes and a reference names an object a file can number, so none is refused;
   a stream an invalid file writes inside an array or a dictionary, which the reader reads there, is ([#613], what a

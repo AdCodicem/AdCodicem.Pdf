@@ -120,7 +120,6 @@ namespace AdCodicem.Pdf.Diagnostics
     public sealed class PdfWriteException : AdCodicem.Pdf.Diagnostics.PdfException
     {
         public PdfWriteException(string message) { }
-        public PdfWriteException(string message, System.Exception innerException) { }
     }
 }
 namespace AdCodicem.Pdf.Documents

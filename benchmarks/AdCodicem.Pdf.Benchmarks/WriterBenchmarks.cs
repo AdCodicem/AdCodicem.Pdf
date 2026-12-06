@@ -9,10 +9,12 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// <summary>Measures what writing costs: serializing objects first (M03 slice 1), the rewrite and the update after.</summary>
 /// <remarks>
 /// <see cref="SerializeObjects"/> writes the objects of a corpus document, each indirect object's value — a stream's
-/// dictionary for a stream —, read once in the setup: the 1000-page journal ReportLab writes, pages, fonts and outlines,
-/// and the invoice Word's print driver writes, dense in reals and names. A thousand objects are written an invocation,
-/// through one serializer, into one buffer emptied before each, so the figures are per object; the allocation the
-/// serializer's first object makes, its stack of containers, is the setup's.
+/// dictionary for a stream —, read once in the setup: the 1000-page journal ReportLab writes, a page dictionary and a
+/// content stream's for each page, its fonts, the page tree and the document information; and the invoice Word's print
+/// driver writes, whose font widths make it dense in integers. A thousand objects are written an invocation, through one
+/// serializer, into one buffer emptied before each, going on through the document from where the last invocation stopped,
+/// so that every object is written as often and the figures are per object; the allocation the serializer's first object
+/// makes, its stack of containers, is the setup's.
 /// </remarks>
 [MemoryDiagnoser]
 public class WriterBenchmarks
@@ -22,6 +24,7 @@ public class WriterBenchmarks
     private readonly ArrayBufferWriter<byte> _output = new(1024 * 1024);
     private readonly PdfObjectSerializer _serializer = new();
     private PdfObject[] _objects = [];
+    private int _next;
 
     [Params("stress/reportlab-journal-1000-pages", "invoice/word-print-driver-invoice-fr")]
     public string Document { get; set; } = string.Empty;
@@ -32,7 +35,7 @@ public class WriterBenchmarks
         using var document = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
         var objects = new List<PdfObject>(document.ObjectCount);
 
-        for (var number = 1; number < document.ObjectCount; number++)
+        foreach (var number in document.ObjectNumbers)
         {
             var value = document.GetObject(number);
 
@@ -59,8 +62,13 @@ public class WriterBenchmarks
         for (var i = 0; i < ObjectsPerInvoke; i++)
         {
             _output.ResetWrittenCount();
-            _serializer.Write(_objects[i % _objects.Length], _output);
+            _serializer.Write(_objects[_next], _output);
             written += _output.WrittenCount;
+
+            if (++_next == _objects.Length)
+            {
+                _next = 0;
+            }
         }
 
         return written;

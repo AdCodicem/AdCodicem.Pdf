@@ -100,24 +100,18 @@ public sealed class PdfReal : PdfObject
             destination.Slice(written, -whole).Fill((byte)'0');
             written += -whole;
             written += Copy(digits, destination[written..]);
-        }
-        else if (whole >= digits.Length)
-        {
-            // ddd000.0: the digits, the zeros the exponent adds, and the point that keeps the value a real.
-            written += Copy(digits, destination[written..]);
-            destination.Slice(written, whole - digits.Length).Fill((byte)'0');
-            written += whole - digits.Length;
-            ".0"u8.CopyTo(destination[written..]);
-            written += 2;
-        }
-        else
-        {
-            // dd.ddd: "R" writes no exponent there, which this arm stands for, should a runtime write one sooner.
-            written += Copy(digits[..whole], destination[written..]);
-            destination[written++] = (byte)'.';
-            written += Copy(digits[whole..], destination[written..]);
+            return written;
         }
 
+        // ddd000.0: the digits the whole part takes, the zeros the exponent adds past them, and the point. "R" writes an
+        // exponent from 10^17 only, where the whole part holds every digit, so the fraction is the 0 that keeps the value a
+        // real; one a runtime writes sooner keeps its digits there.
+        var wholeDigits = Math.Min(whole, digits.Length);
+        written += Copy(digits[..wholeDigits], destination[written..]);
+        destination.Slice(written, whole - wholeDigits).Fill((byte)'0');
+        written += whole - wholeDigits;
+        destination[written++] = (byte)'.';
+        written += wholeDigits < digits.Length ? Copy(digits[wholeDigits..], destination[written..]) : Copy("0"u8, destination[written..]);
         return written;
     }
 

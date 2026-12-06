@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 
 namespace AdCodicem.Pdf.Objects;
@@ -57,7 +58,23 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
     public static PdfName FromText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return Get(Encoding.Latin1.GetString(StrictUtf8.GetBytes(text)));
+
+        byte[] bytes;
+        try
+        {
+            bytes = StrictUtf8.GetBytes(text);
+        }
+        catch (EncoderFallbackException lone)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The text holds a lone surrogate, U+{(int)lone.CharUnknown:X4} at character {lone.Index}, which UTF-8 does not encode."),
+                nameof(text),
+                lone);
+        }
+
+        return Get(Encoding.Latin1.GetString(bytes));
     }
 
     /// <inheritdoc/>

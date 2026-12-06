@@ -7,7 +7,7 @@ namespace AdCodicem.Pdf.IO;
 
 /// <summary>
 /// Writes one object as PDF syntax into an <see cref="IBufferWriter{T}"/>, as the reader's parser reads it back: the same
-/// object, value for value.
+/// object, value for value, but for a dictionary's entries whose value is null, which it reads as none (ISO 32000-1, 7.3.7).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,14 +15,18 @@ namespace AdCodicem.Pdf.IO;
 /// decimal point (<see cref="PdfReal.Format"/>); a name's bytes, each outside <c>!</c> to <c>~</c>, the number sign and the
 /// delimiters written <c>#xx</c>; a string in the notation it was read in, a literal one with its parentheses, its
 /// backslashes and its carriage returns escaped — a raw carriage return reads back as a line feed (ISO 32000-2, 7.3.4.2);
-/// a dictionary in its enumeration order, the parse order for one read, and an array in order. One space separates the
-/// tokens of a container, none follows its opening or precedes its closing: <c>&lt;&lt;/Type /Page /Kids [3 0 R]&gt;&gt;</c>.
+/// a dictionary in its enumeration order, an entry whose value is null written <c>/Key null</c>, and an array in order. One
+/// space separates the tokens of a container, none follows its opening or precedes its closing:
+/// <c>&lt;&lt;/Type /Page /Kids [3 0 R]&gt;&gt;</c>.
 /// </para>
 /// <para>
 /// Nesting is followed with a stack of its own, never by recursion, and bounded by <see cref="MaxDepth"/>, the bound the
-/// parser follows, <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>: what the parser reads under it can be written,
-/// and what it would cut is refused. A stream is written by the writer, its dictionary through this, its data after.
-/// Writing an object allocates nothing once the stack has grown to the deepest object written.
+/// parser follows, <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>: a container past it is refused. Under a bound
+/// raised far past the default, the parser's thread stack may cut sooner what was written, as it cuts what a file nests. A
+/// stream is written by the writer, its dictionary through this, its data after. The output is never asked for more than
+/// <see cref="MinimumRoom"/> bytes at a time. Writing an object allocates nothing once the stack, and from
+/// <see cref="CheckedFromDepth"/> the set of containers open, have grown to the deepest object written, whose capacity
+/// they keep.
 /// </para>
 /// <para>
 /// What cannot be written throws <see cref="PdfWriteException"/>, which of what the reader reads only a stream an invalid
@@ -67,11 +71,8 @@ internal sealed class PdfObjectSerializer
     public int MaxDepth { get; }
 
     /// <summary>Writes <paramref name="value"/> into <paramref name="output"/>.</summary>
-    /// <exception cref="PdfWriteException">
-    /// The object holds what cannot be written: a real that is not finite, a name holding a character past U+00FF, a
-    /// reference to no object a file can number, containers nested past <see cref="MaxDepth"/> or holding themselves, or a
-    /// stream.
-    /// </exception>
+    /// <exception cref="PdfWriteException">The object holds a value no output holds, as that type lists them.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="output"/> gave less room than it was asked for.</exception>
     public void Write(PdfObject value, IBufferWriter<byte> output)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -92,7 +93,7 @@ internal sealed class PdfObjectSerializer
                         break;
                     case PdfArray array:
                         Open(ref depth, array) = new Frame(array);
-                        sink.Write("["u8);
+                        sink.WriteByte((byte)'[');
                         break;
                     default:
                         WriteScalar(ref sink, value);
@@ -114,20 +115,27 @@ internal sealed class PdfObjectSerializer
                     {
                         if (frame.Written++ > 0)
                         {
-                            sink.Write(" "u8);
+                            sink.WriteByte((byte)' ');
                         }
 
                         if (key is not null)
                         {
                             WriteName(ref sink, key);
-                            sink.Write(" "u8);
+                            sink.WriteByte((byte)' ');
                         }
 
                         value = next;
                         break;
                     }
 
-                    sink.Write(frame.Elements is null ? ">>"u8 : "]"u8);
+                    if (frame.Elements is null)
+                    {
+                        sink.Write(">>"u8);
+                    }
+                    else
+                    {
+                        sink.WriteByte((byte)']');
+                    }
                     Close(ref depth);
                 }
             }
@@ -236,11 +244,13 @@ internal sealed class PdfObjectSerializer
     {
         if (!name.IsBytes)
         {
-            throw new PdfWriteException(
-                $"The name {name} holds a character past U+00FF, which no byte carries: PdfName.FromText builds a name from text.");
+            var at = name.Value.AsSpan().IndexOfAnyExceptInRange('\0', '\u00FF');
+            throw new PdfWriteException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The name {name} holds U+{(int)name.Value[at]:X4} at character {at}, past U+00FF, which no byte carries: PdfName.FromText builds a name from text."));
         }
 
-        sink.Write("/"u8);
+        sink.WriteByte((byte)'/');
 
         foreach (var character in name.Value)
         {
@@ -268,7 +278,7 @@ internal sealed class PdfObjectSerializer
 
         if (text.IsHexadecimal)
         {
-            sink.Write("<"u8);
+            sink.WriteByte((byte)'<');
 
             while (!bytes.IsEmpty)
             {
@@ -285,11 +295,11 @@ internal sealed class PdfObjectSerializer
                 bytes = bytes[count..];
             }
 
-            sink.Write(">"u8);
+            sink.WriteByte((byte)'>');
             return;
         }
 
-        sink.Write("("u8);
+        sink.WriteByte((byte)'(');
 
         while (!bytes.IsEmpty)
         {
@@ -309,7 +319,7 @@ internal sealed class PdfObjectSerializer
             bytes = bytes[(run + 1)..];
         }
 
-        sink.Write(")"u8);
+        sink.WriteByte((byte)')');
     }
 
     private static void WriteReference(ref Sink sink, PdfObjectId id)
@@ -398,13 +408,25 @@ internal sealed class PdfObjectSerializer
         private Span<byte> _room;
         private int _written;
 
-        /// <summary>Returns room for at least <paramref name="size"/> bytes, <see cref="MinimumRoom"/> at most.</summary>
+        /// <summary>
+        /// Returns room for at least <paramref name="size"/> bytes, <paramref name="size"/> being <see cref="MinimumRoom"/>
+        /// at most: what is left of the piece, or a new piece.
+        /// </summary>
         public Span<byte> Room(int size)
         {
             if (_room.Length - _written < size)
             {
                 Commit();
                 _room = output.GetSpan(MinimumRoom);
+
+                // An output that gives less than it is asked breaks IBufferWriter's contract: what follows would be cut short
+                // or loop on a room that never grows.
+                if (_room.Length < MinimumRoom)
+                {
+                    throw new InvalidOperationException(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{output.GetType().Name}.GetSpan returned {_room.Length} bytes when asked for {MinimumRoom}; an IBufferWriter returns at least the size asked."));
+                }
             }
 
             return _room[_written..];
@@ -412,6 +434,17 @@ internal sealed class PdfObjectSerializer
 
         /// <summary>Says that <paramref name="count"/> bytes of the room were written.</summary>
         public void Advance(int count) => _written += count;
+
+        /// <summary>Writes one byte: a delimiter or a separator.</summary>
+        public void WriteByte(byte value)
+        {
+            if (_written == _room.Length)
+            {
+                _ = Room(1);
+            }
+
+            _room[_written++] = value;
+        }
 
         /// <summary>Writes <paramref name="bytes"/>, in as many pieces as the room asks.</summary>
         public void Write(ReadOnlySpan<byte> bytes)

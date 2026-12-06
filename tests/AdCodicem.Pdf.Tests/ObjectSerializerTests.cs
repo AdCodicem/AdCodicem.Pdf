@@ -30,9 +30,10 @@ public class ObjectSerializerTests
         {
             var written = Write(value);
             var diagnostics = new PdfDiagnostics();
-            var read = new PdfObjectParser(written, diagnostics: diagnostics).ParseObject();
+            var parser = new PdfObjectParser(written, diagnostics: diagnostics);
+            var read = parser.ParseObject();
 
-            return Same(read, value) && diagnostics.Count == 0;
+            return Same(read, value) && diagnostics.Count == 0 && parser.Position == written.Length;
         }));
     }
 
@@ -45,14 +46,15 @@ public class ObjectSerializerTests
         var serializer = new PdfObjectSerializer(options.Limits.MaxNestingDepth);
         var output = new ArrayBufferWriter<byte>();
 
-        for (var number = 1; number < document.ObjectCount; number++)
+        foreach (var number in document.ObjectNumbers)
         {
             var value = document.GetObject(number) is PdfStream stream ? stream.Dictionary : document.GetObject(number);
             output.ResetWrittenCount();
             serializer.Write(value, output);
 
-            var read = new PdfObjectParser(output.WrittenMemory, maxDepth: options.Limits.MaxNestingDepth).ParseObject();
-            Same(read, value).Should().BeTrue($"object {number} of {file} reads back as {Encoding.Latin1.GetString(output.WrittenSpan)}");
+            var diagnostics = new PdfDiagnostics();
+            var read = new PdfObjectParser(output.WrittenMemory, diagnostics: diagnostics, maxDepth: options.Limits.MaxNestingDepth).ParseObject();
+            (Same(read, value) && diagnostics.Count == 0).Should().BeTrue($"object {number} of {file} reads back as {Encoding.Latin1.GetString(output.WrittenSpan)}");
         }
     }
 
@@ -151,8 +153,9 @@ public class ObjectSerializerTests
         page.Set(PdfName.Get("None"), new PdfDictionary());
         page.Set(PdfName.Get("Flags"), new PdfArray([PdfBoolean.True, PdfBoolean.False, PdfNull.Instance]));
         page.Set(PdfName.Count, PdfInteger.Create(long.MinValue));
+        page.Set(PdfName.Parent, PdfNull.Instance);
 
-        Text(page).Should().Be("<</Type /Page /Kids [3 0 R 12 65535 R] /Empty [] /None <<>> /Flags [true false null] /Count -9223372036854775808>>");
+        Text(page).Should().Be("<</Type /Page /Kids [3 0 R 12 65535 R] /Empty [] /None <<>> /Flags [true false null] /Count -9223372036854775808 /Parent null>>");
     }
 
     [Fact]
@@ -185,28 +188,34 @@ public class ObjectSerializerTests
         FluentActions.Invoking(() => serializer.Write(Nested(depth - 1), new ArrayBufferWriter<byte>())).Should().NotThrow();
     }
 
-    [Fact]
-    public void A_container_that_holds_itself_is_refused_under_any_bound()
+    [Theory]
+    [InlineData(PdfObjectParser.DefaultMaxDepth, 0, "The object nests containers deeper than 128, *")]
+    [InlineData(int.MaxValue, 0, "The object holds a dictionary that holds itself, *")]
+    [InlineData(int.MaxValue, 200, "The object holds an array that holds itself, *")]
+    public void A_container_that_holds_itself_is_refused_under_any_bound(int bound, int enteredAt, string message)
     {
+        // A loop of two: a dictionary whose /Kids array holds it, entered at its dictionary, or 200 arrays deep.
         var array = new PdfArray();
         array.Add(PdfInteger.Create(1));
         var dictionary = new PdfDictionary();
         dictionary.Set(PdfName.Kids, array);
         array.Add(dictionary);
+        var value = enteredAt == 0 ? dictionary : Nested(enteredAt, array);
 
-        FluentActions.Invoking(() => new PdfObjectSerializer().Write(array, new ArrayBufferWriter<byte>()))
-            .Should().Throw<PdfWriteException>().WithMessage("The object nests containers deeper than 128, *");
-        FluentActions.Invoking(() => new PdfObjectSerializer(int.MaxValue).Write(dictionary, new ArrayBufferWriter<byte>()))
-            .Should().Throw<PdfWriteException>().WithMessage("The object holds a dictionary that holds itself, *");
+        FluentActions.Invoking(() => new PdfObjectSerializer(bound).Write(value, new ArrayBufferWriter<byte>()))
+            .Should().Throw<PdfWriteException>().WithMessage(message);
+    }
 
-        var deep = new PdfArray([array]);
-        for (var i = 0; i < 200; i++)
+    [Fact]
+    public void Nesting_is_followed_without_recursion()
+    {
+        var value = new PdfArray();
+        for (var i = 1; i < 300_000; i++)
         {
-            deep = new PdfArray([deep]);
+            value = new PdfArray([value]);
         }
 
-        FluentActions.Invoking(() => new PdfObjectSerializer(int.MaxValue).Write(deep, new ArrayBufferWriter<byte>()))
-            .Should().Throw<PdfWriteException>().WithMessage("The object holds an array that holds itself, *");
+        Write(value, int.MaxValue).Should().HaveCount(600_000);
     }
 
     [Fact]
@@ -246,8 +255,8 @@ public class ObjectSerializerTests
         ["NaN"] = (() => new PdfReal(double.NaN), "A real is NaN, which PDF has no notation for: a real is finite."),
         ["infinity"] = (() => new PdfReal(double.PositiveInfinity), "A real is Infinity, which PDF has no notation for: a real is finite."),
         ["infinity in an array"] = (() => new PdfArray([PdfInteger.Create(1), new PdfReal(double.NegativeInfinity)]), "A real is -Infinity, *"),
-        ["name past U+00FF"] = (() => PdfName.Get("\u0100"), "The name /#C4#80 holds a character past U+00FF, which no byte carries: PdfName.FromText builds a name from text."),
-        ["key past U+00FF"] = (() => Entry(PdfName.Get("Caf\u20AC"), PdfNull.Instance), "The name /Caf#E2#82#AC holds a character past U+00FF, *"),
+        ["name past U+00FF"] = (() => PdfName.Get("\u0100"), "The name /#C4#80 holds U+0100 at character 0, past U+00FF, which no byte carries: PdfName.FromText builds a name from text."),
+        ["key past U+00FF"] = (() => Entry(PdfName.Get("Caf\u20AC"), PdfNull.Instance), "The name /Caf#E2#82#AC holds U+20AC at character 3, past U+00FF, *"),
         ["stream"] = (() => Stream(), "A stream stands where a direct value does: a stream is written only as an indirect object, its dictionary and its data by the writer."),
         ["stream in a dictionary"] = (() => Entry(PdfName.Contents, Stream()), "A stream stands where a direct value does: *"),
         ["stream an invalid file writes in an array"] = (() => new PdfObjectParser("[<</Length 3>>stream\nabc\nendstream 7]"u8.ToArray()).ParseObject(), "A stream stands where a direct value does: *"),
@@ -281,6 +290,7 @@ public class ObjectSerializerTests
         [
             new PdfString(Bytes(5_000, i => (byte)i)),
             new PdfString(Bytes(5_000, i => (byte)"()\\\rx"[i % 5]), hexadecimal: false),
+            new PdfString(Bytes(5_000, _ => (byte)'x')),
             new PdfString(Bytes(3_000, i => (byte)i), hexadecimal: true),
             PdfName.Get(new string('#', 2_000) + new string('n', 2_000)),
             new PdfReal(-double.Epsilon),
@@ -291,6 +301,7 @@ public class ObjectSerializerTests
         new PdfObjectSerializer().Write(value, tight);
 
         tight.Written.Should().Equal(Write(value));
+        new PdfObjectParser(tight.Written).ParseObject().Should().Match<PdfObject>(read => Same(read, value));
         tight.LargestAsked.Should().BeLessThanOrEqualTo(512, "a name or a string is written in pieces");
     }
 
@@ -319,10 +330,43 @@ public class ObjectSerializerTests
         allocated.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(17)]
+    [InlineData(18)]
+    [InlineData(19)]
+    [InlineData(20)]
+    [InlineData(21)]
+    public void A_token_that_meets_the_end_of_a_piece_is_written_whole_in_the_next(int left)
+    {
+        // A literal string fills the first 512-byte piece but for what is left; the widest integer, the widest reference
+        // and a real follow it.
+        var value = new PdfArray(
+        [
+            new PdfString(Bytes(512 - 3 - left, _ => (byte)'a')),
+            PdfInteger.Create(long.MinValue),
+            new PdfReference(new PdfObjectId(int.MaxValue, 65_535)),
+            new PdfReal(-double.Epsilon),
+        ]);
+
+        var tight = new TightBufferWriter();
+        new PdfObjectSerializer().Write(value, tight);
+
+        new PdfObjectParser(tight.Written).ParseObject().Should().Match<PdfObject>(read => Same(read, value));
+    }
+
+    [Fact]
+    public void An_output_that_gives_less_room_than_asked_is_refused()
+    {
+        FluentActions.Invoking(() => new PdfObjectSerializer().Write(PdfInteger.Create(1), new TightBufferWriter(shortBy: 1)))
+            .Should().Throw<InvalidOperationException>()
+            .WithMessage("TightBufferWriter.GetSpan returned 511 bytes when asked for 512; an IBufferWriter returns at least the size asked.");
+    }
+
     [Fact]
     public void A_serializer_takes_a_positive_bound_an_object_and_an_output()
     {
         FluentActions.Invoking(() => new PdfObjectSerializer(0)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new PdfObjectSerializer(-1)).Should().Throw<ArgumentOutOfRangeException>();
         new PdfObjectSerializer(1).MaxDepth.Should().Be(1);
         FluentActions.Invoking(() => new PdfObjectSerializer().Write(null!, new ArrayBufferWriter<byte>())).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new PdfObjectSerializer().Write(PdfNull.Instance, null!)).Should().Throw<ArgumentNullException>();
@@ -470,8 +514,11 @@ public class ObjectSerializerTests
         return dictionary;
     }
 
-    /// <summary>An output that gives exactly the room it is asked for, and keeps what was written.</summary>
-    private sealed class TightBufferWriter : IBufferWriter<byte>
+    /// <summary>
+    /// An output that gives exactly the room it is asked for, or <paramref name="shortBy"/> bytes less, and keeps what was
+    /// written.
+    /// </summary>
+    private sealed class TightBufferWriter(int shortBy = 0) : IBufferWriter<byte>
     {
         private readonly List<byte> _written = [];
         private byte[] _room = [];
@@ -482,7 +529,7 @@ public class ObjectSerializerTests
 
         public void Advance(int count) => _written.AddRange(_room.AsSpan(0, count));
 
-        public Memory<byte> GetMemory(int sizeHint = 0) => _room = new byte[Math.Max(sizeHint, 1)];
+        public Memory<byte> GetMemory(int sizeHint = 0) => _room = new byte[Math.Max(sizeHint - shortBy, 1)];
 
         public Span<byte> GetSpan(int sizeHint = 0)
         {
