@@ -248,6 +248,29 @@ and WOFF2 forms are made by fontTools and Google's `woff2_compress`, and hostile
 that cannot be committed — a license that forbids redistribution, a size past 2 MB — is fetched on demand at a
 pinned SHA-256, as ADR 32 fetches documents.
 
+## The referees
+
+The tools a test asks about a document run in containers (ADR 27), started once per run by
+`tests/AdCodicem.Pdf.IntegrationTests`, with the corpus mounted read-only at `/corpus` and the run's output directory
+— where a test writes the document it made, for a referee to read — at `/output`. Each prints the versions that answer
+once it is ready. Where Docker is absent a test that needs a referee skips; where `ADCODICEM_REFEREE_REQUIRED` is
+set, as in CI, a referee that cannot start fails it.
+
+| Container | Tools | Pinned by | Helpers |
+|---|---|---|---|
+| `RefereeContainer` | qpdf; poppler's `pdfinfo`, `pdftotext`, `pdffonts` and `pdfsig` (NSS, an empty database, `-nocert`); MuPDF's `mutool` | Alpine 3.21's packages, a stable branch | `PopplerReferee`, `PdfsigReferee`, `MutoolReferee`, and `RunAsync` for qpdf |
+| `PythonRefereeContainer` | pikepdf, pyHanko | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee` |
+| `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
+
+Each helper returns a typed answer: pikepdf's graph isomorphism between two documents — walked from the trailer's
+`/Root`, `/Info` and `/Encrypt`, streams compared by their stored bytes without `/Length` —, the header version, the
+extension level, the XMP properties and an object's value; pyHanko's coverage of each signature; `pdfsig`'s verdict and
+signed ranges; the version `mutool info` and `pdfinfo` read; `pdfinfo`'s page count and `pdftotext`'s text; veraPDF's
+verdict on the PDF/A claim. Their answers on the committed originals M03's round trips start from are pinned by
+`PikepdfRefereeTests`, `PyHankoRefereeTests`, `PdfsigRefereeTests`, `MutoolRefereeTests`, `PopplerRefereeTests` and
+`VeraPdfRefereeTests`, so that a slice comparing its output with its input compares against a known baseline; the
+isomorphism is itself held to qpdf's own rewrite of each document.
+
 ## How a milestone is accepted
 
 Each milestone file lists its acceptance conditions in the form *"these documents, this behavior,

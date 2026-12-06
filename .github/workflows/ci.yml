@@ -160,11 +160,20 @@ jobs:
         with:
           global-json-file: global.json
 
-      # These run the independent referees — qpdf today, more later — inside containers, so the same
-      # versions answer here and on a developer's machine. Docker is present on GitHub runners, so a
-      # referee that fails to start fails the run here (ADR 27); where Docker is absent, as in a
+      # The images the referee containers run (RefereeImagesTests holds this list to them), pulled before the tests
+      # so a slow registry fails this bounded step rather than a container's start-up.
+      - name: Pull the referee images
+        timeout-minutes: 5
+        run: |
+          docker pull alpine:3.21
+          docker pull verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
+
+      # These run the independent referees — qpdf, poppler, MuPDF, pikepdf, pyHanko, veraPDF — inside containers, so
+      # the same versions answer here and on a developer's machine (docs/corpus.md, The referees). Docker is present on
+      # GitHub runners, so a referee that fails to start fails the run here (ADR 27); where Docker is absent, as in a
       # sandbox, the tests skip rather than fail.
       - name: Integration tests
+        timeout-minutes: 10
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"
         run: dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release

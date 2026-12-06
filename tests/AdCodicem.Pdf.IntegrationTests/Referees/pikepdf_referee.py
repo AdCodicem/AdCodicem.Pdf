@@ -1,0 +1,177 @@
+"""pikepdf as a referee: graph isomorphism, version, extension level, XMP and object values.
+
+Run inside the Python referee container (PythonRefereeContainer.cs); every answer is one JSON document on standard
+output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpdf's reading, through pikepdf.
+
+    isomorphic A B     whether the object graphs of A and B, walked from their trailers, are isomorphic
+    describe PATH      the header version, the extension level and the XMP packet's properties
+    object PATH N G    object N G's value, in qpdf's JSON (version 2), dereferenced one level
+    rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
+                       we did not write, whose output the isomorphism must accept where qpdf changes nothing
+"""
+
+import json
+import sys
+
+import pikepdf
+
+# Every value stays a pikepdf object: an integer the file holds indirectly must not come back as a Python int that has
+# forgotten it was indirect.
+pikepdf.set_object_conversion_mode("explicit")
+
+# The trailer entries that make the document's graph: /Size, /Prev, /XRefStm and /ID describe the file a writer made,
+# and a cross-reference stream's own entries (/Type, /W, /Index, /Filter, /Length) come along in qpdf's trailer.
+GRAPH_ROOTS = ("/Root", "/Info", "/Encrypt")
+
+
+def is_null(value):
+    """A reference to an object that does not exist is the null object (ISO 32000-2, 7.3.10)."""
+    return value is None or value._type_code == pikepdf.ObjectType.null
+
+
+def kind(value):
+    return value._type_code
+
+
+def isomorphic(path_a, path_b):
+    """Walks both graphs in step, pairing each indirect object of A with one of B, one to one.
+
+    Two graphs are isomorphic when such a pairing exists under which every pair of objects has the same type and the
+    same value: names, strings and stream data compared byte for byte (stream data encoded, as stored), numbers by
+    value and type, a stream's dictionary without /Length. An object direct on one side and indirect on the other is a
+    difference; a null is a null however it is reached. The walk keeps its own stack: a chain 100,000 objects long
+    needs no recursion.
+    """
+    with pikepdf.open(path_a) as a, pikepdf.open(path_b) as b:
+        forward = {}
+        backward = {}
+        stack = []
+        for key in GRAPH_ROOTS:
+            in_a = key in a.trailer
+            in_b = key in b.trailer
+            if in_a != in_b:
+                return {"isomorphic": False, "objects": len(forward), "difference": f"trailer {key} present on one side only"}
+            if in_a:
+                stack.append((a.trailer.get(key), b.trailer.get(key), f"trailer{key}"))
+
+        while stack:
+            x, y, where = stack.pop()
+            if is_null(x) or is_null(y):
+                if not (is_null(x) and is_null(y)):
+                    return difference(forward, where, "null on one side only")
+                continue
+            if x.is_indirect != y.is_indirect:
+                return difference(forward, where, "direct on one side, indirect on the other")
+            if x.is_indirect:
+                gx = x.objgen
+                gy = y.objgen
+                if gx in forward or gy in backward:
+                    if forward.get(gx) != gy or backward.get(gy) != gx:
+                        return difference(forward, where, f"{gx} pairs with {forward.get(gx)} and {gy} with {backward.get(gy)}")
+                    continue
+                forward[gx] = gy
+                backward[gy] = gx
+            reason = compare(x, y, where, stack)
+            if reason is not None:
+                return difference(forward, where, reason)
+
+        return {"isomorphic": True, "objects": len(forward), "difference": None}
+
+
+def compare(x, y, where, stack):
+    """Compares one pair's own value, pushing the pairs it contains; returns the difference, or None."""
+    tx = kind(x)
+    if tx != kind(y):
+        return f"{tx.name} against {kind(y).name}"
+    if tx == pikepdf.ObjectType.boolean:
+        return None if x.as_bool() == y.as_bool() else f"{x.as_bool()} against {y.as_bool()}"
+    if tx == pikepdf.ObjectType.integer:
+        return None if x.as_int() == y.as_int() else f"{x.as_int()} against {y.as_int()}"
+    if tx == pikepdf.ObjectType.real:
+        return None if x.as_decimal() == y.as_decimal() else f"{x.as_decimal()} against {y.as_decimal()}"
+    if tx == pikepdf.ObjectType.name_:
+        # A name's bytes, as qpdf writes them back: its own spelling may escape bytes another writer does not.
+        a = x.unparse(resolved=True)
+        b = y.unparse(resolved=True)
+        return None if a == b else f"{a!r} against {b!r}"
+    if tx == pikepdf.ObjectType.string:
+        return None if bytes(x) == bytes(y) else f"{bytes(x)!r} against {bytes(y)!r}"
+    if tx == pikepdf.ObjectType.array:
+        if len(x) != len(y):
+            return f"{len(x)} items against {len(y)}"
+        for index in range(len(x)):
+            stack.append((x[index], y[index], f"{where}[{index}]"))
+        return None
+    if tx in (pikepdf.ObjectType.dictionary, pikepdf.ObjectType.stream):
+        # Through items(), not get(): a key whose bytes are not UTF-8 comes back as text that get() cannot take back.
+        # An entry whose value is null is an entry that does not exist (ISO 32000-2, 7.3.7), which a writer may drop.
+        entries_x = {key: value for key, value in x.items() if not is_null(value)}
+        entries_y = {key: value for key, value in y.items() if not is_null(value)}
+        if tx == pikepdf.ObjectType.stream:
+            entries_x.pop("/Length", None)
+            entries_y.pop("/Length", None)
+            if x.read_raw_bytes() != y.read_raw_bytes():
+                return "stream data differ"
+        if entries_x.keys() != entries_y.keys():
+            return f"keys {sorted(entries_x.keys() ^ entries_y.keys())!r} on one side only"
+        for key in sorted(entries_x):
+            stack.append((entries_x[key], entries_y[key], f"{where}{key}"))
+        return None
+    if tx == pikepdf.ObjectType.null:
+        return None
+    return f"an object of type {tx.name}, which no file holds"
+
+
+def difference(forward, where, reason):
+    return {"isomorphic": False, "objects": len(forward), "difference": f"{where}: {reason}"}
+
+
+def describe(path):
+    with pikepdf.open(path) as pdf:
+        properties = {}
+        with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as metadata:
+            for key in metadata:
+                value = metadata[key]
+                properties[key] = sorted(value) if isinstance(value, set) else value
+        return {
+            "version": pdf.pdf_version,
+            "extensionLevel": pdf.extension_level,
+            "xmp": properties,
+        }
+
+
+def object_value(path, number, generation):
+    with pikepdf.open(path) as pdf:
+        value = pdf.get_object((number, generation))
+        return {"json": json.loads(value.to_json(dereference=True))}
+
+
+def rewrite(source, destination):
+    with pikepdf.open(source) as pdf:
+        pdf.save(
+            destination,
+            stream_decode_level=pikepdf.StreamDecodeLevel.none,
+            compress_streams=False,
+            fix_metadata_version=False,
+            deterministic_id=True,
+        )
+    return {"written": destination}
+
+
+def main(arguments):
+    command = arguments[0]
+    if command == "isomorphic":
+        answer = isomorphic(arguments[1], arguments[2])
+    elif command == "describe":
+        answer = describe(arguments[1])
+    elif command == "object":
+        answer = object_value(arguments[1], int(arguments[2]), int(arguments[3]))
+    elif command == "rewrite":
+        answer = rewrite(arguments[1], arguments[2])
+    else:
+        raise SystemExit(f"unknown command {command}")
+    json.dump(answer, sys.stdout)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
