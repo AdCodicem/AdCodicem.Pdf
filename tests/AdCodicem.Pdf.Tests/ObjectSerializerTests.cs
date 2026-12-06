@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -247,6 +248,39 @@ public class ObjectSerializerTests
         var output = new ArrayBufferWriter<byte>();
         serializer.Write(value, output);
         output.WrittenSpan.ToArray().Should().Equal(Write(value, int.MaxValue));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_serializer_holds_no_reference_to_an_object_once_written_or_refused(bool refused)
+    {
+        // A serializer lives as long as what writes through it: what it wrote is the caller's to let go.
+        var serializer = new PdfObjectSerializer();
+        var written = WriteAndForget(serializer, refused);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        written.TryGetTarget(out _).Should().BeFalse();
+        GC.KeepAlive(serializer);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<PdfObject> WriteAndForget(PdfObjectSerializer serializer, bool refused)
+    {
+        var value = Entry(PdfName.Kids, new PdfArray([PdfInteger.Create(1), refused ? new PdfReal(double.NaN) : PdfNull.Instance]));
+
+        try
+        {
+            serializer.Write(value, new ArrayBufferWriter<byte>());
+        }
+        catch (PdfWriteException) when (refused)
+        {
+        }
+
+        return new WeakReference<PdfObject>(value);
     }
 
     /// <summary>What no output holds, each refused with its message.</summary>
