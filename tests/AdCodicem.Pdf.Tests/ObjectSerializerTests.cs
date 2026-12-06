@@ -290,6 +290,7 @@ public class ObjectSerializerTests
         ["infinity"] = (() => new PdfReal(double.PositiveInfinity), "A real is Infinity, which PDF has no notation for: a real is finite."),
         ["infinity in an array"] = (() => new PdfArray([PdfInteger.Create(1), new PdfReal(double.NegativeInfinity)]), "A real is -Infinity, *"),
         ["name past U+00FF"] = (() => PdfName.Get("\u0100"), "The name /#C4#80 holds U+0100 at character 0, past U+00FF, which no byte carries: PdfName.FromText builds a name from text."),
+        ["name past U+00FF after the ends of a byte"] = (() => PdfName.Get("\0\u00FF\u0100"), "The name * holds U+0100 at character 2, past U+00FF, *"),
         ["key past U+00FF"] = (() => Entry(PdfName.Get("Caf\u20AC"), PdfNull.Instance), "The name /Caf#E2#82#AC holds U+20AC at character 3, past U+00FF, *"),
         ["stream"] = (() => Stream(), "A stream stands where a direct value does: a stream is written only as an indirect object, its dictionary and its data by the writer."),
         ["stream in a dictionary"] = (() => Entry(PdfName.Contents, Stream()), "A stream stands where a direct value does: *"),
