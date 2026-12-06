@@ -111,7 +111,16 @@ jobs:
           path: TestResults/acceptance.ctrf.json
           if-no-files-found: warn
 
+      # The images the referee containers run (RefereeImagesTests holds this list to them), pulled before the tests
+      # so a slow registry fails this bounded step rather than a container's start-up.
+      - name: Pull the referee images
+        timeout-minutes: 5
+        run: |
+          docker pull alpine:3.21
+          docker pull verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
+
       - name: Referee checks
+        timeout-minutes: 30
         # Docker is on the runner: a referee that fails to start fails the run (ADR 27).
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"

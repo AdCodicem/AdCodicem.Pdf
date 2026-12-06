@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-06 — M03: the referees the round trips are checked against ([#618])
+
+- **Delivered.** Three containers beside the corpus (read-only) and the run's output directory: the command-line
+  referees — qpdf, poppler's `pdfinfo`, `pdftotext` and `pdfsig` (an empty NSS database, `-nocert`), MuPDF's
+  `mutool` — from Alpine 3.21's packages; pikepdf and pyHanko from PyPI at the exact versions
+  `Referees/requirements.txt` pins, wheels only; veraPDF's own image by digest. Each prints its versions once ready,
+  skips without Docker, fails under `ADCODICEM_REFEREE_REQUIRED`, starts within five minutes and runs each command
+  within three. Typed helpers: `PikepdfReferee` (graph isomorphism from the trailer's roots, version, extension level,
+  XMP, an object's value), `PyHankoReferee`, `PdfsigReferee`, `PopplerReferee`, `MutoolReferee`, `VeraPdfReferee`.
+- **Pinned on the committed originals.** 161 graphs isomorphic to themselves; the seven signed documents' coverage
+  and `pdfsig` verdicts and ranges, the placeholder and the UR3 rights; the versions of the extension and version
+  documents — mutool and pdfinfo read the larger of header and catalog `/Version`, pikepdf the header —; page counts
+  and text; veraPDF's 28 verdicts, each the manifest's.
+- **The isomorphism's own check.** qpdf's rewrite of each document comes back isomorphic except where qpdf changes the
+  graph (three documents, each pinned) — and its output for two damaged documents lacks `/Size`, which the warnings
+  catch —; small built files hold each check to a difference it must see.
+- **Review** (ADR 54). Round 1, two lenses: one blocker — qpdf rebuilds a file whose offsets are wrong into the same
+  graph, in silence: the answer now carries each side's warnings —; minors on command timeouts, dangling trailer roots,
+  veraPDF's claimed level, negative tests, the nightly's image pull, licenses, Renovate grouping, one public type per
+  file; all fixed. No mutation step: nothing in `src/` changes.
+- **For the writer slices.** Compare output with input through these helpers, and assert the output's warnings empty
+  (or no worse than a damaged input's) and veraPDF's verdicts equal, claim included.
+- **Filed.** [#619] under M03: poppler's and MuPDF's repairs dropped by their helpers, the veraPDF image outside Renovate.
+
 ## 2026-12-06 — M03 slice 1: serialization ([#599])
 
 - **The maintainer's decision.** What no output holds is refused with a new public exception, `PdfWriteException`,
@@ -2909,6 +2933,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/600
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
+[#619]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/619
+[#618]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/618
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
