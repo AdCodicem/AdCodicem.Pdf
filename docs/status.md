@@ -8,9 +8,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M03 — Writing and round-trip fidelity (`docs/milestones/M03.md`), next by the roadmap's order,
-  not started: its slices open as issues when it starts, beside the debts already filed under the
-  [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4).
+- **Current milestone**: M03 — Writing and round-trip fidelity (`docs/milestones/M03.md`), in progress since
+  2026-12-06: its slices are issues [#598] to [#609], the adversarial review last, beside the debts filed under the
+  [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4). Slice 0 is done on its branch: [#191]'s
+  decisions — every reference read from a document resolves through the document's own source, which cannot dispose of
+  it; `PdfDictionary`'s indexer get-only; `PdfEncryptedException` taking an inner exception — and [#35]'s public API
+  baseline, `PublicApiTests`. The maintainer settled [#240] (a full rewrite removes a catalog `/Version` lower than the
+  header it writes, slice 3) and kept [#483] under M03, `PdfObject` `abstract` until decided before 1.0.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -747,9 +751,9 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), the next milestone by the roadmap's order, not
-started. Its slices open as issues labeled `slice` when it starts, beside the debts already filed under the
-[M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4).
+M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done on its branch.
+Next, as the maintainer chose on 2026-12-06, [#52] with [#331] and [#367] — a source whose reads come back short —,
+then slice 1, serialization ([#599]), and the slices after it in their order; [#36] before slice 8.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1582,3 +1586,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#593]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/593
 [#594]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/594
 [#595]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/595
+[#191]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/191
+[#598]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/598
+[#599]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/599
+[#609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/609
