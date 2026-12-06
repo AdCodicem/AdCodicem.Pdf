@@ -7,8 +7,14 @@ namespace AdCodicem.Pdf.Objects;
 /// Values are deliberately close to the file format: resolving indirect references, decoding streams and
 /// interpreting semantics are the caller's business, so that a document can be manipulated without ever
 /// materializing more of it than the operation needs.
+/// <para>
+/// The class is <c>closed</c> (ADR 58): <see cref="PdfNull"/>, <see cref="PdfBoolean"/>, <see cref="PdfInteger"/>,
+/// <see cref="PdfReal"/>, <see cref="PdfName"/>, <see cref="PdfString"/>, <see cref="PdfArray"/>,
+/// <see cref="PdfDictionary"/>, <see cref="PdfStream"/> and <see cref="PdfReference"/> are every kind there is, so a
+/// <c>switch</c> that names each is exhaustive.
+/// </para>
 /// </remarks>
-public abstract class PdfObject
+public closed class PdfObject
 {
     private protected PdfObject()
     {

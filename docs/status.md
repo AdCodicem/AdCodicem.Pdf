@@ -14,7 +14,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   decisions — every reference read from a document resolves through the document's own source, which cannot dispose of
   it; `PdfDictionary`'s indexer get-only; `PdfEncryptedException` taking an inner exception — and [#35]'s public API
   baseline, `PublicApiTests`. The maintainer settled [#240] (a full rewrite removes a catalog `/Version` lower than the
-  header it writes, slice 3) and kept [#483] under M03, `PdfObject` `abstract` until decided, before M03 closes.
+  header it writes, slice 3) and [#483] (`PdfObject` becomes `closed`).
   [#52], [#331] and [#367] are done, reviewed, in [#611]: a read that gives fewer bytes than asked is asked again for
   the rest, and a read that gives none ends the source's data there, at one place for every read; a source whose end
   moves is outside that contract, read bounded but unspecified, as the maintainer chose on 2026-12-06. Its review filed
@@ -25,6 +25,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23. The referees M03's
   integration tests need — qpdf, poppler with `pdfsig`, MuPDF, pikepdf, pyHanko and veraPDF in containers, typed
   helpers, their answers pinned on the committed originals — are in [#618] (`docs/corpus.md`, *The referees*).
+  [#36] and [#483] are done, reviewed, in [#617]: `PdfString.ToText` reads full PDFDocEncoding, UTF-8 and UTF-16 behind
+  their marks, removing language escapes of one to four code units, never throwing; `FromText` writes PDFDocEncoding
+  when every character has a code there, UTF-16BE otherwise, the encoder slice 8 needs; and `PdfObject` is `closed`, as
+  the maintainer decided on 2026-12-06 (ADR 58).
   Slice 9's half for reading ([#607]) is done, reviewed, in its pull request: `PdfDocument.Open`, every overload, a new
   `OpenAsync(Stream)` that reads a stream through `ReadAsync` alone, and `PdfValidator.Validate` take an
   `IProgress<PdfProgress>` and a `CancellationToken`, checked once a unit of work and reported at a bounded rate, neither
@@ -1617,5 +1621,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
+[#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
 [#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
 [#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607

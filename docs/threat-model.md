@@ -270,8 +270,9 @@ words. See diagnostics (`docs/website/docs/reference/diagnostics.md`). Held by `
 
 What an object says of itself through `ToString` follows the same rules ([#212]): a name, and the type a dictionary or a
 stream gives itself by, through `FileQuote`; a string's text between double quotes, every character outside printable
-ASCII escaped as in a C# literal, cut past 127 characters with the whole's length, decoding no more than it shows; a
-real as the shortest decimal that reads back to it, at most 327 characters. None copies what it cuts. `Value`, `Bytes`,
+ASCII escaped as in a C# literal, cut past 127 characters with the whole's length; a
+real as the shortest decimal that reads back to it, at most 327 characters. None copies what it cuts: a string's text is
+counted as it is read, and only what is shown is kept. `Value`, `Bytes`,
 `ToText` and `GetRawBytes` stay the raw accessors. Held by `ObjectModelTests` and `PropertyTests`.
 
 ### What may be thrown
@@ -336,11 +337,11 @@ Known gaps:
 | Faults over many objects, each formatted for a dropped report | A message, or a rebuild's note on a trailer keyword, is formatted only when the diagnostics have room, otherwise counted; one repeated as its object is reparsed is kept once | `HostileInputTests`, `SyntaxFaultTests` | No |
 | Names chosen to collide in a hash table | `PdfName` hashes as an ordinal string, which the runtime randomizes per process | — | — |
 | Identifiers or reports chosen to share a hash | `PdfObjectId` and `PdfDiagnostic` hash through the process's seed, not a record struct's linear hash (*Tables keyed by numbers*) | `ObjectModelTests`, `DiagnosticsTests` | No |
+| A string's text: malformed UTF-16 or UTF-8, a language escape left open, thousands of escapes | Every byte sequence decodes, an ill-formed part as U+FFFD, never an exception; an escape's search for its closing U+001B looks at most five code units ahead, an escape holding one to four; `ToText` allocates only the text, counted first (`PdfTextDecoder.TryRead`, `SkipEscape`; [#36]) | `TextStringTests`, `PropertyTests` | No |
 | A parsed value pointing into a pooled window | Values are copied out: strings into arrays, names into strings, stream data as an offset into the file | Structural | — |
 
 Known gaps:
 
-- [#36] `PdfString.ToText` misreads PDFDocEncoding, PDF 2.0 UTF-8 strings and UTF-16 language escapes.
 - [#37] Interned names grow for the life of the process.
 
 ### Indexing: the cross-reference chain, trailers and the rebuild

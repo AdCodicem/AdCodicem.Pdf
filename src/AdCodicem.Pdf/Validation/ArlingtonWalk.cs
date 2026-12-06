@@ -1392,7 +1392,7 @@ internal sealed class ArlingtonWalk
         PdfArray => ValueClass.Array,
         PdfStream => ValueClass.Stream,
         PdfDictionary => ValueClass.Dictionary,
-        _ => ValueClass.Null,
+        PdfNull or PdfReference => ValueClass.Null,
     };
 
     /// <summary>The types a value of <paramref name="kind"/> can be: <see cref="ArlingtonModel.TypesAccepting"/>, by class.</summary>

@@ -125,7 +125,7 @@ public class ObjectModelTests
 
         dictionary.GetName(PdfName.Type)!.ToString().Should().Be("/T#1B#5B2J#0A");
         dictionary.ToString().Should().Be("<</Type /T#1B#5B2J#0A ... 2 entries>>");
-        dictionary[PdfName.Get("Title")]!.ToString().Should().Be("\"text\\u001B[31m\\nline\"");
+        dictionary[PdfName.Get("Title")]!.ToString().Should().Be("\"text\\u02D9[31m\\nline\"", "PDFDocEncoding reads the byte 1B as the dot above");
         stream.ToString().Should().Be("<</S#1B#5B31m stream of 3 bytes>>");
 
         static PdfObject Parse(string text) => new IO.PdfObjectParser(System.Text.Encoding.Latin1.GetBytes(text)).ParseObject();
@@ -135,11 +135,19 @@ public class ObjectModelTests
     [InlineData("plain text", "\"plain text\"")]
     [InlineData("say \"hi\" \\ bye", "\"say \\\"hi\\\" \\\\ bye\"")]
     [InlineData("tab\tcr\rlf\nnul\0end", "\"tab\\tcr\\rlf\\nnul\\0end\"")]
-    [InlineData("\u001B[2J\u007F\u0085\u009B", "\"\\u001B[2J\\u007F\\u0085\\u009B\"")]
+    [InlineData("\u001B[2J\u007F\u0085\u009B\u009F", "\"\\u02D9[2J\\u007F\\u2013\\u0142\\u009F\"")]
     [InlineData("", "\"\"")]
     public void A_string_describes_its_text_quoted_with_what_is_not_printable_ascii_escaped(string text, string described)
     {
         new PdfString(System.Text.Encoding.Latin1.GetBytes(text)).ToString().Should().Be(described);
+    }
+
+    [Fact]
+    public void A_utf16_escape_left_open_and_a_c1_control_are_described_escaped()
+    {
+        var text = new PdfString((byte[])[0xFE, 0xFF, .. System.Text.Encoding.BigEndianUnicode.GetBytes("\u001B[2J\u009B")]);
+
+        text.ToString().Should().Be("\"\\u001B[2J\\u009B\"");
     }
 
     [Theory]

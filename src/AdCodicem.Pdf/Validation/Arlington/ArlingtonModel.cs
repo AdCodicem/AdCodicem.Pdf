@@ -73,7 +73,7 @@ internal static partial class ArlingtonModel
         PdfStream => ArlingtonTypes.Stream,
         PdfDictionary => ArlingtonTypes.Dictionary | ArlingtonTypes.NameTree | ArlingtonTypes.NumberTree,
         PdfNull => ArlingtonTypes.Null,
-        _ => ArlingtonTypes.None,
+        PdfReference => ArlingtonTypes.None,
     };
 
     /// <summary>Compares ASCII bytes of the tables with text ordinally, as <see cref="string.CompareOrdinal(string, string)"/> would.</summary>
