@@ -47,8 +47,13 @@ memory follows the edits, not the document, and an edit survives whatever the ca
 
 ## What does not read it
 
-- **The reader's reads of the file's structure.** Where a stream's data lies, its `/Length`, what an object stream holds:
-  the reader finds the bytes through its own index, whatever the change set says of those objects.
+- **The reader's reads of the file's structure.** A stream's data, its `/Length`, an object stream and its members: the
+  reader loads those objects through its own index, whatever the change set says of them. A reference such an object
+  holds in its turn — a `/Length` that leads to another reference, an indirect `/N`, `/First`, `/Filter` or
+  `/DecodeParms` — resolves through the document, and so reads the change set, as
+  [ADR 59](/project/adr/the-change-set-and-read-only-objects) says.
+- **A rebuild of the index.** The first edit settles the index first, reading the file alone, as a validation does: no
+  rebuild comes after it, so none takes an edited catalog for the file's.
 - **A validation.** `PdfValidator.Validate` judges the document as its file holds it, and its report is the same before
   and after an edit. Every object it reads is one the reader read, read-only, so no edit and no cycle you build reaches
   it. To judge an edit, save the document and validate what was written.

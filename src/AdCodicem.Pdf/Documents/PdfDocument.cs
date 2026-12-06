@@ -510,6 +510,12 @@ public sealed class PdfDocument : IDisposable
     /// raises an object's generation. A new object is better added with <see cref="AddObject"/>, which numbers it. Recording
     /// a number again replaces what was recorded, a removal included.
     /// </para>
+    /// <para>
+    /// The first edit of any kind — this, <see cref="AddObject"/>, <see cref="RemoveObject"/> or <see cref="SetInfo"/> —
+    /// brings the index to where no later read rebuilds it, reading the file alone, as a validation does before its first
+    /// rule (<see cref="Validation.PdfValidator.Validate"/>): a rebuild never reads an edit, and so never takes the change
+    /// set's version of the catalog or of <c>/Encrypt</c> for the file's. That first edit may rebuild the index.
+    /// </para>
     /// </remarks>
     /// <param name="id">The object's number and generation.</param>
     /// <param name="value">The object's new value.</param>
@@ -521,14 +527,16 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// </exception>
     public void SetObject(PdfObjectId id, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
         ThrowIfInvalidValue(value);
         ThrowIfInvalidId(id);
-        ThrowIfDisposed();
-
-        var changes = _changes ??= new PdfChangeSet();
+        var changes = StartEdit();
         var added = changes.TryGet(id.Number, out var held) && held.Kind == PdfChangeKind.Added && held.Id == id;
         Record(changes, new PdfChange(id, added ? PdfChangeKind.Added : PdfChangeKind.Changed, value));
     }
@@ -540,10 +548,9 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// The value is kept as given, as <see cref="SetObject"/> keeps one. The reference resolves through the document, as
-    /// every reference read from it does. The first call brings the index to where no later read rebuilds it, as a
-    /// validation does before its first rule (<see cref="Validation.PdfValidator.Validate"/>), so that no object a rebuild
-    /// finds later takes a number given before: that first call may rebuild the index. A number given is never given again,
-    /// though <see cref="RemoveObject"/> removes its object.
+    /// every reference read from it does. The index is settled by the first edit (<see cref="SetObject"/>), so that no
+    /// object a rebuild finds later takes a number given before. A number given is never given again, though
+    /// <see cref="RemoveObject"/> removes its object.
     /// </remarks>
     /// <param name="value">The new object's value.</param>
     /// <returns>A reference to the new object.</returns>
@@ -553,20 +560,19 @@ public sealed class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
-    /// The first call rebuilt the index and reached one of <see cref="PdfReaderOptions.Limits"/>, and
-    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
     /// </exception>
-    /// <exception cref="InvalidOperationException">Every object number is taken.</exception>
+    /// <exception cref="InvalidOperationException">No number is left above the highest the document holds.</exception>
     public PdfReference AddObject(PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
         ThrowIfInvalidValue(value);
-        ThrowIfDisposed();
+        var changes = StartEdit();
 
         if (_nextNumber == 0)
         {
-            _reader.SettleIndex();
-            var highest = _changes?.HighestNumber ?? 0;
+            var highest = changes.HighestNumber;
 
             foreach (var number in _reader.ObjectNumbers)
             {
@@ -578,11 +584,12 @@ public sealed class PdfDocument : IDisposable
 
         if (_nextNumber > int.MaxValue)
         {
-            throw new InvalidOperationException("Every object number is taken: the document cannot hold another object.");
+            throw new InvalidOperationException(
+                "No object number is left above the highest the document holds, 2147483647: a new object cannot be numbered.");
         }
 
         var id = new PdfObjectId((int)_nextNumber, 0);
-        Record(_changes ??= new PdfChangeSet(), new PdfChange(id, PdfChangeKind.Added, value));
+        Record(changes, new PdfChange(id, PdfChangeKind.Added, value));
         return new PdfReference(id, _objectSource);
     }
 
@@ -600,11 +607,14 @@ public sealed class PdfDocument : IDisposable
     /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// </exception>
     public void RemoveObject(PdfObjectId id)
     {
         ThrowIfInvalidId(id);
-        ThrowIfDisposed();
-        Record(_changes ??= new PdfChangeSet(), new PdfChange(id, PdfChangeKind.Removed, null));
+        Record(StartEdit(), new PdfChange(id, PdfChangeKind.Removed, null));
     }
 
     /// <summary>
@@ -612,27 +622,32 @@ public sealed class PdfDocument : IDisposable
     /// removes it for null.
     /// </summary>
     /// <remarks>
-    /// When the trailer <see cref="Trailer"/> gives refers to an information dictionary — whatever the object holds —, that
-    /// object takes <paramref name="info"/>, as <see cref="SetObject"/> would record it, and the trailer is left as it is;
-    /// otherwise <paramref name="info"/> is added as <see cref="AddObject"/> adds one, and the trailer refers to it. Null
+    /// When the trailer <see cref="Trailer"/> gives refers to a dictionary through its <c>/Info</c>, and that object is not the
+    /// catalog <c>/Root</c> refers to, it takes <paramref name="info"/>, as <see cref="SetObject"/> would record it, and the
+    /// trailer is left as it is; otherwise — no <c>/Info</c>, a direct one, or one that refers to no dictionary, or to the
+    /// catalog, as only a damaged file does — <paramref name="info"/> is added as <see cref="AddObject"/> adds one, and the
+    /// trailer refers to it. Null
     /// removes <c>/Info</c> from the trailer, and leaves the object it referred to, which a full rewrite then drops, nothing
     /// reachable referring to it.
     /// </remarks>
     /// <param name="info">The new information dictionary, kept as given; null to remove it.</param>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
-    /// Adding the dictionary rebuilt the index and reached one of <see cref="PdfReaderOptions.Limits"/>, and
-    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set (<see cref="AddObject"/>).
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
     /// </exception>
     public void SetInfo(PdfDictionary? info)
     {
-        ThrowIfDisposed();
+        _ = StartEdit();
+        var trailer = Trailer;
 
         if (info is null)
         {
             SetTrailerInfo(null);
         }
-        else if (Trailer[PdfName.Info] is PdfReference reference)
+        else if (trailer[PdfName.Info] is PdfReference reference
+            && GetObject(reference.Id) is PdfDictionary
+            && !(trailer[PdfName.Root] is PdfReference root && root.Id.Number == reference.Id.Number))
         {
             SetObject(reference.Id, info);
         }
@@ -775,6 +790,33 @@ public sealed class PdfDocument : IDisposable
         return edited;
     }
 
+    /// <summary>
+    /// Readies the change set for an edit: refuses one once the document is disposed, and before the first, settles the index
+    /// reading the file alone, so that no rebuild after it reads an edit (<see cref="SetObject"/>).
+    /// </summary>
+    private PdfChangeSet StartEdit()
+    {
+        ThrowIfDisposed();
+
+        if (_changes is { } changes)
+        {
+            return changes;
+        }
+
+        BeginFileRead();
+
+        try
+        {
+            _reader.SettleIndex();
+        }
+        finally
+        {
+            EndFileRead();
+        }
+
+        return _changes = new PdfChangeSet();
+    }
+
     /// <summary>Records <paramref name="change"/>, and keeps <see cref="AddObject"/> from giving its number or one below.</summary>
     private void Record(PdfChangeSet changes, PdfChange change)
     {
@@ -789,7 +831,7 @@ public sealed class PdfDocument : IDisposable
     /// <summary>Records the trailer's new <c>/Info</c>, or its removal, and lets go of the trailer made with the old one.</summary>
     private void SetTrailerInfo(PdfReference? info)
     {
-        (_changes ??= new PdfChangeSet()).SetInfo(info);
+        _changes!.SetInfo(info);
         _editedTrailer = null;
         _editedTrailerBase = null;
     }

@@ -46,8 +46,11 @@ to be reshaped.
   under generation 0, and gives a reference to it that resolves through the document; `RemoveObject(id)` records a
   removal; `SetInfo(info)` makes the trailer's `/Info` refer to `info` — the object it refers to takes the value, or a new
   one is added — or removes it for null. A value is kept as given, not copied, and may not be a reference (ISO 32000-1,
-  7.3.10). A number once given by `AddObject` is never given again. The first `AddObject` settles the index as a validation
-  does (#237), so that no object a later rebuild finds takes a number already given.
+  7.3.10). A number once given by `AddObject` is never given again. The first edit of any kind settles the index as a
+  validation does ([#237]), reading the file alone: no read after it rebuilds the index, so no rebuild ever reads an edit —
+  a removed or emptied catalog is never searched past, nor an edited `/Encrypt` judged —, and no object a rebuild finds
+  takes a number already given. `SetInfo` reuses the number `/Info` names only when it holds a dictionary other than the
+  catalog; otherwise it adds one.
 - **The change set's version is what the document reads.** `GetObject`, every reference read from the document — which
   resolves through it since slice 0 ([#191]) —, `Trailer`, `Catalog` and the new `Info` read the change set's value for a
   number it holds: the value under the generation it was given, null under another or once removed. The trailer is
@@ -101,6 +104,7 @@ to be reshaped.
   set's granularity — whole objects — too coarse for its edits.
 
 [#37]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/37
+[#237]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/237
 [#191]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/191
 [#310]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/310
 [#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603

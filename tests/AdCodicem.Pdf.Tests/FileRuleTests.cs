@@ -721,7 +721,7 @@ public class FileRuleTests
         var text = Encoding.Latin1.GetString(PdfTemplate.Build(PdfTemplate.Sound));
         var file = Encoding.Latin1.GetBytes(text[..text.IndexOf("xref\n", StringComparison.Ordinal)]);
         using var document = PdfDocument.Open(file);
-        document.Trailer.Set(PdfName.Root, document.GetObject(1));
+        document.Trailer.SetEntry(PdfName.Root, document.GetObject(1));
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.FileRootDirect);
 

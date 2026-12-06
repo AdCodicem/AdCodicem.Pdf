@@ -295,11 +295,108 @@ public class ChangeSetTests
     [Fact]
     public void An_added_object_is_numbered_past_the_free_entries_of_the_file()
     {
-        var bytes = Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(SmallDocument()).Replace("/Size 4", "/Size 4", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(bytes);
-        var highest = document.ObjectNumbers.Max();
+        // The table's rows run to 6, objects 4 and 5 free: a new object takes 7, past the free rows, not 4.
+        var text = Encoding.ASCII.GetString(SmallDocument());
+        var rows = "0000000000 00000 f \n0000000000 00000 f \n0000000000 00000 f \n";
+        text = text.Replace("xref\n0 4\n", "xref\n0 7\n", StringComparison.Ordinal);
+        text = text.Replace("trailer", rows + "trailer", StringComparison.Ordinal).Replace("/Size 4", "/Size 7", StringComparison.Ordinal);
+        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text));
+        document.ObjectNumbers.Should().Contain(6);
 
-        document.AddObject(PdfBoolean.True).Id.Number.Should().Be(highest + 1);
+        document.AddObject(PdfBoolean.True).Id.Number.Should().Be(7);
+    }
+
+    [Fact]
+    public void The_first_edit_settles_the_index_so_no_rebuild_after_it_reads_an_edit()
+    {
+        // Every row lies past the end of the file: the first edit rebuilds the index from the file, before it records anything. The
+        // catalog it then removes stays removed: no later read rebuilds the index and searches for another catalog.
+        using var document = PdfDocument.Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .WithObject(3, "<< /Type /Catalog /Pages 2 0 R /Stale true >>")
+            .BuildClassic(rootNumber: 1, offsetError: 100_000));
+
+        document.RemoveObject(new PdfObjectId(1));
+
+        document.WasRepaired.Should().BeTrue();
+        document.GetObject(2).Should().BeOfType<PdfDictionary>();
+        document.GetObject(3).Should().BeOfType<PdfDictionary>();
+        document.Catalog.Should().BeNull();
+        ((PdfReference)document.Trailer[PdfName.Root]!).Id.Number.Should().Be(1);
+        document.Diagnostics.Contains(PdfDiagnosticCodes.TrailerRootRecovered).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_info_set_after_a_rebuild_is_set_on_the_rebuilt_trailer()
+    {
+        using var document = PdfDocument.Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .BuildClassic(rootNumber: 1, offsetError: 100_000));
+        var info = new PdfDictionary();
+
+        document.SetInfo(info);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Info.Should().BeSameAs(info);
+        document.Catalog!.GetName(PdfName.Type).Should().Be(PdfName.Catalog);
+    }
+
+    [Fact]
+    public void A_first_edit_whose_settling_reaches_a_guard_records_nothing_and_the_next_records()
+    {
+        using var document = PdfDocument.Open(GuardedRebuild(), new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+        var catalog = new PdfDictionary();
+
+        FluentActions.Invoking(() => document.SetObject(new PdfObjectId(1), catalog)).Should().Throw<PdfLimitExceededException>();
+
+        document.Changes.Should().BeNull();
+        document.Catalog.Should().NotBeSameAs(catalog);
+        document.SetObject(new PdfObjectId(1), catalog);
+        document.Catalog.Should().BeSameAs(catalog);
+    }
+
+    [Fact]
+    public void A_validation_that_throws_leaves_the_document_reading_its_change_set_after_it()
+    {
+        using var document = PdfDocument.Open(GuardedRebuild(), new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxIndexEntries = 8 } });
+
+        FluentActions.Invoking(() => new PdfValidator().Validate(document)).Should().Throw<PdfLimitExceededException>();
+
+        var catalog = new PdfDictionary();
+        document.SetObject(new PdfObjectId(1), catalog);
+        document.Catalog.Should().BeSameAs(catalog);
+    }
+
+    [Fact]
+    public void Setting_the_info_of_a_document_whose_info_names_its_catalog_adds_a_dictionary_and_leaves_the_catalog()
+    {
+        var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SmallDocument())
+            .Replace("/Root 1 0 R >>", "/Root 1 0 R /Info 1 0 R >>", StringComparison.Ordinal));
+        using var document = PdfDocument.Open(bytes);
+        var catalog = document.Catalog;
+        var info = new PdfDictionary();
+
+        document.SetInfo(info);
+
+        document.Catalog.Should().BeSameAs(catalog);
+        document.Info.Should().BeSameAs(info);
+        ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number.Should().Be(4);
+    }
+
+    [Fact]
+    public void Setting_the_info_of_a_document_whose_info_names_no_dictionary_adds_one()
+    {
+        var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SmallDocument())
+            .Replace("/Root 1 0 R >>", "/Root 1 0 R /Info 9 0 R >>", StringComparison.Ordinal));
+        using var document = PdfDocument.Open(bytes);
+        var info = new PdfDictionary();
+
+        document.SetInfo(info);
+
+        document.Info.Should().BeSameAs(info);
+        ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number.Should().NotBe(9);
     }
 
     [Fact]
@@ -523,20 +620,6 @@ public class ChangeSetTests
     }
 
     [Fact]
-    public void A_validation_that_throws_leaves_the_document_reading_its_change_set()
-    {
-        using var document = PdfDocument.Open(SmallDocument());
-        var catalog = new PdfDictionary();
-        document.SetObject(new PdfObjectId(1), catalog);
-        var validator = new PdfValidator();
-        _ = validator.Validate(document);
-
-        document.Dispose();
-
-        FluentActions.Invoking(() => validator.Validate(document)).Should().Throw<ObjectDisposedException>();
-    }
-
-    [Fact]
     public void A_validation_leaves_the_document_reading_its_change_set_after_it()
     {
         using var document = PdfDocument.Open(SmallDocument());
@@ -588,6 +671,29 @@ public class ChangeSetTests
         last.Document.Dispose();
         count.Should().Be(edits);
         return allocated;
+    }
+
+    /// <summary>
+    /// A document whose row 5 leads nowhere and which defines ten objects its table does not index: the rebuild that settling
+    /// its index runs reaches a <see cref="PdfReaderLimits.MaxIndexEntries"/> of 8.
+    /// </summary>
+    private static byte[] GuardedRebuild()
+    {
+        var file = new HandWrittenFile();
+        var rows = new Dictionary<int, long>
+        {
+            [1] = file.Object(1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>"),
+            [5] = 9,
+        };
+
+        for (var number = 10; number < 20; number++)
+        {
+            file.Object(number, "(orphan)");
+        }
+
+        file.Table(6, rows, "/Size 6 /Root 1 0 R");
+        return file.Bytes;
     }
 
     /// <summary>A document of three objects: the catalog, an empty page tree, and object 3, its information dictionary or not.</summary>

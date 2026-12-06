@@ -111,7 +111,7 @@ public class HostileInputMemoryTests
         using var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
         var (graph, array) = PlaceFaultUnderTheCatalog(document, fault);
 
-        document.Catalog!.Remove(PdfName.Get("Zz"));
+        document.Catalog!.RemoveEntry(PdfName.Get("Zz"));
         Collect();
 
         array.IsAlive.Should().BeFalse("the search let go of the containers it went through");
@@ -137,7 +137,7 @@ public class HostileInputMemoryTests
                 _ => keyed,
             },
         ]);
-        document.Catalog!.Set(PdfName.Get("Zz"), array);
+        document.Catalog!.SetEntry(PdfName.Get("Zz"), array);
         document.Reader.SettleIndex();
 
         var graph = ObjectGraph.Run(document, PageTreeWalk.Run(document));

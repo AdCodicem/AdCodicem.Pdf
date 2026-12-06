@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -15,7 +16,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal sealed class PdfChangeSet
 {
-    private readonly Dictionary<int, PdfChange> _changes = [];
+    private readonly Dictionary<int, PdfChange> _changes = new(SeededComparer.Instance);
 
     /// <summary>Gets the number of object numbers changed, added or removed.</summary>
     public int Count => _changes.Count;

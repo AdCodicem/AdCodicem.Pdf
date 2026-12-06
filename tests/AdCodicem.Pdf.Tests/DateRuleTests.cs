@@ -297,7 +297,7 @@ public class DateRuleTests
             "<< /Filter /Standard /V 1 /R 2 /O <" + new string('0', 64) + "> /U <" + new string('0', 64) + "> /P -4 >>")
             .Replace("/Root 1 0 R", "/Root 1 0 R /Encrypt 4 0 R /ID [<01> <01>]", StringComparison.Ordinal);
         using var document = PdfDocument.Open(PdfTemplate.Build(template), new PdfReaderOptions { ThrowOnEncrypted = false });
-        document.Trailer.Remove(PdfName.Encrypt);
+        document.Trailer.RemoveEntry(PdfName.Encrypt);
 
         new PdfValidator().Validate(document).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.MetadataDateMalformed);
     }

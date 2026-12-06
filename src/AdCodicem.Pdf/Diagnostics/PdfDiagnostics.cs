@@ -140,7 +140,9 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// <remarks>
     /// For a caller collecting its own diagnostics, in an instance it created — one passed to
     /// <see cref="Objects.PdfStreamDecodingExtensions.Decode"/>, say. A document's own record, <see cref="Documents.PdfDocument.Diagnostics"/>,
-    /// is its reader's alone, and refuses it (#310).
+    /// is its reader's alone, and refuses it (#310); a caller that passes that record to
+    /// <see cref="Objects.PdfStreamDecodingExtensions.Decode"/> has what the decoding reports written into it, as a read of
+    /// the stream by the document would.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The instance is a document's own record.</exception>
     public void Add(PdfDiagnosticSeverity severity, string code, string message, long position = -1)
