@@ -16,11 +16,24 @@ public abstract class PdfFileSource : IDisposable
     /// <summary>Gets the length of the file in bytes.</summary>
     public abstract long Length { get; }
 
-    /// <summary>Reads into <paramref name="buffer"/> from <paramref name="offset"/>, returning the count read.</summary>
+    /// <summary>
+    /// Reads into <paramref name="buffer"/> from <paramref name="offset"/>, returning the count read, from 0 to the length
+    /// of <paramref name="buffer"/>.
+    /// </summary>
     /// <remarks>
+    /// <para>
     /// The reader asks a source only for bytes it holds: <paramref name="offset"/> is at least 0, <paramref name="buffer"/>
     /// is never empty, and the two together end at <see cref="Length"/> at most. A source need not accept any other read,
     /// and may refuse one: none comes from the reader, however damaged the file it reads (#167).
+    /// </para>
+    /// <para>
+    /// A read may give fewer bytes than asked, as a source over a store of blocks or a network may: the reader asks again
+    /// for the rest, from where the read stopped, until it has them all. A read that gives none ends the data there: the
+    /// reader takes the bytes before it as all the source holds from where it asked, as it does for a file that shrank
+    /// while it was open, and reads on as though the file ended there (#52). A count below 0 or above the length of
+    /// <paramref name="buffer"/> breaks this contract, and the read that met it throws
+    /// <see cref="InvalidOperationException"/>.
+    /// </para>
     /// </remarks>
     public abstract int Read(long offset, Span<byte> buffer);
 
@@ -115,6 +128,40 @@ public abstract class PdfFileSource : IDisposable
     }
 
     /// <summary>
+    /// Reads into <paramref name="buffer"/> from <paramref name="offset"/> as far as the source's data goes, and returns the
+    /// count read: <see cref="Read"/> is asked again for what a read left, from where it stopped, until the buffer is full
+    /// or a read gives none, which ends the data there (#52).
+    /// </summary>
+    /// <remarks>
+    /// Each read that goes on fills at least one more byte of <paramref name="buffer"/>, so the reads end by its length.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">A read returned a count below 0 or above what it was asked for.</exception>
+    internal int Fill(long offset, Span<byte> buffer)
+    {
+        var filled = 0;
+
+        while (filled < buffer.Length)
+        {
+            var read = Read(offset + filled, buffer[filled..]);
+
+            if (read == 0)
+            {
+                break;
+            }
+
+            if ((uint)read > (uint)(buffer.Length - filled))
+            {
+                throw new InvalidOperationException(
+                    $"{GetType().Name}.Read returned {read} for a read of {buffer.Length - filled} bytes at {offset + filled}; a source returns from 0 to the bytes asked.");
+            }
+
+            filled += read;
+        }
+
+        return filled;
+    }
+
+    /// <summary>
     /// Returns a view of <paramref name="length"/> bytes at <paramref name="offset"/>, clamped to the file.
     /// The window must be disposed; for a file-backed source it holds a pooled buffer.
     /// </summary>
@@ -133,7 +180,7 @@ public abstract class PdfFileSource : IDisposable
         }
 
         var buffer = ArrayPool<byte>.Shared.Rent(available);
-        var read = Read(offset, buffer.AsSpan(0, available));
+        var read = Fill(offset, buffer.AsSpan(0, available));
         return new PdfWindow(buffer.AsMemory(0, read), offset, buffer);
     }
 

@@ -324,7 +324,7 @@ internal sealed partial class PdfFileReader
     {
         // The chain took the data from within the file, up to a keyword the file holds: the read starts inside it.
         Span<byte> bytes = stackalloc byte[StreamEnds.EndStreamKeyword.Length + 1];
-        var head = bytes[.._source.Read(position, bytes[..(int)Math.Clamp(_source.Length - position, 0, bytes.Length)])];
+        var head = bytes[.._source.Fill(position, bytes[..(int)Math.Clamp(_source.Length - position, 0, bytes.Length)])];
         var endOfLine = head.StartsWith("\n"u8) ? 1 : 0;
 
         if (head[endOfLine..].StartsWith(StreamEnds.EndStreamKeyword))
@@ -334,7 +334,7 @@ internal sealed partial class PdfFileReader
 
         var at = NextSignificant(position);
         Span<byte> keyword = stackalloc byte[StreamEnds.EndStreamKeyword.Length];
-        var read = at < 0 || at >= _source.Length ? 0 : _source.Read(at, keyword[..(int)Math.Min(keyword.Length, _source.Length - at)]);
+        var read = at < 0 || at >= _source.Length ? 0 : _source.Fill(at, keyword[..(int)Math.Min(keyword.Length, _source.Length - at)]);
         return keyword[..read].SequenceEqual(StreamEnds.EndStreamKeyword) ? at : position;
     }
 

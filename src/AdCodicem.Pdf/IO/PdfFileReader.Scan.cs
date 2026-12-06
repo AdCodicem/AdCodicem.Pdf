@@ -1267,7 +1267,7 @@ internal sealed partial class PdfFileReader
         Span<byte> bytes = stackalloc byte[PdfObjectParser.EndObjLookahead];
         var start = Math.Max(0, position - bytes.Length);
         var wanted = (int)(position - start);
-        var read = wanted == 0 ? 0 : _source.Read(start, bytes[..wanted]);
+        var read = wanted == 0 ? 0 : _source.Fill(start, bytes[..wanted]);
         _scanKindBytes += read;
 
         if (read < wanted)
@@ -1321,7 +1321,7 @@ internal sealed partial class PdfFileReader
 
         ReadOnlySpan<byte> held = dataStart >= windowStart && dataStart - windowStart + wanted <= span.Length
             ? span.Slice((int)(dataStart - windowStart), wanted)
-            : bytes[.._source.Read(dataStart, bytes[..wanted])];
+            : bytes[.._source.Fill(dataStart, bytes[..wanted])];
         var start = 0;
 
         while (start < held.Length && PdfCharacters.IsWhitespace(held[start]))
@@ -1840,7 +1840,7 @@ internal sealed partial class PdfFileReader
         }
 
         Span<byte> bytes = stackalloc byte[PdfObjectParser.EndObjLookahead];
-        var held = bytes[.._source.Read(dataEnd, bytes[..(int)remaining])];
+        var held = bytes[.._source.Fill(dataEnd, bytes[..(int)remaining])];
         var start = 0;
 
         while (start < held.Length && PdfCharacters.IsWhitespace(held[start]))
@@ -1866,7 +1866,7 @@ internal sealed partial class PdfFileReader
         var wanted = (int)(until - start);
         ReadOnlySpan<byte> held = start >= windowStart && start - windowStart + wanted <= span.Length
             ? span.Slice((int)(start - windowStart), wanted)
-            : bytes[.._source.Read(start, bytes[..wanted])];
+            : bytes[.._source.Fill(start, bytes[..wanted])];
         var marker = held.LastIndexOf(EndOfFileMarker);
         var keyword = held[..Math.Max(0, marker)].LastIndexOf(StartXRefKeyword);
 
@@ -2016,7 +2016,7 @@ internal sealed partial class PdfFileReader
         var wanted = (int)Math.Min(bytes.Length, _source.Length - position);
         ReadOnlySpan<byte> held = position >= windowStart && position - windowStart + wanted <= span.Length
             ? span.Slice((int)(position - windowStart), wanted)
-            : bytes[.._source.Read(position, bytes[..wanted])];
+            : bytes[.._source.Fill(position, bytes[..wanted])];
         var lexer = new PdfLexer(held);
         var first = lexer.Read();
 
@@ -2132,7 +2132,7 @@ internal sealed partial class PdfFileReader
         var wanted = (int)Math.Min(bytes.Length, _source.Length - declaredEnd);
         ReadOnlySpan<byte> held = declaredEnd >= windowStart && declaredEnd - windowStart + wanted <= span.Length
             ? span.Slice((int)(declaredEnd - windowStart), wanted)
-            : bytes[.._source.Read(declaredEnd, bytes[..wanted])];
+            : bytes[.._source.Fill(declaredEnd, bytes[..wanted])];
 
         if (StreamEnds.ReadEnd(held, declaredEnd + held.Length >= _source.Length).Kind == StreamEndKind.EndStream)
         {
@@ -2186,7 +2186,7 @@ internal sealed partial class PdfFileReader
 
         ReadOnlySpan<byte> held = start >= windowStart && start - windowStart + wanted <= span.Length
             ? span.Slice((int)(start - windowStart), wanted)
-            : bytes[.._source.Read(start, bytes[..wanted])];
+            : bytes[.._source.Fill(start, bytes[..wanted])];
 
         if (held.Length < wanted)
         {
@@ -2236,7 +2236,7 @@ internal sealed partial class PdfFileReader
         var wanted = (int)Math.Min(bytes.Length, _source.Length - declaredEnd);
         ReadOnlySpan<byte> held = declaredEnd >= windowStart && declaredEnd - windowStart + wanted <= span.Length
             ? span.Slice((int)(declaredEnd - windowStart), wanted)
-            : bytes[.._source.Read(declaredEnd, bytes[..wanted])];
+            : bytes[.._source.Fill(declaredEnd, bytes[..wanted])];
         var lexer = new PdfLexer(held, StreamEnds.SkipGap(held, 0));
         var number = lexer.Read();
         var generation = lexer.Read();
@@ -2307,7 +2307,7 @@ internal sealed partial class PdfFileReader
         var wanted = (int)Math.Min(bytes.Length, _source.Length - declaredEnd);
         ReadOnlySpan<byte> held = declaredEnd >= windowStart && declaredEnd - windowStart + wanted <= span.Length
             ? span.Slice((int)(declaredEnd - windowStart), wanted)
-            : bytes[.._source.Read(declaredEnd, bytes[..wanted])];
+            : bytes[.._source.Fill(declaredEnd, bytes[..wanted])];
         return StreamEnds.ReadEnd(held, declaredEnd + held.Length >= _source.Length).Kind == StreamEndKind.None
             ? declaredEnd + StreamEnds.SkipGap(held, 0)
             : -1;
@@ -2966,7 +2966,7 @@ internal sealed partial class PdfFileReader
             }
             else
             {
-                read = _source.Read(dataEnd, tail[..length]);
+                read = _source.Fill(dataEnd, tail[..length]);
             }
 
             var end = StreamEnds.ReadEnd(tail[..read], dataEnd + read >= _source.Length);
@@ -3240,7 +3240,7 @@ internal sealed partial class PdfFileReader
         var markerEnd = marker + EndOfFileMarker.Length;
         var wanted = (int)Math.Min(after.Length, _source.Length - (position + markerEnd));
         var held = markerEnd + wanted <= bytes.Length;
-        ReadOnlySpan<byte> following = held ? bytes.Slice(markerEnd, wanted) : after[.._source.Read(position + markerEnd, after[..wanted])];
+        ReadOnlySpan<byte> following = held ? bytes.Slice(markerEnd, wanted) : after[.._source.Fill(position + markerEnd, after[..wanted])];
         _scanLengthBytes += held || !counted ? 0 : wanted;
         var endStream = following.IndexOf(StreamEnds.EndStreamKeyword);
         return endStream < 0 || HoldsObjToken(following[..endStream], 0, endStream);
@@ -3284,7 +3284,7 @@ internal sealed partial class PdfFileReader
         var wanted = (int)Math.Min(bytes.Length, _source.Length - dataEnd);
         ReadOnlySpan<byte> held = dataEnd >= windowStart && dataEnd - windowStart + wanted <= span.Length
             ? span.Slice((int)(dataEnd - windowStart), wanted)
-            : bytes[.._source.Read(dataEnd, bytes[..wanted])];
+            : bytes[.._source.Fill(dataEnd, bytes[..wanted])];
         _scanLengthBytes += wanted;
         var end = StreamEnds.ReadEnd(held, dataEnd + held.Length >= _source.Length);
 
@@ -3321,7 +3321,7 @@ internal sealed partial class PdfFileReader
         var wanted = (int)Math.Min(bytes.Length, _source.Length - position);
         ReadOnlySpan<byte> held = position >= windowStart && position - windowStart + wanted <= span.Length
             ? span.Slice((int)(position - windowStart), wanted)
-            : bytes[.._source.Read(position, bytes[..wanted])];
+            : bytes[.._source.Fill(position, bytes[..wanted])];
         var lexer = new PdfLexer(held);
         var number = lexer.Read();
         var generation = lexer.Read();
@@ -3372,7 +3372,7 @@ internal sealed partial class PdfFileReader
         }
 
         Span<byte> bytes = stackalloc byte[PdfObjectParser.EndObjLookahead];
-        var read = _source.Read(position, bytes[..(int)Math.Min(bytes.Length, _source.Length - position)]);
+        var read = _source.Fill(position, bytes[..(int)Math.Min(bytes.Length, _source.Length - position)]);
         var end = StreamEnds.ReadEnd(bytes[..read], position + read >= _source.Length);
 
         // The keyword glued to a run of regular characters longer than the read ends where the run does, read on with the
