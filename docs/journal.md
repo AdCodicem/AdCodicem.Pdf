@@ -7,6 +7,32 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-06 — M03: text strings and the closed object model ([#36], [#483])
+
+- **The maintainer's decision.** `PdfObject` becomes `closed` (C# 15), recorded in ADR 58; the seven internal switches
+  that ended in `_ =>` name their last cases, each exactly the kinds the discard caught. The type stays `abstract` in
+  metadata, marked with `IsClosedTypeAttribute`; the public API baseline records it.
+- **Delivered.** `PdfString.ToText` reads a text string in the encoding its first bytes select: UTF-16BE after `FE FF`,
+  UTF-16LE after `FF FE`, UTF-8 after `EF BB BF`, otherwise full PDFDocEncoding (Annex D), its 40 codes outside Latin-1
+  read as Table D.2 gives them. Language escapes are removed from UTF-16 and UTF-8 text; nothing throws, an ill-formed
+  part reading as U+FFFD. `PdfTextDecoder`, a `ref struct`, reads one scalar value at a time, allocating nothing;
+  `ToString` counts the whole as it reads and keeps what it shows. `FromText` writes PDFDocEncoding when every character
+  has a defined code and the first bytes would not read as a mark, UTF-16BE otherwise — the encoder slice 8 needs.
+- **Chosen without asking.** An undefined PDFDocEncoding code reads as the character of its own number, as Latin-1 reads
+  it (the table says nothing of readers); the encoder never writes one. A language escape is one to four code units
+  between its two U+001B — the standard's packed codes or a character a unit —, any other U+001B text.
+- **Proved.** `TextStringTests` (every code of Table D.2, each mark, ill-formed UTF-8 and UTF-16, escapes in each
+  encoding, the corpus's accented `/Info` and outline titles), two FsCheck properties (the encoder's round trip; any
+  bytes decode and are described as read). The committed corpus holds UTF-16 text only: PDFDocEncoding outside Latin-1,
+  UTF-8 and escapes rest on unit tests, as M03.md's corpus table records. 13,336 unit tests passed, 24 skipped.
+- **Review and mutation** ([#617]). One round of three lenses (ADR 54): no blocker, no major; the minor — an escape
+  unbounded, which took an ANSI sequence's word with it — fixed by bounding it, and the nits in a final pass. Mutation
+  over the defenses added: 23 mutants, 22 killed as the tests stood, the survivor (U+009F, undefined, encodable if the
+  encoder's gate slipped) killed by a test added; the bound on `ToText`'s second pass, which only a caller rewriting its
+  own array from another thread reaches, classed equivalent, checked by a second agent.
+- **For callers.** `FromText` writes `é` in one byte, no longer four; a switch over `PdfObject` naming the ten types is
+  exhaustive.
+
 ## 2026-12-06 — M03 slice 1: serialization ([#599])
 
 - **The maintainer's decision.** What no output holds is refused with a new public exception, `PdfWriteException`,
@@ -2912,3 +2938,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
+[#36]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/36
+[#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
