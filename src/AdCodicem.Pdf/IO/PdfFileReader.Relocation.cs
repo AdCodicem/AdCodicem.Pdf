@@ -1047,7 +1047,7 @@ internal sealed partial class PdfFileReader
     /// takes between objects, or that lie past the memo (<see cref="PlaceAheadOfRaw"/>), and a section found there is
     /// unconfirmed (<see cref="ScannedPlaceKind.Raw"/>). The memo holds every place the scan takes only before
     /// <see cref="ScanMemo.WholeUntil"/> — short of the places it could hold, and of the last object the scan passed
-    /// before the end of a read that the source answered with fewer bytes than asked, and, where either came while it
+    /// before where the source's data ends, short of the length it gives, and, where either came while it
     /// awaited a stream's length's object, of that stream's data —: a place at or past there is tried
     /// without its word, the guard reached once the search tries it, within <see cref="MaxRelocationCandidates"/>, not for
     /// a place that bound leaves untried, and only where the memo's bound alone keeps it from answering
@@ -1137,8 +1137,7 @@ internal sealed partial class PdfFileReader
     /// searched, the end of line before it is looked for within <see cref="LineStartSearchLength"/> bytes before them, read
     /// again with them as far as the source gives them, and the line is lexed from its start: a comment whose <c>%</c>, or a
     /// string whose <c>(</c>, lies before the bytes searched is seen. Where none lies within them, and the file starts
-    /// farther back, the line test cannot tell. A place the bytes given end at or before declares nothing: a source that
-    /// gives fewer bytes than asked is at the end of the file there (#52), and a token starts at the place only where its
+    /// farther back, the line test cannot tell. A place the bytes given end at or before declares nothing: the source's data ends there (#52), and a token starts at the place only where its
     /// first byte is given, which, with the bytes before it, tells whether one does.
     /// Stream data, or a string, that an earlier line opened is not seen. The bytes lexed run from the line's start to the
     /// end of the first token that ends past the place — through the comment that holds it and the white space and comments

@@ -9,6 +9,11 @@ namespace AdCodicem.Pdf.Tests;
 /// gives none, which ends the data there for that read, so that the reader takes the bytes it was given as all the file
 /// holds there.
 /// </summary>
+/// <remarks>
+/// Without <paramref name="servesRest"/>, the data ends where each cut read ends and goes on for the next read, which
+/// <see cref="PdfFileSource.Read"/>'s contract does not allow: it stands for a source whose end moves, and holds the
+/// reader's bounds and decisions there, as the tests written before #52 do.
+/// </remarks>
 /// <param name="data">The file.</param>
 /// <param name="cap">The most bytes a read gives.</param>
 /// <param name="servesRest">Whether the read that asks for the rest of one the cap cut gives it.</param>

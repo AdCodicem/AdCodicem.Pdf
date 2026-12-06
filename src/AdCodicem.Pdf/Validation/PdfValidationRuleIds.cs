@@ -122,7 +122,7 @@ public static class PdfValidationRuleIds
     /// stream of <c>/Type /EmbeddedFile</c>, or data that starts with <c>%PDF-</c> or <c>%FDF-</c> —, short of where its
     /// own length ends it; or past a string that runs past its object —, or past where what that scan keeps is whole —
     /// past the places it records within <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/>, or past the last
-    /// object it passed before the end of a read that a source answered with fewer bytes than asked, or, where either
+    /// object it passed before where a source's data ends, short of the length it gives, or, where either
     /// ends what it keeps while it awaits the object of a stream's indirect <c>/Length</c>, past that stream's data's
     /// start. <see cref="PdfValidationSeverity.Error"/>.
     /// </summary>
@@ -198,8 +198,7 @@ public static class PdfValidationRuleIds
     /// string as a load reads the bytes from there; in the data of an attached file
     /// (<see cref="XRefSectionUnconfirmed"/>), short of where its own length ends it; or past a string that runs past its
     /// object —, or past where what that scan keeps is whole — past the places it records within
-    /// <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/>, or past the last object it passed before the end of a
-    /// read that a source answered with fewer bytes than asked, or, where either ends what it keeps while it awaits the
+    /// <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/>, or past the last object it passed before where a source's data ends, short of the length it gives, or, where either ends what it keeps while it awaits the
     /// object of a stream's indirect <c>/Length</c>, past that stream's data's start. Where the offset cuts a number —
     /// a digit before it, a digit or a sign at it — and a header of the object is written there, glued to the digits before
     /// it, which the reader cannot tell from an offset that lands inside another header's number, the reader takes the

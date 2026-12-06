@@ -15,7 +15,7 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class ShortReadTests
 {
-    /// <summary>How many reads an opening and a read of every object may make of a file of a few hundred bytes.</summary>
+    /// <summary>How many reads an opening and a read of every object may make of a file of 64 KB at most.</summary>
     private const int ReadBudget = 100_000;
 
     public static TheoryData<string> CorpusDocuments => new(Corpus.Paths);
@@ -24,7 +24,7 @@ public class ShortReadTests
     [MemberData(nameof(CorpusDocuments))]
     public void A_source_whose_reads_give_fewer_bytes_than_asked_reads_as_one_that_gives_them_all(string file)
     {
-        // A read that gives part of what it was asked for is asked again for the rest: a source over blocks of 4,093 bytes,
+        // A read that gives part of what it was asked for is asked again for the rest: a source capped at 4,093 bytes a read,
         // and one that gives a third of each read, serve every document of the corpus as the whole file does, its objects,
         // its streams' data and its reports alike.
         var entry = Corpus.Get(file);
@@ -39,12 +39,12 @@ public class ShortReadTests
 
     [Theory]
     [MemberData(nameof(MemoShapes))]
-    public void A_scan_memo_made_through_a_source_over_blocks_holds_and_blames_what_one_made_from_whole_reads_does(string shape, bool bounded)
+    public void A_scan_memo_made_through_a_capped_source_holds_and_blames_what_one_made_from_whole_reads_does(string shape, bool bounded)
     {
         // The shapes in which a read the source gave short misled the memo (#367): the search for an attached form's first
         // endstream took a short window for no endstream to the end of the file, and held its places as taken between
         // objects; and the memo's bound was blamed for a header a short read kept it from answering, or the reverse. Read
-        // again for the rest, a source over blocks serves each of them as the whole file does: the object near its row,
+        // again for the rest, a capped source serves each of them as the whole file does: the object near its row,
         // the memo's extent, the validator's findings and the reports, its bound at ten places or at the default.
         var (file, options, cap, asked) = MemoShape(shape, bounded);
 
@@ -76,14 +76,16 @@ public class ShortReadTests
 
     [Theory]
     [MemberData(nameof(StoppedTables))]
-    public void A_source_whose_data_ends_before_its_length_ends_every_search_where_its_data_ends(string shape, string guard)
+    public void A_source_whose_data_ends_before_its_length_ends_every_search(string shape)
     {
         // The search for a classic table's trailer past the rows a guard left unread, given a window shorter than asked,
         // looked at the same window again forever (#331). Whatever read the data is cut on, and wherever it is cut, opening
         // the file and reading every object end, within a bound of reads, refused as no PDF at most.
+        var linked = StoppedSectionFiles.Stopped("/Prev {older} /XRefStm {older}").File;
         var (file, options) = shape switch
         {
-            "table linking an older table twice" => (StoppedSectionFiles.Stopped("/Prev {older} /XRefStm {older}").File, StoppedSectionFiles.Guard(guard)),
+            "a table linking an older table twice, its rows past the guard" => (linked, StoppedSectionFiles.Guard("table rows")),
+            "a table linking an older table twice, its index past the guard" => (linked, StoppedSectionFiles.Guard("table index")),
             _ => (StoppedSectionFiles.CutBeforeItsRows("{self}", updated: true).File, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 150 } }),
         };
 
@@ -92,11 +94,11 @@ public class ShortReadTests
 
     [Theory]
     [MemberData(nameof(SmallCorpusDocuments))]
-    public void A_corpus_document_whose_data_ends_before_its_length_is_read_to_where_its_data_ends(string file)
+    public void A_corpus_document_whose_source_s_data_ends_before_its_length_ends_every_search(string file)
     {
-        // Every search the reader makes over a document of the corpus of 64 KB at most, its rebuild's among them, ends where
-        // the data ends,
-        // cut on any read it makes, at the read, a byte either side, or about the edge of a classic table's search (#331).
+        // Every search the reader makes over a document of the corpus of 64 KB at most, its rebuild's among them, ends with
+        // the data cut on any read it makes, at the read, a byte either side, or about the edge of a classic table's search
+        // (#331).
         var entry = Corpus.Get(file);
         EndsEverySearch(Corpus.Read(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false }, [-1, 0, 1, 32, 33]);
     }
@@ -104,16 +106,14 @@ public class ShortReadTests
     public static TheoryData<string> SmallCorpusDocuments =>
         new(Corpus.PathsWhere(document => new FileInfo(Corpus.PathOf(document.File)).Length <= 64 * 1024));
 
-    public static TheoryData<string, string> StoppedTables => new()
-    {
-        { "table linking an older table twice", "table rows" },
-        { "table linking an older table twice", "table index" },
-        { "table cut before its rows, under an update", "table rows" },
-    };
+    public static TheoryData<string> StoppedTables => new(
+        "a table linking an older table twice, its rows past the guard",
+        "a table linking an older table twice, its index past the guard",
+        "a table cut before its rows, under an update, its rows past a section's bound of 150 bytes");
 
     /// <summary>
     /// The file of one of <see cref="MemoShapes"/>, the options it is read under — the memo's bound at ten places where
-    /// <paramref name="bounded"/>, at the default otherwise —, the most bytes a read of the source over blocks gives, and
+    /// <paramref name="bounded"/>, at the default otherwise —, the most bytes a read of the capped source gives, and
     /// the object whose row lies 3 bytes off its header.
     /// </summary>
     private static (byte[] File, PdfReaderOptions? Options, int Cap, int Asked) MemoShape(string shape, bool bounded)

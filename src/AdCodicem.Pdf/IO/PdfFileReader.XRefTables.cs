@@ -212,7 +212,7 @@ internal sealed partial class PdfFileReader
     /// <param name="span">The bytes the probe read, from the position probed.</param>
     /// <param name="at">Where the first token starts in <paramref name="span"/>.</param>
     /// <param name="start">Where the first token starts in the file.</param>
-    /// <param name="endOfData">Whether the probe holds the end of the data, the source giving fewer bytes than asked.</param>
+    /// <param name="endOfData">Whether the probe holds the end of the source's data, its window shorter than asked.</param>
     private static long ProbedNumberEnd(ReadOnlySpan<byte> span, int at, long start, bool endOfData)
     {
         if (at >= span.Length)
@@ -793,7 +793,7 @@ internal sealed partial class PdfFileReader
                 section.TrailerFault = XRefTrailerFault.Missing;
             }
 
-            section.TrailerPosition = stray >= 0 ? stray : end;
+            section.TrailerPosition = stray >= 0 ? stray : _source.Length;
             return null;
         }
 

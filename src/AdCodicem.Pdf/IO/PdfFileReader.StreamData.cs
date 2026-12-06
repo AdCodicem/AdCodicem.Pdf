@@ -1480,8 +1480,8 @@ internal sealed partial class PdfFileReader
     /// before it — comment lines between its tokens, which may hold <c>endobj</c> (#261) — is judged with the tail as it
     /// stood at its start, so that what the data ends at, and whether an <c>endobj</c> was seen before it, does not depend
     /// on where the reads part the data (<see cref="EndObjTailCopies"/>). That holds of windows of more than
-    /// <see cref="EndStreamSearchOverlap"/> bytes, short or not: one of no more, which a source may give short before the
-    /// end of the file (#52), makes the next start a byte past its own start, repeating less of it than the overlap, so
+    /// <see cref="EndStreamSearchOverlap"/> bytes, short or not: one of no more, which a source gives only where its data ends before the end of the
+    /// file (#52), or whose end moves, makes the next start a byte past its own start, repeating less of it than the overlap, so
     /// that a keyword or a header no window then holds whole, or the end of line before a keyword, may be missed, a keyword
     /// in a comment among them, and the search may end elsewhere; but once a window has held a keyword in a comment whole
     /// and it waits, it is decided as whole windows decide it, however short the reads after it.

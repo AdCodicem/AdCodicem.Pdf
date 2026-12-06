@@ -3360,7 +3360,8 @@ internal sealed partial class PdfFileReader
     /// Gives where the token that starts at <paramref name="position"/> ends, the <c>endstream</c> keyword a stream's data
     /// ends at, whole as a load lexes it — "endstreamx" too —; -1 where the bytes show that none starts; or
     /// <see cref="EndStreamUndecided"/> where they do not tell (<see cref="RegularRunEnd"/>, its reads counted in
-    /// <paramref name="spent"/>, which <paramref name="bound"/> bounds): a short read is not taken for a stream that lost
+    /// <paramref name="spent"/>, which <paramref name="bound"/> bounds): a read cut short where the
+    /// source's data ends is not taken for a stream that lost
     /// its <c>endstream</c>, past whose data a load ends elsewhere the memo would count places as taken between objects
     /// (#52).
     /// </summary>
@@ -4120,8 +4121,8 @@ internal sealed partial class PdfFileReader
                     var buffered = extent.DataStart >= windowStart && extent.DataStart - windowStart < span.Length
                         ? span[(int)(extent.DataStart - windowStart)..]
                         : [];
-                    // Where a load ends the data lies before its first endstream, but where a source gives the load's search
-                    // reads too short to hold that keyword whole, which the scan's piece holds (#52).
+                    // Where a load ends the data lies before its first endstream, but where the load's search reads end short
+                    // of that keyword whole, at a source whose end moves, the scan's piece holds it (#52).
                     var end = reader.FindEndStream(extent.DataStart, buffered, ref this);
 
                     if (intact)
