@@ -31,14 +31,3 @@ public sealed class VeraPdfContainer(RefereeOutput output) : RefereeContainerBas
         .WithCommand("sleep infinity")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted([VeraPdf, "--version"], wait => wait.WithTimeout(StartTimeout)));
 }
-
-/// <summary>Shares one veraPDF container across the integration suite.</summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage(
-    "Naming",
-    "CA1711:Identifiers should not have incorrect suffix",
-    Justification = "xUnit collection definitions are named after the collection they define.")]
-[CollectionDefinition(Name)]
-public sealed class VeraPdfCollection : ICollectionFixture<VeraPdfContainer>
-{
-    public const string Name = "verapdf-referee";
-}

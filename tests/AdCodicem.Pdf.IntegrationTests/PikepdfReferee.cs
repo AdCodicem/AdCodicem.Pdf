@@ -18,7 +18,8 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     /// of the same type and value — names, strings and stream data byte for byte, stream data as stored, encoded;
     /// numbers by type and value; a stream's dictionary without <c>/Length</c>. An object direct on one side and indirect
     /// on the other differs; a null is a null however it is reached, and a dictionary entry whose value is null is one
-    /// that does not exist (ISO 32000-2, 7.3.7 and 7.3.10).
+    /// that does not exist (ISO 32000-2, 7.3.7 and 7.3.10). The graphs compared are the ones qpdf recovers: what it had to
+    /// repair in each is in the answer, and a sound output is one with no warning (<see cref="PikepdfIsomorphism"/>).
     /// </remarks>
     public async Task<PikepdfIsomorphism> AreIsomorphicAsync(string first, string second)
     {
@@ -27,7 +28,9 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         return new PikepdfIsomorphism(
             root.GetProperty("isomorphic").GetBoolean(),
             root.GetProperty("objects").GetInt32(),
-            root.GetProperty("difference").GetString());
+            root.GetProperty("difference").GetString(),
+            Strings(root.GetProperty("warningsA")),
+            Strings(root.GetProperty("warningsB")));
     }
 
     /// <summary>Reads a document's header version, its developer extension level and its XMP packet's properties.</summary>
@@ -42,7 +45,8 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
             xmp.Add(property.Name, property.Value.Clone());
         }
 
-        return new PikepdfDescription(root.GetProperty("version").GetString()!, root.GetProperty("extensionLevel").GetInt32(), xmp);
+        return new PikepdfDescription(
+            root.GetProperty("version").GetString()!, root.GetProperty("extensionLevel").GetInt32(), xmp, Strings(root.GetProperty("warnings")));
     }
 
     /// <summary>Reads an object's value in qpdf's JSON (version 2): names as <c>/Name</c>, references as <c>n g R</c>.</summary>
@@ -59,6 +63,18 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     public async Task RewriteAsync(string source, string destination)
     {
         using var _ = await RunAsync("rewrite", container.Map(source), container.Map(destination)).ConfigureAwait(false);
+    }
+
+    private static List<string> Strings(JsonElement array)
+    {
+        var strings = new List<string>();
+
+        foreach (var value in array.EnumerateArray())
+        {
+            strings.Add(value.GetString()!);
+        }
+
+        return strings;
     }
 
     private async Task<JsonDocument> RunAsync(params string[] arguments)

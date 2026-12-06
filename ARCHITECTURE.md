@@ -116,7 +116,10 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **The integration tests' referees** run in containers and are never linked, packed or distributed
   ([ADR 27](docs/adr/0027-integration-tests-run-the-referees-in-containers.md), `docs/corpus.md`, *The referees*):
   qpdf (Apache-2.0), poppler (GPL-2.0 or later), MuPDF's `mutool` (AGPL-3.0) and NSS's `certutil` (MPL-2.0) from Alpine
-  3.21's packages; pikepdf (MPL-2.0) and pyHanko (MIT), with what they depend on, at the exact versions
+  3.21's packages, with Python (PSF-2.0) and tzdata (public domain); pikepdf (MPL-2.0) and pyHanko (MIT), with what they
+  depend on — cryptography (Apache-2.0 or BSD), certifi (MPL-2.0), pillow (MIT-CMU), lxml, idna and pycparser (BSD),
+  aiohttp and its companions, packaging and frozenlist (Apache-2.0), typing_extensions and aiohappyeyeballs (PSF-2.0),
+  the rest MIT —, at the exact versions
   `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or
   MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest. Renovate updates the requirements file.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed

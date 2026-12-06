@@ -10,7 +10,9 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <remarks>
 /// The isomorphism is itself checked against a writer we did not write: qpdf's own full rewrite of each document, whose
 /// objects it renumbers, must come back isomorphic — except where qpdf changes the graph, each named with what it
-/// changes — and two different documents must not.
+/// changes —; and small files built here hold each of its checks to a difference it must see — an object shared or
+/// copied, direct or indirect, stream data — and to a damaged copy it reads as the same graph, with qpdf's repair in
+/// the answer.
 /// </remarks>
 [Collection(PythonRefereeCollection.Name)]
 public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
@@ -38,6 +40,7 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
 
         answer.IsIsomorphic.Should().BeTrue($"{file} parts from itself at {answer.Difference}");
         answer.ObjectsPaired.Should().BePositive();
+        answer.SecondWarnings.Should().Equal(answer.FirstWarnings);
     }
 
     [Theory]
@@ -70,6 +73,64 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
 
         answer.IsIsomorphic.Should().BeFalse();
         answer.Difference.Should().StartWith("trailer/Root");
+    }
+
+    [Fact]
+    public async Task A_copy_whose_offsets_are_wrong_is_isomorphic_but_reported_repaired()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var sound = Write("sound.pdf", TwoPages(sharedResources: true).BuildClassic(1));
+        var shifted = Write("shifted-offsets.pdf", TwoPages(sharedResources: true).BuildClassic(1, offsetError: 3));
+
+        var answer = await _pikepdf.AreIsomorphicAsync(sound, shifted);
+
+        // qpdf rebuilds the table and serves the same graph: only the warnings tell the damage.
+        answer.IsIsomorphic.Should().BeTrue();
+        answer.FirstWarnings.Should().BeEmpty();
+        answer.SecondWarnings.Should().Contain(warning => warning.Contains("reconstruct cross-reference table", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_object_shared_is_not_two_copies_of_it()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var shared = Write("shared.pdf", TwoPages(sharedResources: true).BuildClassic(1));
+        var copies = Write("copies.pdf", TwoPages(sharedResources: false).BuildClassic(1));
+
+        var answer = await _pikepdf.AreIsomorphicAsync(shared, copies);
+
+        answer.IsIsomorphic.Should().BeFalse();
+        answer.Difference.Should().Contain("pairs with");
+    }
+
+    [Fact]
+    public async Task An_object_written_direct_is_not_the_same_object_written_indirect()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var indirect = Write("indirect.pdf", OnePage("/Resources 4 0 R", "BT ET").WithObject(4, "<< /ProcSet [/PDF] >>").BuildClassic(1));
+        var direct = Write("direct.pdf", OnePage("/Resources << /ProcSet [/PDF] >>", "BT ET").BuildClassic(1));
+
+        var answer = await _pikepdf.AreIsomorphicAsync(indirect, direct);
+
+        answer.IsIsomorphic.Should().BeFalse();
+        answer.Difference.Should().EndWith("/Resources: direct on one side, indirect on the other");
+    }
+
+    [Fact]
+    public async Task Streams_whose_data_differ_are_not_the_same_stream()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var first = Write("data-first.pdf", OnePage("/Resources << >>", "BT ET").BuildClassic(1));
+        var second = Write("data-second.pdf", OnePage("/Resources << >>", "BT  ET").BuildClassic(1));
+
+        var answer = await _pikepdf.AreIsomorphicAsync(first, second);
+
+        answer.IsIsomorphic.Should().BeFalse();
+        answer.Difference.Should().EndWith("/Contents: stream data differ");
     }
 
     [Theory]
@@ -113,6 +174,29 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
         catalog.GetProperty("/Type").GetString().Should().Be("/Catalog");
         catalog.GetProperty("/Pages").GetString().Should().Be("5 0 R");
         catalog.GetProperty("/OutputIntents").ValueKind.Should().Be(JsonValueKind.Array);
+    }
+
+    /// <summary>Two pages whose resources are one object both name, or one copy each.</summary>
+    private static TestPdfBuilder TwoPages(bool sharedResources) => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources 4 0 R >>")
+        .WithObject(4, "<< /ProcSet [/PDF] >>")
+        .WithObject(5, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources {(sharedResources ? 4 : 6)} 0 R >>")
+        .WithObject(6, "<< /ProcSet [/PDF] >>");
+
+    /// <summary>One page with the given resources entry and content.</summary>
+    private static TestPdfBuilder OnePage(string resources, string content) => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] {resources} /Contents 5 0 R >>")
+        .Stream(5, string.Empty, content);
+
+    private string Write(string name, byte[] bytes)
+    {
+        var path = output.PathOf(name);
+        File.WriteAllBytes(path, bytes);
+        return path;
     }
 
     private static TheoryData<string> Theory(IReadOnlyList<string> paths)

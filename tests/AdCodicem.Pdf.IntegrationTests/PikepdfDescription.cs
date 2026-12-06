@@ -7,4 +7,6 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <param name="ExtensionLevel">The level of the catalog's Adobe developer extension, 0 when there is none.</param>
 /// <param name="Xmp">The XMP packet's properties, keyed by qualified name — <c>{http://purl.org/dc/elements/1.1/}title</c>
 /// —, each a string, a list of strings, or null; empty when the document has no packet.</param>
-public sealed record PikepdfDescription(string Version, int ExtensionLevel, IReadOnlyDictionary<string, JsonElement> Xmp);
+/// <param name="Warnings">What qpdf repaired to read the document, empty for a sound file.</param>
+public sealed record PikepdfDescription(
+    string Version, int ExtensionLevel, IReadOnlyDictionary<string, JsonElement> Xmp, IReadOnlyList<string> Warnings);

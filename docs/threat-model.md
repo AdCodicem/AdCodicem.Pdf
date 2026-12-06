@@ -666,7 +666,8 @@ reaches it.
   every int and the end-of-file rule; 200 cases per commit with a fixed seed, 50,000 a night seeded from the run number.
 - **Referees**: qpdf, in a container, judges the corpus as we do (`QpdfRefereeTests`, `FlateRefereeTests`,
   `StreamLengthRefereeTests`, `ValidationRefereeTests`); poppler, MuPDF, pikepdf, pyHanko and veraPDF, in containers
-  too, hold what the writer makes to what it read (`docs/corpus.md`, *The referees*).
+  too, pin their answers on the committed originals, the baseline M03's round trips will be held to (`docs/corpus.md`,
+  *The referees*).
 
 What none of them reaches is the subject of the gaps below. A mutation never makes a file longer, so nothing
 size-dependent is fuzzed: the guards, the budgets, the rebuild's pieces. The byte buffers the lexer and parser

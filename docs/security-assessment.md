@@ -18,7 +18,7 @@ outside the document (the threat model's *Assets*).
 | # | Threat | Likelihood, impact | Controls |
 | --- | --- | --- | --- |
 | 1 | A malicious change reaches `main` (a compromised account) | Low, high | The `main` and `main-human-gates` rulesets: pull requests only, squash merges, required checks, no force push or deletion; multi-factor authentication; DCO sign-off on every commit. `CODEOWNERS` only requests the maintainer's review: no ruleset requires a code owner's approval |
-| 2 | Supply chain: a compromised action, tool or dependency | Medium, high | Actions pinned by full SHA, which GitHub enforces; NuGet versions in one central file; npm tooling pinned by its lock and installed without scripts; Renovate proposes a version only once it has been public for seven days, and leaves majors to a person; least-privilege tokens, no secret where project code runs; zizmor and CodeQL on the workflows; the integration tests' referees in containers, in a job with a read-only token and no secret — veraPDF's image pinned by digest, the Python referees by exact version as built wheels |
+| 2 | Supply chain: a compromised action, tool or dependency | Medium, high | Actions pinned by full SHA, which GitHub enforces; NuGet versions in one central file; npm tooling pinned by its lock and installed without scripts; Renovate proposes a version only once it has been public for seven days, and leaves majors to a person; least-privilege tokens, no secret where project code runs; zizmor and CodeQL on the workflows; the integration tests' referees in containers, with a read-only token and no secret mounted or passed into them — veraPDF's image pinned by digest, the Python referees by exact version as built wheels |
 | 3 | A tampered release | Low, high | Tests and packs run in jobs without credentials; the release job builds nothing and checks the pack's files against their SHA-256 digests; build provenance attestations on every package and assembly; the `nuget-stable` reviewer's approval; immutable releases; nuget.org trusted publishing and the reserved `AdCodicem.*` prefix |
 | 4 | Leaked credentials | Low, high | No long-lived publishing secret: trusted publishing, Codecov by OIDC, the release App's token minted per run; its key, in this repository, only in `nuget-stable`, readable after approval, but also in the environments of the account's other releasing repositories, which share the App (*Residual risks*); gitleaks in pre-commit and CI; secret scanning with push protection |
 | 5 | Workflow injection through pull request metadata or dispatch inputs | Low, high | No `pull_request_target`; untrusted values and `inputs.*` reach `run:` through `env:` only; zizmor in the `workflows` check |
@@ -54,8 +54,9 @@ Every way untrusted input reaches code that runs with someone's privileges.
 - **The NuGet restore is not locked** ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)): a transitive
   version can change between two restores of the same commit.
 - **Some referees are pinned by branch, not by digest.** The `alpine:3.21` image is named by tag and its packages —
-  qpdf, poppler, MuPDF — by Alpine's stable branch, which takes security fixes only; the Python referees' wheels by
-  exact version, not by hash. A compromised mirror could change what judges a test, never what ships: the referees
-  run in the integration job alone, which holds no secret.
+  qpdf, poppler, MuPDF, NSS, Python, tzdata — by Alpine's stable branch, which takes security fixes only; the Python
+  referees' wheels by exact version, not by hash. A compromised mirror could change what judges a test, never what
+  ships: the referees run in the integration job, which holds no secret, and in the nightly `Remote corpus` job, whose
+  cache key is in the test process's environment but never mounted or passed into a container.
 - **The defenses against hostile documents have known gaps**, each listed with its issue under its surface in the
   [threat model](threat-model.md).

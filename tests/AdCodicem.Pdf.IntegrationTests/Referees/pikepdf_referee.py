@@ -3,7 +3,8 @@
 Run inside the Python referee container (PythonRefereeContainer.cs); every answer is one JSON document on standard
 output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpdf's reading, through pikepdf.
 
-    isomorphic A B     whether the object graphs of A and B, walked from their trailers, are isomorphic
+    isomorphic A B     whether the object graphs of A and B, walked from their trailers, are isomorphic, with what qpdf
+                       repaired in each to read it
     describe PATH      the header version, the extension level and the XMP packet's properties
     object PATH N G    object N G's value, in qpdf's JSON (version 2), dereferenced one level
     rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
@@ -43,39 +44,51 @@ def isomorphic(path_a, path_b):
     needs no recursion.
     """
     with pikepdf.open(path_a) as a, pikepdf.open(path_b) as b:
-        forward = {}
-        backward = {}
-        stack = []
-        for key in GRAPH_ROOTS:
-            in_a = key in a.trailer
-            in_b = key in b.trailer
-            if in_a != in_b:
-                return {"isomorphic": False, "objects": len(forward), "difference": f"trailer {key} present on one side only"}
-            if in_a:
-                stack.append((a.trailer.get(key), b.trailer.get(key), f"trailer{key}"))
+        answer = walk(a, b)
+        # qpdf repairs what it can without failing — a table whose offsets are wrong is rebuilt, a stream's length
+        # recovered —, and the graph it then serves may be the right one: what it had to repair is part of the answer,
+        # gathered once the walk has read every object it reached.
+        answer["warningsA"] = a.get_warnings()
+        answer["warningsB"] = b.get_warnings()
+        return answer
 
-        while stack:
-            x, y, where = stack.pop()
-            if is_null(x) or is_null(y):
-                if not (is_null(x) and is_null(y)):
-                    return difference(forward, where, "null on one side only")
+
+def walk(a, b):
+    """The isomorphism's walk over two open documents."""
+    forward = {}
+    backward = {}
+    stack = []
+    for key in GRAPH_ROOTS:
+        # A root that is a dangling reference is a root that does not exist, as any other entry (below).
+        in_a = key in a.trailer and not is_null(a.trailer.get(key))
+        in_b = key in b.trailer and not is_null(b.trailer.get(key))
+        if in_a != in_b:
+            return {"isomorphic": False, "objects": len(forward), "difference": f"trailer {key} present on one side only"}
+        if in_a:
+            stack.append((a.trailer.get(key), b.trailer.get(key), f"trailer{key}"))
+
+    while stack:
+        x, y, where = stack.pop()
+        if is_null(x) or is_null(y):
+            if not (is_null(x) and is_null(y)):
+                return difference(forward, where, "null on one side only")
+            continue
+        if x.is_indirect != y.is_indirect:
+            return difference(forward, where, "direct on one side, indirect on the other")
+        if x.is_indirect:
+            gx = x.objgen
+            gy = y.objgen
+            if gx in forward or gy in backward:
+                if forward.get(gx) != gy or backward.get(gy) != gx:
+                    return difference(forward, where, f"{gx} pairs with {forward.get(gx)} and {gy} with {backward.get(gy)}")
                 continue
-            if x.is_indirect != y.is_indirect:
-                return difference(forward, where, "direct on one side, indirect on the other")
-            if x.is_indirect:
-                gx = x.objgen
-                gy = y.objgen
-                if gx in forward or gy in backward:
-                    if forward.get(gx) != gy or backward.get(gy) != gx:
-                        return difference(forward, where, f"{gx} pairs with {forward.get(gx)} and {gy} with {backward.get(gy)}")
-                    continue
-                forward[gx] = gy
-                backward[gy] = gx
-            reason = compare(x, y, where, stack)
-            if reason is not None:
-                return difference(forward, where, reason)
+            forward[gx] = gy
+            backward[gy] = gx
+        reason = compare(x, y, where, stack)
+        if reason is not None:
+            return difference(forward, where, reason)
 
-        return {"isomorphic": True, "objects": len(forward), "difference": None}
+    return {"isomorphic": True, "objects": len(forward), "difference": None}
 
 
 def compare(x, y, where, stack):
@@ -137,6 +150,7 @@ def describe(path):
             "version": pdf.pdf_version,
             "extensionLevel": pdf.extension_level,
             "xmp": properties,
+            "warnings": pdf.get_warnings(),
         }
 
 

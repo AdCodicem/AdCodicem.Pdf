@@ -263,13 +263,16 @@ set, as in CI, a referee that cannot start fails it.
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
 
 Each helper returns a typed answer: pikepdf's graph isomorphism between two documents — walked from the trailer's
-`/Root`, `/Info` and `/Encrypt`, streams compared by their stored bytes without `/Length` —, the header version, the
+`/Root`, `/Info` and `/Encrypt`, streams compared by their stored bytes without `/Length`, with what qpdf repaired in
+each to read it, since a file whose offsets are wrong is rebuilt into the same graph —, the header version, the
 extension level, the XMP properties and an object's value; pyHanko's coverage of each signature; `pdfsig`'s verdict and
 signed ranges; the version `mutool info` and `pdfinfo` read; `pdfinfo`'s page count and `pdftotext`'s text; veraPDF's
 verdict on the PDF/A claim. Their answers on the committed originals M03's round trips start from are pinned by
 `PikepdfRefereeTests`, `PyHankoRefereeTests`, `PdfsigRefereeTests`, `MutoolRefereeTests`, `PopplerRefereeTests` and
 `VeraPdfRefereeTests`, so that a slice comparing its output with its input compares against a known baseline; the
-isomorphism is itself held to qpdf's own rewrite of each document.
+isomorphism is itself held to qpdf's own rewrite of each document, and to small files that differ where it must look.
+A comparison of a writer's output with its input compares veraPDF's verdicts, claim included, rather than asking only
+whether a claim is upheld. Each command run in a container is bounded at three minutes.
 
 ## How a milestone is accepted
 

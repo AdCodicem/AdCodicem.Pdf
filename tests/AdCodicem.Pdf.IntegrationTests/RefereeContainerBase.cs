@@ -37,6 +37,9 @@ public abstract class RefereeContainerBase : IAsyncLifetime
     /// <summary>How long a container may take to install its tools and answer: a bound, so a hung start fails the run.</summary>
     protected static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(5);
 
+    /// <summary>How long one command may run: a referee that loops on a writer's output fails its test, not the run.</summary>
+    private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(3);
+
     private readonly RefereeOutput? _output;
     private IContainer? _container;
 
@@ -118,7 +121,8 @@ public abstract class RefereeContainerBase : IAsyncLifetime
     /// <summary>Runs a command inside the container and returns its exit code and both output streams.</summary>
     /// <remarks>
     /// The streams are kept apart because a referee answers on one and complains on the other: qpdf prints a
-    /// page count on standard output and its warnings about the same file on standard error.
+    /// page count on standard output and its warnings about the same file on standard error. A command is cancelled
+    /// after <see cref="CommandTimeout"/>, or with the test.
     /// </remarks>
     public async Task<(long? ExitCode, string Stdout, string Stderr)> RunAsync(params string[] command)
     {
@@ -127,7 +131,9 @@ public abstract class RefereeContainerBase : IAsyncLifetime
             throw new InvalidOperationException(Unavailable ?? "The referee container is not running.");
         }
 
-        var result = await _container.ExecAsync(command).ConfigureAwait(false);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(CommandTimeout);
+        var result = await _container.ExecAsync(command, timeout.Token).ConfigureAwait(false);
         return (result.ExitCode, result.Stdout, result.Stderr);
     }
 

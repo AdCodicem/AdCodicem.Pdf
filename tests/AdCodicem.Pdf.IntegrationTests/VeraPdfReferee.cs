@@ -52,5 +52,7 @@ public sealed class VeraPdfReferee(VeraPdfContainer container)
     }
 
     /// <summary>Says whether veraPDF upholds the document's PDF/A claim: false for a claim it rejects, or no claim.</summary>
+    /// <remarks>It does not say which level: a test holding an output to its input compares their
+    /// <see cref="VerdictAsync"/>, claim and verdict, so that a level changed by a rewrite is seen.</remarks>
     public async Task<bool> IsUpheldAsync(string path) => (await VerdictAsync(path).ConfigureAwait(false))?.IsCompliant == true;
 }
