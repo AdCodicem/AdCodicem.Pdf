@@ -31,9 +31,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   generates for one — its equality, a record struct's `Deconstruct` — is listed after the generator's output, which
   leaves it out.
 - **Review and mutation** ([#610]). One round of three lenses (ADR 54): no blocker, no major, no minor; twelve nits,
-  fixed in a final pass. Mutation over the changed defenses: six mutants, four killed; two equivalent, checked by a
-  second agent — no public call builds a reader for no document, and both paths to an object meet the same disposed
-  check.
+  fixed in a final pass. Mutation over the changed defenses: six mutants, five killed — the reader arm of
+  `PdfFileReader.Behind` by a direct test, which Codecov's two uncovered lines asked for too —; one equivalent, checked
+  by a second agent: reading through `document.Reader` meets the same disposed check as `document.GetObject`.
 - **For callers.** `PdfDictionary`'s indexer no longer sets: `Set` and `Remove` do. A reference's `Source` is no
   longer the reader.
 - **Next.** [#52], [#331] and [#367], then slice 1, serialization ([#599]).

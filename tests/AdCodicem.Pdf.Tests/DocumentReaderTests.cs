@@ -2022,6 +2022,29 @@ public class DocumentReaderTests
     }
 
     [Fact]
+    public void The_reader_behind_a_source_is_the_document_s_or_a_reader_read_for_no_document_and_no_other_source_has_one()
+    {
+        // What the filter chain asks of a reference's source, to learn whether a guard left the object it names unread: a
+        // document's source gives the document's reader; a reader built for no document, which its references carry, is
+        // its own; any other source, or none, has no reader behind it.
+        using var document = PdfDocument.Open(SampleDocument().BuildClassic(rootNumber: 1));
+        var documentSource = document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Subject.Source;
+        var reader = new PdfFileReader(
+            PdfFileSource.FromMemory(SampleDocument().BuildClassic(rootNumber: 1)),
+            new PdfDiagnostics(),
+            new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false),
+            cacheCapacity: 64,
+            ownsSource: true);
+        var readerSource = reader.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Subject.Source;
+
+        PdfFileReader.Behind(documentSource).Should().BeSameAs(document.Reader);
+        readerSource.Should().BeSameAs(reader, "a reader read for no document is its references' source");
+        PdfFileReader.Behind(readerSource).Should().BeSameAs(reader);
+        PdfFileReader.Behind(Substitute.For<IPdfObjectSource>()).Should().BeNull();
+        PdfFileReader.Behind(null).Should().BeNull();
+    }
+
+    [Fact]
     public void Disposing_lets_go_of_what_the_document_kept_though_a_reference_taken_from_it_is_held()
     {
         var (held, cached, source) = OpenTakeAndDispose();
