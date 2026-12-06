@@ -471,7 +471,7 @@ internal sealed partial class PdfFileReader
                 // inside the value ends the data there (MaxPlacedHeadersInValue).
                 var cut = dataEnd < 0 && bytes.Length == windowSize && offset + bytes.Length < _source.Length;
                 var parser = new PdfObjectParser(
-                    bytes, offset, this, _pending, this, endsData: !cut, maxDepth: MaxNestingDepth, guard: _guard, guardEdge: windowSize >= windowCap,
+                    bytes, offset, _referenceSource, _pending, this, endsData: !cut, maxDepth: MaxNestingDepth, guard: _guard, guardEdge: windowSize >= windowCap,
                     endsAtPlacedHeader: dataEnd >= 0 && offset + bytes.Length == dataEnd);
                 PdfObject parsed;
 
@@ -1185,7 +1185,7 @@ internal sealed partial class PdfFileReader
                 var cut = window.Length == windowSize && offset + window.Length < _source.Length;
                 // The file says where a token the window's edge reaches ends, as it does to a load; no stream's data is read.
                 var parser = new PdfObjectParser(
-                    window.Memory, offset, this, _pending, endsData: !cut, fileEdge: this, maxDepth: MaxNestingDepth, guard: _guard, guardEdge: windowSize >= windowCap);
+                    window.Memory, offset, _referenceSource, _pending, endsData: !cut, fileEdge: this, maxDepth: MaxNestingDepth, guard: _guard, guardEdge: windowSize >= windowCap);
                 var read = parser.TryReadIndirectObject(out var found, out var parsed);
 
                 // A header read whole that names another object, or another generation, is not this object, however far
@@ -1899,7 +1899,7 @@ internal sealed partial class PdfFileReader
                 }
 
                 var parser = PdfObjectParser.ForObjectStreamMember(
-                    data[..window.End], number, dataStart, header.Numbers[index], this, _pending, window.EndsData, window.EndsAtNextMember, edge, MaxNestingDepth, _guard);
+                    data[..window.End], number, dataStart, header.Numbers[index], _referenceSource, _pending, window.EndsData, window.EndsAtNextMember, edge, MaxNestingDepth, _guard);
                 parser.Position = window.Start;
                 _ = parser.ParseObject();
 
@@ -2301,7 +2301,7 @@ internal sealed partial class PdfFileReader
         {
             var bound = _guard.Bound(PdfLimit.Object);
             var value = contents.Parse(
-                entry.IndexInObjectStream, id.Number, this, _diagnostics, _pending, bound, MaxNestingDepth, _guard, out var cut, out var pastLength, out var streamAt, out var nesting);
+                entry.IndexInObjectStream, id.Number, _referenceSource, _diagnostics, _pending, bound, MaxNestingDepth, _guard, out var cut, out var pastLength, out var streamAt, out var nesting);
 
             // A member written as a stream reads as null, what parsing met of it dropped, and is reported once (#161).
             if (streamAt >= 0)

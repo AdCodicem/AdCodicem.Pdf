@@ -770,7 +770,7 @@ internal sealed class FilterChain
             value = written?.Resolve();
 
             if (value is null or PdfNull or PdfArray or PdfDictionary &&
-                written is PdfReference reference && reference.Source is PdfFileReader reader && reader.LeftByGuard(reference))
+                written is PdfReference reference && PdfFileReader.Behind(reference.Source) is { } reader && reader.LeftByGuard(reference))
             {
                 value = null;
                 return false;

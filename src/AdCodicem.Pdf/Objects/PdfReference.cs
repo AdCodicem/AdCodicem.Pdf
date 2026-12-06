@@ -25,14 +25,26 @@ public sealed class PdfReference : PdfObject
     public PdfObjectId Id { get; }
 
     /// <summary>Gets the source the reference resolves through, if any.</summary>
+    /// <remarks>
+    /// A reference read from a document resolves through that document (#191): every read it makes meets the document's own
+    /// checks, and once the document is disposed, resolving it throws <see cref="ObjectDisposedException"/>, however the
+    /// document was opened. That source reads objects and does nothing else: a holder of the reference cannot dispose of the document
+    /// through it. A reference built with a source of its own resolves through that source alone.
+    /// </remarks>
     public IPdfObjectSource? Source { get; }
 
     /// <inheritdoc/>
     /// <remarks>
     /// A chain of objects whose values are references is followed through 32 references, the value of the last object read
     /// taken; one that loops, or is longer, reads as null, and the document it was read from reports it under
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.ObjectReferenceChainCut"/>.
+    /// <see cref="Diagnostics.PdfDiagnosticCodes.ObjectReferenceChainCut"/>. A reference built with a source of its own
+    /// throws what that source throws.
     /// </remarks>
+    /// <exception cref="ObjectDisposedException">The reference was read from a document since disposed.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Reading an object of the chain reached one of the reader's guards, in a document opened with
+    /// <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/> set.
+    /// </exception>
     public override PdfObject Resolve() => ResolveThrough(MaxChainLength, this);
 
     /// <summary>

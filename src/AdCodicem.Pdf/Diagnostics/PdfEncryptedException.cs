@@ -8,4 +8,14 @@ public sealed class PdfEncryptedException : PdfException
         : base(message)
     {
     }
+
+    /// <summary>Initializes a new instance whose cause is <paramref name="innerException"/>.</summary>
+    /// <remarks>
+    /// For a failure that has a cause of its own to carry, such as a key source that declines or a platform primitive that is
+    /// missing (M16).
+    /// </remarks>
+    public PdfEncryptedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
 }

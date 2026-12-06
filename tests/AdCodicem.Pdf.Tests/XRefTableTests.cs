@@ -600,12 +600,10 @@ public class XRefTableTests
         // A rebuild merges trailers into the index's, and sets or removes its /Root: in a copy, so that a trailer taken
         // before is left as it was (#167).
         var table = new PdfXRefTable();
-        table.MergeTrailer(new PdfDictionary
-        {
-            [PdfName.Size] = PdfInteger.Create(4),
-            [PdfName.Root] = new PdfReference(new PdfObjectId(1)),
-            [PdfName.Info] = new PdfReference(new PdfObjectId(3)),
-        });
+        table.MergeTrailer(Dictionaries.Of(
+            (PdfName.Size, PdfInteger.Create(4)),
+            (PdfName.Root, new PdfReference(new PdfObjectId(1))),
+            (PdfName.Info, new PdfReference(new PdfObjectId(3)))));
         var taken = table.Trailer;
 
         table.RenewTrailer();
@@ -615,7 +613,7 @@ public class XRefTableTests
         renewed.Should().Equal(taken, "the copy holds the same values, in the same order");
 
         renewed.Remove(PdfName.Root);
-        table.MergeTrailer(new PdfDictionary { [PdfName.Encrypt] = PdfNull.Instance });
+        table.MergeTrailer(Dictionaries.Of((PdfName.Encrypt, PdfNull.Instance)));
 
         taken.Keys.Should().Equal(PdfName.Size, PdfName.Root, PdfName.Info);
         table.Trailer.Should().BeSameAs(renewed);

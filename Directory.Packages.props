@@ -23,6 +23,9 @@
     <!-- Holds the corpus manifest to its JSON schema (tests/corpus/manifest.schema.json). The framework exports
          schemas but does not validate against one, and the core must not take the dependency; the tests may. -->
     <PackageVersion Include="JsonSchema.Net" Version="9.7.0" />
+    <!-- Writes the public API of each package from its built assembly, which PublicApiTests holds to the committed baseline
+         (#35). Tests only: the core must not take the dependency. -->
+    <PackageVersion Include="PublicApiGenerator" Version="11.5.4" />
   </ItemGroup>
 
   <ItemGroup Label="Benchmark">

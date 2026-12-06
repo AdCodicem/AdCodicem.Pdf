@@ -170,8 +170,8 @@ public class PropertyTests
             var described = new[]
             {
                 name.ToString(),
-                new PdfDictionary { [PdfName.Type] = name }.ToString(),
-                new PdfStream(new PdfDictionary { [PdfName.Subtype] = name }, PdfStreamData.FromMemory(bytes)).ToString(),
+                Dictionaries.Of((PdfName.Type, name)).ToString(),
+                new PdfStream(Dictionaries.Of((PdfName.Subtype, name)), PdfStreamData.FromMemory(bytes)).ToString(),
                 new PdfString(bytes).ToString(),
                 new PdfString((byte[])[0xFE, 0xFF, .. bytes]).ToString(),
             };

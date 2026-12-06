@@ -7,6 +7,37 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-06 — M03 opened, and its slice 0: the object model's surface and the public API baseline ([#35], [#191])
+
+- **Opened.** M03's slices are issues [#598] to [#609], the adversarial review last; the roadmap marks M03 in
+  progress. [#65], a `help wanted` row M03 no longer waits on to start, moved to M04, the first milestone it unblocks
+  that has not started.
+- **The maintainer's decisions**, put through questions at the session's start and recorded in `M03.md`:
+  - [#191]: every reference read from a document resolves through the document. The source it carries is an internal
+    object, not the document: asked again once the threat model's *Use after dispose* row surfaced, the maintainer kept
+    the guarantee that a holder of a reference cannot dispose of the document. `PdfDictionary`'s indexer is get-only;
+    `PdfEncryptedException` takes an inner exception, `PdfLimitExceededException` does not.
+  - [#240]: a full rewrite removes a catalog `/Version` lower than the header it writes, reported as
+    `write.catalog-version-dropped`; slice 3 holds it against MuPDF.
+  - [#483]: `PdfObject` stays `abstract`; whether to close it is decided before M03 closes, the issue staying under
+    it.
+  - [#35]: PublicApiGenerator writes the baseline from the built assembly, a test-only dependency.
+  - [#52], with [#331] and [#367], right after slice 0 rather than just before slice 6.
+- **Slice 0** ([#598]). The reader is built unopened and opened by the document, so that the first reference parsed
+  already carries the document's source; `PdfFileReader.Behind` gives the reader behind a source, for the filter
+  chain's guard check. `PublicApiTests` holds `tests/AdCodicem.Pdf.Tests/PublicApi/AdCodicem.Pdf.txt` and fails on a
+  package the solution packs without a baseline; `ADCODICEM_UPDATE_PUBLIC_API=1` rewrites it. Seen failing on a
+  member added and one removed, each named in the message. Records are written as records, and what the compiler
+  generates for one — its equality, a record struct's `Deconstruct` — is listed after the generator's output, which
+  leaves it out.
+- **Review and mutation** ([#610]). One round of three lenses (ADR 54): no blocker, no major, no minor; twelve nits,
+  fixed in a final pass. Mutation over the changed defenses: six mutants, five killed — the reader arm of
+  `PdfFileReader.Behind` by a direct test, which Codecov's two uncovered lines asked for too —; one equivalent, checked
+  by a second agent: reading through `document.Reader` meets the same disposed check as `document.GetObject`.
+- **For callers.** `PdfDictionary`'s indexer no longer sets: `Set` and `Remove` do. A reference's `Source` is no
+  longer the reader.
+- **Next.** [#52], [#331] and [#367], then slice 1, serialization ([#599]).
+
 ## 2026-12-05 — M02 closed
 
 - **Delivered.** The structural profile, in seven slices: the engine and the report (ADR 36); the file and
@@ -2798,3 +2829,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#594]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/594
 [#595]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/595
 [#39]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/39
+[#65]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/65
+[#598]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/598
+[#599]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/599
+[#609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/609
+[#610]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/610

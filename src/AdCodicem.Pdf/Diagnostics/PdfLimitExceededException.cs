@@ -6,7 +6,8 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// </summary>
 /// <remarks>
 /// The guard is the reader's, not a fault of the file: the document may be valid. Raising the property
-/// <see cref="LimitName"/> names on <see cref="Documents.PdfReaderLimits"/> reads it further.
+/// <see cref="LimitName"/> names on <see cref="Documents.PdfReaderLimits"/> reads it further. A limit reached has no
+/// cause of its own to carry, which is why it takes no inner exception (#191).
 /// </remarks>
 public sealed class PdfLimitExceededException : PdfException
 {
