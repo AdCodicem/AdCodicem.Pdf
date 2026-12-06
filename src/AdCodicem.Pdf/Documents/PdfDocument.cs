@@ -216,7 +216,10 @@ public sealed class PdfDocument : IDisposable
     }
 
     /// <summary>Opens a document from a file, reading its contents on demand.</summary>
-    /// <param name="path">The path of the file, which stays open until the document is disposed.</param>
+    /// <param name="path">
+    /// The path of the file, which stays open until the document is disposed. A file another process cuts meanwhile is
+    /// read as <see cref="PdfFileSource.FromFile"/> says.
+    /// </param>
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
     /// <exception cref="PdfFormatException">The file is empty, or no object could be found in it.</exception>
     /// <exception cref="PdfEncryptedException">
@@ -291,6 +294,10 @@ public sealed class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A read of <paramref name="source"/> returned a count below 0 or above what it was asked for, which
+    /// <see cref="PdfFileSource.Read"/> forbids.
     /// </exception>
     public static PdfDocument Open(PdfFileSource source, PdfReaderOptions? options, bool ownsSource)
     {

@@ -212,7 +212,7 @@ internal sealed partial class PdfFileReader
     /// <param name="span">The bytes the probe read, from the position probed.</param>
     /// <param name="at">Where the first token starts in <paramref name="span"/>.</param>
     /// <param name="start">Where the first token starts in the file.</param>
-    /// <param name="endOfData">Whether the probe holds the end of the data, the source giving fewer bytes than asked.</param>
+    /// <param name="endOfData">Whether the probe holds the end of the source's data, its window shorter than asked.</param>
     private static long ProbedNumberEnd(ReadOnlySpan<byte> span, int at, long start, bool endOfData)
     {
         if (at >= span.Length)
@@ -641,8 +641,9 @@ internal sealed partial class PdfFileReader
         var depth = 0L;
         var revisionEnded = false;
         var piece = XRefWindow;
+        var end = _source.Length;
 
-        while (position < _source.Length && found < 0 && dictionary < 0 && !revisionEnded)
+        while (position < end && found < 0 && dictionary < 0 && !revisionEnded)
         {
             var start = position;
 
@@ -654,9 +655,14 @@ internal sealed partial class PdfFileReader
             held = default;
             var span = window.Memory.Span;
 
+            // A window shorter than asked ends the source's data there (#52): the search looks at what it holds and stops,
+            // as at the end of the file, so that a source whose data ends before its length is not read again where it
+            // ends (#331).
+            end = span.Length < length ? start + span.Length : end;
+
             // What starts within the window's last bytes may run past its end: it is looked at again from a window that
             // starts with it, so that each piece of the file is read once.
-            var edge = start + length < _source.Length ? span.Length - XRefProbeLength : span.Length;
+            var edge = start + span.Length < end ? span.Length - XRefProbeLength : span.Length;
             var at = 0;
 
             while (at < span.Length)
@@ -686,7 +692,7 @@ internal sealed partial class PdfFileReader
                     // and each table's search over the rest of the file.
                     var b = span[at];
 
-                    if (b == (byte)'\\' && at + 1 == span.Length && start + length < _source.Length)
+                    if (b == (byte)'\\' && at + 1 == span.Length && start + span.Length < end)
                     {
                         // The byte it escapes starts the next piece, which starts with the backslash, so that the pair is
                         // looked at whole: an end of line there ends what is skipped all the same.
@@ -746,7 +752,7 @@ internal sealed partial class PdfFileReader
                     (at > 0 ? !PdfCharacters.IsRegular(span[at - 1]) : StartsToken(start)) &&
                     new PdfLexer(head).Read() is var word &&
                     (word.IsKeyword(TrailerKeyword) || word.IsKeyword(XRefKeyword) || word.IsKeyword(StartXRefKeyword) ||
-                        (start + at + word.End == _source.Length && CutTrailerKeyword(word))))
+                        (start + at + word.End == end && CutTrailerKeyword(word))))
                 {
                     // The trailer keyword; the end of the table's revision, a startxref keyword or another table's xref, which
                     // ends the search with no trailer, a token no table holds, so that no other revision's trailer is taken
@@ -941,12 +947,13 @@ internal sealed partial class PdfFileReader
     /// <summary>
     /// Determines whether a token can start at <paramref name="position"/>: the byte before it is white space or a
     /// delimiter, so that it is not the end of a longer one. The search for a trailer asks where one of its windows
-    /// starts, past the table's own keyword: never the file's first byte.
+    /// starts, past the table's own keyword: never the file's first byte. A byte the source gives none of declares
+    /// nothing (#331).
     /// </summary>
     private bool StartsToken(long position)
     {
         using var window = _source.GetWindow(position - 1, 1);
-        return !PdfCharacters.IsRegular(window.Memory.Span[0]);
+        return window.Memory.Length == 1 && !PdfCharacters.IsRegular(window.Memory.Span[0]);
     }
 
     /// <summary>

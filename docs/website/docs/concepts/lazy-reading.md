@@ -613,10 +613,10 @@ The searches near an object's row and near a section's offset make a trade of th
 another object, they ask for the scan that rebuilds a damaged map: it is made the first time one of them needs it, once
 a document, from the file's start, and what it takes is kept, so that what they find depends on nothing read before —
 each definition of a number counted, up to `MaxIndexEntries` places, under 25 bytes a place, about 201 MB at most at the
-default ([Reader limits](../reference/reader-limits.md#the-limits)). It keeps no more past that bound; and where a source
-answers a read that tells what the scan takes with fewer bytes than asked, which ends the data
-([#52](https://github.com/AdCodicem/AdCodicem.Pdf/issues/52)), what it keeps is whole only up to the last object it
-passed before that end — either way, only up to the data of a stream whose length's object it then awaited, which that
+default ([Reader limits](../reference/reader-limits.md#the-limits)). It keeps no more past that bound; and where a source's
+data ends before the length it gives — a read that tells what the scan takes given no byte, a read that gave part of
+what it was asked for being asked again for the rest ([`PdfFileSource.Read`](../reference/api/AdCodicem.Pdf.IO.PdfFileSource.md)) —,
+what it keeps is whole only up to the last object it passed before that end — either way, only up to the data of a stream whose length's object it then awaited, which that
 object could still show a load to end sooner. Past there, a search cannot tell what lies inside another object: it takes a
 header of the object near a row, or a section near an offset, as the bytes give it, and the validator reports the entry
 as `xref.entry-unconfirmed`, or the section as `xref.section-unconfirmed`; past the bound, short of that end, where

@@ -39,7 +39,7 @@ internal sealed partial class PdfFileReader
     bool IPdfFileEdge.TokenEndsAt(long absoluteOffset)
     {
         Span<byte> next = stackalloc byte[1];
-        return absoluteOffset < 0 || absoluteOffset >= _source.Length || _source.Read(absoluteOffset, next) == 0 ||
+        return absoluteOffset < 0 || absoluteOffset >= _source.Length || _source.Fill(absoluteOffset, next) == 0 ||
             !PdfCharacters.IsRegular(next[0]);
     }
 
@@ -50,7 +50,7 @@ internal sealed partial class PdfFileReader
         Span<byte> endOfLine = stackalloc byte[2];
         var read = absoluteKeywordEnd < 0 || absoluteKeywordEnd >= _source.Length
             ? 0
-            : _source.Read(absoluteKeywordEnd, endOfLine[..(int)Math.Min(endOfLine.Length, _source.Length - absoluteKeywordEnd)]);
+            : _source.Fill(absoluteKeywordEnd, endOfLine[..(int)Math.Min(endOfLine.Length, _source.Length - absoluteKeywordEnd)]);
         if (read > 0 && PdfCharacters.IsRegular(endOfLine[0]))
         {
             return -1;
@@ -78,7 +78,7 @@ internal sealed partial class PdfFileReader
 
         // One read decides for all but a stream whose white space runs past it: a few bytes, on the stack.
         Span<byte> tail = stackalloc byte[PdfObjectParser.EndObjLookahead];
-        var read = _source.Read(absoluteOffset, tail[..(int)Math.Min(tail.Length, _source.Length - absoluteOffset)]);
+        var read = _source.Fill(absoluteOffset, tail[..(int)Math.Min(tail.Length, _source.Length - absoluteOffset)]);
         var end = StreamEnds.ReadEnd(tail[..read], absoluteOffset + read >= _source.Length);
 
         return end.Kind switch
@@ -112,7 +112,7 @@ internal sealed partial class PdfFileReader
             // source is not asked for an empty read there, as EndStreamAfter does not ask it for one (#167).
             var at = NextSignificant(absoluteOffset);
             Span<byte> keyword = stackalloc byte[StreamEnds.EndStreamKeyword.Length + 1];
-            var read = at < 0 || at >= _source.Length ? 0 : _source.Read(at, keyword[..(int)Math.Min(keyword.Length, _source.Length - at)]);
+            var read = at < 0 || at >= _source.Length ? 0 : _source.Fill(at, keyword[..(int)Math.Min(keyword.Length, _source.Length - at)]);
 
             if (!keyword[..read].StartsWith(StreamEnds.EndStreamKeyword))
             {
@@ -181,7 +181,7 @@ internal sealed partial class PdfFileReader
 
         // The end of line before the object's endobj lies before the keyword, inside the file.
         Span<byte> between = stackalloc byte[StreamEnds.DamagedEndStreamRead];
-        var read = _source.Read(declaredEnd, between[..count]);
+        var read = _source.Fill(declaredEnd, between[..count]);
         spent += read;
         return read == count && StreamEnds.IsDamagedEndStream(between[..count]);
     }
@@ -201,7 +201,7 @@ internal sealed partial class PdfFileReader
         }
 
         Span<byte> tail = stackalloc byte[PdfObjectParser.EndObjLookahead];
-        var read = _source.Read(absoluteOffset, tail[..(int)Math.Min(tail.Length, _source.Length - absoluteOffset)]);
+        var read = _source.Fill(absoluteOffset, tail[..(int)Math.Min(tail.Length, _source.Length - absoluteOffset)]);
 
         if (StreamEnds.IsEndObjAt(tail[..read], 0, absoluteOffset + read >= _source.Length) is { } decided)
         {
@@ -308,7 +308,7 @@ internal sealed partial class PdfFileReader
         }
 
         Span<byte> bytes = stackalloc byte[StreamEnds.EndObjKeyword.Length + 1];
-        var read = _source.Read(position, bytes[..(int)Math.Min(bytes.Length, _source.Length - position)]);
+        var read = _source.Fill(position, bytes[..(int)Math.Min(bytes.Length, _source.Length - position)]);
         return bytes[..read].StartsWith(StreamEnds.EndObjKeyword) &&
             (read == StreamEnds.EndObjKeyword.Length ? position + read >= _source.Length : !PdfCharacters.IsRegular(bytes[^1]));
     }
@@ -824,7 +824,7 @@ internal sealed partial class PdfFileReader
         }
         else
         {
-            read = _source.Read(from, bytes[..asked]);
+            read = _source.Fill(from, bytes[..asked]);
         }
 
         bool? undecided = read == bytes.Length ? true : read < asked ? null : false;
@@ -1023,7 +1023,7 @@ internal sealed partial class PdfFileReader
 
         Span<byte> last = stackalloc byte[1];
         return SignificantAfterData(absoluteDataEnd) != absoluteDataEnd ||
-            (_source.Read(absoluteDataEnd - 1, last) == 1 && PdfCharacters.IsWhitespace(last[0]));
+            (_source.Fill(absoluteDataEnd - 1, last) == 1 && PdfCharacters.IsWhitespace(last[0]));
     }
 
     /// <summary>
@@ -1129,7 +1129,7 @@ internal sealed partial class PdfFileReader
     {
         Span<byte> bytes = stackalloc byte[StartXRefKeyword.Length + 1];
         var length = Math.Min(keyword.Length + 1, _source.Length - position);
-        var read = _source.Read(position, bytes[..(int)length]);
+        var read = _source.Fill(position, bytes[..(int)length]);
         return bytes[..read].StartsWith(keyword) && (read == keyword.Length ? position + read >= _source.Length : !PdfCharacters.IsRegular(bytes[keyword.Length]));
     }
 
@@ -1424,7 +1424,7 @@ internal sealed partial class PdfFileReader
         }
         else
         {
-            read = _source.Read(position, bytes[..asked]);
+            read = _source.Fill(position, bytes[..asked]);
             _endStreamSearchBytes += read;
         }
 
@@ -1480,8 +1480,8 @@ internal sealed partial class PdfFileReader
     /// before it — comment lines between its tokens, which may hold <c>endobj</c> (#261) — is judged with the tail as it
     /// stood at its start, so that what the data ends at, and whether an <c>endobj</c> was seen before it, does not depend
     /// on where the reads part the data (<see cref="EndObjTailCopies"/>). That holds of windows of more than
-    /// <see cref="EndStreamSearchOverlap"/> bytes, short or not: one of no more, which a source may give short before the
-    /// end of the file (#52), makes the next start a byte past its own start, repeating less of it than the overlap, so
+    /// <see cref="EndStreamSearchOverlap"/> bytes, short or not: one of no more, which a source gives only where its data ends before the end of the
+    /// file (#52), or whose end moves, makes the next start a byte past its own start, repeating less of it than the overlap, so
     /// that a keyword or a header no window then holds whole, or the end of line before a keyword, may be missed, a keyword
     /// in a comment among them, and the search may end elsewhere; but once a window has held a keyword in a comment whole
     /// and it waits, it is decided as whole windows decide it, however short the reads after it.
@@ -1733,10 +1733,10 @@ internal sealed partial class PdfFileReader
                 return lent;
             }
 
-            // A source that gives less than it holds leaves the array longer than what it gave: the bytes it gave are
-            // handed back, not copied again.
+            // A source whose data ends before the length it gives leaves the array longer than what it gave: the bytes it
+            // gave are handed back, not copied again.
             var buffer = new byte[count];
-            var read = reader._source.Read(offset, buffer);
+            var read = reader._source.Fill(offset, buffer);
             return buffer.AsMemory(0, read);
         }
     }

@@ -1024,7 +1024,7 @@ internal sealed partial class PdfFileReader
     private bool EndsInCarriageReturn(PdfStream stream)
     {
         Span<byte> last = stackalloc byte[1];
-        return stream.Data.Length > 0 && _source.Read(stream.Data.Position + stream.Data.Length - 1, last) == 1 && last[0] == (byte)'\r';
+        return stream.Data.Length > 0 && _source.Fill(stream.Data.Position + stream.Data.Length - 1, last) == 1 && last[0] == (byte)'\r';
     }
 
     /// <summary>
@@ -1035,7 +1035,7 @@ internal sealed partial class PdfFileReader
     private bool LeavesOutCarriageReturn(long dataStart, int taken, long length)
     {
         Span<byte> last = stackalloc byte[1];
-        return length == taken - 1L && length >= 0 && _source.Read(dataStart + length, last) == 1 && last[0] == (byte)'\r';
+        return length == taken - 1L && length >= 0 && _source.Fill(dataStart + length, last) == 1 && last[0] == (byte)'\r';
     }
 
     /// <summary>

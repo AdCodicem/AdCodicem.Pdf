@@ -7,6 +7,43 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-06 — A source whose reads come back short ([#52], [#331], [#367])
+
+- **The maintainer's decision**, on [#367]: `PdfFileSource.Read` states that a source's data ends at one place for
+  every read. A source whose end moves — a file another process cuts while it is open, which `FromFile` does not
+  prevent outside Windows — is outside that contract: the reader stays bounded, ending every read and every search,
+  but what it serves is unspecified. [#367] closes with a test that its shapes, read through a source capped at 4,096
+  bytes a read, give what whole reads give; the threat model names the moving end.
+- **[#52].** A read that gives fewer bytes than asked is asked again for the rest, from where it stopped, until the
+  buffer is full or a read gives none, which ends the data there: `PdfFileSource.Fill`, which every read of the reader
+  goes through. Each read that goes on fills at least one byte, so the reads end by the buffer's length; a count below
+  0 or above what was asked throws `InvalidOperationException`, naming the source's type, the count and the read.
+- **[#331].** The search for a classic table's trailer past its rows takes a window shorter than asked as the end of
+  the source's data, as it takes the end of the file, rather than reading it again. `StartsToken` reads a byte the
+  source gives none of as declaring nothing.
+- **Tests.** `ShortReadTests`: every corpus document read through a source capped at 4,093 bytes a read, and through
+  one giving a third of what it holds, gives the same objects, decoded streams and diagnostics as whole reads; [#367]'s
+  four shapes, each under the index bound and without, give the same memo, verdicts and findings; a count outside the
+  read refused; and a source whose data ends before its length — cut at every position a read starts at, eleven cuts
+  around each — ends every search, on four tables of [#331]'s shape and on the 79 corpus documents of 64 KB or less. Seen
+  failing without the fix: the cut tables ran past 100,000 reads. The test sources `CappedReadSource` and
+  `ShortCountSource` give nothing on the read after a short one unless asked to serve the rest, so the tests written
+  for a short read that ends the data keep their meaning.
+- **Review and mutation** ([#611]). One round of two lenses (ADR 54), the reader's correctness and the tests and
+  documentation: no blocker, no major. One minor — `Read`'s contract said the reader reads a source whose data ends
+  early as a shorter file, where it still takes the length for the file's — and some fifteen nits, fixed in a final
+  pass: the trailer's position the search cut short stays the file's length, as the table's own end of data places it,
+  so that the validator reads no dictionary there; the reference texts, the validator's message and the threat model
+  speak of where a source's data ends; `FromFile` and `Open(path)` point to the contract; the miscount's message is
+  invariant. Its three points left are [#612], under M23. Mutation over the changed defenses
+  (ADR 53): twenty-one mutants over `Fill`'s exit, count check, advance and result, and the trailer search's end, edge,
+  backslash, cut keyword and loop, and `StartsToken`'s empty window; twenty killed, eight of them by a run that no
+  longer ends; the last, `StartsToken` never declaring a token, survived, and is killed by a guard's cut 2 bytes into
+  the next table's `xref` keyword, which starts the search at that keyword (`CrossReferenceChainTests`).
+- **For callers.** A `PdfFileSource` may now return fewer bytes than asked without cutting the document; one that
+  returns a count outside the read is refused.
+- **Next.** Slice 1, serialization ([#599]).
+
 ## 2026-12-06 — M03 opened, and its slice 0: the object model's surface and the public API baseline ([#35], [#191])
 
 - **Opened.** M03's slices are issues [#598] to [#609], the adversarial review last; the roadmap marks M03 in
@@ -2834,3 +2871,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#599]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/599
 [#609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/609
 [#610]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/610
+[#611]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/611
+[#612]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/612

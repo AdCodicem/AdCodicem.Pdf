@@ -596,7 +596,7 @@ public static class PdfDiagnosticCodes
     /// entry's offset found a header of the object, or a search near an offset the chain names tried a place, past where
     /// what the scan for objects it asks for keeps is whole — that many object headers and keywords, or, where the scan
     /// reached that many while it awaited the object of a stream's indirect <c>/Length</c>, that stream's data's start —
-    /// and short of where the end of a read that a source answered with fewer bytes than asked left it whole, past which
+    /// and short of where the end of a source's data, before the length it gives, left it whole, past which
     /// raising the bound would not let it answer: a header or a section it found past there is taken as the bytes give
     /// it. Or the cross-reference sections hold that many rows the index does not take — rows a newer section superseded,
     /// or that the chain refused —, and where those past them place objects was not kept: an <c>endstream</c> only they

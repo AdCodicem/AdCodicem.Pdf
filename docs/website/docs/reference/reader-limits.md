@@ -125,7 +125,7 @@ there. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it.
   it, and takes a header or a section it finds there as the bytes give it, which the validator reports as
   `xref.entry-unconfirmed` or `xref.section-unconfirmed`. It reports `limit.index-entries` once a document, where the
   first place left out starts — apart from the index's own report, which may come beside it at another position —, for
-  a place short of where the end of a read that a source answered with fewer bytes than asked left what the scan keeps
+  a place short of where the end of a source's data, before the length it gives, left what the scan keeps
   whole: past there, raising the bound would not let the scan answer. A rebuild never reports it: where that scan
   does not answer, the rebuild scans the file again, and serves and reports what it would have.
 - Apart from the index, the reader keeps where the rows the chain reads and does not take — rows a newer section

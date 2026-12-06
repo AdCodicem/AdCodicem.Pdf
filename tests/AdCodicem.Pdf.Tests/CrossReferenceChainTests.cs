@@ -2416,13 +2416,17 @@ public class CrossReferenceChainTests
         document.Trailer.GetRaw(PdfName.ID).Should().BeNull();
     }
 
-    [Fact]
-    public void The_search_for_a_trailer_past_rows_a_guard_cut_ends_with_the_table_s_revision()
+    [Theory]
+    [InlineData(144)]
+    [InlineData(253)]
+    public void The_search_for_a_trailer_past_rows_a_guard_cut_ends_with_the_table_s_revision(int cut)
     {
         // MaxXRefSectionLength cuts the middle table among its rows, which run, with no trailer, into the newest table written
-        // right after them. The search past the cut for the table's trailer ends at the newest table's xref keyword, and finds
-        // none, rather than take the newest table's trailer, whose /Prev names the cut table again, for the cut table's own:
-        // nothing is judged past the guard, and no loop is reported (#264, #324).
+        // right after them — or 2 bytes into the newest table's xref keyword, the search then starting at the keyword's line,
+        // where the byte before it tells that a token starts there (#331). The search past the cut for the table's trailer
+        // ends at the newest table's xref keyword, and finds none, rather than take the newest table's trailer, whose /Prev
+        // names the cut table again, for the cut table's own: nothing is judged past the guard, and no loop is reported
+        // (#264, #324).
         var file = new HandWrittenFile();
         var newest = new Dictionary<int, long>
         {
@@ -2436,8 +2440,9 @@ public class CrossReferenceChainTests
         file.Raw(Invariant(
             $"xref\n0 4\n0000000000 65535 f \n{newest[1]:D10} 00000 n \n{newest[2]:D10} 00000 n \n{newest[3]:D10} 00000 n \ntrailer\n<< /Size 22 /Root 1 0 R /Prev {middle} >>\nstartxref\n{last}\n%%EOF\n"));
 
-        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 144 } });
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = cut } });
 
+        (last - middle).Should().Be(251, "the second cut falls 2 bytes into the newest table's keyword");
         document.Diagnostics.Select(d => (d.Code, d.Position)).Should().Equal((PdfDiagnosticCodes.LimitXRefSectionLength, middle));
         var section = document.Reader.Structure.Sections.Should().HaveCount(2).And.Subject.Last();
         section.Offset.Should().Be(middle);
