@@ -77,8 +77,12 @@ public sealed class CancellationTests
                 .Should().Throw<OperationCanceledException>($"the validation was canceled at its check {cancelAt}");
 
             // The index is the one the document had before, or, a rebuild having begun, the one it leaves: never part of it.
-            int[] numbers = [.. document.ObjectNumbers];
-            (numbers.SequenceEqual(before) || numbers.SequenceEqual(after)).Should().BeTrue($"the index stands whole after a cancel at check {cancelAt}");
+            // Every other turn, the next validation is what finds a canceled rebuild, not a caller's look at the index.
+            if (cancelAt % 2 == 0)
+            {
+                int[] numbers = [.. document.ObjectNumbers];
+                (numbers.SequenceEqual(before) || numbers.SequenceEqual(after)).Should().BeTrue($"the index stands whole after a cancel at check {cancelAt}");
+            }
 
             Json(Validator.Validate(document)).Should().Be(expected, $"a validation canceled at check {cancelAt} leaves the document as usable as before");
             document.ObjectNumbers.Should().Equal(after);
@@ -267,6 +271,48 @@ public sealed class CancellationTests
     }
 
     [Fact]
+    public void A_rebuild_a_validation_runs_over_a_large_file_reports_between_its_pieces()
+    {
+        var reports = new ProgressRecorder();
+
+        using (var document = PdfDocument.Open(File("misplaced-large")))
+        {
+            Validator.Validate(document, reports);
+        }
+
+        // The file the properties cancel in the middle of a two-piece scan does make one.
+        reports.Reports.Where(report => report.Stage == PdfProgressStage.Rebuilding).Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void A_rebuild_a_source_cancels_of_its_own_keeps_the_course_of_a_failing_source()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var bytes = File("misplaced");
+        long last;
+
+        using (var counted = PdfDocument.Open(new CancelingSource(bytes, cancellation, 0), null, ownsSource: true))
+        {
+            _ = counted.GetObject(3);
+            last = ((CancelingSource)counted.Source).Reads;
+        }
+
+        using var document = PdfDocument.Open(new CancelingSource(bytes, cancellation, 0), null, ownsSource: true);
+        var source = (CancelingSource)document.Source;
+
+        // A read sets the rebuild off under no operation; the source throws an OperationCanceledException of its own at the
+        // rebuild's last read.
+        source.ThrowAtRead = last;
+        FluentActions.Invoking(() => document.GetObject(3)).Should().Throw<OperationCanceledException>();
+        document.WasRepaired.Should().BeTrue();
+
+        // Asking what the index holds finishes nothing, as after any source failure (#167): the source is not asked again.
+        var reads = source.Reads;
+        _ = document.ObjectCount;
+        source.Reads.Should().Be(reads);
+    }
+
+    [Fact]
     public void A_validation_canceled_in_its_rebuild_leaves_the_rebuild_for_the_next_one()
     {
         var bytes = File("misplaced");
@@ -274,11 +320,16 @@ public sealed class CancellationTests
         using var cancellation = new CancellationTokenSource();
         using var document = PdfDocument.Open(bytes);
         var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) => report.Stage == PdfProgressStage.Rebuilding);
+        var taken = document.ObjectNumbers;
 
         FluentActions.Invoking(() => Validator.Validate(document, canceling, cancellation.Token)).Should().Throw<OperationCanceledException>();
         document.WasRepaired.Should().BeTrue();
 
-        // What describes the index runs the canceled rebuild again first: it is never left empty for a caller to list.
+        // What describes the index runs the canceled rebuild again first: it is never left empty for a caller to list, nor
+        // an enumeration taken before.
+        taken.Should().Equal(1, 2, 4, 3);
+        document.Catalog.Should().NotBeNull();
+        document.Trailer.Count.Should().BeGreaterThan(0);
         document.ObjectCount.Should().Be(4);
         document.ObjectNumbers.Should().Equal(1, 2, 4, 3);
         Json(Validator.Validate(document)).Should().Be(expected);

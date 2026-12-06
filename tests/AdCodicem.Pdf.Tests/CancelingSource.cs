@@ -31,12 +31,23 @@ internal sealed class CancelingSource : PdfFileSource
     /// <summary>Gets or sets the read that cancels next, counted from the reads made so far; 0 for none.</summary>
     public long CancelAtRead { get; set; }
 
+    /// <summary>
+    /// Gets or sets the read at which the source throws an <see cref="OperationCanceledException"/> of its own, as a source
+    /// bound to a token of the caller's would; 0 for none.
+    /// </summary>
+    public long ThrowAtRead { get; set; }
+
     public override long Length => _inner.Length;
 
     public override int Read(long offset, Span<byte> buffer)
     {
         ObjectDisposedException.ThrowIf(Disposed, this);
         Reads++;
+
+        if (Reads == ThrowAtRead)
+        {
+            throw new OperationCanceledException("The source's own token was canceled.");
+        }
 
         if (Reads == _cancelAt || Reads == CancelAtRead)
         {

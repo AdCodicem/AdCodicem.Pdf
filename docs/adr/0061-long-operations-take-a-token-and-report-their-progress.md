@@ -76,8 +76,9 @@ neither. And ASP.NET Core refuses a synchronous read of a request body by defaul
   ([#620]).
 - The reporter is called in the middle of the work and must not touch the document, which belongs to one thread at a
   time.
-- A rebuild canceled half-way withdraws what it reported, and runs again from its scan at the next read or validation:
-  canceling it costs the scan done so far, never a wrong index.
+- A rebuild canceled half-way withdraws what it reported, and runs again from its scan as soon as the document is read
+  or its index described: canceling it costs the scan done so far, never a wrong index. A rebuild a caller's own source
+  fails, an `OperationCanceledException` of its own included, keeps #167's course.
 - `OpenAsync` holds the whole stream in memory, as `Open(Stream)` does: the price of a source that cannot be read at
   random.
 - A caller's `Progress<T>` posts each report to its synchronization context, allocating there: the rate bound keeps that

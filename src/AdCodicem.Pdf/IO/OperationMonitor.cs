@@ -45,13 +45,18 @@ internal struct OperationMonitor
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public void Check()
     {
-        if (++Checks == _cancelAtCheck)
+        if (++Checks == _cancelAtCheck || _cancellationToken.IsCancellationRequested)
         {
-            throw new OperationCanceledException();
+            Canceled = true;
+            throw new OperationCanceledException(_cancellationToken);
         }
-
-        _cancellationToken.ThrowIfCancellationRequested();
     }
+
+    /// <summary>
+    /// Gets a value indicating whether a check threw: what an operation canceled leaves is told from what a caller's own
+    /// source throws, an <see cref="OperationCanceledException"/> of its own included.
+    /// </summary>
+    public bool Canceled { get; private set; }
 
     /// <summary>
     /// Gets the stage under way and how far its reports have gone, for a stage run within it to give back

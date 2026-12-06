@@ -23,8 +23,7 @@ holds the record; so it travels with the call, as it does across .NET.
 The library's loops that read a file allocate nothing, and cancellation keeps it so. The token is asked, with
 `ThrowIfCancellationRequested`, once per unit of work: a cross-reference section as the document opens, a megabyte of the
 scan that rebuilds a damaged index, a rule of a validation, and each object, page or stream its walks visit. Nothing
-registers on the token and nothing is captured: a check reads the token's state, and with no token given, reads nothing
-more. A few stretches between those units are not checked yet — a cancellation waits for them, bounded by the
+registers on the token and nothing is captured: a check counts itself and reads the token's state. A few stretches between those units are not checked yet — a cancellation waits for them, bounded by the
 [reader limits](reader-limits.md) ([#620](https://github.com/AdCodicem/AdCodicem.Pdf/issues/620)).
 
 Reports are rarer still: a stage reports when it starts and ends, and in between at a rate `PdfProgress` documents —

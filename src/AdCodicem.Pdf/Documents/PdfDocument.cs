@@ -47,7 +47,9 @@ namespace AdCodicem.Pdf.Documents;
 /// A rebuild the token of a validation cancels is left unfinished the same way, its reports withdrawn, but is run again,
 /// under no token, as soon as <see cref="Trailer"/>, <see cref="Catalog"/>, <see cref="ObjectCount"/> or
 /// <see cref="ObjectNumbers"/> is asked, as by the next read or validation: they never describe a rebuild half done by a
-/// cancellation (ADR 61). <see cref="Diagnostics"/> lacks the rebuild's reports until then.
+/// cancellation (ADR 61). <see cref="Diagnostics"/> lacks the rebuild's reports until then. Run so, the rebuild scans the
+/// whole file, and can throw what a rebuild a read sets off throws: a guard reached, the document opened to throw on one,
+/// or what the source throws.
 /// </para>
 /// <para>
 /// Once disposed, a document answers nothing but its <see cref="Diagnostics"/>, the record of its reading, and
@@ -109,6 +111,10 @@ public sealed class PdfDocument : IDisposable
     /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public PdfDictionary Trailer
     {
         get
@@ -130,6 +136,10 @@ public sealed class PdfDocument : IDisposable
     /// the next call gives the finished rebuild's.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public PdfDictionary? Catalog => Trailer.GetDictionary(PdfName.Root);
 
     /// <summary>
@@ -191,6 +201,10 @@ public sealed class PdfDocument : IDisposable
     /// those the scan or the finish had not taken in, until the next read or validation runs the rebuild again.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public int ObjectCount
     {
         get
@@ -546,6 +560,10 @@ public sealed class PdfDocument : IDisposable
     /// <para>An enumeration begun before the document is disposed is refused at its next step after.</para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public IEnumerable<int> ObjectNumbers
     {
         get
@@ -556,6 +574,9 @@ public sealed class PdfDocument : IDisposable
 
             IEnumerable<int> Numbers()
             {
+                // At the first step: an enumeration taken before a validation canceled in its rebuild gives the index the
+                // rebuild run again leaves.
+                _reader.FinishCanceledRebuild();
                 using var numbers = _reader.ObjectNumbers.GetEnumerator();
 
                 while (true)

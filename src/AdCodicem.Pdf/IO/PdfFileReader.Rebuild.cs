@@ -122,7 +122,8 @@ internal sealed partial class PdfFileReader
             WithdrawReportsSince(reports);
             _indexFullAt = indexFullAt;
             _unfinishedRebuild = new RebuildAwaitingScan(kept);
-            _rebuildCanceled = exception is OperationCanceledException;
+            // Only the operation's own cancellation, not one a caller's source throws, which is a failing source's (#167).
+            _rebuildCanceled = exception is OperationCanceledException && _monitor.Canceled;
             throw;
         }
     }
