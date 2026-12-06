@@ -115,11 +115,38 @@ public sealed class OutputBufferTests
     }
 
     [Fact]
+    public void A_stream_that_throws_faults_the_output_and_is_given_nothing_more()
+    {
+        var stream = new ThrowingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+        output.Write([1, 2, 3]);
+
+        output.Faulted.Should().BeFalse();
+        FluentActions.Invoking(output.Flush).Should().Throw<IOException>();
+        output.Faulted.Should().BeTrue();
+        FluentActions.Invoking(output.Flush).Should().Throw<InvalidOperationException>().WithMessage("The stream threw at an earlier write*");
+        FluentActions.Invoking(() => output.GetSpan(PdfOutputBuffer.Capacity)).Should().Throw<InvalidOperationException>();
+        stream.Attempts.Should().Be(1);
+    }
+
+    [Fact]
     public void The_stream_is_one_that_writes()
     {
         FluentActions.Invoking(() => new PdfOutputBuffer(null!, hash: false)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => new PdfOutputBuffer(new MemoryStream([], writable: false), hash: false)).Should().Throw<ArgumentException>()
             .WithMessage("The stream does not write.*").And.ParamName.Should().Be("stream");
+    }
+
+    /// <summary>A stream that throws at every write, and counts them.</summary>
+    private sealed class ThrowingStream : MemoryStream
+    {
+        public int Attempts { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Attempts++;
+            throw new IOException("The disk is full.");
+        }
     }
 
     /// <summary>A memory stream that counts the writes it is given.</summary>

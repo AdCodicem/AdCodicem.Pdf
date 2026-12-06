@@ -27,6 +27,12 @@ namespace AdCodicem.Pdf.IO;
 /// written before the trailer — the table included —, the first element the caller's or else the second (M03, *The
 /// identifier*). Same objects, same calls, same bytes (invariant 6); compression is deterministic per runtime.
 /// </para>
+/// <para>
+/// Its memory is the buffer and one offset of 8 bytes per object reserved: 8 MB for a file of a million objects, which the
+/// cross-reference table needs whatever writes it. An exception thrown once an object's first byte is written, or one the
+/// stream throws as it is given bytes, leaves the output unfinished: every later call but <see cref="Dispose"/> refuses,
+/// and what was written is to be discarded.
+/// </para>
 /// </remarks>
 internal sealed class PdfWriter : IDisposable
 {
@@ -45,6 +51,25 @@ internal sealed class PdfWriter : IDisposable
     private static readonly PdfName XRefStm = PdfName.Get("XRefStm");
     private static readonly PdfName Filter = PdfName.Get("Filter");
     private static readonly PdfName FlateDecode = PdfName.Get("FlateDecode");
+    private static readonly PdfName DecodeParms = PdfName.Get("DecodeParms");
+
+    /// <summary>
+    /// The entries of a cross-reference stream's dictionary, which a trailer read from one carries and a classic trailer
+    /// does not (ISO 32000-1, 7.5.8.2 and 7.3.8.2): the writer leaves them out.
+    /// </summary>
+    private static readonly KeyValuePair<PdfName, PdfObject?>[] StreamTrailerEntries =
+    [
+        new(PdfName.Type, null),
+        new(PdfName.Get("W"), null),
+        new(PdfName.Get("Index"), null),
+        new(PdfName.Length, null),
+        new(PdfName.Get("Filter"), null),
+        new(PdfName.Get("DecodeParms"), null),
+        new(PdfName.Get("F"), null),
+        new(PdfName.Get("FFilter"), null),
+        new(PdfName.Get("FDecodeParms"), null),
+        new(PdfName.Get("DL"), null),
+    ];
 
     private readonly PdfOutputBuffer _output;
     private readonly PdfObjectSerializer _serializer;
@@ -57,6 +82,8 @@ internal sealed class PdfWriter : IDisposable
     private int _reserved;
     private OpenStream? _open;
     private bool _finished;
+    private bool _faulted;
+    private bool _disposed;
 
     /// <summary>Initializes a writer of a whole file, and writes its header.</summary>
     /// <param name="output">The stream the file goes to, written forward only; the caller's, never closed here.</param>
@@ -65,23 +92,38 @@ internal sealed class PdfWriter : IDisposable
     /// <param name="hashIdentifier">Whether <see cref="Finish"/> may compute the identifier from the bytes written.</param>
     /// <param name="origin">
     /// The offset in the file of the first byte written here: 0 for a whole file, the length of the bytes before it for a
-    /// revision appended to them. Every offset the writer writes counts from the file's start.
+    /// revision appended to them, at most <see cref="MaxTableOffset"/>. Every offset the writer writes counts from the
+    /// file's start.
     /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="output"/> or <paramref name="version"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="output"/> does not write, or <paramref name="version"/> is not one digit, a point and one digit.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="maxDepth"/> is less than 1, or <paramref name="origin"/> is negative or past
+    /// <see cref="MaxTableOffset"/>.
+    /// </exception>
     public PdfWriter(Stream output, string version, int maxDepth = PdfObjectParser.DefaultMaxDepth, bool hashIdentifier = true, long origin = 0)
     {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(version);
         ArgumentOutOfRangeException.ThrowIfNegative(origin);
-        ArgumentException.ThrowIfNullOrEmpty(version);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(origin, MaxTableOffset);
 
-        foreach (var character in version)
+        if (!output.CanWrite)
         {
-            if (!char.IsAsciiDigit(character) && character != '.')
-            {
-                throw new ArgumentException($"The version {version} is not written as digits and a point.", nameof(version));
-            }
+            throw new ArgumentException("The stream does not write.", nameof(output));
         }
 
-        _output = new PdfOutputBuffer(output, hashIdentifier);
+        // As the reader yields a version (ISO 32000-1, 7.5.2): one digit, a point, one digit.
+        if (version is not [>= '0' and <= '9', '.', >= '0' and <= '9'])
+        {
+            throw new ArgumentException($"The version {version} is not one digit, a point and one digit.", nameof(version));
+        }
+
+        // The serializer checks its depth before the buffer is rented, so that a refusal leaves nothing to return.
         _serializer = new PdfObjectSerializer(maxDepth);
+        _output = new PdfOutputBuffer(output, hashIdentifier);
         _hashIdentifier = hashIdentifier;
         _origin = origin;
 
@@ -99,9 +141,15 @@ internal sealed class PdfWriter : IDisposable
     public int Count => _reserved;
 
     /// <summary>Reserves the next object number, of generation 0, whose body <see cref="WriteObject"/> or <see cref="BeginStream"/> writes.</summary>
+    /// <remarks>
+    /// A number may be reserved while a stream is open or an object is being written — for a reference its value holds, as
+    /// a map gives them while the value is written —, and after a write failed, which leaves the output as it is.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The file is finished, or every object number is taken.</exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     public PdfObjectId Reserve()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfFinished();
 
         // The offsets are kept in one array, indexed by number: past its largest length, no number can be tracked.
@@ -124,8 +172,10 @@ internal sealed class PdfWriter : IDisposable
     /// <summary>Writes the indirect object <paramref name="id"/>, whose value is <paramref name="value"/>.</summary>
     /// <exception cref="ArgumentException"><paramref name="value"/> is a stream, which <see cref="BeginStream"/> writes.</exception>
     /// <exception cref="InvalidOperationException">
-    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; or the file is finished.
+    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
+    /// write failed.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The value holds a value no file holds.</exception>
     public void WriteObject(PdfObjectId id, PdfObject value)
     {
@@ -136,15 +186,19 @@ internal sealed class PdfWriter : IDisposable
             throw new ArgumentException("A stream is written with BeginStream, its dictionary and its data apart.", nameof(value));
         }
 
+        CheckObject(id);
         StartObject(id);
         _serializer.Write(value, _output);
         _output.Write("\nendobj\n"u8);
+        _faulted = false;
     }
 
     /// <summary>Writes the stream <paramref name="id"/>, whose encoded data is <paramref name="data"/>, under its length given directly.</summary>
     /// <exception cref="InvalidOperationException">
-    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; or the file is finished.
+    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
+    /// write failed.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
     public void WriteStream(PdfObjectId id, PdfDictionary dictionary, ReadOnlySpan<byte> data)
     {
@@ -167,16 +221,21 @@ internal sealed class PdfWriter : IDisposable
     /// data produced on the fly, whose length an object written after the stream gives.
     /// </param>
     /// <param name="compress">
-    /// Whether the writer compresses the data with Flate as it comes, the length then always indirect: only for a
-    /// dictionary that names no filter, since the data would otherwise be decoded with filters it was not encoded with.
+    /// Whether the writer compresses the data with Flate as it comes, the length then indirect: only for a dictionary that
+    /// names no filter and no filter parameters, since the data would otherwise be decoded with filters it was not encoded
+    /// with, and with no <paramref name="length"/>, which the compressed data does not have.
     /// </param>
     /// <returns>The data, write-only, forward-only, until <see cref="EndStream"/>.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="length"/> is negative, or <paramref name="compress"/> is asked for a dictionary that names a filter.
+    /// <paramref name="compress"/> is asked for a dictionary that names a filter or filter parameters, or with a
+    /// <paramref name="length"/>.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">
-    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; or the file is finished.
+    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
+    /// write failed.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
     public Stream BeginStream(PdfObjectId id, PdfDictionary dictionary, long? length, bool compress)
     {
@@ -187,12 +246,19 @@ internal sealed class PdfWriter : IDisposable
             throw new ArgumentOutOfRangeException(nameof(length), length, "A stream's length is 0 or more.");
         }
 
-        if (compress && dictionary.ContainsKey(Filter))
+        if (compress && (dictionary.ContainsKey(Filter) || dictionary.ContainsKey(DecodeParms)))
         {
-            throw new ArgumentException("A stream compressed on the fly names no filter of its own: its data would be decoded with filters it was not encoded with.", nameof(dictionary));
+            throw new ArgumentException("A stream compressed on the fly names no filter and no filter parameters of its own: its data would be decoded with filters it was not encoded with.", nameof(dictionary));
         }
 
-        var direct = length is not null && !compress;
+        if (compress && length is not null)
+        {
+            throw new ArgumentException("A stream compressed on the fly is given its length after its data, which the compressor writes.", nameof(length));
+        }
+
+        // Every refusal comes before the length's number is reserved, so that a refused call reserves nothing.
+        CheckObject(id);
+        var direct = length is not null;
         var lengthId = direct ? default : Reserve();
         StartObject(id);
 
@@ -206,7 +272,8 @@ internal sealed class PdfWriter : IDisposable
 
         var body = new PdfStreamBody(_output);
         Stream data = compress ? new ZLibStream(body, CompressionLevel.Optimal, leaveOpen: true) : body;
-        _open = new OpenStream(id, body, data, direct ? length : null, lengthId);
+        _open = new OpenStream(id, body, data, length, lengthId);
+        _faulted = false;
         return data;
     }
 
@@ -215,12 +282,16 @@ internal sealed class PdfWriter : IDisposable
     /// when the length is indirect.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// No stream is open, or the data's length is not the one <see cref="BeginStream"/> was given.
+    /// No stream is open; an earlier write failed; or the data's length is not the one <see cref="BeginStream"/> was given.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     public void EndStream()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfFaulted();
         var open = _open ?? throw new InvalidOperationException("No stream is open.");
         _open = null;
+        _faulted = true;
 
         if (!ReferenceEquals(open.Data, open.Body))
         {
@@ -240,8 +311,12 @@ internal sealed class PdfWriter : IDisposable
 
         if (open.Length is null)
         {
-            WriteObject(open.LengthId, PdfInteger.Create(open.Body.Count));
+            StartObject(open.LengthId);
+            _serializer.Write(PdfInteger.Create(open.Body.Count), _output);
+            _output.Write("\nendobj\n"u8);
         }
+
+        _faulted = false;
     }
 
     /// <summary>
@@ -250,23 +325,25 @@ internal sealed class PdfWriter : IDisposable
     /// </summary>
     /// <param name="trailer">
     /// The trailer's entries: <c>/Root</c>, <c>/Info</c>, and what else the file carries. The writer gives <c>/Size</c> and
-    /// <c>/ID</c>, and leaves out a <c>/Prev</c> and an <c>/XRefStm</c>, which name sections of another file.
+    /// <c>/ID</c>, and leaves out a <c>/Prev</c> and an <c>/XRefStm</c>, which name sections of another file, and the
+    /// entries of a cross-reference stream's dictionary, which describe a stream this file does not have.
     /// </param>
     /// <param name="first">The identifier's first element; empty to take the second.</param>
     /// <param name="second">
     /// The identifier's second element; empty to compute it from the bytes written before the trailer.
     /// </param>
     /// <exception cref="InvalidOperationException">
-    /// A number was reserved and never written; a stream is open; the file is finished; or the identifier is to be
-    /// computed by a writer built not to hash.
+    /// A number was reserved and never written; a stream is open; the file is finished; an earlier write failed; or the
+    /// identifier is to be computed by a writer built not to hash.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">
     /// The trailer holds a value no file holds, or an object starts past the offset a classic table can give.
     /// </exception>
     public void Finish(PdfDictionary trailer, ReadOnlySpan<byte> first = default, ReadOnlySpan<byte> second = default)
     {
         ArgumentNullException.ThrowIfNull(trailer);
-        ThrowIfFinished();
+        ThrowIfUnusable();
         ThrowIfStreamOpen();
 
         for (var number = 1; number <= _reserved; number++)
@@ -285,6 +362,7 @@ internal sealed class PdfWriter : IDisposable
         }
 
         var table = Position;
+        _faulted = true;
         WriteTable();
 
         var secondElement = second.IsEmpty ? _output.GetHash(IdentifierLength) : second.ToArray();
@@ -299,17 +377,31 @@ internal sealed class PdfWriter : IDisposable
         _serializer.WriteDictionary(
             trailer,
             _output,
-            [new(Size, PdfInteger.Create(_reserved + 1L)), new(Prev, null), new(XRefStm, null), new(Id, id)]);
+            [
+                new(Size, PdfInteger.Create(_reserved + 1L)),
+                new(Prev, null),
+                new(XRefStm, null),
+                .. StreamTrailerEntries,
+                new(Id, id),
+            ]);
         _output.Write("\nstartxref\n"u8);
         WriteNumber(table);
         _output.Write("\n%%EOF\n"u8);
         _output.Flush();
         _finished = true;
+        _faulted = false;
     }
 
-    /// <summary>Returns the pooled buffer; what was not finished is left unfinished in the stream.</summary>
+    /// <summary>Returns the pooled buffer; what was not finished is left unfinished in the stream, and nothing more is written.</summary>
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
         if (_open is { } open && !ReferenceEquals(open.Data, open.Body))
         {
             // The compressor's native state is released; what it still held is dropped, since nothing ends the stream.
@@ -321,9 +413,10 @@ internal sealed class PdfWriter : IDisposable
         _output.Dispose();
     }
 
-    private void StartObject(PdfObjectId id)
+    /// <summary>Refuses to start <paramref name="id"/> for any reason that leaves the output as it is.</summary>
+    private void CheckObject(PdfObjectId id)
     {
-        ThrowIfFinished();
+        ThrowIfUnusable();
         ThrowIfStreamOpen();
 
         if (id.Generation != 0 || id.Number < 1 || id.Number > _reserved)
@@ -335,7 +428,15 @@ internal sealed class PdfWriter : IDisposable
         {
             throw new InvalidOperationException($"Object {id} is written already.");
         }
+    }
 
+    /// <summary>
+    /// Writes <paramref name="id"/>'s <c>N 0 obj</c>, checked, and marks the writer faulted until the call that started it
+    /// ends: an exception thrown from here on leaves an object half written.
+    /// </summary>
+    private void StartObject(PdfObjectId id)
+    {
+        _faulted = true;
         _offsets[id.Number] = Position;
         WriteNumber(id.Number);
         _output.Write(" 0 obj\n"u8);
@@ -360,7 +461,13 @@ internal sealed class PdfWriter : IDisposable
 
             // Ten digits, a space, five digits, a space, n, CR LF: twenty bytes exactly (ISO 32000-1, 7.5.4).
             var row = _output.GetSpan(20);
-            _ = offset.TryFormat(row[..10], out _, "D10", CultureInfo.InvariantCulture);
+
+            // An offset from 0 to MaxTableOffset is ten digits exactly; the result is checked all the same.
+            if (!offset.TryFormat(row[..10], out _, "D10", CultureInfo.InvariantCulture))
+            {
+                throw new InvalidOperationException($"Object {number}'s offset {offset} does not fit ten digits.");
+            }
+
             " 00000 n\r\n"u8.CopyTo(row[10..]);
             _output.Advance(20);
         }
@@ -385,11 +492,26 @@ internal sealed class PdfWriter : IDisposable
         _output.Advance(text.Length);
     }
 
+    private void ThrowIfUnusable()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfFaulted();
+        ThrowIfFinished();
+    }
+
     private void ThrowIfFinished()
     {
         if (_finished)
         {
             throw new InvalidOperationException("The file is finished: its trailer is written.");
+        }
+    }
+
+    private void ThrowIfFaulted()
+    {
+        if (_faulted || _output.Faulted)
+        {
+            throw new InvalidOperationException("An earlier write failed: the output is unfinished, and is to be discarded.");
         }
     }
 

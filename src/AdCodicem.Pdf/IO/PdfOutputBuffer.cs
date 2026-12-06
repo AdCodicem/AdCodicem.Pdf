@@ -52,6 +52,12 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     /// <summary>Gets how many bytes were written, those still in the buffer included: the position of the next byte.</summary>
     public long Position => _flushed + _pending;
 
+    /// <summary>
+    /// Gets whether the stream threw as it was given bytes: what it holds is then unknown, and the output gives it nothing
+    /// more.
+    /// </summary>
+    public bool Faulted { get; private set; }
+
     /// <inheritdoc/>
     public void Advance(int count)
     {
@@ -90,9 +96,15 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     }
 
     /// <summary>Gives the stream every byte the buffer holds.</summary>
+    /// <exception cref="InvalidOperationException">The stream threw at an earlier write.</exception>
     public void Flush()
     {
         var buffer = Buffer;
+
+        if (Faulted)
+        {
+            throw new InvalidOperationException("The stream threw at an earlier write: what it holds is unfinished.");
+        }
 
         if (_pending == 0)
         {
@@ -100,7 +112,17 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         }
 
         HashPending(buffer);
-        _stream.Write(buffer, 0, _pending);
+
+        try
+        {
+            _stream.Write(buffer, 0, _pending);
+        }
+        catch
+        {
+            Faulted = true;
+            throw;
+        }
+
         _flushed += _pending;
         _pending = 0;
         _hashed = 0;
@@ -146,10 +168,12 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
             Flush();
 
             // A piece larger than the buffer, which none of the library's writers asks for, is given a larger buffer.
+            // The larger one is rented before the other is returned: a failed rent leaves the output its buffer.
             if (buffer.Length < size)
             {
+                var larger = ArrayPool<byte>.Shared.Rent(size);
                 ArrayPool<byte>.Shared.Return(buffer);
-                _buffer = ArrayPool<byte>.Shared.Rent(size);
+                _buffer = larger;
             }
         }
 

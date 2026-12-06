@@ -47,7 +47,10 @@ public sealed class WriterTests
         foreach (var (number, offset) in Rows(bytes))
         {
             Encoding.ASCII.GetString(bytes, (int)offset, 16).Should().StartWith(string.Create(CultureInfo.InvariantCulture, $"{number} 0 obj\n"));
+            _ = document.GetObject(new PdfObjectId(number));
         }
+
+        document.Diagnostics.Should().BeEmpty("every object the table lists reads where the table says");
     }
 
     [Fact]
@@ -203,6 +206,11 @@ public sealed class WriterTests
         FluentActions.Invoking(() => writer.WriteObject(id, new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory(default)))).Should().Throw<ArgumentException>();
         FluentActions.Invoking(writer.EndStream).Should().Throw<InvalidOperationException>().WithMessage("No stream is open.");
         FluentActions.Invoking(() => writer.BeginStream(id, Entry(Filter, PdfName.Get("DCTDecode")), null, compress: true)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => writer.BeginStream(id, Entry(PdfName.Get("DecodeParms"), new PdfDictionary()), null, compress: true)).Should().Throw<ArgumentException>()
+            .WithMessage("A stream compressed on the fly names no filter and no filter parameters*");
+        FluentActions.Invoking(() => writer.BeginStream(id, new PdfDictionary(), 3, compress: true)).Should().Throw<ArgumentException>()
+            .WithMessage("A stream compressed on the fly is given its length after its data*").And.ParamName.Should().Be("length");
+        writer.Count.Should().Be(1, "a refused call reserves no number for a length");
         FluentActions.Invoking(() => writer.BeginStream(id, new PdfDictionary(), -1, compress: false)).Should().Throw<ArgumentOutOfRangeException>();
 
         writer.WriteObject(id, PdfInteger.Create(7));
@@ -224,7 +232,107 @@ public sealed class WriterTests
 
         FluentActions.Invoking(writer.Reserve).Should().Throw<InvalidOperationException>().WithMessage("The file is finished: its trailer is written.");
         FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(1), PdfNull.Instance)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => writer.BeginStream(new PdfObjectId(1), new PdfDictionary(), null, compress: false)).Should().Throw<InvalidOperationException>()
+            .WithMessage("The file is finished: its trailer is written.");
+        writer.Count.Should().Be(1, "a stream refused reserves no number for its length");
         FluentActions.Invoking(() => writer.Finish(new PdfDictionary())).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void A_stream_refused_while_another_is_open_reserves_nothing_and_the_file_still_finishes()
+    {
+        var output = new MemoryStream();
+
+        using (var writer = new PdfWriter(output, "1.7"))
+        {
+            var trailer = Catalog(writer);
+            var open = writer.Reserve();
+            var other = writer.Reserve();
+            _ = writer.BeginStream(open, new PdfDictionary(), null, compress: false);
+            var reserved = writer.Count;
+
+            FluentActions.Invoking(() => writer.BeginStream(other, new PdfDictionary(), null, compress: false)).Should().Throw<InvalidOperationException>()
+                .WithMessage("The stream 2 0 R is open: EndStream ends it first.");
+            FluentActions.Invoking(() => writer.BeginStream(new PdfObjectId(99), new PdfDictionary(), null, compress: true)).Should().Throw<InvalidOperationException>();
+            writer.Count.Should().Be(reserved, "neither refusal reserved a number for a length it would never write");
+
+            writer.EndStream();
+            writer.WriteObject(other, PdfNull.Instance);
+            writer.Finish(trailer);
+        }
+
+        using var document = PdfDocument.Open(output.ToArray());
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_exception_in_the_middle_of_an_object_leaves_the_writer_refusing_everything_but_dispose()
+    {
+        var writer = new PdfWriter(new MemoryStream(), "1.7", maxDepth: 2);
+        var id = writer.Reserve();
+
+        FluentActions.Invoking(() => writer.WriteObject(id, new PdfArray { new PdfArray { new PdfArray() } })).Should().Throw<PdfWriteException>();
+
+        const string Faulted = "An earlier write failed: the output is unfinished, and is to be discarded.";
+        var other = writer.Reserve();
+        FluentActions.Invoking(() => writer.WriteObject(other, PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage(Faulted);
+        FluentActions.Invoking(() => writer.WriteObject(id, PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage(Faulted);
+        FluentActions.Invoking(() => writer.BeginStream(id, new PdfDictionary(), 0, compress: false)).Should().Throw<InvalidOperationException>().WithMessage(Faulted);
+        FluentActions.Invoking(writer.EndStream).Should().Throw<InvalidOperationException>().WithMessage(Faulted);
+        FluentActions.Invoking(() => writer.Finish(new PdfDictionary())).Should().Throw<InvalidOperationException>().WithMessage(Faulted);
+        FluentActions.Invoking(writer.Dispose).Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_stream_dictionary_refused_or_a_length_that_lies_faults_the_writer()
+    {
+        using var deep = new PdfWriter(new MemoryStream(), "1.7", maxDepth: 1);
+        FluentActions.Invoking(() => deep.BeginStream(deep.Reserve(), Entry(Contents, new PdfArray { new PdfArray() }), null, compress: false)).Should().Throw<PdfWriteException>();
+        FluentActions.Invoking(() => deep.WriteObject(deep.Reserve(), PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage("An earlier write failed*");
+
+        using var lying = new PdfWriter(new MemoryStream(), "1.7");
+        _ = lying.BeginStream(lying.Reserve(), new PdfDictionary(), length: 2, compress: false);
+        FluentActions.Invoking(lying.EndStream).Should().Throw<InvalidOperationException>().WithMessage("*its /Length would lie.");
+        FluentActions.Invoking(() => lying.WriteObject(lying.Reserve(), PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage("An earlier write failed*");
+
+        using var far = new PdfWriter(new MemoryStream(), "1.7", origin: PdfWriter.MaxTableOffset);
+        far.WriteObject(far.Reserve(), PdfNull.Instance);
+        FluentActions.Invoking(() => far.Finish(new PdfDictionary())).Should().Throw<PdfWriteException>();
+        FluentActions.Invoking(() => far.Finish(new PdfDictionary())).Should().Throw<InvalidOperationException>().WithMessage("An earlier write failed*");
+    }
+
+    [Fact]
+    public void A_stream_that_throws_as_it_is_written_to_faults_the_writer_and_is_given_nothing_more()
+    {
+        var output = new FailingStream();
+        var writer = new PdfWriter(output, "1.7");
+        var data = writer.BeginStream(writer.Reserve(), new PdfDictionary(), null, compress: false);
+
+        FluentActions.Invoking(() => data.Write(new byte[PdfOutputBuffer.Capacity + 1])).Should().Throw<IOException>();
+        output.Attempts.Should().Be(1);
+
+        FluentActions.Invoking(writer.EndStream).Should().Throw<InvalidOperationException>().WithMessage("An earlier write failed*");
+        FluentActions.Invoking(() => writer.Finish(new PdfDictionary())).Should().Throw<InvalidOperationException>().WithMessage("An earlier write failed*");
+        FluentActions.Invoking(() => data.Write(new byte[PdfOutputBuffer.Capacity + 1])).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(writer.Dispose).Should().NotThrow();
+        output.Attempts.Should().Be(1, "nothing more is given to a stream that threw, not even on dispose");
+    }
+
+    [Fact]
+    public void A_disposed_writer_refuses_every_call()
+    {
+        var writer = new PdfWriter(new MemoryStream(), "1.7");
+        var id = writer.Reserve();
+        writer.Dispose();
+        writer.Dispose();
+
+        FluentActions.Invoking(writer.Reserve).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => writer.WriteObject(id, PdfNull.Instance)).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => writer.WriteStream(id, new PdfDictionary(), default)).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => writer.BeginStream(id, new PdfDictionary(), null, compress: false)).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(writer.EndStream).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => writer.Finish(new PdfDictionary())).Should().Throw<ObjectDisposedException>();
+        writer.Count.Should().Be(1);
     }
 
     [Fact]
@@ -239,6 +347,13 @@ public sealed class WriterTests
             trailer.Set(PdfName.Get("Prev"), PdfInteger.Create(1234));
             trailer.Set(PdfName.Get("XRefStm"), PdfInteger.Create(5678));
             trailer.Set(PdfName.Get("ID"), PdfInteger.Create(0));
+
+            // A trailer read from a cross-reference stream carries the stream's own entries.
+            foreach (var key in new[] { "Type", "W", "Index", "Length", "Filter", "DecodeParms", "F", "FFilter", "FDecodeParms", "DL" })
+            {
+                trailer.Set(PdfName.Get(key), PdfInteger.Create(1));
+            }
+
             writer.Finish(trailer);
         }
 
@@ -336,16 +451,28 @@ public sealed class WriterTests
     [InlineData("")]
     [InlineData("1.7 ")]
     [InlineData("1,7")]
+    [InlineData("1.10")]
+    [InlineData("17")]
+    [InlineData(".7")]
+    [InlineData("1.")]
+    [InlineData("1.x")]
+    [InlineData("x.7")]
+    [InlineData("1..")]
     public void A_version_the_header_cannot_name_is_refused(string version)
     {
-        FluentActions.Invoking(() => new PdfWriter(new MemoryStream(), version)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new PdfWriter(new MemoryStream(), version)).Should().Throw<ArgumentException>()
+            .WithMessage($"The version {version} is not one digit, a point and one digit.*").And.ParamName.Should().Be("version");
     }
 
     [Fact]
     public void Arguments_are_checked()
     {
         FluentActions.Invoking(() => new PdfWriter(new MemoryStream(), "1.7", origin: -1)).Should().Throw<ArgumentOutOfRangeException>();
-        FluentActions.Invoking(() => new PdfWriter(new MemoryStream([], writable: false), "1.7")).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new PdfWriter(new MemoryStream(), "1.7", origin: PdfWriter.MaxTableOffset + 1)).Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("origin");
+        FluentActions.Invoking(() => new PdfWriter(new MemoryStream(), "1.7", maxDepth: 0)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => new PdfWriter(null!, "1.7")).Should().Throw<ArgumentNullException>().And.ParamName.Should().Be("output");
+        FluentActions.Invoking(() => new PdfWriter(new MemoryStream(), null!)).Should().Throw<ArgumentNullException>().And.ParamName.Should().Be("version");
+        FluentActions.Invoking(() => new PdfWriter(new MemoryStream([], writable: false), "1.7")).Should().Throw<ArgumentException>().And.ParamName.Should().Be("output");
         using var writer = new PdfWriter(new MemoryStream(), "1.7");
         FluentActions.Invoking(() => writer.WriteObject(writer.Reserve(), null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => writer.BeginStream(new PdfObjectId(1), null!, 0, false)).Should().Throw<ArgumentNullException>();
@@ -400,6 +527,12 @@ public sealed class WriterTests
         var plain = new PdfWriter(new MemoryStream(), "1.7");
         _ = plain.BeginStream(plain.Reserve(), new PdfDictionary(), null, compress: false);
         FluentActions.Invoking(plain.Dispose).Should().NotThrow();
+
+        var failing = new FailingStream();
+        var compressed = new PdfWriter(failing, "1.7");
+        compressed.BeginStream(compressed.Reserve(), new PdfDictionary(), null, compress: true).Write(new byte[1000]);
+        FluentActions.Invoking(compressed.Dispose).Should().NotThrow("disposing gives the stream nothing");
+        failing.Attempts.Should().Be(0);
     }
 
     [Fact]
@@ -516,6 +649,24 @@ public sealed class WriterTests
     }
 
     /// <summary>A stream that counts what it is given and keeps none of it.</summary>
+    /// <summary>A stream that throws at every write, and counts them.</summary>
+    private sealed class FailingStream : MemoryStream
+    {
+        public int Attempts { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Attempts++;
+            throw new IOException("The disk is full.");
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Attempts++;
+            throw new IOException("The disk is full.");
+        }
+    }
+
     private sealed class CountingStream : Stream
     {
         public long Count { get; private set; }
