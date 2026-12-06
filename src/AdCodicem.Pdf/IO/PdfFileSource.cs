@@ -28,11 +28,16 @@ public abstract class PdfFileSource : IDisposable
     /// </para>
     /// <para>
     /// A read may give fewer bytes than asked, as a source over a store of blocks or a network may: the reader asks again
-    /// for the rest, from where the read stopped, until it has them all. A read that gives none ends the data there: the
-    /// reader takes the bytes before it as all the source holds from where it asked, as it does for a file that shrank
-    /// while it was open, and reads on as though the file ended there (#52). A count below 0 or above the length of
-    /// <paramref name="buffer"/> breaks this contract, and the read that met it throws
+    /// for the rest, from where the read stopped, until it has them all (#52). A read that gives none ends the data
+    /// there, and the reader reads the source as a file that ends there. The data ends at one place for every read: a
+    /// source whose data ends before <see cref="Length"/> gives none from there on, and every byte before there. A count
+    /// below 0 or above the length of <paramref name="buffer"/> breaks this contract, and the read that met it throws
     /// <see cref="InvalidOperationException"/>.
+    /// </para>
+    /// <para>
+    /// A source whose data ends at different places for different reads — a file another process cuts while it is open,
+    /// which <see cref="FromFile"/> does not prevent outside Windows — breaks it too: the reader still ends every read and
+    /// every search, but what it serves of the document is then unspecified.
     /// </para>
     /// </remarks>
     public abstract int Read(long offset, Span<byte> buffer);

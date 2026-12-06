@@ -231,9 +231,17 @@ loops until the buffer is full or the file ends. A pooled window goes back to it
 parsed values are copied out of it, so nothing a caller holds points into a rented buffer. The reader's side of a
 source's contract is written on `PdfFileSource.Read`: it asks a source only for bytes the source holds, never for none,
 however damaged the file, so a caller's source may refuse any other read; the validator's reads keep to it too ([#167]).
-What a count shorter than the buffer means is [#52]'s. Held by `DocumentReaderTests`, `StreamLengthTests`,
-`CrossReferenceRuleTests`, and every test that reads through `StrictCountingSource`, which throws on a read past its end
-or of no byte.
+Every read the reader makes goes through `PdfFileSource.Fill`, which asks `Read` again from where a read stopped until
+the buffer is full or a read gives none, each read it makes filling one more byte at least, and refuses a count below 0 or
+above what was asked ([#52]): a window shorter than asked is where the source's data ends, and wherever this document
+says a read is given short, it means that end. `Read`'s contract has the data end at one place for every read; a source
+whose data ends at different places for different reads — a file another process cuts while it is open — still has
+every read and every search end, the search for a classic table's trailer among them, which stops at a window shorter
+than asked ([#331]), but what it serves is then unspecified, and so are the scan memo's verdicts there ([#367]). Held by
+`ShortReadTests` — every document of the corpus read through sources that give part of each read as through the whole
+file, and every document of 64 KB at most and the shapes of [#331] cut on each read they make, within a bound of reads —,
+`DocumentReaderTests`, `StreamLengthTests`, `CrossReferenceRuleTests`, and every test that reads through
+`StrictCountingSource`, which throws on a read past its end or of no byte.
 
 ### Reports
 
@@ -312,21 +320,6 @@ Known gaps:
   disposal.
 - [#149] `Open(Stream)` copies a seekable stream into memory, as documented, where reading it in place would keep
   invariant 2.
-- [#52] A source whose `Read` returns fewer bytes than asked is taken as the end of the data, unevenly: reads of ten
-  bytes or fewer may hide a keyword, header or end of line from the search for a lost `endstream`, and short reads
-  count several times toward `EndStreamSearchPasses`, so the search may stop short, an `endobj` unjudged, a later
-  stream's data taken unsearched. The scan for the memo reads on past a short read that changes what it takes at most by
-  leaving a stream unconfirmed, and how it counts what it takes in a stream's data at most by awaiting the object of
-  its indirect `/Length` further on, or by holding the places there as taken in the data or between objects otherwise
-  than a whole read would — a piece it jumps past, inside an object its own reads delimit, or a read that confirms a
-  stream's length, reads that object, tells whether a stream's data is intact, or searches for its `endstream` —, its
-  memo whole past it, but where the search for where a load ends a stream's data is given an empty window, which ends
-  the memo there (*Indexing*); a short read that ends the memo while the scan awaits a length's object ends it at that
-  stream's data, which a whole read could still hold as taken between objects.
-- [#331] The search for a classic table's trailer past rows a guard left unread rereads one window forever where it
-  comes back 32 bytes or fewer before the file's end, or empty (`FileSource` on a file shrinking while open, a source
-  whose `Length` exceeds its data); `StartsToken(long)` reads a byte of a window that may be empty. Looping reads
-  ([#52]) do not close it.
 
 ### Object syntax
 
@@ -406,10 +399,6 @@ Known gaps:
 - [#474] The search near a `/Prev` takes the nearer of the sections no table tells, or a first revision's stream
   farther off, and loses the revisions it leaves untried — a middle revision's table, a stream past the one the
   `/XRefStm` read —, reporting only the section found moved and the streams passed over.
-- [#367] Under a source that answers short, the search for a stream's first `endstream` reads a short window as no
-  `endstream` up to the end of the file and ends no memo, so the places past a length taken from the bytes are held as
-  taken between objects where whole reads hold them in the data; and the memo's bound can be blamed for a place a short
-  read keeps it from answering, or the reverse.
 - [#504] The search near a cross-reference section's offset tries an older section the scan takes between objects
   before a nearer place it takes only as the bytes give it that is the section looked for, in hand-made shapes past a
   runaway string or an unconfirmed stream: revisions past such a string, an update written as a cross-reference stream,

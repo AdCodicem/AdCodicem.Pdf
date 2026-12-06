@@ -15,6 +15,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   it; `PdfDictionary`'s indexer get-only; `PdfEncryptedException` taking an inner exception — and [#35]'s public API
   baseline, `PublicApiTests`. The maintainer settled [#240] (a full rewrite removes a catalog `/Version` lower than the
   header it writes, slice 3) and kept [#483] under M03, `PdfObject` `abstract` until decided, before M03 closes.
+  [#52], [#331] and [#367] are done, reviewed, in [#PRNUM]: a read that gives fewer bytes than asked is asked again for
+  the rest, and a read that gives none ends the source's data there, at one place for every read; a source whose end
+  moves is outside that contract, read bounded but unspecified, as the maintainer chose on 2026-12-06.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -751,9 +754,9 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done, reviewed, in [#610].
-Next, as the maintainer chose on 2026-12-06, [#52] with [#331] and [#367] — a source whose reads come back short —,
-then slice 1, serialization ([#599]), and the slices after it in their order; [#36] before slice 8.
+M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done, reviewed, in [#610];
+[#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#PRNUM]. Next, slice 1,
+serialization ([#599]), and the slices after it in their order; [#36] before slice 8.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
