@@ -23,25 +23,29 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   output holds with `PdfWriteException`, public, as the maintainer chose; `PdfName.FromText` builds a name from a
   text's UTF-8 bytes. It filed [#613], a stream an invalid file writes inside a container, which the serializer
   refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23. Slice 5's object-model half
-  ([#603], ADR 59) is in [#622]: what the reader builds is read-only, `Clone()` gives a writable copy of the direct
+  ([#603], ADR 59) is merged, in [#622]: what the reader builds is read-only, `Clone()` gives a writable copy of the direct
   content, and `PdfDocument` records edits in a change set (`SetObject`, `AddObject`, `RemoveObject`, `SetInfo`, `Info`),
   which `GetObject`, every reference, `Trailer` and `Catalog` read and the writer reads through the internal
   `PdfChangeSet`; the first edit settles the index; `Validate` judges the file, not the edits; the document's own
   diagnostics refuse a caller's entries ([#310]); `PdfArray`'s constructor refuses a null item ([#615]). The full
-  rewrite's application of the change set and its pikepdf proof wait for `Save` ([#601]), so [#603] stays open.
-  refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23. The referees M03's
+  rewrite's application of the change set and its pikepdf proof wait for `Save` ([#601]), so [#603] stays open. The
+  referees M03's
   integration tests need — qpdf, poppler with `pdfsig`, MuPDF, pikepdf, pyHanko and veraPDF in containers, typed
   helpers, their answers pinned on the committed originals — are in [#618] (`docs/corpus.md`, *The referees*).
   [#36] and [#483] are done, reviewed, in [#617]: `PdfString.ToText` reads full PDFDocEncoding, UTF-8 and UTF-16 behind
   their marks, removing language escapes of one to four code units, never throwing; `FromText` writes PDFDocEncoding
   when every character has a code there, UTF-16BE otherwise, the encoder slice 8 needs; and `PdfObject` is `closed`, as
   the maintainer decided on 2026-12-06 (ADR 58).
-  Slice 9's half for reading ([#607]) is done, reviewed, in its pull request: `PdfDocument.Open`, every overload, a new
+  Slice 9's half for reading ([#607]) is done, reviewed, in [#621]: `PdfDocument.Open`, every overload, a new
   `OpenAsync(Stream)` that reads a stream through `ReadAsync` alone, and `PdfValidator.Validate` take an
   `IProgress<PdfProgress>` and a `CancellationToken`, checked once a unit of work and reported at a bounded rate, neither
   allocating (ADR 61); a rebuild a validation's token cancels runs again as soon as the index is read or described. A
   property cancels each operation at each of its checks in turn. `Save` and `SaveAsync` adopt the convention in the
-  writer's slices, which close [#607]. It filed [#620] under M23: the stretches a cancellation still waits for.
+  writer's slices, which close [#607]. It filed [#620] under M23: the stretches a cancellation still waits for. Slice 2,
+  the writer ([#600]), is done, reviewed, in [#624]: `PdfWriter`, internal, writes a file forward only — header and binary marker,
+  objects under numbers reserved ahead, streams of known length or made on the fly, compressed with Flate or not, a
+  classic table, the trailer and its identifier — through one pooled buffer, and refuses every call once a write fails
+  partway.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -781,8 +785,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done, reviewed, in [#610];
 [#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#611]; slice 1,
-serialization ([#599]), done, reviewed, in [#614]; the referees the round trips are checked against in [#618]. Next, slice 2, the writer ([#600]), and the slices after it in their
-order; [#36] before slice 8.
+serialization ([#599]), done, reviewed, in [#614]; the referees the round trips are checked against in [#618]; slice 2,
+the writer ([#600]), done, reviewed. Next, slice 3, the full rewrite ([#601]), and the slices after it in their order;
+[#36] before slice 8. Three sub-sessions carry the change set ([#603]), cancellation ([#607]), and [#36] with [#483],
+each in its own pull request.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1628,8 +1634,11 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
-[#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
+[#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
 [#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
 [#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
 [#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607
+[#621]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/621
+[#622]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/622
+[#624]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/624

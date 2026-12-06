@@ -77,7 +77,42 @@ internal sealed class PdfObjectSerializer
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(output);
+        Write(value, output, []);
+    }
 
+    /// <summary>
+    /// Writes <paramref name="dictionary"/> into <paramref name="output"/> with some of its entries replaced: each key of
+    /// <paramref name="replaced"/> is left out where the dictionary has it, and written last, in the order given, with its
+    /// value, or not at all when the value is null.
+    /// </summary>
+    /// <remarks>
+    /// What the writer writes in a dictionary it did not build: a stream's <c>/Length</c>, which only the writer knows, and a
+    /// trailer's <c>/Size</c>, <c>/ID</c> and the entries of the previous file it drops. A replacing value is a scalar, or an
+    /// array of scalars — the identifier —, written inside the dictionary and held to the same bound as its own values.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A replacing value is a dictionary, a stream, or an array holding a container.</exception>
+    /// <exception cref="PdfWriteException">The dictionary holds a value no output holds, as that type lists them.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="output"/> gave less room than it was asked for.</exception>
+    public void WriteDictionary(PdfDictionary dictionary, IBufferWriter<byte> output, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        ArgumentNullException.ThrowIfNull(output);
+
+        foreach (var (key, value) in replaced)
+        {
+            ArgumentNullException.ThrowIfNull(key, nameof(replaced));
+
+            if (value is PdfDictionary or PdfStream || (value is PdfArray array && !HoldsScalars(array)))
+            {
+                throw new ArgumentException($"The value replacing {key} is a container; a replacing value is a scalar or an array of scalars.", nameof(replaced));
+            }
+        }
+
+        Write(dictionary, output, replaced);
+    }
+
+    private void Write(PdfObject value, IBufferWriter<byte> output, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced)
+    {
         var sink = new Sink(output);
         var depth = 0;
 
@@ -113,6 +148,12 @@ internal sealed class PdfObjectSerializer
 
                     if (frame.Next(out var key, out var next))
                     {
+                        // The outermost dictionary's replaced entries are written when it closes.
+                        if (depth == 1 && !replaced.IsEmpty && key is not null && IsReplaced(replaced, key))
+                        {
+                            continue;
+                        }
+
                         if (frame.Written++ > 0)
                         {
                             sink.WriteByte((byte)' ');
@@ -130,6 +171,11 @@ internal sealed class PdfObjectSerializer
 
                     if (frame.Elements is null)
                     {
+                        if (depth == 1)
+                        {
+                            WriteReplacements(ref sink, ref frame, replaced);
+                        }
+
                         sink.Write(">>"u8);
                     }
                     else
@@ -189,6 +235,80 @@ internal sealed class PdfObjectSerializer
     }
 
     private static string Kind(PdfObject container) => container is PdfArray ? "an array" : "a dictionary";
+
+    private static bool IsReplaced(ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced, PdfName key)
+    {
+        foreach (var (replacedKey, _) in replaced)
+        {
+            if (replacedKey.Equals(key))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HoldsScalars(PdfArray array)
+    {
+        foreach (var element in array)
+        {
+            if (element is PdfDictionary or PdfArray or PdfStream)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void WriteReplacements(ref Sink sink, ref Frame frame, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced)
+    {
+        foreach (var (key, value) in replaced)
+        {
+            if (value is null)
+            {
+                continue;
+            }
+
+            if (frame.Written++ > 0)
+            {
+                sink.WriteByte((byte)' ');
+            }
+
+            WriteName(ref sink, key);
+            sink.WriteByte((byte)' ');
+
+            if (value is PdfArray array)
+            {
+                // An array inside the outermost dictionary: a container inside one other.
+                if (MaxDepth < 2)
+                {
+                    throw new PdfWriteException(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The object nests containers deeper than {MaxDepth}, the bound a reader follows (PdfReaderLimits.MaxNestingDepth): an array inside 1 others would read as null."));
+                }
+
+                sink.WriteByte((byte)'[');
+
+                for (var i = 0; i < array.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        sink.WriteByte((byte)' ');
+                    }
+
+                    WriteScalar(ref sink, array[i]);
+                }
+
+                sink.WriteByte((byte)']');
+            }
+            else
+            {
+                WriteScalar(ref sink, value);
+            }
+        }
+    }
 
     private static void WriteScalar(ref Sink sink, PdfObject value)
     {

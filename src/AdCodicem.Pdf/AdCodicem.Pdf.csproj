@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
+    <!-- The writer's synthetic outputs are put to the referees before Save makes the writer reachable (M03, slice 2). -->
+    <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
     <InternalsVisibleTo Include="AdCodicem.Pdf.Benchmarks" />
   </ItemGroup>
 

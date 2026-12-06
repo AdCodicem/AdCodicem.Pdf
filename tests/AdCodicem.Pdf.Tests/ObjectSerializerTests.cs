@@ -398,6 +398,69 @@ public class ObjectSerializerTests
     }
 
     [Fact]
+    public void A_dictionary_written_with_replacements_leaves_their_keys_out_and_writes_them_last_in_order()
+    {
+        var dictionary = new PdfDictionary();
+        dictionary.Set(PdfName.Length, PdfInteger.Create(999));
+        dictionary.Set(PdfName.Type, PdfName.Get("XObject"));
+        dictionary.Set(PdfName.Get("Prev"), PdfInteger.Create(5));
+        dictionary.Set(PdfName.Get("Inner"), Entry(PdfName.Length, PdfInteger.Create(7)));
+
+        var text = WriteReplaced(dictionary, [
+            new(PdfName.Get("ID"), new PdfArray([new PdfString(new byte[] { 1, 2 }, hexadecimal: true), PdfInteger.Create(3)])),
+            new(PdfName.Get("Prev"), null),
+            new(PdfName.Length, new PdfReference(new PdfObjectId(4))),
+            new(PdfName.Get("Absent"), null),
+        ]);
+
+        text.Should().Be("<</Type /XObject /Inner <</Length 7>> /ID [<0102> 3] /Length 4 0 R>>", "a nested dictionary keeps its own /Length");
+    }
+
+    [Fact]
+    public void A_dictionary_written_with_no_replacement_is_written_as_it_is()
+    {
+        var dictionary = Entry(PdfName.Length, PdfInteger.Create(1));
+
+        WriteReplaced(dictionary, []).Should().Be(Text(dictionary));
+        WriteReplaced(new PdfDictionary(), [new(PdfName.Length, PdfInteger.Create(2))]).Should().Be("<</Length 2>>");
+        WriteReplaced(new PdfDictionary(), [new(PdfName.Length, null)]).Should().Be("<<>>");
+    }
+
+    [Fact]
+    public void A_replacing_value_is_a_scalar_or_an_array_of_scalars()
+    {
+        var serializer = new PdfObjectSerializer();
+        var output = new ArrayBufferWriter<byte>();
+
+        foreach (var container in new PdfObject[] { new PdfDictionary(), Stream(), new PdfArray([new PdfArray()]), new PdfArray([new PdfDictionary()]), new PdfArray([Stream()]) })
+        {
+            FluentActions.Invoking(() => serializer.WriteDictionary(new PdfDictionary(), output, [new(PdfName.Length, container)]))
+                .Should().Throw<ArgumentException>().WithMessage("The value replacing /Length is a container; a replacing value is a scalar or an array of scalars.*")
+                .And.ParamName.Should().Be("replaced");
+        }
+
+        FluentActions.Invoking(() => serializer.WriteDictionary(new PdfDictionary(), output, [new(null!, PdfNull.Instance)]))
+            .Should().Throw<ArgumentNullException>().And.ParamName.Should().Be("replaced");
+        FluentActions.Invoking(() => serializer.WriteDictionary(null!, output, [])).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => serializer.WriteDictionary(new PdfDictionary(), null!, [])).Should().Throw<ArgumentNullException>();
+        output.WrittenCount.Should().Be(0, "nothing is written before the replacements are checked");
+    }
+
+    [Fact]
+    public void A_replacing_array_is_held_to_the_bound_as_a_container_inside_the_dictionary()
+    {
+        var identifier = new PdfArray([PdfInteger.Create(1)]);
+
+        FluentActions.Invoking(() => new PdfObjectSerializer(1).WriteDictionary(new PdfDictionary(), new ArrayBufferWriter<byte>(), [new(PdfName.Get("ID"), identifier)]))
+            .Should().Throw<PdfWriteException>()
+            .WithMessage("The object nests containers deeper than 1, the bound a reader follows (PdfReaderLimits.MaxNestingDepth): an array inside 1 others would read as null.");
+
+        var output = new ArrayBufferWriter<byte>();
+        new PdfObjectSerializer(2).WriteDictionary(new PdfDictionary(), output, [new(PdfName.Get("ID"), identifier), new(PdfName.Get("N"), PdfInteger.Create(2))]);
+        Encoding.Latin1.GetString(output.WrittenSpan).Should().Be("<</ID [1] /N 2>>");
+    }
+
+    [Fact]
     public void A_serializer_takes_a_positive_bound_an_object_and_an_output()
     {
         FluentActions.Invoking(() => new PdfObjectSerializer(0)).Should().Throw<ArgumentOutOfRangeException>();
@@ -415,6 +478,13 @@ public class ObjectSerializerTests
     }
 
     private static string Text(PdfObject value) => Encoding.Latin1.GetString(Write(value));
+
+    private static string WriteReplaced(PdfDictionary dictionary, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced)
+    {
+        var output = new ArrayBufferWriter<byte>();
+        new PdfObjectSerializer().WriteDictionary(dictionary, output, replaced);
+        return Encoding.Latin1.GetString(output.WrittenSpan);
+    }
 
     private static byte[] Bytes(int length, Func<int, byte> at)
     {

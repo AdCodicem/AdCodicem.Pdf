@@ -1,0 +1,195 @@
+using System.Security.Cryptography;
+using AdCodicem.Pdf.IO;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The writer's output: bytes counted and handed to the stream a full buffer at a time, hashed for the identifier as they
+/// leave, the pooled buffer given back once done.
+/// </summary>
+public sealed class OutputBufferTests
+{
+    [Fact]
+    public void Bytes_reach_the_stream_a_full_buffer_at_a_time_and_on_flush()
+    {
+        var stream = new WriteCountingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+        var data = new byte[PdfOutputBuffer.Capacity + 10];
+        new Random(7).NextBytes(data);
+
+        output.Write(data.AsSpan(0, 100));
+        stream.Writes.Should().Be(0, "bytes wait in the buffer");
+        output.Position.Should().Be(100);
+
+        output.Write(data.AsSpan(100));
+        output.Position.Should().Be(data.Length);
+        output.Flush();
+        output.Flush();
+
+        stream.ToArray().Should().Equal(data);
+        stream.Writes.Should().Be(2, "a full buffer, then the rest on flush; a flush with nothing pending writes nothing");
+    }
+
+    [Fact]
+    public void Room_asked_for_is_given_and_advanced_over()
+    {
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+
+        var span = output.GetSpan(3);
+        "abc"u8.CopyTo(span);
+        output.Advance(3);
+        var memory = output.GetMemory();
+        memory.Length.Should().BeGreaterThan(0);
+        memory.Span[0] = (byte)'d';
+        output.Advance(1);
+        output.Advance(0);
+        output.Flush();
+
+        stream.ToArray().Should().Equal("abcd"u8.ToArray());
+        FluentActions.Invoking(() => output.Advance(-1)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => output.Advance(output.GetSpan().Length + 1)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => output.GetSpan(-1)).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void Room_past_what_is_left_flushes_first_and_room_past_the_buffer_is_given_a_larger_one()
+    {
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+        output.Write([1, 2, 3]);
+
+        var room = output.GetSpan(PdfOutputBuffer.Capacity);
+        stream.Length.Should().Be(3, "the pending bytes went to the stream to make room");
+        room.Length.Should().BeGreaterThanOrEqualTo(PdfOutputBuffer.Capacity);
+
+        var large = output.GetSpan(4 * PdfOutputBuffer.Capacity);
+        large.Length.Should().BeGreaterThanOrEqualTo(4 * PdfOutputBuffer.Capacity);
+        large[^1] = 9;
+        output.Advance(large.Length);
+        output.Flush();
+        stream.Length.Should().Be(3 + large.Length);
+        stream.ToArray()[^1].Should().Be(9);
+    }
+
+    [Fact]
+    public void The_hash_takes_the_seed_then_every_byte_written_flushed_or_not()
+    {
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(stream, hash: true, hashSeed: [42]);
+        var data = new byte[PdfOutputBuffer.Capacity + 5];
+        new Random(3).NextBytes(data);
+
+        output.Write(data);
+        output.GetHash(16).Should().Equal(SHA256.HashData([42, .. data])[..16]);
+
+        output.Write([1]);
+        output.GetHash(64).Should().Equal(SHA256.HashData([42, .. data, 1]), "a hash longer than SHA-256's is the whole hash");
+        output.Flush();
+        output.GetHash(32).Should().Equal(SHA256.HashData([42, .. data, 1]), "bytes are hashed once, whether before or on flush");
+        stream.ToArray().Should().Equal([.. data, 1]);
+    }
+
+    [Fact]
+    public void An_output_built_not_to_hash_gives_no_hash()
+    {
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false);
+
+        FluentActions.Invoking(() => output.GetHash(16)).Should().Throw<InvalidOperationException>().WithMessage("The output was built not to hash what it writes.");
+    }
+
+    [Fact]
+    public void A_disposed_output_writes_nothing_and_leaves_the_stream_open()
+    {
+        var stream = new MemoryStream();
+        var output = new PdfOutputBuffer(stream, hash: true);
+        output.Write([1]);
+        output.Dispose();
+        output.Dispose();
+
+        stream.CanWrite.Should().BeTrue();
+        FluentActions.Invoking(() => output.Write([1])).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(output.Flush).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => output.Advance(0)).Should().Throw<ObjectDisposedException>();
+        FluentActions.Invoking(() => output.GetHash(16)).Should().Throw<ObjectDisposedException>();
+    }
+
+    [Fact]
+    public void A_full_buffer_still_gives_room_when_none_is_asked_for()
+    {
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+
+        output.GetSpan().Length.Should().BeGreaterThan(0, "room asked for with no size is room for one byte at least");
+        stream.Length.Should().Be(PdfOutputBuffer.Capacity, "the full buffer went to the stream to make it");
+        output.GetMemory().Length.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public void Room_is_judged_to_the_byte_at_the_end_of_the_buffer_and_past_it()
+    {
+        var stream = new WriteCountingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+        output.Write(new byte[PdfOutputBuffer.Capacity - 1]);
+
+        output.GetSpan(1).Length.Should().Be(1, "the one byte left is room enough for one, given without flushing");
+        stream.Writes.Should().Be(0);
+
+        output.GetSpan(PdfOutputBuffer.Capacity + 1).Length.Should().BeGreaterThanOrEqualTo(PdfOutputBuffer.Capacity + 1, "room one byte past the buffer is a larger one");
+        stream.Writes.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_stream_that_throws_faults_the_output_and_is_given_nothing_more()
+    {
+        var stream = new ThrowingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+        output.Write([1, 2, 3]);
+
+        output.Faulted.Should().BeFalse();
+        FluentActions.Invoking(output.Flush).Should().Throw<IOException>();
+        output.Faulted.Should().BeTrue();
+        FluentActions.Invoking(output.Flush).Should().Throw<InvalidOperationException>().WithMessage("The stream threw at an earlier write*");
+        FluentActions.Invoking(() => output.GetSpan(PdfOutputBuffer.Capacity)).Should().Throw<InvalidOperationException>();
+        stream.Attempts.Should().Be(1);
+    }
+
+    [Fact]
+    public void The_stream_is_one_that_writes()
+    {
+        FluentActions.Invoking(() => new PdfOutputBuffer(null!, hash: false)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfOutputBuffer(new MemoryStream([], writable: false), hash: false)).Should().Throw<ArgumentException>()
+            .WithMessage("The stream does not write.*").And.ParamName.Should().Be("stream");
+    }
+
+    /// <summary>A stream that throws at every write, and counts them.</summary>
+    private sealed class ThrowingStream : MemoryStream
+    {
+        public int Attempts { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Attempts++;
+            throw new IOException("The disk is full.");
+        }
+    }
+
+    /// <summary>A memory stream that counts the writes it is given.</summary>
+    private sealed class WriteCountingStream : MemoryStream
+    {
+        public int Writes { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Writes++;
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Writes++;
+            base.Write(buffer);
+        }
+    }
+}
