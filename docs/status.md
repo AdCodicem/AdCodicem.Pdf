@@ -14,7 +14,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   decisions — every reference read from a document resolves through the document's own source, which cannot dispose of
   it; `PdfDictionary`'s indexer get-only; `PdfEncryptedException` taking an inner exception — and [#35]'s public API
   baseline, `PublicApiTests`. The maintainer settled [#240] (a full rewrite removes a catalog `/Version` lower than the
-  header it writes, slice 3) and kept [#483] under M03, `PdfObject` `abstract` until decided, before M03 closes.
+  header it writes, slice 3) and [#483] (`PdfObject` becomes `closed`).
   [#52], [#331] and [#367] are done, reviewed, in [#611]: a read that gives fewer bytes than asked is asked again for
   the rest, and a read that gives none ends the source's data there, at one place for every read; a source whose end
   moves is outside that contract, read bounded but unspecified, as the maintainer chose on 2026-12-06. Its review filed
@@ -23,6 +23,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   output holds with `PdfWriteException`, public, as the maintainer chose; `PdfName.FromText` builds a name from a
   text's UTF-8 bytes. It filed [#613], a stream an invalid file writes inside a container, which the serializer
   refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23.
+  [#36] and [#483] are done, reviewed, in [#617]: `PdfString.ToText` reads full PDFDocEncoding, UTF-8 and UTF-16 behind
+  their marks, removing language escapes of one to four code units, never throwing; `FromText` writes PDFDocEncoding
+  when every character has a code there, UTF-16BE otherwise, the encoder slice 8 needs; and `PdfObject` is `closed`, as
+  the maintainer decided on 2026-12-06 (ADR 58).
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1608,3 +1612,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
+[#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
