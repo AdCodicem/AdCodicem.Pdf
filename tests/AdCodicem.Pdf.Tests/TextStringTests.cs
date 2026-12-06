@@ -69,6 +69,7 @@ public sealed class TextStringTests
     [InlineData("soft\u00ADhyphen")]
     [InlineData("bell\u0007")]
     [InlineData("\u0080")]
+    [InlineData("\u009F")]
     [InlineData("\u02D8\U0001F600")]
     public void A_text_PDFDocEncoding_lacks_a_character_of_is_written_in_UTF_16BE_behind_its_mark(string text)
     {
