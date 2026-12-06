@@ -320,6 +320,7 @@ public class ChangeSetTests
         document.RemoveObject(new PdfObjectId(1));
 
         document.WasRepaired.Should().BeTrue();
+        document.Trailer.IsReadOnly.Should().BeTrue("the trailer a rebuild makes is read-only too");
         document.GetObject(2).Should().BeOfType<PdfDictionary>();
         document.GetObject(3).Should().BeOfType<PdfDictionary>();
         document.Catalog.Should().BeNull();
@@ -597,6 +598,77 @@ public class ChangeSetTests
         ((PdfArray)second[PdfName.Get("B")]!).IsReadOnly.Should().BeTrue();
         document.GetObject(10).Should().BeSameAs(PdfNull.Instance);
         document.GetObject(9).Should().Be(PdfInteger.Create(0));
+    }
+
+    [Fact]
+    public void An_edit_a_source_makes_from_inside_the_read_that_settles_the_index_is_kept()
+    {
+        using var source = new CallbackSource(SmallDocument());
+        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        var inner = PdfString.FromText("inner");
+        var outer = PdfString.FromText("outer");
+        source.OnNextRead = () => document.SetObject(new PdfObjectId(3), inner);
+
+        document.SetObject(new PdfObjectId(2), outer);
+
+        source.OnNextRead.Should().BeNull("the settling read the source");
+        document.GetObject(3).Should().BeSameAs(inner);
+        document.GetObject(2).Should().BeSameAs(outer);
+    }
+
+    [Fact]
+    public void A_source_that_reads_the_document_from_inside_a_load_reads_the_file()
+    {
+        using var source = new CallbackSource(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .WithObject(3, "<< /Title (Original) >>")
+            .WithObject(4, "<< /Other true >>")
+            .BuildClassic(rootNumber: 1));
+        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        document.SetObject(new PdfObjectId(3), PdfString.FromText("edited"));
+        PdfObject? byNumber = null;
+        PdfObject? byId = null;
+        source.OnNextRead = () =>
+        {
+            byNumber = document.GetObject(3);
+            byId = document.GetObject(new PdfObjectId(3));
+        };
+
+        _ = document.GetObject(4);
+
+        byNumber.Should().BeOfType<PdfDictionary>();
+        byId.Should().BeOfType<PdfDictionary>();
+        document.GetObject(3).Should().BeOfType<PdfString>();
+    }
+
+    [Fact]
+    public void A_source_that_reads_the_document_from_inside_a_validation_reads_the_file()
+    {
+        using var source = new CallbackSource(SmallDocument());
+        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        document.SetObject(new PdfObjectId(3), PdfString.FromText("edited"));
+        PdfObject? byNumber = null;
+        source.OnNextRead = () => byNumber = document.GetObject(3);
+
+        _ = new PdfValidator().Validate(document);
+
+        byNumber.Should().BeOfType<PdfDictionary>();
+    }
+
+    [Fact]
+    public void A_validation_judges_the_files_info_whatever_the_change_set_sets()
+    {
+        var bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SmallDocument(withInfo: true))
+            .Replace("/Title (Original)", "/Title 7", StringComparison.Ordinal));
+        using var document = PdfDocument.Open(bytes);
+        var validator = new PdfValidator();
+        validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong);
+
+        document.SetInfo(null);
+
+        validator.Validate(document).Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.ObjectValueTypeWrong);
+        document.Info.Should().BeNull();
     }
 
     [Fact]
