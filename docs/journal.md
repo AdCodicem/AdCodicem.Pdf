@@ -7,6 +7,39 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-06 — M03 slice 1: serialization ([#599])
+
+- **The maintainer's decision.** What no output holds is refused with a new public exception, `PdfWriteException`,
+  sealed, deriving from `PdfException`, in the API baseline; it takes a message only, a refusal having no cause of its
+  own to carry.
+- **Delivered.** `PdfObjectSerializer`, internal: every COS type into an `IBufferWriter<byte>`, as the reader's parser
+  reads it back — a real as the shortest decimal that reads back to its value, never with an exponent
+  (`PdfReal.Format`, 327 bytes at most); a name's bytes, `#xx` outside `!` to `~`, the number sign and the delimiters;
+  a string in the notation it was read in, a literal one's parentheses, backslashes and carriage returns escaped.
+  Nesting is followed with a stack of its own, bounded by `MaxNestingDepth`, a container holding itself refused from
+  depth 128 through a set of the containers open; the output is asked for 512 bytes at most at a time, and one that
+  gives less is refused. `PdfName.FromText` builds a name from a text's UTF-8 bytes, where `Get` takes one character a
+  byte.
+- **Proved.** `ObjectSerializerTests`: an FsCheck property over generated objects, every indirect object of every
+  corpus document written and read back with no diagnostic, the hostile values refused, typed, 300,000 nested arrays
+  written without recursion, and 0 B allocated. `WriterBenchmarks.SerializeObjects` walks every object of the
+  ReportLab journal and of Word's invoice: about 350 to 450 ns an object on each (ShortRun,
+  two runs), 0 B.
+- **Found.** The parser reads a stream wherever a dictionary is followed by `stream`, inside an array too, which only
+  an invalid file holds: the serializer refuses it, and a full rewrite of such a file would fail until slice 3 decides
+  ([#613], blocking [#601]). `PdfArray`'s constructor from a sequence accepts the null items its mutators refuse
+  ([#615]).
+- **Review and mutation** ([#614]). One round of five lenses (ADR 54): no blocker, no major; the nits fixed in a final
+  pass — among them a name past U+00FF refused with the character and where it stands, an output's short room refused,
+  the benchmark's walk over every object rather than the first thousand. Mutation over the defenses
+  added: 87 mutants, 74 killed as the tests stood; of the 13 survivors, 5 killed by tests added here (a serializer
+  lets go of what it wrote or refused; where the name refusal finds its character; `FromText`'s parameter name), 7
+  equivalent, checked by a second agent — rooms larger than any token, pieces ending elsewhere with the same bytes,
+  `Advance(0)` —, and 1 filed as [#616] under M23: the stack's growth under a bound past 2^30, which only some 10^9
+  nested containers reach.
+- **For callers.** `PdfWriteException` and `PdfName.FromText` are new; nothing public writes yet.
+- **Next.** Slice 2, the writer ([#600]).
+
 ## 2026-12-06 — A source whose reads come back short ([#52], [#331], [#367])
 
 - **The maintainer's decision**, on [#367]: `PdfFileSource.Read` states that a source's data ends at one place for
@@ -2873,3 +2906,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#610]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/610
 [#611]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/611
 [#612]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/612
+[#600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/600
+[#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
+[#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
+[#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
+[#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
+[#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
