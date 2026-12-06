@@ -29,6 +29,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   their marks, removing language escapes of one to four code units, never throwing; `FromText` writes PDFDocEncoding
   when every character has a code there, UTF-16BE otherwise, the encoder slice 8 needs; and `PdfObject` is `closed`, as
   the maintainer decided on 2026-12-06 (ADR 58).
+  Slice 9's half for reading ([#607]) is done, reviewed, in its pull request: `PdfDocument.Open`, every overload, a new
+  `OpenAsync(Stream)` that reads a stream through `ReadAsync` alone, and `PdfValidator.Validate` take an
+  `IProgress<PdfProgress>` and a `CancellationToken`, checked once a unit of work and reported at a bounded rate, neither
+  allocating (ADR 61); a rebuild a validation's token cancels runs again as soon as the index is read or described. A
+  property cancels each operation at each of its checks in turn. `Save` and `SaveAsync` adopt the convention in the
+  writer's slices, which close [#607]. It filed [#620] under M23: the stretches a cancellation still waits for.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1616,3 +1622,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
 [#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
+[#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
+[#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607

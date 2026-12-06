@@ -229,7 +229,14 @@ goes wrong. No intermediate layer may drop it.
   on `ReadOnlySpan<byte>` without materializing strings.
 - **Strings**: PDF names are interned once; the rest of parsing avoids `string` wherever it can.
 - **Asynchrony**: the public API is asynchronous at its I/O edges; computation (layout, writing) stays
-  synchronous, because parallelizing across documents buys more than making one document await.
+  synchronous, because parallelizing across documents buys more than making one document await. The edges are the
+  caller's streams: `PdfDocument.OpenAsync(Stream)` reads one through `ReadAsync` alone into memory, then opens from
+  there synchronously; `SaveAsync` (M03) serializes each object synchronously and flushes with `WriteAsync` between
+  them. Neither calls a stream's synchronous `Read` or `Write`, which ASP.NET Core refuses by default. The reader's own
+  reads, from a file or from memory, stay synchronous ([ADR 61](adr/0061-long-operations-take-a-token-and-report-their-progress.md)).
+- **Cancellation and progress**: every operation whose work grows with the document takes a `CancellationToken`, and an
+  `IProgress<PdfProgress>` when it can say how far it is, checked once per unit of work and reported at a bounded rate,
+  neither allocating (ADR 61).
 - **Parallelism**: never implicit. One document is generated on one thread; the caller runs several
   documents in parallel, and the API must make that safe and obvious.
 
