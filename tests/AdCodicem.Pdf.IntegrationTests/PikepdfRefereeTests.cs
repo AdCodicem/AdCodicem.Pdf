@@ -25,6 +25,14 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
         ["vendor/pikepdf/handwritten-cyclic-toc.pdf"] = "trailer/Root/Pages: keys ['/Count'] on one side only",
     };
 
+    /// <summary>The documents qpdf rebuilds the table of and then writes a trailer without <c>/Size</c> for: its output
+    /// is the same graph, which the warnings say it had to repair again.</summary>
+    private static readonly HashSet<string> QpdfWritesWithoutSize = new(StringComparer.Ordinal)
+    {
+        "documents/damaged/invoice-no-xref.pdf",
+        "documents/damaged/invoice-truncated-tail.pdf",
+    };
+
     private readonly PikepdfReferee _pikepdf = new(referee);
 
     public static TheoryData<string> Committed => Theory(Corpus.PathsWhere(document =>
@@ -62,6 +70,13 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
         }
 
         answer.IsIsomorphic.Should().BeTrue($"qpdf's rewrite of {file} parts from it at {answer.Difference}");
+
+        if (QpdfWritesWithoutSize.Contains(file))
+        {
+            answer.SecondWarnings.Should().Contain(warning => warning.Contains("trailer dictionary lacks /Size key", StringComparison.Ordinal));
+            return;
+        }
+
         answer.SecondWarnings.Should().BeEmpty("qpdf's own output needs no repair");
     }
 

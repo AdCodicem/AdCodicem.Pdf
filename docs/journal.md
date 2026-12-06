@@ -21,7 +21,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   documents — mutool and pdfinfo read the larger of header and catalog `/Version`, pikepdf the header —; page counts
   and text; veraPDF's 28 verdicts, each the manifest's.
 - **The isomorphism's own check.** qpdf's rewrite of each document comes back isomorphic except where qpdf changes the
-  graph (three documents, each pinned); small built files hold each check to a difference it must see.
+  graph (three documents, each pinned) — and its output for two damaged documents lacks `/Size`, which the warnings
+  catch —; small built files hold each check to a difference it must see.
 - **Review** (ADR 54). Round 1, two lenses: one blocker — qpdf rebuilds a file whose offsets are wrong into the same
   graph, in silence: the answer now carries each side's warnings —; minors on command timeouts, dangling trailer roots,
   veraPDF's claimed level, negative tests, the nightly's image pull, licenses, Renovate grouping, one public type per
