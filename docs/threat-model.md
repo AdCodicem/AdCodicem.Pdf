@@ -277,7 +277,8 @@ real as the shortest decimal that reads back to it, at most 327 characters. None
 ### What may be thrown
 
 From a file, only a `PdfException`: `PdfFormatException` for an input that is empty or holds no object,
-`PdfEncryptedException`, and `PdfLimitExceededException` when the caller asked for it. Everything else that escapes is
+`PdfEncryptedException`, and `PdfLimitExceededException` when the caller asked for it. Writing a value no output holds throws
+`PdfWriteException`, which of what a file holds only a stream inside a container reaches ([#613], *The writer*). Everything else that escapes is
 the caller's: an argument it passed, the I/O of its own file or stream, a document it disposed. Any other exception a
 file can cause is a defect, and the ones found are in the gaps below.
 
@@ -605,6 +606,33 @@ Known gaps:
   file's first-page table, which names its own revision's stream past it, and a table older than the stream that names
   it too, hide a copy past updates.
 
+## The writer
+
+M03 opens it a slice at a time; what it does not write yet is the table's row under *Surfaces still to come*. Every
+object a save writes goes through the serializer, those read from a file included, so a value a hostile file holds
+reaches it.
+
+### Serializing an object
+
+- **Nesting is followed on a stack of its own**, never by recursion (`PdfObjectSerializer.Write`), bounded by the
+  parser's own bound, `MaxNestingDepth`, a guard: a container past it is refused. Under a bound raised far past the
+  default, what is written may nest deeper than the parser's thread stack reads, which cuts it as it cuts what a file
+  nests. The stack grows by doubling up to the bound; it and, past depth 128, the set of containers open are the only
+  memory that grows with the object, and keep their capacity for the serializer's life.
+- **A container that holds itself is refused under any bound**, the one shape that nests without end: from depth 128,
+  the default bound, the containers open are kept in a set by reference (`PdfObjectSerializer.Open`), and one met again
+  while open is refused. A file's objects cannot hold themselves — a loop through a file runs through references, which
+  the serializer writes and does not follow —, so only a caller's objects reach it.
+- **Names and strings are written in pieces**: the output is never asked for more than 512 bytes at a time
+  (`PdfObjectSerializer.MinimumRoom`, through its `Sink`), so a value of megabytes never asks it for room to hold it
+  whole; an output that gives less than it is asked is refused with `InvalidOperationException` rather than written
+  short.
+- A refusal throws `PdfWriteException` and leaves the serializer holding nothing of the object. Of what the reader
+  reads, a real is finite, a name holds bytes and a reference names an object a file can number, so none is refused;
+  a stream an invalid file writes inside an array or a dictionary, which the reader reads there, is ([#613], what a
+  rewrite makes of it slice 3's). `ObjectSerializerTests` holds each, an FsCheck property reading back what the
+  serializer writes; not fuzzed.
+
 ## What holds the defenses
 
 - **Hand-written hostile tests**, on every commit: `HostileInputTests`, `HostileInputMemoryTests` (memory left live,
@@ -708,7 +736,7 @@ before it writes code.
 | Surface | Opens in | Decided by | What the specifications decide, and what they leave open |
 |---|---|---|---|
 | XMP packets: the first XML the library parses | [M02] slice 5 ([#61]) | ADR 34 | [M03] and [M14] give the parser's settings: DTDs prohibited, no resolver, iterative, size under the stream's guard, billion-laughs and external-entity packets read as malformed. Slice 5 comes first and must adopt them. |
-| The writer: recovered values, the incremental copy, the files a save writes | [M03] | ADR 6, 13, 18 | Nesting written without recursion past the parser's depth; a lying `/Length` not propagated; a save writes a temporary file beside its target, and saving over the source is refused. `OpenAsync(Stream)` buffers a non-seekable stream whole, with no bound stated. |
+| The writer: recovered values, the incremental copy, the files a save writes | [M03] | ADR 6, 13, 18 | Nesting written without recursion past the parser's depth (slice 1, *The writer*); a lying `/Length` not propagated; a save writes a temporary file beside its target, and saving over the source is refused. `OpenAsync(Stream)` buffers a non-seekable stream whole, with no bound stated. |
 | Revisions and signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Byte ranges checked against the file before use, none sizing an allocation; a revision opened on a slice that ends at its end; iterative walks. |
 | Repair | [M05] | ADR 22 | Hostile documents end in a report or a typed exception within time and allocation budgets. No bounds table yet. |
 | Copying objects between documents, catalog structures, embedded files, portfolios | [M06], [M07] | ADR 17, 37 | Copies never follow `/Parent`, `/P` or outline links, with an explicit stack; attachments streamed under the source's guards. Open: how a file name from the PDF becomes an output path in the tool's `attachments … extract`, and the depth bound on nested portfolios, whose value is not given. |
@@ -1003,3 +1031,4 @@ before it writes code.
 [#547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/547
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
 [#575]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/575
+[#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613

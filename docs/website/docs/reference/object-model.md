@@ -80,9 +80,25 @@ writes past what a `long` holds is read as a real, and so described with its poi
 | 1E+20 | `100000000000000000000.0` |
 | 2 / 3 | `0.6666666666666666` |
 | 0.1 + 0.2, computed | `0.30000000000000004` |
-| `NaN`, `Infinity`, which only a caller can build | `NaN`, `Infinity`, `-Infinity` |
+| `NaN`, `Infinity`, which only a caller can build, and no file can hold | `NaN`, `Infinity`, `-Infinity` |
 
 The longest description is 327 characters, that of -4.9E-324, the negative of the smallest positive double.
+
+## Names a caller builds
+
+A name is bytes. `PdfName.Get` takes one character for each, from U+0000 to U+00FF, as the reader carries the names it
+reads; `PdfName.FromText` takes text and encodes it as UTF-8 first, as ISO 32000-2 recommends for a name that stands
+for text. The two agree on ASCII.
+
+| Built with | `Value` | Written |
+|---|---|---|
+| `PdfName.Get("Café")` | `Café`, four bytes | `/Caf#E9` |
+| `PdfName.FromText("Café")` | `CafÃ©`, the five bytes of its UTF-8 | `/Caf#C3#A9` |
+| `PdfName.Get("Café €")` | holds U+20AC, which no byte carries | refused, `PdfWriteException` |
+
+A name holding a character past U+00FF can be built, compared and described, but not written: writing it throws
+[`PdfWriteException`](diagnostics.md#exceptions). The *Written* column is what the writer writes; nothing public writes
+yet, saving arrives with M03.
 
 ## A stream's data
 

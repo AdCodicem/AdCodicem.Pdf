@@ -18,7 +18,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#52], [#331] and [#367] are done, reviewed, in [#611]: a read that gives fewer bytes than asked is asked again for
   the rest, and a read that gives none ends the source's data there, at one place for every read; a source whose end
   moves is outside that contract, read bounded but unspecified, as the maintainer chose on 2026-12-06. Its review filed
-  [#612] under M23.
+  [#612] under M23. Slice 1, serialization ([#599]), is done, reviewed, in [#614]: `PdfObjectSerializer` writes every
+  COS type into an `IBufferWriter<byte>` as the reader's parser reads it back, allocating nothing, and refuses what no
+  output holds with `PdfWriteException`, public, as the maintainer chose; `PdfName.FromText` builds a name from a
+  text's UTF-8 bytes. It filed [#613], a stream an invalid file writes inside a container, which the serializer
+  refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -558,6 +562,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 | Searching a damaged stream's data for its `endstream`: text lines, then nested strings | generated, 4 MB | 399 to 403 µs, then 35.0 to 36.1 ms | 7.2 KB |
 | Rebuilding an index by scanning for object headers, each with a comment between its tokens, each object delimited, a medium job | generated, 4 MB, 100,000 headers | 82 ms | 17.8 MB |
 | Parsing one object, a medium job | Word's page dictionary | 6.0 µs | 4.6 KB |
+| Serializing one object, every object of the document in turn | ReportLab's 1000-page journal; Word's invoice | 394 to 448 ns; 349 to 431 ns | 0 B |
 
 The gap between the first two rows is the library's promise: opening a document does not read its content. The
 validation rows are slice 3's thirty-eight rules. The first measures the rules alone on a document whose objects the
@@ -756,8 +761,9 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 ## Next concrete step
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done, reviewed, in [#610];
-[#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#611]. Next, slice 1,
-serialization ([#599]), and the slices after it in their order; [#36] before slice 8.
+[#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#611]; slice 1,
+serialization ([#599]), done, reviewed, in [#614]. Next, slice 2, the writer ([#600]), and the slices after it in their
+order; [#36] before slice 8.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1597,3 +1603,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#611]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/611
 [#612]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/612
 [#609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/609
+[#600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/600
+[#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
+[#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
+[#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
+[#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
