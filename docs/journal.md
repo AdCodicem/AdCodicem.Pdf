@@ -7,7 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2026-12-06 — M03 slice 9, for reading: cancellation and progress ([#607])
+## 2026-12-06 — M03 slice 9, for reading: cancellation and progress ([#607], [#621])
 
 - **The maintainer's decisions** (2026-12-06, not reopened): the parameters, last and optional, on every `Open`, a new
   `OpenAsync(Stream)` and `Validate`; `PdfProgress`, a `readonly record struct`, and `PdfProgressStage`, `Writing` and
@@ -21,7 +21,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   validation canceled left `ObjectCount`, `ObjectNumbers` and `Trailer` describing an empty index until the next read.
   Fixed: the monitor counts its checks, and a property cancels each operation at each of them in turn, five files, a
   rebuild of two pieces among them; a canceled rebuild runs again as soon as those members are asked. A test per walk
-  holds that each checks. The minors fixed in the texts; the stretches still unchecked filed.
+  holds that each checks. Round 2 found no blocker and no major; its minors were fixed in a final pass — a source's
+  own `OperationCanceledException` keeps #167's course, an enumeration taken before the cancel gives the rebuilt
+  index, the getters that may rerun a rebuild say what it throws. Splitting the scan's method broke the inlining check
+  (#374): the rebuild's stage now starts and ends around it instead.
 - **Mutation.** No defense is added or changed (ADR 53): the checks bound no allocation, read or recursion; the step is
   empty, as the pull request says.
 - **Choices.** xUnit1051 is off in the unit tests, with its reason in `.editorconfig`: some 3,000 calls to `Open` and
@@ -2962,3 +2965,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
 [#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607
 [#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
+[#621]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/621
