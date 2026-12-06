@@ -7,6 +7,32 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-06 — M03 slice 2: the writer ([#600])
+
+- **Delivered.** `PdfWriter`, internal: the header and its binary marker, objects under numbers reserved ahead
+  (`Reserve`, from 1 up), streams whose length is known or made on the fly — compressed with Flate or not, the latter
+  given an indirect `/Length` whose object follows —, a classic table, the trailer with `/Size` and `/ID`, `startxref`
+  and `%%EOF`. It is the one place that knows an offset, recorded as each object starts; `Finish` refuses a number
+  reserved and never written. `PdfOutputBuffer` puts a pooled 64 KB buffer in front of the stream, counts every byte
+  and hashes it for the identifier, whose second element is the first 16 bytes of a SHA-256 of the file before its
+  trailer. `PdfObjectSerializer` writes a dictionary with some entries replaced, the trailer's and a stream's.
+- **Chosen without asking.** The version is one digit, a point and one digit; an origin lets a revision count its
+  offsets from the file's start (slice 6); an offset past ten digits is refused, which a cross-reference stream
+  writes instead (slice 4).
+- **Proved.** `WriterTests` (every refusal, determinism, the 100 MB stream written in under 2 MB compressed or not, each
+  table row read back), `OutputBufferTests`; `WriterRefereeTests` runs `qpdf --check` over three synthetic outputs.
+- **Review** (ADR 54). Round 1: no blocker, no major; the loop stops. Its minors fixed: an exception in the middle of
+  an object left a writer that went on and could write a table naming the half-written object — now, once a write
+  fails partway, every call but `Dispose` refuses, and an output stream that threw is given nothing more
+  (`PdfOutputBuffer.Faulted`) —; a stream's arguments checked before its `/Length` is reserved; the version's form
+  and the constructor's arguments checked.
+- **Mutation** (ADR 53). 128 mutants over the defenses added: 108 killed as the tests stood, 11 by tests added — a
+  null argument, a write refused while a stream is open, the buffer's room judged to the byte, a stream body's arguments,
+  a refused depth that would have left the pooled buffer rented —, 4 classed equivalent and checked by a second agent (a
+  second `Dispose`; an offset of 0, which the header rules out; the row's format check, which ten-digit offsets never
+  fail; hashing no pending byte), and 5 filed.
+- **Filed.** [#623] under M23: the reservation bound and the offsets' growth past 2^30, which no test can reach.
+
 ## 2026-12-06 — M03: the referees the round trips are checked against ([#618])
 
 - **Delivered.** Three containers beside the corpus (read-only) and the run's output directory: the command-line
@@ -2938,3 +2964,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
+[#623]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/623

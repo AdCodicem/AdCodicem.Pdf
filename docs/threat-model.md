@@ -633,6 +633,20 @@ reaches it.
   rewrite makes of it slice 3's). `ObjectSerializerTests` holds each, an FsCheck property reading back what the
   serializer writes; not fuzzed.
 
+### Writing a file
+
+- **Offsets are the writer's alone** (`PdfWriter`), recorded as each object starts, one `long` per number reserved, in
+  an array that doubles up to `Array.MaxLength`, past which no number is reserved; a classic table's row holds ten
+  digits, and an object past them is refused (`PdfWriter.MaxTableOffset`), as is an origin past them.
+- **A stream's length is the bytes written**: a length given ahead is checked when the stream ends, and refused if the
+  data differs; one produced on the fly is counted. A `/Length` the caller's dictionary holds is replaced, never
+  copied.
+- **A failed write is final**: once an object's first byte is written, an exception leaves the writer refusing every
+  call but `Dispose`, and an output stream that throws is given nothing more (`PdfOutputBuffer.Faulted`), so no
+  half-written object is followed by a table that names it.
+- Memory is the 64 KB pooled buffer and the offsets; a stream's data passes through the buffer and is never held.
+  `WriterTests` and `OutputBufferTests` hold each; not fuzzed.
+
 ## What holds the defenses
 
 - **Hand-written hostile tests**, on every commit: `HostileInputTests`, `HostileInputMemoryTests` (memory left live,

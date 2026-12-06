@@ -115,6 +115,32 @@ public sealed class OutputBufferTests
     }
 
     [Fact]
+    public void A_full_buffer_still_gives_room_when_none_is_asked_for()
+    {
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+        output.Write(new byte[PdfOutputBuffer.Capacity]);
+
+        output.GetSpan().Length.Should().BeGreaterThan(0, "room asked for with no size is room for one byte at least");
+        stream.Length.Should().Be(PdfOutputBuffer.Capacity, "the full buffer went to the stream to make it");
+        output.GetMemory().Length.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public void Room_is_judged_to_the_byte_at_the_end_of_the_buffer_and_past_it()
+    {
+        var stream = new WriteCountingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false);
+        output.Write(new byte[PdfOutputBuffer.Capacity - 1]);
+
+        output.GetSpan(1).Length.Should().Be(1, "the one byte left is room enough for one, given without flushing");
+        stream.Writes.Should().Be(0);
+
+        output.GetSpan(PdfOutputBuffer.Capacity + 1).Length.Should().BeGreaterThanOrEqualTo(PdfOutputBuffer.Capacity + 1, "room one byte past the buffer is a larger one");
+        stream.Writes.Should().Be(1);
+    }
+
+    [Fact]
     public void A_stream_that_throws_faults_the_output_and_is_given_nothing_more()
     {
         var stream = new ThrowingStream();

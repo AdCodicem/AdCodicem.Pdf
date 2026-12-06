@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -180,6 +181,12 @@ public sealed class WriterTests
 
         FluentActions.Invoking(() => writer.Finish(catalog)).Should().Throw<InvalidOperationException>()
             .WithMessage("Object 2 was reserved and never written: a reference to it would name nothing.");
+
+        using var first = new PdfWriter(new MemoryStream(), "1.7");
+        _ = first.Reserve();
+        first.WriteObject(first.Reserve(), PdfNull.Instance);
+        FluentActions.Invoking(() => first.Finish(new PdfDictionary())).Should().Throw<InvalidOperationException>()
+            .WithMessage("Object 1 was reserved and never written: a reference to it would name nothing.");
     }
 
     [Fact]
@@ -202,7 +209,7 @@ public sealed class WriterTests
 
         FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(2), PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage("Object 2 0 R was not reserved by this writer.");
         FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(1, 1), PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage("Object 1 1 R was not reserved by this writer.");
-        FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(0), PdfNull.Instance)).Should().Throw<InvalidOperationException>();
+        FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(0), PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage("Object 0 0 R was not reserved by this writer.");
         FluentActions.Invoking(() => writer.WriteObject(id, new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory(default)))).Should().Throw<ArgumentException>();
         FluentActions.Invoking(writer.EndStream).Should().Throw<InvalidOperationException>().WithMessage("No stream is open.");
         FluentActions.Invoking(() => writer.BeginStream(id, Entry(Filter, PdfName.Get("DCTDecode")), null, compress: true)).Should().Throw<ArgumentException>();
@@ -474,9 +481,26 @@ public sealed class WriterTests
         FluentActions.Invoking(() => new PdfWriter(new MemoryStream(), null!)).Should().Throw<ArgumentNullException>().And.ParamName.Should().Be("version");
         FluentActions.Invoking(() => new PdfWriter(new MemoryStream([], writable: false), "1.7")).Should().Throw<ArgumentException>().And.ParamName.Should().Be("output");
         using var writer = new PdfWriter(new MemoryStream(), "1.7");
-        FluentActions.Invoking(() => writer.WriteObject(writer.Reserve(), null!)).Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => writer.BeginStream(new PdfObjectId(1), null!, 0, false)).Should().Throw<ArgumentNullException>();
+        var id = writer.Reserve();
+        FluentActions.Invoking(() => writer.WriteObject(id, null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => writer.BeginStream(id, null!, 0, false)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => writer.Finish(null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => writer.WriteObject(id, PdfNull.Instance)).Should().NotThrow("a refused argument leaves the writer as it was");
+    }
+
+    [Fact]
+    public void A_depth_refused_rents_no_buffer_it_would_leave_unreturned()
+    {
+        // The pool hands this thread back the array it last returned: a writer that rented one before throwing would get
+        // it, and never return it.
+        var returned = ArrayPool<byte>.Shared.Rent(PdfOutputBuffer.Capacity);
+        ArrayPool<byte>.Shared.Return(returned);
+
+        FluentActions.Invoking(() => new PdfWriter(new MemoryStream(), "1.7", maxDepth: 0)).Should().Throw<ArgumentOutOfRangeException>();
+
+        var rented = ArrayPool<byte>.Shared.Rent(PdfOutputBuffer.Capacity);
+        ArrayPool<byte>.Shared.Return(rented);
+        rented.Should().BeSameAs(returned, "the depth is checked before the output rents its buffer");
     }
 
     [Theory]
@@ -533,6 +557,23 @@ public sealed class WriterTests
         compressed.BeginStream(compressed.Reserve(), new PdfDictionary(), null, compress: true).Write(new byte[1000]);
         FluentActions.Invoking(compressed.Dispose).Should().NotThrow("disposing gives the stream nothing");
         failing.Attempts.Should().Be(0);
+
+        // The buffer all but full when the writer is disposed of: what the compressor still held would overflow it.
+        var full = new MemoryStream();
+        var nearly = new PdfWriter(full, "1.7");
+        var body = nearly.BeginStream(nearly.Reserve(), new PdfDictionary(), null, compress: true);
+        var chunk = new byte[256];
+        var random = new Random(11);
+
+        while (nearly.Position - full.Length < PdfOutputBuffer.Capacity - 512 || full.Length == 0)
+        {
+            random.NextBytes(chunk);
+            body.Write(chunk);
+        }
+
+        var flushed = full.Length;
+        nearly.Dispose();
+        full.Length.Should().Be(flushed, "the compressor's last bytes are dropped, not flushed through a full buffer");
     }
 
     [Fact]
@@ -548,6 +589,9 @@ public sealed class WriterTests
         data.Write([0, (byte)'b', (byte)'c', 0], 1, 2);
         data.Flush();
         data.Position.Should().Be(3);
+        FluentActions.Invoking(() => data.Write(null!, 0, 0)).Should().ThrowExactly<ArgumentNullException>();
+        FluentActions.Invoking(() => data.Write(new byte[2], 1, 2)).Should().Throw<ArgumentException>();
+        data.Position.Should().Be(3, "a write refused writes nothing");
         FluentActions.Invoking(() => data.Length).Should().Throw<NotSupportedException>();
         FluentActions.Invoking(() => data.Position = 0).Should().Throw<NotSupportedException>();
         FluentActions.Invoking(() => data.Read(new byte[1], 0, 1)).Should().Throw<NotSupportedException>();
