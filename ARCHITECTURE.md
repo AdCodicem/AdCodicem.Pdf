@@ -74,8 +74,10 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   Its inputs are bytes, streams and file paths the caller hands over, and every byte of a document is hostile
   (invariant 4, [`docs/threat-model.md`](docs/threat-model.md)); a stream `PdfDocument.OpenAsync` reads asynchronously,
   and the long operations take the caller's `CancellationToken` and `IProgress<PdfProgress>`
-  ([ADR 61](docs/adr/0061-long-operations-take-a-token-and-report-their-progress.md)). Its outputs are objects, diagnostics and, as the
-  writer arrives, bytes written forward-only to a stream the caller owns.
+  ([ADR 61](docs/adr/0061-long-operations-take-a-token-and-report-their-progress.md)). Its outputs are objects,
+  diagnostics and bytes written forward-only: to a stream the caller owns, or, through `PdfDocument.Save(path)`, to a
+  temporary file the library creates in the target's directory and moves over the target once whole, replacing a file
+  there, deleted on failure.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a
   document to a resource on the machine. The HTML engine, when it arrives, loads resources deny-by-default
   ([ADR 38](docs/adr/0038-the-html-engine-loads-resources-deny-by-default.md)).

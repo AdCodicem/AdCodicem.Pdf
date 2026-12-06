@@ -180,11 +180,13 @@ the search for a catalog reads one by one, decoding about two terabytes before t
 ([#181](https://github.com/AdCodicem/AdCodicem.Pdf/issues/181)).
 
 The reads you make are yours to order, and are never cut for this. The library's own walks of a document — the search for
-a catalog a `/Root` that leads to none sets off, and a validation's rules — weigh what they decode again:
+a catalog a `/Root` that leads to none sets off, a validation's rules, and a save — weigh what they decode again:
 `MaxObjectStreamDecodePasses`, 4 by default, lets one walk decode again, together, the streams it let go up to four times
 what its first decodings of them weighed. Past it, the walk leaves the rest unread as a guard's cut, goes on, and
 reports `limit.object-stream-decodes`. A valid file reaches it — the page tree above —, so it is a guard, and what it
-leaves unread is the reader's limit: the validator judges nothing of it, and finds no fault where the file has none.
+leaves unread is the reader's limit: the validator judges nothing of it, and finds no fault where the file has none. A
+save cannot go on so, since the file it writes would hold null where the document holds an object: it is refused, with
+the exception that names the limit to raise.
 The search for a catalog does not leave it at that when it finds none among what it read: rebuilding the index
 would scan the whole file, and could take a catalog an update superseded, while reading again what the guard cut, those
 of each object stream together, decodes each stream once more at most; so it does that first, and takes the first of

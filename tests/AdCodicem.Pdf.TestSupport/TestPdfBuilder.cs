@@ -25,10 +25,15 @@ public sealed class TestPdfBuilder
     }
 
     /// <summary>Writes a file with a classic cross-reference table.</summary>
-    public byte[] BuildClassic(int rootNumber, long offsetError = 0, bool includeXRef = true)
+    /// <param name="rootNumber">The catalog's object number.</param>
+    /// <param name="offsetError">Bytes added to every offset of the table.</param>
+    /// <param name="includeXRef">Whether to write the table and trailer at all.</param>
+    /// <param name="trailerEntries">Entries added to the trailer, such as <c>/Info 5 0 R</c>.</param>
+    /// <param name="version">The version the header names.</param>
+    public byte[] BuildClassic(int rootNumber, long offsetError = 0, bool includeXRef = true, string? trailerEntries = null, string version = "1.7")
     {
         using var writer = new Writer();
-        writer.WriteHeader("1.7");
+        writer.WriteHeader(version);
 
         var offsets = WriteObjects(writer);
         var size = MaxNumber() + 1;
@@ -43,7 +48,7 @@ public sealed class TestPdfBuilder
         var xrefOffset = writer.Position;
         writer.WriteXRefTable(offsets, size, offsetError);
         writer.WriteLine("trailer");
-        writer.WriteLine($"<< /Size {size} /Root {rootNumber} 0 R >>");
+        writer.WriteLine(trailerEntries is null ? $"<< /Size {size} /Root {rootNumber} 0 R >>" : $"<< /Size {size} /Root {rootNumber} 0 R {trailerEntries} >>");
         writer.WriteStartXRef(xrefOffset);
         return writer.ToArray();
     }

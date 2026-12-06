@@ -69,6 +69,23 @@ public abstract class PdfStreamData
     /// </exception>
     public abstract ReadOnlyMemory<byte> GetBytes();
 
+    /// <summary>
+    /// Writes the encoded bytes into <paramref name="destination"/>, a piece at a time through <paramref name="buffer"/>,
+    /// and returns how many it wrote: what a rewrite copies of a stream, without holding it whole.
+    /// </summary>
+    /// <remarks>
+    /// The whole data is copied, past <see cref="Documents.PdfReaderLimits.MaxStreamLength"/> too: that guard bounds what a
+    /// read holds in memory, and a copy holds one buffer. Fewer bytes than <see cref="Length"/> come back only when the
+    /// source ends before the data does — a file another process cut since the document was read.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The data was read from a document that is disposed.</exception>
+    internal virtual long CopyTo(Stream destination, byte[] buffer)
+    {
+        var bytes = GetBytes();
+        destination.Write(bytes.Span);
+        return bytes.Length;
+    }
+
     /// <summary>Creates stream data over bytes already in memory.</summary>
     public static PdfStreamData FromMemory(ReadOnlyMemory<byte> bytes) => new MemoryStreamData(bytes);
 

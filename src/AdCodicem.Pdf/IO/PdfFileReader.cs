@@ -2317,8 +2317,14 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _cutAtLimit.Contains(number) || _cutAtStop?.Contains(number) == true || _walkCut?.Contains(number) == true;
 
     /// <summary>
-    /// Starts one of the library's walks of the document, which <see cref="EndWalk"/> ends: the search for a catalog, or a
-    /// validation's rules. Within it, the object streams the walk decoded and the reader let go are decoded again within
+    /// Gets how many reads the walks' guard has cut, or thrown for, since the reader opened: a walk that cannot go on past a
+    /// cut — a save, which would write null where the file holds an object — compares it before and after its reads.
+    /// </summary>
+    internal int WalkCuts => _walkCuts;
+
+    /// <summary>
+    /// Starts one of the library's walks of the document, which <see cref="EndWalk"/> ends: the search for a catalog, a
+    /// validation's rules, or a save. Within it, the object streams the walk decoded and the reader let go are decoded again within
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, a walk started within another counting with it.
     /// </summary>
     /// <param name="name">What the walk is, as the guard's report names it: a noun phrase, such as "validation".</param>

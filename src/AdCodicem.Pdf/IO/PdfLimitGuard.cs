@@ -107,6 +107,14 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
     }
 
     /// <summary>
+    /// Gives the exception of <paramref name="limit"/> reached by an operation that cannot go on past it — a save, which would
+    /// write what a read the guard cut gave in place of what the file holds —, whatever the document asked for: its message
+    /// is <paramref name="what"/> followed by the property that lifts it.
+    /// </summary>
+    public PdfLimitExceededException Refusal(PdfLimit limit, string what) =>
+        new(Code(limit), Name(limit), Bound(limit), Describe(limit, what));
+
+    /// <summary>
     /// Reports that the thread's stack stopped a nesting <paramref name="limit"/> bounds before the bound did: a warning under
     /// the guard's code, whose message is <paramref name="what"/> followed by the remedy, a thread with a larger stack, or the
     /// exception the document asked for.

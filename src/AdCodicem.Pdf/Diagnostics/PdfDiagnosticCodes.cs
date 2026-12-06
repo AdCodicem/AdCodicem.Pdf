@@ -622,10 +622,12 @@ public static class PdfDiagnosticCodes
     public const string LimitRebuildReads = "limit.rebuild-reads";
 
     /// <summary>
-    /// One of the library's walks of a document — the search for a catalog, or a validation's rules — decoded again the
-    /// object streams the reader let go as many times what its first decodings of them weighed as
+    /// One of the library's walks of a document — the search for a catalog, a validation's rules, or a save — decoded again
+    /// the object streams the reader let go as many times what its first decodings of them weighed as
     /// <see cref="Documents.PdfReaderLimits.MaxObjectStreamDecodePasses"/> lets it: the objects a stream it decoded and
-    /// the reader let go holds read as null until that walk ends, and are read whole by any other read. Or a round of a
+    /// the reader let go holds read as null until that walk ends, and are read whole by any other read. A save that
+    /// reaches it is refused, with a <see cref="PdfLimitExceededException"/> under this code, since the file written could
+    /// not hold those objects in their place. Or a round of a
     /// rebuild's taking in of the object streams decoded an object stream its loads read from once and as many times again
     /// as that bound lets it: the objects the stream holds read as null for the rest of the round, and are read whole once
     /// the object streams are taken in, while the members of an object stream whose <c>/Type</c>, <c>/N</c> or
@@ -660,4 +662,44 @@ public static class PdfDiagnosticCodes
     /// walk.
     /// </summary>
     public const string LimitNestedLoads = "limit.nested-loads";
+
+    /// <summary>
+    /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
+    /// names: a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
+    /// catalog alone (#240). Information, reported once a save.
+    /// </summary>
+    public const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
+
+    /// <summary>
+    /// A full rewrite left out the objects that nothing it wrote refers to — reachable neither from the trailer's
+    /// <c>/Root</c> nor from its <c>/Info</c> —, as a rewrite does: the message gives their count, the file's and those the
+    /// change set added or changed (ADR 59). It leaves out the file's object streams and cross-reference streams, whose
+    /// objects a rewrite writes on their own, the objects that held a stream's <c>/Length</c>, which it writes direct, and
+    /// those the caller removed. Information, reported once a save.
+    /// </summary>
+    public const string WriteUnreferencedDropped = "write.unreferenced-dropped";
+
+    /// <summary>
+    /// A full rewrite met references to objects the document does not hold — the file does not define them, or the caller
+    /// removed them or set them under another generation (ADR 59) —, or that the reader could not produce, which mean
+    /// <c>null</c> (ISO 32000-1, 7.3.10): it left out each dictionary entry that held one, as an entry whose value is null is
+    /// no entry (7.3.7), and wrote <c>null</c> where an array or an object's value held one. The message gives their count
+    /// and the first object named. Warning, reported once a save.
+    /// </summary>
+    public const string WriteDanglingReference = "write.dangling-reference";
+
+    /// <summary>
+    /// A full rewrite of a linearized file wrote a file that is not: its linearization dictionary and hint streams are
+    /// objects nothing refers to, left out with the others, and the objects are no longer in the order a reader that
+    /// displays the first page before the rest needs. Information, reported once a save.
+    /// </summary>
+    public const string WriteLinearizationDropped = "write.linearization-dropped";
+
+    /// <summary>
+    /// A save invalidated one of the document's signatures, as the caller allowed
+    /// (<see cref="Documents.PdfSaveOptions.AllowInvalidatingSignatures"/>): a full rewrite rewrites the bytes it covers
+    /// (ADR 60). The message names where the signature stands — the signature field's object, or the catalog's
+    /// <c>/Perms</c> entry for one no field holds. A conformance loss, reported once for each signature.
+    /// </summary>
+    public const string WriteSignatureInvalidated = "write.signature-invalidated";
 }

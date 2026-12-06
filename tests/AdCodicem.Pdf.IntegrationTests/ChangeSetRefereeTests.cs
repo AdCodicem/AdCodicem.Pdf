@@ -1,0 +1,53 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.IntegrationTests;
+
+/// <summary>
+/// Puts a corpus document edited through its change set (ADR 59) and saved as a full rewrite to pikepdf, running in a
+/// container: the edits are what pikepdf reads in the file written (M03, slice 5).
+/// </summary>
+[Collection(PythonRefereeCollection.Name)]
+public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
+{
+    private const string Document = "documents/invoice/libreoffice-invoice-fr.pdf";
+    private const string Title = "Edited through the change set";
+    private const string Added = "An object the change set added";
+
+    private static readonly PdfName TitleKey = PdfName.Get("Title");
+    private static readonly PdfName AddedKey = PdfName.Get("Added");
+
+    private readonly PikepdfReferee _pikepdf = new(referee);
+
+    [Fact]
+    public async Task Pikepdf_reads_the_edits_a_full_rewrite_wrote()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var written = output.PathOf("change-set-edited.pdf");
+
+        using (var document = PdfDocument.Open(Corpus.PathOf(Document), CorpusOptions.For(Corpus.Get(Document)), cancellationToken: TestContext.Current.CancellationToken))
+        {
+            var info = new PdfDictionary();
+            info.Set(TitleKey, PdfString.FromText(Title));
+            document.SetInfo(info);
+            var catalog = document.Catalog!.Clone();
+            catalog.Set(AddedKey, document.AddObject(PdfString.FromText(Added)));
+            document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, catalog);
+            _ = document.Save(written);
+        }
+
+        using var saved = PdfDocument.Open(written, cancellationToken: TestContext.Current.CancellationToken);
+        var infoId = ((PdfReference)saved.Trailer.GetRaw(PdfName.Info)!).Id;
+        var rootId = ((PdfReference)saved.Trailer.GetRaw(PdfName.Root)!).Id;
+        var addedId = ((PdfReference)saved.Catalog!.GetRaw(AddedKey)!).Id;
+
+        var infoRead = await _pikepdf.ObjectAsync(written, infoId.Number, infoId.Generation);
+        var catalogRead = await _pikepdf.ObjectAsync(written, rootId.Number, rootId.Generation);
+        var addedRead = await _pikepdf.ObjectAsync(written, addedId.Number, addedId.Generation);
+
+        infoRead.GetProperty("/Title").GetString().Should().EndWith(Title, "pikepdf reads the information dictionary SetInfo gave");
+        catalogRead.GetProperty("/Added").GetString().Should().Be($"{addedId.Number} {addedId.Generation} R", "pikepdf reads the catalog SetObject gave");
+        addedRead.GetString().Should().EndWith(Added, "pikepdf reads the object AddObject added");
+    }
+}
