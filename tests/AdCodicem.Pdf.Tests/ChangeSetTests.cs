@@ -573,6 +573,33 @@ public class ChangeSetTests
     }
 
     [Fact]
+    public void The_readers_own_read_of_an_object_stream_reads_the_file_whatever_the_change_set_holds()
+    {
+        // Objects 3 and 4 lie in object stream 10, whose /First is object 9: the caller sets 9 to 0 and removes the stream
+        // itself, and the members still read as the file holds them, read-only.
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .WithObject(3, "<< /A 1 >>")
+            .WithObject(4, "<< /B [2] >>")
+            .WithObject(9, "9")
+            .BuildWithXRefStream(rootNumber: 1, compressedObjects: [3, 4], objectStreamEntries: "/First 9 0 R");
+        using var document = PdfDocument.Open(bytes);
+
+        document.SetObject(new PdfObjectId(9), PdfInteger.Create(0));
+        document.RemoveObject(new PdfObjectId(10));
+
+        var first = (PdfDictionary)document.GetObject(3);
+        first.GetInteger(PdfName.Get("A")).Should().Be(1);
+        first.IsReadOnly.Should().BeTrue();
+        var second = (PdfDictionary)document.GetObject(4);
+        second.IsReadOnly.Should().BeTrue();
+        ((PdfArray)second[PdfName.Get("B")]!).IsReadOnly.Should().BeTrue();
+        document.GetObject(10).Should().BeSameAs(PdfNull.Instance);
+        document.GetObject(9).Should().Be(PdfInteger.Create(0));
+    }
+
+    [Fact]
     public void A_documents_own_diagnostics_refuse_a_callers_entry_and_a_callers_own_take_it()
     {
         using var document = PdfDocument.Open(SmallDocument());

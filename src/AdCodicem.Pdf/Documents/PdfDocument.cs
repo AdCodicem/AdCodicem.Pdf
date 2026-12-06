@@ -65,8 +65,10 @@ namespace AdCodicem.Pdf.Documents;
 /// holds what it is given and nothing else: its memory follows the edits, not the document, and what it holds stays
 /// whatever the cache lets go. <see cref="GetObject(PdfObjectId)"/>, every reference read from the document,
 /// <see cref="Trailer"/>, <see cref="Catalog"/> and <see cref="Info"/> read the change set's version of what it holds;
-/// the reader's own reads of the file's structure — a stream's data and its <c>/Length</c>, an object stream's members —
-/// and a validation read the file (<see cref="Validation.PdfValidator.Validate"/>).
+/// the reader's own reads of the file's structure — a stream's data and its <c>/Length</c>, an object stream's members,
+/// and whatever a load resolves on its way — and a validation read the file (<see cref="Validation.PdfValidator.Validate"/>).
+/// A number <see cref="AddObject"/> gives is not listed by <see cref="ObjectNumbers"/> nor counted by <see cref="ObjectCount"/>,
+/// which describe the file's index.
 /// </para>
 /// </remarks>
 public sealed class PdfDocument : IDisposable
@@ -457,7 +459,7 @@ public sealed class PdfDocument : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (_changes is not null && _fileReads == 0 && _changes.TryGet(id.Number, out var change))
+        if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(id.Number, out var change))
         {
             return change.Id.Generation == id.Generation ? change.Value ?? PdfNull.Instance : PdfNull.Instance;
         }
@@ -485,7 +487,7 @@ public sealed class PdfDocument : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        if (_changes is not null && _fileReads == 0 && _changes.TryGet(number, out var change))
+        if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(number, out var change))
         {
             return change.Value ?? PdfNull.Instance;
         }
@@ -814,7 +816,8 @@ public sealed class PdfDocument : IDisposable
             EndFileRead();
         }
 
-        return _changes = new PdfChangeSet();
+        // A source that edits the document from inside the read that settles it has made the change set already.
+        return _changes ??= new PdfChangeSet();
     }
 
     /// <summary>Records <paramref name="change"/>, and keeps <see cref="AddObject"/> from giving its number or one below.</summary>

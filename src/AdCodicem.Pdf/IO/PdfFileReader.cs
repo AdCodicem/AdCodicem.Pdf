@@ -1171,6 +1171,15 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private readonly IPdfObjectSource _referenceSource;
 
+    /// <summary>How many reads of an object are under way, one inside another as a load resolves what it needs.</summary>
+    private int _loads;
+
+    /// <summary>
+    /// Gets a value indicating whether a read of an object is under way: what it resolves through the document is the file's
+    /// structure, which the document then reads from the file, leaving its change set aside (ADR 59).
+    /// </summary>
+    internal bool IsLoading => _loads > 0;
+
     /// <summary>
     /// Whether <see cref="SettleIndex"/> ran: it rebuilt the index, or found that no load can; either way no later load
     /// rebuilds it, and it does not look again.
@@ -1790,6 +1799,24 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// the generation its row gives (<see cref="ReadWithoutLoading"/>).
     /// </summary>
     private PdfObject Resolve(PdfObjectId id)
+    {
+        // What a load resolves on its way — a stream's /Length that leads further, an object stream's indirect /N or /First, a
+        // filter's indirect entries — is the file's structure: the document reads it from the file, whatever its change set
+        // holds (ADR 59).
+        _loads++;
+
+        try
+        {
+            return ResolveFromFile(id);
+        }
+        finally
+        {
+            _loads--;
+        }
+    }
+
+    /// <summary>Reads object <paramref name="id"/> for <see cref="Resolve"/>, which counts the load.</summary>
+    private PdfObject ResolveFromFile(PdfObjectId id)
     {
         // First, before the cache: what a reference taken from a disposed document answers does not depend on what was
         // read before, nor on what the cache kept.

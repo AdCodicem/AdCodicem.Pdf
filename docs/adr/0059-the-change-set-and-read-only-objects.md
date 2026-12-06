@@ -59,11 +59,12 @@ to be reshaped.
   edited: its memory follows the edits, not the document, and what it holds survives any eviction. The writer reads it
   through an internal view, `PdfChangeSet`: each change ordered by number — changed, added or removed, with its value —,
   whether `/Info` changed and to what, and the highest number recorded.
-- **The reader's own reads of the file's structure read the file.** A stream's data, its indirect `/Length`, an object
-  stream's header and members are loaded through the reader's index, not through the document: a caller's edit of the
-  object that holds an object stream, or a `/Length`, changes what a save writes, not where the reader finds the bytes.
-  Only a reference such an object holds in its turn — a chain of references, which no valid file writes, or an indirect
-  entry of an object stream's or a filter's dictionary — resolves through the document, and so through the change set.
+- **The reader's own reads of the file's structure read the file.** A stream's data and its `/Length`, an object
+  stream's header and members are loaded through the reader's index; and whatever a load resolves on its way — a
+  `/Length` that leads to another reference, an indirect `/N`, `/First`, `/Filter` or `/DecodeParms`, the catalog a
+  rebuild looks for — is read from the file too: while the reader loads an object, the document leaves its change set
+  aside. A caller's edit of such an object changes what a save writes, never how the reader reads the file, nor what it
+  caches from it.
 - **A validation judges the file.** For the length of `Validate`, the document leaves its change set aside: every object
   a rule reads is one the reader read, read-only, a tree. No caller's edit changes the report, and no cycle a caller builds
   reaches a walk; the walks need no visited set for direct containers. To judge the edits, the caller saves the document

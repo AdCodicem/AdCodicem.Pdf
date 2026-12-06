@@ -158,8 +158,8 @@ Every dictionary and array a document reads from its file — an object, an obje
 | `Set`, `Remove` on a dictionary; `Add`, `Insert`, `Set`, `RemoveAt`, `Clear` on an array | Change a writable container; throw `InvalidOperationException` on a read-only one, the message naming `Clone()` and `PdfDocument.SetObject` |
 | `Clone()` on a dictionary or an array | A writable copy: every entry in its order, every dictionary and array held directly copied in its turn, as deep as they nest; a reference, a stream and a scalar the same instance. A container held twice is held twice by the copy; one that holds itself gives a copy that holds itself |
 | `new PdfArray(items)` | Refuses a null item, as `Add` does, with `ArgumentException` naming its index |
-| `PdfDocument.SetObject(id, value)` | Records `value` under `id`'s number and generation. The number reads `value` under that generation, null under another |
-| `PdfDocument.AddObject(value)` | Records a new object under the highest number the document holds, plus one, generation 0, and gives a reference to it. The first call settles the index as a validation does, which may rebuild it |
+| `PdfDocument.SetObject(id, value)` | Records `value` under `id`'s number and generation. The number reads `value` under that generation, null under another. The first edit of any kind settles the index as a validation does, reading the file alone, which may rebuild it |
+| `PdfDocument.AddObject(value)` | Records a new object under the highest number the document holds, plus one, generation 0, and gives a reference to it. Numbers it gives are not listed by `ObjectNumbers` |
 | `PdfDocument.RemoveObject(id)` | Records the removal of `id`'s number: it reads as null, and a reference to it too |
 | `PdfDocument.SetInfo(info)` | Makes the trailer's `/Info` refer to `info`: the object it refers to takes it, or a new object is added; null removes `/Info` |
 
