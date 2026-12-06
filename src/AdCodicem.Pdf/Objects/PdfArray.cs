@@ -4,6 +4,11 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Objects;
 
 /// <summary>Represents a PDF array.</summary>
+/// <remarks>
+/// An array read from a document is read-only (<see cref="IsReadOnly"/>, ADR 59): the reader's cache may let it go and read
+/// it again, so an edit made in place would vanish. To change one, take a writable copy with <see cref="Clone"/> and record
+/// the object holding it with <see cref="Documents.PdfDocument.SetObject"/>. An array built with a constructor is writable.
+/// </remarks>
 public sealed class PdfArray : PdfObject, IReadOnlyList<PdfObject>
 {
     private readonly List<PdfObject> _items;
@@ -15,11 +20,36 @@ public sealed class PdfArray : PdfObject, IReadOnlyList<PdfObject>
     public PdfArray(int capacity) => _items = new List<PdfObject>(capacity);
 
     /// <summary>Initializes an array containing <paramref name="items"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
+    /// <exception cref="ArgumentException">An item is null, which <see cref="Add"/> refuses too (#615).</exception>
     public PdfArray(IEnumerable<PdfObject> items)
     {
         ArgumentNullException.ThrowIfNull(items);
         _items = [.. items];
+
+        for (var index = 0; index < _items.Count; index++)
+        {
+            if (_items[index] is null)
+            {
+                throw new ArgumentException(
+                    string.Create(CultureInfo.InvariantCulture, $"The item at index {index} is null; an array holds no C# null, but PdfNull.Instance."),
+                    nameof(items));
+            }
+        }
     }
+
+    /// <summary>Initializes an empty array that refuses a caller's change.</summary>
+    private PdfArray(bool readOnly)
+    {
+        _items = [];
+        IsReadOnly = readOnly;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the array refuses a change: true for one read from a document; false for one a caller
+    /// built, or took from <see cref="Clone"/>.
+    /// </summary>
+    public bool IsReadOnly { get; }
 
     /// <summary>Gets the entry at <paramref name="index"/>, without resolving indirect references.</summary>
     public PdfObject this[int index] => _items[index];
@@ -31,31 +61,65 @@ public sealed class PdfArray : PdfObject, IReadOnlyList<PdfObject>
     public PdfObject Resolved(int index) => _items[index].Resolve();
 
     /// <summary>Appends an entry.</summary>
+    /// <exception cref="InvalidOperationException">The array is read-only (<see cref="IsReadOnly"/>).</exception>
     public void Add(PdfObject item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        ThrowIfReadOnly();
         _items.Add(item);
     }
 
     /// <summary>Inserts an entry at <paramref name="index"/>.</summary>
+    /// <exception cref="InvalidOperationException">The array is read-only (<see cref="IsReadOnly"/>).</exception>
     public void Insert(int index, PdfObject item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        ThrowIfReadOnly();
         _items.Insert(index, item);
     }
 
     /// <summary>Replaces the entry at <paramref name="index"/>.</summary>
+    /// <exception cref="InvalidOperationException">The array is read-only (<see cref="IsReadOnly"/>).</exception>
     public void Set(int index, PdfObject item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        ThrowIfReadOnly();
         _items[index] = item;
     }
 
     /// <summary>Removes the entry at <paramref name="index"/>.</summary>
-    public void RemoveAt(int index) => _items.RemoveAt(index);
+    /// <exception cref="InvalidOperationException">The array is read-only (<see cref="IsReadOnly"/>).</exception>
+    public void RemoveAt(int index)
+    {
+        ThrowIfReadOnly();
+        _items.RemoveAt(index);
+    }
 
     /// <summary>Removes every entry.</summary>
-    public void Clear() => _items.Clear();
+    /// <exception cref="InvalidOperationException">The array is read-only (<see cref="IsReadOnly"/>).</exception>
+    public void Clear()
+    {
+        ThrowIfReadOnly();
+        _items.Clear();
+    }
+
+    /// <summary>
+    /// Returns a writable copy of the array's direct content: every entry, in order, a dictionary or an array it holds
+    /// directly copied in its turn, as deep as they nest, and every other value — a reference, a stream, a scalar — the same
+    /// instance.
+    /// </summary>
+    /// <remarks>
+    /// A reference stays a reference to the same object. A container held twice is copied once, and held twice by the copy;
+    /// one that holds itself — only a caller can build one — gives a copy that holds itself.
+    /// </remarks>
+    public PdfArray Clone() => (PdfArray)PdfContainerCopier.Copy(this);
+
+    /// <summary>Creates an empty array that refuses a caller's change: the reader's, which fills it through
+    /// <see cref="AddEntry"/>.</summary>
+    internal static PdfArray CreateReadOnly() => new(readOnly: true);
+
+    /// <summary>Appends an entry whether or not the array is read-only: the reader's own, as it builds what it reads.</summary>
+    internal void AddEntry(PdfObject item) => _items.Add(item);
 
     /// <summary>Returns a non-allocating enumerator over the entries.</summary>
     public List<PdfObject>.Enumerator GetEnumerator() => _items.GetEnumerator();
@@ -63,6 +127,15 @@ public sealed class PdfArray : PdfObject, IReadOnlyList<PdfObject>
     IEnumerator<PdfObject> IEnumerable<PdfObject>.GetEnumerator() => _items.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => _items.GetEnumerator();
+
+    /// <summary>Throws the refusal a change to an object read from a document meets.</summary>
+    private void ThrowIfReadOnly()
+    {
+        if (IsReadOnly)
+        {
+            throw new InvalidOperationException(PdfContainerCopier.ReadOnlyMessage("array"));
+        }
+    }
 
     /// <inheritdoc/>
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"[array of {_items.Count}]");

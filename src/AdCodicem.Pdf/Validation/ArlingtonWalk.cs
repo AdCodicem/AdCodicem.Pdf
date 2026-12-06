@@ -227,6 +227,9 @@ internal sealed class ArlingtonWalk
         // then by the first one met: a context reaches it as the queue gives it, the claims of deeper contexts passed over.
         while (true)
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            _reader.Monitor.Check();
+
             // An indirect node of a name or number tree is expanded once what is written inside the object being checked is,
             // at the level of the value that holds the tree, so that neither that value nor the values written in a node
             // expanded before it are held while the walk reads the nodes below; the nodes are taken in the order the tree
@@ -1389,7 +1392,7 @@ internal sealed class ArlingtonWalk
         PdfArray => ValueClass.Array,
         PdfStream => ValueClass.Stream,
         PdfDictionary => ValueClass.Dictionary,
-        _ => ValueClass.Null,
+        PdfNull or PdfReference => ValueClass.Null,
     };
 
     /// <summary>The types a value of <paramref name="kind"/> can be: <see cref="ArlingtonModel.TypesAccepting"/>, by class.</summary>

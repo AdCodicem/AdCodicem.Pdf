@@ -521,7 +521,7 @@ internal sealed partial class PdfFileReader
                     _watchedStreamIndexedBy = section;
                 }
 
-                _diagnostics.Repair(
+                _diagnostics.RecordRepair(
                     PdfDiagnosticCodes.XRefOffsetAdjusted,
                     string.Create(
                         CultureInfo.InvariantCulture,

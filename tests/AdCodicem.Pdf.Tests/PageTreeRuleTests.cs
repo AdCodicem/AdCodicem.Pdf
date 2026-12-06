@@ -599,7 +599,7 @@ public class PageTreeRuleTests
         var catalog = new PdfDictionary();
         catalog.Set(PdfName.Type, PdfName.Catalog);
         catalog.Set(PdfName.Pages, new PdfStream(node, PdfStreamData.FromMemory(ReadOnlyMemory<byte>.Empty)));
-        document.Trailer.Set(PdfName.Root, catalog);
+        document.Trailer.SetEntry(PdfName.Root, catalog);
 
         var report = new PdfValidator().Validate(document);
 
@@ -1103,9 +1103,10 @@ public class PageTreeRuleTests
     [Fact]
     public void A_pages_entry_set_to_null_in_memory_leaves_no_tree_and_its_pages_orphaned()
     {
-        // No file can hold it — the parser drops an entry whose value is null —, but the catalog is a dictionary a caller can edit.
+        // No file can hold it — the parser drops an entry whose value is null —, nor can a caller, the catalog read-only since
+        // ADR 59: the reader's own setter places it, for the walk's defense.
         using var document = PdfDocument.Open(PdfTemplate.Build(Tree));
-        document.Catalog!.Set(PdfName.Pages, PdfNull.Instance);
+        document.Catalog!.SetEntry(PdfName.Pages, PdfNull.Instance);
 
         var walk = PageTreeWalk.Run(document);
 
@@ -1631,7 +1632,7 @@ public class PageTreeRuleTests
         // finding: the media box rule alone keeps it.
         const int Depth = 50_000;
         using var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
-        document.Catalog!.Set(PdfName.Pages, NestedNodes(Depth));
+        document.Catalog!.SetEntry(PdfName.Pages, NestedNodes(Depth));
         var mediaBox = new PdfValidatorOptions
         {
             Profile = new ValidationProfile("media box", 1, [new PageTreeMediaBoxInvalidRule()]),
@@ -1666,7 +1667,7 @@ public class PageTreeRuleTests
         using var document = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
         var page = new PdfDictionary();
         page.Set(PdfName.Resources, new PdfReference(new PdfObjectId(9999), document.Reader));
-        document.Catalog!.Set(PdfName.Pages, NestedNodes(depth, page));
+        document.Catalog!.SetEntry(PdfName.Pages, NestedNodes(depth, page));
         var references = new PdfValidatorOptions
         {
             Profile = new ValidationProfile("references", 1, [new ReferenceMissingRule()]),
@@ -1689,7 +1690,7 @@ public class PageTreeRuleTests
         dictionary.Set(PdfName.Get("DecodeParms"), new PdfReference(new PdfObjectId(9999), document.Reader));
         var page = new PdfDictionary();
         page.Set(PdfName.Contents, new PdfStream(dictionary, PdfStreamData.FromMemory(ReadOnlyMemory<byte>.Empty)));
-        document.Catalog!.Set(PdfName.Pages, NestedNodes(1, page));
+        document.Catalog!.SetEntry(PdfName.Pages, NestedNodes(1, page));
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
             "Object 1 refers to object 9999 0 under /Pages/Kids[0]/Contents/DecodeParms, which the file lacks: the reference reads as null.");
@@ -1708,7 +1709,7 @@ public class PageTreeRuleTests
         resources.Set(PdfName.Get("ProcSet"), new PdfArray([PdfName.Get("PDF"), PdfName.Get("Text\0")]));
         var page = new PdfDictionary();
         page.Set(PdfName.Resources, resources);
-        document.Catalog!.Set(PdfName.Pages, NestedNodes(Depth, page));
+        document.Catalog!.SetEntry(PdfName.Pages, NestedNodes(Depth, page));
         var names = new PdfValidatorOptions
         {
             Profile = new ValidationProfile("names", 1, [new NameNullCharacterRule()]),
@@ -1733,8 +1734,8 @@ public class PageTreeRuleTests
         const int Many = 4_000;
         using var few = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
         using var many = PdfDocument.Open(PdfTemplate.Build(PdfTemplate.Sound));
-        few.Catalog!.Set(PdfName.Pages, NestedNodes(Few));
-        many.Catalog!.Set(PdfName.Pages, NestedNodes(Many));
+        few.Catalog!.SetEntry(PdfName.Pages, NestedNodes(Few));
+        many.Catalog!.SetEntry(PdfName.Pages, NestedNodes(Many));
 
         var fewAllocated = Allocations.Least(() => PageTreeWalk.Run(few, room: 1), out var fewWalk);
         var manyAllocated = Allocations.Least(() => PageTreeWalk.Run(many, room: 1), out var manyWalk);

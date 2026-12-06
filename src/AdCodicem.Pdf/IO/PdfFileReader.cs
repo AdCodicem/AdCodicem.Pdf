@@ -509,6 +509,18 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private readonly PdfDiagnostics _diagnostics;
     private readonly PdfLimitGuard _guard;
 
+    /// <summary>
+    /// The token and the reporter of the operation under way — the document's opening, a validation (ADR 61) —; between
+    /// operations, none: a read the caller makes, and the rebuild it sets off, check and report nothing.
+    /// </summary>
+    private OperationMonitor _monitor;
+
+    /// <summary>
+    /// Whether the rebuild left unfinished was left so by a canceled operation, which <see cref="FinishCanceledRebuild"/> runs
+    /// again as soon as the index is described, rather than by a failing source.
+    /// </summary>
+    private bool _rebuildCanceled;
+
     /// <summary>The guards already reported, and where: an object read again is not reported again.</summary>
     private readonly HashSet<(PdfLimit Limit, long Position)> _limitsReached = new(SeededComparer.Instance);
 
@@ -1171,6 +1183,15 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private readonly IPdfObjectSource _referenceSource;
 
+    /// <summary>How many reads of an object are under way, one inside another as a load resolves what it needs.</summary>
+    private int _loads;
+
+    /// <summary>
+    /// Gets a value indicating whether a read of an object is under way: what it resolves through the document is the file's
+    /// structure, which the document then reads from the file, leaving its change set aside (ADR 59).
+    /// </summary>
+    internal bool IsLoading => _loads > 0;
+
     /// <summary>
     /// Whether <see cref="SettleIndex"/> ran: it rebuilt the index, or found that no load can; either way no later load
     /// rebuilds it, and it does not look again.
@@ -1504,6 +1525,45 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     }
 
     /// <summary>
+    /// Gets the monitor of the operation under way, which <see cref="BeginOperation"/> sets and <see cref="EndOperation"/>
+    /// clears: the walks of a validation check it once an object or a page.
+    /// </summary>
+    internal ref OperationMonitor Monitor => ref _monitor;
+
+    /// <summary>
+    /// Starts an operation — the document's opening, a validation — under a caller's reporter and token, which the chain's
+    /// sections, the rebuild's scan and the walks check and report to until <see cref="EndOperation"/>.
+    /// </summary>
+    /// <param name="monitor">The operation's monitor, over the caller's reporter and token.</param>
+    internal void BeginOperation(OperationMonitor monitor) => _monitor = monitor;
+
+    /// <summary>
+    /// Ends the operation <see cref="BeginOperation"/> started: what is read after checks and reports nothing. The checks the
+    /// operation made are kept in <see cref="LastOperationChecks"/>.
+    /// </summary>
+    internal void EndOperation()
+    {
+        LastOperationChecks = _monitor.Checks;
+        _monitor = default;
+    }
+
+    /// <summary>Gets the checks the last operation that ended made, for the tests that cancel at each in turn.</summary>
+    internal long LastOperationChecks { get; private set; }
+
+    /// <summary>
+    /// Runs again, at once, a rebuild an operation's token canceled, so that what describes the index — its entries, its
+    /// numbers, its trailer — is what an uninterrupted operation would have left (ADR 61); a rebuild the source failed is left
+    /// to the next read or validation, as before (#167). Nothing while loads are in flight, which finish it themselves.
+    /// </summary>
+    internal void FinishCanceledRebuild()
+    {
+        if (_rebuildCanceled && _unfinishedRebuild is not null && _loading.Count == 0 && _objectStreamsLoading.Count == 0)
+        {
+            FinishUnfinishedRebuild();
+        }
+    }
+
+    /// <summary>
     /// Gives the reader <paramref name="source"/> reads through, when it is a reader's or a document's: what a value read from
     /// a file asks of the reader that read it, such as whether a guard left its object out (<see cref="LeftByGuard"/>).
     /// </summary>
@@ -1705,7 +1765,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             _chainsCutReported.Add(start.Id);
         }
 
-        _diagnostics.Warn(PdfDiagnosticCodes.ObjectReferenceChainCut, room ? message : string.Empty);
+        _diagnostics.RecordWarning(PdfDiagnosticCodes.ObjectReferenceChainCut, room ? message : string.Empty);
     }
 
     /// <summary>
@@ -1772,7 +1832,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
                 _otherGenerationsReported.Add(id);
             }
 
-            _diagnostics.Warn(
+            _diagnostics.RecordWarning(
                 PdfDiagnosticCodes.ObjectGenerationMismatch,
                 room
                     ? string.Create(
@@ -1790,6 +1850,24 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// the generation its row gives (<see cref="ReadWithoutLoading"/>).
     /// </summary>
     private PdfObject Resolve(PdfObjectId id)
+    {
+        // What a load resolves on its way — a stream's /Length that leads further, an object stream's indirect /N or /First, a
+        // filter's indirect entries — is the file's structure: the document reads it from the file, whatever its change set
+        // holds (ADR 59).
+        _loads++;
+
+        try
+        {
+            return ResolveFromFile(id);
+        }
+        finally
+        {
+            _loads--;
+        }
+    }
+
+    /// <summary>Reads object <paramref name="id"/> for <see cref="Resolve"/>, which counts the load.</summary>
+    private PdfObject ResolveFromFile(PdfObjectId id)
     {
         // First, before the cache: what a reference taken from a disposed document answers does not depend on what was
         // read before, nor on what the cache kept.
@@ -2679,7 +2757,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             ? EntryPosition(entry)
             : -1;
 
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.StreamSelfReference,
             string.Create(
                 CultureInfo.InvariantCulture,

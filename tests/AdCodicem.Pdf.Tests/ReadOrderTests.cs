@@ -566,7 +566,7 @@ public class ReadOrderTests
         document.Reader.IsCutAtLimit(20).Should().BeTrue();
         new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which the cross-reference chain read as a dictionary of /Type /Foo, not a document catalog. The reader rebuilt the index, through which /Root leads to object 1, which is one.");
-        document.Trailer.Remove(PdfName.Root);
+        document.Trailer.RemoveEntry(PdfName.Root);
 
         new PdfValidator().Validate(document).Findings.Single(finding => finding.RuleId == PdfValidationRuleIds.FileRootInvalid).Message.Should().Be(
             "The trailer's /Root names object 1 0, which the cross-reference chain read as a dictionary of /Type /Foo, not a document catalog. No object the reader read whole is a catalog: one of the reader's limits cut some, which its report names.");

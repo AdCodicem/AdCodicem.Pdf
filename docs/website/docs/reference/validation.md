@@ -21,7 +21,7 @@ preview, the API may still change.
 |---|---|
 | `PdfValidator(options)` | A validator with these options; `PdfValidatorOptions.Default` when null |
 | `Options` | The options it validates with |
-| `Validate(document)` | Validates an open document against `Options.Profile`, and returns a `PdfValidationReport` |
+| `Validate(document, progress, cancellationToken)` | Validates an open document against `Options.Profile`, and returns a `PdfValidationReport`; reports its progress to `progress`, and stops when `cancellationToken` is canceled, both optional ([cancellation and progress](../concepts/cancellation-and-progress.md)) |
 
 A validator holds no state beyond its options: one instance serves every thread, and can be registered as a
 singleton. The document stays open, and belongs to one thread at a time, validation included.
@@ -33,6 +33,7 @@ singleton. The document stays open, and belongs to one thread at a time, validat
 | `ArgumentNullException` | The document is null |
 | `ObjectDisposedException` | The document was disposed |
 | `PdfLimitExceededException` | Validation reached one of the document's [reader limits](reader-limits.md), and the document was opened with `ThrowOnLimit` |
+| `OperationCanceledException` | `cancellationToken` was canceled; the document stays as usable as before |
 
 Without `ThrowOnLimit`, a rule that meets an object the reader cut at a limit judges nothing of what it lacks or holds,
 or reports at most, as information, that it could not check it whole. What the reader notices while validation reads joins `document.Diagnostics`.
@@ -41,7 +42,9 @@ Before its first rule, `Validate` has the reader rebuild the document's index wh
 index is incomplete through damage, or an entry places its object neither at its offset nor near it —, so that a
 document gives the same report whatever was read before validating it. A limit that rebuild reaches throws once, in the
 first validation, the index rebuilt whole; a later validation reads that index, and throws only where its rules read
-what the limit cut or left out. A document you changed between two validations is validated as changed. A file
+what the limit cut or left out. `Validate` judges the document as its file holds it: an edit recorded through
+`SetObject`, `AddObject`, `RemoveObject` or `SetInfo` changes nothing of the report, and to judge one you save the
+document and validate what was written ([The change set](../concepts/the-change-set.md)). A file
 crafted for it can still make the report depend on what was read before, or on the thread:
 
 - Where a damaged stream's data ends can depend on which stream was read first

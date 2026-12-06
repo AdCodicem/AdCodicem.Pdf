@@ -1927,7 +1927,7 @@ internal sealed partial class PdfFileReader
     {
         _indexIncomplete = true;
         _structure.Add(new XRefSectionRecord(FileQuote.Name(key), -1, section) { State = XRefSectionState.NotFound, Fault = fault });
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.XRefSectionMissing,
             string.Create(
                 CultureInfo.InvariantCulture,
@@ -1972,7 +1972,7 @@ internal sealed partial class PdfFileReader
         PdfReal real => "the real number " + real.ToString(),
         PdfName name => "the name " + FileQuote.Name(name),
         PdfNull => "null",
-        _ => $"a value of type {value.GetType().Name.Replace("Pdf", string.Empty, StringComparison.Ordinal).ToLowerInvariant()}",
+        PdfBoolean or PdfString or PdfArray or PdfStream or PdfDictionary => $"a value of type {value.GetType().Name.Replace("Pdf", string.Empty, StringComparison.Ordinal).ToLowerInvariant()}",
     };
 
     private void ReadXRefStreamRows(

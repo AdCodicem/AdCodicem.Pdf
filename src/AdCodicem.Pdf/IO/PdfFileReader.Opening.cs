@@ -18,7 +18,10 @@ internal sealed partial class PdfFileReader
 
         try
         {
+            // The chain is read a section at a time, each a unit of the indexing, their number known once the last is read.
+            _monitor.Start(PdfProgressStage.Indexing, -1);
             chainRead = startXref >= 0 && TryReadXRefChain(startXref);
+            _monitor.End(_structure.Sections.Count);
         }
         finally
         {
@@ -190,7 +193,7 @@ internal sealed partial class PdfFileReader
 
             if (message is not null && _lengthFaultsReported.Add(dataStart))
             {
-                _diagnostics.Warn(PdfDiagnosticCodes.StreamLengthInvalid, message, dataStart);
+                _diagnostics.RecordWarning(PdfDiagnosticCodes.StreamLengthInvalid, message, dataStart);
             }
         }
     }
@@ -539,7 +542,7 @@ internal sealed partial class PdfFileReader
         {
             // Nothing is rebuilt for it: the offsets the file gives are counted from its first byte, as from a header
             // there. An empty source has no first byte to point at.
-            _diagnostics.Repair(
+            _diagnostics.RecordRepair(
                 PdfDiagnosticCodes.HeaderMissing,
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -554,7 +557,7 @@ internal sealed partial class PdfFileReader
         {
             // Bytes before the header shift every offset in the file by the same amount.
             _headerOffset = index;
-            _diagnostics.Repair(
+            _diagnostics.RecordRepair(
                 PdfDiagnosticCodes.XRefOffsetAdjusted,
                 string.Create(CultureInfo.InvariantCulture, $"The PDF header starts {CountText.Bytes(index)} into the file; offsets were shifted accordingly."),
                 index);

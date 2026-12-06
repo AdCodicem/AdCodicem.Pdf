@@ -65,7 +65,14 @@ const sidebars = {
         slug: '/concepts',
         description: 'Why the library works the way it does: the design, its trade-offs and what it measured.',
       },
-      items: ['concepts/lazy-reading', 'concepts/diagnostics', 'concepts/reader-limits', 'concepts/validation'],
+      items: [
+        'concepts/lazy-reading',
+        'concepts/diagnostics',
+        'concepts/reader-limits',
+        'concepts/validation',
+        'concepts/cancellation-and-progress',
+        'concepts/the-change-set',
+      ],
     },
   ],
 };

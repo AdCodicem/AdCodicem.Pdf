@@ -143,6 +143,9 @@ internal sealed class NavigationWalk
 
         foreach (var (number, _) in PagesInOrder())
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            _reader.Monitor.Check();
+
             if (_reader.GetObject(new PdfObjectId(number)) is not PdfDictionary page)
             {
                 continue;
@@ -201,6 +204,8 @@ internal sealed class NavigationWalk
     {
         while (_work.TryPop(out var pending))
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            _reader.Monitor.Check();
             var value = pending.Value;
 
             if (value is PdfReference reference)

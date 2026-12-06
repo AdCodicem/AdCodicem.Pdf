@@ -5,7 +5,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// A PDF document opened for reading.
+/// A PDF document opened for reading, and the edits recorded on it.
 /// </summary>
 /// <remarks>
 /// Opening a document indexes it from its cross-reference sections, with the objects a cross-reference stream's
@@ -44,6 +44,14 @@ namespace AdCodicem.Pdf.Documents;
 /// finished rebuild's.
 /// </para>
 /// <para>
+/// A rebuild the token of a validation cancels is left unfinished the same way, its reports withdrawn, but is run again,
+/// under no token, as soon as <see cref="Trailer"/>, <see cref="Catalog"/>, <see cref="ObjectCount"/> or
+/// <see cref="ObjectNumbers"/> is asked, as by the next read or validation: they never describe a rebuild half done by a
+/// cancellation (ADR 61). <see cref="Diagnostics"/> lacks the rebuild's reports until then. Run so, the rebuild scans the
+/// whole file, and can throw what a rebuild a read sets off throws: a guard reached, the document opened to throw on one,
+/// or what the source throws.
+/// </para>
+/// <para>
 /// Once disposed, a document answers nothing but its <see cref="Diagnostics"/>, the record of its reading, and
 /// <see cref="Dispose"/>: every other member throws <see cref="ObjectDisposedException"/>, and so does whatever reaches
 /// back into it from an object taken before — a reference resolved, through <see cref="PdfReference.Resolve"/> or an
@@ -56,11 +64,53 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="PdfStreamDecodingExtensions.Decode"/>): for as long as they are held, they keep it alive, and they change
 /// as it does.
 /// </para>
+/// <para>
+/// What the document reads from its file is read-only (ADR 59): a dictionary or an array it hands out, the trailer and a
+/// stream's dictionary among them, refuses a change, since the reader's cache may let it go and read it again. An edit is
+/// recorded instead in the document's change set, through <see cref="SetObject"/>, <see cref="AddObject"/>,
+/// <see cref="RemoveObject"/> and <see cref="SetInfo"/>, from a writable copy a read object gives with
+/// <see cref="PdfDictionary.Clone"/> or <see cref="PdfArray.Clone"/>, or from an object the caller builds. The change set
+/// holds what it is given and nothing else: its memory follows the edits, not the document, and what it holds stays
+/// whatever the cache lets go. <see cref="GetObject(PdfObjectId)"/>, every reference read from the document,
+/// <see cref="Trailer"/>, <see cref="Catalog"/> and <see cref="Info"/> read the change set's version of what it holds;
+/// the reader's own reads of the file's structure — a stream's data and its <c>/Length</c>, an object stream's members,
+/// and whatever a load resolves on its way — and a validation read the file (<see cref="Validation.PdfValidator.Validate"/>).
+/// A number <see cref="AddObject"/> gives is not listed by <see cref="ObjectNumbers"/> nor counted by <see cref="ObjectCount"/>,
+/// which describe the file's index.
+/// </para>
 /// </remarks>
 public sealed class PdfDocument : IDisposable
 {
     private readonly PdfFileReader _reader;
+
+    /// <summary>What every reference read from the document, or given by <see cref="AddObject"/>, resolves through.</summary>
+    private readonly DocumentObjectSource _objectSource;
+
     private bool _disposed;
+
+    /// <summary>The edits recorded on the document; null until the first.</summary>
+    private PdfChangeSet? _changes;
+
+    /// <summary>
+    /// How many reads of the file alone are under way — a validation's —, during which the change set is not read: the
+    /// document answers as its file holds it.
+    /// </summary>
+    private int _fileReads;
+
+    /// <summary>
+    /// The number <see cref="AddObject"/> gives next; 0 until it is first called, and past <see cref="int.MaxValue"/> once
+    /// every number is taken.
+    /// </summary>
+    private long _nextNumber;
+
+    /// <summary>
+    /// The trailer <see cref="Trailer"/> gives while the change set sets or removes <c>/Info</c>: the reader's trailer
+    /// <see cref="_editedTrailerBase"/> with the change set's <c>/Info</c>; null until asked, and after each change of it.
+    /// </summary>
+    private PdfDictionary? _editedTrailer;
+
+    /// <summary>The reader's trailer <see cref="_editedTrailer"/> was made from, which a rebuild replaces.</summary>
+    private PdfDictionary? _editedTrailerBase;
 
     /// <summary>
     /// Builds the document over a reader that has not read anything yet, whose references resolve through the document from
@@ -69,7 +119,8 @@ public sealed class PdfDocument : IDisposable
     private PdfDocument(PdfFileSource source, PdfDiagnostics diagnostics, PdfLimitGuard guard, int cacheCapacity, bool ownsSource)
     {
         Diagnostics = diagnostics;
-        _reader = new PdfFileReader(source, diagnostics, guard, cacheCapacity, ownsSource, new DocumentObjectSource(this));
+        _objectSource = new DocumentObjectSource(this);
+        _reader = new PdfFileReader(source, diagnostics, guard, cacheCapacity, ownsSource, _objectSource);
     }
 
     /// <summary>Gets what the reader noticed while opening and reading the document.</summary>
@@ -82,6 +133,11 @@ public sealed class PdfDocument : IDisposable
     /// <para>
     /// It keeps answering once the document is disposed, as the final record of its reading: nothing adds to it then,
     /// since nothing can be read.
+    /// </para>
+    /// <para>
+    /// It is the reader's record, and read-only to callers: <see cref="PdfDiagnostics.Add"/>, <see cref="PdfDiagnostics.Repair"/>
+    /// and <see cref="PdfDiagnostics.Warn"/> throw <see cref="InvalidOperationException"/> on it (#310). A caller collects its
+    /// own diagnostics in a <see cref="PdfDiagnostics"/> it creates.
     /// </para>
     /// </remarks>
     public PdfDiagnostics Diagnostics { get; }
@@ -101,14 +157,38 @@ public sealed class PdfDocument : IDisposable
     /// the rebuild again: the trailers its scan had reached are merged, but a <c>/Root</c> the finish would search for is
     /// not set. The rebuild run again merges and sets into a new dictionary, leaving that one as it was.
     /// </para>
+    /// <para>
+    /// It is read-only (<see cref="PdfDictionary.IsReadOnly"/>). Once <see cref="SetInfo"/> has set or removed
+    /// <c>/Info</c>, it is a copy of the file's trailer holding the change set's <c>/Info</c>, in the place the file's held, or
+    /// last, or none; a reference it holds reads the change set's version of its object, as every reference read from the
+    /// document does.
+    /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public PdfDictionary Trailer
     {
         get
         {
             ThrowIfDisposed();
-            return _reader.Trailer;
+            _reader.FinishCanceledRebuild();
+            var trailer = _reader.Trailer;
+
+            if (_changes is not { InfoChanged: true } changes || _fileReads > 0)
+            {
+                return trailer;
+            }
+
+            if (_editedTrailer is null || !ReferenceEquals(_editedTrailerBase, trailer))
+            {
+                _editedTrailer = WithInfo(trailer, changes.Info);
+                _editedTrailerBase = trailer;
+            }
+
+            return _editedTrailer;
         }
     }
 
@@ -123,7 +203,22 @@ public sealed class PdfDocument : IDisposable
     /// the next call gives the finished rebuild's.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public PdfDictionary? Catalog => Trailer.GetDictionary(PdfName.Root);
+
+    /// <summary>
+    /// Gets the document information dictionary, which the trailer's <c>/Info</c> refers to; null when it refers to none, or
+    /// to an object that is no dictionary.
+    /// </summary>
+    /// <remarks>
+    /// It is read through the <see cref="Trailer"/> given now: the change set's version once <see cref="SetInfo"/> set it,
+    /// or <see cref="SetObject"/> changed the object it refers to; null once <see cref="SetInfo"/> removed it.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    public PdfDictionary? Info => Trailer.GetDictionary(PdfName.Info);
 
     /// <summary>
     /// Gets the version of PDF the document declares, such as <c>1.7</c>: its header's, or its catalog's
@@ -184,11 +279,16 @@ public sealed class PdfDocument : IDisposable
     /// those the scan or the finish had not taken in, until the next read or validation runs the rebuild again.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public int ObjectCount
     {
         get
         {
             ThrowIfDisposed();
+            _reader.FinishCanceledRebuild();
             return _reader.ObjectCount;
         }
     }
@@ -221,6 +321,14 @@ public sealed class PdfDocument : IDisposable
     /// read as <see cref="PdfFileSource.FromFile"/> says.
     /// </param>
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
+    /// </param>
     /// <exception cref="PdfFormatException">The file is empty, or no object could be found in it.</exception>
     /// <exception cref="PdfEncryptedException">
     /// The document is encrypted, and <see cref="PdfReaderOptions.ThrowOnEncrypted"/> is set, as it is by default.
@@ -228,15 +336,28 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
-    public static PdfDocument Open(string path, PdfReaderOptions? options = null)
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static PdfDocument Open(
+        string path, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return Open(PdfFileSource.FromFile(path), options, ownsSource: true);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Open(PdfFileSource.FromFile(path), options, ownsSource: true, progress, cancellationToken);
     }
 
     /// <summary>Opens a document from bytes already in memory.</summary>
     /// <param name="bytes">The bytes of the file, which the document reads where they are, not copied.</param>
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
+    /// </param>
     /// <exception cref="PdfFormatException">The bytes are empty, or no object could be found in them.</exception>
     /// <exception cref="PdfEncryptedException">
     /// The document is encrypted, and <see cref="PdfReaderOptions.ThrowOnEncrypted"/> is set, as it is by default.
@@ -244,8 +365,15 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
-    public static PdfDocument Open(ReadOnlyMemory<byte> bytes, PdfReaderOptions? options = null) =>
-        Open(PdfFileSource.FromMemory(bytes), options, ownsSource: true);
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static PdfDocument Open(
+        ReadOnlyMemory<byte> bytes,
+        PdfReaderOptions? options = null,
+        IProgress<PdfProgress>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        Open(PdfFileSource.FromMemory(bytes), options, ownsSource: true, progress, cancellationToken);
 
     /// <summary>
     /// Opens a document from a stream: from its start when it can seek, whatever its position, and from where it stands
@@ -263,6 +391,14 @@ public sealed class PdfDocument : IDisposable
     /// it, nor dispose of it meanwhile. The document does not dispose of it, and leaves its position unspecified.
     /// </param>
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening, checked before the stream is copied, and before each cross-reference section and each megabyte of a rebuild's scan.
+    /// </param>
     /// <exception cref="PdfFormatException">
     /// What was read from the stream is empty, or no object could be found in it.
     /// </exception>
@@ -272,10 +408,66 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
-    public static PdfDocument Open(Stream stream, PdfReaderOptions? options = null)
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static PdfDocument Open(
+        Stream stream, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return Open(PdfFileSource.FromStream(stream), options, ownsSource: true);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Open(PdfFileSource.FromStream(stream), options, ownsSource: true, progress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Opens a document from a stream, reading the stream asynchronously: from its start when it can seek, whatever its
+    /// position, and from where it stands when it cannot.
+    /// </summary>
+    /// <remarks>
+    /// The stream is read as <see cref="Open(Stream, PdfReaderOptions?, IProgress{PdfProgress}?, CancellationToken)"/> reads
+    /// it — a <see cref="MemoryStream"/> that exposes its buffer read in that buffer, any other stream copied into memory —,
+    /// but through <see cref="Stream.ReadAsync(Memory{byte}, CancellationToken)"/> alone, never <see cref="Stream.Read(byte[], int, int)"/>,
+    /// which a stream such as an ASP.NET Core request body refuses by default. The document is then read from memory,
+    /// synchronously. To read a file without holding it, open it from its path.
+    /// </remarks>
+    /// <param name="stream">
+    /// The stream that holds the file. The document does not dispose of it, and leaves its position unspecified.
+    /// </param>
+    /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening: the stream's reads, then the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
+    /// </param>
+    /// <returns>The document, open.</returns>
+    /// <exception cref="PdfFormatException">
+    /// What was read from the stream is empty, or no object could be found in it.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">
+    /// The document is encrypted, and <see cref="PdfReaderOptions.ThrowOnEncrypted"/> is set, as it is by default.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static ValueTask<PdfDocument> OpenAsync(
+        Stream stream, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        // Refused at the call, not when the task is awaited.
+        ArgumentNullException.ThrowIfNull(stream);
+        return OpenBufferedAsync(stream, options, progress, cancellationToken);
+
+        static async ValueTask<PdfDocument> OpenBufferedAsync(
+            Stream stream, PdfReaderOptions? options, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
+        {
+            var source = await PdfFileSource.FromStreamAsync(stream, cancellationToken).ConfigureAwait(false);
+            return Open(source, options, ownsSource: true, progress, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -286,7 +478,15 @@ public sealed class PdfDocument : IDisposable
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
     /// <param name="ownsSource">
     /// Whether the document takes <paramref name="source"/> over: when true, disposing of the document disposes of the
-    /// source, and so does an opening that fails; when false, the source stays the caller's to dispose of.
+    /// source, and so does an opening that fails, or is canceled; when false, the source stays the caller's to dispose of.
+    /// </param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
     /// </param>
     /// <exception cref="PdfFormatException">The source is empty, or no object could be found in it.</exception>
     /// <exception cref="PdfEncryptedException">
@@ -299,12 +499,27 @@ public sealed class PdfDocument : IDisposable
     /// A read of <paramref name="source"/> returned a count below 0 or above what it was asked for, which
     /// <see cref="PdfFileSource.Read"/> forbids.
     /// </exception>
-    public static PdfDocument Open(PdfFileSource source, PdfReaderOptions? options, bool ownsSource)
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static PdfDocument Open(
+        PdfFileSource source,
+        PdfReaderOptions? options,
+        bool ownsSource,
+        IProgress<PdfProgress>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        Open(source, options, ownsSource, new OperationMonitor(progress, cancellationToken));
+
+    /// <summary>
+    /// Opens a document from a source as <see cref="Open(PdfFileSource, PdfReaderOptions?, bool, IProgress{PdfProgress}?, CancellationToken)"/>
+    /// does, under a monitor already made: the tests cancel at each of its checks in turn.
+    /// </summary>
+    internal static PdfDocument Open(PdfFileSource source, PdfReaderOptions? options, bool ownsSource, OperationMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(source);
         options ??= PdfReaderOptions.Default;
 
-        var diagnostics = new PdfDiagnostics { Capacity = options.DiagnosticCapacity };
+        var diagnostics = new PdfDiagnostics { Capacity = options.DiagnosticCapacity, IsReaderRecord = true };
         var guard = new PdfLimitGuard(options.Limits, options.ThrowOnLimit, diagnostics);
         PdfDocument document;
 
@@ -315,14 +530,17 @@ public sealed class PdfDocument : IDisposable
                 throw new PdfFormatException("The input is empty.");
             }
 
+            // The opening is one operation under the caller's token and reporter, from the chain's first section to the
+            // decision on encryption; what the caller reads after checks and reports nothing (ADR 61).
             document = new PdfDocument(source, diagnostics, guard, options.ObjectCacheCapacity, ownsSource);
+            document._reader.BeginOperation(monitor);
             document._reader.Open();
         }
         catch
         {
             // Opening failed before the reader finished opening — an empty input, a guard reached by a document opened to
-            // throw on one, or a source that failed —: the document built over it is dropped unopened, and the source is
-            // released here.
+            // throw on one, a source that failed, or the caller's token canceled —: the document built over it is dropped
+            // unopened, and the source is released here.
             if (ownsSource)
             {
                 source.Dispose();
@@ -346,6 +564,10 @@ public sealed class PdfDocument : IDisposable
             document.Dispose();
             throw;
         }
+        finally
+        {
+            document._reader.EndOperation();
+        }
 
         if (document.IsEncrypted && options.ThrowOnEncrypted)
         {
@@ -367,6 +589,11 @@ public sealed class PdfDocument : IDisposable
     /// Every reference read from the document resolves through this method (#191): <see cref="PdfReference.Resolve"/>, and
     /// the accessors that resolve, read what it reads and throw what it throws, after <see cref="Dispose"/> too.
     /// </para>
+    /// <para>
+    /// A number the change set holds reads the change set's version (ADR 59), whatever the file holds under it: the value
+    /// <see cref="SetObject"/> or <see cref="AddObject"/> gave, when <paramref name="id"/> names the generation it was given
+    /// under, and null otherwise, or once <see cref="RemoveObject"/> removed it. Nothing is reported of either.
+    /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
@@ -375,6 +602,12 @@ public sealed class PdfDocument : IDisposable
     public PdfObject GetObject(PdfObjectId id)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(id.Number, out var change))
+        {
+            return change.Id.Generation == id.Generation ? change.Value ?? PdfNull.Instance : PdfNull.Instance;
+        }
+
         return _reader.GetObject(id);
     }
 
@@ -386,7 +619,8 @@ public sealed class PdfDocument : IDisposable
     /// <remarks>
     /// Nothing is compared and nothing reported of a generation: a number the index holds no object under reads as null, as a
     /// reference to an object the file does not define does. A reference is read through <see cref="GetObject(PdfObjectId)"/>,
-    /// which compares its generation with the object's.
+    /// which compares its generation with the object's. A number the change set holds reads the change set's version, null
+    /// once removed.
     /// </remarks>
     /// <param name="number">The object number.</param>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
@@ -396,7 +630,177 @@ public sealed class PdfDocument : IDisposable
     public PdfObject GetObject(int number)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(number, out var change))
+        {
+            return change.Value ?? PdfNull.Instance;
+        }
+
         return _reader.GetIndexedObject(number);
+    }
+
+    /// <summary>
+    /// Records <paramref name="value"/> as the object <paramref name="id"/> names, in the document's change set (ADR 59): from
+    /// then on, the document and every reference to it read <paramref name="value"/>, and a save writes it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The value is kept as given, not copied: a writable container the caller changes after is changed in the change set
+    /// too. A value read from the file is read-only; to change one, record a writable copy of it
+    /// (<see cref="PdfDictionary.Clone"/>, <see cref="PdfArray.Clone"/>). A value may be a container read from the document,
+    /// kept then whatever the cache lets go.
+    /// </para>
+    /// <para>
+    /// <paramref name="id"/> may name an object the file defines, or one it does not: the number then holds the value under
+    /// the generation <paramref name="id"/> names, and reads as null under any other, as in an incremental update that
+    /// raises an object's generation. A new object is better added with <see cref="AddObject"/>, which numbers it. Recording
+    /// a number again replaces what was recorded, a removal included.
+    /// </para>
+    /// <para>
+    /// The first edit of any kind — this, <see cref="AddObject"/>, <see cref="RemoveObject"/> or <see cref="SetInfo"/> —
+    /// brings the index to where no later read rebuilds it, reading the file alone, as a validation does before its first
+    /// rule (<see cref="Validation.PdfValidator.Validate"/>): a rebuild never reads an edit, and so never takes the change
+    /// set's version of the catalog or of <c>/Encrypt</c> for the file's. That first edit may rebuild the index.
+    /// </para>
+    /// </remarks>
+    /// <param name="id">The object's number and generation.</param>
+    /// <param name="value">The object's new value.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="value"/> is a <see cref="PdfReference"/>, which an indirect object cannot be (ISO 32000-1, 7.3.10).
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// </exception>
+    public void SetObject(PdfObjectId id, PdfObject value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ThrowIfInvalidValue(value);
+        ThrowIfInvalidId(id);
+        var changes = StartEdit();
+        var added = changes.TryGet(id.Number, out var held) && held.Kind == PdfChangeKind.Added && held.Id == id;
+        Record(changes, new PdfChange(id, added ? PdfChangeKind.Added : PdfChangeKind.Changed, value));
+    }
+
+    /// <summary>
+    /// Adds <paramref name="value"/> to the document as a new object, in its change set (ADR 59), and gives the reference to
+    /// it: numbered from the highest number the file's sections define or the change set holds, plus one, under
+    /// generation 0.
+    /// </summary>
+    /// <remarks>
+    /// The value is kept as given, as <see cref="SetObject"/> keeps one. The reference resolves through the document, as
+    /// every reference read from it does. The index is settled by the first edit (<see cref="SetObject"/>), so that no
+    /// object a rebuild finds later takes a number given before. A number given is never given again, though
+    /// <see cref="RemoveObject"/> removes its object.
+    /// </remarks>
+    /// <param name="value">The new object's value.</param>
+    /// <returns>A reference to the new object.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="value"/> is a <see cref="PdfReference"/>, which an indirect object cannot be (ISO 32000-1, 7.3.10).
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">No number is left above the highest the document holds.</exception>
+    public PdfReference AddObject(PdfObject value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ThrowIfInvalidValue(value);
+        var changes = StartEdit();
+
+        if (_nextNumber == 0)
+        {
+            var highest = changes.HighestNumber;
+
+            foreach (var number in _reader.ObjectNumbers)
+            {
+                highest = Math.Max(highest, number);
+            }
+
+            _nextNumber = highest + 1L;
+        }
+
+        if (_nextNumber > int.MaxValue)
+        {
+            throw new InvalidOperationException(
+                "No object number is left above the highest the document holds, 2147483647: a new object cannot be numbered.");
+        }
+
+        var id = new PdfObjectId((int)_nextNumber, 0);
+        Record(changes, new PdfChange(id, PdfChangeKind.Added, value));
+        return new PdfReference(id, _objectSource);
+    }
+
+    /// <summary>
+    /// Removes the object <paramref name="id"/> names, in the document's change set (ADR 59): from then on, the document and
+    /// every reference to its number read null, and a save writes none.
+    /// </summary>
+    /// <remarks>
+    /// A reference to it that something still holds is left as it is: it reads null, as a reference to an object the file
+    /// lacks does, and a full rewrite writes it as <c>null</c> and reports it; an incremental update writes the number as a
+    /// free entry. <see cref="SetObject"/> recording the number again undoes the removal.
+    /// </remarks>
+    /// <param name="id">The object's number, and the generation a save frees.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// </exception>
+    public void RemoveObject(PdfObjectId id)
+    {
+        ThrowIfInvalidId(id);
+        Record(StartEdit(), new PdfChange(id, PdfChangeKind.Removed, null));
+    }
+
+    /// <summary>
+    /// Sets the document information dictionary, the trailer's <c>/Info</c>, in the document's change set (ADR 59), or
+    /// removes it for null.
+    /// </summary>
+    /// <remarks>
+    /// When the trailer <see cref="Trailer"/> gives refers to a dictionary through its <c>/Info</c>, and that object is not the
+    /// catalog <c>/Root</c> refers to, it takes <paramref name="info"/>, as <see cref="SetObject"/> would record it, and the
+    /// trailer is left as it is; otherwise — no <c>/Info</c>, a direct one, or one that refers to no dictionary, or to the
+    /// catalog, as only a damaged file does — <paramref name="info"/> is added as <see cref="AddObject"/> adds one, and the
+    /// trailer refers to it. Null
+    /// removes <c>/Info</c> from the trailer, and leaves the object it referred to, which a full rewrite then drops, nothing
+    /// reachable referring to it.
+    /// </remarks>
+    /// <param name="info">The new information dictionary, kept as given; null to remove it.</param>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// </exception>
+    public void SetInfo(PdfDictionary? info)
+    {
+        _ = StartEdit();
+        var trailer = Trailer;
+
+        if (info is null)
+        {
+            SetTrailerInfo(null);
+        }
+        else if (trailer[PdfName.Info] is PdfReference reference
+            && GetObject(reference.Id) is PdfDictionary
+            && !(trailer[PdfName.Root] is PdfReference root && root.Id.Number == reference.Id.Number))
+        {
+            SetObject(reference.Id, info);
+        }
+        else
+        {
+            SetTrailerInfo(AddObject(info));
+        }
     }
 
     /// <summary>
@@ -416,15 +820,23 @@ public sealed class PdfDocument : IDisposable
     /// <para>An enumeration begun before the document is disposed is refused at its next step after.</para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public IEnumerable<int> ObjectNumbers
     {
         get
         {
             ThrowIfDisposed();
+            _reader.FinishCanceledRebuild();
             return Numbers();
 
             IEnumerable<int> Numbers()
             {
+                // At the first step: an enumeration taken before a validation canceled in its rebuild gives the index the
+                // rebuild run again leaves.
+                _reader.FinishCanceledRebuild();
                 using var numbers = _reader.ObjectNumbers.GetEnumerator();
 
                 while (true)
@@ -465,8 +877,119 @@ public sealed class PdfDocument : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets the edits recorded on the document, for the writer: null when none was ever recorded. A save reads the objects it
+    /// writes through <see cref="GetObject(PdfObjectId)"/>, which serves the change set, and the edits themselves here.
+    /// </summary>
+    internal PdfChangeSet? Changes => _changes;
+
+    /// <summary>
+    /// Starts a read of the file alone, which a validation makes: until <see cref="EndFileRead"/>, the document answers as its
+    /// file holds it — <see cref="GetObject(PdfObjectId)"/>, every reference read from it, <see cref="Trailer"/> and what
+    /// reads through them leave the change set aside.
+    /// </summary>
+    internal void BeginFileRead() => _fileReads++;
+
+    /// <summary>Ends a read <see cref="BeginFileRead"/> started.</summary>
+    internal void EndFileRead() => _fileReads--;
+
     /// <summary>Throws if the document was disposed, for an operation that would otherwise fail later.</summary>
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    /// <summary>Refuses a value no indirect object can hold.</summary>
+    private static void ThrowIfInvalidValue(PdfObject value)
+    {
+        if (value is PdfReference)
+        {
+            throw new ArgumentException(
+                "An indirect object's value cannot be a reference (ISO 32000-1, 7.3.10): give the value the reference leads to.",
+                nameof(value));
+        }
+    }
+
+    /// <summary>Refuses an identifier no object can have.</summary>
+    private static void ThrowIfInvalidId(PdfObjectId id)
+    {
+        if (id.Number <= 0 || (uint)id.Generation > 65_535)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(id),
+                id,
+                "An object's number is positive, and its generation between 0 and 65,535 (ISO 32000-1, 7.3.10).");
+        }
+    }
+
+    /// <summary>Gives <paramref name="trailer"/>'s copy, read-only, with <paramref name="info"/> as its <c>/Info</c>, or none.</summary>
+    private static PdfDictionary WithInfo(PdfDictionary trailer, PdfReference? info)
+    {
+        var edited = PdfDictionary.CreateReadOnly(trailer.Count + 1);
+
+        foreach (var (key, value) in trailer)
+        {
+            if (!key.Equals(PdfName.Info))
+            {
+                edited.SetEntry(key, value);
+            }
+            else if (info is not null)
+            {
+                edited.SetEntry(key, info);
+            }
+        }
+
+        if (info is not null)
+        {
+            _ = edited.TryAdd(PdfName.Info, info);
+        }
+
+        return edited;
+    }
+
+    /// <summary>
+    /// Readies the change set for an edit: refuses one once the document is disposed, and before the first, settles the index
+    /// reading the file alone, so that no rebuild after it reads an edit (<see cref="SetObject"/>).
+    /// </summary>
+    private PdfChangeSet StartEdit()
+    {
+        ThrowIfDisposed();
+
+        if (_changes is { } changes)
+        {
+            return changes;
+        }
+
+        BeginFileRead();
+
+        try
+        {
+            _reader.SettleIndex();
+        }
+        finally
+        {
+            EndFileRead();
+        }
+
+        // A source that edits the document from inside the read that settles it has made the change set already.
+        return _changes ??= new PdfChangeSet();
+    }
+
+    /// <summary>Records <paramref name="change"/>, and keeps <see cref="AddObject"/> from giving its number or one below.</summary>
+    private void Record(PdfChangeSet changes, PdfChange change)
+    {
+        changes.Record(change);
+
+        if (_nextNumber != 0 && change.Id.Number >= _nextNumber)
+        {
+            _nextNumber = change.Id.Number + 1L;
+        }
+    }
+
+    /// <summary>Records the trailer's new <c>/Info</c>, or its removal, and lets go of the trailer made with the old one.</summary>
+    private void SetTrailerInfo(PdfReference? info)
+    {
+        _changes!.SetInfo(info);
+        _editedTrailer = null;
+        _editedTrailerBase = null;
+    }
 
     /// <inheritdoc/>
     public void Dispose()

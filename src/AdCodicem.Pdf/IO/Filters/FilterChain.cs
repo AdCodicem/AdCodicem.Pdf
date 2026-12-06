@@ -229,11 +229,11 @@ internal sealed class FilterChain
 
             if (fault.Kind == FaultKind.Abbreviated)
             {
-                diagnostics.Repair(PdfDiagnosticCodes.FilterNameAbbreviated, Describe(fault), data.Position);
+                diagnostics.RecordRepair(PdfDiagnosticCodes.FilterNameAbbreviated, Describe(fault), data.Position);
             }
             else if (fault.Kind != FaultKind.CryptFilterNamed || !data.MayBeEncrypted)
             {
-                diagnostics.Warn(PdfDiagnosticCodes.FilterParametersInvalid, Describe(fault), data.Position);
+                diagnostics.RecordWarning(PdfDiagnosticCodes.FilterParametersInvalid, Describe(fault), data.Position);
             }
         }
     }

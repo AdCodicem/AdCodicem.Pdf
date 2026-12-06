@@ -116,7 +116,7 @@ internal static class ArlingtonText
         PdfArray => "an array",
         PdfStream => "a stream",
         PdfDictionary => "a dictionary",
-        _ => "null",
+        PdfNull or PdfReference or null => "null",
     };
 
     /// <summary>Says the types a row allows: <c>an integer</c>, <c>a dictionary or a stream</c>.</summary>

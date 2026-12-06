@@ -16,11 +16,15 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// from the Arlington model share alone — every object and value the trailer reaches typed and checked —, on the
 /// cached document and its page tree walked beforehand. The last two say what settling the index costs, which validation
 /// does once per document before its first rule (#237): the header each entry places read alone, against opening alone.
+/// The validation under a live token and a reporter must allocate what the first allocates (ADR 61).
 /// </remarks>
 [MemoryDiagnoser]
 public class ValidationBenchmarks
 {
     private readonly PdfValidator _validator = new();
+    private readonly CountingProgress _progress = new();
+    // A live token, never canceled, shared by every instance and disposed of with the process.
+    private static readonly CancellationTokenSource Cancellation = new();
     private PdfDocument? _document;
     private PageTreeWalk? _pages;
     private byte[] _bytes = [];
@@ -41,6 +45,10 @@ public class ValidationBenchmarks
 
     [Benchmark(Description = "Validate under the structural profile")]
     public int Validate() => _validator.Validate(_document!).Findings.Count;
+
+    [Benchmark(Description = "Validate under the structural profile, a token and a reporter")]
+    public int ValidateWithTokenAndReporter() =>
+        _validator.Validate(_document!, _progress, Cancellation.Token).Findings.Count;
 
     [Benchmark(Description = "Type and check the reachable objects against the Arlington model")]
     public int CheckShapes() => ArlingtonWalk.Run(_document!, _pages!).Checked;

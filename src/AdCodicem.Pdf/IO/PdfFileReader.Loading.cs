@@ -140,7 +140,7 @@ internal sealed partial class PdfFileReader
         {
             // No position in the file names the entry, which the index does not keep where it was read. Only a row of the
             // file places an object there: one the reader found is in the file.
-            _diagnostics.Warn(
+            _diagnostics.RecordWarning(
                 PdfDiagnosticCodes.XRefEntryOutOfRange,
                 string.Create(
                     CultureInfo.InvariantCulture, $"The entry of object {id.Number} places it at offset {DescribeOffset(entry.Offset)}, outside the file."));
@@ -154,7 +154,7 @@ internal sealed partial class PdfFileReader
                 return found;
             }
 
-            _diagnostics.Repair(
+            _diagnostics.RecordRepair(
                 PdfDiagnosticCodes.XRefOffsetAdjusted,
                 string.Create(CultureInfo.InvariantCulture, $"Object {id.Number} was found {CountText.Distance(nearby - offset, "where the index said")}."),
                 nearby);
@@ -2308,7 +2308,7 @@ internal sealed partial class PdfFileReader
             {
                 if (_objectStreamReports.IsFirstStreamMember(contents.DataStart, id.Number))
                 {
-                    _diagnostics.Warn(
+                    _diagnostics.RecordWarning(
                         PdfDiagnosticCodes.ObjectStreamMemberStream,
                         string.Create(
                             CultureInfo.InvariantCulture,
@@ -3084,7 +3084,7 @@ internal sealed partial class PdfFileReader
                 // reported the first.
                 if (_reports.IsFirstMove(_position, expectedNumber))
                 {
-                    diagnostics.Repair(
+                    diagnostics.RecordRepair(
                         PdfDiagnosticCodes.ObjectStreamMemberMoved,
                         string.Create(
                             CultureInfo.InvariantCulture,
@@ -3157,7 +3157,7 @@ internal sealed partial class PdfFileReader
                 return;
             }
 
-            diagnostics.Warn(
+            diagnostics.RecordWarning(
                 PdfDiagnosticCodes.ObjectStreamUnreadable,
                 kept == 0
                     ? string.Create(CultureInfo.InvariantCulture, $"Object stream {number} {fault}; none of its objects can be read from it.")

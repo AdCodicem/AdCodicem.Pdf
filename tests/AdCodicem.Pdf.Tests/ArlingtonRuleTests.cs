@@ -1721,7 +1721,7 @@ public class ArlingtonRuleTests
         document.Reader.TrailerLocation.Should().Be(-1);
         var info = new PdfDictionary();
         info.Set(PdfName.Get("Author"), PdfInteger.Create(7));
-        document.Trailer.Set(PdfName.Get("Info"), info);
+        document.Trailer.SetEntry(PdfName.Get("Info"), info);
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.ObjectValueTypeWrong);
 
