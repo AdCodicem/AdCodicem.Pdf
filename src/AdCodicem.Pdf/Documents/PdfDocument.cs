@@ -44,6 +44,14 @@ namespace AdCodicem.Pdf.Documents;
 /// finished rebuild's.
 /// </para>
 /// <para>
+/// A rebuild the token of a validation cancels is left unfinished the same way, its reports withdrawn, but is run again,
+/// under no token, as soon as <see cref="Trailer"/>, <see cref="Catalog"/>, <see cref="ObjectCount"/> or
+/// <see cref="ObjectNumbers"/> is asked, as by the next read or validation: they never describe a rebuild half done by a
+/// cancellation (ADR 61). <see cref="Diagnostics"/> lacks the rebuild's reports until then. Run so, the rebuild scans the
+/// whole file, and can throw what a rebuild a read sets off throws: a guard reached, the document opened to throw on one,
+/// or what the source throws.
+/// </para>
+/// <para>
 /// Once disposed, a document answers nothing but its <see cref="Diagnostics"/>, the record of its reading, and
 /// <see cref="Dispose"/>: every other member throws <see cref="ObjectDisposedException"/>, and so does whatever reaches
 /// back into it from an object taken before — a reference resolved, through <see cref="PdfReference.Resolve"/> or an
@@ -157,11 +165,16 @@ public sealed class PdfDocument : IDisposable
     /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public PdfDictionary Trailer
     {
         get
         {
             ThrowIfDisposed();
+            _reader.FinishCanceledRebuild();
             var trailer = _reader.Trailer;
 
             if (_changes is not { InfoChanged: true } changes || _fileReads > 0)
@@ -190,6 +203,10 @@ public sealed class PdfDocument : IDisposable
     /// the next call gives the finished rebuild's.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public PdfDictionary? Catalog => Trailer.GetDictionary(PdfName.Root);
 
     /// <summary>
@@ -262,11 +279,16 @@ public sealed class PdfDocument : IDisposable
     /// those the scan or the finish had not taken in, until the next read or validation runs the rebuild again.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public int ObjectCount
     {
         get
         {
             ThrowIfDisposed();
+            _reader.FinishCanceledRebuild();
             return _reader.ObjectCount;
         }
     }
@@ -299,6 +321,14 @@ public sealed class PdfDocument : IDisposable
     /// read as <see cref="PdfFileSource.FromFile"/> says.
     /// </param>
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
+    /// </param>
     /// <exception cref="PdfFormatException">The file is empty, or no object could be found in it.</exception>
     /// <exception cref="PdfEncryptedException">
     /// The document is encrypted, and <see cref="PdfReaderOptions.ThrowOnEncrypted"/> is set, as it is by default.
@@ -306,15 +336,28 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
-    public static PdfDocument Open(string path, PdfReaderOptions? options = null)
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static PdfDocument Open(
+        string path, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        return Open(PdfFileSource.FromFile(path), options, ownsSource: true);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Open(PdfFileSource.FromFile(path), options, ownsSource: true, progress, cancellationToken);
     }
 
     /// <summary>Opens a document from bytes already in memory.</summary>
     /// <param name="bytes">The bytes of the file, which the document reads where they are, not copied.</param>
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
+    /// </param>
     /// <exception cref="PdfFormatException">The bytes are empty, or no object could be found in them.</exception>
     /// <exception cref="PdfEncryptedException">
     /// The document is encrypted, and <see cref="PdfReaderOptions.ThrowOnEncrypted"/> is set, as it is by default.
@@ -322,8 +365,15 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
-    public static PdfDocument Open(ReadOnlyMemory<byte> bytes, PdfReaderOptions? options = null) =>
-        Open(PdfFileSource.FromMemory(bytes), options, ownsSource: true);
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static PdfDocument Open(
+        ReadOnlyMemory<byte> bytes,
+        PdfReaderOptions? options = null,
+        IProgress<PdfProgress>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        Open(PdfFileSource.FromMemory(bytes), options, ownsSource: true, progress, cancellationToken);
 
     /// <summary>
     /// Opens a document from a stream: from its start when it can seek, whatever its position, and from where it stands
@@ -341,6 +391,14 @@ public sealed class PdfDocument : IDisposable
     /// it, nor dispose of it meanwhile. The document does not dispose of it, and leaves its position unspecified.
     /// </param>
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening, checked before the stream is copied, and before each cross-reference section and each megabyte of a rebuild's scan.
+    /// </param>
     /// <exception cref="PdfFormatException">
     /// What was read from the stream is empty, or no object could be found in it.
     /// </exception>
@@ -350,10 +408,66 @@ public sealed class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
-    public static PdfDocument Open(Stream stream, PdfReaderOptions? options = null)
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static PdfDocument Open(
+        Stream stream, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return Open(PdfFileSource.FromStream(stream), options, ownsSource: true);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Open(PdfFileSource.FromStream(stream), options, ownsSource: true, progress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Opens a document from a stream, reading the stream asynchronously: from its start when it can seek, whatever its
+    /// position, and from where it stands when it cannot.
+    /// </summary>
+    /// <remarks>
+    /// The stream is read as <see cref="Open(Stream, PdfReaderOptions?, IProgress{PdfProgress}?, CancellationToken)"/> reads
+    /// it — a <see cref="MemoryStream"/> that exposes its buffer read in that buffer, any other stream copied into memory —,
+    /// but through <see cref="Stream.ReadAsync(Memory{byte}, CancellationToken)"/> alone, never <see cref="Stream.Read(byte[], int, int)"/>,
+    /// which a stream such as an ASP.NET Core request body refuses by default. The document is then read from memory,
+    /// synchronously. To read a file without holding it, open it from its path.
+    /// </remarks>
+    /// <param name="stream">
+    /// The stream that holds the file. The document does not dispose of it, and leaves its position unspecified.
+    /// </param>
+    /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening: the stream's reads, then the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
+    /// </param>
+    /// <returns>The document, open.</returns>
+    /// <exception cref="PdfFormatException">
+    /// What was read from the stream is empty, or no object could be found in it.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">
+    /// The document is encrypted, and <see cref="PdfReaderOptions.ThrowOnEncrypted"/> is set, as it is by default.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Opening reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static ValueTask<PdfDocument> OpenAsync(
+        Stream stream, PdfReaderOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        // Refused at the call, not when the task is awaited.
+        ArgumentNullException.ThrowIfNull(stream);
+        return OpenBufferedAsync(stream, options, progress, cancellationToken);
+
+        static async ValueTask<PdfDocument> OpenBufferedAsync(
+            Stream stream, PdfReaderOptions? options, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
+        {
+            var source = await PdfFileSource.FromStreamAsync(stream, cancellationToken).ConfigureAwait(false);
+            return Open(source, options, ownsSource: true, progress, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -364,7 +478,15 @@ public sealed class PdfDocument : IDisposable
     /// <param name="options">How to open the document, or null for <see cref="PdfReaderOptions.Default"/>.</param>
     /// <param name="ownsSource">
     /// Whether the document takes <paramref name="source"/> over: when true, disposing of the document disposes of the
-    /// source, and so does an opening that fails; when false, the source stays the caller's to dispose of.
+    /// source, and so does an opening that fails, or is canceled; when false, the source stays the caller's to dispose of.
+    /// </param>
+    /// <param name="progress">
+    /// Where the opening reports how far it has gone (<see cref="PdfProgressStage.Indexing"/>, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index), or null. It is called on the opening's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the opening, checked before each cross-reference section and each megabyte of a rebuild's scan.
     /// </param>
     /// <exception cref="PdfFormatException">The source is empty, or no object could be found in it.</exception>
     /// <exception cref="PdfEncryptedException">
@@ -377,7 +499,22 @@ public sealed class PdfDocument : IDisposable
     /// A read of <paramref name="source"/> returned a count below 0 or above what it was asked for, which
     /// <see cref="PdfFileSource.Read"/> forbids.
     /// </exception>
-    public static PdfDocument Open(PdfFileSource source, PdfReaderOptions? options, bool ownsSource)
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was canceled; a source the document owns, or a file it opened, is released.
+    /// </exception>
+    public static PdfDocument Open(
+        PdfFileSource source,
+        PdfReaderOptions? options,
+        bool ownsSource,
+        IProgress<PdfProgress>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        Open(source, options, ownsSource, new OperationMonitor(progress, cancellationToken));
+
+    /// <summary>
+    /// Opens a document from a source as <see cref="Open(PdfFileSource, PdfReaderOptions?, bool, IProgress{PdfProgress}?, CancellationToken)"/>
+    /// does, under a monitor already made: the tests cancel at each of its checks in turn.
+    /// </summary>
+    internal static PdfDocument Open(PdfFileSource source, PdfReaderOptions? options, bool ownsSource, OperationMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(source);
         options ??= PdfReaderOptions.Default;
@@ -393,14 +530,17 @@ public sealed class PdfDocument : IDisposable
                 throw new PdfFormatException("The input is empty.");
             }
 
+            // The opening is one operation under the caller's token and reporter, from the chain's first section to the
+            // decision on encryption; what the caller reads after checks and reports nothing (ADR 61).
             document = new PdfDocument(source, diagnostics, guard, options.ObjectCacheCapacity, ownsSource);
+            document._reader.BeginOperation(monitor);
             document._reader.Open();
         }
         catch
         {
             // Opening failed before the reader finished opening — an empty input, a guard reached by a document opened to
-            // throw on one, or a source that failed —: the document built over it is dropped unopened, and the source is
-            // released here.
+            // throw on one, a source that failed, or the caller's token canceled —: the document built over it is dropped
+            // unopened, and the source is released here.
             if (ownsSource)
             {
                 source.Dispose();
@@ -423,6 +563,10 @@ public sealed class PdfDocument : IDisposable
         {
             document.Dispose();
             throw;
+        }
+        finally
+        {
+            document._reader.EndOperation();
         }
 
         if (document.IsEncrypted && options.ThrowOnEncrypted)
@@ -676,15 +820,23 @@ public sealed class PdfDocument : IDisposable
     /// <para>An enumeration begun before the document is disposed is refused at its next step after.</para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
+    /// </exception>
     public IEnumerable<int> ObjectNumbers
     {
         get
         {
             ThrowIfDisposed();
+            _reader.FinishCanceledRebuild();
             return Numbers();
 
             IEnumerable<int> Numbers()
             {
+                // At the first step: an enumeration taken before a validation canceled in its rebuild gives the index the
+                // rebuild run again leaves.
+                _reader.FinishCanceledRebuild();
                 using var numbers = _reader.ObjectNumbers.GetEnumerator();
 
                 while (true)

@@ -1,0 +1,28 @@
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>What a long operation is doing when it reports its progress (<see cref="PdfProgress"/>).</summary>
+/// <remarks>
+/// Later milestones add stages for what they bring: a caller that switches on the stage keeps a default arm.
+/// </remarks>
+public enum PdfProgressStage
+{
+    /// <summary>
+    /// Reading the file's cross-reference sections as the document opens, one unit a section, their number unknown until
+    /// the last is read.
+    /// </summary>
+    Indexing,
+
+    /// <summary>
+    /// Rebuilding the cross-reference index by scanning the file, one unit a byte scanned, out of the file's length.
+    /// </summary>
+    Rebuilding,
+
+    /// <summary>Validating a document, one unit a rule, out of the rules the profile runs.</summary>
+    Validating,
+
+    /// <summary>Writing a document's objects as it is saved.</summary>
+    Writing,
+
+    /// <summary>Copying the bytes of a document, or of its streams, as it is saved.</summary>
+    Copying,
+}

@@ -18,7 +18,10 @@ internal sealed partial class PdfFileReader
 
         try
         {
+            // The chain is read a section at a time, each a unit of the indexing, their number known once the last is read.
+            _monitor.Start(PdfProgressStage.Indexing, -1);
             chainRead = startXref >= 0 && TryReadXRefChain(startXref);
+            _monitor.End(_structure.Sections.Count);
         }
         finally
         {

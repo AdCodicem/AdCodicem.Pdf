@@ -6,7 +6,9 @@ description: The PDF objects a document hands out, the value each holds, and wha
 # Object model
 
 The types of `AdCodicem.Pdf.Objects` that a document hands out, through `GetObject`, `Trailer`, `Catalog`, `Info` and the
-references they hold, and how a document records a change to them. Every one derives from `PdfObject`. How a document reads them only when asked is explained in
+references they hold, and how a document records a change to them. Every one derives from `PdfObject`, a `closed` class
+([ADR 58](/project/adr/pdfobject-is-closed)): these ten types are all there are, so a `switch` over a `PdfObject` that
+names each is exhaustive, with no `_` arm and no warning. How a document reads them only when asked is explained in
 [Lazy reading](../concepts/lazy-reading.md); their members are in the [API reference](api/AdCodicem.Pdf.Objects.md).
 
 ## The types
@@ -54,8 +56,8 @@ Neither describes its entries, and a stream's data is not read.
 
 ### Strings
 
-A string's text, as `ToText()` reads it — UTF-16 after a byte order mark, Latin-1 otherwise —, between double quotes,
-every character outside printable ASCII escaped as C# writes it in a literal:
+A string's text, as `ToText()` reads it ([below](#a-strings-text)), between double quotes, every character outside
+printable ASCII escaped as C# writes it in a literal:
 
 | Character | Written |
 |---|---|
@@ -64,8 +66,8 @@ every character outside printable ASCII escaped as C# writes it in a literal:
 | Any other character outside U+0020 to U+007E — an escape, `é`, U+202E, half of a surrogate pair | `\u` and four hexadecimal digits: `\u001B`, `\u00E9`, `\u202E`, `\uD83D` |
 
 Past 127 characters the text is cut, and the description says how many the whole holds: a string of 4,194,304 `A` is
-described as a double quote, its first 127 `A`, a double quote, and ` (the first 127 of 4194304 characters)`. Only
-what is shown is decoded.
+described as a double quote, its first 127 `A`, a double quote, and ` (the first 127 of 4194304 characters)`. The
+whole is counted as it is read, and only what is shown is kept.
 
 ### Reals
 
@@ -99,6 +101,35 @@ for text. The two agree on ASCII.
 A name holding a character past U+00FF can be built, compared and described, but not written: writing it throws
 [`PdfWriteException`](diagnostics.md#exceptions). The *Written* column is what the writer writes; nothing public writes
 yet, saving arrives with M03.
+
+## A string's text
+
+A string is bytes, which `Bytes` gives as they are. `ToText()` reads them as a text string (ISO 32000-2 7.9.2.2), in the
+encoding its first bytes select, and never throws:
+
+| The string starts with | Read as |
+|---|---|
+| `FE FF` | UTF-16BE |
+| `FF FE` | UTF-16LE, which ISO 32000 does not allow and some producers write |
+| `EF BB BF` | UTF-8, which PDF 2.0 allows |
+| Anything else | PDFDocEncoding (Annex D): Latin-1 but for 40 codes — `0x80` is `•`, `0x92` `™`, `0xA0` `€`, `0x18` to `0x1F` the spacing accents |
+
+- A **language escape** — U+001B, a two-byte language code, an optional two-byte country code, U+001B — is removed from
+  UTF-16 and UTF-8 text where one to four code units lie between its two U+001B: `"\u001Ben\u001BTitle"` reads as
+  `Title`. Any other U+001B is kept as text: `"\u001B[1mBold\u001B[0m"` reads as written.
+- A code PDFDocEncoding leaves **undefined** — `0x00` to `0x08`, `0x0B`, `0x0C`, `0x0E` to `0x17`, `0x7F`, `0x9F`,
+  `0xAD` — reads as the character of its own number, as Latin-1 reads it.
+- A sequence no encoding holds — a dangling last byte of UTF-16, half of a surrogate pair alone, an invalid or cut UTF-8
+  sequence — reads as U+FFFD, one for each maximal ill-formed part.
+
+`PdfString.FromText` writes a text the other way: in PDFDocEncoding, a byte per character, when every character has a
+code there; otherwise in UTF-16BE behind `FE FF`, in hexadecimal notation. It never writes UTF-8. A text whose first
+characters would read as a byte order mark — `þÿ`, `ÿþ`, `ï»¿` — is written in UTF-16, so that it reads back as written.
+
+| Built with | `Bytes` |
+|---|---|
+| `PdfString.FromText("Café €")` | `43 61 66 E9 20 A0`, PDFDocEncoding |
+| `PdfString.FromText("Ωmega")` | `FE FF 03 A9 00 6D 00 65 00 67 00 61` |
 
 ## A stream's data
 

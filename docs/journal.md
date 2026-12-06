@@ -39,6 +39,81 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Left.** The full rewrite applying the change set, and pikepdf reading the edit, wait for `Save` ([#601]): [#603]
   stays open.
 
+## 2026-12-06 — M03: text strings and the closed object model ([#36], [#483])
+
+- **The maintainer's decision.** `PdfObject` becomes `closed` (C# 15), recorded in ADR 58; the seven internal switches
+  that ended in `_ =>` name their last cases, each exactly the kinds the discard caught. The type stays `abstract` in
+  metadata, marked with `IsClosedTypeAttribute`; the public API baseline records it.
+- **Delivered.** `PdfString.ToText` reads a text string in the encoding its first bytes select: UTF-16BE after `FE FF`,
+  UTF-16LE after `FF FE`, UTF-8 after `EF BB BF`, otherwise full PDFDocEncoding (Annex D), its 40 codes outside Latin-1
+  read as Table D.2 gives them. Language escapes are removed from UTF-16 and UTF-8 text; nothing throws, an ill-formed
+  part reading as U+FFFD. `PdfTextDecoder`, a `ref struct`, reads one scalar value at a time, allocating nothing;
+  `ToString` counts the whole as it reads and keeps what it shows. `FromText` writes PDFDocEncoding when every character
+  has a defined code and the first bytes would not read as a mark, UTF-16BE otherwise — the encoder slice 8 needs.
+- **Chosen without asking.** An undefined PDFDocEncoding code reads as the character of its own number, as Latin-1 reads
+  it (the table says nothing of readers); the encoder never writes one. A language escape is one to four code units
+  between its two U+001B — the standard's packed codes or a character a unit —, any other U+001B text.
+- **Proved.** `TextStringTests` (every code of Table D.2, each mark, ill-formed UTF-8 and UTF-16, escapes in each
+  encoding, the corpus's accented `/Info` and outline titles), two FsCheck properties (the encoder's round trip; any
+  bytes decode and are described as read). The committed corpus holds UTF-16 text only: PDFDocEncoding outside Latin-1,
+  UTF-8 and escapes rest on unit tests, as M03.md's corpus table records. 13,336 unit tests passed, 24 skipped.
+- **Review and mutation** ([#617]). One round of three lenses (ADR 54): no blocker, no major; the minor — an escape
+  unbounded, which took an ANSI sequence's word with it — fixed by bounding it, and the nits in a final pass. Mutation
+  over the defenses added: 23 mutants, 22 killed as the tests stood, the survivor (U+009F, undefined, encodable if the
+  encoder's gate slipped) killed by a test added; the bound on `ToText`'s second pass, which only a caller rewriting its
+  own array from another thread reaches, classed equivalent, checked by a second agent.
+- **For callers.** `FromText` writes `é` in one byte, no longer four; a switch over `PdfObject` naming the ten types is
+  exhaustive.
+
+## 2026-12-06 — M03 slice 9, for reading: cancellation and progress ([#607], [#621])
+
+- **The maintainer's decisions** (2026-12-06, not reopened): the parameters, last and optional, on every `Open`, a new
+  `OpenAsync(Stream)` and `Validate`; `PdfProgress`, a `readonly record struct`, and `PdfProgressStage`, `Writing` and
+  `Copying` included for the writer. ADR 61 records the convention from M03's section.
+- **Delivered.** `OperationMonitor`, internal, held in a field of the reader for one operation: the token checked once a
+  section of the chain, a megabyte of the rebuild's scan, an entry the validation settles, a rule, and each object, page,
+  stream or font the walks visit; reports at a stage's start, its end, and once a percent, or every 1,000 units without a
+  total. `OpenAsync` buffers through `ReadAsync` alone, a seekable stream copied as `Open(Stream)` copies it — read
+  lazily, every later read would be a synchronous one, which such streams refuse. The concepts page explains it.
+- **Review.** Two rounds. Round 1 found two majors: the properties passed when nothing was canceled, and a rebuild a
+  validation canceled left `ObjectCount`, `ObjectNumbers` and `Trailer` describing an empty index until the next read.
+  Fixed: the monitor counts its checks, and a property cancels each operation at each of them in turn, five files, a
+  rebuild of two pieces among them; a canceled rebuild runs again as soon as those members are asked. A test per walk
+  holds that each checks. Round 2 found no blocker and no major; its minors were fixed in a final pass — a source's
+  own `OperationCanceledException` keeps #167's course, an enumeration taken before the cancel gives the rebuilt
+  index, the getters that may rerun a rebuild say what it throws. Splitting the scan's method broke the inlining check
+  (#374): the rebuild's stage now starts and ends around it instead.
+- **Mutation.** No defense is added or changed (ADR 53): the checks bound no allocation, read or recursion; the step is
+  empty, as the pull request says.
+- **Choices.** xUnit1051 is off in the unit tests, with its reason in `.editorconfig`: some 3,000 calls to `Open` and
+  `Validate` would otherwise pass the test's token.
+- **Filed.** [#620] under M23: the scan for the memo, a rebuild's finish, the opening after the chain and one stream's
+  decoding, which a cancellation still waits for.
+
+## 2026-12-06 — M03: the referees the round trips are checked against ([#618])
+
+- **Delivered.** Three containers beside the corpus (read-only) and the run's output directory: the command-line
+  referees — qpdf, poppler's `pdfinfo`, `pdftotext` and `pdfsig` (an empty NSS database, `-nocert`), MuPDF's
+  `mutool` — from Alpine 3.21's packages; pikepdf and pyHanko from PyPI at the exact versions
+  `Referees/requirements.txt` pins, wheels only; veraPDF's own image by digest. Each prints its versions once ready,
+  skips without Docker, fails under `ADCODICEM_REFEREE_REQUIRED`, starts within five minutes and runs each command
+  within three. Typed helpers: `PikepdfReferee` (graph isomorphism from the trailer's roots, version, extension level,
+  XMP, an object's value), `PyHankoReferee`, `PdfsigReferee`, `PopplerReferee`, `MutoolReferee`, `VeraPdfReferee`.
+- **Pinned on the committed originals.** 161 graphs isomorphic to themselves; the seven signed documents' coverage
+  and `pdfsig` verdicts and ranges, the placeholder and the UR3 rights; the versions of the extension and version
+  documents — mutool and pdfinfo read the larger of header and catalog `/Version`, pikepdf the header —; page counts
+  and text; veraPDF's 28 verdicts, each the manifest's.
+- **The isomorphism's own check.** qpdf's rewrite of each document comes back isomorphic except where qpdf changes the
+  graph (three documents, each pinned) — and its output for two damaged documents lacks `/Size`, which the warnings
+  catch —; small built files hold each check to a difference it must see.
+- **Review** (ADR 54). Round 1, two lenses: one blocker — qpdf rebuilds a file whose offsets are wrong into the same
+  graph, in silence: the answer now carries each side's warnings —; minors on command timeouts, dangling trailer roots,
+  veraPDF's claimed level, negative tests, the nightly's image pull, licenses, Renovate grouping, one public type per
+  file; all fixed. No mutation step: nothing in `src/` changes.
+- **For the writer slices.** Compare output with input through these helpers, and assert the output's warnings empty
+  (or no worse than a damaged input's) and veraPDF's verdicts equal, claim included.
+- **Filed.** [#619] under M03: poppler's and MuPDF's repairs dropped by their helpers, the veraPDF image outside Renovate.
+
 ## 2026-12-06 — M03 slice 1: serialization ([#599])
 
 - **The maintainer's decision.** What no output holds is refused with a new public exception, `PdfWriteException`,
@@ -2941,8 +3016,15 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/600
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
+[#619]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/619
+[#618]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/618
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
 [#622]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/622
 [#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
+[#36]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/36
+[#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
+[#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607
+[#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
+[#621]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/621

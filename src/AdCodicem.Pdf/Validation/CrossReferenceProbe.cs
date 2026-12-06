@@ -153,6 +153,9 @@ internal sealed class CrossReferenceProbe
 
         foreach (var number in numbers)
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            reader.Monitor.Check();
+
             // Read again for each entry: an object read meanwhile — an indirect /Length — may make the reader copy
             // the chain's index before changing its own, and the copy is the file's.
             if (number <= 0 || reader.ChainIndex?.TryGet(number, out var entry) != true || entry.Kind == XRefEntryKind.Free)

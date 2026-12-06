@@ -21,7 +21,7 @@ preview, the API may still change.
 |---|---|
 | `PdfValidator(options)` | A validator with these options; `PdfValidatorOptions.Default` when null |
 | `Options` | The options it validates with |
-| `Validate(document)` | Validates an open document against `Options.Profile`, and returns a `PdfValidationReport` |
+| `Validate(document, progress, cancellationToken)` | Validates an open document against `Options.Profile`, and returns a `PdfValidationReport`; reports its progress to `progress`, and stops when `cancellationToken` is canceled, both optional ([cancellation and progress](../concepts/cancellation-and-progress.md)) |
 
 A validator holds no state beyond its options: one instance serves every thread, and can be registered as a
 singleton. The document stays open, and belongs to one thread at a time, validation included.
@@ -33,6 +33,7 @@ singleton. The document stays open, and belongs to one thread at a time, validat
 | `ArgumentNullException` | The document is null |
 | `ObjectDisposedException` | The document was disposed |
 | `PdfLimitExceededException` | Validation reached one of the document's [reader limits](reader-limits.md), and the document was opened with `ThrowOnLimit` |
+| `OperationCanceledException` | `cancellationToken` was canceled; the document stays as usable as before |
 
 Without `ThrowOnLimit`, a rule that meets an object the reader cut at a limit judges nothing of what it lacks or holds,
 or reports at most, as information, that it could not check it whole. What the reader notices while validation reads joins `document.Diagnostics`.

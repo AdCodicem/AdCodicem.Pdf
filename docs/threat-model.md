@@ -91,7 +91,7 @@ Where a byte from outside the caller's code enters today:
 
 | Boundary | Where | What crosses |
 |---|---|---|
-| The file source | `PdfDocument.Open(string)`, `Open(ReadOnlyMemory<byte>)`, `Open(Stream)`, `Open(PdfFileSource, PdfReaderOptions?, bool)` | Every byte of the file, read lazily through windows |
+| The file source | `PdfDocument.Open(string)`, `Open(ReadOnlyMemory<byte>)`, `Open(Stream)`, `OpenAsync(Stream)`, `Open(PdfFileSource, PdfReaderOptions?, bool)` | Every byte of the file, read lazily through windows; a stream other than a `MemoryStream` that lends its buffer copied into memory first, `OpenAsync` through `ReadAsync` alone, under the caller's token ([ADR 61](adr/0061-long-operations-take-a-token-and-report-their-progress.md)): no bound beyond what an array holds, the caller's stream being the caller's choice, as for `Open(Stream)` |
 | What the reader derives | `GetObject`, `PdfReference.Resolve`, the `PdfObjectExtensions` accessors, `Trailer`, `Catalog`, `ObjectNumbers`, `PdfStream.GetRawBytes`, `Decode` | Values the file chose, handed to the caller's code. A later read that rebuilds the index changes what the next call gives, never what a call gave before it or gives after it; only a caller's own `PdfFileSource`, asking from inside the rebuilding read, can take a trailer the rebuild still changes ([#167]); a rebuild the source fails, in its scan or its finish, is run again by the next read or validation, and the calls between give the unfinished rebuild's index and trailer, and `Catalog` reads that trailer's `/Root`, which need not name a catalog |
 | Messages | `PdfDiagnostic.Message` and `ToString`, `PdfValidationFinding.Message` and `ToString`; the `ToString` of the objects a document hands out — `PdfName`, `PdfDictionary`, `PdfStream`, `PdfString`, `PdfReal` | Text that quotes names and keywords from the file, escaped and cut; a string's text, escaped and cut; a real's shortest decimal |
 | The validator | `PdfValidator.Validate` | The same document, plus bytes the validator reads itself: the file's tail, each entry's header read as a load reads it, object stream headers, and each member whose bytes hold `stream`, parsed as a load parses it |
@@ -270,8 +270,9 @@ words. See diagnostics (`docs/website/docs/reference/diagnostics.md`). Held by `
 
 What an object says of itself through `ToString` follows the same rules ([#212]): a name, and the type a dictionary or a
 stream gives itself by, through `FileQuote`; a string's text between double quotes, every character outside printable
-ASCII escaped as in a C# literal, cut past 127 characters with the whole's length, decoding no more than it shows; a
-real as the shortest decimal that reads back to it, at most 327 characters. None copies what it cuts. `Value`, `Bytes`,
+ASCII escaped as in a C# literal, cut past 127 characters with the whole's length; a
+real as the shortest decimal that reads back to it, at most 327 characters. None copies what it cuts: a string's text is
+counted as it is read, and only what is shown is kept. `Value`, `Bytes`,
 `ToText` and `GetRawBytes` stay the raw accessors. Held by `ObjectModelTests` and `PropertyTests`.
 
 ### What may be thrown
@@ -336,11 +337,11 @@ Known gaps:
 | Faults over many objects, each formatted for a dropped report | A message, or a rebuild's note on a trailer keyword, is formatted only when the diagnostics have room, otherwise counted; one repeated as its object is reparsed is kept once | `HostileInputTests`, `SyntaxFaultTests` | No |
 | Names chosen to collide in a hash table | `PdfName` hashes as an ordinal string, which the runtime randomizes per process | — | — |
 | Identifiers or reports chosen to share a hash | `PdfObjectId` and `PdfDiagnostic` hash through the process's seed, not a record struct's linear hash (*Tables keyed by numbers*) | `ObjectModelTests`, `DiagnosticsTests` | No |
+| A string's text: malformed UTF-16 or UTF-8, a language escape left open, thousands of escapes | Every byte sequence decodes, an ill-formed part as U+FFFD, never an exception; an escape's search for its closing U+001B looks at most five code units ahead, an escape holding one to four; `ToText` allocates only the text, counted first (`PdfTextDecoder.TryRead`, `SkipEscape`; [#36]) | `TextStringTests`, `PropertyTests` | No |
 | A parsed value pointing into a pooled window | Values are copied out: strings into arrays, names into strings, stream data as an offset into the file | Structural | — |
 
 Known gaps:
 
-- [#36] `PdfString.ToText` misreads PDFDocEncoding, PDF 2.0 UTF-8 strings and UTF-16 language escapes.
 - [#37] Interned names grow for the life of the process.
 
 ### Indexing: the cross-reference chain, trailers and the rebuild
@@ -665,7 +666,9 @@ reaches it.
   scalar value, written in UTF-16BE behind FE FF outside printable ASCII, window edges, the limits' validation over
   every int and the end-of-file rule; 200 cases per commit with a fixed seed, 50,000 a night seeded from the run number.
 - **Referees**: qpdf, in a container, judges the corpus as we do (`QpdfRefereeTests`, `FlateRefereeTests`,
-  `StreamLengthRefereeTests`, `ValidationRefereeTests`).
+  `StreamLengthRefereeTests`, `ValidationRefereeTests`); poppler, MuPDF, pikepdf, pyHanko and veraPDF, in containers
+  too, pin their answers on the committed originals, the baseline M03's round trips will be held to (`docs/corpus.md`,
+  *The referees*).
 
 What none of them reaches is the subject of the gaps below. A mutation never makes a file longer, so nothing
 size-dependent is fuzzed: the guards, the budgets, the rebuild's pieces. The byte buffers the lexer and parser
@@ -716,7 +719,8 @@ Known gaps:
 
 Known gaps:
 
-- [#177] The qpdf referee's and the commitlint action's images are pinned by tag, not by digest.
+- [#177] The qpdf referee's and the commitlint action's images are pinned by tag, not by digest — the `alpine:3.21` image
+  every referee but veraPDF runs.
 - [#178] A tag can publish a package without review: what keeps a preview on `main` is `preview.yml`'s own ref check,
   which a `v*` tag's copy of the workflow can drop, since the environments admit `v*` tags as well as `main` — kept so
   by the maintainer on 2026-12-05, though no workflow deploys from a tag.

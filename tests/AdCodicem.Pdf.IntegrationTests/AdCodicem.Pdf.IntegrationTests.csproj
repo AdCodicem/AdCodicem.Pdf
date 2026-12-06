@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The scripts and pins the Python referee container mounts (PythonRefereeContainer.cs). -->
+    <None Include="Referees/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="AwesomeAssertions" />
     <Using Include="Xunit" />
     <Using Include="AdCodicem.Pdf.TestSupport" />

@@ -1972,7 +1972,7 @@ internal sealed partial class PdfFileReader
         PdfReal real => "the real number " + real.ToString(),
         PdfName name => "the name " + FileQuote.Name(name),
         PdfNull => "null",
-        _ => $"a value of type {value.GetType().Name.Replace("Pdf", string.Empty, StringComparison.Ordinal).ToLowerInvariant()}",
+        PdfBoolean or PdfString or PdfArray or PdfStream or PdfDictionary => $"a value of type {value.GetType().Name.Replace("Pdf", string.Empty, StringComparison.Ordinal).ToLowerInvariant()}",
     };
 
     private void ReadXRefStreamRows(

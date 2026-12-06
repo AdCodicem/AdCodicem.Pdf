@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Validation;
 
@@ -27,7 +28,7 @@ namespace AdCodicem.Pdf.Validation;
 /// incomplete through damage, or an entry places its object where neither its offset nor the 512 bytes either side of it
 /// hold its header —, as reading that object would. No rule then reads part of the document before a rebuild and part
 /// after it, and two validations of the same document give the same report, whatever the caller read before them (#237).
-/// Four things change that: a rebuild that reaches a guard of a document
+/// Five things change that: the caller changing the document between them; a rebuild that reaches a guard of a document
 /// opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, which throws once, in the first validation, the index
 /// rebuilt whole — a later validation throws only where its rules read what the guard cut or left out, as any read
 /// does —; a file crafted so that where a damaged stream's data ends depends on which stream was read first (#138); a
@@ -37,12 +38,6 @@ namespace AdCodicem.Pdf.Validation;
 /// walks of the object streams make before each level they go down, which the document reports (#312). A load past the
 /// reader's deepest nesting does not make the report depend on what was read before (#163), nor does a value an object
 /// stream's decoding reads that a stream on a loop holds (#313).
-/// </para>
-/// <para>
-/// It judges the document as its file holds it: the edits recorded in its change set
-/// (<see cref="PdfDocument.SetObject"/> and the members beside it, ADR 59) are not judged, and change nothing of the
-/// report. Every object a rule reads was read from the file, read-only, so neither a caller's edit nor a cycle a caller
-/// builds reaches the rules (#310). To judge the edits, save the document and validate what was written.
 /// </para>
 /// </remarks>
 public sealed class PdfValidator
@@ -56,10 +51,20 @@ public sealed class PdfValidator
 
     /// <summary>Validates a document against the profile of <see cref="Options"/>.</summary>
     /// <param name="document">A document the caller opened, and keeps: it is left open.</param>
+    /// <param name="progress">
+    /// Where the validation reports how far it has gone (<see cref="PdfProgressStage.Validating"/>, a unit a rule, and
+    /// <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index before its first rule), or null. It is called on
+    /// the validation's thread, in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the validation, checked before each rule, and before each object, page or entry its walks visit.
+    /// </param>
     /// <returns>What the profile found, which is empty for a sound document.</returns>
     /// <remarks>
     /// A document the reader could open is reported on, never refused: what is wrong with it is what the report
-    /// is for.
+    /// is for. A validation canceled leaves the document as usable as before it: what it read stays read, a rebuild of the
+    /// index it began is run again before anything describes or reads the index (<see cref="PdfDocument"/>), and the next
+    /// validation gives the report an uninterrupted one would have given.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="document"/> was disposed.</exception>
@@ -68,10 +73,24 @@ public sealed class PdfValidator
     /// the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>. Without it, a rule reports at most that
     /// what the reader cut was not checked whole.
     /// </exception>
-    public PdfValidationReport Validate(PdfDocument document)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public PdfValidationReport Validate(
+        PdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        ValidateUnder(document, new OperationMonitor(progress, cancellationToken));
+
+    /// <summary>
+    /// Validates a document as <see cref="Validate(PdfDocument, IProgress{PdfProgress}?, CancellationToken)"/> does, under a
+    /// monitor already made: the tests cancel at each of its checks in turn.
+    /// </summary>
+    internal PdfValidationReport ValidateUnder(PdfDocument document, OperationMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(document);
         document.ThrowIfDisposed();
+        var reader = document.Reader;
+
+        // The validation is one operation under the caller's token and reporter, its rebuild before the first rule included;
+        // what the caller reads after checks and reports nothing (ADR 61).
+        reader.BeginOperation(monitor);
 
         // The rules judge the file as it is read: the edits recorded in the document's change set are not the file's, and
         // every object a rule reads is then one the reader read — read-only, a tree the parser built, which no walk can find
@@ -80,43 +99,58 @@ public sealed class PdfValidator
 
         try
         {
+            reader.Monitor.Check();
+
             // A rebuild a read could still set off runs now, before the first rule: every rule then reads the document as it
             // stays, whatever was read before this validation and whatever the rules read (#237).
-            document.Reader.SettleIndex();
-
-            var profile = Options.Profile;
-            var context = new ValidationContext(document, Options.FindingCapacity);
-            var skipped = Options.IncludeContentRules ? (IReadOnlyList<string>)[] : profile.ContentRuleIds;
-
-            // The rules are one of the library's walks: what they decode again of the object streams the reader let go is
-            // weighed against PdfReaderLimits.MaxObjectStreamDecodePasses (#181).
-            document.Reader.BeginWalk("validation");
-
-            try
-            {
-                for (var index = 0; index < profile.Rules.Count; index++)
-                {
-                    var rule = profile.Rules[index];
-
-                    // A content rule left out reads no stream data, and the report names it (ADR 57).
-                    if (rule.ReadsContent && !Options.IncludeContentRules)
-                    {
-                        continue;
-                    }
-
-                    rule.Check(context);
-                }
-            }
-            finally
-            {
-                document.Reader.EndWalk();
-            }
-
-            return context.ToReport(profile, skipped);
+            reader.SettleIndex();
+            return RunRules(document);
         }
         finally
         {
             document.EndFileRead();
+            reader.EndOperation();
         }
+    }
+
+    /// <summary>Runs the profile's rules over a document whose index is settled, a rule a unit of the validation.</summary>
+    private PdfValidationReport RunRules(PdfDocument document)
+    {
+        var reader = document.Reader;
+        var profile = Options.Profile;
+        var context = new ValidationContext(document, Options.FindingCapacity);
+        var skipped = Options.IncludeContentRules ? (IReadOnlyList<string>)[] : profile.ContentRuleIds;
+        var total = Options.IncludeContentRules ? profile.Rules.Count : profile.Rules.Count - profile.ContentRuleIds.Count;
+        var done = 0;
+        reader.Monitor.Start(PdfProgressStage.Validating, total);
+
+        // The rules are one of the library's walks: what they decode again of the object streams the reader let go is
+        // weighed against PdfReaderLimits.MaxObjectStreamDecodePasses (#181).
+        reader.BeginWalk("validation");
+
+        try
+        {
+            for (var index = 0; index < profile.Rules.Count; index++)
+            {
+                var rule = profile.Rules[index];
+
+                // A content rule left out reads no stream data, and the report names it (ADR 57).
+                if (rule.ReadsContent && !Options.IncludeContentRules)
+                {
+                    continue;
+                }
+
+                reader.Monitor.Advance(done);
+                rule.Check(context);
+                done++;
+            }
+        }
+        finally
+        {
+            reader.EndWalk();
+        }
+
+        reader.Monitor.End(done);
+        return context.ToReport(profile, skipped);
     }
 }

@@ -30,7 +30,7 @@ internal static class RuleText
         PdfDictionary => "a dictionary",
         PdfBoolean => "a boolean",
         PdfReference => "a reference",
-        _ => "null",
+        PdfNull => "null",
     };
 
     /// <summary>Starts <paramref name="text"/> with a capital letter, to open a sentence with it.</summary>

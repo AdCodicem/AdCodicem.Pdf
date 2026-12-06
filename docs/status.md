@@ -14,7 +14,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   decisions — every reference read from a document resolves through the document's own source, which cannot dispose of
   it; `PdfDictionary`'s indexer get-only; `PdfEncryptedException` taking an inner exception — and [#35]'s public API
   baseline, `PublicApiTests`. The maintainer settled [#240] (a full rewrite removes a catalog `/Version` lower than the
-  header it writes, slice 3) and kept [#483] under M03, `PdfObject` `abstract` until decided, before M03 closes.
+  header it writes, slice 3) and [#483] (`PdfObject` becomes `closed`).
   [#52], [#331] and [#367] are done, reviewed, in [#611]: a read that gives fewer bytes than asked is asked again for
   the rest, and a read that gives none ends the source's data there, at one place for every read; a source whose end
   moves is outside that contract, read bounded but unspecified, as the maintainer chose on 2026-12-06. Its review filed
@@ -29,6 +29,19 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `PdfChangeSet`; the first edit settles the index; `Validate` judges the file, not the edits; the document's own
   diagnostics refuse a caller's entries ([#310]); `PdfArray`'s constructor refuses a null item ([#615]). The full
   rewrite's application of the change set and its pikepdf proof wait for `Save` ([#601]), so [#603] stays open.
+  refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23. The referees M03's
+  integration tests need — qpdf, poppler with `pdfsig`, MuPDF, pikepdf, pyHanko and veraPDF in containers, typed
+  helpers, their answers pinned on the committed originals — are in [#618] (`docs/corpus.md`, *The referees*).
+  [#36] and [#483] are done, reviewed, in [#617]: `PdfString.ToText` reads full PDFDocEncoding, UTF-8 and UTF-16 behind
+  their marks, removing language escapes of one to four code units, never throwing; `FromText` writes PDFDocEncoding
+  when every character has a code there, UTF-16BE otherwise, the encoder slice 8 needs; and `PdfObject` is `closed`, as
+  the maintainer decided on 2026-12-06 (ADR 58).
+  Slice 9's half for reading ([#607]) is done, reviewed, in its pull request: `PdfDocument.Open`, every overload, a new
+  `OpenAsync(Stream)` that reads a stream through `ReadAsync` alone, and `PdfValidator.Validate` take an
+  `IProgress<PdfProgress>` and a `CancellationToken`, checked once a unit of work and reported at a bounded rate, neither
+  allocating (ADR 61); a rebuild a validation's token cancels runs again as soon as the index is read or described. A
+  property cancels each operation at each of its checks in turn. `Save` and `SaveAsync` adopt the convention in the
+  writer's slices, which close [#607]. It filed [#620] under M23: the stretches a cancellation still waits for.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -768,7 +781,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done, reviewed, in [#610];
 [#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#611]; slice 1,
-serialization ([#599]), done, reviewed, in [#614]. Next, slice 2, the writer ([#600]), and the slices after it in their
+serialization ([#599]), done, reviewed, in [#614]; the referees the round trips are checked against in [#618]. Next, slice 2, the writer ([#600]), and the slices after it in their
 order; [#36] before slice 8.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
@@ -1611,8 +1624,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/609
 [#600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/600
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
+[#618]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/618
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
 [#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
+[#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
+[#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
+[#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607
