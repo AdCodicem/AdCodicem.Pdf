@@ -443,7 +443,7 @@ public class ObjectModelTests
     {
         FluentActions.Invoking(() => PdfName.FromText("a\uD800b")).Should().Throw<ArgumentException>()
             .WithMessage("The text holds a lone surrogate, U+D800 at character 1, which UTF-8 does not encode.*").And.ParamName.Should().Be("text");
-        FluentActions.Invoking(() => PdfName.FromText(null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => PdfName.FromText(null!)).Should().Throw<ArgumentNullException>().And.ParamName.Should().Be("text");
     }
 
     [Fact]
