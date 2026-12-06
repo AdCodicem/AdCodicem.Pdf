@@ -92,6 +92,11 @@ public sealed class PdfValidator
         // what the caller reads after checks and reports nothing (ADR 61).
         reader.BeginOperation(monitor);
 
+        // The rules judge the file as it is read: the edits recorded in the document's change set are not the file's, and
+        // every object a rule reads is then one the reader read — read-only, a tree the parser built, which no walk can find
+        // a cycle in (ADR 59, #310).
+        document.BeginFileRead();
+
         try
         {
             reader.Monitor.Check();
@@ -103,6 +108,7 @@ public sealed class PdfValidator
         }
         finally
         {
+            document.EndFileRead();
             reader.EndOperation();
         }
     }

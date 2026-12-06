@@ -71,6 +71,7 @@ const sidebars = {
         'concepts/reader-limits',
         'concepts/validation',
         'concepts/cancellation-and-progress',
+        'concepts/the-change-set',
       ],
     },
   ],

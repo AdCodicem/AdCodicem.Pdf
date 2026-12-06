@@ -5,10 +5,10 @@ description: The PDF objects a document hands out, the value each holds, and wha
 
 # Object model
 
-The types of `AdCodicem.Pdf.Objects` that a document hands out, through `GetObject`, `Trailer`, `Catalog` and the
-references they hold. Every one derives from `PdfObject`, a `closed` class ([ADR 58](/project/adr/pdfobject-is-closed)):
-these ten types are all there are, so a `switch` over a `PdfObject` that names each is exhaustive, with no `_` arm and
-no warning. How a document reads them only when asked is explained in
+The types of `AdCodicem.Pdf.Objects` that a document hands out, through `GetObject`, `Trailer`, `Catalog`, `Info` and the
+references they hold, and how a document records a change to them. Every one derives from `PdfObject`, a `closed` class
+([ADR 58](/project/adr/pdfobject-is-closed)): these ten types are all there are, so a `switch` over a `PdfObject` that
+names each is exhaustive, with no `_` arm and no warning. How a document reads them only when asked is explained in
 [Lazy reading](../concepts/lazy-reading.md); their members are in the [API reference](api/AdCodicem.Pdf.Objects.md).
 
 ## The types
@@ -176,8 +176,28 @@ after. If the source fails the rebuild — its scan or its finish —, `Trailer`
 `Catalog` may meanwhile give an object that is no catalog
 ([Lazy reading](../concepts/lazy-reading.md#what-a-rebuild-after-opening-changes) says what that leaves out).
 
-Nothing stops you yet from changing an object the document handed out, the trailer and the catalog among them, and the
-document and its validation then see the change ([#310](https://github.com/AdCodicem/AdCodicem.Pdf/issues/310)).
+What the document handed out cannot be changed: it is read-only ([Changing a document](#changing-a-document)).
+
+## Changing a document
+
+Every dictionary and array a document reads from its file — an object, an object stream's member, a stream's
+`Dictionary`, the `Trailer` — is read-only, and says so through `IsReadOnly`. Why is explained in
+[The change set](../concepts/the-change-set.md).
+
+| Member | What it does |
+|---|---|
+| `Set`, `Remove` on a dictionary; `Add`, `Insert`, `Set`, `RemoveAt`, `Clear` on an array | Change a writable container; throw `InvalidOperationException` on a read-only one, the message naming `Clone()` and `PdfDocument.SetObject` |
+| `Clone()` on a dictionary or an array | A writable copy: every entry in its order, every dictionary and array held directly copied in its turn, as deep as they nest; a reference, a stream and a scalar the same instance. A container held twice is held twice by the copy; one that holds itself gives a copy that holds itself |
+| `new PdfArray(items)` | Refuses a null item, as `Add` does, with `ArgumentException` naming its index |
+| `PdfDocument.SetObject(id, value)` | Records `value` under `id`'s number and generation. The number reads `value` under that generation, null under another. The first edit of any kind settles the index as a validation does, reading the file alone, which may rebuild it |
+| `PdfDocument.AddObject(value)` | Records a new object under the highest number the document holds, plus one, generation 0, and gives a reference to it. Numbers it gives are not listed by `ObjectNumbers` |
+| `PdfDocument.RemoveObject(id)` | Records the removal of `id`'s number: it reads as null, and a reference to it too |
+| `PdfDocument.SetInfo(info)` | Makes the trailer's `/Info` refer to `info`: the object it refers to takes it, or a new object is added; null removes `/Info` |
+
+A value is kept as given, not copied, and cannot be a `PdfReference`. `GetObject`, every reference read from the
+document, `Trailer`, `Catalog` and `Info` read the change set's version of a number it holds. A validation does not: it
+judges the file ([Validation](validation.md)). The exact rules are on each member in the
+[API reference](api/AdCodicem.Pdf.Documents.PdfDocument.md).
 
 ## Objects from a disposed document
 

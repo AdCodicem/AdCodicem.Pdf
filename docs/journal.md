@@ -7,6 +7,38 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-06 — M03 slice 5, the object-model half: the change set and read-only objects ([#622])
+
+- **The maintainer's decisions** (2026-12-06): `SetObject`, `AddObject`, `RemoveObject`, `SetInfo`; `IsReadOnly` and
+  `Clone()` on `PdfDictionary` and `PdfArray`; a mutation of a read object throws `InvalidOperationException` naming
+  `PdfDocument.SetObject`; the document's own `PdfDiagnostics` read-only to callers. Recorded in ADR 59.
+- **Delivered.** The parser and the reader's trailer build read-only containers, filled through internal setters.
+  `Clone()` copies the direct containers with a work list, each once by identity. The change set is a dictionary keyed by
+  number (memory follows the edits); `GetObject`, every reference, `Trailer`, `Catalog` and a new `Info` read it; the
+  writer gets `PdfDocument.Changes`, ordered by number. `Validate` reads the file alone; the library writes diagnostics
+  through internal `Record*`. `PdfArray(IEnumerable)` refuses a null item ([#615]).
+- **Choices left open, the conservative one taken.** Any valid id is accepted by `SetObject`, reading under its own
+  generation only; a value cannot be a reference; values are kept, not copied; the first edit settles the index reading
+  the file, so no rebuild reads an edit (found by review round 1); `SetInfo` reuses `/Info`'s number only for a dictionary
+  other than the catalog.
+- **Proved.** `ChangeSetTests`: every container read is read-only, each mutator's refusal, `Clone` depth, sharing, a
+  self-holding container and 200,000 nested arrays; an edit surviving a 64-object cache through 10,000 reads; generation,
+  numbering past free rows and `int.MaxValue`, removal of a referenced object, `SetInfo` cases; the reader's indirect
+  `/Length` read from the file; a cycle set into the catalog validated with the same report; one edit allocating the same
+  in the invoice and the 1000-page journal. Tests that forged caller-only shapes into read objects use the reader's
+  setters, keeping the validator's defensive branches covered.
+- **Review and mutation.** Two rounds (ADR 54). Round 1: tests still forging caller-only shapes into read objects (moved
+  to the reader's setters), the baseline, the seeded comparer, a rebuild after an edit reading the change set (the first
+  edit now settles the index), `SetInfo` over a non-dictionary or the catalog. Round 2, no blocker and no major: an object
+  stream's indirect `/First` read through the change set during a load (what a load resolves now reads the file), and an
+  edit a source makes while the index settles. Mutation over the defenses: 44 mutants, 38 killed as the tests stood, the
+  other 6 by tests added — a rebuilt trailer read-only, a source editing or reading the document from inside a read or a
+  validation, the file's `/Info` judged after `SetInfo`, and the edited trailer made again on the trailer a rebuild the
+  source left unfinished ends with, which a second agent showed a re-entrant source reaches, where the first proposed it
+  equivalent.
+- **Left.** The full rewrite applying the change set, and pikepdf reading the edit, wait for `Save` ([#601]): [#603]
+  stays open.
+
 ## 2026-12-06 — M03: text strings and the closed object model ([#36], [#483])
 
 - **The maintainer's decision.** `PdfObject` becomes `closed` (C# 15), recorded in ADR 58; the seven internal switches
@@ -2989,6 +3021,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
+[#622]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/622
+[#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
 [#36]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/36
 [#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
 [#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607

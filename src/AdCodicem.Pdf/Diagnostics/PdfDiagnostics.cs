@@ -130,8 +130,54 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
     /// </summary>
     public bool HasConformanceLoss => Contains(PdfDiagnosticSeverity.ConformanceLoss);
 
+    /// <summary>
+    /// Gets a value indicating whether the record refuses a caller's entry: a document's own <see cref="Documents.PdfDocument.Diagnostics"/>,
+    /// which only its reader writes into (#310).
+    /// </summary>
+    internal bool IsReaderRecord { get; init; }
+
     /// <summary>Records an observation.</summary>
+    /// <remarks>
+    /// For a caller collecting its own diagnostics, in an instance it created — one passed to
+    /// <see cref="Objects.PdfStreamDecodingExtensions.Decode"/>, say. A document's own record, <see cref="Documents.PdfDocument.Diagnostics"/>,
+    /// is its reader's alone, and refuses it (#310); a caller that passes that record to
+    /// <see cref="Objects.PdfStreamDecodingExtensions.Decode"/> has what the decoding reports written into it, as a read of
+    /// the stream by the document would.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The instance is a document's own record.</exception>
     public void Add(PdfDiagnosticSeverity severity, string code, string message, long position = -1)
+    {
+        if (IsReaderRecord)
+        {
+            throw new InvalidOperationException(
+                "This record is a document's own, which only its reader writes into: collect your own diagnostics in a new PdfDiagnostics.");
+        }
+
+        Record(severity, code, message, position);
+    }
+
+    /// <summary>Records a repair.</summary>
+    /// <remarks>As <see cref="Add"/>, which it calls.</remarks>
+    /// <exception cref="InvalidOperationException">The instance is a document's own record.</exception>
+    public void Repair(string code, string message, long position = -1) =>
+        Add(PdfDiagnosticSeverity.Repair, code, message, position);
+
+    /// <summary>Records a warning.</summary>
+    /// <remarks>As <see cref="Add"/>, which it calls.</remarks>
+    /// <exception cref="InvalidOperationException">The instance is a document's own record.</exception>
+    public void Warn(string code, string message, long position = -1) =>
+        Add(PdfDiagnosticSeverity.Warning, code, message, position);
+
+    /// <summary>Records a repair the library performed, into any record, a document's own included.</summary>
+    internal void RecordRepair(string code, string message, long position = -1) =>
+        Record(PdfDiagnosticSeverity.Repair, code, message, position);
+
+    /// <summary>Records a warning the library made, into any record, a document's own included.</summary>
+    internal void RecordWarning(string code, string message, long position = -1) =>
+        Record(PdfDiagnosticSeverity.Warning, code, message, position);
+
+    /// <summary>Records an observation the library made, into any record, a document's own included.</summary>
+    internal void Record(PdfDiagnosticSeverity severity, string code, string message, long position = -1)
     {
         if (_entries.Count >= Capacity)
         {
@@ -149,19 +195,11 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
         _entries.Add(new PdfDiagnostic(severity, code, message, position));
     }
 
-    /// <summary>Records a repair the reader performed.</summary>
-    public void Repair(string code, string message, long position = -1) =>
-        Add(PdfDiagnosticSeverity.Repair, code, message, position);
-
-    /// <summary>Records a warning.</summary>
-    public void Warn(string code, string message, long position = -1) =>
-        Add(PdfDiagnosticSeverity.Warning, code, message, position);
-
     /// <summary>Records that a guard was reached, as a warning under its <c>limit.*</c> code, and counts it.</summary>
     internal void ReachLimit(string code, string message, long position)
     {
         _limits++;
-        Warn(code, message, position);
+        RecordWarning(code, message, position);
     }
 
     /// <summary>
@@ -299,7 +337,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
         for (var i = mark.Count; i < _entries.Count; i++)
         {
             var entry = _entries[i];
-            target.Add(entry.Severity, entry.Code, entry.Message, entry.Position);
+            target.Record(entry.Severity, entry.Code, entry.Message, entry.Position);
         }
 
         target._suppressed += _suppressed - mark.Suppressed;
@@ -331,7 +369,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
 
             if (keep(entry, state))
             {
-                target.Add(entry.Severity, entry.Code, entry.Message, entry.Position);
+                target.Record(entry.Severity, entry.Code, entry.Message, entry.Position);
             }
         }
 
@@ -376,7 +414,7 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
             }
 
             var count = target._entries.Count;
-            target.Add(entry.Severity, entry.Code, entry.Message, entry.Position);
+            target.Record(entry.Severity, entry.Code, entry.Message, entry.Position);
 
             if (target._entries.Count > count)
             {

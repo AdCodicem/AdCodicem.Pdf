@@ -5,6 +5,11 @@ using System.Globalization;
 namespace AdCodicem.Pdf.Objects;
 
 /// <summary>Represents a PDF dictionary.</summary>
+/// <remarks>
+/// A dictionary read from a document is read-only (<see cref="IsReadOnly"/>, ADR 59): the reader's cache may let it go and
+/// read it again, so an edit made in place would vanish. To change one, take a writable copy with <see cref="Clone"/> and
+/// record it with <see cref="Documents.PdfDocument.SetObject"/>. A dictionary built with a constructor is writable.
+/// </remarks>
 [System.Diagnostics.CodeAnalysis.SuppressMessage(
     "Naming",
     "CA1711:Identifiers should not have incorrect suffix",
@@ -18,6 +23,19 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
 
     /// <summary>Initializes an empty dictionary with room for <paramref name="capacity"/> entries.</summary>
     public PdfDictionary(int capacity) => _entries = new Dictionary<PdfName, PdfObject>(capacity);
+
+    /// <summary>Initializes an empty dictionary, read-only to callers when <paramref name="readOnly"/> is set.</summary>
+    private PdfDictionary(int capacity, bool readOnly)
+    {
+        _entries = new Dictionary<PdfName, PdfObject>(capacity);
+        IsReadOnly = readOnly;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the dictionary refuses a change: true for one read from a document, a trailer and a
+    /// stream's dictionary included; false for one a caller built, or took from <see cref="Clone"/>.
+    /// </summary>
+    public bool IsReadOnly { get; }
 
     /// <summary>Gets the number of entries.</summary>
     public int Count => _entries.Count;
@@ -42,19 +60,50 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     /// <exception cref="ArgumentNullException">
     /// <paramref name="key"/> or <paramref name="value"/> is null: an entry is removed through <see cref="Remove"/>.
     /// </exception>
+    /// <exception cref="InvalidOperationException">The dictionary is read-only (<see cref="IsReadOnly"/>).</exception>
     public void Set(PdfName key, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(value);
+        ThrowIfReadOnly();
         _entries[key] = value;
     }
 
     /// <summary>Removes an entry.</summary>
-    public bool Remove(PdfName key) => _entries.Remove(key);
+    /// <exception cref="InvalidOperationException">The dictionary is read-only (<see cref="IsReadOnly"/>).</exception>
+    public bool Remove(PdfName key)
+    {
+        ThrowIfReadOnly();
+        return _entries.Remove(key);
+    }
+
+    /// <summary>
+    /// Returns a writable copy of the dictionary's direct content: every entry, in its order, a dictionary or an array it
+    /// holds directly copied in its turn, as deep as they nest, and every other value — a reference, a stream, a scalar —
+    /// the same instance.
+    /// </summary>
+    /// <remarks>
+    /// A reference stays a reference to the same object: the copy changes this object alone, not what it refers to. A
+    /// container held twice is copied once, and held twice by the copy; one that holds itself — only a caller can build
+    /// one — gives a copy that holds itself. A stream, which no valid file writes as a direct value, stays the same
+    /// instance: to change one, build a <see cref="PdfStream"/> over a clone of its <see cref="PdfStream.Dictionary"/> and
+    /// its <see cref="PdfStream.Data"/>.
+    /// </remarks>
+    public PdfDictionary Clone() => (PdfDictionary)PdfContainerCopier.Copy(this);
+
+    /// <summary>Creates an empty dictionary that refuses a caller's change: the reader's, which fills it through
+    /// <see cref="SetEntry"/>, <see cref="TryAdd"/> and <see cref="RemoveEntry"/>.</summary>
+    internal static PdfDictionary CreateReadOnly(int capacity = 0) => new(capacity, readOnly: true);
+
+    /// <summary>Sets an entry whether or not the dictionary is read-only: the reader's own, as it builds what it reads.</summary>
+    internal void SetEntry(PdfName key, PdfObject value) => _entries[key] = value;
+
+    /// <summary>Removes an entry whether or not the dictionary is read-only: the reader's own, as it builds what it reads.</summary>
+    internal bool RemoveEntry(PdfName key) => _entries.Remove(key);
 
     /// <summary>
     /// Adds an entry unless the dictionary has one for <paramref name="key"/> already, and says whether it did: one lookup,
-    /// where asking first and setting after takes two.
+    /// where asking first and setting after takes two. It does so whether or not the dictionary is read-only.
     /// </summary>
     internal bool TryAdd(PdfName key, PdfObject value) => _entries.TryAdd(key, value);
 
@@ -65,6 +114,15 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
         _entries.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => _entries.GetEnumerator();
+
+    /// <summary>Throws the refusal a change to an object read from a document meets.</summary>
+    private void ThrowIfReadOnly()
+    {
+        if (IsReadOnly)
+        {
+            throw new InvalidOperationException(PdfContainerCopier.ReadOnlyMessage("dictionary"));
+        }
+    }
 
     /// <summary>
     /// Describes the dictionary for a debugger or a log by its <c>/Type</c> and its count of entries, as in

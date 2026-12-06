@@ -1,0 +1,70 @@
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// The edits recorded on a document (ADR 59): each object number changed, added or removed, with its value, and the
+/// trailer's new <c>/Info</c>. The writer reads it — a full rewrite through <see cref="PdfDocument.GetObject(PdfObjectId)"/>,
+/// which serves it, an incremental update through <see cref="Changes"/>, which it writes exactly.
+/// </summary>
+/// <remarks>
+/// It holds what the caller gave and nothing else, so that its memory follows the edits, not the document: a dictionary
+/// keyed by object number, one entry per number edited, however many times. A number <see cref="PdfDocument.AddObject"/>
+/// gave and <see cref="PdfDocument.RemoveObject"/> then removed stays recorded as removed, and is never given again
+/// (<see cref="HighestNumber"/>).
+/// </remarks>
+internal sealed class PdfChangeSet
+{
+    private readonly Dictionary<int, PdfChange> _changes = new(SeededComparer.Instance);
+
+    /// <summary>Gets the number of object numbers changed, added or removed.</summary>
+    public int Count => _changes.Count;
+
+    /// <summary>Gets a value indicating whether nothing is recorded: no object and no <c>/Info</c>.</summary>
+    public bool IsEmpty => _changes.Count == 0 && !InfoChanged;
+
+    /// <summary>
+    /// Gets the highest object number the change set has recorded; 0 when
+    /// none. A save's <c>/Size</c> counts from the higher of it and the highest number the file's sections define.
+    /// </summary>
+    public int HighestNumber { get; private set; }
+
+    /// <summary>Gets a value indicating whether the trailer's <c>/Info</c> was set or removed (<see cref="PdfDocument.SetInfo"/>).</summary>
+    public bool InfoChanged { get; private set; }
+
+    /// <summary>
+    /// Gets the trailer's new <c>/Info</c>, when <see cref="InfoChanged"/>: a reference to the information dictionary, or
+    /// null when it was removed.
+    /// </summary>
+    public PdfReference? Info { get; private set; }
+
+    /// <summary>Gets the change recorded for <paramref name="number"/>, if any.</summary>
+    public bool TryGet(int number, out PdfChange change) => _changes.TryGetValue(number, out change);
+
+    /// <summary>
+    /// Gives every change, ordered by object number, for the writer: a new array, as long as <see cref="Count"/>, so that what
+    /// it writes does not depend on the order the caller made the changes in (invariant 6).
+    /// </summary>
+    public PdfChange[] Changes()
+    {
+        var changes = new PdfChange[_changes.Count];
+        _changes.Values.CopyTo(changes, 0);
+        Array.Sort(changes, static (left, right) => left.Id.Number.CompareTo(right.Id.Number));
+        return changes;
+    }
+
+    /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>
+    internal void Record(PdfChange change)
+    {
+        _changes[change.Id.Number] = change;
+        HighestNumber = Math.Max(HighestNumber, change.Id.Number);
+    }
+
+    /// <summary>Records the trailer's new <c>/Info</c>, or its removal for null.</summary>
+    internal void SetInfo(PdfReference? info)
+    {
+        InfoChanged = true;
+        Info = info;
+    }
+}

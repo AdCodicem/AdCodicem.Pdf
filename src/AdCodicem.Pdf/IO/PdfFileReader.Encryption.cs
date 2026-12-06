@@ -80,7 +80,7 @@ internal sealed partial class PdfFileReader
         var what = named > 0
             ? string.Create(CultureInfo.InvariantCulture, $"names object {named}, which reads as {PdfObjectParser.KindOf(resolved)}")
             : "is " + PdfObjectParser.KindOf(resolved);
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.TrailerEncryptInvalid,
             $"The trailer's /Encrypt {what}, not an encryption dictionary; the document is read as unencrypted.",
             TrailerLocation);
@@ -139,7 +139,7 @@ internal sealed partial class PdfFileReader
 
         _encryptResolvedLate = true;
         var what = resolved is PdfDictionary ? "a dictionary" : "an object one of the reader's limits kept it from reading";
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.TrailerEncryptLate,
             string.Create(
                 CultureInfo.InvariantCulture,
@@ -155,7 +155,7 @@ internal sealed partial class PdfFileReader
     {
         if (EncryptMergedAfterOpening)
         {
-            _diagnostics.Warn(
+            _diagnostics.RecordWarning(
                 PdfDiagnosticCodes.TrailerEncryptLate,
                 "The trailer the rebuilt index merged gives /Encrypt, which the trailer the document opened with did not; the document is still read as unencrypted, as it opened.",
                 TrailerLocation);

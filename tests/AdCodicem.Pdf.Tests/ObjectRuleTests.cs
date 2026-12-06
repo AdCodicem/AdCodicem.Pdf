@@ -559,9 +559,9 @@ public class ObjectRuleTests
         file.Table(5, rows, "/Size 5 /Root 1 0 R");
         using var document = PdfDocument.Open(file.Bytes);
         var trailer = document.Trailer;
-        trailer.Remove(PdfName.Root);
-        trailer.Set(PdfName.Get("A"), new PdfReference(new PdfObjectId(4, 1)));
-        trailer.Set(PdfName.Root, new PdfReference(new PdfObjectId(4, 1)));
+        trailer.RemoveEntry(PdfName.Root);
+        trailer.SetEntry(PdfName.Get("A"), new PdfReference(new PdfObjectId(4, 1)));
+        trailer.SetEntry(PdfName.Root, new PdfReference(new PdfObjectId(4, 1)));
 
         Single(new PdfValidator().Validate(document), PdfValidationRuleIds.ObjectReferenceMissing).Message.Should().Be(
             "The trailer refers to object 4 1 under /A, which the file lacks: the object numbered 4 carries generation 0, and the reference reads as null.");
@@ -5026,7 +5026,7 @@ public class ObjectRuleTests
         var file = PdfTemplate.SoundWith("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{xref:1}\n", string.Empty);
         using var document = PdfDocument.Open(file);
         document.Reader.TrailerLocation.Should().Be(-1);
-        document.Trailer.Set(PdfName.Get("Kind"), PdfName.Get("B\0"));
+        document.Trailer.SetEntry(PdfName.Get("Kind"), PdfName.Get("B\0"));
 
         var finding = Single(new PdfValidator().Validate(document), PdfValidationRuleIds.ObjectNameNullCharacter);
 

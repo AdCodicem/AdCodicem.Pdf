@@ -22,6 +22,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   COS type into an `IBufferWriter<byte>` as the reader's parser reads it back, allocating nothing, and refuses what no
   output holds with `PdfWriteException`, public, as the maintainer chose; `PdfName.FromText` builds a name from a
   text's UTF-8 bytes. It filed [#613], a stream an invalid file writes inside a container, which the serializer
+  refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23. Slice 5's object-model half
+  ([#603], ADR 59) is in [#622]: what the reader builds is read-only, `Clone()` gives a writable copy of the direct
+  content, and `PdfDocument` records edits in a change set (`SetObject`, `AddObject`, `RemoveObject`, `SetInfo`, `Info`),
+  which `GetObject`, every reference, `Trailer` and `Catalog` read and the writer reads through the internal
+  `PdfChangeSet`; the first edit settles the index; `Validate` judges the file, not the edits; the document's own
+  diagnostics refuse a caller's entries ([#310]); `PdfArray`'s constructor refuses a null item ([#615]). The full
+  rewrite's application of the change set and its pikepdf proof wait for `Save` ([#601]), so [#603] stays open.
   refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23. The referees M03's
   integration tests need — qpdf, poppler with `pdfsig`, MuPDF, pikepdf, pyHanko and veraPDF in containers, typed
   helpers, their answers pinned on the committed originals — are in [#618] (`docs/corpus.md`, *The referees*).
@@ -1621,6 +1628,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
+[#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
+[#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
 [#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
 [#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
 [#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607

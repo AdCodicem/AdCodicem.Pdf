@@ -25,7 +25,7 @@ internal sealed partial class PdfFileReader
         }
 
         _repaired = true;
-        _diagnostics.Repair(PdfDiagnosticCodes.XRefRebuilt, "The cross-reference index was rebuilt by scanning the file.");
+        _diagnostics.RecordRepair(PdfDiagnosticCodes.XRefRebuilt, "The cross-reference index was rebuilt by scanning the file.");
 
         PreserveChainIndex();
 
@@ -41,11 +41,11 @@ internal sealed partial class PdfFileReader
         {
             if (_structure.RootAsWritten is { } written)
             {
-                Trailer.Set(PdfName.Root, written);
+                Trailer.SetEntry(PdfName.Root, written);
             }
             else
             {
-                Trailer.Remove(PdfName.Root);
+                Trailer.RemoveEntry(PdfName.Root);
             }
 
             _catalogFoundAs = 0;
@@ -196,7 +196,7 @@ internal sealed partial class PdfFileReader
         {
             // An updated file defines its changed objects again, so this is what most rebuilds meet: worth knowing,
             // once, rather than a report for each number.
-            _diagnostics.Add(PdfDiagnosticSeverity.Information, PdfDiagnosticCodes.ObjectRedefined, redefinitions.Describe());
+            _diagnostics.Record(PdfDiagnosticSeverity.Information, PdfDiagnosticCodes.ObjectRedefined, redefinitions.Describe());
         }
 
         // The file's /Root, a search's guess having been set aside as the rebuild began, is read through the rebuilt index;
@@ -613,7 +613,7 @@ internal sealed partial class PdfFileReader
                 // Hostile data can hold a keyword every few bytes: the offset is quoted only for a note that is kept.
                 if (parser.StreamStopDepth > 0)
                 {
-                    _pending.Warn(
+                    _pending.RecordWarning(
                         PdfDiagnosticCodes.SyntaxUnexpectedToken,
                         _pending.IsFull
                             ? "A stream inside the dictionary after a trailer keyword ends what the rebuild merges of it: the key that holds it and the keys after it are not merged."
@@ -634,7 +634,7 @@ internal sealed partial class PdfFileReader
             {
                 // The reference is the value the parse began with, past the white space and comments after the keyword.
                 // The offset and the number are quoted only for a note that is kept, as the stream's are.
-                _pending.Warn(
+                _pending.RecordWarning(
                     PdfDiagnosticCodes.SyntaxUnexpectedToken,
                     _pending.IsFull
                         ? "A trailer keyword is followed by a reference, not by a dictionary; the rebuild does not follow it."
@@ -1837,7 +1837,7 @@ internal sealed partial class PdfFileReader
         // takes another object says so. A /Root a guard hid — one the trailer lacks where a guard cut a trailer, or names an
         // object a guard left out of the index — is the guard's, whose report stands for it (ADR 34, #423).
         var rootHidden = RootHiddenByGuard();
-        Trailer.Set(PdfName.Root, new PdfReference(new PdfObjectId(number, generation), _referenceSource));
+        Trailer.SetEntry(PdfName.Root, new PdfReference(new PdfObjectId(number, generation), _referenceSource));
 
         if (number == _catalogReportedAs)
         {
@@ -1848,7 +1848,7 @@ internal sealed partial class PdfFileReader
 
         if (!rootHidden)
         {
-            _diagnostics.Repair(
+            _diagnostics.RecordRepair(
                 PdfDiagnosticCodes.TrailerRootRecovered,
                 string.Create(
                     CultureInfo.InvariantCulture,

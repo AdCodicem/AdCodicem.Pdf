@@ -612,7 +612,7 @@ public class XRefTableTests
         renewed.Should().NotBeSameAs(taken);
         renewed.Should().Equal(taken, "the copy holds the same values, in the same order");
 
-        renewed.Remove(PdfName.Root);
+        renewed.RemoveEntry(PdfName.Root);
         table.MergeTrailer(Dictionaries.Of((PdfName.Encrypt, PdfNull.Instance)));
 
         taken.Keys.Should().Equal(PdfName.Size, PdfName.Root, PdfName.Info);
