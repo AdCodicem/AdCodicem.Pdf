@@ -82,8 +82,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   prerelease; **GitHub Pages** serves the
   documentation site.
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
-  downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and the container
-  registries of the integration tests' referees.
+  downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
+  tests' referees, Docker Hub (the `alpine` and `verapdf/cli` images), Alpine's package mirrors and PyPI.
 
 ## Related repositories
 
@@ -113,6 +113,15 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   JsonSchema.Net MIT, under json-everything's Open Source Maintenance Fee agreement for its binaries; iText and PDFsharp AGPL-3.0. The two AGPL libraries are referenced only by
   `benchmarks/AdCodicem.Pdf.Benchmarks.Comparison`, to measure this library against them, which is never packed or
   distributed; nothing under `src/` or the tests references them.
+- **The integration tests' referees** run in containers and are never linked, packed or distributed
+  ([ADR 27](docs/adr/0027-integration-tests-run-the-referees-in-containers.md), `docs/corpus.md`, *The referees*):
+  qpdf (Apache-2.0), poppler (GPL-2.0 or later), MuPDF's `mutool` (AGPL-3.0) and NSS's `certutil` (MPL-2.0) from Alpine
+  3.21's packages, with Python (PSF-2.0) and tzdata (public domain); pikepdf (MPL-2.0) and pyHanko (MIT), with what they
+  depend on — cryptography (Apache-2.0 or BSD), certifi (MPL-2.0), pillow (MIT-CMU), lxml, idna and pycparser (BSD),
+  aiohttp and its companions, packaging and frozenlist (Apache-2.0), typing_extensions and aiohappyeyeballs (PSF-2.0),
+  the rest MIT —, at the exact versions
+  `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or
+  MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest. Renovate updates the requirements file.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
   with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been

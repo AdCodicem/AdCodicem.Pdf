@@ -666,7 +666,9 @@ reaches it.
   scalar value, written in UTF-16BE behind FE FF outside printable ASCII, window edges, the limits' validation over
   every int and the end-of-file rule; 200 cases per commit with a fixed seed, 50,000 a night seeded from the run number.
 - **Referees**: qpdf, in a container, judges the corpus as we do (`QpdfRefereeTests`, `FlateRefereeTests`,
-  `StreamLengthRefereeTests`, `ValidationRefereeTests`).
+  `StreamLengthRefereeTests`, `ValidationRefereeTests`); poppler, MuPDF, pikepdf, pyHanko and veraPDF, in containers
+  too, pin their answers on the committed originals, the baseline M03's round trips will be held to (`docs/corpus.md`,
+  *The referees*).
 
 What none of them reaches is the subject of the gaps below. A mutation never makes a file longer, so nothing
 size-dependent is fuzzed: the guards, the budgets, the rebuild's pieces. The byte buffers the lexer and parser
@@ -717,7 +719,8 @@ Known gaps:
 
 Known gaps:
 
-- [#177] The qpdf referee's and the commitlint action's images are pinned by tag, not by digest.
+- [#177] The qpdf referee's and the commitlint action's images are pinned by tag, not by digest — the `alpine:3.21` image
+  every referee but veraPDF runs.
 - [#178] A tag can publish a package without review: what keeps a preview on `main` is `preview.yml`'s own ref check,
   which a `v*` tag's copy of the workflow can drop, since the environments admit `v*` tags as well as `main` — kept so
   by the maintainer on 2026-12-05, though no workflow deploys from a tag.

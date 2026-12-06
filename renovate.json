@@ -36,6 +36,12 @@
       "semanticCommitType": "build"
     },
     {
+      "description": "The Python referees are installed without resolving dependencies, so they move as one set: test(deps), which releases nothing.",
+      "matchFileNames": ["tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt"],
+      "groupName": "Python referees",
+      "semanticCommitType": "test"
+    },
+    {
       "description": "Non-major updates of the documentation site come as one pull request.",
       "matchFileNames": ["docs/website/package.json"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],

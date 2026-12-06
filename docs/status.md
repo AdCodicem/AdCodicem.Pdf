@@ -22,7 +22,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   COS type into an `IBufferWriter<byte>` as the reader's parser reads it back, allocating nothing, and refuses what no
   output holds with `PdfWriteException`, public, as the maintainer chose; `PdfName.FromText` builds a name from a
   text's UTF-8 bytes. It filed [#613], a stream an invalid file writes inside a container, which the serializer
-  refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23.
+  refuses until slice 3 decides, and [#615], under M03, and its mutation step [#616] under M23. The referees M03's
+  integration tests need — qpdf, poppler with `pdfsig`, MuPDF, pikepdf, pyHanko and veraPDF in containers, typed
+  helpers, their answers pinned on the committed originals — are in [#618] (`docs/corpus.md`, *The referees*).
   [#36] and [#483] are done, reviewed, in [#617]: `PdfString.ToText` reads full PDFDocEncoding, UTF-8 and UTF-16 behind
   their marks, removing language escapes of one to four code units, never throwing; `FromText` writes PDFDocEncoding
   when every character has a code there, UTF-16BE otherwise, the encoder slice 8 needs; and `PdfObject` is `closed`, as
@@ -766,7 +768,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done, reviewed, in [#610];
 [#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#611]; slice 1,
-serialization ([#599]), done, reviewed, in [#614]. Next, slice 2, the writer ([#600]), and the slices after it in their
+serialization ([#599]), done, reviewed, in [#614]; the referees the round trips are checked against in [#618]. Next, slice 2, the writer ([#600]), and the slices after it in their
 order; [#36] before slice 8.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
@@ -1609,6 +1611,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/609
 [#600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/600
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
+[#618]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/618
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
