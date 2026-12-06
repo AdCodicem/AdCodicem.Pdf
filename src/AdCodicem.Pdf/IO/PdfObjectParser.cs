@@ -728,7 +728,7 @@ internal ref struct PdfObjectParser
             return PdfNull.Instance;
         }
 
-        var array = new PdfArray();
+        var array = PdfArray.CreateReadOnly();
 
         while (true)
         {
@@ -778,7 +778,7 @@ internal ref struct PdfObjectParser
                         }
                         else
                         {
-                            array.Add(element);
+                            array.AddEntry(element);
                         }
 
                         _lexer.Position = _headerAt;
@@ -792,7 +792,7 @@ internal ref struct PdfObjectParser
                         break;
                     }
 
-                    array.Add(element);
+                    array.AddEntry(element);
 
                     if (StoppedAtStream)
                     {
@@ -817,7 +817,7 @@ internal ref struct PdfObjectParser
             return PdfNull.Instance;
         }
 
-        var dictionary = new PdfDictionary();
+        var dictionary = PdfDictionary.CreateReadOnly();
         var nullKeys = default(NullKeys);
 
         while (true)
@@ -1059,7 +1059,7 @@ internal ref struct PdfObjectParser
 
         if (confirmed == true && past >= 0)
         {
-            _diagnostics?.Repair(
+            _diagnostics?.RecordRepair(
                 PdfDiagnosticCodes.StreamKeywordWhiteSpace,
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -1734,7 +1734,7 @@ internal ref struct PdfObjectParser
 
     /// <summary>Reports what was found of the stream being read, whose data starts at <paramref name="dataStart"/>.</summary>
     private readonly void WarnLengthFault(string code, string message, int dataStart) =>
-        _diagnostics!.Warn(code, message, _baseOffset + dataStart);
+        _diagnostics!.RecordWarning(code, message, _baseOffset + dataStart);
 
     private PdfStream Finish(
         PdfDictionary dictionary, int dataStart, int length, int bufferLength, bool cutByGuard = false, bool endHidden = false)
@@ -1833,7 +1833,7 @@ internal ref struct PdfObjectParser
         }
         else if (isNull)
         {
-            repeated = dictionary.Remove(key) | nullKeys.Add(key);
+            repeated = dictionary.RemoveEntry(key) | nullKeys.Add(key);
             outcome = RepeatOutcome.LeftOut;
         }
         else if (dictionary.TryAdd(key, value))
@@ -1843,7 +1843,7 @@ internal ref struct PdfObjectParser
         }
         else
         {
-            dictionary.Set(key, value);
+            dictionary.SetEntry(key, value);
             repeated = true;
             outcome = RepeatOutcome.LastKept;
         }
@@ -2167,7 +2167,7 @@ internal ref struct PdfObjectParser
             return;
         }
 
-        _diagnostics?.Warn(code, message, _baseOffset + position);
+        _diagnostics?.RecordWarning(code, message, _baseOffset + position);
     }
 
     /// <summary>What became of a key a dictionary gives again, as its report says.</summary>
@@ -2246,7 +2246,7 @@ internal ref struct PdfObjectParser
         /// of those is formatted for nothing.
         /// </summary>
         public void Report(string code, string message, long position) =>
-            Diagnostics.Warn(code, Diagnostics.IsFull ? message : Place(message, position), DataStart);
+            Diagnostics.RecordWarning(code, Diagnostics.IsFull ? message : Place(message, position), DataStart);
 
         /// <summary>
         /// Adds to <paramref name="message"/> the member and byte <paramref name="position"/> of the decoded data, whatever

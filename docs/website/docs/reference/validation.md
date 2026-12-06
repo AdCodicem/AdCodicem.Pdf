@@ -41,7 +41,9 @@ Before its first rule, `Validate` has the reader rebuild the document's index wh
 index is incomplete through damage, or an entry places its object neither at its offset nor near it —, so that a
 document gives the same report whatever was read before validating it. A limit that rebuild reaches throws once, in the
 first validation, the index rebuilt whole; a later validation reads that index, and throws only where its rules read
-what the limit cut or left out. A document you changed between two validations is validated as changed. A file
+what the limit cut or left out. `Validate` judges the document as its file holds it: an edit recorded through
+`SetObject`, `AddObject`, `RemoveObject` or `SetInfo` changes nothing of the report, and to judge one you save the
+document and validate what was written ([The change set](../concepts/the-change-set.md)). A file
 crafted for it can still make the report depend on what was read before, or on the thread:
 
 - Where a damaged stream's data ends can depend on which stream was read first

@@ -1927,7 +1927,7 @@ internal sealed partial class PdfFileReader
     {
         _indexIncomplete = true;
         _structure.Add(new XRefSectionRecord(FileQuote.Name(key), -1, section) { State = XRefSectionState.NotFound, Fault = fault });
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.XRefSectionMissing,
             string.Create(
                 CultureInfo.InvariantCulture,

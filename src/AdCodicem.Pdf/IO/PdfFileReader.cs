@@ -1705,7 +1705,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             _chainsCutReported.Add(start.Id);
         }
 
-        _diagnostics.Warn(PdfDiagnosticCodes.ObjectReferenceChainCut, room ? message : string.Empty);
+        _diagnostics.RecordWarning(PdfDiagnosticCodes.ObjectReferenceChainCut, room ? message : string.Empty);
     }
 
     /// <summary>
@@ -1772,7 +1772,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
                 _otherGenerationsReported.Add(id);
             }
 
-            _diagnostics.Warn(
+            _diagnostics.RecordWarning(
                 PdfDiagnosticCodes.ObjectGenerationMismatch,
                 room
                     ? string.Create(
@@ -2679,7 +2679,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
             ? EntryPosition(entry)
             : -1;
 
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.StreamSelfReference,
             string.Create(
                 CultureInfo.InvariantCulture,

@@ -82,7 +82,7 @@ between two calls you make, entries are only added, after those it held.
 | `HasWarnings` | Whether any entry, kept or dropped, is a `Warning` |
 | `HasConformanceLoss` | Whether any entry, kept or dropped, is a `ConformanceLoss` |
 | `Contains(code)` | Whether any entry, kept or dropped, carries the code, compared ordinally: a guard reached past the capacity still answers under its `limit.*` code |
-| `Add`, `Repair`, `Warn` | Record an entry; the library's own, public so that a caller can collect its own. Nothing stops them yet from writing into a document's own record ([#310](https://github.com/AdCodicem/AdCodicem.Pdf/issues/310)) |
+| `Add`, `Repair`, `Warn` | Record an entry, in a `PdfDiagnostics` you created — the one you pass to `Decode`, say. A document's own record, `PdfDocument.Diagnostics`, is its reader's: they throw `InvalidOperationException` on it ([#310](https://github.com/AdCodicem/AdCodicem.Pdf/issues/310)) |
 
 `new PdfDiagnostics()` collects what decoding one stream reports, when it is passed to `Decode`:
 

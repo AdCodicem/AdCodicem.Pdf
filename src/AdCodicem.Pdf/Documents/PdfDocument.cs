@@ -5,7 +5,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// A PDF document opened for reading.
+/// A PDF document opened for reading, and the edits recorded on it.
 /// </summary>
 /// <remarks>
 /// Opening a document indexes it from its cross-reference sections, with the objects a cross-reference stream's
@@ -56,11 +56,51 @@ namespace AdCodicem.Pdf.Documents;
 /// (<see cref="PdfStreamDecodingExtensions.Decode"/>): for as long as they are held, they keep it alive, and they change
 /// as it does.
 /// </para>
+/// <para>
+/// What the document reads from its file is read-only (ADR 59): a dictionary or an array it hands out, the trailer and a
+/// stream's dictionary among them, refuses a change, since the reader's cache may let it go and read it again. An edit is
+/// recorded instead in the document's change set, through <see cref="SetObject"/>, <see cref="AddObject"/>,
+/// <see cref="RemoveObject"/> and <see cref="SetInfo"/>, from a writable copy a read object gives with
+/// <see cref="PdfDictionary.Clone"/> or <see cref="PdfArray.Clone"/>, or from an object the caller builds. The change set
+/// holds what it is given and nothing else: its memory follows the edits, not the document, and what it holds stays
+/// whatever the cache lets go. <see cref="GetObject(PdfObjectId)"/>, every reference read from the document,
+/// <see cref="Trailer"/>, <see cref="Catalog"/> and <see cref="Info"/> read the change set's version of what it holds;
+/// the reader's own reads of the file's structure — a stream's data and its <c>/Length</c>, an object stream's members —
+/// and a validation read the file (<see cref="Validation.PdfValidator.Validate"/>).
+/// </para>
 /// </remarks>
 public sealed class PdfDocument : IDisposable
 {
     private readonly PdfFileReader _reader;
+
+    /// <summary>What every reference read from the document, or given by <see cref="AddObject"/>, resolves through.</summary>
+    private readonly DocumentObjectSource _objectSource;
+
     private bool _disposed;
+
+    /// <summary>The edits recorded on the document; null until the first.</summary>
+    private PdfChangeSet? _changes;
+
+    /// <summary>
+    /// How many reads of the file alone are under way — a validation's —, during which the change set is not read: the
+    /// document answers as its file holds it.
+    /// </summary>
+    private int _fileReads;
+
+    /// <summary>
+    /// The number <see cref="AddObject"/> gives next; 0 until it is first called, and past <see cref="int.MaxValue"/> once
+    /// every number is taken.
+    /// </summary>
+    private long _nextNumber;
+
+    /// <summary>
+    /// The trailer <see cref="Trailer"/> gives while the change set sets or removes <c>/Info</c>: the reader's trailer
+    /// <see cref="_editedTrailerBase"/> with the change set's <c>/Info</c>; null until asked, and after each change of it.
+    /// </summary>
+    private PdfDictionary? _editedTrailer;
+
+    /// <summary>The reader's trailer <see cref="_editedTrailer"/> was made from, which a rebuild replaces.</summary>
+    private PdfDictionary? _editedTrailerBase;
 
     /// <summary>
     /// Builds the document over a reader that has not read anything yet, whose references resolve through the document from
@@ -69,7 +109,8 @@ public sealed class PdfDocument : IDisposable
     private PdfDocument(PdfFileSource source, PdfDiagnostics diagnostics, PdfLimitGuard guard, int cacheCapacity, bool ownsSource)
     {
         Diagnostics = diagnostics;
-        _reader = new PdfFileReader(source, diagnostics, guard, cacheCapacity, ownsSource, new DocumentObjectSource(this));
+        _objectSource = new DocumentObjectSource(this);
+        _reader = new PdfFileReader(source, diagnostics, guard, cacheCapacity, ownsSource, _objectSource);
     }
 
     /// <summary>Gets what the reader noticed while opening and reading the document.</summary>
@@ -82,6 +123,11 @@ public sealed class PdfDocument : IDisposable
     /// <para>
     /// It keeps answering once the document is disposed, as the final record of its reading: nothing adds to it then,
     /// since nothing can be read.
+    /// </para>
+    /// <para>
+    /// It is the reader's record, and read-only to callers: <see cref="PdfDiagnostics.Add"/>, <see cref="PdfDiagnostics.Repair"/>
+    /// and <see cref="PdfDiagnostics.Warn"/> throw <see cref="InvalidOperationException"/> on it (#310). A caller collects its
+    /// own diagnostics in a <see cref="PdfDiagnostics"/> it creates.
     /// </para>
     /// </remarks>
     public PdfDiagnostics Diagnostics { get; }
@@ -101,6 +147,12 @@ public sealed class PdfDocument : IDisposable
     /// the rebuild again: the trailers its scan had reached are merged, but a <c>/Root</c> the finish would search for is
     /// not set. The rebuild run again merges and sets into a new dictionary, leaving that one as it was.
     /// </para>
+    /// <para>
+    /// It is read-only (<see cref="PdfDictionary.IsReadOnly"/>). Once <see cref="SetInfo"/> has set or removed
+    /// <c>/Info</c>, it is a copy of the file's trailer holding the change set's <c>/Info</c>, in the place the file's held, or
+    /// last, or none; a reference it holds reads the change set's version of its object, as every reference read from the
+    /// document does.
+    /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     public PdfDictionary Trailer
@@ -108,7 +160,20 @@ public sealed class PdfDocument : IDisposable
         get
         {
             ThrowIfDisposed();
-            return _reader.Trailer;
+            var trailer = _reader.Trailer;
+
+            if (_changes is not { InfoChanged: true } changes || _fileReads > 0)
+            {
+                return trailer;
+            }
+
+            if (_editedTrailer is null || !ReferenceEquals(_editedTrailerBase, trailer))
+            {
+                _editedTrailer = WithInfo(trailer, changes.Info);
+                _editedTrailerBase = trailer;
+            }
+
+            return _editedTrailer;
         }
     }
 
@@ -124,6 +189,17 @@ public sealed class PdfDocument : IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     public PdfDictionary? Catalog => Trailer.GetDictionary(PdfName.Root);
+
+    /// <summary>
+    /// Gets the document information dictionary, which the trailer's <c>/Info</c> refers to; null when it refers to none, or
+    /// to an object that is no dictionary.
+    /// </summary>
+    /// <remarks>
+    /// It is read through the <see cref="Trailer"/> given now: the change set's version once <see cref="SetInfo"/> set it,
+    /// or <see cref="SetObject"/> changed the object it refers to; null once <see cref="SetInfo"/> removed it.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    public PdfDictionary? Info => Trailer.GetDictionary(PdfName.Info);
 
     /// <summary>
     /// Gets the version of PDF the document declares, such as <c>1.7</c>: its header's, or its catalog's
@@ -304,7 +380,7 @@ public sealed class PdfDocument : IDisposable
         ArgumentNullException.ThrowIfNull(source);
         options ??= PdfReaderOptions.Default;
 
-        var diagnostics = new PdfDiagnostics { Capacity = options.DiagnosticCapacity };
+        var diagnostics = new PdfDiagnostics { Capacity = options.DiagnosticCapacity, IsReaderRecord = true };
         var guard = new PdfLimitGuard(options.Limits, options.ThrowOnLimit, diagnostics);
         PdfDocument document;
 
@@ -367,6 +443,11 @@ public sealed class PdfDocument : IDisposable
     /// Every reference read from the document resolves through this method (#191): <see cref="PdfReference.Resolve"/>, and
     /// the accessors that resolve, read what it reads and throw what it throws, after <see cref="Dispose"/> too.
     /// </para>
+    /// <para>
+    /// A number the change set holds reads the change set's version (ADR 59), whatever the file holds under it: the value
+    /// <see cref="SetObject"/> or <see cref="AddObject"/> gave, when <paramref name="id"/> names the generation it was given
+    /// under, and null otherwise, or once <see cref="RemoveObject"/> removed it. Nothing is reported of either.
+    /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
@@ -375,6 +456,12 @@ public sealed class PdfDocument : IDisposable
     public PdfObject GetObject(PdfObjectId id)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_changes is not null && _fileReads == 0 && _changes.TryGet(id.Number, out var change))
+        {
+            return change.Id.Generation == id.Generation ? change.Value ?? PdfNull.Instance : PdfNull.Instance;
+        }
+
         return _reader.GetObject(id);
     }
 
@@ -386,7 +473,8 @@ public sealed class PdfDocument : IDisposable
     /// <remarks>
     /// Nothing is compared and nothing reported of a generation: a number the index holds no object under reads as null, as a
     /// reference to an object the file does not define does. A reference is read through <see cref="GetObject(PdfObjectId)"/>,
-    /// which compares its generation with the object's.
+    /// which compares its generation with the object's. A number the change set holds reads the change set's version, null
+    /// once removed.
     /// </remarks>
     /// <param name="number">The object number.</param>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
@@ -396,7 +484,162 @@ public sealed class PdfDocument : IDisposable
     public PdfObject GetObject(int number)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_changes is not null && _fileReads == 0 && _changes.TryGet(number, out var change))
+        {
+            return change.Value ?? PdfNull.Instance;
+        }
+
         return _reader.GetIndexedObject(number);
+    }
+
+    /// <summary>
+    /// Records <paramref name="value"/> as the object <paramref name="id"/> names, in the document's change set (ADR 59): from
+    /// then on, the document and every reference to it read <paramref name="value"/>, and a save writes it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The value is kept as given, not copied: a writable container the caller changes after is changed in the change set
+    /// too. A value read from the file is read-only; to change one, record a writable copy of it
+    /// (<see cref="PdfDictionary.Clone"/>, <see cref="PdfArray.Clone"/>). A value may be a container read from the document,
+    /// kept then whatever the cache lets go.
+    /// </para>
+    /// <para>
+    /// <paramref name="id"/> may name an object the file defines, or one it does not: the number then holds the value under
+    /// the generation <paramref name="id"/> names, and reads as null under any other, as in an incremental update that
+    /// raises an object's generation. A new object is better added with <see cref="AddObject"/>, which numbers it. Recording
+    /// a number again replaces what was recorded, a removal included.
+    /// </para>
+    /// </remarks>
+    /// <param name="id">The object's number and generation.</param>
+    /// <param name="value">The object's new value.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="value"/> is a <see cref="PdfReference"/>, which an indirect object cannot be (ISO 32000-1, 7.3.10).
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    public void SetObject(PdfObjectId id, PdfObject value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ThrowIfInvalidValue(value);
+        ThrowIfInvalidId(id);
+        ThrowIfDisposed();
+
+        var changes = _changes ??= new PdfChangeSet();
+        var added = changes.TryGet(id.Number, out var held) && held.Kind == PdfChangeKind.Added && held.Id == id;
+        Record(changes, new PdfChange(id, added ? PdfChangeKind.Added : PdfChangeKind.Changed, value));
+    }
+
+    /// <summary>
+    /// Adds <paramref name="value"/> to the document as a new object, in its change set (ADR 59), and gives the reference to
+    /// it: numbered from the highest number the file's sections define or the change set holds, plus one, under
+    /// generation 0.
+    /// </summary>
+    /// <remarks>
+    /// The value is kept as given, as <see cref="SetObject"/> keeps one. The reference resolves through the document, as
+    /// every reference read from it does. The first call brings the index to where no later read rebuilds it, as a
+    /// validation does before its first rule (<see cref="Validation.PdfValidator.Validate"/>), so that no object a rebuild
+    /// finds later takes a number given before: that first call may rebuild the index. A number given is never given again,
+    /// though <see cref="RemoveObject"/> removes its object.
+    /// </remarks>
+    /// <param name="value">The new object's value.</param>
+    /// <returns>A reference to the new object.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="value"/> is a <see cref="PdfReference"/>, which an indirect object cannot be (ISO 32000-1, 7.3.10).
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The first call rebuilt the index and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">Every object number is taken.</exception>
+    public PdfReference AddObject(PdfObject value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ThrowIfInvalidValue(value);
+        ThrowIfDisposed();
+
+        if (_nextNumber == 0)
+        {
+            _reader.SettleIndex();
+            var highest = _changes?.HighestNumber ?? 0;
+
+            foreach (var number in _reader.ObjectNumbers)
+            {
+                highest = Math.Max(highest, number);
+            }
+
+            _nextNumber = highest + 1L;
+        }
+
+        if (_nextNumber > int.MaxValue)
+        {
+            throw new InvalidOperationException("Every object number is taken: the document cannot hold another object.");
+        }
+
+        var id = new PdfObjectId((int)_nextNumber, 0);
+        Record(_changes ??= new PdfChangeSet(), new PdfChange(id, PdfChangeKind.Added, value));
+        return new PdfReference(id, _objectSource);
+    }
+
+    /// <summary>
+    /// Removes the object <paramref name="id"/> names, in the document's change set (ADR 59): from then on, the document and
+    /// every reference to its number read null, and a save writes none.
+    /// </summary>
+    /// <remarks>
+    /// A reference to it that something still holds is left as it is: it reads null, as a reference to an object the file
+    /// lacks does, and a full rewrite writes it as <c>null</c> and reports it; an incremental update writes the number as a
+    /// free entry. <see cref="SetObject"/> recording the number again undoes the removal.
+    /// </remarks>
+    /// <param name="id">The object's number, and the generation a save frees.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    public void RemoveObject(PdfObjectId id)
+    {
+        ThrowIfInvalidId(id);
+        ThrowIfDisposed();
+        Record(_changes ??= new PdfChangeSet(), new PdfChange(id, PdfChangeKind.Removed, null));
+    }
+
+    /// <summary>
+    /// Sets the document information dictionary, the trailer's <c>/Info</c>, in the document's change set (ADR 59), or
+    /// removes it for null.
+    /// </summary>
+    /// <remarks>
+    /// When the trailer <see cref="Trailer"/> gives refers to an information dictionary — whatever the object holds —, that
+    /// object takes <paramref name="info"/>, as <see cref="SetObject"/> would record it, and the trailer is left as it is;
+    /// otherwise <paramref name="info"/> is added as <see cref="AddObject"/> adds one, and the trailer refers to it. Null
+    /// removes <c>/Info</c> from the trailer, and leaves the object it referred to, which a full rewrite then drops, nothing
+    /// reachable referring to it.
+    /// </remarks>
+    /// <param name="info">The new information dictionary, kept as given; null to remove it.</param>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Adding the dictionary rebuilt the index and reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set (<see cref="AddObject"/>).
+    /// </exception>
+    public void SetInfo(PdfDictionary? info)
+    {
+        ThrowIfDisposed();
+
+        if (info is null)
+        {
+            SetTrailerInfo(null);
+        }
+        else if (Trailer[PdfName.Info] is PdfReference reference)
+        {
+            SetObject(reference.Id, info);
+        }
+        else
+        {
+            SetTrailerInfo(AddObject(info));
+        }
     }
 
     /// <summary>
@@ -465,8 +708,91 @@ public sealed class PdfDocument : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets the edits recorded on the document, for the writer: null when none was ever recorded. A save reads the objects it
+    /// writes through <see cref="GetObject(PdfObjectId)"/>, which serves the change set, and the edits themselves here.
+    /// </summary>
+    internal PdfChangeSet? Changes => _changes;
+
+    /// <summary>
+    /// Starts a read of the file alone, which a validation makes: until <see cref="EndFileRead"/>, the document answers as its
+    /// file holds it — <see cref="GetObject(PdfObjectId)"/>, every reference read from it, <see cref="Trailer"/> and what
+    /// reads through them leave the change set aside.
+    /// </summary>
+    internal void BeginFileRead() => _fileReads++;
+
+    /// <summary>Ends a read <see cref="BeginFileRead"/> started.</summary>
+    internal void EndFileRead() => _fileReads--;
+
     /// <summary>Throws if the document was disposed, for an operation that would otherwise fail later.</summary>
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    /// <summary>Refuses a value no indirect object can hold.</summary>
+    private static void ThrowIfInvalidValue(PdfObject value)
+    {
+        if (value is PdfReference)
+        {
+            throw new ArgumentException(
+                "An indirect object's value cannot be a reference (ISO 32000-1, 7.3.10): give the value the reference leads to.",
+                nameof(value));
+        }
+    }
+
+    /// <summary>Refuses an identifier no object can have.</summary>
+    private static void ThrowIfInvalidId(PdfObjectId id)
+    {
+        if (id.Number <= 0 || (uint)id.Generation > 65_535)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(id),
+                id,
+                "An object's number is positive, and its generation between 0 and 65,535 (ISO 32000-1, 7.3.10).");
+        }
+    }
+
+    /// <summary>Gives <paramref name="trailer"/>'s copy, read-only, with <paramref name="info"/> as its <c>/Info</c>, or none.</summary>
+    private static PdfDictionary WithInfo(PdfDictionary trailer, PdfReference? info)
+    {
+        var edited = PdfDictionary.CreateReadOnly(trailer.Count + 1);
+
+        foreach (var (key, value) in trailer)
+        {
+            if (!key.Equals(PdfName.Info))
+            {
+                edited.SetEntry(key, value);
+            }
+            else if (info is not null)
+            {
+                edited.SetEntry(key, info);
+            }
+        }
+
+        if (info is not null)
+        {
+            _ = edited.TryAdd(PdfName.Info, info);
+        }
+
+        return edited;
+    }
+
+    /// <summary>Records <paramref name="change"/>, and keeps <see cref="AddObject"/> from giving its number or one below.</summary>
+    private void Record(PdfChangeSet changes, PdfChange change)
+    {
+        changes.Record(change);
+
+        if (_nextNumber != 0 && change.Id.Number >= _nextNumber)
+        {
+            _nextNumber = change.Id.Number + 1L;
+        }
+    }
+
+    /// <summary>Records the trailer's new <c>/Info</c>, or its removal, and lets go of the trailer made with the old one.</summary>
+    private void SetTrailerInfo(PdfReference? info)
+    {
+        (_changes ??= new PdfChangeSet()).SetInfo(info);
+        _editedTrailer = null;
+        _editedTrailerBase = null;
+    }
 
     /// <inheritdoc/>
     public void Dispose()

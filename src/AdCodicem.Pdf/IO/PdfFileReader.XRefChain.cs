@@ -264,7 +264,7 @@ internal sealed partial class PdfFileReader
                     XRefLoopTarget.Reached => "where the chain has already reached a section it could not read",
                     _ => inFile ? "which the chain has already named" : "outside the file, which the chain has already named",
                 };
-                _diagnostics.Warn(
+                _diagnostics.RecordWarning(
                     PdfDiagnosticCodes.XRefChainCycle,
                     string.Create(
                         CultureInfo.InvariantCulture,
@@ -904,7 +904,7 @@ internal sealed partial class PdfFileReader
             }
 
             told.Add(at);
-            _diagnostics.Warn(
+            _diagnostics.RecordWarning(
                 PdfDiagnosticCodes.XRefStreamPassedOver,
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -1631,7 +1631,7 @@ internal sealed partial class PdfFileReader
     {
         naming.NamesNoStream = what;
         _indexIncomplete = true;
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.XRefHybridStreamLost,
             string.Create(
                 CultureInfo.InvariantCulture,
@@ -2099,7 +2099,7 @@ internal sealed partial class PdfFileReader
                 : "The objects it numbers that no section read before it indexes are looked for by rebuilding the index, rather than taken from an older section's rows.";
         }
 
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.XRefSectionUnreadable,
             string.Create(CultureInfo.InvariantCulture, $"{SectionNamed(section, naming)} is there but cannot be read: {fault}. {lost}"),
             section.Offset);
@@ -2226,7 +2226,7 @@ internal sealed partial class PdfFileReader
         // keyword, which does too (#377).
         if (section.NoSubsection && !emptySaid)
         {
-            _diagnostics.Repair(
+            _diagnostics.RecordRepair(
                 PdfDiagnosticCodes.XRefSectionEmpty,
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -2359,7 +2359,7 @@ internal sealed partial class PdfFileReader
         }
 
         _indexIncomplete = true;
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.XRefSectionUnreadable,
             string.Create(CultureInfo.InvariantCulture, $"{SectionNamed(section, naming)} was read only in part: {said}."),
             section.Offset);
@@ -2424,7 +2424,7 @@ internal sealed partial class PdfFileReader
             _ => ": the rows were read so but for those whose numbers were refused before they were read, which stand for nothing and whose objects are looked for by rebuilding the index; no older section's row stands for the objects of the others",
         };
 
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.XRefEntryReserved,
             string.Create(
                 CultureInfo.InvariantCulture,
@@ -2511,7 +2511,7 @@ internal sealed partial class PdfFileReader
 
         if (section.State == XRefSectionState.Malformed)
         {
-            _diagnostics.Warn(
+            _diagnostics.RecordWarning(
                 PdfDiagnosticCodes.XRefSectionUnreadable,
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -2521,7 +2521,7 @@ internal sealed partial class PdfFileReader
         }
 
         var inFile = IsInFile(section.Offset);
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.XRefSectionMissing,
             inFile
                 ? string.Create(
@@ -2553,7 +2553,7 @@ internal sealed partial class PdfFileReader
     {
         _indexIncomplete = true;
         var absolute = PositionOf(offset);
-        _diagnostics.Warn(
+        _diagnostics.RecordWarning(
             PdfDiagnosticCodes.XRefSectionMissing,
             IsInFile(absolute)
                 ? string.Create(

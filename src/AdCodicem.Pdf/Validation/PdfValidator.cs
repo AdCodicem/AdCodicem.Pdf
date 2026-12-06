@@ -27,7 +27,7 @@ namespace AdCodicem.Pdf.Validation;
 /// incomplete through damage, or an entry places its object where neither its offset nor the 512 bytes either side of it
 /// hold its header —, as reading that object would. No rule then reads part of the document before a rebuild and part
 /// after it, and two validations of the same document give the same report, whatever the caller read before them (#237).
-/// Five things change that: the caller changing the document between them; a rebuild that reaches a guard of a document
+/// Four things change that: a rebuild that reaches a guard of a document
 /// opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>, which throws once, in the first validation, the index
 /// rebuilt whole — a later validation throws only where its rules read what the guard cut or left out, as any read
 /// does —; a file crafted so that where a damaged stream's data ends depends on which stream was read first (#138); a
@@ -37,6 +37,12 @@ namespace AdCodicem.Pdf.Validation;
 /// walks of the object streams make before each level they go down, which the document reports (#312). A load past the
 /// reader's deepest nesting does not make the report depend on what was read before (#163), nor does a value an object
 /// stream's decoding reads that a stream on a loop holds (#313).
+/// </para>
+/// <para>
+/// It judges the document as its file holds it: the edits recorded in its change set
+/// (<see cref="PdfDocument.SetObject"/> and the members beside it, ADR 59) are not judged, and change nothing of the
+/// report. Every object a rule reads was read from the file, read-only, so neither a caller's edit nor a cycle a caller
+/// builds reaches the rules (#310). To judge the edits, save the document and validate what was written.
 /// </para>
 /// </remarks>
 public sealed class PdfValidator
@@ -67,38 +73,50 @@ public sealed class PdfValidator
         ArgumentNullException.ThrowIfNull(document);
         document.ThrowIfDisposed();
 
-        // A rebuild a read could still set off runs now, before the first rule: every rule then reads the document as it
-        // stays, whatever was read before this validation and whatever the rules read (#237).
-        document.Reader.SettleIndex();
-
-        var profile = Options.Profile;
-        var context = new ValidationContext(document, Options.FindingCapacity);
-        var skipped = Options.IncludeContentRules ? (IReadOnlyList<string>)[] : profile.ContentRuleIds;
-
-        // The rules are one of the library's walks: what they decode again of the object streams the reader let go is
-        // weighed against PdfReaderLimits.MaxObjectStreamDecodePasses (#181).
-        document.Reader.BeginWalk("validation");
+        // The rules judge the file as it is read: the edits recorded in the document's change set are not the file's, and
+        // every object a rule reads is then one the reader read — read-only, a tree the parser built, which no walk can find
+        // a cycle in (ADR 59, #310).
+        document.BeginFileRead();
 
         try
         {
-            for (var index = 0; index < profile.Rules.Count; index++)
+            // A rebuild a read could still set off runs now, before the first rule: every rule then reads the document as it
+            // stays, whatever was read before this validation and whatever the rules read (#237).
+            document.Reader.SettleIndex();
+
+            var profile = Options.Profile;
+            var context = new ValidationContext(document, Options.FindingCapacity);
+            var skipped = Options.IncludeContentRules ? (IReadOnlyList<string>)[] : profile.ContentRuleIds;
+
+            // The rules are one of the library's walks: what they decode again of the object streams the reader let go is
+            // weighed against PdfReaderLimits.MaxObjectStreamDecodePasses (#181).
+            document.Reader.BeginWalk("validation");
+
+            try
             {
-                var rule = profile.Rules[index];
-
-                // A content rule left out reads no stream data, and the report names it (ADR 57).
-                if (rule.ReadsContent && !Options.IncludeContentRules)
+                for (var index = 0; index < profile.Rules.Count; index++)
                 {
-                    continue;
-                }
+                    var rule = profile.Rules[index];
 
-                rule.Check(context);
+                    // A content rule left out reads no stream data, and the report names it (ADR 57).
+                    if (rule.ReadsContent && !Options.IncludeContentRules)
+                    {
+                        continue;
+                    }
+
+                    rule.Check(context);
+                }
             }
+            finally
+            {
+                document.Reader.EndWalk();
+            }
+
+            return context.ToReport(profile, skipped);
         }
         finally
         {
-            document.Reader.EndWalk();
+            document.EndFileRead();
         }
-
-        return context.ToReport(profile, skipped);
     }
 }

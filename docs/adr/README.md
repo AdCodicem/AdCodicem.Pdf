@@ -64,6 +64,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [55](0055-renovate-replaces-dependabot-for-dependency-updates.md) | Renovate replaces Dependabot for dependency updates | — |
 | [56](0056-net110-only-c-15.md) | `net11.0` only, C# 15 | `D09` |
 | [57](0057-content-rules-are-skippable-and-bounded-across-a-document.md) | Content rules are skippable, and bounded across a document | — |
+| [59](0059-the-change-set-and-read-only-objects.md) | Edits go into a change set, and objects read from a file are read-only | — |
 
 ## Decisions too small for a record of their own
 

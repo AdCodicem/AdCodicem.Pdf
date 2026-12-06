@@ -502,14 +502,14 @@ internal static class PdfFilterPipeline
             if (!FlateFilter.TryDecode(
                     data, counted, out var decoded, out var length, out var repaired, out var ending, out var faultAt, out var limited, maxLength))
             {
-                diagnostics?.Warn(PdfDiagnosticCodes.FilterFailed, "A Flate stream could not be decoded.", position);
+                diagnostics?.RecordWarning(PdfDiagnosticCodes.FilterFailed, "A Flate stream could not be decoded.", position);
                 failed = true;
                 return data;
             }
 
             if (repaired)
             {
-                diagnostics?.Repair(PdfDiagnosticCodes.FilterFailed, "A Flate stream was not valid zlib data.", position);
+                diagnostics?.RecordRepair(PdfDiagnosticCodes.FilterFailed, "A Flate stream was not valid zlib data.", position);
             }
 
             // Data a guard of the reader's cut ends early because the reader stopped reading it, or a filter before
@@ -546,7 +546,7 @@ internal static class PdfFilterPipeline
 
             if (undefinedCode >= 0)
             {
-                diagnostics?.Warn(
+                diagnostics?.RecordWarning(
                     PdfDiagnosticCodes.FilterFailed,
                     string.Create(
                         CultureInfo.InvariantCulture,
@@ -557,14 +557,14 @@ internal static class PdfFilterPipeline
             {
                 // Data the reader cut ends early because the reader stopped reading it, and data whose end a guard hides
                 // ends where the guard may: that no code ends it says nothing of the file.
-                diagnostics?.Repair(
+                diagnostics?.RecordRepair(
                     PdfDiagnosticCodes.FilterFailed,
                     "An LZW stream ends without its end-of-data code; it decoded to the end of its data.",
                     position);
             }
             else if (ending == DataEnding.UnmarkedInsideCode && !quiet)
             {
-                diagnostics?.Warn(
+                diagnostics?.RecordWarning(
                     PdfDiagnosticCodes.FilterFailed,
                     "An LZW stream ends without its end-of-data code, inside a code, whose bits were dropped; data may have been lost.",
                     position);
@@ -637,7 +637,7 @@ internal static class PdfFilterPipeline
 
         if (faults.Introducer)
         {
-            diagnostics.Repair(
+            diagnostics.RecordRepair(
                 PdfDiagnosticCodes.FilterFailed,
                 $"{subject} starts with the <~ PostScript writes and PDF does not; it was passed over.",
                 position);
@@ -645,7 +645,7 @@ internal static class PdfFilterPipeline
 
         if (faults.Passed > 0)
         {
-            diagnostics.Warn(
+            diagnostics.RecordWarning(
                 PdfDiagnosticCodes.FilterFailed,
                 faults.Passed == 1
                     ? Invariant($"{subject} holds a byte that encodes nothing{read}, at byte {faults.FirstPassed}{Size(encoded, unsized)}; it was passed over.")
@@ -655,7 +655,7 @@ internal static class PdfFilterPipeline
 
         if (faults.Overflowing > 0)
         {
-            diagnostics.Warn(
+            diagnostics.RecordWarning(
                 PdfDiagnosticCodes.FilterFailed,
                 faults.Overflowing == 1
                     ? Invariant($"{subject} holds a group whose value does not fit in four bytes{read}, ending at byte {faults.FirstOverflowing}{Size(encoded, unsized)}; it was decoded to the four low-order bytes of its value, which may be wrong.")
@@ -665,7 +665,7 @@ internal static class PdfFilterPipeline
 
         if (faults.BrokenMarker > 0)
         {
-            diagnostics.Warn(
+            diagnostics.RecordWarning(
                 PdfDiagnosticCodes.FilterFailed,
                 Invariant($"{subject} holds a ~ that no > follows, at byte {faults.BrokenMarker}{Size(encoded, unsized)}; decoding stopped there, and what follows was not decoded."),
                 position);
@@ -673,7 +673,7 @@ internal static class PdfFilterPipeline
 
         if (faults.LoneDigit)
         {
-            diagnostics.Warn(
+            diagnostics.RecordWarning(
                 PdfDiagnosticCodes.FilterFailed,
                 $"{subject} ends, before the ~ that closes it, with a group of a single digit, which encodes no byte; it was dropped.",
                 position);
@@ -686,7 +686,7 @@ internal static class PdfFilterPipeline
 
         if (faults.UnfinishedMarker)
         {
-            diagnostics.Repair(
+            diagnostics.RecordRepair(
                 PdfDiagnosticCodes.FilterFailed,
                 $"{subject} ends on a ~ that no > follows; it decoded to the end of its data.",
                 position);
@@ -701,7 +701,7 @@ internal static class PdfFilterPipeline
 
         if (faults.Ending == DataEnding.Unmarked)
         {
-            diagnostics.Repair(PdfDiagnosticCodes.FilterFailed, $"{subject} ends without {marker}; it decoded to the end of its data.", position);
+            diagnostics.RecordRepair(PdfDiagnosticCodes.FilterFailed, $"{subject} ends without {marker}; it decoded to the end of its data.", position);
             return;
         }
 
@@ -722,7 +722,7 @@ internal static class PdfFilterPipeline
             _ => $"{subject} ends after the length of a run, without the byte the run repeats; data may have been lost.",
         };
 
-        diagnostics.Warn(PdfDiagnosticCodes.FilterFailed, message, position);
+        diagnostics.RecordWarning(PdfDiagnosticCodes.FilterFailed, message, position);
     }
 
     private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
@@ -768,7 +768,7 @@ internal static class PdfFilterPipeline
 
         if (message is not null)
         {
-            diagnostics?.Warn(PdfDiagnosticCodes.FilterUnsupported, message, position);
+            diagnostics?.RecordWarning(PdfDiagnosticCodes.FilterUnsupported, message, position);
         }
     }
 
@@ -789,7 +789,7 @@ internal static class PdfFilterPipeline
         switch (ending)
         {
             case FlateEnding.ChecksumMissing:
-                diagnostics?.Repair(
+                diagnostics?.RecordRepair(
                     PdfDiagnosticCodes.FilterFailed,
                     "A Flate stream ends before its checksum does; its data decoded whole, unchecked.",
                     position);
@@ -797,7 +797,7 @@ internal static class PdfFilterPipeline
 
             case FlateEnding.ChecksumMismatch:
                 // Data that decoded to nothing kept nothing that could be wrong: the report says only that it decoded so.
-                diagnostics?.Warn(
+                diagnostics?.RecordWarning(
                     PdfDiagnosticCodes.FilterChecksumMismatch,
                     decoded == 0
                         ? "A Flate stream's checksum disagrees with its data, which decoded to nothing."
@@ -808,14 +808,14 @@ internal static class PdfFilterPipeline
                 break;
 
             case FlateEnding.TailLost:
-                diagnostics?.Warn(
+                diagnostics?.RecordWarning(
                     PdfDiagnosticCodes.FilterFailed,
                     "A Flate stream ends before its data does; what decoded before the end was kept.",
                     position);
                 break;
 
             case FlateEnding.Corrupt:
-                diagnostics?.Warn(
+                diagnostics?.RecordWarning(
                     PdfDiagnosticCodes.FilterFailed,
                     string.Create(
                         CultureInfo.InvariantCulture,
@@ -888,7 +888,7 @@ internal static class PdfFilterPipeline
         if (!PredictorTransform.TryApply(
                 decoded, parameters.Predictor, parameters.Colors, parameters.BitsPerComponent, parameters.Columns, cut, out var result, out var faults))
         {
-            diagnostics?.Warn(
+            diagnostics?.RecordWarning(
                 PdfDiagnosticCodes.FilterFailed,
                 "The predictor's parameters describe rows longer than the decoded data; the data was left as decoded.",
                 position);
@@ -907,7 +907,7 @@ internal static class PdfFilterPipeline
             var total = cut ? "the" : Invariant($"{faults.Rows}");
             var of = cut ? string.Empty : Invariant($" of {faults.Rows}");
             var read = cut ? " in the part of the data read" : string.Empty;
-            diagnostics.Warn(
+            diagnostics.RecordWarning(
                 PdfDiagnosticCodes.FilterFailed,
                 faults.UnknownTags == 1
                     ? Invariant($"Row {faults.FirstUnknownRow} of {total} PNG-predicted rows{read} names filter type {faults.FirstUnknownTag}, which PNG does not define; it was read as unfiltered.")
@@ -918,7 +918,7 @@ internal static class PdfFilterPipeline
         if (faults.Partial > 0 && ended)
         {
             // A PNG row of which the data holds only the byte that names its filter type has nothing to undo or keep.
-            diagnostics.Warn(
+            diagnostics.RecordWarning(
                 PdfDiagnosticCodes.FilterFailed,
                 faults.Partial == 1 && parameters.Predictor != 2
                     ? "The predicted data ends with the byte that names a row's filter type, and none of the row's bytes; nothing of it was kept."
