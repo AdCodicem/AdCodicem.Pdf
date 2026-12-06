@@ -24,26 +24,12 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     /// <summary>Gets the keys of the dictionary.</summary>
     public Dictionary<PdfName, PdfObject>.KeyCollection Keys => _entries.Keys;
 
-    /// <summary>
-    /// Gets or sets an entry, without resolving indirect references. Setting <see langword="null"/>
-    /// removes the entry, which is how a PDF dictionary expresses absence.
-    /// </summary>
-    public PdfObject? this[PdfName key]
-    {
-        get => _entries.GetValueOrDefault(key);
-        set
-        {
-            ArgumentNullException.ThrowIfNull(key);
-            if (value is null)
-            {
-                _entries.Remove(key);
-            }
-            else
-            {
-                _entries[key] = value;
-            }
-        }
-    }
+    /// <summary>Gets an entry, without resolving indirect references; null when the dictionary has none for the key.</summary>
+    /// <remarks>
+    /// Get-only, as <see cref="PdfArray"/>'s indexer is: an entry is changed through <see cref="Set"/> and removed through
+    /// <see cref="Remove"/>, one way each (#191).
+    /// </remarks>
+    public PdfObject? this[PdfName key] => _entries.GetValueOrDefault(key);
 
     /// <summary>Tries to get an entry, without resolving indirect references.</summary>
     public bool TryGetValue(PdfName key, out PdfObject value) => _entries.TryGetValue(key, out value!);

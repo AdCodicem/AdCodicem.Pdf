@@ -694,7 +694,7 @@ public class StreamRuleTests
             data[^1] ^= 0xFF;
         }
 
-        var stream = new PdfStream(new PdfDictionary { [PdfName.Filter] = PdfName.FlateDecode }, new HiddenEndData([.. data, .. "  \n"u8.ToArray()]));
+        var stream = new PdfStream(Dictionaries.Of((PdfName.Filter, PdfName.FlateDecode)), new HiddenEndData([.. data, .. "  \n"u8.ToArray()]));
 
         PdfFilterPipeline.Check(stream, new PdfDiagnostics(), out _, out _).Should().Be(decodings * 10_000L);
     }
@@ -755,7 +755,7 @@ public class StreamRuleTests
     {
         // 4 MB of decoded data, counted rather than held: the check allocates its inflater and buffers' bookkeeping, a few
         // kilobytes, not the output.
-        var stream = new PdfStream(new PdfDictionary { [PdfName.Filter] = PdfName.FlateDecode }, PdfStreamData.FromMemory(Encoding.Latin1.GetBytes(FlateData(new string('q', 4 * 1024 * 1024)))));
+        var stream = new PdfStream(Dictionaries.Of((PdfName.Filter, PdfName.FlateDecode)), PdfStreamData.FromMemory(Encoding.Latin1.GetBytes(FlateData(new string('q', 4 * 1024 * 1024)))));
         PdfFilterPipeline.Check(stream, new PdfDiagnostics(), out _, out _);
 
         var allocated = Allocations.Least(() => PdfFilterPipeline.Check(stream, new PdfDiagnostics(), out _, out _), out var decoded);

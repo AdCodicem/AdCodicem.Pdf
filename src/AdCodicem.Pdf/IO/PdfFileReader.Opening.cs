@@ -122,12 +122,12 @@ internal sealed partial class PdfFileReader
                 // The chain is resolved as the parse resolves a /Length, the one it names counted among the references a
                 // resolution follows (#173): the object it leads to is read before it is asked whether a guard cut it, and
                 // what it holds is what is judged.
-                resolved = value is PdfReference next ? next.ResolveThrough(PdfReference.MaxChainLength - 1, new PdfReference(deferred.Length, this)) : value;
+                resolved = value is PdfReference next ? next.ResolveThrough(PdfReference.MaxChainLength - 1, new PdfReference(deferred.Length, _referenceSource)) : value;
 
                 // A /Length a guard cut or left out of the index — or the object a chain of references from it leads to — is
                 // unknown, not wrong: the guard's report says why, and what the cut left of it, null or an integer it left
                 // whole, is none the file gave (#224).
-                leftByGuard = LeftByGuard(new PdfReference(deferred.Length, this));
+                leftByGuard = LeftByGuard(new PdfReference(deferred.Length, _referenceSource));
             }
             finally
             {
@@ -142,7 +142,7 @@ internal sealed partial class PdfFileReader
             if (resolved.AsInteger() is not { } length || length is < 0 or > int.MaxValue)
             {
                 // The link of a chain that names a generation its object does not carry is the one the file lacks (#185).
-                var target = new PdfReference(deferred.Length, this).Target();
+                var target = new PdfReference(deferred.Length, _referenceSource).Target();
                 var presence = value is PdfNull && reentries != _reentries ? ObjectPresence.Unproduced
                     : NamesAnotherGeneration(target) ? ObjectPresence.Missing
                     : GetReferencePresence(deferred.Length);
@@ -151,7 +151,7 @@ internal sealed partial class PdfFileReader
                 {
                     ObjectPresence.Missing => "which the file lacks",
                     ObjectPresence.Unproduced => "which could not be read",
-                    _ when resolved is PdfNull && new PdfReference(deferred.Length, this).ReachesNoValue() => ChainReachesNoValue,
+                    _ when resolved is PdfNull && new PdfReference(deferred.Length, _referenceSource).ReachesNoValue() => ChainReachesNoValue,
                     _ => "which holds " + DescribeValue(resolved) + ", not a length",
                 };
                 message = string.Create(

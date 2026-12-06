@@ -126,8 +126,11 @@ The project's [definition of done](docs/roadmap.md) applies to contributions too
    write each page in one mode and put it in that mode's section — `tutorials/` to teach by doing, `guides/` for
    a task, `reference/` for what a caller looks up, `concepts/` for why —, and link the pages of one subject to
    each other. A tutorial's code lives in a sample under `samples/`, and a test holds the tutorial to it.
-4. **`dotnet format`** before pushing; CI verifies it.
-5. **A workflow change pins its actions by commit hash**: `uses: owner/action@<40 hex> # vX.Y.Z`, never
+4. **The public API has a baseline**, one file per package in `tests/AdCodicem.Pdf.Tests/PublicApi/`, which
+   `PublicApiTests` compares with the built assembly. A change to the public API updates it in the same commit: run
+   that class with `ADCODICEM_UPDATE_PUBLIC_API=1`, and the baseline's diff shows what a reviewer must look at.
+5. **`dotnet format`** before pushing; CI verifies it.
+6. **A workflow change pins its actions by commit hash**: `uses: owner/action@<40 hex> # vX.Y.Z`, never
    a tag. A tag is a moving target —
    whoever can write to the action's repository can repoint it at other code, and every run that follows picks
    it up silently. The trailing comment is how Renovate knows which version the hash stands for; it rewrites

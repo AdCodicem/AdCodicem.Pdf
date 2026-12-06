@@ -25,6 +25,12 @@ public sealed class PdfReference : PdfObject
     public PdfObjectId Id { get; }
 
     /// <summary>Gets the source the reference resolves through, if any.</summary>
+    /// <remarks>
+    /// A reference read from a document resolves through that document (#191): every read it makes meets the document's own
+    /// checks, and once the document is disposed it throws <see cref="ObjectDisposedException"/>, however the document was
+    /// opened. That source reads objects and does nothing else: a holder of the reference cannot dispose of the document
+    /// through it. A reference built with a source of its own resolves through that source alone.
+    /// </remarks>
     public IPdfObjectSource? Source { get; }
 
     /// <inheritdoc/>

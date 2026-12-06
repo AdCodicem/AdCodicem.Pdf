@@ -27,7 +27,7 @@ pull requests use is at the end of this file. What the library deliberately does
 | M00 | Repository foundations | S | — | done |
 | M01 | Object model and tolerant reading | L | M00 | done |
 | M02 | Document validation | M | M01 | done |
-| M03 | Writing and round-trip fidelity | M | M01 | to do |
+| M03 | Writing and round-trip fidelity | M | M01 | in progress |
 | M04 | Revisions and signature coverage | M | M03 | to do |
 | M05 | Repair | M | M02, M03, M04 | to do |
 | M06 | Pages and case-file assembly | L | M03, M04 | to do |

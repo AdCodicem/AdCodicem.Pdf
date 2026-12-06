@@ -1,0 +1,538 @@
+namespace AdCodicem.Pdf.Diagnostics
+{
+    public readonly struct PdfDiagnostic : System.IEquatable<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>
+    {
+        public PdfDiagnostic(AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity, string Code, string Message, long Position = -1) { }
+        public string Code { get; init; }
+        public string Message { get; init; }
+        public long Position { get; init; }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity { get; init; }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+    }
+    public static class PdfDiagnosticCodes
+    {
+        public const string FilterChecksumMismatch = "filter.checksum-mismatch";
+        public const string FilterFailed = "filter.failed";
+        public const string FilterNameAbbreviated = "filter.name-abbreviated";
+        public const string FilterParametersInvalid = "filter.parameters-invalid";
+        public const string FilterUnsupported = "filter.unsupported";
+        public const string HeaderMissing = "header.missing";
+        public const string LimitContentCheck = "limit.content-check";
+        public const string LimitDecodedStream = "limit.decoded-stream";
+        public const string LimitFilterChain = "limit.filter-chain";
+        public const string LimitIndexEntries = "limit.index-entries";
+        public const string LimitNestedLoads = "limit.nested-loads";
+        public const string LimitNestingDepth = "limit.nesting-depth";
+        public const string LimitObject = "limit.object";
+        public const string LimitObjectStreamDecodes = "limit.object-stream-decodes";
+        public const string LimitRebuildReads = "limit.rebuild-reads";
+        public const string LimitStreamLength = "limit.stream-length";
+        public const string LimitTrailer = "limit.trailer";
+        public const string LimitXRefSectionCount = "limit.xref-section-count";
+        public const string LimitXRefSectionLength = "limit.xref-section-length";
+        public const string ObjectGenerationMismatch = "object.generation-mismatch";
+        public const string ObjectRedefined = "object.redefined";
+        public const string ObjectReferenceChainCut = "object.reference-chain-cut";
+        public const string ObjectStreamMemberMoved = "object-stream.member-moved";
+        public const string ObjectStreamMemberStream = "object-stream.member-stream";
+        public const string ObjectStreamUnreadable = "object-stream.unreadable";
+        public const string StreamKeywordWhiteSpace = "stream.keyword-whitespace";
+        public const string StreamLengthInvalid = "stream.length-invalid";
+        public const string StreamSelfReference = "stream.self-reference";
+        public const string StreamTruncated = "stream.truncated";
+        public const string SyntaxHexStringInvalid = "syntax.hex-string-invalid";
+        public const string SyntaxKeyRepeated = "syntax.key-repeated";
+        public const string SyntaxNameEscapeInvalid = "syntax.name-escape-invalid";
+        public const string SyntaxNumberOutOfRange = "syntax.number-out-of-range";
+        public const string SyntaxTruncatedObject = "syntax.truncated-object";
+        public const string SyntaxUnexpectedToken = "syntax.unexpected-token";
+        public const string TrailerEncryptInvalid = "trailer.encrypt-invalid";
+        public const string TrailerEncryptLate = "trailer.encrypt-late";
+        public const string TrailerRootRecovered = "trailer.root-recovered";
+        public const string XRefChainCycle = "xref.chain-cycle";
+        public const string XRefEntryOutOfRange = "xref.entry-out-of-range";
+        public const string XRefEntryReserved = "xref.entry-reserved";
+        public const string XRefHybridStreamLost = "xref.hybrid-stream-lost";
+        public const string XRefOffsetAdjusted = "xref.offset-adjusted";
+        public const string XRefRebuilt = "xref.rebuilt";
+        public const string XRefSectionEmpty = "xref.section-empty";
+        public const string XRefSectionMissing = "xref.section-missing";
+        public const string XRefSectionUnreadable = "xref.section-unreadable";
+        public const string XRefStreamPassedOver = "xref.stream-passed-over";
+    }
+    public enum PdfDiagnosticSeverity
+    {
+        Information = 0,
+        Repair = 1,
+        Warning = 2,
+        ConformanceLoss = 3,
+    }
+    public sealed class PdfDiagnostics : System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>, System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>, System.Collections.IEnumerable
+    {
+        public PdfDiagnostics() { }
+        public int Capacity { get; init; }
+        public int Count { get; }
+        public bool HasConformanceLoss { get; }
+        public bool HasRepairs { get; }
+        public bool HasWarnings { get; }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnostic this[int index] { get; }
+        public int SuppressedCount { get; }
+        public void Add(AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity severity, string code, string message, long position = -1) { }
+        public bool Contains(string code) { }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnostics.Enumerator GetEnumerator() { }
+        public void Repair(string code, string message, long position = -1) { }
+        public void Warn(string code, string message, long position = -1) { }
+        public struct Enumerator : System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Diagnostics.PdfDiagnostic>, System.Collections.IEnumerator, System.IDisposable
+        {
+            public AdCodicem.Pdf.Diagnostics.PdfDiagnostic Current { get; }
+            public void Dispose() { }
+            public bool MoveNext() { }
+            public void Reset() { }
+        }
+    }
+    public sealed class PdfEncryptedException : AdCodicem.Pdf.Diagnostics.PdfException
+    {
+        public PdfEncryptedException(string message) { }
+        public PdfEncryptedException(string message, System.Exception innerException) { }
+    }
+    public class PdfException : System.Exception
+    {
+        public PdfException(string message) { }
+        public PdfException(string message, System.Exception innerException) { }
+    }
+    public sealed class PdfFormatException : AdCodicem.Pdf.Diagnostics.PdfException
+    {
+        public PdfFormatException(string message) { }
+        public PdfFormatException(string message, System.Exception innerException) { }
+    }
+    public sealed class PdfLimitExceededException : AdCodicem.Pdf.Diagnostics.PdfException
+    {
+        public PdfLimitExceededException(string code, string limitName, int limit, string message, long position = -1) { }
+        public string Code { get; }
+        public int Limit { get; }
+        public string LimitName { get; }
+        public long Position { get; }
+    }
+}
+namespace AdCodicem.Pdf.Documents
+{
+    public sealed class PdfDocument : System.IDisposable
+    {
+        public AdCodicem.Pdf.Objects.PdfDictionary? Catalog { get; }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
+        public bool IsEncrypted { get; }
+        public int ObjectCount { get; }
+        public System.Collections.Generic.IEnumerable<int> ObjectNumbers { get; }
+        public AdCodicem.Pdf.Objects.PdfDictionary Trailer { get; }
+        public string? Version { get; }
+        public bool WasRepaired { get; }
+        public void Dispose() { }
+        public AdCodicem.Pdf.Objects.PdfObject GetObject(AdCodicem.Pdf.Objects.PdfObjectId id) { }
+        public AdCodicem.Pdf.Objects.PdfObject GetObject(int number) { }
+        public static AdCodicem.Pdf.Documents.PdfDocument Open(System.IO.Stream stream, AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
+        public static AdCodicem.Pdf.Documents.PdfDocument Open(System.ReadOnlyMemory<byte> bytes, AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
+        public static AdCodicem.Pdf.Documents.PdfDocument Open(string path, AdCodicem.Pdf.Documents.PdfReaderOptions? options = null) { }
+        public static AdCodicem.Pdf.Documents.PdfDocument Open(AdCodicem.Pdf.IO.PdfFileSource source, AdCodicem.Pdf.Documents.PdfReaderOptions? options, bool ownsSource) { }
+    }
+    public sealed class PdfReaderLimits : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderLimits>
+    {
+        public PdfReaderLimits() { }
+        public int MaxContentCheckLength { get; init; }
+        public int MaxDecodedStreamLength { get; init; }
+        public int MaxFilterChainLength { get; init; }
+        public int MaxIndexEntries { get; init; }
+        public int MaxNestedLoads { get; init; }
+        public int MaxNestingDepth { get; init; }
+        public int MaxObjectLength { get; init; }
+        public int MaxObjectStreamDecodePasses { get; init; }
+        public int MaxRebuildReadPasses { get; init; }
+        public int MaxStreamLength { get; init; }
+        public int MaxTrailerLength { get; init; }
+        public int MaxXRefSectionCount { get; init; }
+        public int MaxXRefSectionLength { get; init; }
+        public static AdCodicem.Pdf.Documents.PdfReaderLimits Default { get; }
+        public static AdCodicem.Pdf.Documents.PdfReaderLimits Unbounded { get; }
+    }
+    public sealed class PdfReaderOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderOptions>
+    {
+        public PdfReaderOptions() { }
+        public int DiagnosticCapacity { get; init; }
+        public AdCodicem.Pdf.Documents.PdfReaderLimits Limits { get; init; }
+        public int ObjectCacheCapacity { get; init; }
+        public bool ThrowOnEncrypted { get; init; }
+        public bool ThrowOnLimit { get; init; }
+        public static AdCodicem.Pdf.Documents.PdfReaderOptions Default { get; }
+    }
+}
+namespace AdCodicem.Pdf.IO
+{
+    public abstract class PdfFileSource : System.IDisposable
+    {
+        protected PdfFileSource() { }
+        public abstract long Length { get; }
+        public void Dispose() { }
+        protected virtual void Dispose(bool disposing) { }
+        public abstract int Read(long offset, System.Span<byte> buffer);
+        public static AdCodicem.Pdf.IO.PdfFileSource FromFile(string path) { }
+        public static AdCodicem.Pdf.IO.PdfFileSource FromMemory(System.ReadOnlyMemory<byte> data) { }
+        public static AdCodicem.Pdf.IO.PdfFileSource FromStream(System.IO.Stream stream) { }
+    }
+}
+namespace AdCodicem.Pdf.Objects
+{
+    public interface IPdfObjectSource
+    {
+        AdCodicem.Pdf.Objects.PdfObject GetObject(AdCodicem.Pdf.Objects.PdfObjectId id);
+    }
+    public sealed class PdfArray : AdCodicem.Pdf.Objects.PdfObject, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Objects.PdfObject>, System.Collections.Generic.IReadOnlyCollection<AdCodicem.Pdf.Objects.PdfObject>, System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Objects.PdfObject>, System.Collections.IEnumerable
+    {
+        public PdfArray() { }
+        public PdfArray(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Objects.PdfObject> items) { }
+        public PdfArray(int capacity) { }
+        public int Count { get; }
+        public AdCodicem.Pdf.Objects.PdfObject this[int index] { get; }
+        public void Add(AdCodicem.Pdf.Objects.PdfObject item) { }
+        public void Clear() { }
+        public System.Collections.Generic.List<AdCodicem.Pdf.Objects.PdfObject>.Enumerator GetEnumerator() { }
+        public void Insert(int index, AdCodicem.Pdf.Objects.PdfObject item) { }
+        public void RemoveAt(int index) { }
+        public AdCodicem.Pdf.Objects.PdfObject Resolved(int index) { }
+        public void Set(int index, AdCodicem.Pdf.Objects.PdfObject item) { }
+        public override string ToString() { }
+    }
+    public sealed class PdfBoolean : AdCodicem.Pdf.Objects.PdfObject
+    {
+        public static readonly AdCodicem.Pdf.Objects.PdfBoolean False;
+        public static readonly AdCodicem.Pdf.Objects.PdfBoolean True;
+        public bool Value { get; }
+        public override string ToString() { }
+        public static AdCodicem.Pdf.Objects.PdfBoolean Get(bool value) { }
+    }
+    public sealed class PdfDictionary : AdCodicem.Pdf.Objects.PdfObject, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<AdCodicem.Pdf.Objects.PdfName, AdCodicem.Pdf.Objects.PdfObject>>, System.Collections.IEnumerable
+    {
+        public PdfDictionary() { }
+        public PdfDictionary(int capacity) { }
+        public int Count { get; }
+        public AdCodicem.Pdf.Objects.PdfObject? this[AdCodicem.Pdf.Objects.PdfName key] { get; }
+        public System.Collections.Generic.Dictionary<AdCodicem.Pdf.Objects.PdfName, AdCodicem.Pdf.Objects.PdfObject>.KeyCollection Keys { get; }
+        public bool ContainsKey(AdCodicem.Pdf.Objects.PdfName key) { }
+        public System.Collections.Generic.Dictionary<AdCodicem.Pdf.Objects.PdfName, AdCodicem.Pdf.Objects.PdfObject>.Enumerator GetEnumerator() { }
+        public bool Remove(AdCodicem.Pdf.Objects.PdfName key) { }
+        public void Set(AdCodicem.Pdf.Objects.PdfName key, AdCodicem.Pdf.Objects.PdfObject value) { }
+        public override string ToString() { }
+        public bool TryGetValue(AdCodicem.Pdf.Objects.PdfName key, out AdCodicem.Pdf.Objects.PdfObject value) { }
+    }
+    public sealed class PdfInteger : AdCodicem.Pdf.Objects.PdfObject
+    {
+        public static readonly AdCodicem.Pdf.Objects.PdfInteger Zero;
+        public long Value { get; }
+        public override string ToString() { }
+        public static AdCodicem.Pdf.Objects.PdfInteger Create(long value) { }
+    }
+    public sealed class PdfName : AdCodicem.Pdf.Objects.PdfObject, System.IEquatable<AdCodicem.Pdf.Objects.PdfName>
+    {
+        public static readonly AdCodicem.Pdf.Objects.PdfName ASCII85Decode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName ASCIIHexDecode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Annots;
+        public static readonly AdCodicem.Pdf.Objects.PdfName BitsPerComponent;
+        public static readonly AdCodicem.Pdf.Objects.PdfName CCITTFaxDecode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Catalog;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Colors;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Columns;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Contents;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Count;
+        public static readonly AdCodicem.Pdf.Objects.PdfName CropBox;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Crypt;
+        public static readonly AdCodicem.Pdf.Objects.PdfName DCTDecode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName DecodeParms;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Dests;
+        public static readonly AdCodicem.Pdf.Objects.PdfName EarlyChange;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Encrypt;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Extends;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Filter;
+        public static readonly AdCodicem.Pdf.Objects.PdfName First;
+        public static readonly AdCodicem.Pdf.Objects.PdfName FlateDecode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Font;
+        public static readonly AdCodicem.Pdf.Objects.PdfName ID;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Index;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Info;
+        public static readonly AdCodicem.Pdf.Objects.PdfName JBIG2Decode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName JPXDecode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Kids;
+        public static readonly AdCodicem.Pdf.Objects.PdfName LZWDecode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Lang;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Length;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Length1;
+        public static readonly AdCodicem.Pdf.Objects.PdfName MarkInfo;
+        public static readonly AdCodicem.Pdf.Objects.PdfName MediaBox;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Metadata;
+        public static readonly AdCodicem.Pdf.Objects.PdfName N;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Names;
+        public static readonly AdCodicem.Pdf.Objects.PdfName ObjStm;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Outlines;
+        public static readonly AdCodicem.Pdf.Objects.PdfName OutputIntents;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Page;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Pages;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Parent;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Predictor;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Prev;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Resources;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Root;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Rotate;
+        public static readonly AdCodicem.Pdf.Objects.PdfName RunLengthDecode;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Size;
+        public static readonly AdCodicem.Pdf.Objects.PdfName StructTreeRoot;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Subtype;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Type;
+        public static readonly AdCodicem.Pdf.Objects.PdfName Version;
+        public static readonly AdCodicem.Pdf.Objects.PdfName W;
+        public static readonly AdCodicem.Pdf.Objects.PdfName XObject;
+        public static readonly AdCodicem.Pdf.Objects.PdfName XRef;
+        public static readonly AdCodicem.Pdf.Objects.PdfName XRefStm;
+        public string Value { get; }
+        public bool Equals(AdCodicem.Pdf.Objects.PdfName? other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public static AdCodicem.Pdf.Objects.PdfName Get(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Objects.PdfName? left, AdCodicem.Pdf.Objects.PdfName? right) { }
+        public static bool operator ==(AdCodicem.Pdf.Objects.PdfName? left, AdCodicem.Pdf.Objects.PdfName? right) { }
+    }
+    public sealed class PdfNull : AdCodicem.Pdf.Objects.PdfObject
+    {
+        public static readonly AdCodicem.Pdf.Objects.PdfNull Instance;
+        public override string ToString() { }
+    }
+    public abstract class PdfObject
+    {
+        public virtual AdCodicem.Pdf.Objects.PdfObject Resolve() { }
+    }
+    public static class PdfObjectExtensions
+    {
+        public static AdCodicem.Pdf.Objects.PdfArray? AsArray(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static bool? AsBoolean(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static AdCodicem.Pdf.Objects.PdfDictionary? AsDictionary(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static long? AsInteger(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static AdCodicem.Pdf.Objects.PdfName? AsName(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static double? AsNumber(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static AdCodicem.Pdf.Objects.PdfStream? AsStream(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static AdCodicem.Pdf.Objects.PdfString? AsString(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static string? AsText(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+        public static AdCodicem.Pdf.Objects.PdfObject? Get(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static AdCodicem.Pdf.Objects.PdfArray? GetArray(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static bool GetBoolean(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key, bool defaultValue) { }
+        public static AdCodicem.Pdf.Objects.PdfDictionary? GetDictionary(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static long? GetInteger(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static long GetInteger(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key, long defaultValue) { }
+        public static AdCodicem.Pdf.Objects.PdfName? GetName(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static double? GetNumber(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static double GetNumber(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key, double defaultValue) { }
+        public static AdCodicem.Pdf.Objects.PdfObject? GetRaw(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static AdCodicem.Pdf.Objects.PdfStream? GetStream(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static string? GetText(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName key) { }
+        public static bool IsOfType(this AdCodicem.Pdf.Objects.PdfDictionary? dictionary, AdCodicem.Pdf.Objects.PdfName type) { }
+        public static AdCodicem.Pdf.Objects.PdfObject? Resolved(this AdCodicem.Pdf.Objects.PdfObject? value) { }
+    }
+    public readonly struct PdfObjectId : System.IEquatable<AdCodicem.Pdf.Objects.PdfObjectId>
+    {
+        public PdfObjectId(int Number, int Generation = 0) { }
+        public int Generation { get; init; }
+        public bool IsEmpty { get; }
+        public int Number { get; init; }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+    }
+    public sealed class PdfReal : AdCodicem.Pdf.Objects.PdfObject
+    {
+        public static readonly AdCodicem.Pdf.Objects.PdfReal Zero;
+        public PdfReal(double value) { }
+        public double Value { get; }
+        public override string ToString() { }
+    }
+    public sealed class PdfReference : AdCodicem.Pdf.Objects.PdfObject
+    {
+        public PdfReference(AdCodicem.Pdf.Objects.PdfObjectId id, AdCodicem.Pdf.Objects.IPdfObjectSource? source = null) { }
+        public AdCodicem.Pdf.Objects.PdfObjectId Id { get; }
+        public AdCodicem.Pdf.Objects.IPdfObjectSource? Source { get; }
+        public override AdCodicem.Pdf.Objects.PdfObject Resolve() { }
+        public override string ToString() { }
+    }
+    public sealed class PdfStream : AdCodicem.Pdf.Objects.PdfObject
+    {
+        public PdfStream(AdCodicem.Pdf.Objects.PdfDictionary dictionary, AdCodicem.Pdf.Objects.PdfStreamData data) { }
+        public AdCodicem.Pdf.Objects.PdfStreamData Data { get; }
+        public AdCodicem.Pdf.Objects.PdfDictionary Dictionary { get; }
+        public int RawLength { get; }
+        public System.ReadOnlyMemory<byte> GetRawBytes() { }
+        public override string ToString() { }
+    }
+    public abstract class PdfStreamData
+    {
+        protected PdfStreamData() { }
+        public abstract int Length { get; }
+        public virtual long Position { get; }
+        public abstract System.ReadOnlyMemory<byte> GetBytes();
+        public static AdCodicem.Pdf.Objects.PdfStreamData FromMemory(System.ReadOnlyMemory<byte> bytes) { }
+    }
+    public static class PdfStreamDecodingExtensions
+    {
+        public static System.ReadOnlyMemory<byte> Decode(this AdCodicem.Pdf.Objects.PdfStream stream, AdCodicem.Pdf.Diagnostics.PdfDiagnostics? diagnostics = null) { }
+        public static bool HasImageFilter(this AdCodicem.Pdf.Objects.PdfStream stream) { }
+    }
+    public sealed class PdfString : AdCodicem.Pdf.Objects.PdfObject
+    {
+        public PdfString(System.ReadOnlyMemory<byte> bytes, bool hexadecimal = false) { }
+        public System.ReadOnlyMemory<byte> Bytes { get; }
+        public bool IsHexadecimal { get; }
+        public int Length { get; }
+        public override string ToString() { }
+        public string ToText() { }
+        public static AdCodicem.Pdf.Objects.PdfString FromText(string text) { }
+    }
+}
+namespace AdCodicem.Pdf.Validation
+{
+    public sealed class PdfValidationFinding : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationFinding>
+    {
+        public AdCodicem.Pdf.Validation.PdfValidationLocation Location { get; }
+        public string Message { get; }
+        public string? Remedy { get; }
+        public string RuleId { get; }
+        public AdCodicem.Pdf.Validation.PdfValidationSeverity Severity { get; }
+        public override string ToString() { }
+    }
+    public readonly struct PdfValidationLocation : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationLocation>
+    {
+        public bool IsDocument { get; }
+        public AdCodicem.Pdf.Objects.PdfObjectId? Object { get; }
+        public int? PageIndex { get; }
+        public long? Position { get; }
+        public override string ToString() { }
+    }
+    public sealed class PdfValidationReport
+    {
+        public int ErrorCount { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Validation.PdfValidationFinding> Findings { get; }
+        public bool HasErrors { get; }
+        public bool HasWarnings { get; }
+        public int InformationCount { get; }
+        public string ProfileName { get; }
+        public int ProfileVersion { get; }
+        public System.Collections.Generic.IReadOnlyList<string> SkippedRuleIds { get; }
+        public int SuppressedCount { get; }
+        public int WarningCount { get; }
+        public bool Contains(string ruleId) { }
+        public override string ToString() { }
+        public void WriteJson(System.IO.Stream stream) { }
+        public void WriteJson(System.Text.Json.Utf8JsonWriter writer) { }
+    }
+    public static class PdfValidationRuleIds
+    {
+        public const string AnnotationWidgetFieldMissing = "annotation.widget-field-missing";
+        public const string DestinationNameUnresolved = "destination.name-unresolved";
+        public const string DestinationTargetInvalid = "destination.target-invalid";
+        public const string FileEofMissing = "file.eof-missing";
+        public const string FileHeaderMissing = "file.header-missing";
+        public const string FileHeaderOffset = "file.header-offset";
+        public const string FileHeaderVersionInvalid = "file.header-version-invalid";
+        public const string FileRootDirect = "file.root-direct";
+        public const string FileRootInvalid = "file.root-invalid";
+        public const string FileSizeWrong = "file.size-wrong";
+        public const string FileStartXRefMissing = "file.startxref-missing";
+        public const string FileStartXRefWrong = "file.startxref-wrong";
+        public const string FileTrailerMalformed = "file.trailer-malformed";
+        public const string FileTrailerMissing = "file.trailer-missing";
+        public const string FileTrailerValueWrong = "file.trailer-value-wrong";
+        public const string FontDescriptorMismatch = "font.descriptor-mismatch";
+        public const string FontEncodingInvalid = "font.encoding-invalid";
+        public const string FontMetricsMissing = "font.metrics-missing";
+        public const string FontNotEmbedded = "font.not-embedded";
+        public const string FontSubtypeInvalid = "font.subtype-invalid";
+        public const string FontUnicodeUnmapped = "font.unicode-unmapped";
+        public const string FontWidthsMismatch = "font.widths-mismatch";
+        public const string MetadataDateMalformed = "metadata.date-malformed";
+        public const string MetadataIdInvalid = "metadata.id-invalid";
+        public const string MetadataIdMissing = "metadata.id-missing";
+        public const string ObjectEndObjMissing = "object.endobj-missing";
+        public const string ObjectKeyDeprecated = "object.key-deprecated";
+        public const string ObjectKeyMissing = "object.key-missing";
+        public const string ObjectNameNullCharacter = "object.name-null-character";
+        public const string ObjectReferenceChainUnresolved = "object.reference-chain-unresolved";
+        public const string ObjectReferenceMissing = "object.reference-missing";
+        public const string ObjectTypeValueWrong = "object.type-value-wrong";
+        public const string ObjectValueTypeWrong = "object.value-type-wrong";
+        public const string PageTreeCountMismatch = "page-tree.count-mismatch";
+        public const string PageTreeCycle = "page-tree.cycle";
+        public const string PageTreeKidInvalid = "page-tree.kid-invalid";
+        public const string PageTreeKidsMissing = "page-tree.kids-missing";
+        public const string PageTreeMediaBoxInvalid = "page-tree.mediabox-invalid";
+        public const string PageTreeNodeRepeated = "page-tree.node-repeated";
+        public const string PageTreePageOrphaned = "page-tree.page-orphaned";
+        public const string PageTreeParentWrong = "page-tree.parent-wrong";
+        public const string PageTreeResourcesMissing = "page-tree.resources-missing";
+        public const string SecurityEncryptionIncoherent = "security.encryption-incoherent";
+        public const string SecurityEncryptionInvalid = "security.encryption-invalid";
+        public const string SecurityHandlerUnknown = "security.handler-unknown";
+        public const string SecurityPermissionsInvalid = "security.permissions-invalid";
+        public const string StreamCheckedInPart = "stream.checked-in-part";
+        public const string StreamDataLost = "stream.data-lost";
+        public const string StreamDataMalformed = "stream.data-malformed";
+        public const string StreamDecodeParmsMismatch = "stream.decode-parms-mismatch";
+        public const string StreamEndStreamMissing = "stream.endstream-missing";
+        public const string StreamEndUnconfirmed = "stream.end-unconfirmed";
+        public const string StreamImageEntryWrong = "stream.image-entry-wrong";
+        public const string StreamKeywordEolWrong = "stream.keyword-eol-wrong";
+        public const string StreamLengthWrong = "stream.length-wrong";
+        public const string XRefChainEmpty = "xref.chain-empty";
+        public const string XRefChainLoop = "xref.chain-loop";
+        public const string XRefCheckedInPart = "xref.checked-in-part";
+        public const string XRefEntryBroken = "xref.entry-broken";
+        public const string XRefEntryShifted = "xref.entry-shifted";
+        public const string XRefEntryTypeReserved = "xref.entry-type-reserved";
+        public const string XRefEntryUnconfirmed = "xref.entry-unconfirmed";
+        public const string XRefEntryWidthWrong = "xref.entry-width-wrong";
+        public const string XRefGenerationMismatch = "xref.generation-mismatch";
+        public const string XRefHybridStreamStale = "xref.hybrid-stream-stale";
+        public const string XRefHybridStreamWrong = "xref.hybrid-stream-wrong";
+        public const string XRefObjectPastSize = "xref.object-past-size";
+        public const string XRefObjectStreamBroken = "xref.object-stream-broken";
+        public const string XRefObjectStreamCircular = "xref.object-stream-circular";
+        public const string XRefObjectStreamValueWrong = "xref.object-stream-value-wrong";
+        public const string XRefOffsetImprecise = "xref.offset-imprecise";
+        public const string XRefSectionMalformed = "xref.section-malformed";
+        public const string XRefSectionNotFound = "xref.section-not-found";
+        public const string XRefSectionShifted = "xref.section-shifted";
+        public const string XRefSectionUnconfirmed = "xref.section-unconfirmed";
+        public const string XRefSubsectionMissing = "xref.subsection-missing";
+    }
+    public enum PdfValidationSeverity
+    {
+        Information = 0,
+        Warning = 1,
+        Error = 2,
+    }
+    public sealed class PdfValidator
+    {
+        public PdfValidator(AdCodicem.Pdf.Validation.PdfValidatorOptions? options = null) { }
+        public AdCodicem.Pdf.Validation.PdfValidatorOptions Options { get; }
+        public AdCodicem.Pdf.Validation.PdfValidationReport Validate(AdCodicem.Pdf.Documents.PdfDocument document) { }
+    }
+    public sealed class PdfValidatorOptions : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidatorOptions>
+    {
+        public PdfValidatorOptions() { }
+        public int FindingCapacity { get; init; }
+        public bool IncludeContentRules { get; init; }
+        public AdCodicem.Pdf.Validation.ValidationProfile Profile { get; init; }
+        public static AdCodicem.Pdf.Validation.PdfValidatorOptions Default { get; }
+    }
+    public sealed class ValidationProfile
+    {
+        public System.Collections.Generic.IReadOnlyList<string> ContentRuleIds { get; }
+        public string Name { get; }
+        public System.Collections.Generic.IReadOnlyList<string> RuleIds { get; }
+        public int Version { get; }
+        public static AdCodicem.Pdf.Validation.ValidationProfile Structural { get; }
+        public override string ToString() { }
+    }
+}

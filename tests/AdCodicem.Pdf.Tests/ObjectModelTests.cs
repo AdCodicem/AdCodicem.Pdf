@@ -49,18 +49,23 @@ public class ObjectModelTests
     }
 
     [Fact]
-    public void A_dictionary_entry_set_to_null_is_removed()
+    public void A_dictionary_entry_is_set_and_removed_through_methods_its_indexer_only_reads()
     {
         var dictionary = new PdfDictionary(capacity: 2);
-        dictionary[PdfName.Type] = PdfName.Get("Font");
-        dictionary[PdfName.Length] = PdfInteger.Create(4);
+        dictionary.Set(PdfName.Type, PdfName.Get("Font"));
+        dictionary.Set(PdfName.Length, PdfInteger.Create(4));
 
-        dictionary[PdfName.Length] = null;
+        dictionary.Remove(PdfName.Length).Should().BeTrue();
 
         dictionary.Count.Should().Be(1);
+        dictionary[PdfName.Length].Should().BeNull("an entry the dictionary lacks reads as null");
+        dictionary[PdfName.Type].Should().Be(PdfName.Get("Font"));
         dictionary.Remove(PdfName.Type).Should().BeTrue();
         dictionary.Remove(PdfName.Type).Should().BeFalse();
-        FluentActions.Invoking(() => dictionary[null!] = PdfNull.Instance).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => dictionary.Set(null!, PdfNull.Instance)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => dictionary.Set(PdfName.Type, null!)).Should().Throw<ArgumentNullException>();
+        typeof(PdfDictionary).GetProperty("Item")!.CanWrite.Should().BeFalse("an entry is changed one way, as an array's is (#191)");
+        typeof(PdfArray).GetProperty("Item")!.CanWrite.Should().BeFalse();
     }
 
     [Fact]
@@ -94,8 +99,8 @@ public class ObjectModelTests
     public void A_name_of_megabytes_and_what_it_types_describe_themselves_in_a_few_hundred_characters()
     {
         var name = PdfName.Get(new string('A', 4 * 1024 * 1024));
-        var dictionary = new PdfDictionary { [PdfName.Type] = name };
-        var stream = new PdfStream(new PdfDictionary { [PdfName.Subtype] = name }, PdfStreamData.FromMemory(new byte[1]));
+        var dictionary = Dictionaries.Of((PdfName.Type, name));
+        var stream = new PdfStream(Dictionaries.Of((PdfName.Subtype, name)), PdfStreamData.FromMemory(new byte[1]));
         var quote = "/" + new string('A', 127) + " (the first 127 of 4194304 bytes)";
 
         // Warmed up first: what is measured is the describing, not the first call's own costs. Measured as the least of three
@@ -548,6 +553,8 @@ public class ObjectModelTests
 
         new PdfException("outer", cause).InnerException.Should().BeSameAs(cause);
         new PdfFormatException("outer", cause).InnerException.Should().BeSameAs(cause);
+        new PdfEncryptedException("outer", cause).InnerException.Should().BeSameAs(cause);
+        new PdfEncryptedException("outer", cause).Message.Should().Be("outer");
     }
 
     /// <summary>

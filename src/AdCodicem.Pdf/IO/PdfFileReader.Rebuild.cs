@@ -597,7 +597,7 @@ internal sealed partial class PdfFileReader
             // The white space and comments after the keyword are skipped once, for the parse to start past them and for
             // a note to name where its value starts.
             var parser = new PdfObjectParser(
-                window.Memory, position, this, _pending, endsData: !cut, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth, guard: _guard);
+                window.Memory, position, _referenceSource, _pending, endsData: !cut, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth, guard: _guard);
             var keyword = position - TrailerKeyword.Length;
             var valueStart = ValueStart(window.Memory.Span);
             parser.Position = valueStart;
@@ -704,7 +704,7 @@ internal sealed partial class PdfFileReader
             using var window = _source.GetWindow(position, windowSize);
             var cut = window.Length == windowSize && position + window.Length < _source.Length;
             parser = new PdfObjectParser(
-                window.Memory, position, this, null, endsData: !cut, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth, guard: _guard,
+                window.Memory, position, _referenceSource, null, endsData: !cut, fileEdge: this, readsStreams: false, maxDepth: MaxNestingDepth, guard: _guard,
                 guardEdge: windowSize >= maxWindow);
             read = parser.TryReadIndirectObject(out _, out value);
 
@@ -1834,7 +1834,7 @@ internal sealed partial class PdfFileReader
         // takes another object says so. A /Root a guard hid — one the trailer lacks where a guard cut a trailer, or names an
         // object a guard left out of the index — is the guard's, whose report stands for it (ADR 34, #423).
         var rootHidden = RootHiddenByGuard();
-        Trailer.Set(PdfName.Root, new PdfReference(new PdfObjectId(number, generation), this));
+        Trailer.Set(PdfName.Root, new PdfReference(new PdfObjectId(number, generation), _referenceSource));
 
         if (number == _catalogReportedAs)
         {

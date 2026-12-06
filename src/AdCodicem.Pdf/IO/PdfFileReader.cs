@@ -1161,7 +1161,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// Whether the document finished opening: <see cref="Structure"/> holds what the file showed then, and what the reader
     /// finds afterward — a rebuild run later — is kept apart from it.
     /// </summary>
-    private readonly bool _opened;
+    private bool _opened;
+
+    /// <summary>
+    /// What the references the reader parses resolve through: the document's own source, so that every read a reference
+    /// makes goes through the document (#191), or the reader itself when it reads for no document.
+    /// </summary>
+    private readonly IPdfObjectSource _referenceSource;
 
     /// <summary>
     /// Whether <see cref="SettleIndex"/> ran: it rebuilt the index, or found that no load can; either way no later load
@@ -1455,8 +1461,24 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     private bool _olderNumberedPast;
 
+    /// <summary>Initializes a reader for no document, its references resolving through it, and opens it.</summary>
     public PdfFileReader(
         PdfFileSource source, PdfDiagnostics diagnostics, PdfLimitGuard guard, int cacheCapacity, bool ownsSource)
+        : this(source, diagnostics, guard, cacheCapacity, ownsSource, referenceSource: null) =>
+        Open();
+
+    /// <summary>
+    /// Initializes a reader whose references resolve through <paramref name="referenceSource"/>, or through the reader when
+    /// it is null, without reading anything: <see cref="Open"/> reads the file. A document builds its reader so, giving it
+    /// its own source before a reference is parsed (#191).
+    /// </summary>
+    internal PdfFileReader(
+        PdfFileSource source,
+        PdfDiagnostics diagnostics,
+        PdfLimitGuard guard,
+        int cacheCapacity,
+        bool ownsSource,
+        IPdfObjectSource? referenceSource)
     {
         _source = source;
         _diagnostics = diagnostics;
@@ -1465,11 +1487,30 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _cacheCapacity = Math.Max(MinimumCacheCapacity, cacheCapacity);
         _cutCache = new(_cacheCapacity);
         _ownsSource = ownsSource;
+        _referenceSource = referenceSource ?? this;
+    }
 
+    /// <summary>
+    /// Opens the reader: indexes the file from its cross-reference sections, or rebuilds the index, and reads the catalog
+    /// and the version it declares. Called once, by the constructor that opens or by the document that built the reader.
+    /// </summary>
+    internal void Open()
+    {
         Initialize();
         Version = DeclaredVersion();
         _opened = true;
     }
+
+    /// <summary>
+    /// Gives the reader <paramref name="source"/> reads through, when it is a reader's or a document's: what a value read from
+    /// a file asks of the reader that read it, such as whether a guard left its object out (<see cref="LeftByGuard"/>).
+    /// </summary>
+    internal static PdfFileReader? Behind(IPdfObjectSource? source) => source switch
+    {
+        PdfFileReader reader => reader,
+        Documents.DocumentObjectSource objects => objects.Reader,
+        _ => null,
+    };
 
     /// <summary>Gets the trailer of the document, merged across the whole cross-reference chain.</summary>
     /// <remarks>
@@ -1482,7 +1523,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// Gets the version the file declares, such as <c>1.7</c>: its header's, or its catalog's <c>/Version</c> when that
     /// is later; null when its header names none.
     /// </summary>
-    public string? Version { get; }
+    public string? Version { get; private set; }
 
     /// <summary>Gets a value indicating whether the index had to be rebuilt.</summary>
     public bool WasRepaired => _repaired;
@@ -2044,7 +2085,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         // it (#173).
         if (report && read is PdfReference)
         {
-            ((IPdfReferenceChainObserver)this).ChainCut(new PdfReference(id, this));
+            ((IPdfReferenceChainObserver)this).ChainCut(new PdfReference(id, _referenceSource));
         }
 
         return read;

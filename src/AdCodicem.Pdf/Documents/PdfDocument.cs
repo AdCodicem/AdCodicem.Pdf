@@ -62,10 +62,14 @@ public sealed class PdfDocument : IDisposable
     private readonly PdfFileReader _reader;
     private bool _disposed;
 
-    private PdfDocument(PdfFileReader reader, PdfDiagnostics diagnostics)
+    /// <summary>
+    /// Builds the document over a reader that has not read anything yet, whose references resolve through the document from
+    /// the first one parsed (#191): <see cref="PdfFileReader.Open"/> then reads the file.
+    /// </summary>
+    private PdfDocument(PdfFileSource source, PdfDiagnostics diagnostics, PdfLimitGuard guard, int cacheCapacity, bool ownsSource)
     {
-        _reader = reader;
         Diagnostics = diagnostics;
+        _reader = new PdfFileReader(source, diagnostics, guard, cacheCapacity, ownsSource, new DocumentObjectSource(this));
     }
 
     /// <summary>Gets what the reader noticed while opening and reading the document.</summary>
@@ -295,7 +299,7 @@ public sealed class PdfDocument : IDisposable
 
         var diagnostics = new PdfDiagnostics { Capacity = options.DiagnosticCapacity };
         var guard = new PdfLimitGuard(options.Limits, options.ThrowOnLimit, diagnostics);
-        PdfFileReader reader;
+        PdfDocument document;
 
         try
         {
@@ -304,12 +308,13 @@ public sealed class PdfDocument : IDisposable
                 throw new PdfFormatException("The input is empty.");
             }
 
-            reader = new PdfFileReader(source, diagnostics, guard, options.ObjectCacheCapacity, ownsSource);
+            document = new PdfDocument(source, diagnostics, guard, options.ObjectCacheCapacity, ownsSource);
+            document._reader.Open();
         }
         catch
         {
-            // Opening failed before a reader existed to own the source — an empty input, or a guard reached
-            // while indexing by a document opened to throw on one —, so the source is released here.
+            // Opening failed before the reader finished opening, so before a document could own the source — an empty
+            // input, or a guard reached while indexing by a document opened to throw on one —: the source is released here.
             if (ownsSource)
             {
                 source.Dispose();
@@ -318,17 +323,15 @@ public sealed class PdfDocument : IDisposable
             throw;
         }
 
-        if (reader.ObjectCount == 0)
+        if (document._reader.ObjectCount == 0)
         {
-            reader.Close();
+            document.Dispose();
             throw new PdfFormatException("No PDF object could be found in the input.");
         }
 
-        var document = new PdfDocument(reader, diagnostics);
-
         try
         {
-            reader.DecideEncryption();
+            document._reader.DecideEncryption();
         }
         catch
         {
@@ -352,6 +355,10 @@ public sealed class PdfDocument : IDisposable
     /// object the file does not define, and reads as null, which
     /// <see cref="PdfDiagnosticCodes.ObjectGenerationMismatch"/> reports. To read the object a number holds, whatever its
     /// generation, as <see cref="ObjectNumbers"/> lists them, use <see cref="GetObject(int)"/>.
+    /// <para>
+    /// Every reference read from the document resolves through this method (#191): <see cref="PdfReference.Resolve"/>, and
+    /// the accessors that resolve, read what it reads and throw what it throws, after <see cref="Dispose"/> too.
+    /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">

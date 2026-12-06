@@ -1993,6 +1993,35 @@ public class DocumentReaderTests
     }
 
     [Fact]
+    public void Every_reference_a_document_reads_resolves_through_one_source_that_reads_the_document()
+    {
+        // A table's trailer, an object written directly, a member of an object stream, and a /Root a rebuild sets: each
+        // reference carries the document's own source, never the reader behind it (#191).
+        using var packed = PdfDocument.Open(
+            new TestPdfBuilder()
+                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+                .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+                .BuildWithXRefStream(rootNumber: 1, compressedObjects: [1]));
+        using var rebuilt = PdfDocument.Open(SampleDocument().BuildClassic(rootNumber: 1, includeXRef: false));
+
+        rebuilt.WasRepaired.Should().BeTrue("a file without a table is rebuilt, and the rebuild sets the trailer's /Root");
+
+        foreach (var document in new[] { packed, rebuilt })
+        {
+            var root = document.Trailer.GetRaw(PdfName.Root).Should().BeOfType<PdfReference>().Subject;
+            var pages = document.Catalog.Required().GetRaw(PdfName.Pages).Should().BeOfType<PdfReference>().Subject;
+            var source = root.Source.Required();
+
+            pages.Source.Should().BeSameAs(source, "one document, one source");
+            source.GetType().Name.Should().NotBe("PdfFileReader", "a reference does not hand the reader out");
+            source.Should().NotBeAssignableTo<IDisposable>("no holder of a reference may close the document");
+            source.GetObject(root.Id).Should().BeSameAs(document.GetObject(root.Id), "the source reads what the document reads");
+            pages.Resolve().Should().BeSameAs(document.GetObject(pages.Id));
+        }
+    }
+
+    [Fact]
     public void Disposing_lets_go_of_what_the_document_kept_though_a_reference_taken_from_it_is_held()
     {
         var (held, cached, source) = OpenTakeAndDispose();

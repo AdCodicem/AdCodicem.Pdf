@@ -1056,7 +1056,7 @@ internal sealed partial class PdfFileReader
             var bounded = (long)window.Length - position > bound;
             var cut = windowFull || bounded;
             var held = bounded ? window[..(position + bound)] : window;
-            var parser = new PdfObjectParser(held, absolute, this, _pending, this, endsData: !cut, maxDepth: MaxNestingDepth, guard: _guard);
+            var parser = new PdfObjectParser(held, absolute, _referenceSource, _pending, this, endsData: !cut, maxDepth: MaxNestingDepth, guard: _guard);
             parser.Position = position;
             var parsed = parser.ParseObject();
 
