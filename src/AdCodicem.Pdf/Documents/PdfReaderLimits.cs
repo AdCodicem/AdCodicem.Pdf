@@ -334,8 +334,9 @@ public sealed record PdfReaderLimits
     /// The reader keeps the object streams it decoded within a budget of 32 MB, and the one it decoded last whatever its
     /// size: a stream it let go is decoded again when one of its objects is read again. The library's own walks of a
     /// document weigh what they decode: the search for a catalog, which a <c>/Root</c> that leads to none sets off as the
-    /// document opens or as a rebuild of its index finishes, and a validation's rules
-    /// (<see cref="Validation.PdfValidator.Validate"/>). During one walk, a nested one counted with it, the object streams it
+    /// document opens or as a rebuild of its index finishes, a validation's rules
+    /// (<see cref="Validation.PdfValidator.Validate"/>), and a save (<see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>).
+    /// During one walk, a nested one counted with it, the object streams it
     /// decoded and the reader let go may be decoded again, together, up to this many times what their first decodings in
     /// that walk weighed — their decoded data, and their headers' tables. Past it, every object a stream the walk decoded
     /// and the reader let go holds reads as null until the walk ends, as an object a guard cut, and the walk goes on. A
@@ -347,7 +348,9 @@ public sealed record PdfReaderLimits
     /// them again within another walk, nor once a load rebuilt the index on the way, whose own search for a catalog takes
     /// over. What reads as null for the guard is not kept. An object whose load read through it is kept until the walk ends
     /// only, and an object stream whose decoding did is not kept at all, nor decoded again before the walk ends, so that
-    /// your own reads, once the walk is done, read the objects whole; and the budget starts again with the next walk.
+    /// your own reads, once the walk is done, read the objects whole; and the budget starts again with the next walk. A save
+    /// does not go on past it: an object it would read as null is not what the file holds, and the save throws
+    /// <see cref="Diagnostics.PdfLimitExceededException"/> at the first such read.
     /// </para>
     /// <para>
     /// A rebuild of the index takes in what the object streams hold by rounds, each of which loads every object the file

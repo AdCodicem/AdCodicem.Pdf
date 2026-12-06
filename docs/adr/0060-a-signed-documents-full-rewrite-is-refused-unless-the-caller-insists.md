@@ -1,0 +1,70 @@
+# 60. A signed document's full rewrite is refused unless the caller insists
+
+Date: 2026-12-06
+
+## Status
+
+Accepted on 2026-12-06, by the maintainer, with M03's save API ([#601]): the exception, the option and its default were
+settled with the API sketch of `docs/milestones/M03.md`, *The public API settled on 2026-12-06*. Implemented by
+`PdfSignatureInvalidationException`, `PdfSaveOptions.AllowInvalidatingSignatures`, the diagnostic code
+`write.signature-invalidated` and the internal `SignatureFinder`, and documented in
+`docs/website/docs/reference/saving.md`.
+
+## Context
+
+A signature covers the bytes of the file it signed, named by its `/ByteRange` (ISO 32000-1, 12.8.1). A full rewrite
+renumbers the objects and writes every byte anew: whatever it keeps of the content, each signature it carries over
+covers bytes that are no longer there, and every validator reports it broken. An incremental update appends a revision
+and leaves the signed bytes as they are, which is how ISO 32000 expects a signed file to change (slice 6).
+
+The library's callers assemble case files, many of whose pieces are signed — a notice, a contract, a court decision.
+Saving such a file in full by accident, because `Save` defaults to a full rewrite, would break what the file is worth,
+silently if nothing said so. Yet a caller may want exactly that: a copy whose signatures need no longer hold, or a file
+whose signatures were broken already.
+
+## Decision
+
+- A full rewrite looks for signatures before it writes a byte, in the file as it was read, whatever the change set
+  holds: a rewrite invalidates what signs the file's bytes, whether an edit took its field out of the form or not, and a
+  value of the caller's signs none of them. It looks at the fields of `/AcroForm /Fields` whose type, their own
+  or the nearest ancestor's, is `/Sig` and whose `/V` is a dictionary giving a `/ByteRange` of four integers, walked with
+  a stack of their own, each field and each array of kids entered twice at most — the corpus holds a widget that is its
+  own `/Parent` —, then the dictionaries
+  of the catalog's `/Perms`, signed alike, that no field holds already, the document's MDP and usage rights; a signature
+  dictionary named twice is counted once. A field
+  with no value, or a value whose `/ByteRange` is not four integers — a signing tool's placeholder —, signs nothing.
+- Where it finds one, it throws `PdfSignatureInvalidationException`, a `PdfException`, whose message counts them, names
+  the first, and names `PdfSaveOptions.AllowInvalidatingSignatures`; nothing is written.
+- With `AllowInvalidatingSignatures`, false by default, the rewrite proceeds and reports each signature it breaks as
+  `write.signature-invalidated`, a conformance loss, in `PdfSaveResult.Diagnostics`, one diagnostic each, naming the
+  field's object or the `/Perms` entry.
+- The detection is internal and minimal: M04 makes signatures a public model, and classifies an update's changes against
+  their permissions.
+
+## Rejected alternatives
+
+- **Rewriting with a diagnostic only.** The default would break signatures without the caller deciding to, and a
+  diagnostic in a result the caller may not read is not a decision: invariant 7 asks a loss to be explicit, not merely
+  recorded.
+- **Switching to an incremental update by itself.** The caller asked for one thing and would get another, whose output
+  — the whole original plus a revision — differs in size and in what it keeps; and until slice 6 there is no update to
+  switch to.
+- **A save mode of its own, `FullRewriteInvalidatingSignatures`.** It ties a permission to a mode, where slice 6's update
+  needs none; an option says what the caller consents to, whatever the mode.
+- **Counting one diagnostic for all signatures.** A caller who allowed the loss still needs to know which signatures it
+  lost, the usage rights a viewer will refuse among them.
+
+## Consequences
+
+- `Save` of a signed document throws under the default options: a caller saving third-party files in full handles the
+  exception, or sets the option knowingly.
+- The look costs a walk of the field tree before the first byte is written, bounded by the fields the file holds, each
+  entered once, or twice where it was first entered not inheriting `/Sig` and later inheriting it, so that the order of
+  the walk decides nothing; arrays of kids alike, so that fields sharing one push its entries twice at most. An indirect
+  field is known by its number before it is read, so that one named again and again costs no read past its second, and
+  an indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements — is read once, what it
+  gave kept by its number: the walk's reads are bounded as its entries are, whatever the reader's cache holds. It runs
+  within the save's walk of the document, whose object streams decoded again are bounded as the rewrite's are.
+- When slice 6 adds `PdfSaveMode.Incremental`, the refusal's message names it as the save that keeps the signatures.
+
+[#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601

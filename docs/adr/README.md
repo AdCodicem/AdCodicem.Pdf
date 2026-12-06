@@ -66,6 +66,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [57](0057-content-rules-are-skippable-and-bounded-across-a-document.md) | Content rules are skippable, and bounded across a document | — |
 | [58](0058-pdfobject-is-closed.md) | `PdfObject` is closed | — |
 | [59](0059-the-change-set-and-read-only-objects.md) | Edits go into a change set, and objects read from a file are read-only | — |
+| [60](0060-a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists.md) | A signed document's full rewrite is refused unless the caller insists | — |
 | [61](0061-long-operations-take-a-token-and-report-their-progress.md) | Long operations take a token and report their progress | — |
 
 ## Decisions too small for a record of their own

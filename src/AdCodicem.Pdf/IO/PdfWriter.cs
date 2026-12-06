@@ -170,6 +170,9 @@ internal sealed class PdfWriter : IDisposable
     }
 
     /// <summary>Writes the indirect object <paramref name="id"/>, whose value is <paramref name="value"/>.</summary>
+    /// <param name="id">The object's number, reserved.</param>
+    /// <param name="value">The object's value.</param>
+    /// <param name="map">What gives each reference the value holds its identifier in the file written; null to write them as they are.</param>
     /// <exception cref="ArgumentException"><paramref name="value"/> is a stream, which <see cref="BeginStream"/> writes.</exception>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
@@ -177,7 +180,7 @@ internal sealed class PdfWriter : IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The value holds a value no file holds.</exception>
-    public void WriteObject(PdfObjectId id, PdfObject value)
+    public void WriteObject(PdfObjectId id, PdfObject value, IPdfReferenceMap? map = null)
     {
         ArgumentNullException.ThrowIfNull(value);
 
@@ -188,7 +191,29 @@ internal sealed class PdfWriter : IDisposable
 
         CheckObject(id);
         StartObject(id);
-        _serializer.Write(value, _output);
+        _serializer.Write(value, _output, map);
+        _output.Write("\nendobj\n"u8);
+        _faulted = false;
+    }
+
+    /// <summary>
+    /// Writes the indirect object <paramref name="id"/>, a dictionary written with some of its entries replaced, as
+    /// <see cref="PdfObjectSerializer.WriteDictionary"/>
+    /// says: what a rewrite removes from a dictionary it does not own.
+    /// </summary>
+    /// <exception cref="ArgumentException">A replacing value is a dictionary, a stream, or an array holding a container.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
+    /// write failed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
+    public void WriteDictionary(PdfObjectId id, PdfDictionary dictionary, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced, IPdfReferenceMap? map)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        CheckObject(id);
+        StartObject(id);
+        _serializer.WriteDictionary(dictionary, _output, replaced, map);
         _output.Write("\nendobj\n"u8);
         _faulted = false;
     }
@@ -225,6 +250,7 @@ internal sealed class PdfWriter : IDisposable
     /// names no filter and no filter parameters, since the data would otherwise be decoded with filters it was not encoded
     /// with, and with no <paramref name="length"/>, which the compressed data does not have.
     /// </param>
+    /// <param name="map">What gives each reference the dictionary holds its identifier in the file written; null to write them as they are.</param>
     /// <returns>The data, write-only, forward-only, until <see cref="EndStream"/>.</returns>
     /// <exception cref="ArgumentException">
     /// <paramref name="compress"/> is asked for a dictionary that names a filter or filter parameters, or with a
@@ -237,7 +263,7 @@ internal sealed class PdfWriter : IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
-    public Stream BeginStream(PdfObjectId id, PdfDictionary dictionary, long? length, bool compress)
+    public Stream BeginStream(PdfObjectId id, PdfDictionary dictionary, long? length, bool compress, IPdfReferenceMap? map = null)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
 
@@ -267,7 +293,8 @@ internal sealed class PdfWriter : IDisposable
         _serializer.WriteDictionary(
             dictionary,
             _output,
-            compress ? [new(PdfName.Length, lengthValue), new(Filter, FlateDecode)] : [new(PdfName.Length, lengthValue)]);
+            compress ? [new(PdfName.Length, lengthValue), new(Filter, FlateDecode)] : [new(PdfName.Length, lengthValue)],
+            map);
         _output.Write("\nstream\n"u8);
 
         var body = new PdfStreamBody(_output);

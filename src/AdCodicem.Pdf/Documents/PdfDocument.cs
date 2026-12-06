@@ -79,7 +79,7 @@ namespace AdCodicem.Pdf.Documents;
 /// which describe the file's index.
 /// </para>
 /// </remarks>
-public sealed class PdfDocument : IDisposable
+public sealed partial class PdfDocument : IDisposable
 {
     private readonly PdfFileReader _reader;
 
@@ -745,8 +745,9 @@ public sealed class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// A reference to it that something still holds is left as it is: it reads null, as a reference to an object the file
-    /// lacks does, and a full rewrite writes it as <c>null</c> and reports it; an incremental update writes the number as a
-    /// free entry. <see cref="SetObject"/> recording the number again undoes the removal.
+    /// lacks does, and a full rewrite leaves it out of the dictionary that holds it, writes it <c>null</c> elsewhere and
+    /// reports it; an incremental update writes the number as a free entry. <see cref="SetObject"/> recording the number
+    /// again undoes the removal.
     /// </remarks>
     /// <param name="id">The object's number, and the generation a save frees.</param>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -882,6 +883,9 @@ public sealed class PdfDocument : IDisposable
     /// writes through <see cref="GetObject(PdfObjectId)"/>, which serves the change set, and the edits themselves here.
     /// </summary>
     internal PdfChangeSet? Changes => _changes;
+
+    /// <summary>The source every reference read from the document, or given by <see cref="AddObject"/>, resolves through.</summary>
+    internal IPdfObjectSource ObjectSource => _objectSource;
 
     /// <summary>
     /// Starts a read of the file alone, which a validation makes: until <see cref="EndFileRead"/>, the document answers as its

@@ -1,0 +1,83 @@
+---
+title: Save a document
+description: Write a document to a file or a stream, check what the save changed, keep or set its identifier, and decide what to do with a signed document.
+---
+
+# Save a document
+
+`PdfDocument.Save` writes the document anew, as a full rewrite. This guide shows how to save to a file or a stream, how
+to read what the save changed, and what to do when the document is signed. [Saving](../reference/saving.md) describes
+everything a save writes.
+
+## Save to a file
+
+Give `Save` the path to write. The file is written beside it under a temporary name, then moved into place, so a save
+that fails leaves the file that was there:
+
+```csharp
+using AdCodicem.Pdf.Documents;
+
+using var document = PdfDocument.Open("received.pdf");
+var result = document.Save("copy.pdf");
+```
+
+A document cannot be saved over the file it reads: save to another path, dispose of the document, then move the file.
+
+## Save to a stream
+
+Give `Save` a writable stream, a file's or a `MemoryStream`. `Save` writes synchronously, so a stream that refuses
+synchronous writes, such as an ASP.NET Core response body, takes the document saved to a `MemoryStream` first. The stream
+stays open:
+
+```csharp
+using var output = File.Create("copy.pdf");
+var result = document.Save(output);
+```
+
+## Check what the save changed
+
+A full rewrite keeps the document's content and drops what nothing refers to. `result.Diagnostics` says what it
+dropped or changed:
+
+```csharp
+foreach (var diagnostic in result.Diagnostics)
+{
+    Console.WriteLine($"{diagnostic.Severity} {diagnostic.Code}: {diagnostic.Message}");
+}
+```
+
+```text
+Information write.unreferenced-dropped: 2 objects, which nothing written refers to, were left out.
+```
+
+The [codes a save reports](../reference/diagnostics.md#codes-a-save-reports) lists them.
+
+## Keep or set the file identifier
+
+The save keeps the document's permanent identifier, the first element of its `/ID`, and computes a new second one from
+the bytes written. To write an identifier of your own, give both elements:
+
+```csharp
+var options = new PdfSaveOptions
+{
+    DocumentId = new PdfDocumentId(permanent: [0x01, 0x02], changing: [0x03, 0x04]),
+};
+
+document.Save("copy.pdf", options);
+```
+
+## Save a signed document
+
+A full rewrite breaks every signature the document holds, so `Save` refuses a signed document with
+`PdfSignatureInvalidationException`, and writes nothing. When a copy whose signatures no longer hold is what you want,
+say so, and read which signatures were broken:
+
+```csharp
+var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
+var result = document.Save("unsigned-copy.pdf", options);
+
+foreach (var broken in result.Diagnostics.Where(diagnostic => diagnostic.Code == "write.signature-invalidated"))
+{
+    Console.WriteLine(broken.Message);
+}
+```

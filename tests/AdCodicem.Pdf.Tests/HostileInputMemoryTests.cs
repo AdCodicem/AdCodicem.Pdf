@@ -1011,6 +1011,37 @@ public class HostileInputMemoryTests
         return file.Bytes;
     }
 
+    [Fact]
+    public void A_save_holds_the_direct_streams_of_one_object_at_a_time_however_many_objects_hold_one()
+    {
+        // Four hundred objects, each an array holding a direct stream — which only an invalid file writes — whose dictionary
+        // holds 10,000 integers, read through a cache of 64 objects. Each stream waited for its turn, after every object
+        // reserved before it, so that the save held all four hundred at once: about 150 MB, growing with the file.
+        // Written right after the object that holds it, each is let go at once, and what stays live is what the reader keeps:
+        // about 25 MB.
+        const int Holders = 400;
+        var big = "[" + string.Join(' ', Enumerable.Range(1000, 10_000)) + "]";
+        var builder = new TestPdfBuilder()
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Extra [{string.Join(' ', Enumerable.Range(10, Holders).Select(number => $"{number} 0 R"))}] >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+
+        for (var k = 0; k < Holders; k++)
+        {
+            builder.WithObject(10 + k, $"[<< /Big {big} /Length 3 >>\nstream\nabc\nendstream]");
+        }
+
+        var source = new SamplingSource(builder.BuildClassic(1)) { Every = 16 };
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: true);
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        source.Sampling = true;
+
+        var result = document.Save(Stream.Null);
+
+        source.Sampling = false;
+        result.ObjectsWritten.Should().Be(2 + (2 * Holders));
+        (source.MostLive - before).Should().BeLessThan(60_000_000, $"memory was sampled {source.Samples} times");
+    }
+
     /// <summary>A file in memory that samples the memory live at once, every object collected first, at each read.</summary>
     private sealed class SamplingSource(byte[] data) : PdfFileSource
     {
