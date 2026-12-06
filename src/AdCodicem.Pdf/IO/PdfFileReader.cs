@@ -24,9 +24,9 @@ namespace AdCodicem.Pdf.IO;
 /// file, to take in those its object streams hold.
 /// <para>
 /// It is not disposable, and a holder of a reference never reaches it: a reference read for a document carries the
-/// document's <see cref="Documents.DocumentObjectSource"/> as its <see cref="PdfReference.Source"/>, which reads through
-/// the document and neither closes nor exposes the reader. Only a reader built for no document is its references' own
-/// source. The document closes it, through <see cref="Close"/>.
+/// document's <see cref="Documents.DocumentObjectSource"/> as its <see cref="PdfReference.Source"/>, which reads
+/// through the document and neither closes nor exposes the reader. Only a reader built for no document is its
+/// references' own source. The document closes it, through <see cref="Close"/>.
 /// </para>
 /// </remarks>
 internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataProvider, IPdfReferenceChainObserver
@@ -2775,8 +2775,8 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// Closes the reader as its document is disposed: whatever asks it for an object or for a stream's data from now on
     /// is refused with an <see cref="ObjectDisposedException"/> that names the document, and what it kept — the objects
     /// it cached, the object streams it decoded, its index, the memo of its scan, what it noted of each object it read,
-    /// the source — is let go, though a reference the caller holds keeps the document's source, and through it the reader.
-/// Closing it again does nothing.
+    /// the source — is let go, though a reference the caller holds keeps the document's source, and through it the
+    /// reader. Closing it again does nothing.
     /// </summary>
     internal void Close()
     {
