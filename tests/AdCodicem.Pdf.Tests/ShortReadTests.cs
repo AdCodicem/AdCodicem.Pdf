@@ -80,12 +80,17 @@ public class ShortReadTests
     {
         // The search for a classic table's trailer past the rows a guard left unread, given a window shorter than asked,
         // looked at the same window again forever (#331). Whatever read the data is cut on, and wherever it is cut, opening
-        // the file and reading every object end, within a bound of reads, refused as no PDF at most.
-        var linked = StoppedSectionFiles.Stopped("/Prev {older} /XRefStm {older}").File;
+        // the file and reading every object end, within a bound of reads, refused as no PDF at most: where the guard cuts the
+        // trailer keyword, the search starts at the keyword's line, and the byte before it, which tells whether a token
+        // starts there, may be cut after the keyword was read.
+        var (linked, section) = StoppedSectionFiles.Stopped("/Prev {older} /XRefStm {older}");
+        var keyword = linked.AsSpan((int)section).IndexOf("trailer"u8);
         var (file, options) = shape switch
         {
             "a table linking an older table twice, its rows past the guard" => (linked, StoppedSectionFiles.Guard("table rows")),
             "a table linking an older table twice, its index past the guard" => (linked, StoppedSectionFiles.Guard("table index")),
+            "a table linking an older table twice, its trailer keyword cut by the guard" =>
+                (linked, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = keyword + 3 } }),
             _ => (StoppedSectionFiles.CutBeforeItsRows("{self}", updated: true).File, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxXRefSectionLength = 150 } }),
         };
 
@@ -109,6 +114,7 @@ public class ShortReadTests
     public static TheoryData<string> StoppedTables => new(
         "a table linking an older table twice, its rows past the guard",
         "a table linking an older table twice, its index past the guard",
+        "a table linking an older table twice, its trailer keyword cut by the guard",
         "a table cut before its rows, under an update, its rows past a section's bound of 150 bytes");
 
     /// <summary>
