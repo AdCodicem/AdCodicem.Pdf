@@ -10,6 +10,9 @@ internal sealed class CallbackSource(byte[] data) : PdfFileSource
     /// <summary>Gets or sets what the next read runs before it reads, once: it is cleared as it starts.</summary>
     public Action? OnNextRead { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a read fails, with <see cref="IOException"/>, after the action ran.</summary>
+    public bool Failing { get; set; }
+
     public override long Length => _inner.Length;
 
     public override int Read(long offset, Span<byte> buffer)
@@ -18,6 +21,10 @@ internal sealed class CallbackSource(byte[] data) : PdfFileSource
         {
             OnNextRead = null;
             action();
+        }
+        else if (Failing)
+        {
+            throw new IOException("The source failed.");
         }
 
         return _inner.Read(offset, buffer);

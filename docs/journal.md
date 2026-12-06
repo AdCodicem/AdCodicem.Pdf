@@ -31,10 +31,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   to the reader's setters), the baseline, the seeded comparer, a rebuild after an edit reading the change set (the first
   edit now settles the index), `SetInfo` over a non-dictionary or the catalog. Round 2, no blocker and no major: an object
   stream's indirect `/First` read through the change set during a load (what a load resolves now reads the file), and an
-  edit a source makes while the index settles. Mutation over the defenses: 44 mutants, 38 killed as the tests stood, 5
-  more by tests added (a rebuilt trailer read-only, a source editing or reading the document from inside a read or a
-  validation, the file's `/Info` judged after `SetInfo`), 1 equivalent, checked by a second agent: the edited trailer's
-  base, which no rebuild can replace once an edit settled the index.
+  edit a source makes while the index settles. Mutation over the defenses: 44 mutants, 38 killed as the tests stood, the
+  other 6 by tests added — a rebuilt trailer read-only, a source editing or reading the document from inside a read or a
+  validation, the file's `/Info` judged after `SetInfo`, and the edited trailer made again on the trailer a rebuild the
+  source left unfinished ends with, which a second agent showed a re-entrant source reaches, where the first proposed it
+  equivalent.
 - **Left.** The full rewrite applying the change set, and pikepdf reading the edit, wait for `Save` ([#601]): [#603]
   stays open.
 
