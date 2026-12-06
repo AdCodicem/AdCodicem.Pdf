@@ -9,11 +9,14 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// </summary>
 /// <remarks>
 /// The point of these two numbers side by side is the library's central claim: opening must stay cheap
-/// however heavy the content is, because nothing is read until it is asked for.
+/// however heavy the content is, because nothing is read until it is asked for. The third indexes under a live token and
+/// a reporter, which must allocate what the first allocates (ADR 61).
 /// </remarks>
 [MemoryDiagnoser]
 public class ReaderBenchmarks
 {
+    private readonly CountingProgress _progress = new();
+    private readonly CancellationTokenSource _cancellation = new();
     private byte[] _document = [];
 
     [Params(10, 1000)]
@@ -28,6 +31,16 @@ public class ReaderBenchmarks
         using var document = PdfDocument.Open(_document);
         return document.ObjectCount;
     }
+
+    [Benchmark(Description = "Index the document under a token and a reporter")]
+    public int OpenWithTokenAndReporter()
+    {
+        using var document = PdfDocument.Open(_document, progress: _progress, cancellationToken: _cancellation.Token);
+        return document.ObjectCount;
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _cancellation.Dispose();
 
     [Benchmark(Description = "Index, then read every page")]
     public int OpenAndWalkPages()

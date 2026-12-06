@@ -275,6 +275,9 @@ internal sealed partial class PdfFileReader
 
             visited.Add(offset);
 
+            // A section is a unit of the opening's work: the token is checked before it is read (ADR 61).
+            _monitor.Advance(sections);
+
             if (++sections > _guard.Bound(PdfLimit.XRefSectionCount))
             {
                 // Each incremental save adds a section, so a long chain is a sound file saved often; the newest

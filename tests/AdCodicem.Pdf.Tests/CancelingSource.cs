@@ -1,0 +1,59 @@
+using AdCodicem.Pdf.IO;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// A source in memory that cancels a token at its <c>n</c>-th read, so that the next check the reader or the validator makes
+/// throws: an operation canceled at any point its reads reach.
+/// </summary>
+internal sealed class CancelingSource : PdfFileSource
+{
+    private readonly PdfFileSource _inner;
+    private readonly CancellationTokenSource _cancellation;
+    private readonly long _cancelAt;
+
+    /// <param name="data">The file.</param>
+    /// <param name="cancellation">What the source cancels.</param>
+    /// <param name="cancelAt">The read, counted from 1, that cancels it; 0 for none.</param>
+    public CancelingSource(byte[] data, CancellationTokenSource cancellation, long cancelAt)
+    {
+        _inner = FromMemory(data);
+        _cancellation = cancellation;
+        _cancelAt = cancelAt;
+    }
+
+    /// <summary>Gets the reads made so far.</summary>
+    public long Reads { get; private set; }
+
+    /// <summary>Gets a value indicating whether the source was disposed of.</summary>
+    public bool Disposed { get; private set; }
+
+    /// <summary>Gets or sets the read that cancels next, counted from the reads made so far; 0 for none.</summary>
+    public long CancelAtRead { get; set; }
+
+    public override long Length => _inner.Length;
+
+    public override int Read(long offset, Span<byte> buffer)
+    {
+        ObjectDisposedException.ThrowIf(Disposed, this);
+        Reads++;
+
+        if (Reads == _cancelAt || Reads == CancelAtRead)
+        {
+            _cancellation.Cancel();
+        }
+
+        return _inner.Read(offset, buffer);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            Disposed = true;
+            _inner.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}

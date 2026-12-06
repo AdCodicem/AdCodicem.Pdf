@@ -105,6 +105,8 @@ internal sealed class FontCensus
     {
         while (_work.TryPop(out var item))
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            _reader.Monitor.Check();
             var holder = Load(_reader, item.Number);
             var dictionary = holder switch
             {

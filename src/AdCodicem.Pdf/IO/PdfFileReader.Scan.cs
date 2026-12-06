@@ -411,12 +411,47 @@ internal sealed partial class PdfFileReader
     /// <returns>The exception a document opened to throw asked for, held until the index is whole; or null.</returns>
     private ExceptionDispatchInfo? ScanForObjects(ScanMemo.Builder? memo, Redefinitions? redefinitions, ScannedTrailers trailers)
     {
+        // A scan for a memo is asked for within reads that hold no promise for a failure half-way, and checks nothing; a
+        // rebuild's scan is one stage of the operation under way, reported a byte at a time and checked a piece at a time:
+        // a rebuild canceled is left for the next read or validation to run again, as one the source fails (ADR 61). What
+        // the operation was doing before the rebuild began, the indexing a load in the chain sets it off from, goes on after.
+        if (memo is not null)
+        {
+            return ScanPieces(memo, redefinitions, trailers);
+        }
+
+        var outer = _monitor;
+
+        try
+        {
+            _monitor.Start(PdfProgressStage.Rebuilding, _source.Length);
+            var reached = ScanPieces(memo, redefinitions, trailers);
+            _monitor.End(_source.Length);
+            return reached;
+        }
+        finally
+        {
+            _monitor = outer;
+        }
+    }
+
+    /// <summary>
+    /// Runs the scan <see cref="ScanForObjects"/> describes, a piece of <see cref="ScanChunkSize"/> bytes at a time, a
+    /// rebuild's checking the operation's token before each piece and reporting how far it has read.
+    /// </summary>
+    private ExceptionDispatchInfo? ScanPieces(ScanMemo.Builder? memo, Redefinitions? redefinitions, ScannedTrailers trailers)
+    {
         ExceptionDispatchInfo? reached = null;
         var scan = new ScanState(memo, trailers);
         _scanGapBytes = _scanLengthBytes = _scanKindBytes = 0;
 
         while (scan.Resume < _source.Length)
         {
+            if (memo is null)
+            {
+                _monitor.Advance(scan.Resume);
+            }
+
             var windowStart = Math.Max(0, scan.Resume - ScanLead);
             var asked = (int)Math.Min(ScanChunkSize, _source.Length - windowStart);
             using var window = _source.GetWindow(windowStart, asked);

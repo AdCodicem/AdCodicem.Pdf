@@ -84,6 +84,8 @@ internal sealed class StreamDataCheck
 
         for (var index = 0; index < streams.Count; index++)
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            reader.Monitor.Check();
             var id = streams[index];
 
             if (reader.GetObject(id) is not PdfStream stream)

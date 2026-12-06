@@ -317,6 +317,9 @@ internal sealed class ObjectStreamDependencies
 
         foreach (var stream in streams)
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            reader.Monitor.Check();
+
             if (!IndexOf(reader).TryGet(stream, out var entry) || entry.Kind != XRefEntryKind.Regular ||
                 Read(document, new PdfObjectId(stream, entry.Generation), entry, out _) is not PdfStream objectStream)
             {

@@ -298,6 +298,8 @@ internal sealed class PageTreeWalk
 
         while (_stack.Count > 0)
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            _reader.Monitor.Check();
             var frame = _stack[^1];
 
             if (frame.Next >= frame.Kids.Count)

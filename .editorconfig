@@ -60,3 +60,10 @@ dotnet_diagnostic.CA1707.severity = none
 # guards the library, where it stays on.
 [{tests,benchmarks}/**/*.cs]
 dotnet_diagnostic.CA5394.severity = none
+
+# Opening, validating and saving take a CancellationToken (ADR 61). xUnit1051 asks every call in a test to pass the test's
+# own: the tests open hand-made files and corpus documents in memory, in milliseconds, where a canceled run gains nothing
+# from it, and passing it would hide the default the tests otherwise exercise. The tests of cancellation pass tokens of
+# their own. It stays on in the integration tests, which wait on referees in containers.
+[tests/AdCodicem.Pdf.Tests/**.cs]
+dotnet_diagnostic.xUnit1051.severity = none

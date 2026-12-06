@@ -102,6 +102,9 @@ internal sealed class FontCheck
 
         foreach (var entry in census.Fonts)
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            check._reader.Monitor.Check();
+
             if (check.Read(entry, out var font, out var location))
             {
                 check.Judge(font, location);

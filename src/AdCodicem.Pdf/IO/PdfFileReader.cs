@@ -509,6 +509,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private readonly PdfDiagnostics _diagnostics;
     private readonly PdfLimitGuard _guard;
 
+    /// <summary>
+    /// The token and the reporter of the operation under way — the document's opening, a validation (ADR 61) —; between
+    /// operations, none: a read the caller makes, and the rebuild it sets off, check and report nothing.
+    /// </summary>
+    private OperationMonitor _monitor;
+
     /// <summary>The guards already reported, and where: an object read again is not reported again.</summary>
     private readonly HashSet<(PdfLimit Limit, long Position)> _limitsReached = new(SeededComparer.Instance);
 
@@ -1502,6 +1508,24 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         Version = DeclaredVersion();
         _opened = true;
     }
+
+    /// <summary>
+    /// Gets the monitor of the operation under way, which <see cref="BeginOperation"/> sets and <see cref="EndOperation"/>
+    /// clears: the walks of a validation check it once an object or a page.
+    /// </summary>
+    internal ref OperationMonitor Monitor => ref _monitor;
+
+    /// <summary>
+    /// Starts an operation — the document's opening, a validation — under a caller's reporter and token, which the chain's
+    /// sections, the rebuild's scan and the walks check and report to until <see cref="EndOperation"/>.
+    /// </summary>
+    /// <param name="progress">Where progress is reported; null for nowhere.</param>
+    /// <param name="cancellationToken">The token checked once a unit of work.</param>
+    internal void BeginOperation(IProgress<PdfProgress>? progress, CancellationToken cancellationToken) =>
+        _monitor = new OperationMonitor(progress, cancellationToken);
+
+    /// <summary>Ends the operation <see cref="BeginOperation"/> started: what is read after checks and reports nothing.</summary>
+    internal void EndOperation() => _monitor = default;
 
     /// <summary>
     /// Gives the reader <paramref name="source"/> reads through, when it is a reader's or a document's: what a value read from

@@ -78,26 +78,66 @@ public abstract class PdfFileSource : IDisposable
     {
         ArgumentNullException.ThrowIfNull(stream);
 
-        if (stream.GetType() == typeof(MemoryStream) && ((MemoryStream)stream).TryGetBuffer(out var segment))
+        if (TryLendBuffer(stream) is { } lent)
         {
-            return new MemorySource(segment.AsMemory());
+            return lent;
         }
 
-        // A file's offsets count from its first byte: a seekable stream is the file from its start, whatever was read of
-        // it before, as a type sniffed from its first bytes and not rewound. It says how long it is, and is copied into
-        // an array that long, rather than into one grown by doubling, which the document would keep at up to twice the
-        // file; a length past what an array holds is left to the copy to refuse.
-        var capacity = 0;
-
-        if (stream.CanSeek)
-        {
-            stream.Position = 0;
-            capacity = stream.Length <= Array.MaxLength ? (int)stream.Length : 0;
-        }
-
-        using var buffer = new MemoryStream(capacity);
+        using var buffer = new MemoryStream(CopyCapacity(stream));
         stream.CopyTo(buffer);
         return new MemorySource(buffer.GetBuffer().AsMemory(0, (int)buffer.Length));
+    }
+
+    /// <summary>
+    /// Reads a stream as <see cref="FromStream"/> does, but through its asynchronous reads alone: a stream that refuses
+    /// synchronous reads, such as an ASP.NET Core request body, is copied all the same (ADR 61).
+    /// </summary>
+    /// <param name="stream">The stream that holds the file.</param>
+    /// <param name="cancellationToken">Cancels the copy.</param>
+    /// <returns>A source over the bytes in memory.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    internal static async ValueTask<PdfFileSource> FromStreamAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (TryLendBuffer(stream) is { } lent)
+        {
+            return lent;
+        }
+
+        using var buffer = new MemoryStream(CopyCapacity(stream));
+        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+        return new MemorySource(buffer.GetBuffer().AsMemory(0, (int)buffer.Length));
+    }
+
+    /// <summary>
+    /// Gives a source over the buffer of a <see cref="MemoryStream"/> itself that exposes it, read where it is; null for any
+    /// other stream, which is copied.
+    /// </summary>
+    private static MemorySource? TryLendBuffer(Stream stream) =>
+        stream.GetType() == typeof(MemoryStream) && ((MemoryStream)stream).TryGetBuffer(out var segment)
+            ? new MemorySource(segment.AsMemory())
+            : null;
+
+    /// <summary>
+    /// Rewinds a seekable stream and gives the capacity its copy starts with: its length, or 0 for a stream that cannot seek
+    /// or whose length no array holds.
+    /// </summary>
+    /// <remarks>
+    /// A file's offsets count from its first byte: a seekable stream is the file from its start, whatever was read of it
+    /// before, as a type sniffed from its first bytes and not rewound. It says how long it is, and is copied into an array
+    /// that long, rather than into one grown by doubling, which the document would keep at up to twice the file; a length
+    /// past what an array holds is left to the copy to refuse.
+    /// </remarks>
+    private static int CopyCapacity(Stream stream)
+    {
+        if (!stream.CanSeek)
+        {
+            return 0;
+        }
+
+        stream.Position = 0;
+        return stream.Length <= Array.MaxLength ? (int)stream.Length : 0;
     }
 
     /// <inheritdoc/>
