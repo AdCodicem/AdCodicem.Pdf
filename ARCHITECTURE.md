@@ -72,7 +72,9 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 
 - **The public .NET API** of the packages, documented on the [documentation site](https://adcodicem.github.io/AdCodicem.Pdf/), its reference generated from the XML documentation.
   Its inputs are bytes, streams and file paths the caller hands over, and every byte of a document is hostile
-  (invariant 4, [`docs/threat-model.md`](docs/threat-model.md)). Its outputs are objects, diagnostics and, as the
+  (invariant 4, [`docs/threat-model.md`](docs/threat-model.md)); a stream `PdfDocument.OpenAsync` reads asynchronously,
+  and the long operations take the caller's `CancellationToken` and `IProgress<PdfProgress>`
+  ([ADR 61](docs/adr/0061-long-operations-take-a-token-and-report-their-progress.md)). Its outputs are objects, diagnostics and, as the
   writer arrives, bytes written forward-only to a stream the caller owns.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a
   document to a resource on the machine. The HTML engine, when it arrives, loads resources deny-by-default

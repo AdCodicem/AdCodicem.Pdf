@@ -62,7 +62,7 @@ public sealed record PdfReaderOptions
     /// <see cref="Diagnostics.PdfLimitExceededException"/> rather than keeping what fits and reporting it.
     /// </summary>
     /// <remarks>
-    /// Reading is lazy, so the exception can come from any operation that reads: <see cref="PdfDocument.Open(string, PdfReaderOptions?)"/>,
+    /// Reading is lazy, so the exception can come from any operation that reads: <see cref="PdfDocument.Open(string, PdfReaderOptions?, IProgress{PdfProgress}?, CancellationToken)"/>,
     /// resolving an object, decoding a stream.
     /// </remarks>
     public bool ThrowOnLimit { get; init; }

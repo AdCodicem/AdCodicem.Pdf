@@ -87,6 +87,10 @@ internal sealed partial class PdfFileReader
     {
         foreach (var (number, entry) in _xref)
         {
+            // Each entry checked is a unit of the validation's work: canceled, the index is left unsettled, for the next
+            // validation to check again (ADR 61).
+            _monitor.Check();
+
             if (number > 0 && entry.Kind == XRefEntryKind.Regular && !LoadFindsWhereEntryPlaces(number, entry))
             {
                 return true;

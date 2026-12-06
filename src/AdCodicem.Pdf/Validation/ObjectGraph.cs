@@ -208,6 +208,8 @@ internal sealed class ObjectGraph
 
         while (_work.TryPop(out var pending))
         {
+            // A unit of the validation's work: the operation's token is checked before it (ADR 61).
+            _reader.Monitor.Check();
             var number = pending.Id.Number;
             var claimedUnder = pending.Id.Generation;
             var value = _reader.GetObject(pending.Id);

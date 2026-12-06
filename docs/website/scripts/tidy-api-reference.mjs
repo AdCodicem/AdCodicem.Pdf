@@ -63,7 +63,10 @@ function resolveReference(match, href) {
   if (page === uid) return `[${typeName}](${page})`;
 
   const anchor = anchorOf(uid);
-  const title = headings.get(page).get(anchor);
+
+  // A heading names a generic parameter as DocFX writes it, `IProgress<PdfProgress\>`: in a link's text the opening angle
+  // bracket would start an element, so it is written as an entity there.
+  const title = headings.get(page).get(anchor)?.replaceAll("<", "&lt;");
   return title ? `[${typeName}.${title}](${page}#${anchor})` : `[${typeName}](${page})`;
 }
 
