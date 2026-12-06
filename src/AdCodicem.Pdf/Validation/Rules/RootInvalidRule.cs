@@ -242,6 +242,6 @@ internal sealed class RootInvalidRule : IValidationRule
         PdfDictionary => "a dictionary written in the trailer",
         PdfStream => "a stream written in the trailer",
         PdfBoolean => "a boolean",
-        _ => "not an object",
+        PdfNull or PdfReference => "not an object",
     };
 }

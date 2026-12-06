@@ -1589,7 +1589,7 @@ internal ref struct PdfObjectParser
         PdfArray => "an array",
         PdfStream => "a stream",
         PdfDictionary => "a dictionary",
-        _ => "null",
+        PdfNull or PdfReference or null => "null",
     };
 
     /// <summary>Says what was wrong with a stream's <c>/Length</c>, its <c>endstream</c> found after <paramref name="recovered"/> bytes.</summary>

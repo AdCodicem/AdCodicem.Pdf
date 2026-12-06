@@ -312,6 +312,17 @@ namespace AdCodicem.Pdf.Objects
         public static readonly AdCodicem.Pdf.Objects.PdfNull Instance;
         public override string ToString() { }
     }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Objects.PdfArray),
+            typeof(AdCodicem.Pdf.Objects.PdfBoolean),
+            typeof(AdCodicem.Pdf.Objects.PdfDictionary),
+            typeof(AdCodicem.Pdf.Objects.PdfInteger),
+            typeof(AdCodicem.Pdf.Objects.PdfName),
+            typeof(AdCodicem.Pdf.Objects.PdfNull),
+            typeof(AdCodicem.Pdf.Objects.PdfReal),
+            typeof(AdCodicem.Pdf.Objects.PdfReference),
+            typeof(AdCodicem.Pdf.Objects.PdfStream),
+            typeof(AdCodicem.Pdf.Objects.PdfString)})]
     public abstract class PdfObject
     {
         public virtual AdCodicem.Pdf.Objects.PdfObject Resolve() { }

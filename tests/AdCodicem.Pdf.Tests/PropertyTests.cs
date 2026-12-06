@@ -274,14 +274,20 @@ public class PropertyTests
     [Fact]
     public void A_text_string_survives_being_written_and_read_back()
     {
-        // Half the texts in printable ASCII, written a byte per character; half over every Unicode scalar value, written in
-        // UTF-16BE: control characters and the rest of ASCII, Latin-1's upper half, the rest of the basic plane on either
-        // side of the surrogates, the planes above it as surrogate pairs, and the edges of each range, byte order marks
-        // included. FsCheck's own strings never pass U+007F (#158). Drawn as scalar values, a text holds no unpaired
-        // surrogate, which is not text — no encoding round-trips one — and sits outside the property's domain. A text with a
-        // character outside printable ASCII, from the space to the tilde, a tab or a line feed among them, is written in
-        // UTF-16BE behind its byte order mark, FE FF; any other, a byte per character, has no such mark to start it.
+        // A third of the texts in printable ASCII; a third over the 41 characters PDFDocEncoding holds outside Latin-1, the
+        // tab, the line feed and the carriage return, Latin-1's upper half and the first characters of a byte order mark;
+        // a third over every Unicode scalar value: control characters and the rest of ASCII, Latin-1's upper half, the rest
+        // of the basic plane on either side of the surrogates, the planes above it as surrogate pairs, and the edges of each
+        // range, byte order marks included. FsCheck's own strings never pass U+007F (#158). Drawn as scalar values, a text
+        // holds no unpaired surrogate, which is not text — no encoding round-trips one —, and no U+001B, which opens a
+        // language escape a reader removes: both sit outside the property's domain. A text every character of which has a
+        // code in PDFDocEncoding, and whose first bytes would read as no byte order mark, is written a byte per character;
+        // any other in UTF-16BE behind its mark, FE FF.
         var printable = Gen.Choose(0x20, 0x7E);
+        var documentEncoded = Gen.OneOf(
+            Gen.Elements(TextStringTests.PdfDocEncodingOutsideLatin1.Select(character => (int)character).ToArray()),
+            Gen.Elements(0x09, 0x0A, 0x0D, 0xEF, 0xBB, 0xBF, 0xFE, 0xFF),
+            Gen.Choose(0xA1, 0xFF));
         var scalar = Gen.OneOf(
             Gen.Choose(0x00, 0x7F),
             Gen.Choose(0x80, 0xFF),
@@ -290,17 +296,49 @@ public class PropertyTests
             Gen.Choose(0x10000, 0x10FFFF),
             Gen.Elements(0x00, 0x1F, 0x7F, 0x80, 0xFE, 0xFF, 0x100, 0xD7FF, 0xE000, 0xFEFF, 0xFFFE, 0xFFFF, 0x10000, 0x10FFFF));
         var texts =
-            from characters in Gen.Elements(printable, scalar)
+            from characters in Gen.Elements(printable, documentEncoded, scalar)
             from count in Gen.Choose(0, 40)
-            from values in Gen.ArrayOf(characters, count)
+            from values in Gen.ArrayOf(characters.Where(value => value != 0x1B), count)
             select string.Concat(values.Select(char.ConvertFromUtf32));
 
         Check.One(Settings, Prop.ForAll(texts.ToArbitrary(), value =>
         {
             var written = PdfString.FromText(value);
-            var unicode = value.Any(character => character is < ' ' or > '~');
+            var unicode = !value.All(TextStringTests.HasPdfDocEncodingCode)
+                || value.StartsWith("\u00FE\u00FF", StringComparison.Ordinal)
+                || value.StartsWith("\u00FF\u00FE", StringComparison.Ordinal)
+                || value.StartsWith("\u00EF\u00BB\u00BF", StringComparison.Ordinal);
 
-            return written.ToText() == value && written.Bytes.Span.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) == unicode;
+            return written.ToText() == value
+                && written.Bytes.Span.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) == unicode
+                && written.Length == (unicode ? 2 + (2 * value.Length) : value.Length);
+        }));
+    }
+
+    [Fact]
+    public void Any_bytes_read_as_text_without_throwing_and_as_many_characters_as_described()
+    {
+        // Strings of arbitrary bytes, a third behind each byte order mark, with U+001B written often enough in every encoding
+        // to open, close and leave open escapes. Whatever they hold, reading them gives a text, and the description counts the
+        // characters that text holds.
+        var bytes = Gen.Choose(0, 255).Select(value => (byte)value);
+        var marks = Gen.Elements<byte[]>([], [0xFE, 0xFF], [0xFF, 0xFE], [0xEF, 0xBB, 0xBF]);
+        var content = Gen.OneOf(bytes, Gen.Constant((byte)0x1B), Gen.Constant((byte)0x00));
+        var strings =
+            from mark in marks
+            from count in Gen.Choose(0, 300)
+            from body in Gen.ArrayOf(content, count)
+            select new PdfString(mark.Concat(body).ToArray());
+
+        Check.One(Settings, Prop.ForAll(strings.ToArbitrary(), value =>
+        {
+            var text = value.ToText();
+            var described = value.ToString();
+
+            return text.Length <= value.Length
+                && (text.Length <= 127
+                    ? !described.Contains(" (the first ", StringComparison.Ordinal)
+                    : described.EndsWith(string.Create(CultureInfo.InvariantCulture, $" of {text.Length} characters)"), StringComparison.Ordinal));
         }));
     }
 

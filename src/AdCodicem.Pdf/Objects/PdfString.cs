@@ -8,8 +8,8 @@ namespace AdCodicem.Pdf.Objects;
 /// </summary>
 /// <remarks>
 /// The original notation is kept so that a document can be rewritten without gratuitous differences.
-/// Text strings are either PDFDocEncoded or UTF-16BE with a byte order mark; binary strings, such as the
-/// entries of a document identifier, must never be run through a text conversion.
+/// Text strings are PDFDocEncoded, UTF-16BE behind a byte order mark, or, from PDF 2.0, UTF-8 behind one; binary
+/// strings, such as the entries of a document identifier, must never be run through a text conversion.
 /// </remarks>
 public sealed class PdfString : PdfObject
 {
@@ -38,59 +38,86 @@ public sealed class PdfString : PdfObject
     public int Length => Bytes.Length;
 
     /// <summary>
-    /// Creates a text string: <paramref name="text"/> in ASCII, a byte per character, when it holds only printable
-    /// ASCII, from space to tilde; otherwise in UTF-16BE with a byte order mark, in hexadecimal notation.
+    /// Creates a text string: <paramref name="text"/> in PDFDocEncoding, a byte per character, when every character has a
+    /// code there; otherwise in UTF-16BE behind its byte order mark, <c>FE FF</c>, in hexadecimal notation (ISO 32000-2
+    /// 7.9.2.2).
     /// </summary>
     /// <remarks>
-    /// The choice is made for the whole text: one character outside printable ASCII — an accent, a tab, a line
-    /// break — writes all of it in two bytes per UTF-16 code unit, after the two of the mark, so <c>é</c> alone
-    /// takes four bytes. PDFDocEncoding, which holds it in one, is not used.
+    /// <para>
+    /// The choice is made for the whole text: one character PDFDocEncoding lacks — a Greek letter, an emoji, a control
+    /// character other than a tab, a line feed or a carriage return — writes all of it in two bytes per UTF-16 code unit,
+    /// after the two of the mark. A text whose first characters would read as a byte order mark, <c>þÿ</c>,
+    /// <c>ÿþ</c> or <c>ï»¿</c>, is written in UTF-16 too, so that <see cref="ToText"/> reads it
+    /// back. A text string is never created in UTF-8, which only PDF 2.0 reads.
+    /// </para>
+    /// <para>
+    /// A U+001B in the text opens a language escape, which <see cref="ToText"/> removes up to the next U+001B: a text
+    /// written <c>"\u001Bfr\u001BBonjour"</c> carries its language, and reads back as <c>Bonjour</c>.
+    /// </para>
     /// </remarks>
     public static PdfString FromText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        if (IsAsciiPrintable(text))
+        var encoded = new byte[text.Length];
+        var fits = true;
+        for (var i = 0; fits && i < text.Length; i++)
         {
-            var ascii = new byte[text.Length];
-            for (var i = 0; i < text.Length; i++)
-            {
-                ascii[i] = (byte)text[i];
-            }
-
-            return new PdfString(ascii);
+            fits = PdfDocEncoding.TryEncode(text[i], out encoded[i]);
         }
 
-        // Anything outside printable ASCII goes out as UTF-16BE with a byte order mark. Accented French
-        // text written as raw bytes is the classic way to produce metadata that no reader displays correctly.
-        var utf16 = Encoding.BigEndianUnicode.GetBytes(text);
-        var buffer = new byte[utf16.Length + 2];
+        if (fits && PdfTextDecoder.FormOf(encoded, out _) == PdfTextForm.PdfDocEncoding)
+        {
+            return new PdfString(encoded);
+        }
+
+        // Anything PDFDocEncoding cannot hold goes out as UTF-16BE with a byte order mark. Accented French text written
+        // as raw bytes of another encoding is the classic way to produce metadata no reader displays correctly.
+        var buffer = new byte[2 + (2 * text.Length)];
         buffer[0] = 0xFE;
         buffer[1] = 0xFF;
-        utf16.CopyTo(buffer, 2);
+        _ = Encoding.BigEndianUnicode.GetBytes(text, buffer.AsSpan(2));
         return new PdfString(buffer, hexadecimal: true);
     }
 
     /// <summary>
-    /// Interprets the string as text.
+    /// Interprets the string as a text string (ISO 32000-2 7.9.2.2), in the encoding its first bytes select.
     /// </summary>
     /// <remarks>
-    /// A UTF-16 byte order mark selects UTF-16; otherwise the bytes are read as Latin-1, which matches
-    /// PDFDocEncoding over the printable range. Full PDFDocEncoding is tracked as issue #36.
+    /// <para>
+    /// After <c>FE FF</c>, UTF-16BE; after <c>FF FE</c>, UTF-16LE, which ISO 32000 does not allow and some producers
+    /// write; after <c>EF BB BF</c>, UTF-8, as PDF 2.0 allows; otherwise PDFDocEncoding (Annex D), whose 41 codes outside
+    /// Latin-1 — <c>0x80</c> a bullet, <c>0x92</c> the trade mark sign, <c>0xA0</c> the euro sign — read as the table
+    /// says, and whose undefined codes, about which the table says nothing, read as the character of their own number.
+    /// </para>
+    /// <para>
+    /// A language escape — U+001B, a language code, an optional country code, U+001B — is removed from UTF-16 and UTF-8
+    /// text, from its first U+001B to the next one; a U+001B no other follows is not an escape, and is kept as text.
+    /// </para>
+    /// <para>
+    /// Nothing throws. A sequence no encoding holds — a dangling last byte of UTF-16, half of a surrogate pair alone, an
+    /// invalid or cut UTF-8 sequence — reads as U+FFFD, the replacement character, one for each maximal ill-formed part,
+    /// as Unicode recommends; a mark alone reads as an empty text.
+    /// </para>
     /// </remarks>
-    public string ToText() => TextEncoding(out var text).GetString(text);
-
-    private static bool IsAsciiPrintable(string text)
+    public string ToText()
     {
-        foreach (var c in text)
+        var length = 0;
+        var decoder = new PdfTextDecoder(Bytes.Span);
+        while (decoder.TryRead(out var rune))
         {
-            if (c is < ' ' or > '~')
-            {
-                return false;
-            }
+            length += rune.Utf16SequenceLength;
         }
 
-        return true;
+        return string.Create(length, Bytes, static (text, bytes) =>
+        {
+            var decoder = new PdfTextDecoder(bytes.Span);
+            var written = 0;
+            while (decoder.TryRead(out var rune))
+            {
+                written += rune.EncodeToUtf16(text[written..]);
+            }
+        });
     }
 
     /// <summary>
@@ -105,16 +132,26 @@ public sealed class PdfString : PdfObject
     /// </remarks>
     public override string ToString()
     {
-        var encoding = TextEncoding(out var bytes);
-
-        // Counted, not decoded: under the replacement fallback every two bytes of UTF-16 read as one character, either
-        // half of a pair as one, a lone half or a dangling last byte as one U+FFFD.
-        var whole = encoding.IsSingleByte ? bytes.Length : (bytes.Length + 1) / 2;
-
-        // One character more than is shown is decoded, so that a surrogate pair the cut falls in is still read as one.
+        // The whole is counted as it is read, and only what is shown is kept: one character more than is shown, so that a
+        // surrogate pair the cut falls in still gives its first half as the half it is.
         Span<char> text = stackalloc char[ShownCharacters + 1];
-        var take = Math.Min(bytes.Length, encoding.IsSingleByte ? text.Length : 2 * text.Length);
-        var shown = Math.Min(encoding.GetChars(bytes[..take], text), ShownCharacters);
+        Span<char> pair = stackalloc char[2];
+        var filled = 0;
+        var whole = 0;
+
+        var decoder = new PdfTextDecoder(Bytes.Span);
+        while (decoder.TryRead(out var rune))
+        {
+            var length = rune.EncodeToUtf16(pair);
+            whole += length;
+
+            for (var i = 0; i < length && filled < text.Length; i++)
+            {
+                text[filled++] = pair[i];
+            }
+        }
+
+        var shown = Math.Min(filled, ShownCharacters);
 
         var described = new StringBuilder(2 + (6 * shown) + 48).Append('"');
 
@@ -141,29 +178,5 @@ public sealed class PdfString : PdfObject
         }
 
         return described.ToString();
-    }
-
-    /// <summary>
-    /// Says how the string's text is encoded, and where it starts: past a UTF-16 byte order mark, in UTF-16; otherwise,
-    /// from its first byte, in Latin-1.
-    /// </summary>
-    private Encoding TextEncoding(out ReadOnlySpan<byte> text)
-    {
-        var span = Bytes.Span;
-
-        if (span.Length >= 2 && span[0] == 0xFE && span[1] == 0xFF)
-        {
-            text = span[2..];
-            return Encoding.BigEndianUnicode;
-        }
-
-        if (span.Length >= 2 && span[0] == 0xFF && span[1] == 0xFE)
-        {
-            text = span[2..];
-            return Encoding.Unicode;
-        }
-
-        text = span;
-        return Encoding.Latin1;
     }
 }
