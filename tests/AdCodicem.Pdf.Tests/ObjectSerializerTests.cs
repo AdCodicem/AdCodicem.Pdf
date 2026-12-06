@@ -1,0 +1,493 @@
+using System.Buffers;
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+using FsCheck;
+using FsCheck.Fluent;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// One object written as PDF syntax: read back by the reader's parser as the same object, every escape a name or a
+/// string needs, the reals that must stay reals, and the values no output can hold refused, typed.
+/// </summary>
+public class ObjectSerializerTests
+{
+    private const ulong Seed = 0x5E71_A112UL;
+
+    /// <summary>The second half of FsCheck's random state, odd as FsCheck requires.</summary>
+    private const ulong Gamma = 0x9E37_79B9_7F4A_7C15UL;
+
+    private static Config Settings => Config.QuickThrowOnFailure.WithMaxTest(500).WithReplay(Seed, Gamma).WithQuietOnSuccess(true);
+
+    [Fact]
+    public void Every_object_parses_back_to_itself()
+    {
+        Check.One(Settings, Prop.ForAll(Objects(3).ToArbitrary(), value =>
+        {
+            var written = Write(value);
+            var diagnostics = new PdfDiagnostics();
+            var read = new PdfObjectParser(written, diagnostics: diagnostics).ParseObject();
+
+            return Same(read, value) && diagnostics.Count == 0;
+        }));
+    }
+
+    [Theory]
+    [MemberData(nameof(CorpusReadingTests.AllDocuments), MemberType = typeof(CorpusReadingTests))]
+    public void Every_object_of_a_corpus_document_parses_back_to_itself(string file)
+    {
+        var options = CorpusReadingTests.OptionsFor(Corpus.Get(file)) with { ThrowOnEncrypted = false };
+        using var document = PdfDocument.Open(Corpus.PathOf(file), options);
+        var serializer = new PdfObjectSerializer(options.Limits.MaxNestingDepth);
+        var output = new ArrayBufferWriter<byte>();
+
+        for (var number = 1; number < document.ObjectCount; number++)
+        {
+            var value = document.GetObject(number) is PdfStream stream ? stream.Dictionary : document.GetObject(number);
+            output.ResetWrittenCount();
+            serializer.Write(value, output);
+
+            var read = new PdfObjectParser(output.WrittenMemory, maxDepth: options.Limits.MaxNestingDepth).ParseObject();
+            Same(read, value).Should().BeTrue($"object {number} of {file} reads back as {Encoding.Latin1.GetString(output.WrittenSpan)}");
+        }
+    }
+
+    [Fact]
+    public void A_name_of_every_byte_writes_each_byte_outside_printable_ascii_the_number_sign_and_the_delimiters_escaped()
+    {
+        var everyByte = new char[256];
+        for (var i = 0; i < everyByte.Length; i++)
+        {
+            everyByte[i] = (char)i;
+        }
+
+        var name = PdfName.Get(new string(everyByte));
+        var expected = new StringBuilder("/");
+        for (var i = 0; i < 256; i++)
+        {
+            var verbatim = i is >= 0x21 and <= 0x7E && "#()<>[]{}/%".IndexOf((char)i, StringComparison.Ordinal) < 0;
+            expected.Append(verbatim ? ((char)i).ToString() : string.Create(CultureInfo.InvariantCulture, $"#{i:X2}"));
+        }
+
+        Text(name).Should().Be(expected.ToString());
+        new PdfObjectParser(Write(name)).ParseObject().Should().BeSameAs(name);
+    }
+
+    [Theory]
+    [InlineData("Type", "/Type")]
+    [InlineData("", "/")]
+    [InlineData("A B", "/A#20B")]
+    [InlineData("a#b", "/a#23b")]
+    [InlineData("(x)", "/#28x#29")]
+    [InlineData("\0", "/#00")]
+    [InlineData("\u007F\u0080ÿ", "/#7F#80#FF")]
+    [InlineData("Café", "/Caf#E9")]
+    public void A_name_writes_its_bytes(string value, string written) => Text(PdfName.Get(value)).Should().Be(written);
+
+    [Fact]
+    public void A_name_built_from_text_writes_its_utf8_bytes() =>
+        Text(PdfName.FromText("Café \U0001F600")).Should().Be("/Caf#C3#A9#20#F0#9F#98#80");
+
+    [Theory]
+    [InlineData(new byte[0], false, "()")]
+    [InlineData(new byte[] { (byte)'a', (byte)'(', (byte)'b', (byte)')', (byte)'\\', (byte)'c' }, false, @"(a\(b\)\\c)")]
+    [InlineData(new byte[] { (byte)'\r', (byte)'\n', (byte)'\r', 0, 0xFF, (byte)'\t' }, false, "(\\r\n\\r\0ÿ\t)")]
+    [InlineData(new byte[0], true, "<>")]
+    [InlineData(new byte[] { 0x00, 0x0F, 0xA5, 0xFF }, true, "<000FA5FF>")]
+    public void A_string_writes_its_bytes_in_the_notation_it_was_read_in(byte[] bytes, bool hexadecimal, string written) =>
+        Text(new PdfString(bytes, hexadecimal)).Should().Be(written);
+
+    [Fact]
+    public void A_raw_carriage_return_in_a_literal_string_would_read_back_as_a_line_feed_so_it_is_escaped()
+    {
+        var value = new PdfString("\r\r\n"u8.ToArray());
+
+        new PdfObjectParser(Encoding.Latin1.GetBytes("(\r\r\n)")).ParseObject().As<PdfString>().Bytes.ToArray().Should().Equal("\n\n"u8.ToArray());
+        new PdfObjectParser(Write(value)).ParseObject().As<PdfString>().Bytes.ToArray().Should().Equal(value.Bytes.ToArray());
+    }
+
+    [Theory]
+    [InlineData(4.0, "4.0")]
+    [InlineData(-0.0, "-0.0")]
+    [InlineData(0.5, "0.5")]
+    [InlineData(1e-10, "0.0000000001")]
+    [InlineData(1e17, "100000000000000000.0")]
+    [InlineData(1e30, "1000000000000000000000000000000.0")]
+    [InlineData(-1.5e-7, "-0.00000015")]
+    [InlineData(0.0123457, "0.0123457")]
+    public void A_real_stays_a_real_written_as_its_shortest_decimal_with_a_point_and_no_exponent(double value, string written)
+    {
+        Text(new PdfReal(value)).Should().Be(written);
+
+        var read = new PdfObjectParser(Write(new PdfReal(value))).ParseObject();
+        read.Should().BeOfType<PdfReal>().Which.Value.Should().Be(value);
+        BitConverter.DoubleToInt64Bits(((PdfReal)read).Value).Should().Be(BitConverter.DoubleToInt64Bits(value));
+    }
+
+    [Theory]
+    [InlineData(double.MaxValue, 311)]
+    [InlineData(-double.MaxValue, 312)]
+    [InlineData(-double.Epsilon, 327)]
+    public void A_real_at_the_ends_of_a_double_is_written_whole_within_327_bytes(double value, int length)
+    {
+        var written = Write(new PdfReal(value));
+
+        written.Should().HaveCount(length);
+        new PdfObjectParser(written).ParseObject().As<PdfReal>().Value.Should().Be(value);
+    }
+
+    [Fact]
+    public void Containers_write_their_entries_in_order_separated_by_one_space()
+    {
+        var kids = new PdfArray([new PdfReference(new PdfObjectId(3)), new PdfReference(new PdfObjectId(12, 65_535))]);
+        var page = new PdfDictionary();
+        page.Set(PdfName.Type, PdfName.Page);
+        page.Set(PdfName.Kids, kids);
+        page.Set(PdfName.Get("Empty"), new PdfArray());
+        page.Set(PdfName.Get("None"), new PdfDictionary());
+        page.Set(PdfName.Get("Flags"), new PdfArray([PdfBoolean.True, PdfBoolean.False, PdfNull.Instance]));
+        page.Set(PdfName.Count, PdfInteger.Create(long.MinValue));
+
+        Text(page).Should().Be("<</Type /Page /Kids [3 0 R 12 65535 R] /Empty [] /None <<>> /Flags [true false null] /Count -9223372036854775808>>");
+    }
+
+    [Fact]
+    public void A_dictionary_writes_its_entries_in_the_order_they_were_parsed()
+    {
+        var read = new PdfObjectParser("<< /Z 1 /A 2 /M 3 >>"u8.ToArray()).ParseObject();
+
+        Text(read).Should().Be("<</Z 1 /A 2 /M 3>>");
+    }
+
+    [Fact]
+    public void Containers_nested_as_deep_as_the_bound_are_written_and_read_back()
+    {
+        var value = Nested(PdfObjectParser.DefaultMaxDepth);
+
+        new PdfObjectParser(Write(value)).ParseObject().Should().Match<PdfObject>(read => Same(read, value));
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(8, 9)]
+    [InlineData(PdfObjectParser.DefaultMaxDepth, PdfObjectParser.DefaultMaxDepth + 1)]
+    [InlineData(1_000, 1_001)]
+    public void Containers_nested_past_the_bound_are_refused(int bound, int depth)
+    {
+        var serializer = new PdfObjectSerializer(bound);
+
+        FluentActions.Invoking(() => serializer.Write(Nested(depth), new ArrayBufferWriter<byte>()))
+            .Should().Throw<PdfWriteException>().WithMessage($"The object nests containers deeper than {bound}, *");
+        FluentActions.Invoking(() => serializer.Write(Nested(depth - 1), new ArrayBufferWriter<byte>())).Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_container_that_holds_itself_is_refused_under_any_bound()
+    {
+        var array = new PdfArray();
+        array.Add(PdfInteger.Create(1));
+        var dictionary = new PdfDictionary();
+        dictionary.Set(PdfName.Kids, array);
+        array.Add(dictionary);
+
+        FluentActions.Invoking(() => new PdfObjectSerializer().Write(array, new ArrayBufferWriter<byte>()))
+            .Should().Throw<PdfWriteException>().WithMessage("The object nests containers deeper than 128, *");
+        FluentActions.Invoking(() => new PdfObjectSerializer(int.MaxValue).Write(dictionary, new ArrayBufferWriter<byte>()))
+            .Should().Throw<PdfWriteException>().WithMessage("The object holds a dictionary that holds itself, *");
+
+        var deep = new PdfArray([array]);
+        for (var i = 0; i < 200; i++)
+        {
+            deep = new PdfArray([deep]);
+        }
+
+        FluentActions.Invoking(() => new PdfObjectSerializer(int.MaxValue).Write(deep, new ArrayBufferWriter<byte>()))
+            .Should().Throw<PdfWriteException>().WithMessage("The object holds an array that holds itself, *");
+    }
+
+    [Fact]
+    public void A_container_held_twice_past_the_checked_depth_is_no_loop()
+    {
+        var shared = new PdfArray([PdfInteger.Create(7)]);
+        var twice = new PdfArray([shared, shared, new PdfArray([shared])]);
+        var value = Nested(300, twice);
+        var serializer = new PdfObjectSerializer(1_000);
+
+        var output = new ArrayBufferWriter<byte>();
+        serializer.Write(value, output);
+
+        new PdfObjectParser(output.WrittenMemory, maxDepth: 1_000).ParseObject().Should().Match<PdfObject>(read => Same(read, value));
+    }
+
+    [Fact]
+    public void A_serializer_that_refused_an_object_keeps_nothing_of_it()
+    {
+        // The refusal leaves 200 containers open; once the loop is broken, the same containers are written.
+        var loop = new PdfArray();
+        loop.Add(loop);
+        var value = Nested(200, loop);
+        var serializer = new PdfObjectSerializer(int.MaxValue);
+
+        FluentActions.Invoking(() => serializer.Write(value, new ArrayBufferWriter<byte>())).Should().Throw<PdfWriteException>();
+
+        loop.Set(0, PdfInteger.Create(1));
+        var output = new ArrayBufferWriter<byte>();
+        serializer.Write(value, output);
+        output.WrittenSpan.ToArray().Should().Equal(Write(value, int.MaxValue));
+    }
+
+    /// <summary>What no output holds, each refused with its message.</summary>
+    private static readonly Dictionary<string, (Func<PdfObject> Value, string Message)> Unwritables = new()
+    {
+        ["NaN"] = (() => new PdfReal(double.NaN), "A real is NaN, which PDF has no notation for: a real is finite."),
+        ["infinity"] = (() => new PdfReal(double.PositiveInfinity), "A real is Infinity, which PDF has no notation for: a real is finite."),
+        ["infinity in an array"] = (() => new PdfArray([PdfInteger.Create(1), new PdfReal(double.NegativeInfinity)]), "A real is -Infinity, *"),
+        ["name past U+00FF"] = (() => PdfName.Get("\u0100"), "The name /#C4#80 holds a character past U+00FF, which no byte carries: PdfName.FromText builds a name from text."),
+        ["key past U+00FF"] = (() => Entry(PdfName.Get("Caf\u20AC"), PdfNull.Instance), "The name /Caf#E2#82#AC holds a character past U+00FF, *"),
+        ["stream"] = (() => Stream(), "A stream stands where a direct value does: a stream is written only as an indirect object, its dictionary and its data by the writer."),
+        ["stream in a dictionary"] = (() => Entry(PdfName.Contents, Stream()), "A stream stands where a direct value does: *"),
+        ["stream an invalid file writes in an array"] = (() => new PdfObjectParser("[<</Length 3>>stream\nabc\nendstream 7]"u8.ToArray()).ParseObject(), "A stream stands where a direct value does: *"),
+        ["negative number"] = (() => new PdfReference(new PdfObjectId(-1)), "A reference names object -1 of generation 0, which no file numbers: a number is 0 or more, a generation 0 to 65,535."),
+        ["negative generation"] = (() => new PdfReference(new PdfObjectId(1, -1)), "A reference names object 1 of generation -1, *"),
+        ["generation past 65535"] = (() => new PdfReference(new PdfObjectId(1, 65_536)), "A reference names object 1 of generation 65536, *"),
+    };
+
+    public static TheoryData<string> UnwritableCases => [.. Unwritables.Keys];
+
+    [Theory]
+    [MemberData(nameof(UnwritableCases))]
+    public void What_no_output_holds_is_refused_typed(string name)
+    {
+        var (value, message) = Unwritables[name];
+
+        FluentActions.Invoking(() => Write(value())).Should().Throw<PdfWriteException>().WithMessage(message);
+    }
+
+    [Fact]
+    public void A_reference_to_object_0_or_to_the_last_number_a_file_can_hold_is_written()
+    {
+        Text(new PdfReference(new PdfObjectId(0))).Should().Be("0 0 R");
+        Text(new PdfReference(new PdfObjectId(int.MaxValue, 65_535))).Should().Be("2147483647 65535 R");
+    }
+
+    [Fact]
+    public void An_output_that_gives_no_more_room_than_asked_receives_the_same_bytes()
+    {
+        var value = new PdfArray(
+        [
+            new PdfString(Bytes(5_000, i => (byte)i)),
+            new PdfString(Bytes(5_000, i => (byte)"()\\\rx"[i % 5]), hexadecimal: false),
+            new PdfString(Bytes(3_000, i => (byte)i), hexadecimal: true),
+            PdfName.Get(new string('#', 2_000) + new string('n', 2_000)),
+            new PdfReal(-double.Epsilon),
+            Nested(50),
+        ]);
+
+        var tight = new TightBufferWriter();
+        new PdfObjectSerializer().Write(value, tight);
+
+        tight.Written.Should().Equal(Write(value));
+        tight.LargestAsked.Should().BeLessThanOrEqualTo(512, "a name or a string is written in pieces");
+    }
+
+    [Fact]
+    public void Writing_an_object_allocates_nothing_once_the_serializer_has_written_one_as_deep()
+    {
+        var value = new PdfDictionary();
+        value.Set(PdfName.Type, PdfName.Page);
+        value.Set(PdfName.MediaBox, new PdfArray([PdfInteger.Create(0), PdfInteger.Create(0), new PdfReal(595.276), new PdfReal(841.89)]));
+        value.Set(PdfName.Get("Title"), new PdfString("Contrat (signé)\r"u8.ToArray()));
+        value.Set(PdfName.ID, new PdfString(Bytes(16, i => (byte)(i * 17)), hexadecimal: true));
+        value.Set(PdfName.Resources, Nested(PdfObjectParser.DefaultMaxDepth - 1));
+        value.Set(PdfName.Parent, new PdfReference(new PdfObjectId(2)));
+
+        var serializer = new PdfObjectSerializer();
+        var output = new ArrayBufferWriter<byte>(64 * 1024);
+        serializer.Write(value, output);
+
+        var allocated = Allocations.Least(() =>
+        {
+            output.ResetWrittenCount();
+            serializer.Write(value, output);
+            return output.WrittenCount;
+        }, out _);
+
+        allocated.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_serializer_takes_a_positive_bound_an_object_and_an_output()
+    {
+        FluentActions.Invoking(() => new PdfObjectSerializer(0)).Should().Throw<ArgumentOutOfRangeException>();
+        new PdfObjectSerializer(1).MaxDepth.Should().Be(1);
+        FluentActions.Invoking(() => new PdfObjectSerializer().Write(null!, new ArrayBufferWriter<byte>())).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfObjectSerializer().Write(PdfNull.Instance, null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    private static byte[] Write(PdfObject value, int maxDepth = PdfObjectParser.DefaultMaxDepth)
+    {
+        var output = new ArrayBufferWriter<byte>();
+        new PdfObjectSerializer(maxDepth).Write(value, output);
+        return output.WrittenSpan.ToArray();
+    }
+
+    private static string Text(PdfObject value) => Encoding.Latin1.GetString(Write(value));
+
+    private static byte[] Bytes(int length, Func<int, byte> at)
+    {
+        var bytes = new byte[length];
+        for (var i = 0; i < length; i++)
+        {
+            bytes[i] = at(i);
+        }
+
+        return bytes;
+    }
+
+    private static PdfStream Stream() => new(new PdfDictionary(), PdfStreamData.FromMemory(ReadOnlyMemory<byte>.Empty));
+
+    private static PdfDictionary Entry(PdfName key, PdfObject value)
+    {
+        var dictionary = new PdfDictionary();
+        dictionary.Set(key, value);
+        return dictionary;
+    }
+
+    /// <summary>
+    /// <paramref name="depth"/> containers nested one in the next, arrays and dictionaries in turn, the innermost holding
+    /// <paramref name="innermost"/>, or an integer.
+    /// </summary>
+    private static PdfObject Nested(int depth, PdfObject? innermost = null)
+    {
+        var value = innermost ?? PdfInteger.Create(depth);
+        var containers = innermost is PdfArray or PdfDictionary ? depth - 1 : depth;
+
+        for (var i = 0; i < containers; i++)
+        {
+            value = i % 2 == 0 ? new PdfArray([value]) : Entry(PdfName.Get("K"), value);
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="read"/> is <paramref name="written"/>: the same type and value, a real to its bits, a name the
+    /// same interned one, a string the same bytes in the same notation, a dictionary the same entries in the same order —
+    /// an entry whose value is null being none, as the parser reads it (ISO 32000-1, 7.3.7).
+    /// </summary>
+    private static bool Same(PdfObject read, PdfObject written) => (read, written) switch
+    {
+        (PdfNull, PdfNull) => true,
+        (PdfBoolean a, PdfBoolean b) => a.Value == b.Value,
+        (PdfInteger a, PdfInteger b) => a.Value == b.Value,
+        (PdfReal a, PdfReal b) => BitConverter.DoubleToInt64Bits(a.Value) == BitConverter.DoubleToInt64Bits(b.Value),
+        (PdfName a, PdfName b) => ReferenceEquals(a, b),
+        (PdfString a, PdfString b) => a.IsHexadecimal == b.IsHexadecimal && a.Bytes.Span.SequenceEqual(b.Bytes.Span),
+        (PdfReference a, PdfReference b) => a.Id == b.Id,
+        (PdfArray a, PdfArray b) => a.Count == b.Count && Enumerable.Range(0, a.Count).All(i => Same(a[i], b[i])),
+        (PdfDictionary a, PdfDictionary b) => SameEntries(a, b),
+        _ => false,
+    };
+
+    private static bool SameEntries(PdfDictionary read, PdfDictionary written)
+    {
+        var expected = written.Where(entry => entry.Value is not PdfNull).ToList();
+        var actual = read.ToList();
+
+        return actual.Count == expected.Count &&
+            actual.Zip(expected).All(pair => ReferenceEquals(pair.First.Key, pair.Second.Key) && Same(pair.First.Value, pair.Second.Value));
+    }
+
+    /// <summary>
+    /// Objects of every kind: names over all 256 byte values, strings of every byte, carriage returns among them, in both
+    /// notations, integers over all of a <see cref="long"/>, reals from 1e-10 to 1e30 of either sign, −0 and any finite
+    /// double drawn from its bits, references over every identifier a file can hold, and containers up to
+    /// <paramref name="depth"/> levels deep.
+    /// </summary>
+    private static Gen<PdfObject> Objects(int depth)
+    {
+        var anyByte = Gen.Frequency((3, Gen.Choose(0, 255)), (1, Gen.Elements(0x00, 0x0D, 0x0A, 0x28, 0x29, 0x5C, 0x23, 0x2F, 0x20, 0x7F, 0xFF)));
+        var name = from length in Gen.Choose(0, 12)
+                   from values in Gen.ArrayOf(anyByte, length)
+                   select (PdfObject)PdfName.Get(new string(Array.ConvertAll(values, value => (char)value)));
+        var text = from length in Gen.Choose(0, 24)
+                   from values in Gen.ArrayOf(anyByte, length)
+                   from hexadecimal in Gen.Elements(false, true)
+                   select (PdfObject)new PdfString(Array.ConvertAll(values, value => (byte)value), hexadecimal);
+        var integer = from high in Gen.Choose(int.MinValue, int.MaxValue)
+                      from low in Gen.Choose(int.MinValue, int.MaxValue)
+                      from small in Gen.Choose(-1_000, 1_000)
+                      from wide in Gen.Elements(false, true)
+                      select (PdfObject)PdfInteger.Create(wide ? ((long)high << 32) | (uint)low : small);
+        var ranged = from mantissa in Gen.Choose(1, int.MaxValue)
+                     from exponent in Gen.Choose(-10, 30)
+                     from negative in Gen.Elements(false, true)
+                     let magnitude = Math.Clamp(mantissa / (double)int.MaxValue * Math.Pow(10, exponent), 1e-10, 1e30)
+                     select negative ? -magnitude : magnitude;
+        var anyBits = from high in Gen.Choose(int.MinValue, int.MaxValue)
+                      from low in Gen.Choose(int.MinValue, int.MaxValue)
+                      let value = BitConverter.Int64BitsToDouble(((long)high << 32) | (uint)low)
+                      where double.IsFinite(value)
+                      select value;
+        var real = Gen.Frequency((4, ranged), (2, anyBits), (1, Gen.Elements(-0.0, 0.0, 1e-10, 1e30, 4.0, -1.0)))
+            .Select(value => (PdfObject)new PdfReal(value));
+        var reference = from number in Gen.Frequency((4, Gen.Choose(0, 100_000)), (1, Gen.Choose(0, int.MaxValue)))
+                        from generation in Gen.Frequency((4, Gen.Constant(0)), (1, Gen.Choose(0, PdfObjectId.MaxGeneration)))
+                        select (PdfObject)new PdfReference(new PdfObjectId(number, generation));
+        var keyword = Gen.Elements<PdfObject>(PdfBoolean.True, PdfBoolean.False, PdfNull.Instance);
+        var scalar = Gen.OneOf(name, text, integer, real, reference, keyword);
+
+        if (depth == 0)
+        {
+            return scalar;
+        }
+
+        var inner = Objects(depth - 1);
+        var counts = Gen.Choose(0, 6);
+        var array = from n in counts
+                    from items in Gen.ArrayOf(inner, n)
+                    select (PdfObject)new PdfArray(items);
+        var dictionary = from n in counts
+                         from keys in Gen.ArrayOf(name, n)
+                         from values in Gen.ArrayOf(inner, n)
+                         select (PdfObject)Dictionary(keys, values);
+
+        return Gen.Frequency((3, scalar), (1, array), (1, dictionary));
+    }
+
+    private static PdfDictionary Dictionary(PdfObject[] keys, PdfObject[] values)
+    {
+        var dictionary = new PdfDictionary();
+        for (var i = 0; i < keys.Length; i++)
+        {
+            dictionary.Set((PdfName)keys[i], values[i]);
+        }
+
+        return dictionary;
+    }
+
+    /// <summary>An output that gives exactly the room it is asked for, and keeps what was written.</summary>
+    private sealed class TightBufferWriter : IBufferWriter<byte>
+    {
+        private readonly List<byte> _written = [];
+        private byte[] _room = [];
+
+        public byte[] Written => [.. _written];
+
+        public int LargestAsked { get; private set; }
+
+        public void Advance(int count) => _written.AddRange(_room.AsSpan(0, count));
+
+        public Memory<byte> GetMemory(int sizeHint = 0) => _room = new byte[Math.Max(sizeHint, 1)];
+
+        public Span<byte> GetSpan(int sizeHint = 0)
+        {
+            LargestAsked = Math.Max(LargestAsked, sizeHint);
+            return GetMemory(sizeHint).Span;
+        }
+    }
+}

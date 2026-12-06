@@ -1,0 +1,441 @@
+using System.Buffers;
+using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.IO;
+
+/// <summary>
+/// Writes one object as PDF syntax into an <see cref="IBufferWriter{T}"/>, as the reader's parser reads it back: the same
+/// object, value for value.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Integers as they are; a real as the shortest decimal that reads back to its value, with no exponent and always with a
+/// decimal point (<see cref="PdfReal.Format"/>); a name's bytes, each outside <c>!</c> to <c>~</c>, the number sign and the
+/// delimiters written <c>#xx</c>; a string in the notation it was read in, a literal one with its parentheses, its
+/// backslashes and its carriage returns escaped — a raw carriage return reads back as a line feed (ISO 32000-2, 7.3.4.2);
+/// a dictionary in its enumeration order, the parse order for one read, and an array in order. One space separates the
+/// tokens of a container, none follows its opening or precedes its closing: <c>&lt;&lt;/Type /Page /Kids [3 0 R]&gt;&gt;</c>.
+/// </para>
+/// <para>
+/// Nesting is followed with a stack of its own, never by recursion, and bounded by <see cref="MaxDepth"/>, the bound the
+/// parser follows, <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>: what the parser reads under it can be written,
+/// and what it would cut is refused. A stream is written by the writer, its dictionary through this, its data after.
+/// Writing an object allocates nothing once the stack has grown to the deepest object written.
+/// </para>
+/// <para>
+/// What cannot be written throws <see cref="PdfWriteException"/>, which of what the reader reads only a stream an invalid
+/// file writes inside a container reaches (#613): what was written before is left unfinished in the output, for the
+/// caller to discard. One serializer writes one object at a time.
+/// </para>
+/// </remarks>
+internal sealed class PdfObjectSerializer
+{
+    /// <summary>
+    /// The least room the serializer asks the output for at a time: enough for any token but a name's or a string's, which
+    /// are written in pieces, so that an output with a buffer of its own is never asked to hold one whole.
+    /// </summary>
+    private const int MinimumRoom = 512;
+
+    /// <summary>
+    /// The depth from which the containers open are kept in a set, so that one holding itself is refused under any bound: it
+    /// nests without end, and comes back to the set within as many containers as its loop holds. Below it, the objects
+    /// written pay nothing for the check, and a loop under the default bound meets the bound first.
+    /// </summary>
+    private const int CheckedFromDepth = PdfObjectParser.DefaultMaxDepth;
+
+    /// <summary>A literal string's bytes that are written escaped: a parenthesis, a backslash and a carriage return.</summary>
+    private static readonly SearchValues<byte> LiteralEscaped = SearchValues.Create("()\\\r"u8);
+
+    private Frame[] _frames = new Frame[8];
+
+    /// <summary>The containers open from <see cref="CheckedFromDepth"/> on; created when an object first nests that deep.</summary>
+    private HashSet<PdfObject>? _deepOpen;
+
+    /// <summary>Initializes a serializer that writes containers nested up to <paramref name="maxDepth"/> deep.</summary>
+    /// <param name="maxDepth">
+    /// How deeply containers may nest, the parser's bound: the document's <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>.
+    /// </param>
+    public PdfObjectSerializer(int maxDepth = PdfObjectParser.DefaultMaxDepth)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDepth);
+        MaxDepth = maxDepth;
+    }
+
+    /// <summary>Gets how deeply containers may nest: a container inside <see cref="MaxDepth"/> others is refused.</summary>
+    public int MaxDepth { get; }
+
+    /// <summary>Writes <paramref name="value"/> into <paramref name="output"/>.</summary>
+    /// <exception cref="PdfWriteException">
+    /// The object holds what cannot be written: a real that is not finite, a name holding a character past U+00FF, a
+    /// reference to no object a file can number, containers nested past <see cref="MaxDepth"/> or holding themselves, or a
+    /// stream.
+    /// </exception>
+    public void Write(PdfObject value, IBufferWriter<byte> output)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(output);
+
+        var sink = new Sink(output);
+        var depth = 0;
+
+        try
+        {
+            while (true)
+            {
+                switch (value)
+                {
+                    case PdfDictionary dictionary:
+                        Open(ref depth, dictionary) = new Frame(dictionary);
+                        sink.Write("<<"u8);
+                        break;
+                    case PdfArray array:
+                        Open(ref depth, array) = new Frame(array);
+                        sink.Write("["u8);
+                        break;
+                    default:
+                        WriteScalar(ref sink, value);
+                        break;
+                }
+
+                // The next value: the next entry or element of the innermost container, closing those that are done.
+                while (true)
+                {
+                    if (depth == 0)
+                    {
+                        sink.Commit();
+                        return;
+                    }
+
+                    ref var frame = ref _frames[depth - 1];
+
+                    if (frame.Next(out var key, out var next))
+                    {
+                        if (frame.Written++ > 0)
+                        {
+                            sink.Write(" "u8);
+                        }
+
+                        if (key is not null)
+                        {
+                            WriteName(ref sink, key);
+                            sink.Write(" "u8);
+                        }
+
+                        value = next;
+                        break;
+                    }
+
+                    sink.Write(frame.Elements is null ? ">>"u8 : "]"u8);
+                    Close(ref depth);
+                }
+            }
+        }
+        finally
+        {
+            // A refusal leaves containers open: their references are dropped, so that the serializer holds none.
+            while (depth > 0)
+            {
+                Close(ref depth);
+            }
+        }
+    }
+
+    /// <summary>Opens <paramref name="container"/> inside <paramref name="depth"/> others, and returns its frame.</summary>
+    private ref Frame Open(ref int depth, PdfObject container)
+    {
+        if (depth >= MaxDepth)
+        {
+            throw new PdfWriteException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The object nests containers deeper than {MaxDepth}, the bound a reader follows (PdfReaderLimits.MaxNestingDepth): {Kind(container)} inside {depth} others would read as null."));
+        }
+
+        if (depth == _frames.Length)
+        {
+            Array.Resize(ref _frames, (int)Math.Min(2L * _frames.Length, MaxDepth));
+        }
+
+        if (depth >= CheckedFromDepth && !(_deepOpen ??= new HashSet<PdfObject>(ReferenceEqualityComparer.Instance)).Add(container))
+        {
+            throw new PdfWriteException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The object holds {Kind(container)} that holds itself, through the containers inside it: it nests without end."));
+        }
+
+        return ref _frames[depth++];
+    }
+
+    /// <summary>Closes the innermost of the <paramref name="depth"/> containers open.</summary>
+    private void Close(ref int depth)
+    {
+        ref var frame = ref _frames[--depth];
+
+        if (depth >= CheckedFromDepth)
+        {
+            _ = _deepOpen!.Remove(frame.Container);
+        }
+
+        frame = default;
+    }
+
+    private static string Kind(PdfObject container) => container is PdfArray ? "an array" : "a dictionary";
+
+    private static void WriteScalar(ref Sink sink, PdfObject value)
+    {
+        switch (value)
+        {
+            case PdfInteger integer:
+                {
+                    var room = sink.Room(20);
+                    _ = integer.Value.TryFormat(room, out var written, default, CultureInfo.InvariantCulture);
+                    sink.Advance(written);
+                    break;
+                }
+
+            case PdfReal real:
+                if (!double.IsFinite(real.Value))
+                {
+                    throw new PdfWriteException(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"A real is {real.Value:R}, which PDF has no notation for: a real is finite."));
+                }
+
+                sink.Advance(PdfReal.Format(real.Value, sink.Room(PdfReal.MaxFormattedLength)));
+                break;
+
+            case PdfName name:
+                WriteName(ref sink, name);
+                break;
+
+            case PdfString text:
+                WriteString(ref sink, text);
+                break;
+
+            case PdfReference reference:
+                WriteReference(ref sink, reference.Id);
+                break;
+
+            case PdfBoolean boolean:
+                sink.Write(boolean.Value ? "true"u8 : "false"u8);
+                break;
+
+            case PdfNull:
+                sink.Write("null"u8);
+                break;
+
+            default:
+                // A stream, the one type left, is an indirect object: its value is never another's entry or element.
+                throw new PdfWriteException(
+                    "A stream stands where a direct value does: a stream is written only as an indirect object, its dictionary and its data by the writer.");
+        }
+    }
+
+    private static void WriteName(ref Sink sink, PdfName name)
+    {
+        if (!name.IsBytes)
+        {
+            throw new PdfWriteException(
+                $"The name {name} holds a character past U+00FF, which no byte carries: PdfName.FromText builds a name from text.");
+        }
+
+        sink.Write("/"u8);
+
+        foreach (var character in name.Value)
+        {
+            var room = sink.Room(3);
+            var value = (byte)character;
+
+            if (PdfCharacters.NameVerbatim.Contains(value))
+            {
+                room[0] = value;
+                sink.Advance(1);
+            }
+            else
+            {
+                room[0] = (byte)'#';
+                room[1] = HexDigit(value >> 4);
+                room[2] = HexDigit(value & 0xF);
+                sink.Advance(3);
+            }
+        }
+    }
+
+    private static void WriteString(ref Sink sink, PdfString text)
+    {
+        var bytes = text.Bytes.Span;
+
+        if (text.IsHexadecimal)
+        {
+            sink.Write("<"u8);
+
+            while (!bytes.IsEmpty)
+            {
+                var room = sink.Room(2);
+                var count = Math.Min(bytes.Length, room.Length / 2);
+
+                for (var i = 0; i < count; i++)
+                {
+                    room[2 * i] = HexDigit(bytes[i] >> 4);
+                    room[(2 * i) + 1] = HexDigit(bytes[i] & 0xF);
+                }
+
+                sink.Advance(2 * count);
+                bytes = bytes[count..];
+            }
+
+            sink.Write(">"u8);
+            return;
+        }
+
+        sink.Write("("u8);
+
+        while (!bytes.IsEmpty)
+        {
+            var run = bytes.IndexOfAny(LiteralEscaped);
+
+            if (run < 0)
+            {
+                sink.Write(bytes);
+                break;
+            }
+
+            sink.Write(bytes[..run]);
+            var room = sink.Room(2);
+            room[0] = (byte)'\\';
+            room[1] = bytes[run] == (byte)'\r' ? (byte)'r' : bytes[run];
+            sink.Advance(2);
+            bytes = bytes[(run + 1)..];
+        }
+
+        sink.Write(")"u8);
+    }
+
+    private static void WriteReference(ref Sink sink, PdfObjectId id)
+    {
+        // The parser reads a reference whose number is 0 or more and whose generation is 0 to 65,535, object 0 as null.
+        if (id.Number < 0 || id.Generation is < 0 or > PdfObjectId.MaxGeneration)
+        {
+            throw new PdfWriteException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"A reference names object {id.Number} of generation {id.Generation}, which no file numbers: a number is 0 or more, a generation 0 to 65,535."));
+        }
+
+        var room = sink.Room(24);
+        _ = id.Number.TryFormat(room, out var written, default, CultureInfo.InvariantCulture);
+        room[written++] = (byte)' ';
+        _ = id.Generation.TryFormat(room[written..], out var generation, default, CultureInfo.InvariantCulture);
+        written += generation;
+        " R"u8.CopyTo(room[written..]);
+        sink.Advance(written + 2);
+    }
+
+    private static byte HexDigit(int value) => (byte)(value < 10 ? '0' + value : 'A' + value - 10);
+
+    /// <summary>A container open: a dictionary and where its enumeration stands, or an array and its next element.</summary>
+    private struct Frame
+    {
+        private Dictionary<PdfName, PdfObject>.Enumerator _entries;
+        private int _index;
+
+        public Frame(PdfDictionary dictionary)
+        {
+            Container = dictionary;
+            _entries = dictionary.GetEnumerator();
+        }
+
+        public Frame(PdfArray array)
+        {
+            Container = array;
+            Elements = array;
+        }
+
+        /// <summary>Gets the container.</summary>
+        public PdfObject Container { get; }
+
+        /// <summary>Gets the container when it is an array; null for a dictionary.</summary>
+        public PdfArray? Elements { get; }
+
+        /// <summary>Gets or sets how many entries or elements were written.</summary>
+        public int Written { get; set; }
+
+        /// <summary>Moves to the next entry or element: its key, null in an array, and its value.</summary>
+        public bool Next(out PdfName? key, out PdfObject value)
+        {
+            if (Elements is { } array)
+            {
+                key = null;
+
+                if (_index < array.Count)
+                {
+                    value = array[_index++];
+                    return true;
+                }
+
+                value = PdfNull.Instance;
+                return false;
+            }
+
+            if (_entries.MoveNext())
+            {
+                (key, value) = _entries.Current;
+                return true;
+            }
+
+            key = null;
+            value = PdfNull.Instance;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The output, asked for room a piece at a time and told what was written once a piece is full: an interface call for
+    /// each piece, not for each token.
+    /// </summary>
+    private ref struct Sink(IBufferWriter<byte> output)
+    {
+        private Span<byte> _room;
+        private int _written;
+
+        /// <summary>Returns room for at least <paramref name="size"/> bytes, <see cref="MinimumRoom"/> at most.</summary>
+        public Span<byte> Room(int size)
+        {
+            if (_room.Length - _written < size)
+            {
+                Commit();
+                _room = output.GetSpan(MinimumRoom);
+            }
+
+            return _room[_written..];
+        }
+
+        /// <summary>Says that <paramref name="count"/> bytes of the room were written.</summary>
+        public void Advance(int count) => _written += count;
+
+        /// <summary>Writes <paramref name="bytes"/>, in as many pieces as the room asks.</summary>
+        public void Write(ReadOnlySpan<byte> bytes)
+        {
+            while (!bytes.IsEmpty)
+            {
+                var room = Room(Math.Min(bytes.Length, MinimumRoom));
+                var count = Math.Min(bytes.Length, room.Length);
+                bytes[..count].CopyTo(room);
+                Advance(count);
+                bytes = bytes[count..];
+            }
+        }
+
+        /// <summary>Tells the output what was written, and gives up the room left.</summary>
+        public void Commit()
+        {
+            if (_written > 0)
+            {
+                output.Advance(_written);
+            }
+
+            _room = default;
+            _written = 0;
+        }
+    }
+}

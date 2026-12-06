@@ -430,6 +430,22 @@ public class ObjectModelTests
     }
 
     [Fact]
+    public void A_name_built_from_text_holds_its_utf8_bytes_a_character_each()
+    {
+        PdfName.FromText("Type").Should().BeSameAs(PdfName.Type);
+        PdfName.FromText("Caf\u00E9").Value.Should().Be("Caf\u00C3\u00A9");
+        PdfName.FromText("\U0001F600").Value.Should().Be("\u00F0\u009F\u0098\u0080");
+        PdfName.FromText(string.Empty).Should().BeSameAs(PdfName.Get(string.Empty));
+    }
+
+    [Fact]
+    public void A_name_is_not_built_from_text_utf8_cannot_encode()
+    {
+        FluentActions.Invoking(() => PdfName.FromText("a\uD800b")).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => PdfName.FromText(null!)).Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
     public void Names_compare_by_value()
     {
         var name = PdfName.Get("Font");
@@ -555,6 +571,8 @@ public class ObjectModelTests
         new PdfFormatException("outer", cause).InnerException.Should().BeSameAs(cause);
         new PdfEncryptedException("outer", cause).InnerException.Should().BeSameAs(cause);
         new PdfEncryptedException("outer", cause).Message.Should().Be("outer");
+        new PdfWriteException("outer", cause).InnerException.Should().BeSameAs(cause);
+        new PdfWriteException("outer").Message.Should().Be("outer");
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 
 namespace AdCodicem.Pdf.Objects;
 
@@ -10,6 +11,9 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
 {
     private static readonly ConcurrentDictionary<string, PdfName> Interned = new(StringComparer.Ordinal);
 
+    /// <summary>UTF-8 that refuses a lone surrogate rather than replacing it, so that no text changes on its way to a name.</summary>
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     private PdfName(string value)
     {
         Value = value;
@@ -20,17 +24,40 @@ public sealed class PdfName : PdfObject, IEquatable<PdfName>
     public string Value { get; }
 
     /// <summary>
-    /// Gets whether each character of <see cref="Value"/> stands for one byte, as in every name read from a file. A
-    /// name a caller builds can hold characters past U+00FF, which a PDF writer writes as their UTF-8 bytes.
+    /// Gets whether each character of <see cref="Value"/> stands for one byte, as in every name read from a file. A name a
+    /// caller builds with <see cref="Get"/> can hold characters past U+00FF, which no byte carries and the writer refuses.
     /// </summary>
     /// <remarks>Known once, when the name is interned: a message that quotes a name need not read it whole again.</remarks>
     internal bool IsBytes { get; }
 
     /// <summary>Returns the interned name for <paramref name="value"/>.</summary>
+    /// <remarks>
+    /// A name is bytes, and each character of <paramref name="value"/> stands for one, from U+0000 to U+00FF, as the reader
+    /// carries the names it reads: <c>Get("Caf\u00E9")</c> is the name of the four bytes <c>43 61 66 E9</c>, written
+    /// <c>/Caf#E9</c>. A character past U+00FF stands for no byte, and writing a name that holds one throws
+    /// <see cref="Diagnostics.PdfWriteException"/>: <see cref="FromText"/> builds a name from text.
+    /// </remarks>
     public static PdfName Get(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
         return Interned.GetOrAdd(value, static v => new PdfName(v));
+    }
+
+    /// <summary>
+    /// Returns the interned name of <paramref name="text"/>'s UTF-8 bytes, the encoding ISO 32000-2 (7.3.5) recommends for a
+    /// name that stands for text.
+    /// </summary>
+    /// <remarks>
+    /// <c>FromText("Caf\u00E9")</c> is the name of the five bytes <c>43 61 66 C3 A9</c>, written <c>/Caf#C3#A9</c>, and
+    /// <see cref="Value"/> holds them a character each, as <c>Get</c> takes them; text in ASCII gives the name
+    /// <c>Get</c> gives.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> holds a lone surrogate, which UTF-8 does not encode.</exception>
+    public static PdfName FromText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return Get(Encoding.Latin1.GetString(StrictUtf8.GetBytes(text)));
     }
 
     /// <inheritdoc/>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace AdCodicem.Pdf.Objects;
 
@@ -33,38 +34,96 @@ public sealed class PdfReal : PdfObject
     /// </remarks>
     public override string ToString()
     {
-        var shortest = Value.ToString("R", CultureInfo.InvariantCulture);
-
         if (!double.IsFinite(Value))
         {
-            return shortest;
+            return Value.ToString("R", CultureInfo.InvariantCulture);
         }
 
-        var expanded = Expanded(shortest);
-        return expanded.Contains('.', StringComparison.Ordinal) ? expanded : expanded + ".0";
+        Span<byte> text = stackalloc byte[MaxFormattedLength];
+        return Encoding.ASCII.GetString(text[..Format(Value, text)]);
     }
 
-    /// <summary>Writes the shortest round-trip text of a finite double with no exponent: 1E-07 is written 0.0000001.</summary>
-    private static string Expanded(string shortest)
+    /// <summary>The most bytes <see cref="Format"/> writes: <c>-0.</c>, 323 zeros and the 5 of -5E-324, the negative double nearest zero.</summary>
+    internal const int MaxFormattedLength = 327;
+
+    /// <summary>
+    /// Writes a finite double as PDF writes a real, <see cref="ToString"/>'s text in ASCII, and returns how many bytes that
+    /// took.
+    /// </summary>
+    /// <param name="value">The value, finite.</param>
+    /// <param name="destination">Where the text goes: <see cref="MaxFormattedLength"/> bytes hold every value.</param>
+    internal static int Format(double value, Span<byte> destination)
     {
-        var e = shortest.IndexOf('E', StringComparison.Ordinal);
+        // "R" is the shortest text that reads back to the value; it writes an exponent below 10^-4 and from 10^17.
+        Span<byte> shortest = stackalloc byte[32];
+        _ = value.TryFormat(shortest, out var length, "R", CultureInfo.InvariantCulture);
+        shortest = shortest[..length];
+
+        var e = shortest.IndexOf((byte)'E');
 
         if (e < 0)
         {
-            return shortest;
+            shortest.CopyTo(destination);
+
+            if (shortest.Contains((byte)'.'))
+            {
+                return length;
+            }
+
+            ".0"u8.CopyTo(destination[length..]);
+            return length + 2;
         }
 
-        var exponent = int.Parse(shortest.AsSpan(e + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-        var sign = shortest[0] == '-' ? "-" : string.Empty;
-        var mantissa = shortest[sign.Length..e];
-        var point = mantissa.IndexOf('.', StringComparison.Ordinal);
-        var digits = point < 0 ? mantissa : mantissa.Remove(point, 1);
+        _ = int.TryParse(shortest[(e + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exponent);
+        var sign = shortest[0] == (byte)'-' ? 1 : 0;
+        var mantissa = shortest[sign..e];
+        var point = mantissa.IndexOf((byte)'.');
+
+        // The digits, without the mantissa's point, and where the point falls among them once the exponent is applied.
+        Span<byte> digits = stackalloc byte[mantissa.Length];
+        var count = point < 0 ? Copy(mantissa, digits) : Copy(mantissa[..point], digits) + Copy(mantissa[(point + 1)..], digits[point..]);
+        digits = digits[..count];
         var whole = (point < 0 ? mantissa.Length : point) + exponent;
 
-        // "R" writes an exponent only below 10^-4, where the whole part is none, and from 10^17, where it is longer than
-        // the 17 digits a double needs at most: the last arm stands for a runtime that writes one sooner.
-        return sign + (whole <= 0
-            ? "0." + new string('0', -whole) + digits
-            : whole >= digits.Length ? digits + new string('0', whole - digits.Length) : digits[..whole] + "." + digits[whole..]);
+        var written = 0;
+
+        if (sign == 1)
+        {
+            destination[written++] = (byte)'-';
+        }
+
+        if (whole <= 0)
+        {
+            // 0.000ddd: the point, then as many zeros as the exponent puts before the first digit.
+            "0."u8.CopyTo(destination[written..]);
+            written += 2;
+            destination.Slice(written, -whole).Fill((byte)'0');
+            written += -whole;
+            written += Copy(digits, destination[written..]);
+        }
+        else if (whole >= digits.Length)
+        {
+            // ddd000.0: the digits, the zeros the exponent adds, and the point that keeps the value a real.
+            written += Copy(digits, destination[written..]);
+            destination.Slice(written, whole - digits.Length).Fill((byte)'0');
+            written += whole - digits.Length;
+            ".0"u8.CopyTo(destination[written..]);
+            written += 2;
+        }
+        else
+        {
+            // dd.ddd: "R" writes no exponent there, which this arm stands for, should a runtime write one sooner.
+            written += Copy(digits[..whole], destination[written..]);
+            destination[written++] = (byte)'.';
+            written += Copy(digits[whole..], destination[written..]);
+        }
+
+        return written;
+    }
+
+    private static int Copy(ReadOnlySpan<byte> source, Span<byte> destination)
+    {
+        source.CopyTo(destination);
+        return source.Length;
     }
 }
