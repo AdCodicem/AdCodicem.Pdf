@@ -1,7 +1,8 @@
 namespace AdCodicem.Pdf.IntegrationTests;
 
-/// <summary>Holds the jobs that run the referees — CI's integration job and the nightly remote corpus — to the images the referee containers run: it pulls each one, bounded in time,
-/// before the tests start, so a slow registry fails that step rather than a container's start-up.</summary>
+/// <summary>Holds the jobs that run the referees — CI's integration job and the nightly remote corpus — to the images
+/// the referee containers run: each job pulls each image, bounded in time, before the tests start, so a slow registry
+/// fails that step rather than a container's start-up.</summary>
 public class RefereeImagesTests
 {
     public static TheoryData<string, string> Pulls

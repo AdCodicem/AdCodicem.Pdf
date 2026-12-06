@@ -47,7 +47,11 @@ def isomorphic(path_a, path_b):
         answer = walk(a, b)
         # qpdf repairs what it can without failing — a table whose offsets are wrong is rebuilt, a stream's length
         # recovered —, and the graph it then serves may be the right one: what it had to repair is part of the answer,
-        # gathered once the walk has read every object it reached.
+        # gathered once every object the table lists is read, the ones outside the graph included — an older
+        # revision's objects an update keeps.
+        for pdf in (a, b):
+            for _ in pdf.objects:
+                pass
         answer["warningsA"] = a.get_warnings()
         answer["warningsB"] = b.get_warnings()
         return answer

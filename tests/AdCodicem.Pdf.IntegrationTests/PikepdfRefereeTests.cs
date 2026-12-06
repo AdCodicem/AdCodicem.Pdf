@@ -62,6 +62,7 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
         }
 
         answer.IsIsomorphic.Should().BeTrue($"qpdf's rewrite of {file} parts from it at {answer.Difference}");
+        answer.SecondWarnings.Should().BeEmpty("qpdf's own output needs no repair");
     }
 
     [Fact]

@@ -40,6 +40,9 @@ public abstract class RefereeContainerBase : IAsyncLifetime
     /// <summary>How long one command may run: a referee that loops on a writer's output fails its test, not the run.</summary>
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(3);
 
+    /// <summary>When <c>timeout</c> kills a command inside the container, in seconds: before the wait is cancelled.</summary>
+    private const string CommandKillSeconds = "170";
+
     private readonly RefereeOutput? _output;
     private IContainer? _container;
 
@@ -133,7 +136,10 @@ public abstract class RefereeContainerBase : IAsyncLifetime
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(CommandTimeout);
-        var result = await _container.ExecAsync(command, timeout.Token).ConfigureAwait(false);
+        // The wait is cancelled at the bound, and the command itself killed a little before it, inside the container:
+        // a cancelled wait alone would leave a looping tool running there for the rest of the run.
+        string[] bounded = ["timeout", "-s", "KILL", CommandKillSeconds, .. command];
+        var result = await _container.ExecAsync(bounded, timeout.Token).ConfigureAwait(false);
         return (result.ExitCode, result.Stdout, result.Stderr);
     }
 
