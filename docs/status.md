@@ -17,7 +17,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   header it writes, slice 3) and kept [#483] under M03, `PdfObject` `abstract` until decided, before M03 closes.
   [#52], [#331] and [#367] are done, reviewed, in [#611]: a read that gives fewer bytes than asked is asked again for
   the rest, and a read that gives none ends the source's data there, at one place for every read; a source whose end
-  moves is outside that contract, read bounded but unspecified, as the maintainer chose on 2026-12-06.
+  moves is outside that contract, read bounded but unspecified, as the maintainer chose on 2026-12-06. Its review filed
+  [#612] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1594,4 +1595,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#610]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/610
 [#599]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/599
 [#611]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/611
+[#612]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/612
 [#609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/609
