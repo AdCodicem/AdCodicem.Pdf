@@ -753,8 +753,8 @@ public static class PdfDiagnosticCodes
     /// The change set touched one of the document's two forms of metadata — the document information dictionary, or the
     /// metadata stream of the catalog's <c>/Metadata</c> — and the save brought the other in step for the nine entries the
     /// dictionary has an XMP equivalent for (ADR 40), entry by entry: what the caller changed in one form — a value other than
-    /// the file's, or an entry the file held taken out — leads the other, which takes the value or loses the entry; where they
-    /// changed both forms, XMP leads. An entry no edit touched is given to the form that lacks it. In 2.0 output, also the
+    /// the file's, or an entry of <c>/Info</c> the file held taken out — leads the other, which takes the value or loses it;
+    /// where they changed an entry in both forms, XMP leads, reported as <see cref="WriteMetadataConflict"/>. An entry no edit touched is given to the form that lacks it. In 2.0 output, also the
     /// dates the packet was given. The message names each entry and its direction. Information, reported once a save.
     /// </summary>
     public const string WriteMetadataSynchronized = "write.metadata-synchronized";

@@ -469,7 +469,7 @@ public sealed class Pdf20MetadataTests
     }
 
     [Fact]
-    public void Both_forms_edited_in_1_7_leave_xmp_the_winner()
+    public void A_packet_set_again_unchanged_beside_an_info_edit_lets_the_info_edit_lead()
     {
         var packet = Packet("""<rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:Producer="XMP"/>""");
         using var document = PdfDocument.Open(WithInfo("/Producer (Info)", packet));
@@ -483,10 +483,10 @@ public sealed class Pdf20MetadataTests
 
         var result = document.Save(output);
 
-        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
-            .Which.Message.Should().Be("/Producer differs from pdf:Producer: the XMP metadata, which is authoritative, was kept, and /Info given its value where it could hold it.");
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("the caller changed /Producer in /Info only (#643)");
         using var rewritten = PdfDocument.Open(output.ToArray());
-        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("XMP");
+        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Mine");
+        PacketOf(rewritten).ValueOf(XmpProperty.Producer).Should().Be("Mine");
         PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("Only here");
     }
 
@@ -1092,21 +1092,108 @@ public sealed class Pdf20MetadataTests
     }
 
     [Fact]
-    public void A_property_the_caller_took_out_of_the_packet_takes_the_entry_out_of_info()
+    public void A_property_the_caller_left_out_of_a_new_packet_is_given_back_from_info()
     {
         var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P" pdf:Keywords="K"/>""");
         using var document = PdfDocument.Open(WithInfo("/Producer (P) /Keywords (K)", original));
-        var edited = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Keywords="K"/>""");
+        var edited = Packet("""<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="2" pdfaid:conformance="B"/>""");
+        var reference = (PdfReference)document.Catalog!.GetRaw(PdfName.Metadata)!;
+        document.SetObject(reference.Id, new PdfStream(Dictionary("/Type /Metadata /Subtype /XML"), PdfStreamData.FromMemory(Encoding.ASCII.GetBytes(edited))));
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("P", "a caller who writes a new packet rarely means to drop what /Info holds");
+        var read = PacketOf(rewritten);
+        read.ValueOf(XmpProperty.Producer).Should().Be("P");
+        read.ValueOf(XmpProperty.Keywords).Should().Be("K");
+    }
+
+    [Theory]
+    [InlineData("/CreationDate (Tue Sep 14 2009)", "CreationDate", (int)XmpProperty.CreationDate, "<xmp:CreateDate>2009-09-14</xmp:CreateDate>")]
+    [InlineData("/Producer (P\\001)", "Producer", (int)XmpProperty.Producer, "<pdf:Producer>P</pdf:Producer>")]
+    public void An_unreadable_entry_the_caller_removed_takes_the_packet_s_value_out(string entry, string key, int index, string xmp)
+    {
+        var property = (XmpProperty)index;
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}>{xmp}</rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo($"{entry} /Author (A)", packet));
+        var info = document.Info!.Clone();
+        _ = info.Remove(PdfName.Get(key));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).Has(property).Should().BeFalse();
+        rewritten.Info!.ContainsKey(PdfName.Get(key)).Should().BeFalse("the removal is not given back");
+    }
+
+    [Fact]
+    public void An_empty_entry_the_caller_removed_takes_nothing_out_of_the_packet()
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:description><rdf:Alt><rdf:li xml:lang="x-default">x</rdf:li></rdf:Alt></dc:description></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Subject () /Author (A)", packet));
+        var info = document.Info!.Clone();
+        _ = info.Remove(PdfName.Get("Subject"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Subject).Should().Be("x", "the removed entry carried nothing");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PdfOutputVersion.Pdf20)]
+    public void Both_forms_edited_lead_entry_by_entry(PdfOutputVersion? version)
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old</rdf:li></rdf:Alt></dc:title><pdf:Producer>P</pdf:Producer></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Title (Old) /Producer (P)", original));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("New"));
+        document.SetInfo(info);
+        var edited = Packet($"""<rdf:Description rdf:about="" {Namespaces} xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" pdfuaid:part="1"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old</rdf:li></rdf:Alt></dc:title><pdf:Producer>Q</pdf:Producer></rdf:Description>""");
+        var reference = (PdfReference)document.Catalog!.GetRaw(PdfName.Metadata)!;
+        document.SetObject(reference.Id, new PdfStream(Dictionary("/Type /Metadata /Subtype /XML"), PdfStreamData.FromMemory(Encoding.ASCII.GetBytes(edited))));
+        var output = new MemoryStream();
+
+        var result = document.Save(output, new PdfSaveOptions { Version = version });
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("each entry was changed in one form only");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var read = PacketOf(rewritten);
+        read.ValueOf(XmpProperty.Title).Should().Be("New", "the caller changed /Title in /Info");
+        read.ValueOf(XmpProperty.Producer).Should().Be("Q", "the caller changed pdf:Producer in the packet");
+
+        if (version is null)
+        {
+            rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Q");
+        }
+    }
+
+    [Fact]
+    public void An_entry_both_forms_changed_differently_leaves_xmp_the_winner_and_says_so()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Producer (P)", original));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Producer"), PdfString.FromText("Mine"));
+        document.SetInfo(info);
+        var edited = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Theirs"/>""");
         var reference = (PdfReference)document.Catalog!.GetRaw(PdfName.Metadata)!;
         document.SetObject(reference.Id, new PdfStream(Dictionary("/Type /Metadata /Subtype /XML"), PdfStreamData.FromMemory(Encoding.ASCII.GetBytes(edited))));
         var output = new MemoryStream();
 
         var result = document.Save(output);
 
-        result.Diagnostics.Should().ContainSingle().Which.Message.Should().Be("The metadata was brought in step with the other form: /Producer removed as pdf:Producer is.");
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+            .Which.Message.Should().StartWith("/Producer differs from pdf:Producer, both changed");
         using var rewritten = PdfDocument.Open(output.ToArray());
-        rewritten.Info!.ContainsKey(PdfName.Get("Producer")).Should().BeFalse();
-        rewritten.Info.GetText(PdfName.Get("Keywords")).Should().Be("K");
+        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Theirs");
     }
 
     [Fact]

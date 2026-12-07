@@ -89,8 +89,9 @@ In 1.7 output both forms are written. A save that only rewrites a document chang
 the [validation](validation.md) reports that, and a save does not repair what nobody asked it to. When the change set
 touches one form, the save brings the other in step for the nine entries they share, reported as
 `write.metadata-synchronized`. It goes entry by entry: what the caller changed in one form — a value other than the
-file's, or an entry the file held taken out — leads the other, which takes the value or loses the entry; where they
-changed both forms, XMP leads. An entry no edit touched is given to the form that lacks it. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
+file's, or an entry of `/Info` the file held taken out — leads the other, which takes the value or loses it; where they
+changed an entry in both forms, XMP leads, and says so. A property left out of a packet the caller wrote is given back
+from `/Info`: a new packet is rarely meant to drop the title. An entry no edit touched is given to the form that lacks it. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
 the two forms to agree.
 
 ## What is still to come
