@@ -9,7 +9,10 @@ namespace AdCodicem.Pdf.IO;
 /// </summary>
 /// <remarks>
 /// Bytes go to the stream a full buffer at a time, so that the stream sees a few large writes rather than one per token,
-/// and the position of the next byte is known without asking the stream, which may not seek. The hash, a SHA-256, takes the
+/// and the position of the next byte is known without asking the stream, which may not seek. A deferred output never writes
+/// to the stream of its own: it grows to hold what it is given, and gives it to the stream only through
+/// <see cref="FlushAsync"/>, its <c>WriteAsync</c>, which its writer calls between objects — so that an asynchronous save never
+/// calls a stream's synchronous <c>Write</c>, which an ASP.NET Core response body refuses (ADR 61). The hash, a SHA-256, takes the
 /// bytes as they leave the buffer, a whole buffer a call; <see cref="GetHash"/> takes the ones still pending too, without
 /// writing them. The buffer is rented from <see cref="ArrayPool{T}.Shared"/> and returned on <see cref="Dispose"/>; the
 /// stream is the caller's, never closed here.
@@ -30,7 +33,8 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     /// <param name="stream">The stream the bytes go to, written forward only.</param>
     /// <param name="hash">Whether to hash the bytes for <see cref="GetHash"/>.</param>
     /// <param name="hashSeed">Bytes the hash takes before any written here: for an update, the previous identifier.</param>
-    public PdfOutputBuffer(Stream stream, bool hash, ReadOnlySpan<byte> hashSeed = default)
+    /// <param name="deferred">Whether the bytes go to the stream only through <see cref="FlushAsync"/>.</param>
+    public PdfOutputBuffer(Stream stream, bool hash, ReadOnlySpan<byte> hashSeed = default, bool deferred = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
@@ -41,6 +45,7 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
 
         _stream = stream;
         _buffer = ArrayPool<byte>.Shared.Rent(Capacity);
+        Deferred = deferred;
 
         if (hash)
         {
@@ -57,6 +62,15 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     /// more.
     /// </summary>
     public bool Faulted { get; private set; }
+
+    /// <summary>Gets whether the bytes go to the stream only through <see cref="FlushAsync"/>.</summary>
+    public bool Deferred { get; }
+
+    /// <summary>Gets how many bytes the buffer holds that the stream was not given yet.</summary>
+    public int Pending => _pending;
+
+    /// <summary>Gets how many more bytes the buffer holds before it is full.</summary>
+    public int Room => Buffer.Length - _pending;
 
     /// <inheritdoc/>
     public void Advance(int count)
@@ -95,15 +109,16 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         }
     }
 
-    /// <summary>Gives the stream every byte the buffer holds.</summary>
-    /// <exception cref="InvalidOperationException">The stream threw at an earlier write.</exception>
+    /// <summary>Gives the stream every byte the buffer holds, through its synchronous <c>Write</c>.</summary>
+    /// <exception cref="InvalidOperationException">The stream threw at an earlier write, or the output is deferred.</exception>
     public void Flush()
     {
         var buffer = Buffer;
+        ThrowIfFaulted();
 
-        if (Faulted)
+        if (Deferred)
         {
-            throw new InvalidOperationException("The stream threw at an earlier write: what it holds is unfinished.");
+            throw new InvalidOperationException("A deferred output gives its bytes to the stream through FlushAsync alone.");
         }
 
         if (_pending == 0)
@@ -116,6 +131,36 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         try
         {
             _stream.Write(buffer, 0, _pending);
+        }
+        catch
+        {
+            Faulted = true;
+            throw;
+        }
+
+        _flushed += _pending;
+        _pending = 0;
+        _hashed = 0;
+    }
+
+    /// <summary>Gives the stream every byte the buffer holds, through its <c>WriteAsync</c> alone.</summary>
+    /// <param name="cancellationToken">Given to the stream's write.</param>
+    /// <exception cref="InvalidOperationException">The stream threw at an earlier write.</exception>
+    public async ValueTask FlushAsync(CancellationToken cancellationToken)
+    {
+        var buffer = Buffer;
+        ThrowIfFaulted();
+
+        if (_pending == 0)
+        {
+            return;
+        }
+
+        HashPending(buffer);
+
+        try
+        {
+            await _stream.WriteAsync(buffer.AsMemory(0, _pending), cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -156,6 +201,14 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
 
     private byte[] Buffer => _buffer ?? throw new ObjectDisposedException(nameof(PdfOutputBuffer));
 
+    private void ThrowIfFaulted()
+    {
+        if (Faulted)
+        {
+            throw new InvalidOperationException("The stream threw at an earlier write: what it holds is unfinished.");
+        }
+    }
+
     /// <summary>Makes room for at least <paramref name="sizeHint"/> bytes, and returns where it starts.</summary>
     private int Reserve(int sizeHint)
     {
@@ -165,6 +218,27 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
 
         if (buffer.Length - _pending < size)
         {
+            if (Deferred)
+            {
+                // What the stream is not given yet is kept: a larger buffer takes it, at least twice the size, so that an
+                // object of many pieces grows it a few times only. Its length is bounded by what an object, or the table,
+                // holds, the writer giving the stream a buffer's worth between them.
+                ThrowIfFaulted();
+                var needed = (long)_pending + size;
+                var larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(Math.Max(needed, 2L * buffer.Length), Array.MaxLength));
+
+                if (larger.Length < needed)
+                {
+                    ArrayPool<byte>.Shared.Return(larger);
+                    throw new InvalidOperationException("The output holds more bytes than one array can before it gives them to the stream.");
+                }
+
+                buffer.AsSpan(0, _pending).CopyTo(larger);
+                ArrayPool<byte>.Shared.Return(buffer);
+                _buffer = larger;
+                return _pending;
+            }
+
             Flush();
 
             // A piece larger than the buffer, which none of the library's writers asks for, is given a larger buffer.

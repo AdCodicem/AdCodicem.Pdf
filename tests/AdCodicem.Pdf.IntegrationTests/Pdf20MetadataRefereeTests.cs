@@ -30,7 +30,7 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
 
         using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken))
         {
-            var result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true });
+            var result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
             var named = result.Diagnostics.Where(diagnostic => diagnostic.Code is PdfDiagnosticCodes.WriteMetadataConflict or PdfDiagnosticCodes.WriteMetadataNotMoved).Select(diagnostic => diagnostic.Message).ToList();
 
             foreach (var property in XmpPropertyInfo.All)

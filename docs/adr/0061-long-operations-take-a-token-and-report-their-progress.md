@@ -6,8 +6,8 @@ Date: 2026-12-06
 
 Accepted on 2026-12-06, by the maintainer, during M03's planning: the parameters, `PdfProgress`, `PdfProgressStage` and
 `OpenAsync` settled that day ([#607]). Implemented for `PdfDocument.Open`, `PdfDocument.OpenAsync` and
-`PdfValidator.Validate` by `OperationMonitor`, the reader's chain and rebuild, and the validator's walks; `Save` and
-`SaveAsync` adopt it with M03's writer. Explained in `docs/website/docs/concepts/cancellation-and-progress.md`.
+`PdfValidator.Validate` by `OperationMonitor`, the reader's chain and rebuild, and the validator's walks; for `Save` and
+`SaveAsync` by `DocumentRewriter`, one traversal for both, over a `PdfWriter` deferred when the save is asynchronous. Explained in `docs/website/docs/concepts/cancellation-and-progress.md`.
 
 ## Context
 
@@ -46,8 +46,8 @@ neither. And ASP.NET Core refuses a synchronous read of a request body by defaul
   uninterrupted one would have. A save leaves the document's change set intact; to a path, it writes a
   temporary file beside the target, moved into place, deleted on cancellation; to a stream, it leaves what it wrote.
 - Asynchronous at the I/O edges only (architecture §5). `OpenAsync(Stream)` reads the stream through `ReadAsync` alone,
-  then opens from memory, synchronously; `SaveAsync` flushes with `WriteAsync` between objects, while serializing one
-  object stays synchronous. Neither calls the stream's synchronous `Read` or `Write`.
+  then opens from memory, synchronously; `SaveAsync` flushes with `WriteAsync` between objects and between the pieces of a
+  copied stream, while serializing one object stays synchronous. Neither calls the stream's synchronous `Read` or `Write`.
 
 ## Rejected alternatives
 

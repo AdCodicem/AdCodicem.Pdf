@@ -5,17 +5,22 @@ description: What PdfDocument.Save writes — the full rewrite, its options and 
 
 # Saving
 
-`PdfDocument.Save` and the types it takes and returns, in `AdCodicem.Pdf.Documents`. How to save a document, and what
+`PdfDocument.Save`, `PdfDocument.SaveAsync` and the types they take and return, in `AdCodicem.Pdf.Documents`. How to save a document, and what
 to do with the result, is in [Save a document](../guides/save-a-document.md).
 
 ## `Save`
 
 | Member | Writes |
 |---|---|
-| `Save(Stream output, PdfSaveOptions? options = null)` | The document into `output`, forward only, from its position; the stream is the caller's, left open |
-| `Save(string path, PdfSaveOptions? options = null)` | The document into a temporary file beside `path`, moved over `path` once written whole: a failed save leaves `path` as it was. A `path` naming the file the document reads is refused, `ArgumentException` |
+| `Save(Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)` | The document into `output`, forward only, from its position, through the stream's synchronous `Write`, 64 KB at a time; the stream is the caller's, left open |
+| `Save(string path, …)`, the same parameters | The document into a temporary file beside `path`, moved over `path` once written whole: a failed or canceled save deletes it and leaves `path` as it was. A `path` naming the file the document reads is refused, `ArgumentException` |
+| `SaveAsync(Stream output, …)`, `SaveAsync(string path, …)` | What `Save` writes, returned as a `ValueTask<PdfSaveResult>`, the stream given its bytes through `WriteAsync` alone, never `Write`; the file opened for asynchronous writes. The arguments, a disposed document and a path naming the file the document reads are refused at the call |
 
-Both return a `PdfSaveResult`. A save reads the document as it writes it, and leaves it open and as it was. Since M03
+Each returns a `PdfSaveResult`. The progress and the token follow
+[the library's convention](../concepts/cancellation-and-progress.md): the token is checked before each object written and
+each megabyte of a stream's data past the first; the stages reported are `Rebuilding` when the save settles a damaged
+index first, `Writing`, one unit an object, and within it `Copying` for each stream whose data runs past a megabyte, one
+unit a byte. A canceled save throws `OperationCanceledException` and leaves the document as it was. A save reads the document as it writes it, and leaves it open and as it was. Since M03
 the only mode is the full rewrite; the incremental update arrives with slice 6.
 
 ## `PdfSaveOptions`
@@ -99,6 +104,7 @@ written.
 | `IOException` | The source ended before a stream's data: the file changed after the document was opened |
 | `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads |
 | `ObjectDisposedException` | The document is disposed of |
+| `OperationCanceledException` | The token was canceled |
 
-An exception thrown once writing began leaves the output unfinished: a stream given to `Save` holds a partial file, to be
-discarded; a save to a path leaves the target as it was.
+An exception thrown once writing began, a cancellation included, leaves the output unfinished: a stream given to `Save`
+holds a partial file, to be discarded; a save to a path leaves the target as it was.

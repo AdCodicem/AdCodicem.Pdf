@@ -101,7 +101,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
         await using (var stream = File.Create(written))
         {
-            document.Save(stream).Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
+            document.Save(stream, cancellationToken: TestContext.Current.CancellationToken).Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
         }
 
         (await new MutoolReferee(referee).VersionAsync(written)).Should().Be("1.7");

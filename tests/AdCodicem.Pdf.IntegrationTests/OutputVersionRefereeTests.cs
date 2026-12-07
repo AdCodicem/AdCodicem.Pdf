@@ -31,7 +31,7 @@ public class OutputVersionRefereeTests(PythonRefereeContainer referee, RefereeOu
 
         using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken))
         {
-            result = document.Save(written, new PdfSaveOptions { Version = choice, AllowInvalidatingSignatures = true });
+            result = document.Save(written, new PdfSaveOptions { Version = choice, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
         }
 
         result.Version.Should().Be(version);
@@ -54,7 +54,7 @@ public class OutputVersionRefereeTests(PythonRefereeContainer referee, RefereeOu
 
         using (var document = PdfDocument.Open(bytes, cancellationToken: TestContext.Current.CancellationToken))
         {
-            document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 }).Version.Should().Be("2.0");
+            document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf17 }, cancellationToken: TestContext.Current.CancellationToken).Version.Should().Be("2.0");
         }
 
         var description = await _pikepdf.DescribeAsync(written);
