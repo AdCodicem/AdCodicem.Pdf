@@ -100,6 +100,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   index defines —, scanned once per document (`ReferencedNumbers`), so that a dangling reference — the Kodak scan's
   outline `/First`, the iPRES file's `/Root` — does not come to read the caller's object; `/Size` stays one above the
   highest number defined. It filed [#658], [#659] and [#660] under M23.
+  [#662] is done, reviewed, in its pull request: a number the file names raises where new numbers start only within the
+  tighter of `MaxIndexEntries` above the highest number defined and a third of the file's length, past which qpdf ignores
+  an object; a number past it — a hostile `/Size 2147483647`, a stray `2147483647 0 R` — is reported once
+  (`object.number-past-index`) and kept as a range that `AddObject` and an update's own objects skip, so that no number
+  the file names is ever given and a huge one no longer refuses every new object. #653's remainders for
+  `ReferencedNumbers` (a cross-reference stream's `/Prev`, its comment and threat-model wording) wait on its merge.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1724,6 +1730,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
 [#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
 [#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660
