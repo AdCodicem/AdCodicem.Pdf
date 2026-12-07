@@ -31,7 +31,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Review** (ADR 54): five rounds. Round 1: two blockers (quadratic time on a hostile packet; `DateTime` overflow in a
   date comparison), a major (LibreOffice dates refused); rounds 2 to 4 each a major in the empty-entry and leading rules,
   settled per entry against the file's values; round 5 none. Main merged twice (slices 9 and 4).
-- **Mutation** (ADR 53): see the pull request.
+- **Mutation** (ADR 53): 108 mutants over the defenses added (XML settings, strict decoders, the walk's loops and
+  scans, `IsRepresentable`, the dates' ranges, the decode refusal): 40 killed as the tests stood, 44 by tests added, 19
+  equivalent — each reason checked by a second agent —, 4 not compiled and replaced, 1 surviving (the guard-cut flag of
+  the decode refusal), filed in [#643].
 - **Filed.** [#643] under M03: the packet side's per-entry rule, a removal given back in 1.7 (a question for the
   maintainer), dates compared as text, one decode of the packet.
 ## 2026-12-07 — Operations started from inside another refused ([#634])
