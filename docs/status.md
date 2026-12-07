@@ -80,15 +80,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `PdfWriter.ForRevision`'s buffer, patchable until committed (ADR 18). An update keeps signatures and refuses none
   (ADR 60 amended). Over the 150 committed documents neither encrypted nor unsupported, qpdf reports nothing it did not
   report on the original, pyHanko gives every signature `ENTIRE_REVISION` and `pdfsig` the same verdicts and ranges
-  (checked here by hand; CI runs the referees). It filed [#647] under M03: an update raised to 2.0 neither carries
-  `/Info` into XMP nor keeps the two in step in 1.7, as slice 8's full rewrite does.
+  (checked here by hand; CI runs the referees). It filed [#647] under M03, paid in its own pull request with [#652]: an
+  update plans its metadata as a full rewrite does — `/Info` carried into XMP when raised to 2.0, the two forms in step
+  in 1.7 —, writing the packet, the catalog naming a new one and `/Info` as objects of the revision, an `/Info` left
+  with nothing written empty so that no earlier trailer's is read.
   Slice 8, PDF 2.0 output ([#606]), is done for the full rewrite, reviewed, in its pull request: in 2.0 output the
   entries of `/Info` with an XMP equivalent but the two dates are carried into the catalog's XMP packet — edited in place,
   or new — and removed from `/Info`, XMP winning a conflict, reported; a packet that does not parse, or declares a
   document type, leaves `/Info` whole; a PDF/A-1, 2 or 3 claim written in 2.0 is reported lost; in 1.7 output the two
   forms are brought in step when the change set touches one. The packet is the first XML the library parses
   (`XmpPacketReader`, `XmlReader` with no document type and no resolver; `docs/threat-model.md`). An update's metadata
-  waits for slice 6. It filed [#643] under M03, paid in its own pull request: the two forms led entry by entry, a removal
+  follows it ([#647]). It filed [#643] under M03, paid in its own pull request: the two forms led entry by entry, a removal
   from `/Info` taking the packet's value out; it filed [#648] under M03, paid in its own pull request: the caller's two
   edits that disagree reported, a value the packet superseded said so, the file reads' guards and refusals as the save's.
   [#619] is done, reviewed, in [#645]: poppler's and MuPDF's answers carry what they repaired to give them
@@ -1741,3 +1743,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#646]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/646
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652

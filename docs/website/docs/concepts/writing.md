@@ -42,10 +42,9 @@ file back byte for byte, unless the version asked is later than the file's.
 The two modes answer different needs. A rewrite gives a compact, sound file, and gives up the history and the
 signatures; an update keeps both, and carries whatever the file already held — its unused objects, its old revisions, its
 linearization, which every update leaves stale, as viewers expect. An update cannot change the header, so a version
-the edits need is raised through the catalog's `/Version`; and it does not yet bring `/Info` and the XMP packet in step, as
-a rewrite does ([#647](https://github.com/AdCodicem/AdCodicem.Pdf/issues/647)). It builds its revision whole before writing any byte, so
-that a refusal or a cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a
-time.
+the edits need is raised through the catalog's `/Version`; its metadata follows the rules a rewrite's does
+([PDF versions](pdf-versions.md)). It builds its revision whole before writing any byte, so that a refusal or a
+cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a time.
 
 ## Edits, and what reads them
 

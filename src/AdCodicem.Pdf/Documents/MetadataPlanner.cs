@@ -162,7 +162,8 @@ internal static class MetadataPlanner
     /// <summary>
     /// Reads the file's own <c>/Info</c> — none where it names the catalog, as only a damaged file has it — into
     /// <paramref name="values"/>, each entry's value as its XMP property would hold it, and <paramref name="held"/>, whether
-    /// the file held the entry with a value: readable or not, but for an empty text, a date's included, which carries none.
+    /// the file held the entry with a value: readable or not, but for an empty text — a date's, or a byte order mark alone,
+    /// included —, which carries none.
     /// </summary>
     /// <remarks>
     /// A guard the read reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is not the save's to throw: the dictionary
@@ -184,7 +185,7 @@ internal static class MetadataPlanner
                 var value = fileInfo.Get(property.Key);
                 var read = value is not null && TryReadInfo(property, value, out var text, out _) ? text : null;
                 values[(int)property.Property] = read;
-                held[(int)property.Property] = value is not null and not PdfNull && read is not "" && value is not PdfString { Bytes.Length: 0 };
+                held[(int)property.Property] = value is not null and not PdfNull && read is not "" && !(value is PdfString emptyText && emptyText.ToText().Length == 0);
             }
         }
         catch (PdfLimitExceededException)
@@ -198,9 +199,9 @@ internal static class MetadataPlanner
     /// — none where its data does not decode whole or does not parse, as the save's own reading refuses it.
     /// </summary>
     /// <remarks>
-    /// A guard the decoding reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is not the save's to throw: the save no
-    /// longer writes that packet, and every property of the caller's then reads as changed. The catalog is read before,
-    /// outside the catch, as every read of it is.
+    /// A guard the reading of the packet's object or its decoding reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is
+    /// not the save's to throw: the save no longer writes that packet, and every property of the caller's then reads as
+    /// changed. The catalog is read before, outside the catch, as every read of it is.
     /// </remarks>
     private static void ReadFilePacket(PdfDictionary? catalog, string?[] values)
     {
@@ -371,8 +372,9 @@ internal static class MetadataPlanner
                 if (!equal)
                 {
                     // A property rewritten into a form the library does not read holds no value /Info can take: the two
-                    // forms disagree, which is said, as where the caller changed the entry in both — emptied included.
-                    if (!xmpReadable)
+                    // forms disagree, which is said, as where the caller changed the entry in both — emptied included. An
+                    // empty entry the caller left, which holds no value, is no disagreement, as where neither form changed.
+                    if (!xmpReadable && !(empty && !changed))
                     {
                         _conflicts.Add($"{key} differs from {property.QualifiedName}, held in a form the library does not read");
                     }

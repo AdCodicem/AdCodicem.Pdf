@@ -1,5 +1,7 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 
@@ -69,7 +71,18 @@ public sealed class CorpusIncrementalTests
         result.Mode.Should().Be(PdfSaveMode.Incremental);
 
         using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
-        updated.Info.GetText(Title).Should().Be("Updated", $"{entry.Name} updated reads the edit");
+        // The edit of /Info is brought into the packet, where there is one the library edits — and, in 2.0, only there.
+        var edited = !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);
+
+        if (result.Version != "2.0" || !edited)
+        {
+            updated.Info.GetText(Title).Should().Be("Updated", $"{entry.Name} updated reads the edit");
+        }
+
+        if (edited)
+        {
+            Pdf20MetadataTests.PacketOf(updated).ValueOf(XmpProperty.Title).Should().Be("Updated", $"{entry.Name} updated keeps its packet in step");
+        }
         updated.WasRepaired.Should().BeFalse($"{entry.Name} updated opens without repair");
         PageTreeWalk.Run(updated).PageCount.Should().Be(PageTreeWalk.Run(document).PageCount, $"{entry.Name} updated keeps its pages");
         updated.WasRepaired.Should().BeFalse($"{entry.Name} updated reads its pages without repair");
@@ -116,6 +129,23 @@ public sealed class CorpusIncrementalTests
         updated.Reader.Structure.Sections[1].WasRelocated.Should().BeFalse($"the /Prev appended to {entry.Name} names its newest section where it is");
         updated.WasRepaired.Should().BeFalse();
         PageTreeWalk.Run(updated).PageCount.Should().Be(PageTreeWalk.Run(document).PageCount, $"{entry.Name} updated keeps its pages");
+    }
+
+    [Theory]
+    [MemberData(nameof(UpdatableDocuments))]
+    public void An_update_raised_to_2_0_carries_the_metadata_in_xmp(string file)
+    {
+        var entry = Corpus.Get(file);
+        var options = CorpusReadingTests.OptionsFor(entry);
+        using var original = PdfDocument.Open(Corpus.Read(file), options);
+        var output = new MemoryStream();
+
+        var result = original.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 });
+
+        result.Version.Should().Be("2.0");
+        using var updated = PdfDocument.Open(output.ToArray(), options);
+        updated.WasRepaired.Should().BeFalse($"{entry.Name} updated in 2.0 needs no repair");
+        CorpusVersionTests.CarriesMetadataInXmp(entry.Name, original, result, updated);
     }
 
     private static PdfSaveOptions Incremental { get; } = new() { Mode = PdfSaveMode.Incremental };

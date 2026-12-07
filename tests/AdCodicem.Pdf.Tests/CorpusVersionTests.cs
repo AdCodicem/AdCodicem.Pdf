@@ -84,9 +84,26 @@ public sealed class CorpusVersionTests
         rewritten.WasRepaired.Should().BeFalse($"{entry.Name} rewritten in 2.0 needs no repair");
         rewritten.Version.Should().Be("2.0");
 
+        CarriesMetadataInXmp(entry.Name, original, result, rewritten);
+
+        var claim = PdfAClaim.Part(original.Catalog!);
+        result.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteConformanceLost && diagnostic.Message.Contains("written in 2.0", StringComparison.Ordinal))
+            .Should().Be(claim is >= 1 and <= 3, $"{entry.Name} claims PDF/A part {claim}");
+
+        var again = new MemoryStream();
+        _ = rewritten.Save(again, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        again.ToArray().Should().Equal(output.ToArray(), $"{entry.Name} written in 2.0 is a fixed point");
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="written"/>, which <paramref name="result"/> wrote of <paramref name="original"/> in 2.0,
+    /// carried each text entry of its /Info into XMP, out of /Info but for the dates — where no conflict or refusal names it.
+    /// </summary>
+    internal static void CarriesMetadataInXmp(string name, PdfDocument original, PdfSaveResult result, PdfDocument written)
+    {
         var messages = result.Diagnostics.Select(diagnostic => diagnostic.Message).ToList();
         var notMoved = result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved);
-        var packet = rewritten.Catalog.GetStream(PdfName.Metadata) is { } stream ? XmpPacketReader.Read(stream.Decode().Span, out _) : null;
+        var packet = written.Catalog.GetStream(PdfName.Metadata) is { } stream ? XmpPacketReader.Read(stream.Decode().Span, out _) : null;
 
         foreach (var property in XmpPropertyInfo.All)
         {
@@ -100,7 +117,7 @@ public sealed class CorpusVersionTests
 
             if (!property.StaysInInfo && !notMoved)
             {
-                rewritten.Info?.ContainsKey(property.Key).Should().NotBe(true, $"{entry.Name}'s {key} was carried out of /Info");
+                written.Info?.ContainsKey(property.Key).Should().NotBe(true, $"{name}'s {key} was carried out of /Info");
             }
 
             if (notMoved && packet is null)
@@ -108,27 +125,19 @@ public sealed class CorpusVersionTests
                 continue;
             }
 
-            packet.Should().NotBeNull($"{entry.Name} has metadata to carry");
+            packet.Should().NotBeNull($"{name} has metadata to carry");
             var isDate = MetadataDate.TryParsePdf(value.ToText(), out var date) && property.Form == XmpValueForm.Date;
             var expected = isDate ? date.ToXmp() : value.ToText();
 
-            if (isDate && MetadataDate.TryParseXmp(packet!.ValueOf(property.Property) ?? string.Empty, out var written))
+            if (isDate && MetadataDate.TryParseXmp(packet!.ValueOf(property.Property) ?? string.Empty, out var writtenDate))
             {
-                written.SameMoment(date).Should().BeTrue($"{entry.Name}'s {key} reads the same moment in XMP");
+                writtenDate.SameMoment(date).Should().BeTrue($"{name}'s {key} reads the same moment in XMP");
             }
             else
             {
-                packet!.ValueOf(property.Property).Should().Be(expected, $"{entry.Name}'s {key} is in XMP");
+                packet!.ValueOf(property.Property).Should().Be(expected, $"{name}'s {key} is in XMP");
             }
         }
-
-        var claim = PdfAClaim.Part(original.Catalog!);
-        result.Diagnostics.Any(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteConformanceLost && diagnostic.Message.Contains("written in 2.0", StringComparison.Ordinal))
-            .Should().Be(claim is >= 1 and <= 3, $"{entry.Name} claims PDF/A part {claim}");
-
-        var again = new MemoryStream();
-        _ = rewritten.Save(again, new PdfSaveOptions { AllowInvalidatingSignatures = true });
-        again.ToArray().Should().Equal(output.ToArray(), $"{entry.Name} written in 2.0 is a fixed point");
     }
 
     /// <summary>The version a default save of <paramref name="document"/> writes: the later of the one it declares and the one its extensions need.</summary>
