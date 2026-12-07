@@ -97,12 +97,13 @@ built and equal by value.
   revision: each object the change set changed under its own number and generation, each one `AddObject` added under the
   number it gave, each one `RemoveObject` removed as a free entry whose generation is raised, in a free list object 0
   heads. Nothing is renumbered; a reference built with no source, which reads as null, is left out of the dictionary that
-  holds it and written `null` elsewhere, `write.dangling-reference`. A stream an object holds directly becomes an object of its own, numbered above every
-  number the file defines. No object stream is written.
+  holds it and written `null` elsewhere, `write.dangling-reference`. A stream an object holds directly becomes an object
+  of its own, numbered above every number the file names, as `AddObject` numbers one. No object stream is written.
 - A cross-reference section of the kind the file's newest is: a classic table after a table or a hybrid file — without
   `/XRefStm` —, a stream after a stream. Its trailer repeats the previous one's entries, but for `/Prev`, `/XRefStm` and a
   stream's own; `/Prev` names the newest section where the reader read it; `/Size` is one above the highest number any
-  section defines or the change set holds, whatever the trailer claimed; `/ID` keeps the permanent identifier, and
+  section defines or the change set holds, whatever the trailer claimed — the numbers below a new object that a dangling
+  reference took stay undefined —; `/ID` keeps the permanent identifier, and
   computes the changing one from the previous one and the bytes appended, unless `DocumentId` gives both. Offsets count
   in the file's own frame: from its header, where bytes come before it.
 - A file whose index the reader rebuilt — a damaged one — has no section the revision could name: its section lists every

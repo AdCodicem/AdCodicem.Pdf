@@ -106,11 +106,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   thread's time against a guard of 60 ms, three times 20. The update of the journal holds 2 KB under the same ceiling;
   over the remote corpus, the USGS map and the 1902 scan are copied within 31 KB and 253 KB, under 1 MB. The encrypted
   documents and the one whose catalog no reader recovers are asserted refused. The round trip's graph leaves out the
-  metadata a 2.0 save rewrites, and the update's theory the document with no catalog: both failed over the remote
-  corpus once slices 6 and 8 merged. It filed [#654] under M03: a new object can take a number a dangling reference
+  metadata a 2.0 save rewrites, and the update's theories hold a document with no catalog object to what an update of
+  one can do: both failed over the remote corpus once slices 6 and 8 merged. It filed [#654] under M03: a new object can take a number a dangling reference
   already names. The referees met the remote corpus for the first time: a rewrite now writes a reference to nothing in
   an array as a reference to an object whose value is null, which qpdf reads as it reads the original's reference, and a
   referee judges an output only against an original it read without rebuilding its table.
+  [#654] is done, reviewed, in its pull request: the first number `AddObject` gives, and an update's own objects, start
+  above every number the file names — defined, named by a trailer or its `/Size`, or by a reference inside any object the
+  index defines —, scanned once per document (`ReferencedNumbers`), so that a dangling reference — the Kodak scan's
+  outline `/First`, the iPRES file's `/Root` — does not come to read the caller's object; `/Size` stays one above the
+  highest number defined. It filed [#658], [#659] and [#660] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1744,3 +1749,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
+[#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
+[#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
+[#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660

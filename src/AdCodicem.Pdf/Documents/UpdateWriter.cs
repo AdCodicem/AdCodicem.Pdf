@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// Nothing is renumbered: a reference the change set holds is written as it is, but for one that names nothing, which reads
 /// null through the document and is written so, as a full rewrite writes it. A stream an object of the change set holds as a
-/// direct value is written as an object of its own, under a number above every number the file defines, as is the
+/// direct value is written as an object of its own, under a number above every number the file names (#654), as is the
 /// cross-reference stream. The revision is built whole in the writer's held buffer before a byte reaches the stream — so that
 /// a value no file holds, or a cancellation, leaves the output untouched, and so that a region of it can be patched until
 /// it is given (ADR 18) —, then the file's bytes are copied a piece of <see cref="DocumentRewriter.CopyBufferLength"/> bytes at
@@ -109,6 +109,10 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     {
         var reader = document.Reader;
 
+        // Where a revision may be written — a change to append, or a version the caller asks for —, the numbers the file names
+        // are scanned first, in a walk of their own, as AddObject scans them: what the revision numbers its own objects above.
+        var named = document.Changes is { IsEmpty: false } || options.Version is not null ? document.HighestNamedNumber() : 0;
+
         // One of the library's walks, as a full rewrite is: an object read again — the catalog, a stream's data — decodes the
         // object streams the reader let go under the same bound.
         reader.BeginWalk("save");
@@ -116,7 +120,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         try
         {
-            return await UpdateWalked(document, output, options, buffer, async, cancellationToken).ConfigureAwait(false);
+            return await UpdateWalked(document, output, options, named, buffer, async, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -174,7 +178,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     }
 
     private static async ValueTask<PdfSaveResult> UpdateWalked(
-        PdfDocument document, Stream output, PdfSaveOptions options, byte[] buffer, bool async, CancellationToken cancellationToken)
+        PdfDocument document, Stream output, PdfSaveOptions options, long named, byte[] buffer, bool async, CancellationToken cancellationToken)
     {
         var reader = document.Reader;
         var cuts = reader.WalkCuts;
@@ -247,6 +251,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var first = documentId is not null ? documentId.Permanent : DocumentRewriter.FirstIdentifier(trailer);
         var second = documentId is not null ? documentId.Changing : default;
         var lineFeed = !EndsOnLineEnd(source);
+        var size = Size(reader, changes);
 
         // The writer refuses what nests past the bound the reader read under, but for the trailer it builds itself, whose
         // /ID array needs a depth of 2 whatever bound the caller set.
@@ -257,7 +262,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             documentId is null ? SecondIdentifier(trailer).Span : default,
             stream,
             lineFeed,
-            FirstFreeNumber(reader, changes));
+            size,
+            Math.Max(size, named + 1L));
 
         if (raise && !raiseReported)
         {
@@ -386,9 +392,11 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
     /// <summary>
     /// One above the highest number any section of the file defines — the index holds what each gave, free entries included —
-    /// or the change set records: what a new object of the revision is numbered from, and its <c>/Size</c>.
+    /// or the change set records: the revision's <c>/Size</c>, unless it reserves a number past it. Its own objects are
+    /// numbered above every number the file names (<see cref="PdfDocument.HighestNamedNumber"/>), which may be higher: the
+    /// numbers between stay undefined.
     /// </summary>
-    private static long FirstFreeNumber(PdfFileReader reader, PdfChangeSet? changes)
+    private static long Size(PdfFileReader reader, PdfChangeSet? changes)
     {
         long highest = changes?.HighestNumber ?? 0;
 

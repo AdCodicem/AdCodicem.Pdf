@@ -10,6 +10,9 @@ internal sealed class CallbackSource(byte[] data) : PdfFileSource
     /// <summary>Gets or sets what the next read runs before it reads, once: it is cleared as it starts.</summary>
     public Action? OnNextRead { get; set; }
 
+    /// <summary>Gets or sets what every read runs before it reads, after <see cref="OnNextRead"/>.</summary>
+    public Action? OnEveryRead { get; set; }
+
     public override long Length => _inner.Length;
 
     public override int Read(long offset, Span<byte> buffer)
@@ -18,6 +21,10 @@ internal sealed class CallbackSource(byte[] data) : PdfFileSource
         {
             OnNextRead = null;
             action();
+        }
+        else
+        {
+            OnEveryRead?.Invoke();
         }
 
         return _inner.Read(offset, buffer);

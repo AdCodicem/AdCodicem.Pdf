@@ -73,7 +73,8 @@ public sealed partial class PdfDocument
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
-    /// stream data.
+    /// stream data. Or an incremental update must number an object of its own and no number is left above the highest the
+    /// file names, 2147483647 (<see cref="AddObject"/>).
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
@@ -131,7 +132,8 @@ public sealed partial class PdfDocument
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
-    /// stream data.
+    /// stream data. Or an incremental update must number an object of its own and no number is left above the highest the
+    /// file names, 2147483647 (<see cref="AddObject"/>).
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
@@ -219,7 +221,8 @@ public sealed partial class PdfDocument
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
-    /// stream data.
+    /// stream data. Or an incremental update must number an object of its own and no number is left above the highest the
+    /// file names, 2147483647 (<see cref="AddObject"/>).
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
@@ -283,7 +286,8 @@ public sealed partial class PdfDocument
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
-    /// stream data.
+    /// stream data. Or an incremental update must number an object of its own and no number is left above the highest the
+    /// file names, 2147483647 (<see cref="AddObject"/>).
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">

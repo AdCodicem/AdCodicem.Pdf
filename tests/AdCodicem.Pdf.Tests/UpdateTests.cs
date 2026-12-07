@@ -152,7 +152,8 @@ public sealed class UpdateTests
     [Fact]
     public void Size_counts_the_numbers_the_sections_define_not_the_trailers_claim()
     {
-        foreach (var claimed in (int[])[2, 9])
+        // A new object is numbered above what a trailer claims (#654), and /Size counts it once it is defined.
+        foreach (var (claimed, number) in ((int, int)[])[(2, 5), (9, 9)])
         {
             var input = Encoding.Latin1.GetBytes(Text(Classic()).Replace("/Size 5", $"/Size {claimed}", StringComparison.Ordinal));
             using var document = PdfDocument.Open(input);
@@ -160,8 +161,14 @@ public sealed class UpdateTests
             var output = new MemoryStream();
             _ = document.Save(output, Incremental);
 
-            added.Id.Number.Should().Be(5);
-            Text(output)[input.Length..].Should().Contain("/Size 6", $"a trailer claiming /Size {claimed} counts nothing");
+            added.Id.Number.Should().Be(number);
+            Text(output)[input.Length..].Should().Contain($"/Size {number + 1}", $"a trailer claiming /Size {claimed} counts nothing");
+
+            using var changed = PdfDocument.Open(input);
+            changed.SetObject(new PdfObjectId(3), new PdfDictionary());
+            var unchanged = new MemoryStream();
+            _ = changed.Save(unchanged, Incremental);
+            Text(unchanged)[input.Length..].Should().Contain("/Size 5", $"a trailer claiming /Size {claimed} counts nothing");
         }
     }
 

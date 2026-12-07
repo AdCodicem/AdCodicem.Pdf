@@ -294,8 +294,8 @@ document of the corpus, committed and remote, but three kinds, which the manifes
 - **Documents whose catalog no reader recovers** (`expect.catalogRecoverable: false`): a full rewrite refuses a document
   with no catalog, since the file it would write opens in no reader, and
   `CorpusRoundTripTests.Documents_whose_catalog_no_reader_recovers_are_refused` asserts that refusal instead. An update
-  of one is not refused, and leaves the update's round trip until
-  [#654](https://github.com/AdCodicem/AdCodicem.Pdf/issues/654) stops a new object taking the number its trailer names.
+  of one is not refused, but writes no packet and cannot raise the version, which a catalog would carry:
+  `CorpusIncrementalTests` holds it to that.
 
 A signed document is rewritten with `AllowInvalidatingSignatures`, its broken signatures asserted reported; its default
 save is asserted refused. The remote documents join every round trip in the nightly `Remote corpus` job, which also
