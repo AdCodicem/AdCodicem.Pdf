@@ -82,5 +82,7 @@ document opened from its path is read without being held in memory.
 ASP.NET Core refuses a synchronous write to a response body as well. `PdfDocument.SaveAsync` serves it: it never calls the
 stream's synchronous `Write`. Each object is serialized synchronously into the save's buffer, and the buffer is given to
 the stream through `WriteAsync` between objects, and between the pieces of a stream's data, once it holds 64 KB: the
-buffer holds about that and the object being written, whatever the length of a stream copied. Reading the document stays
+buffer grows only to hold an object larger than what is left of it, keeps that size until the save ends, and never grows
+with the length of a stream copied. A reporter given to `SaveAsync` is called on whichever thread the save goes on after a
+write the stream completed later. Reading the document stays
 synchronous, as every read of it is. `SaveAsync` to a path opens the file for asynchronous writes.

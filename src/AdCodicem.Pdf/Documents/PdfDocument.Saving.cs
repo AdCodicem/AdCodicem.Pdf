@@ -39,7 +39,8 @@ public sealed partial class PdfDocument
     /// Where the save reports how far it has gone, or null: <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the
     /// index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object, their number known once the
     /// last is written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte,
-    /// one unit a byte. It is called on the save's thread, in the middle of the work, and must not touch the document.
+    /// one unit a byte. It is called in the middle of the work — on the save's thread; for <c>SaveAsync</c>, on whichever thread
+    /// the save goes on after a write the stream completed later —, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the save, checked before each object written, each megabyte of a stream's data past the first, and each
@@ -117,6 +118,12 @@ public sealed partial class PdfDocument
     {
         ArgumentNullException.ThrowIfNull(output);
         ThrowIfDisposed();
+
+        // Refused before the index is settled, which may rebuild it, and before the catalog is read.
+        if (!output.CanWrite)
+        {
+            throw new ArgumentException("The stream does not write.", nameof(output));
+        }
         var task = DocumentRewriter.Rewrite(this, output, options ?? PdfSaveOptions.Default, monitor, async: false, default);
 
         // A synchronous save awaits nothing: its task is complete, its result or its exception there to take.
@@ -132,6 +139,12 @@ public sealed partial class PdfDocument
         // Refused at the call, not when the task is awaited.
         ArgumentNullException.ThrowIfNull(output);
         ThrowIfDisposed();
+
+        // Refused before the index is settled, which may rebuild it, and before the catalog is read.
+        if (!output.CanWrite)
+        {
+            throw new ArgumentException("The stream does not write.", nameof(output));
+        }
         return DocumentRewriter.Rewrite(this, output, options ?? PdfSaveOptions.Default, monitor, async: true, cancellationToken);
     }
 
