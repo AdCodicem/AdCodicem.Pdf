@@ -434,13 +434,14 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// The file names an object number past where new numbers may start — more than
-    /// <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/> above the highest number its index defines, or a third of the
-    /// file's length or more, past which qpdf reads no object —: a trailer's <c>/Size</c> less one, a reference in a trailer
+    /// <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/> above the highest number its index defines, or past a third of
+    /// the file's length, from where qpdf reads no object in the output —: a trailer's <c>/Size</c> less one, a reference in a trailer
     /// or inside an object, or the object stream a compressed entry names, as a damaged or hostile file does with a
     /// <c>/Size 2147483647</c> or a stray <c>2147483647 0 R</c>. The numbers <see cref="Documents.PdfDocument.AddObject"/>
     /// and an incremental update give new objects start from below it, where they would start above every number the file
     /// names (#654), and skip from the least number left out to past the highest when they reach it, so that no number the
-    /// file names is given (#662). Raised as a warning, with no position, once a document, when the first number is given:
+    /// file names is given (#662). Raised as a warning, with no position, once a document, when the numbers the file names are first scanned — by the
+    /// first <see cref="Documents.PdfDocument.AddObject"/>, or an incremental update that writes a revision —:
     /// the message names the least number left out, where the file names it, and the highest left out when it is another.
     /// </summary>
     public const string ObjectNumberPastIndex = "object.number-past-index";

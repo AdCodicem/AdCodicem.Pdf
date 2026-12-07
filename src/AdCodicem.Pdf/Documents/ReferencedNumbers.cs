@@ -127,9 +127,9 @@ internal static class ReferencedNumbers
     /// new numbers start, the numbers left out past it being skipped when they come (<see cref="NamedNumbers.Next"/>). A new
     /// number above it would be one the readers of the output refuse: our own, reopening the file under the same limits, once
     /// the index takes more numbers than <paramref name="limit"/>; and qpdf, which ignores an object number of a third of the
-    /// file's length or more (<c>QPDF::Objects</c>, "impossibly large" ids: no object takes fewer than three bytes). An update
-    /// only lengthens the file, by more than three bytes a new object, so a number within a third of the input's length is
-    /// below a third of the output's (#662).
+    /// output's length or more (<c>QPDF::Objects</c>, "impossibly large" ids: no object takes fewer than three bytes). An update
+    /// only lengthens the file, by more than three bytes a new object, so a new number above one within a third of the input's
+    /// length is still below a third of the output's (#662).
     /// </remarks>
     internal static long Ceiling(long defined, int limit, long length) => Math.Min(defined + limit, length / 3);
 
