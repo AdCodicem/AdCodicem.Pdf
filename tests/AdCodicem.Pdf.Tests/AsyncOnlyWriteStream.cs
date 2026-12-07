@@ -15,6 +15,9 @@ internal sealed class AsyncOnlyWriteStream : Stream
     /// <summary>Gets the asynchronous writes made so far.</summary>
     public int AsyncWrites { get; private set; }
 
+    /// <summary>Gets the length of each asynchronous write, in order.</summary>
+    public List<int> WriteLengths { get; } = [];
+
     /// <summary>Gets the bytes the largest asynchronous write gave.</summary>
     public int LargestWrite { get; private set; }
 
@@ -47,6 +50,7 @@ internal sealed class AsyncOnlyWriteStream : Stream
     {
         cancellationToken.ThrowIfCancellationRequested();
         AsyncWrites++;
+        WriteLengths.Add(buffer.Length);
         LargestWrite = Math.Max(LargestWrite, buffer.Length);
         _written.Write(buffer.Span);
         return _yields ? Later() : ValueTask.CompletedTask;

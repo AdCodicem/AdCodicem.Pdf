@@ -193,6 +193,23 @@ public sealed class OutputBufferTests
         output.Position.Should().Be(data.Length);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_deferred_output_gives_room_past_twice_its_buffer_and_keeps_what_it_holds(int buffers)
+    {
+        using var output = new PdfOutputBuffer(new MemoryStream(), hash: false, deferred: true);
+        var size = buffers * PdfOutputBuffer.Capacity;
+
+        // Asked for exactly twice the buffer, the pool's array is as long as asked: room enough, not one byte short. Asked
+        // for more, the buffer grows to what is asked, not only to twice what it was.
+        output.GetSpan(size).Length.Should().BeGreaterThanOrEqualTo(size);
+        output.Write([7, 8, 9]);
+        output.GetSpan(size).Length.Should().BeGreaterThanOrEqualTo(size);
+        output.Pending.Should().Be(3);
+        output.Room.Should().BeGreaterThanOrEqualTo(size);
+    }
+
     [Fact]
     public async Task A_deferred_output_whose_stream_throws_is_given_nothing_more()
     {

@@ -345,6 +345,9 @@ public sealed class WriterTests
         stream.Written.Should().Equal(expected);
         stream.AsyncWrites.Should().BeGreaterThan(2);
 
+        // The stream is given a full buffer at a time, or more where an object grew it, but for the last write.
+        stream.WriteLengths.SkipLast(1).Should().OnlyContain(length => length >= PdfOutputBuffer.Capacity);
+
         static PdfDictionary Fill(PdfWriter writer, byte[] data)
         {
             var trailer = Catalog(writer);
@@ -357,6 +360,19 @@ public sealed class WriterTests
 
             return trailer;
         }
+    }
+
+    [Fact]
+    public async Task A_deferred_writer_whose_write_failed_partway_gives_the_stream_nothing_more()
+    {
+        using var stream = new AsyncOnlyWriteStream();
+        using var writer = new PdfWriter(stream, "1.7", deferred: true);
+        _ = writer.BeginStream(writer.Reserve(), new PdfDictionary(), length: 2, compress: false);
+        FluentActions.Invoking(writer.EndStream).Should().Throw<InvalidOperationException>().WithMessage("*its /Length would lie.");
+
+        await FluentActions.Awaiting(async () => await writer.FlushAsync(TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("An earlier write failed*");
+        stream.AsyncWrites.Should().Be(0);
     }
 
     [Fact]

@@ -167,6 +167,36 @@ public sealed class SaveCancellationTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_document_read_from_its_file_is_copied_a_piece_at_a_time_as_one_held_in_memory_is(bool async)
+    {
+        var bytes = Pieces();
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        await File.WriteAllBytesAsync(path, bytes, TestContext.Current.CancellationToken);
+
+        try
+        {
+            var expected = new MemoryStream();
+
+            using (var held = PdfDocument.Open(bytes))
+            {
+                held.Save(expected, cancellationToken: TestContext.Current.CancellationToken);
+            }
+
+            // Read from the file, a stream's pieces are read from it rather than lent from memory.
+            using var document = PdfDocument.Open(path);
+            var reports = new ProgressRecorder();
+            (await Save(document, new OperationMonitor(reports, default), async)).Should().Equal(expected.ToArray());
+            reports.Reports.Where(report => report.Stage == PdfProgressStage.Copying).Should().HaveCount(4);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public async Task Saving_asynchronously_over_the_file_the_document_reads_is_refused_at_the_call()
     {
