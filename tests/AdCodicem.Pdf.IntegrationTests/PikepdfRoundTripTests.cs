@@ -42,12 +42,15 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
     public async Task The_rewritten_graph_is_the_original_graph(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var unreadable = await _pikepdf.CannotReadAsync(file);
+        Assert.SkipWhen(unreadable is not null, $"pikepdf cannot read {file}: {unreadable}");
 
-        var (table, tableDropped) = Rewrite(file, Table, "table");
-        var (streams, streamsDropped) = Rewrite(file, Streams, "streams");
+        var (table, tableDropped, metadata) = Rewrite(file, Table, "table");
+        var (streams, streamsDropped, _) = Rewrite(file, Streams, "streams");
 
-        var withTable = await _pikepdf.AreIsomorphicAsync(file, table);
-        var withStreams = await _pikepdf.AreIsomorphicAsync(file, streams);
+        // The metadata a save carried into XMP, or brought in step, is the metadata tests' to hold (Pdf20MetadataRefereeTests).
+        var withTable = await _pikepdf.AreIsomorphicAsync(file, table, metadata);
+        var withStreams = await _pikepdf.AreIsomorphicAsync(file, streams, metadata);
         var between = await _pikepdf.AreIsomorphicAsync(table, streams);
 
         withTable.SecondWarnings.Count.Should().BeLessThanOrEqualTo(withTable.FirstWarnings.Count, $"qpdf repairs no more in {file} rewritten with a table:\n{string.Join('\n', withTable.SecondWarnings)}");
@@ -68,12 +71,15 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
     private static bool Same(PikepdfIsomorphism isomorphism, bool versionDropped) =>
         isomorphism.IsIsomorphic || (versionDropped && isomorphism.Difference == "trailer/Root: keys ['/Version'] on one side only");
 
-    private (string Written, bool VersionDropped) Rewrite(string file, PdfSaveOptions options, string format)
+    private (string Written, bool VersionDropped, bool MetadataRewritten) Rewrite(string file, PdfSaveOptions options, string format)
     {
         var entry = Corpus.Get(file);
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken);
         var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{format}-{file.Replace('/', '_')}"));
         var result = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
-        return (written, result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteCatalogVersionDropped));
+        return (
+            written,
+            result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteCatalogVersionDropped),
+            result.Diagnostics.Any(diagnostic => diagnostic.Code is Diagnostics.PdfDiagnosticCodes.WriteMetadataMovedToXmp or Diagnostics.PdfDiagnosticCodes.WriteMetadataSynchronized or Diagnostics.PdfDiagnosticCodes.WriteMetadataConflict));
     }
 }

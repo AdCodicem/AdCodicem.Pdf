@@ -23,6 +23,36 @@ public static partial class RefereeRepairs
     /// <param name="stderr">What <c>mutool</c> printed on standard error.</param>
     public static IReadOnlyList<string> FromMupdf(string stderr) => Lines(stderr, IsMupdfRepair);
 
+    /// <summary>
+    /// Whether qpdf rebuilt a document's cross-reference table to read it, as what it said shows: the graph it then serves,
+    /// its pages and its warnings, are its own recovery's, from a scan of every byte of the file. A test holds an output to
+    /// what qpdf says of an original only where it read the original through its table: the library recovers a damaged
+    /// file in its own way, and an update's appended bytes are part of what the scan reads.
+    /// </summary>
+    /// <param name="said">What <c>qpdf --check</c> printed about the document, both streams.</param>
+    public static bool QpdfReconstructed(string said) =>
+        said.Contains("Attempting to reconstruct cross-reference table", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether poppler rebuilt a document's cross-reference table to read it — it found no trailer, or no table where the
+    /// file said, and scanned the file —: its pages and its text are then its own recovery's, which a rewrite of the
+    /// library's recovery is not held to, as <see cref="QpdfReconstructed"/> says of qpdf.
+    /// </summary>
+    /// <param name="repairs">The repairs a poppler answer carries (<see cref="FromPoppler"/>).</param>
+    public static bool PopplerReconstructed(IReadOnlyList<string> repairs)
+    {
+        foreach (var line in repairs)
+        {
+            if (line.Contains("reconstruct", StringComparison.Ordinal) || line.Contains("Couldn't find trailer dictionary", StringComparison.Ordinal)
+                || line.Contains("Couldn't read xref table", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Writes a referee's repairs of a committed original to the test's output: recorded, not failed on.</summary>
     /// <param name="referee">The tool that answered, as the output names it.</param>
     /// <param name="file">The document, as the manifest names it.</param>

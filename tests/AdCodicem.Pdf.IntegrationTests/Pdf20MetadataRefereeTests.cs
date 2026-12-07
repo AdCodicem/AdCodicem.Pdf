@@ -24,6 +24,8 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
     public async Task Pikepdf_finds_in_xmp_every_value_info_held(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var unreadable = await _pikepdf.CannotReadAsync(file);
+        Assert.SkipWhen(unreadable is not null, $"pikepdf cannot read {file}: {unreadable}");
 
         var written = output.PathOf($"pdf20-{file.Replace('/', '_')}");
         var expected = new List<(XmpPropertyInfo Property, string Value)>();
@@ -39,8 +41,9 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
             foreach (var property in unread ? Array.Empty<XmpPropertyInfo>() : XmpPropertyInfo.All)
             {
                 // A value a conflict or a refusal names is held by the unit tests: XMP kept its own, or /Info its; an empty one is
-                // not carried, XMP readers reading it as none.
-                if (document.Info.Get(property.Key) is PdfString value && value.Bytes.Length > 0 && !named.Any(message => message.Contains($"/{property.Key.Value}", StringComparison.Ordinal)))
+                // not carried, XMP readers reading it as none. A value of white space alone is carried, but pikepdf's XML
+                // parser drops an element's text of white space alone (lxml's remove_blank_text) and reads it empty.
+                if (document.Info.Get(property.Key) is PdfString value && !string.IsNullOrWhiteSpace(value.ToText()) && !named.Any(message => message.Contains($"/{property.Key.Value}", StringComparison.Ordinal)))
                 {
                     expected.Add((property, value.ToText()));
                 }

@@ -81,10 +81,18 @@ public static class PdfGraphComparer
                     continue;
                 }
 
-                forward.Add(a.Id, b.Id);
-                backward.Add(b.Id, a.Id);
                 left = expected.GetObject(a.Id);
                 right = actual.GetObject(b.Id);
+
+                // A null is a null however it is reached: a rewrite writes a reference to nothing an array holds as a
+                // reference to an object whose value is null, which no pairing holds to one object of the other side.
+                if (left is PdfNull && right is PdfNull)
+                {
+                    continue;
+                }
+
+                forward.Add(a.Id, b.Id);
+                backward.Add(b.Id, a.Id);
                 step = AddStep(steps, step, $"({a.Id})");
 
                 // An object whose value is a reference: the pair of values is compared as references are.

@@ -131,6 +131,11 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     }
 
     /// <inheritdoc/>
+    /// <remarks>An update writes <c>null</c>: the only reference to nothing it meets is one built with no source, in the
+    /// caller's own objects, which name no number of the file.</remarks>
+    public PdfObjectId MapNothing(PdfReference reference) => default;
+
+    /// <inheritdoc/>
     public PdfObjectId MapStream(PdfStream stream)
     {
         if (_streams.TryGetValue(stream, out var mapped))

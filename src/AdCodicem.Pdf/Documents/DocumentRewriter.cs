@@ -100,6 +100,13 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The identifier the added packet was given, once the serializer met <see cref="_packetReference"/>.</summary>
     private PdfObjectId _packetId;
 
+    /// <summary>
+    /// The objects whose value is null that references to nothing become where they cannot be left out
+    /// (<see cref="MapNothing"/>), by the identifier they name: one for each, as the file held one missing object for each,
+    /// reserved where the first reference to it is met.
+    /// </summary>
+    private readonly Dictionary<PdfObjectId, PdfObjectId> _nulls = [];
+
     /// <summary>The number of the object the trailer's <c>/Info</c> named when the plan replaces it, not counted dropped; -1 for none.</summary>
     private int _droppedInfo = -1;
 
@@ -381,6 +388,19 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         _numbers.Add(id, mapped);
         _pending.Add(new Pending(mapped, id, null));
         return true;
+    }
+
+    /// <inheritdoc/>
+    public PdfObjectId MapNothing(PdfReference reference)
+    {
+        if (!_nulls.TryGetValue(reference.Id, out var mapped))
+        {
+            mapped = _writer.Reserve();
+            _nulls.Add(reference.Id, mapped);
+            _pending.Add(new Pending(mapped, default, PdfNull.Instance));
+        }
+
+        return mapped;
     }
 
     /// <inheritdoc/>
@@ -674,7 +694,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 PdfDiagnosticCodes.WriteDanglingReference,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{_dangling} {(_dangling == 1 ? "reference names" : "references name")} an object the document does not hold, or one the reader could not produce — the first {_firstDangling.Number} {_firstDangling.Generation} R —, left out of the dictionaries that held them and written null elsewhere."));
+                    $"{_dangling} {(_dangling == 1 ? "reference names" : "references name")} an object the document does not hold, or one the reader could not produce — the first {_firstDangling.Number} {_firstDangling.Generation} R —, left out of the dictionaries that held them and written elsewhere as a reference to an object whose value is null, one for each object named."));
         }
 
         var (dropped, linearization) = CountDropped();

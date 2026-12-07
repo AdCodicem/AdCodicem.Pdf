@@ -106,7 +106,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   documents and the one whose catalog no reader recovers are asserted refused. The round trip's graph leaves out the
   metadata a 2.0 save rewrites, and the update's theory the document with no catalog: both failed over the remote
   corpus once slices 6 and 8 merged. It filed [#654] under M03: a new object can take a number a dangling reference
-  already names.
+  already names. The referees met the remote corpus for the first time: a rewrite now writes a reference to nothing in
+  an array as a reference to an object whose value is null, which qpdf reads as it reads the original's reference, and a
+  referee judges an output only against an original it read without rebuilding its table.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the

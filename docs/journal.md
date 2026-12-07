@@ -33,7 +33,15 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Review (ADR 54).** Round 1 on the rewrite half: no blocker, no major; its nine nits paid. Round 2 on the whole: one
   major, on main before this PR — a new object takes a number a dangling reference names, which is why the IPRES file's
   update failed —, filed as [#654] under M03, blocking the review; the comparer's trigger narrowed to the codes of a
-  rewritten metadata; the docs' details corrected. No defense added in `src/`: no mutation step (ADR 53).
+  rewritten metadata; the docs' details corrected. Round 3: no blocker, no major. No defense added in `src/`: no mutation
+  step (ADR 53).
+- **The referees over the remote corpus.** Main's nightly stopped at the acceptance failures this PR fixes, so slices 3 to
+  8's referee tests had never met the remote documents: 51 failed. qpdf ranked a rewrite's direct `null` where a kid or a
+  content stream belongs as an error, where the original's dangling reference drew a warning: a reference to nothing in
+  an array now names an object whose value is null, one for each object named. The rest were originals the referee
+  cannot judge — pikepdf cannot open them, or qpdf or poppler rebuilt their table — under one rule in the shared helpers,
+  the 2.0 metadata left out of pikepdf's isomorphism as of the unit comparer, and a `/Producer` of a space, which
+  pikepdf's XML parser reads empty.
 
 ## 2026-12-07 — M03 slice 6: the incremental update ([#604])
 

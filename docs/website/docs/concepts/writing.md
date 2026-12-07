@@ -21,8 +21,8 @@ that failed to decode in the input fails alike in the output, and a stream comes
 an XMP packet the save rewrites ([PDF versions](pdf-versions.md)).
 
 What a rewrite cannot carry over, it says. An object nothing refers to is left out; a reference to an object the
-document does not hold is left out of the dictionary that held it, written null elsewhere; a linearized file is not linearized any more; a version the document needs
-raises the one asked; in PDF 2.0 output, the document information dictionary's entries that have an XMP equivalent, but
+document does not hold is left out of the dictionary that held it, and elsewhere names an object whose value is null in its place; a
+linearized file is not linearized any more; a version the document needs raises the one asked; in PDF 2.0 output, the document information dictionary's entries that have an XMP equivalent, but
 its two dates, move into the XMP packet, which 2.0 makes their authoritative form ([PDF versions](pdf-versions.md)). Each is a diagnostic of the
 result (`write.*`), never a silence: a caller who saves a document they did not write can see what the save changed. Three things a rewrite refuses outright rather than write: a document with
 no catalog, since the file would open in no reader; an encrypted document, whose strings and streams it cannot write back

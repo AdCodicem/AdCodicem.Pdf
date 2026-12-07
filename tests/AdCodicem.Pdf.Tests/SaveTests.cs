@@ -714,7 +714,7 @@ public sealed class SaveTests
     }
 
     [Fact]
-    public void References_to_nothing_are_left_out_of_dictionaries_written_null_in_arrays_and_reported()
+    public void References_to_nothing_are_left_out_of_dictionaries_name_one_null_object_elsewhere_and_are_reported()
     {
         var bytes = Minimal("/Missing 9 0 R /Listed [9 0 R 3 0 R] /Value 4 0 R")
             .WithObject(4, "9 0 R")
@@ -725,9 +725,15 @@ public sealed class SaveTests
         var result = document.Save(output);
 
         var text = Text(output);
+        // In an array and as an object's value, a reference to an object whose value is null, one for each object named:
+        // qpdf takes a direct null where a kid or a content stream belongs for an error, the reference for the warning the
+        // file drew.
         text.Should().NotContain("/Missing");
-        text.Should().MatchRegex(@"/Listed \[null \d+ 0 R\]");
-        text.Should().Contain("obj\nnull\nendobj");
+        var nothing = Regex.Match(text, @"/Listed \[(\d+) 0 R \d+ 0 R\]");
+        nothing.Success.Should().BeTrue(text);
+        text.Should().Contain($"\n{nothing.Groups[1].Value} 0 obj\nnull\nendobj");
+        Regex.Count(text, "obj\nnull\nendobj").Should().Be(1, "one object stands for every reference to the one missing object, 9 0 R");
+        text.Should().NotContain("[null");
         var dangling = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference).Subject;
         dangling.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         dangling.Message.Should().StartWith("3 references name an object the document does not hold").And.Contain("the first 9 0 R");
@@ -766,7 +772,7 @@ public sealed class SaveTests
         twice.Should().Equal(once, "a second save of one document writes the bytes the first wrote");
         afterReading.Should().Equal(once, "a save after every object was read writes the bytes a save of a fresh document writes");
         var text = Encoding.Latin1.GetString(once);
-        text.Should().NotContain("/A ").And.Contain("/C [null]").And.MatchRegex(@"/B \d+ 0 R");
+        text.Should().NotContain("/A ").And.MatchRegex(@"/C \[\d+ 0 R\]").And.MatchRegex(@"/B \d+ 0 R");
     }
 
     [Fact]

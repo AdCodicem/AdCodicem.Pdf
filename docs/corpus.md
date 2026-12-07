@@ -274,7 +274,11 @@ originals M03's round trips start from are pinned by `PikepdfRefereeTests`, `PyH
 isomorphism is itself held to qpdf's own rewrite of each document, and to small files that differ where it must look.
 A comparison of a writer's output with its input compares veraPDF's verdicts, claim included, rather than asking only
 whether a claim is upheld; one held to poppler's or MuPDF's answer holds it to their repairs too, none where they read
-the input as written, while a repair of a committed original is recorded in the test's output, not failed on. Each
+the input as written, while a repair of a committed original is recorded in the test's output, not failed on. A referee
+judges what was written from an original only where it read that original: a document pikepdf cannot open at all is
+skipped (`PikepdfReferee.CannotReadAsync`), and the pages, the text and the warnings of one qpdf or poppler read only by
+rebuilding its cross-reference table are their recovery's, not the file's, so an output is not held to them
+(`RefereeRepairs.QpdfReconstructed`, `PopplerReconstructed`). Each
 command run in a container is bounded at three minutes. veraPDF's image is written in `VeraPdfContainer` and in each
 job's `docker pull`, kept equal by `RefereeImagesTests`, and Renovate proposes its tag and digest in the three at once.
 

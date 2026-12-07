@@ -42,7 +42,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
         var (originalCount, originalPages, _) = await referee.RunAsync("qpdf", "--show-npages", original);
 
-        if (originalCount is 0 or 3)
+        if (originalCount is 0 or 3 && !RefereeRepairs.QpdfReconstructed(originalOut + originalErr))
         {
             var (_, pages, _) = await referee.RunAsync("qpdf", "--show-npages", path);
             pages.Trim().Should().Be(originalPages.Trim(), $"{file} rewritten keeps its pages");
@@ -58,8 +58,13 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
             var originalText = await poppler.TextAsync(file);
             var text = await poppler.TextAsync(written);
 
-            pageCount.Value.Should().Be(originalPageCount.Value, $"poppler counts the pages of {file} rewritten as it counts the original's");
-            text.Value.Should().Be(originalText.Value, $"poppler extracts the text of {file} rewritten as it extracts the original's");
+            // The pages and the text of an original poppler reconstructed are its recovery's, not the file's.
+            if (!RefereeRepairs.PopplerReconstructed(originalPageCount.Repairs) && !RefereeRepairs.PopplerReconstructed(originalText.Repairs))
+            {
+                pageCount.Value.Should().Be(originalPageCount.Value, $"poppler counts the pages of {file} rewritten as it counts the original's");
+                text.Value.Should().Be(originalText.Value, $"poppler extracts the text of {file} rewritten as it extracts the original's");
+            }
+
             RepairsNoMoreThan(pageCount, originalPageCount, path, $"pdfinfo reads {file} rewritten");
             RepairsNoMoreThan(text, originalText, path, $"pdftotext reads {file} rewritten");
         }

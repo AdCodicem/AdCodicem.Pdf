@@ -96,8 +96,8 @@ built and equal by value.
 - The file the document was read from, byte for byte — a line feed after it when it does not end on a line end —, then a
   revision: each object the change set changed under its own number and generation, each one `AddObject` added under the
   number it gave, each one `RemoveObject` removed as a free entry whose generation is raised, in a free list object 0
-  heads. Nothing is renumbered; a reference built with no source, which reads as null, is written as a full rewrite writes
-  it, `write.dangling-reference`. A stream an object holds directly becomes an object of its own, numbered above every
+  heads. Nothing is renumbered; a reference built with no source, which reads as null, is left out of the dictionary that
+  holds it and written `null` elsewhere, `write.dangling-reference`. A stream an object holds directly becomes an object of its own, numbered above every
   number the file defines. No object stream is written.
 - A cross-reference section of the kind the file's newest is: a classic table after a table or a hybrid file — without
   `/XRefStm` —, a stream after a stream. Its trailer repeats the previous one's entries, but for `/Prev`, `/XRefStm` and a
@@ -122,7 +122,7 @@ built and equal by value.
 | Dropped | Code |
 |---|---|
 | Objects nothing written refers to — reachable from neither `/Root` nor `/Info` —, counted as [its reference](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteUnreferencedDropped) says | `write.unreferenced-dropped` |
-| A reference to an object the document does not hold — the file does not define it, or the change set removed it or holds it under another generation —, or one built with no source, which reads as null: the dictionary entry that holds it is left out, an array's element or an object's value written `null` | `write.dangling-reference` |
+| A reference to an object the document does not hold — the file does not define it, or the change set removed it or holds it under another generation —, or one built with no source, which reads as null: the dictionary entry that holds it is left out, an array's element or an object's value written as a reference to an object whose value is `null`, one for each object named, which a reader takes for the warning the file's reference drew rather than for a direct `null` where a kid or a content stream belongs | `write.dangling-reference` |
 | A linearized file's linearization: the file written is not linearized | `write.linearization-dropped` |
 | Each signature, when `AllowInvalidatingSignatures` lets the rewrite break them | `write.signature-invalidated` |
 | A PDF/A-1 claim, when the options ask for a cross-reference stream, object streams with it or not | `write.conformance-lost` |
