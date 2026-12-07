@@ -245,6 +245,7 @@ internal sealed partial class PdfFileReader
     {
         var chainValues = _loadingChainValues;
         _loadingChainValues = false;
+        _finishingRebuilds++;
 
         try
         {
@@ -252,6 +253,7 @@ internal sealed partial class PdfFileReader
         }
         finally
         {
+            _finishingRebuilds--;
             _loadingChainValues = chainValues;
         }
     }

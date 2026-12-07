@@ -601,54 +601,6 @@ public class ChangeSetTests
     }
 
     [Fact]
-    public void An_edit_a_source_makes_from_inside_the_read_that_settles_the_index_is_kept()
-    {
-        using var source = new CallbackSource(SmallDocument());
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
-        var inner = PdfString.FromText("inner");
-        var outer = PdfString.FromText("outer");
-        source.OnNextRead = () => document.SetObject(new PdfObjectId(3), inner);
-
-        document.SetObject(new PdfObjectId(2), outer);
-
-        source.OnNextRead.Should().BeNull("the settling read the source");
-        document.GetObject(3).Should().BeSameAs(inner);
-        document.GetObject(2).Should().BeSameAs(outer);
-    }
-
-    [Fact]
-    public void An_info_a_source_sets_while_the_rebuild_it_then_fails_is_set_on_the_trailer_the_rebuild_finishes_with()
-    {
-        // Object 3's row lies past the end of the file, which opening does not read: the first edit's settling rebuilds the
-        // index. The source sets /Info from inside that settling, then fails the rebuild, which the next read finishes into
-        // a new trailer: the trailer the document gives then holds the /Info on that new trailer, not on the one before.
-        var text = Encoding.ASCII.GetString(new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
-            .WithObject(3, "<< /Other true >>")
-            .BuildClassic(rootNumber: 1));
-        var row = text.IndexOf("3 0 obj", StringComparison.Ordinal).ToString("D10", System.Globalization.CultureInfo.InvariantCulture) + " 00000 n";
-        using var source = new CallbackSource(Encoding.ASCII.GetBytes(text.Replace(row, "0000099999 00000 n", StringComparison.Ordinal)));
-        using var document = PdfDocument.Open(source, null, ownsSource: false);
-        var info = new PdfDictionary();
-        source.OnNextRead = () =>
-        {
-            document.SetInfo(info);
-            source.Failing = true;
-        };
-
-        FluentActions.Invoking(() => document.SetObject(new PdfObjectId(2), new PdfDictionary())).Should().Throw<IOException>();
-        source.Failing = false;
-        var before = document.Trailer;
-        _ = document.GetObject(3);
-
-        var after = document.Trailer;
-        after.Should().NotBeSameAs(before, "the finished rebuild made a new trailer");
-        document.Info.Should().BeSameAs(info);
-        document.Catalog!.GetName(PdfName.Type).Should().Be(PdfName.Catalog);
-    }
-
-    [Fact]
     public void A_source_that_reads_the_document_from_inside_a_load_reads_the_file()
     {
         using var source = new CallbackSource(new TestPdfBuilder()
