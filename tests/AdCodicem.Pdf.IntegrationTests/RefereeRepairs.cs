@@ -1,8 +1,10 @@
+using System.Text.RegularExpressions;
+
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>Reads what poppler and MuPDF say on standard error about the document they read: the repairs a
 /// <see cref="RefereeAnswer{T}"/> carries.</summary>
-public static class RefereeRepairs
+public static partial class RefereeRepairs
 {
     /// <summary>poppler's categories for what it found wrong in the file: a <c>Syntax Error</c> or <c>Syntax Warning</c>,
     /// and the <c>Internal Error</c> it prints before reconstructing a cross-reference table. Its other categories — a
@@ -15,7 +17,9 @@ public static class RefereeRepairs
 
     /// <summary>The lines of <c>mutool</c>'s standard error that say what it found wrong and worked around: its warnings,
     /// and its errors, which it prints as <c>error:</c> or under their kind — <c>format error:</c>, <c>syntax
-    /// error:</c>.</summary>
+    /// error:</c>. MuPDF gives the run's failures — a file it cannot open, a password it refuses — the same prefix, so
+    /// they are counted too; the line it adds when it folds a warning repeated, <c>... repeated N times...</c>, is not,
+    /// since the folding follows the order objects are read in, not what is wrong with them.</summary>
     /// <param name="stderr">What <c>mutool</c> printed on standard error.</param>
     public static IReadOnlyList<string> FromMupdf(string stderr) => Lines(stderr, IsMupdfRepair);
 
@@ -45,7 +49,13 @@ public static class RefereeRepairs
     }
 
     private static bool IsMupdfRepair(string line) =>
-        line.StartsWith("warning:", StringComparison.Ordinal) || line.Contains("error:", StringComparison.Ordinal);
+        (line.StartsWith("warning:", StringComparison.Ordinal) || MupdfError().IsMatch(line)) && !MupdfRepeated().IsMatch(line);
+
+    [GeneratedRegex(@"^(\w+ )?error:", RegexOptions.CultureInvariant)]
+    private static partial Regex MupdfError();
+
+    [GeneratedRegex(@"repeated \d+ times", RegexOptions.CultureInvariant)]
+    private static partial Regex MupdfRepeated();
 
     private static List<string> Lines(string stderr, Func<string, bool> isRepair)
     {

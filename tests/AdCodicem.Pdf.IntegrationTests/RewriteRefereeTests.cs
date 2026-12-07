@@ -60,8 +60,8 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
             pageCount.Value.Should().Be(originalPageCount.Value, $"poppler counts the pages of {file} rewritten as it counts the original's");
             text.Value.Should().Be(originalText.Value, $"poppler extracts the text of {file} rewritten as it extracts the original's");
-            RepairsNoMoreThan(pageCount, originalPageCount, $"pdfinfo reads {file} rewritten");
-            RepairsNoMoreThan(text, originalText, $"pdftotext reads {file} rewritten");
+            RepairsNoMoreThan(pageCount, originalPageCount, path, $"pdfinfo reads {file} rewritten");
+            RepairsNoMoreThan(text, originalText, path, $"pdftotext reads {file} rewritten");
         }
 
         var (info, infoOut, infoErr) = await referee.RunAsync("pdfinfo", path);
@@ -98,8 +98,8 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
         mutoolVersion.Value.Should().Be(result.Version, $"MuPDF reads the version {file} rewritten names");
         popplerVersion.Value.Should().Be(result.Version, $"poppler reads the version {file} rewritten names");
-        RepairsNoMoreThan(mutoolVersion, await mutool.VersionAsync(file), $"mutool reads {file} rewritten");
-        RepairsNoMoreThan(popplerVersion, await poppler.VersionAsync(file), $"pdfinfo reads {file} rewritten");
+        RepairsNoMoreThan(mutoolVersion, await mutool.VersionAsync(file), referee.Map(written), $"mutool reads {file} rewritten");
+        RepairsNoMoreThan(popplerVersion, await poppler.VersionAsync(file), referee.Map(written), $"pdfinfo reads {file} rewritten");
     }
 
     [Fact]
@@ -150,14 +150,15 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// </summary>
     /// <remarks>
     /// The rewrite copies content streams as they are, so a content stream poppler finds fault with in the original it finds
-    /// the same fault with in the rewrite, at another offset: the lines are counted, not compared.
+    /// the same fault with in the rewrite, at another offset: the lines are counted, not compared. The file's name, which
+    /// MuPDF repeats in a message, is no complaint: a corpus name may hold "xref" or "trailer".
     /// </remarks>
-    private static void RepairsNoMoreThan<T>(RefereeAnswer<T> rewrite, RefereeAnswer<T> original, string reads)
+    private static void RepairsNoMoreThan<T>(RefereeAnswer<T> rewrite, RefereeAnswer<T> original, string path, string reads)
     {
         var said = string.Join('\n', rewrite.Repairs);
 
         rewrite.Repairs.Count.Should().BeLessThanOrEqualTo(original.Repairs.Count, $"{reads} with no more repair than the original:\n{said}");
-        rewrite.Repairs.Where(line => StructuralRepair().IsMatch(line)).Should().BeEmpty($"{reads} with nothing to repair in its table or trailer");
+        rewrite.Repairs.Where(line => StructuralRepair().IsMatch(line.Replace(path, "the file", StringComparison.Ordinal))).Should().BeEmpty($"{reads} with nothing to repair in its table or trailer");
     }
 
     /// <summary>qpdf's exit codes in order of severity: 0 clean, 3 warnings, 2 errors.</summary>
@@ -177,8 +178,10 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     private static partial Regex StructuralComplaint();
 
     /// <summary>What poppler and MuPDF say when they rebuild a table or look for a trailer — <c>Couldn't read xref
-    /// table</c>, <c>try to reconstruct</c>, <c>trying to repair broken xref</c>, <c>cannot find startxref</c>.</summary>
-    [GeneratedRegex("xref|reconstruct|repair|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    /// table</c>, <c>try to reconstruct</c>, <c>trying to repair broken xref</c>, <c>cannot find startxref</c>. poppler's
+    /// <c>Invalid XRef entry</c> is not one: it names a reference into no object, which the rewrite copies from the
+    /// content as it is.</summary>
+    [GeneratedRegex("xref(?! entry)|reconstruct|repair|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex StructuralRepair();
 
     [GeneratedRegex(@"PDF version:\s+(\S+)", RegexOptions.CultureInvariant)]

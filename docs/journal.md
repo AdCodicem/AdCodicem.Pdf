@@ -7,7 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2026-12-07 — M03 debt: the referees' repairs read, veraPDF's image under Renovate ([#619])
+## 2026-12-07 — M03 debt: the referees' repairs read, veraPDF's image under Renovate ([#619], [#645])
 
 - **Delivered.** `PopplerReferee` and `MutoolReferee` return a `RefereeAnswer<T>`: the answer and the lines poppler
   (`Syntax Error`, `Syntax Warning`, `Internal Error`) or `mutool` (`warning:`, any `error:`) printed on standard error
@@ -3179,6 +3179,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
 [#619]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/619
+[#645]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/645
 [#618]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/618
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615

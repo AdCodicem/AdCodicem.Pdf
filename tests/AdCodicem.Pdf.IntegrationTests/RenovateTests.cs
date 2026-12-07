@@ -51,17 +51,34 @@ public partial class RenovateTests
         versioning.IsMatch("v1.31.0-rc1").Should().BeFalse();
     }
 
+    [Fact]
+    public void Renovate_moves_the_veraPDF_image_in_one_pull_request()
+    {
+        using var configuration = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "renovate.json")));
+        var rules = configuration.RootElement.GetProperty("packageRules").EnumerateArray()
+            .Where(rule => rule.TryGetProperty("matchPackageNames", out var names) && names.EnumerateArray().Any(name => name.GetString() == "verapdf/cli"))
+            .ToList();
+
+        // The shared preset groups what .github holds apart from the rest: the image's rule must take all three places,
+        // whatever the file and the update.
+        rules.Should().ContainSingle("one rule groups the veraPDF image");
+        rules[0].TryGetProperty("groupName", out var group).Should().BeTrue();
+        group.GetString().Should().NotBeNullOrEmpty();
+        rules[0].TryGetProperty("matchFileNames", out _).Should().BeFalse("the group spans the workflows and the container");
+        rules[0].TryGetProperty("matchUpdateTypes", out _).Should().BeFalse("the group spans every update");
+    }
+
     private static (Regex[] FilePatterns, Regex[] MatchStrings, Regex Versioning) VeraPdfManager()
     {
         using var configuration = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "renovate.json")));
         var managers = configuration.RootElement.GetProperty("customManagers").EnumerateArray()
-            .Where(manager => manager.GetProperty("datasourceTemplate").GetString() == "docker")
             .Where(manager => manager.GetProperty("matchStrings").EnumerateArray().Any(pattern => pattern.GetString()!.Contains("verapdf/cli", StringComparison.Ordinal)))
             .ToList();
 
         managers.Should().ContainSingle("one regex manager reads the veraPDF image");
         var found = managers[0];
         found.GetProperty("customType").GetString().Should().Be("regex");
+        found.GetProperty("datasourceTemplate").GetString().Should().Be("docker", "the tags are Docker Hub's, and the group's rule matches that datasource");
 
         return (
             [.. found.GetProperty("managerFilePatterns").EnumerateArray().Select(pattern => FilePattern(pattern.GetString()!))],

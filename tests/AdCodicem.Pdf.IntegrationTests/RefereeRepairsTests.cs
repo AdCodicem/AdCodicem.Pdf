@@ -43,7 +43,10 @@ public class RefereeRepairsTests
             "error: cannot find startxref\n" +
             "Syntax Error: poppler's prefix is not MuPDF's\n" +
             "PDF-1.7\n" +
-            "  warning: an indented line is not one MuPDF prints\n";
+            "  warning: an indented line is not one MuPDF prints\n" +
+            "  error: nor is this one\n" +
+            "warning: ... repeated 3 times...\n" +
+            "what an error: inside a line says is not MuPDF's prefix\n";
 
         RefereeRepairs.FromMupdf(stderr).Should().Equal(
             "warning: trying to repair broken xref",

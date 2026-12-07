@@ -268,9 +268,9 @@ each to read it, since a file whose offsets are wrong is rebuilt into the same g
 extension level, the XMP properties and an object's value; pyHanko's coverage of each signature; `pdfsig`'s verdict and
 signed ranges; the version `mutool info` and `pdfinfo` read; `pdfinfo`'s page count and `pdftotext`'s text, each with
 what poppler or MuPDF printed on standard error about the file to give it (`RefereeAnswer`), since both answer on a file
-whose table they rebuilt with exit code 0; veraPDF's verdict on the PDF/A claim. Their answers on the committed originals M03's round trips start from are pinned by
-`PikepdfRefereeTests`, `PyHankoRefereeTests`, `PdfsigRefereeTests`, `MutoolRefereeTests`, `PopplerRefereeTests` and
-`VeraPdfRefereeTests`, so that a slice comparing its output with its input compares against a known baseline; the
+whose table they rebuilt with exit code 0; veraPDF's verdict on the PDF/A claim. Their answers on the committed
+originals M03's round trips start from are pinned by `PikepdfRefereeTests`, `PyHankoRefereeTests`,
+`PdfsigRefereeTests`, `MutoolRefereeTests`, `PopplerRefereeTests` and `VeraPdfRefereeTests`, so that a slice comparing its output with its input compares against a known baseline; the
 isomorphism is itself held to qpdf's own rewrite of each document, and to small files that differ where it must look.
 A comparison of a writer's output with its input compares veraPDF's verdicts, claim included, rather than asking only
 whether a claim is upheld; one held to poppler's or MuPDF's answer holds it to their repairs too, none where they read

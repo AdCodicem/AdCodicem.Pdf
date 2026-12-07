@@ -69,7 +69,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
   when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
   [#635] under M05, a cut hybrid file read through its pre-1.5 table, and its mutation step [#639] under M23.
-  [#619] is done, reviewed, in its pull request: poppler's and MuPDF's answers carry what they repaired to give them
+  [#619] is done, reviewed, in [#645]: poppler's and MuPDF's answers carry what they repaired to give them
   (`RefereeAnswer`), a rewrite held to no more repair than its original; Renovate proposes veraPDF's tag and digest.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
@@ -1657,6 +1657,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
 [#618]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/618
 [#619]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/619
+[#645]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/645
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
