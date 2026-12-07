@@ -23,6 +23,53 @@ public sealed record PdfSaveOptions
     } = PdfSaveMode.FullRewrite;
 
     /// <summary>
+    /// Gets which kind of cross-reference section the save writes. Defaults to <see cref="PdfCrossReferenceFormat.Auto"/>:
+    /// the kind of the document's newest section, a classic table for a document claiming PDF/A-1.
+    /// </summary>
+    /// <remarks>
+    /// A document claiming PDF/A-1, whose part predates cross-reference streams and object streams, saved with either all
+    /// the same, loses its claim, reported as <see cref="Diagnostics.PdfDiagnosticCodes.WriteConformanceLost"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one <see cref="PdfCrossReferenceFormat"/> defines.</exception>
+    public PdfCrossReferenceFormat CrossReference
+    {
+        get;
+        init
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(CrossReference), value, "The value is not a cross-reference format.");
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the save gathers objects into object streams. Defaults to <see cref="PdfObjectStreamMode.Auto"/>: when
+    /// it writes a cross-reference stream, and the document does not claim PDF/A-1.
+    /// </summary>
+    /// <remarks>
+    /// Object streams need a cross-reference stream: <see cref="PdfObjectStreamMode.Generate"/> makes
+    /// <see cref="PdfCrossReferenceFormat.Auto"/> write one, and a save asked for it with
+    /// <see cref="PdfCrossReferenceFormat.Table"/> is refused.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one <see cref="PdfObjectStreamMode"/> defines.</exception>
+    public PdfObjectStreamMode ObjectStreams
+    {
+        get;
+        init
+        {
+            if (!Enum.IsDefined(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(ObjectStreams), value, "The value is not an object stream mode.");
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>
     /// Gets the file identifier to write, or null — the default — to keep the input's permanent identifier and compute the
     /// changing one from the bytes written, as <see cref="PdfDocumentId"/> says.
     /// </summary>

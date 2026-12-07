@@ -702,4 +702,13 @@ public static class PdfDiagnosticCodes
     /// <c>/Perms</c> entry for one no field holds. A conformance loss, reported once for each signature.
     /// </summary>
     public const string WriteSignatureInvalidated = "write.signature-invalidated";
+
+    /// <summary>
+    /// A save wrote what a conformance level the document claims forbids, as the caller asked: a document whose XMP metadata
+    /// claims PDF/A-1 (<c>pdfaid:part</c> 1), written with a cross-reference stream or object streams, which ISO 19005-1,
+    /// built on PDF 1.4, does not admit, and which a save writes for such a document only when
+    /// <see cref="Documents.PdfSaveOptions.CrossReference"/> or <see cref="Documents.PdfSaveOptions.ObjectStreams"/> asks for
+    /// them. The message names the claim and what broke it. A conformance loss, reported once a save.
+    /// </summary>
+    public const string WriteConformanceLost = "write.conformance-lost";
 }

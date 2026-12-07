@@ -176,6 +176,7 @@ document as it wrote it. [Saving](saving.md) says what a full rewrite keeps.
 | `write.catalog-version-dropped` | The catalog's `/Version`, lower than the header written, was removed ([#240](https://github.com/AdCodicem/AdCodicem.Pdf/issues/240)). Information ([`WriteCatalogVersionDropped`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteCatalogVersionDropped)) |
 | `write.linearization-dropped` | The file was linearized, and the file written is not. Information ([`WriteLinearizationDropped`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteLinearizationDropped)) |
 | `write.signature-invalidated` | A signature the full rewrite broke, as `PdfSaveOptions.AllowInvalidatingSignatures` allowed; one for each signature, naming where it stands. Conformance loss ([`WriteSignatureInvalidated`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteSignatureInvalidated)) |
+| `write.conformance-lost` | A conformance claim the save broke as the options asked: a document claiming PDF/A-1 written with a cross-reference stream or object streams. Conformance loss ([`WriteConformanceLost`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteConformanceLost)) |
 
 ### Faults of the syntax
 
