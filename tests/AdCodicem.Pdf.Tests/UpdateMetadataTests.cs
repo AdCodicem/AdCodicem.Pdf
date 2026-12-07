@@ -71,6 +71,22 @@ public sealed class UpdateMetadataTests
     }
 
     [Fact]
+    public void A_packet_the_caller_set_and_the_plan_edits_is_written_once_as_the_plan_s()
+    {
+        var input = WithInfo("/Title (T) /Author (A)", Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">T</rdf:li></rdf:Alt></dc:title></rdf:Description>"""));
+        using var document = PdfDocument.Open(input);
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Q</rdf:li></rdf:Alt></dc:title></rdf:Description>"""));
+
+        var (_, output) = Save(document, Incremental);
+
+        Occurrences(Tail(output, input), "5 0 obj").Should().Be(1);
+        using var updated = PdfDocument.Open(output);
+        var packet = PacketOf(updated);
+        packet.ValueOf(XmpProperty.Title).Should().Be("Q");
+        packet.ValueOf(XmpProperty.Author).Should().Be("A", "the packet is given what /Info held that it lacked");
+    }
+
+    [Fact]
     public void Two_edits_that_disagree_in_an_update_are_reported_and_xmp_leads()
     {
         var input = WithInfo("/Title (T)", Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">T</rdf:li></rdf:Alt></dc:title></rdf:Description>"""));

@@ -27,8 +27,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   the title in XMP.
 - **Review** (ADR 54): round 1 found a major — `SetInfo(null)` let the earlier trailer's `/Info` be read, out of step with
   the packet — and three minors (a removed `/Info` number reused, `/Info` naming the catalog written over it, a direct
-  `/Root` throwing) and a nit, each fixed with a test.
-- **Mutation** (ADR 53): each fix's guard reverted, each mutant killed by its own test.
+  `/Root` throwing) and a nit, each fixed with a test. Round 2: no blocker, no major; its three nits filed as [#656] under
+  M23.
+- **Mutation** (ADR 53): seven mutants over the defenses — each round-1 fix's guard, the rebuilt index's listing that
+  skips the packet, the packet's declaration guard — all killed, the last by a test added for it.
 
 ## 2026-12-07 — M03 slice 6: the incremental update ([#604])
 
@@ -3361,3 +3363,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#648]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/648
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
+[#656]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/656
