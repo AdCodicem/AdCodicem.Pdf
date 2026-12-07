@@ -294,7 +294,12 @@
               "limit.object-stream-decodes",
               "limit.nesting-depth",
               "limit.nested-loads",
-              "limit.content-check"
+              "limit.content-check",
+              "write.catalog-version-dropped",
+              "write.unreferenced-dropped",
+              "write.dangling-reference",
+              "write.linearization-dropped",
+              "write.signature-invalidated"
             ]
           },
           "uniqueItems": true

@@ -1739,5 +1739,41 @@ internal sealed partial class PdfFileReader
             var read = reader._source.Fill(offset, buffer);
             return buffer.AsMemory(0, read);
         }
+
+        /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+        internal override long CopyTo(Stream destination, byte[] buffer)
+        {
+            ObjectDisposedException.ThrowIf(reader._closed, typeof(PdfDocument));
+
+            if (length == 0)
+            {
+                return 0;
+            }
+
+            if (reader._source.TryLend(offset, length, out var lent))
+            {
+                destination.Write(lent.Span);
+                return lent.Length;
+            }
+
+            var copied = 0L;
+
+            // Each piece is read whole, the source asked again for what a short read left (#52): a piece that comes back
+            // short is the source's end, and ends the copy.
+            while (copied < length)
+            {
+                var piece = (int)Math.Min(buffer.Length, length - copied);
+                var read = reader._source.Fill(offset + copied, buffer.AsSpan(0, piece));
+                destination.Write(buffer, 0, read);
+                copied += read;
+
+                if (read < piece)
+                {
+                    break;
+                }
+            }
+
+            return copied;
+        }
     }
 }

@@ -1,0 +1,93 @@
+---
+title: Saving
+description: What PdfDocument.Save writes — the full rewrite, its options and result, what it keeps, drops and reports, and what it refuses.
+---
+
+# Saving
+
+`PdfDocument.Save` and the types it takes and returns, in `AdCodicem.Pdf.Documents`. How to save a document, and what
+to do with the result, is in [Save a document](../guides/save-a-document.md).
+
+## `Save`
+
+| Member | Writes |
+|---|---|
+| `Save(Stream output, PdfSaveOptions? options = null)` | The document into `output`, forward only, from its position; the stream is the caller's, left open |
+| `Save(string path, PdfSaveOptions? options = null)` | The document into a temporary file beside `path`, moved over `path` once written whole: a failed save leaves `path` as it was. A `path` naming the file the document reads is refused, `ArgumentException` |
+
+Both return a `PdfSaveResult`. A save reads the document as it writes it, and leaves it open and as it was. Since M03
+the only mode is the full rewrite; the incremental update arrives with slice 6.
+
+## `PdfSaveOptions`
+
+An immutable record; `PdfSaveOptions.Default` is `new()`.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `Mode` | `FullRewrite` | How the file is written; a value `PdfSaveMode` does not define is refused, `ArgumentOutOfRangeException` |
+| `DocumentId` | null | The `/ID` to write. Null keeps the input's permanent identifier, its first element, and computes the second from the bytes written |
+| `AllowInvalidatingSignatures` | false | Whether a full rewrite of a signed document proceeds, reporting each signature it breaks, rather than throwing ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)) |
+
+`PdfDocumentId` is an immutable pair of byte strings, `Permanent` and `Changing`, each 1 to 255 bytes, copied when it is
+built and equal by value.
+
+## `PdfSaveResult`
+
+| Property | Value |
+|---|---|
+| `BytesWritten` | The bytes written to the output |
+| `Version` | The version the header names |
+| `Mode` | The mode the file was written in |
+| `ObjectsWritten` | The objects the file holds, its free entry aside |
+| `Diagnostics` | What the save changed as it wrote, under the [codes a save reports](diagnostics.md#codes-a-save-reports); the document's own diagnostics are not repeated there |
+
+## What a full rewrite writes
+
+- Every object reachable from the trailer's `/Root` and `/Info`, renumbered from 1 in the order they are met, each
+  written as it was read — a value the file wrote the long way, a real or a string's escapes, written the way the
+  serializer writes it, which reads back the same. A stream is copied as it is encoded, under the length the reader took
+  for it: the true one, where the file's `/Length` lied. An object one of the reader's limits cut is written as the
+  reader read it, reported in the document's own diagnostics, not the result's
+  ([#628](https://github.com/AdCodicem/AdCodicem.Pdf/issues/628)).
+- The change set ([ADR 59](/project/adr/the-change-set-and-read-only-objects)) applied: an object
+  `SetObject` or `AddObject` recorded is written in place of the file's, wherever a reference reaches it, and the
+  information dictionary `SetInfo` gave as `/Info`; an object `RemoveObject` removed is an object the document does not
+  hold. The change set is kept: a second save writes it again.
+- A classic cross-reference table and a trailer with `/Root`, `/Info`, `/Size` and `/ID`. Object streams and
+  cross-reference streams are not written yet (slice 4).
+- The header's version is the document's `Version` — the later of the header's and the catalog's —, or 1.7 for a file
+  whose header names none. A catalog `/Version` lower than it is removed, `write.catalog-version-dropped`.
+- The `/ID`, as [`PdfDocumentId`](api/AdCodicem.Pdf.Documents.PdfDocumentId.md) says: the input's permanent element
+  kept, the changing one computed from the bytes written, unless `DocumentId` gives both. The same document saved twice
+  writes the same bytes, and a save of what a save wrote writes them again — but for a file that holds a stream as a
+  direct value, whose rewrite numbers the stream's references at another turn.
+
+## What it drops, and reports
+
+| Dropped | Code |
+|---|---|
+| Objects nothing written refers to — reachable from neither `/Root` nor `/Info` —, counted as [its reference](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteUnreferencedDropped) says | `write.unreferenced-dropped` |
+| A reference to an object the document does not hold — the file does not define it, or the change set removed it or holds it under another generation —, or one built with no source, which reads as null: the dictionary entry that holds it is left out, an array's element or an object's value written `null` | `write.dangling-reference` |
+| A linearized file's linearization: the file written is not linearized | `write.linearization-dropped` |
+| Each signature, when `AllowInvalidatingSignatures` lets the rewrite break them | `write.signature-invalidated` |
+
+A stream an invalid file holds directly, inside an array or a dictionary, is written as an object of its own, right after
+the object that holds it, and referred to where it stood ([#613](https://github.com/AdCodicem/AdCodicem.Pdf/issues/613));
+so is a catalog or an information dictionary the trailer holds directly, dictionary or stream. A trailer `/Info` that is
+neither a reference nor a dictionary — an integer a cut trailer left — names no information dictionary, and is not
+written.
+
+## What it refuses
+
+| Exception | When |
+|---|---|
+| `PdfEncryptedException` | The document is encrypted: saving it needs the file key, which the library cannot use yet |
+| `PdfSignatureInvalidationException` | The document holds a signature — a signature field, or a `/Perms` entry, whose value gives a `/ByteRange` of four integers; a placeholder giving none signs nothing —, read in the file whatever the change set holds, and `AllowInvalidatingSignatures` is not set. Nothing is written |
+| `PdfWriteException` | The document has no catalog — `Catalog` is null: its trailer's `/Root` names none, an object it does not hold, or one that is no dictionary, as a file cut before its catalog has it —, since a file written without one opens in no reader; or an object holds a value no PDF file holds, as its [reference](api/AdCodicem.Pdf.Diagnostics.PdfWriteException.md) lists them — a reference read from another document, stream data of the caller's whose bytes and length disagree —, or starts past the ten digits of a classic table's offsets |
+| `PdfLimitExceededException` | A guard of the reader's limits was reached while the save read the document, which was opened with `ThrowOnLimit`; or, whatever it was opened with, the save decoded again the object streams the reader let go past `MaxObjectStreamDecodePasses`, past which an object reads as null, which the file written cannot hold in its place (`limit.object-stream-decodes`) |
+| `IOException` | The source ended before a stream's data: the file changed after the document was opened |
+| `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads |
+| `ObjectDisposedException` | The document is disposed of |
+
+An exception thrown once writing began leaves the output unfinished: a stream given to `Save` holds a partial file, to be
+discarded; a save to a path leaves the target as it was.

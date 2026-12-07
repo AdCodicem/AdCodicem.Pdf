@@ -61,6 +61,12 @@ public abstract class PdfFileSource : IDisposable
     }
 
     /// <summary>
+    /// Gets the full path of the file the source reads, for a save that must not write over it; null for a source that
+    /// reads no file of its own.
+    /// </summary>
+    internal virtual string? FilePath => null;
+
+    /// <summary>
     /// Creates a source over a stream that holds a whole file: from its start when it can seek, whatever its position,
     /// and from where it stands when it cannot.
     /// </summary>
@@ -271,9 +277,12 @@ public abstract class PdfFileSource : IDisposable
         {
             _handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
             Length = RandomAccess.GetLength(_handle);
+            FilePath = Path.GetFullPath(path);
         }
 
         public override long Length { get; }
+
+        internal override string FilePath { get; }
 
         public override int Read(long offset, Span<byte> buffer)
         {

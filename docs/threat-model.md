@@ -278,15 +278,20 @@ counted as it is read, and only what is shown is kept. `Value`, `Bytes`,
 ### What may be thrown
 
 From a file, only a `PdfException`: `PdfFormatException` for an input that is empty or holds no object,
-`PdfEncryptedException`, and `PdfLimitExceededException` when the caller asked for it. Writing a value no output holds throws
-`PdfWriteException`, which of what a file holds only a stream inside a container reaches ([#613], *The writer*). Everything else that escapes is
+`PdfEncryptedException`, and `PdfLimitExceededException` when the caller asked for it. A save refuses besides, before
+its first byte, a signed document's full rewrite (`PdfSignatureInvalidationException`, ADR 60) and a document with no
+catalog — a file cut before its catalog — (`PdfWriteException`), and, whatever `ThrowOnLimit` says, a save whose walk
+would read an object as null (`PdfLimitExceededException`, *Rewriting a document*). Writing a value no output holds
+throws `PdfWriteException` too, which nothing else a file holds reaches: a full rewrite writes a stream inside a
+container as an object of its own ([#613]). Everything else that escapes is
 the caller's: an argument it passed, the I/O of its own file or stream, a document it disposed. Any other exception a
 file can cause is a defect, and the ones found are in the gaps below.
 
 ### What the library never does with a file's content
 
 It opens no path, URL or process that a file names. It loads no type and writes no log. The only host access in the core
-is `File.OpenHandle` on the path the caller gives, read-only. A search of `src/` finds no `HttpClient`, `Process`,
+is on the paths the caller gives: `File.OpenHandle`, read-only, for the file a document reads, and, for `Save(path)`, a
+temporary file created beside the target, moved over it and deleted on failure (*Rewriting a document*). A search of `src/` finds no `HttpClient`, `Process`,
 `Assembly.Load`, `Type.GetType`, `Activator`, P/Invoke, `Console`, `Trace` or logger.
 
 The only shared mutable state the library keeps is `PdfName`'s interned table, a `ConcurrentDictionary` safe to share
@@ -630,8 +635,8 @@ reaches it.
   short.
 - A refusal throws `PdfWriteException` and leaves the serializer holding nothing of the object. Of what the reader
   reads, a real is finite, a name holds bytes and a reference names an object a file can number, so none is refused;
-  a stream an invalid file writes inside an array or a dictionary, which the reader reads there, is ([#613], what a
-  rewrite makes of it slice 3's). `ObjectSerializerTests` holds each, an FsCheck property reading back what the
+  a stream an invalid file writes inside an array or a dictionary, which the reader reads there, is, and a full rewrite
+  writes it as an object of its own ([#613], *Rewriting a document*). `ObjectSerializerTests` holds each, an FsCheck property reading back what the
   serializer writes; not fuzzed.
 
 ### Writing a file
@@ -647,6 +652,56 @@ reaches it.
   half-written object is followed by a table that names it.
 - Memory is the 64 KB pooled buffer and the offsets; a stream's data passes through the buffer and is never held.
   `WriterTests` and `OutputBufferTests` hold each; not fuzzed.
+
+### Rewriting a document
+
+- **The traversal is a list, not a recursion** (`DocumentRewriter`): the trailer's `/Root` and `/Info` first, then each
+  object in the order its number was reserved, its references reserved as the serializer meets them. An identifier is
+  mapped once (`DocumentRewriter.TryMap`, a table keyed by `PdfObjectId`, which hashes through the seed), so a loop of
+  references ends, and read once when it names nothing, remembered in a second table, so that a reference to nothing
+  repeated past the reader's cache is not parsed again; the objects written are at most those the index and the change
+  set hold, plus one per place a stream stands as a direct value — where an invalid file writes one ([#613]), or where the
+  caller placed one —, which becomes an object of its own, and one per direct dictionary the trailer's `/Root` or
+  `/Info` holds. A direct stream is written right after the object that holds it (`DocumentRewriter._held`), so that none waits for the objects reserved before it; one whose
+  dictionary is the caller's is besides known by its identity, so that one that holds itself is written once, and one
+  read from the file is let go once written. What grows with the document is those tables and the list of identifiers to
+  write, never the objects: each is read again when its turn comes, under the reader's cache and guards.
+- **The save is one of the library's walks** (`PdfFileReader.BeginWalk`): the object streams it decodes again once the
+  reader let them go are bounded by `PdfReaderLimits.MaxObjectStreamDecodePasses`, as a validation's are, and a read
+  the guard cuts — an object read as null, which the file written cannot hold in its place — refuses the save
+  (`PdfLimitExceededException`, `limit.object-stream-decodes`), checked after each object read and before the table
+  (`DocumentRewriter.ThrowIfCut`). A valid file can reach it: objects that lie in turn in two object streams that each
+  decode past 16 MB.
+- **A reference that resolves through another source is refused** (`PdfWriteException`): a value of the caller's that
+  holds a reference read from another document would otherwise be written as this document's object of that number
+  ([#626]); a reference built with no source reads as null, and is written as a reference to nothing.
+- **A stream's length is the one the reader took**, never the file's `/Length`: a `/Length` that lies is not carried
+  over, and the data is copied through one buffer of 1 MB (`DocumentRewriter.CopyBufferLength`) under the reader's
+  bounds on the source. A source that ends before the data does — the file changed under the document — is an
+  `IOException`, and data of the caller's own whose bytes and `Length` disagree a `PdfWriteException`, never a stream
+  written short or long.
+- **A reference to nothing is not written as one**: one whose number the index lacks, or whose generation the object
+  read does not carry, or that the change set removed or holds under another generation (`DocumentRewriter.IsDefined`),
+  is left out of the dictionary that holds it, or written `null` where an array or an object's value
+  holds it, and reported (`write.dangling-reference`); objects nothing reaches are left out, and counted, as
+  `PdfDiagnosticCodes.WriteUnreferencedDropped` says (`write.unreferenced-dropped`).
+- **What a rewrite cannot keep is refused before the first byte**: a document with no catalog (`PdfWriteException`) — a
+  file cut before its catalog, which the reader opens all the same —, whose output no reader would open; an encrypted
+  document (`PdfEncryptedException`); and a
+  signed one unless the caller allows it (ADR 60, `SignatureFinder`, reading the file's form whatever the change set
+  holds, which walks the field tree with stacks, entering each field and each array of kids twice at most — the corpus
+  holds a widget that is its own `/Parent` —, an indirect one known by its number before it is read, so that a field
+  named again and again past the reader's cache is read twice at most, a direct one by its identity within the object
+  that holds it, forgotten once the walk moves on to another, and each indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements —
+  read once, what it gave kept by its number; bounded by the fields the file holds, in reads as in entries, and read
+  under the save's walk).
+- **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
+  place once whole; a failure deletes it and leaves the target as it was. A path naming the file the document reads is
+  refused; another spelling of it — a link — is not seen, and the move replaces the name, not the file the reader holds
+  open, on Linux, where Windows refuses to replace a file open for reading.
+- `SaveTests`, `HostileInputMemoryTests` (the direct streams a save holds, the direct fields the signature walk holds)
+  and `CorpusRoundTripTests` hold each, every corpus document rewritten and read back with the same graph,
+  and `RewriteRefereeTests` puts each rewrite to qpdf and poppler beside its original; not fuzzed.
 
 ## What holds the defenses
 
@@ -754,7 +809,7 @@ before it writes code.
 | Surface | Opens in | Decided by | What the specifications decide, and what they leave open |
 |---|---|---|---|
 | XMP packets: the first XML the library parses | [M02] slice 5 ([#61]) | ADR 34 | [M03] and [M14] give the parser's settings: DTDs prohibited, no resolver, iterative, size under the stream's guard, billion-laughs and external-entity packets read as malformed. Slice 5 comes first and must adopt them. |
-| The writer: recovered values, the incremental copy, the files a save writes | [M03] | ADR 6, 13, 18 | Nesting written without recursion past the parser's depth (slice 1, *The writer*); a lying `/Length` not propagated; a save writes a temporary file beside its target, and saving over the source is refused. `OpenAsync(Stream)` buffers a non-seekable stream whole, with no bound stated. |
+| The writer: cross-reference streams, the incremental copy | [M03] | ADR 6, 13, 18 | Nesting, offsets, recovered values and the files a save writes are *The writer*'s (slices 1 to 3). An update copies the original's bytes as they are, under the source's guards. `OpenAsync(Stream)` buffers a non-seekable stream whole, with no bound stated. |
 | Revisions and signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Byte ranges checked against the file before use, none sizing an allocation; a revision opened on a slice that ends at its end; iterative walks. |
 | Repair | [M05] | ADR 22 | Hostile documents end in a report or a typed exception within time and allocation budgets. No bounds table yet. |
 | Copying objects between documents, catalog structures, embedded files, portfolios | [M06], [M07] | ADR 17, 37 | Copies never follow `/Parent`, `/P` or outline links, with an explicit stack; attachments streamed under the source's guards. Open: how a file name from the PDF becomes an output path in the tool's `attachments … extract`, and the depth bound on nested portfolios, whose value is not given. |
@@ -1050,3 +1105,4 @@ before it writes code.
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
 [#575]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/575
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
+[#626]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/626

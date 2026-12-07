@@ -70,14 +70,18 @@ internal sealed class PdfObjectSerializer
     /// <summary>Gets how deeply containers may nest: a container inside <see cref="MaxDepth"/> others is refused.</summary>
     public int MaxDepth { get; }
 
-    /// <summary>Writes <paramref name="value"/> into <paramref name="output"/>.</summary>
+    /// <summary>
+    /// Writes <paramref name="value"/> into <paramref name="output"/>, each reference it holds given its identifier by
+    /// <paramref name="map"/> when there is one — a reference to nothing written <c>null</c>, and a stream held as a direct
+    /// value written as the reference <paramref name="map"/> gives it —, or as it is.
+    /// </summary>
     /// <exception cref="PdfWriteException">The object holds a value no output holds, as that type lists them.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="output"/> gave less room than it was asked for.</exception>
-    public void Write(PdfObject value, IBufferWriter<byte> output)
+    public void Write(PdfObject value, IBufferWriter<byte> output, IPdfReferenceMap? map = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(output);
-        Write(value, output, []);
+        Write(value, output, [], map);
     }
 
     /// <summary>
@@ -88,12 +92,14 @@ internal sealed class PdfObjectSerializer
     /// <remarks>
     /// What the writer writes in a dictionary it did not build: a stream's <c>/Length</c>, which only the writer knows, and a
     /// trailer's <c>/Size</c>, <c>/ID</c> and the entries of the previous file it drops. A replacing value is a scalar, or an
-    /// array of scalars — the identifier —, written inside the dictionary and held to the same bound as its own values.
+    /// array of scalars — the identifier —, written inside the dictionary and held to the same bound as its own values. The
+    /// dictionary's own references are given their identifiers by <paramref name="map"/> when there is one, as
+    /// <see cref="Write(PdfObject, IBufferWriter{byte}, IPdfReferenceMap)"/> gives them; the replacing values are written as they are.
     /// </remarks>
     /// <exception cref="ArgumentException">A replacing value is a dictionary, a stream, or an array holding a container.</exception>
     /// <exception cref="PdfWriteException">The dictionary holds a value no output holds, as that type lists them.</exception>
     /// <exception cref="InvalidOperationException"><paramref name="output"/> gave less room than it was asked for.</exception>
-    public void WriteDictionary(PdfDictionary dictionary, IBufferWriter<byte> output, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced)
+    public void WriteDictionary(PdfDictionary dictionary, IBufferWriter<byte> output, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced, IPdfReferenceMap? map = null)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
         ArgumentNullException.ThrowIfNull(output);
@@ -108,10 +114,10 @@ internal sealed class PdfObjectSerializer
             }
         }
 
-        Write(dictionary, output, replaced);
+        Write(dictionary, output, replaced, map);
     }
 
-    private void Write(PdfObject value, IBufferWriter<byte> output, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced)
+    private void Write(PdfObject value, IBufferWriter<byte> output, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced, IPdfReferenceMap? map)
     {
         var sink = new Sink(output);
         var depth = 0;
@@ -131,7 +137,7 @@ internal sealed class PdfObjectSerializer
                         sink.WriteByte((byte)'[');
                         break;
                     default:
-                        WriteScalar(ref sink, value);
+                        WriteScalar(ref sink, value, map);
                         break;
                 }
 
@@ -154,6 +160,17 @@ internal sealed class PdfObjectSerializer
                             continue;
                         }
 
+                        // A dictionary's entry whose reference the map cannot give names nothing, and is no entry (ISO
+                        // 32000-1, 7.3.7): it is left out, as the reader leaves out one whose value is null, so that the
+                        // output reads back as it is written. The reference is mapped once, here.
+                        var mapped = default(PdfObjectId);
+                        var entry = key is not null && map is not null ? next as PdfReference : null;
+
+                        if (entry is not null && !map!.TryMap(entry, out mapped))
+                        {
+                            continue;
+                        }
+
                         if (frame.Written++ > 0)
                         {
                             sink.WriteByte((byte)' ');
@@ -163,6 +180,12 @@ internal sealed class PdfObjectSerializer
                         {
                             WriteName(ref sink, key);
                             sink.WriteByte((byte)' ');
+                        }
+
+                        if (entry is not null)
+                        {
+                            WriteReference(ref sink, mapped);
+                            continue;
                         }
 
                         value = next;
@@ -298,19 +321,19 @@ internal sealed class PdfObjectSerializer
                         sink.WriteByte((byte)' ');
                     }
 
-                    WriteScalar(ref sink, array[i]);
+                    WriteScalar(ref sink, array[i], map: null);
                 }
 
                 sink.WriteByte((byte)']');
             }
             else
             {
-                WriteScalar(ref sink, value);
+                WriteScalar(ref sink, value, map: null);
             }
         }
     }
 
-    private static void WriteScalar(ref Sink sink, PdfObject value)
+    private static void WriteScalar(ref Sink sink, PdfObject value, IPdfReferenceMap? map)
     {
         switch (value)
         {
@@ -342,7 +365,23 @@ internal sealed class PdfObjectSerializer
                 break;
 
             case PdfReference reference:
-                WriteReference(ref sink, reference.Id);
+                if (map is null)
+                {
+                    WriteReference(ref sink, reference.Id);
+                }
+                else if (map.TryMap(reference, out var mapped))
+                {
+                    WriteReference(ref sink, mapped);
+                }
+                else
+                {
+                    sink.Write("null"u8);
+                }
+
+                break;
+
+            case PdfStream stream when map is not null:
+                WriteReference(ref sink, map.MapStream(stream));
                 break;
 
             case PdfBoolean boolean:

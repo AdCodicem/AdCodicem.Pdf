@@ -31,6 +31,7 @@ const sidebars = {
         'guides/validate-a-received-document',
         'guides/handle-reader-limits',
         'guides/tune-reader-memory',
+        'guides/save-a-document',
       ],
     },
     {
@@ -45,6 +46,7 @@ const sidebars = {
         'reference/diagnostics',
         'reference/object-model',
         'reference/reader-limits',
+        'reference/saving',
         'reference/validation',
         'reference/validation-rules',
         {

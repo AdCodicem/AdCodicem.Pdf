@@ -220,8 +220,11 @@ public sealed class WriterTests
         writer.Count.Should().Be(1, "a refused call reserves no number for a length");
         FluentActions.Invoking(() => writer.BeginStream(id, new PdfDictionary(), -1, compress: false)).Should().Throw<ArgumentOutOfRangeException>();
 
+        FluentActions.Invoking(() => writer.WriteDictionary(new PdfObjectId(2), new PdfDictionary(), [], null)).Should().Throw<InvalidOperationException>().WithMessage("Object 2 0 R was not reserved by this writer.");
+
         writer.WriteObject(id, PdfInteger.Create(7));
         FluentActions.Invoking(() => writer.WriteObject(id, PdfNull.Instance)).Should().Throw<InvalidOperationException>().WithMessage("Object 1 0 R is written already.");
+        FluentActions.Invoking(() => writer.WriteDictionary(id, new PdfDictionary(), [], null)).Should().Throw<InvalidOperationException>().WithMessage("Object 1 0 R is written already.");
 
         var stream = writer.Reserve();
         _ = writer.BeginStream(stream, new PdfDictionary(), 0, compress: false);

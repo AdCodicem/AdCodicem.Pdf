@@ -6,9 +6,15 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// U+00FF, which no byte carries — <see cref="Objects.PdfName.FromText"/> builds a name from text —; a reference a reader
 /// would not read as one, its number negative or its generation outside 0 to 65,535; containers nested past the bound a
 /// reader follows, <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>, or holding themselves; and a stream where a
-/// direct value stands, since a stream is written only as an indirect object. Of what the reader reads, only such a
-/// stream, which an invalid file can write inside an array or a dictionary, is one of them (#613). A refusal has no cause
-/// of its own to carry, which is why it takes no inner exception.
+/// direct value stands, since a stream is written only as an indirect object. A save refuses besides a reference that
+/// resolves through another source than the document saved — another document's —, whose object it cannot write as this
+/// one's, stream data of the caller's own whose bytes and <see cref="Objects.PdfStreamData.Length"/> disagree, and a
+/// document with no catalog — its trailer's <c>/Root</c> naming none, an object it does not hold, or one that is no
+/// dictionary —, which would be written as a file no reader opens; it
+/// writes a reference to nothing, an invalid one included, as <c>null</c>, and a stream that holds itself as an object that
+/// refers to itself. Nothing else the reader reads is refused: a full rewrite writes a stream an invalid file holds inside an
+/// array or a dictionary as an object of its own (#613). A refusal has no cause of its own to carry, which is why it takes
+/// no inner exception.
 /// </remarks>
 public sealed class PdfWriteException : PdfException
 {
