@@ -43,7 +43,10 @@ internal static class XmpPacketReader
         }
         catch (XmlException exception)
         {
-            reason = $"it is not well-formed XML, or declares a document type, which is refused ({exception.Message})";
+            // The exception's message follows the culture: the reason names its place alone.
+            reason = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"it is not well-formed XML, or declares a document type, which is refused (line {exception.LineNumber}, column {exception.LinePosition})");
             return null;
         }
 
@@ -195,7 +198,8 @@ internal static class XmpPacketReader
     {
         while (reader.MoveToNextAttribute())
         {
-            if (!aboutRead && reader.LocalName == "about" && reader.NamespaceURI == XmpPropertyInfo.Rdf)
+            // Packets written before 2004 give an unqualified about, which RDF read then as rdf:about.
+            if (!aboutRead && reader.LocalName == "about" && reader.NamespaceURI is XmpPropertyInfo.Rdf or "")
             {
                 packet.About = reader.Value;
                 aboutRead = true;
@@ -295,7 +299,8 @@ internal static class XmpPacketReader
         var readable = (info!.Form, form) switch
         {
             (XmpValueForm.Text or XmpValueForm.Date, ReadForm.Text) => true,
-            (XmpValueForm.LanguageAlternative or XmpValueForm.OrderedArray, ReadForm.Container) => true,
+            // FOP and early Distiller write a title, a creator or a description as simple text: its text is the value.
+            (XmpValueForm.LanguageAlternative or XmpValueForm.OrderedArray, ReadForm.Container or ReadForm.Text) => true,
             _ => false,
         };
         packet.Record(info.Property, readable ? value : null, new XmpSpan(start, end));
@@ -341,6 +346,7 @@ internal static class XmpPacketReader
 
         var unread = reader.HasAttributes && !OnlyLanguage(reader);
         var text = new StringBuilder();
+        var textHasContent = false;
         var item = new StringBuilder();
         var items = new List<string>();
         string? defaultItem = null;
@@ -353,7 +359,7 @@ internal static class XmpPacketReader
 
             switch (reader.NodeType)
             {
-                case XmlNodeType.Element when level == 1 && container is null && string.IsNullOrWhiteSpace(text.ToString())
+                case XmlNodeType.Element when level == 1 && container is null && !textHasContent
                     && reader.NamespaceURI == XmpPropertyInfo.Rdf && reader.LocalName is "Alt" or "Seq" or "Bag":
                     container = reader.LocalName;
                     unread |= reader.HasAttributes;
@@ -376,6 +382,7 @@ internal static class XmpPacketReader
                     break;
                 case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace when level == 1:
                     _ = text.Append(reader.Value);
+                    textHasContent |= reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA && !string.IsNullOrWhiteSpace(reader.Value);
                     unread |= container is not null && reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA;
                     break;
                 case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace when level == 3:

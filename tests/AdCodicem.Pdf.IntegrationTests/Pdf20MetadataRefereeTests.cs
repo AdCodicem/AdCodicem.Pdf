@@ -35,8 +35,9 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
 
             foreach (var property in XmpPropertyInfo.All)
             {
-                // A value a conflict or a refusal names is held by the unit tests: XMP kept its own, or /Info its.
-                if (document.Info.Get(property.Key) is PdfString value && !named.Any(message => message.Contains($"/{property.Key.Value}", StringComparison.Ordinal)))
+                // A value a conflict or a refusal names is held by the unit tests: XMP kept its own, or /Info its; an empty one is
+                // not carried, XMP readers reading it as none.
+                if (document.Info.Get(property.Key) is PdfString value && value.Bytes.Length > 0 && !named.Any(message => message.Contains($"/{property.Key.Value}", StringComparison.Ordinal)))
                 {
                     expected.Add((property, value.ToText()));
                 }

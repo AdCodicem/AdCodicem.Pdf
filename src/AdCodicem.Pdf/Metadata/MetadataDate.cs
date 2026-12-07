@@ -56,8 +56,12 @@ internal readonly record struct MetadataDate(int Year, int Month, int Day, int H
             {
                 offset = 0;
 
-                // Some writers follow Z with 00'00', which says the same.
-                if (at < text.Length && (!TryZoneDigits(text, ref at, out var zero, out _) || zero != 0))
+                // LibreOffice follows Z with an apostrophe, and some writers with 00'00', which say the same.
+                if (at < text.Length && text[at] == '\'' && at + 1 == text.Length)
+                {
+                    at++;
+                }
+                else if (at < text.Length && (!TryZoneDigits(text, ref at, out var zero, out _) || zero != 0))
                 {
                     return false;
                 }
@@ -215,20 +219,29 @@ internal readonly record struct MetadataDate(int Year, int Month, int Day, int H
     /// </summary>
     public bool SameMoment(MetadataDate other)
     {
-        var left = Moment(this);
-        var right = Moment(other);
+        var left = Seconds(this);
+        var right = Seconds(other);
         return Offset is { } offset && other.Offset is { } otherOffset
-            ? left.AddMinutes(-offset) == right.AddMinutes(-otherOffset)
+            ? left - (offset * 60L) == right - (otherOffset * 60L)
             : left == right;
     }
 
-    private static DateTime Moment(MetadataDate date) =>
-        new DateTime(Math.Max(date.Year, 1), 1, 1, 0, 0, 0, DateTimeKind.Unspecified)
-            .AddMonths(Math.Max(date.Month, 1) - 1)
-            .AddDays(Math.Max(date.Day, 1) - 1)
-            .AddHours(Math.Max(date.Hour, 0))
-            .AddMinutes(Math.Max(date.Minute, 0))
-            .AddSeconds(Math.Max(date.Second, 0));
+    /// <summary>
+    /// The date's fields as seconds from the proleptic Gregorian calendar's origin, in plain arithmetic — no
+    /// <see cref="DateTime"/>, whose range a year 0 shifted by an offset, or 9999 shifted the other way, leaves.
+    /// </summary>
+    private static long Seconds(MetadataDate date)
+    {
+        // Days from the civil date (H. Hinnant's algorithm), the year starting in March.
+        var month = Math.Max(date.Month, 1);
+        long year = date.Year - (month <= 2 ? 1 : 0);
+        var era = (year >= 0 ? year : year - 399) / 400;
+        var yearOfEra = year - (era * 400);
+        var dayOfYear = ((153 * (month + (month > 2 ? -3 : 9))) + 2) / 5 + Math.Max(date.Day, 1) - 1;
+        var dayOfEra = (yearOfEra * 365) + (yearOfEra / 4) - (yearOfEra / 100) + dayOfYear;
+        var days = (era * 146097) + dayOfEra;
+        return (((days * 24) + Math.Max(date.Hour, 0)) * 3600) + (Math.Max(date.Minute, 0) * 60) + Math.Max(date.Second, 0);
+    }
 
     private bool IsValid() =>
         Month is -1 or (>= 1 and <= 12) && Day is -1 or (>= 1 and <= 31) && Hour is -1 or (>= 0 and <= 23)

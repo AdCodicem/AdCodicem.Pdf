@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.IO.Filters;
 using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
@@ -66,13 +68,23 @@ internal static class MetadataPlanner
             return MetadataPlan.None;
         }
 
-        var infoDictionary = trailer.Get(PdfName.Info) as PdfDictionary;
+        // An /Info that names the catalog, as only a damaged file has it, is no information dictionary to trim: the catalog
+        // would be written as the trimmed copy (PdfDocument.SetInfo refuses it alike).
+        var infoDictionary = trailer.GetRaw(PdfName.Info) is PdfReference infoReference && trailer.GetRaw(PdfName.Root) is PdfReference rootReference
+            && infoReference.Id.Number == rootReference.Id.Number
+                ? null
+                : trailer.Get(PdfName.Info) as PdfDictionary;
         var stream = metadataEntry.Resolved() as PdfStream;
         XmpPacket? packet = null;
 
         if (stream is not null)
         {
-            packet = XmpPacketReader.Read(stream.Decode().Span, out var reason);
+            // A packet whose data does not decode whole — a filter failed, left it encoded or a guard cut it — may read as
+            // well-formed and lack its end: it is not edited.
+            var decoding = new PdfDiagnostics();
+            var bytes = PdfFilterPipeline.Decode(stream, decoding, out var leftEncoded, out var cutByGuard);
+            var reason = "its data does not decode whole";
+            packet = leftEncoded || cutByGuard || decoding.Count > 0 ? null : XmpPacketReader.Read(bytes.Span, out reason);
 
             if (packet is null)
             {
@@ -194,8 +206,9 @@ internal static class MetadataPlanner
 
             if (inInfo && (infoLeads || !inXmp))
             {
-                // The packet takes the dictionary's value: it lacks it, or the caller changed the dictionary alone.
-                if (!equal)
+                // The packet takes the dictionary's value: it lacks it, or the caller changed the dictionary alone. An empty
+                // text carries nothing, which XMP readers read as no value: none is added.
+                if (!equal && (infoText.Length > 0 || property.Form == XmpValueForm.Date))
                 {
                     foreach (var span in packet?.SpansOf(property.Property) ?? [])
                     {
@@ -281,6 +294,15 @@ internal static class MetadataPlanner
 
             var infoReplaced = _infoChanges.Count > 0;
             PdfDictionary? newInfo = null;
+            var unwritten = new HashSet<int>(SeededComparer.Instance);
+
+            foreach (var (key, _) in _infoChanges)
+            {
+                if (info.GetRaw(key) is PdfReference value)
+                {
+                    _ = unwritten.Add(value.Id.Number);
+                }
+            }
 
             if (infoReplaced)
             {
@@ -311,7 +333,7 @@ internal static class MetadataPlanner
 
             if (_added.Count == 0 && _removed.Count == 0)
             {
-                return infoReplaced ? new MetadataPlan(true, newInfo, null, default) : MetadataPlan.None;
+                return infoReplaced ? new MetadataPlan(true, newInfo, null, default, unwritten) : MetadataPlan.None;
             }
 
             _added.Sort(static (left, right) => left.Key.Property.CompareTo(right.Key.Property));
@@ -332,7 +354,13 @@ internal static class MetadataPlanner
             dictionary.Set(PdfName.Type, MetadataType);
             dictionary.Set(PdfName.Subtype, Xml);
             var target = stream is not null && metadataEntry is PdfReference reference ? reference.Id : default;
-            return new MetadataPlan(infoReplaced, newInfo, new PdfStream(dictionary, PdfStreamData.FromMemory(bytes)), target);
+
+            if (stream?.Dictionary.GetRaw(PdfName.Length) is PdfReference length)
+            {
+                _ = unwritten.Add(length.Id.Number);
+            }
+
+            return new MetadataPlan(infoReplaced, newInfo, new PdfStream(dictionary, PdfStreamData.FromMemory(bytes)), target, unwritten);
         }
 
         private void Report(PdfDiagnostics diagnostics)

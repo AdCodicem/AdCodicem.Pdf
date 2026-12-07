@@ -9,10 +9,11 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class MetadataPlan
 {
     /// <summary>The plan that changes nothing.</summary>
-    public static readonly MetadataPlan None = new(false, null, null, default);
+    public static readonly MetadataPlan None = new(false, null, null, default, new HashSet<int>());
 
-    public MetadataPlan(bool infoReplaced, PdfDictionary? info, PdfStream? packet, PdfObjectId packetTarget)
+    public MetadataPlan(bool infoReplaced, PdfDictionary? info, PdfStream? packet, PdfObjectId packetTarget, IReadOnlySet<int> unwritten)
     {
+        Unwritten = unwritten;
         InfoReplaced = infoReplaced;
         Info = info;
         Packet = packet;
@@ -33,4 +34,11 @@ internal sealed class MetadataPlan
     /// identifier when the catalog names none, or names no stream, and <see cref="Packet"/> is written as its <c>/Metadata</c>.
     /// </summary>
     public PdfObjectId PacketTarget { get; }
+
+    /// <summary>
+    /// Gets the numbers of the objects the plan leaves unwritten on purpose — the indirect values of the entries it took out
+    /// of <c>/Info</c>, the indirect <c>/Length</c> of the packet it replaces —, which the rewrite does not count as objects
+    /// nothing refers to, its reports saying where they went.
+    /// </summary>
+    public IReadOnlySet<int> Unwritten { get; }
 }

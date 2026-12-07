@@ -663,7 +663,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         foreach (var (number, entry) in _reader.Index)
         {
             if (entry.Kind != XRefEntryKind.Free && number > 0 && !written.Contains(number) && !structural.Contains(number) && !_lengths.Contains(number)
-                && _changes?.TryGet(number, out _) != true && number != _droppedInfo)
+                && _changes?.TryGet(number, out _) != true && number != _droppedInfo && !_metadata.Unwritten.Contains(number))
             {
                 dropped++;
             }

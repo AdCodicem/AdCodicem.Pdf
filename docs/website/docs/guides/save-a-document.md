@@ -72,8 +72,8 @@ what else raises a version, is in [PDF versions](../concepts/pdf-versions.md).
 
 In PDF 2.0, which deprecates most of the document information dictionary, the save moves `/Title`, `/Author` and the
 other entries with an XMP equivalent into the XMP metadata, and says so in `result.Diagnostics`
-(`write.metadata-moved-to-xmp`); read them back from the packet, not from `/Info`. In 1.7, an edit of `/Info` through
-`SetInfo` reaches the XMP metadata too.
+(`write.metadata-moved-to-xmp`); read them back from the packet, not from `/Info`. In 1.7, a full rewrite carries an edit of
+`/Info` through `SetInfo` into the XMP metadata too.
 
 ## Keep or set the file identifier
 

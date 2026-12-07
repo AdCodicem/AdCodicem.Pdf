@@ -539,6 +539,172 @@ public sealed class Pdf20MetadataTests
             "pdf:Trapped holds no value of its kind, or text XML cannot hold: it was left where it stands.");
     }
 
+    [Fact]
+    public void A_property_holding_markup_item_after_item_is_read_in_time_linear_in_its_length()
+    {
+        var items = string.Concat(Enumerable.Repeat("a<b/>", 200_000));
+        var packet = Encoding.ASCII.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces}><pdf:Producer>{items}</pdf:Producer></rdf:Description>"""));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var read = XmpPacketReader.Read(packet, out _);
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5), "a megabyte of markup is read once, not once for each element");
+        read!.Has(XmpProperty.Producer).Should().BeTrue();
+        read.ValueOf(XmpProperty.Producer).Should().BeNull("a value that holds markup is not read");
+    }
+
+    [Theory]
+    [InlineData("D:00000101000000+05'00", "0000-01-01T00:00:00+05:00", true)]
+    [InlineData("D:99991231235959-23'59", "9999-12-31T23:59:59-23:59", true)]
+    [InlineData("D:20200228230000-02'00", "2020-02-29T01:00:00Z", true)]
+    [InlineData("D:20210228230000-02'00", "2021-03-01T01:00:00Z", true)]
+    [InlineData("D:20201231230000-02'00", "2021-01-01T01:00:00Z", true)]
+    [InlineData("D:20200101", "2020-01-01T00:00:01Z", false)]
+    public void Two_dates_name_the_same_moment_across_the_calendars_edges(string pdf, string xmp, bool same)
+    {
+        MetadataDate.TryParsePdf(pdf, out var left).Should().BeTrue();
+        MetadataDate.TryParseXmp(xmp, out var right).Should().BeTrue();
+
+        left.SameMoment(right).Should().Be(same);
+    }
+
+    [Theory]
+    [InlineData("D:20240229120000Z'", "2024-02-29T12:00:00Z")]
+    [InlineData("D:20240229120000Z00'00'", "2024-02-29T12:00:00Z")]
+    [InlineData("D:20240229120000+01'00'", "2024-02-29T12:00:00+01:00")]
+    [InlineData("20240229", "2024-02-29")]
+    public void A_pdf_date_as_producers_write_it_reads(string pdf, string xmp)
+    {
+        MetadataDate.TryParsePdf(pdf, out var date).Should().BeTrue();
+
+        date.ToXmp().Should().Be(xmp);
+    }
+
+    [Theory]
+    [InlineData("D:2024022912000Z")]
+    [InlineData("D:20241329")]
+    [InlineData("D:20240229120000Z''")]
+    [InlineData("D:20240229120000+24'00")]
+    [InlineData("D:20240229120000X")]
+    public void A_pdf_date_out_of_its_form_is_none(string pdf) =>
+        MetadataDate.TryParsePdf(pdf, out _).Should().BeFalse();
+
+    [Theory]
+    [InlineData("documents/invoice/libreoffice-invoice-fr.pdf")]
+    [InlineData("documents/report/libreoffice-report-fr.pdf")]
+    [InlineData("documents/archival/libreoffice-report-pdfa2b.pdf")]
+    public void Libreoffice_dates_are_carried_into_xmp(string file)
+    {
+        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(Corpus.Get(file)));
+        var output = new MemoryStream();
+
+        var result = original.Save(output, Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeFalse("LibreOffice's Z' is a date");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.CreationDate).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Simple_text_where_xmp_asks_for_an_array_is_read_as_its_value()
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title>T</dc:title><dc:creator>A</dc:creator></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Title (T) /Author (A)", packet));
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("FOP writes a title as text, and it is the same");
+    }
+
+    [Fact]
+    public void The_indirect_values_of_the_entries_moved_are_not_counted_as_objects_nothing_refers_to()
+    {
+        var bytes = OutputVersionTests.Minimal().WithObject(4, "<< /Title 5 0 R /Producer 6 0 R >>").WithObject(5, "(T)").WithObject(6, "(P)")
+            .BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteUnreferencedDropped).Should().BeFalse("they went into the packet, reported so");
+    }
+
+    [Fact]
+    public void A_replaced_packet_s_indirect_length_is_not_counted_as_an_object_nothing_refers_to()
+    {
+        var packet = Packet(string.Empty);
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Title (T) /CreationDate (D:2020) >>")
+            .WithObject(5, $"<< /Type /Metadata /Subtype /XML /Length 6 0 R >>\nstream\n{packet}\nendstream").WithObject(6, packet.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteUnreferencedDropped).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_unqualified_about_is_repeated_by_the_description_added()
+    {
+        var packet = Packet("""<rdf:Description about="uuid:9" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" pdf:Producer="P"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Title (T)", packet));
+        var output = new MemoryStream();
+
+        _ = document.Save(output, Pdf20);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        Encoding.UTF8.GetString(rewritten.Catalog.GetStream(PdfName.Metadata)!.Decode().Span).Should().Contain("""<rdf:Description rdf:about="uuid:9" """);
+    }
+
+    [Fact]
+    public void An_info_that_names_the_catalog_is_left_as_it_is()
+    {
+        var bytes = OutputVersionTests.Minimal("/Title (T)").BuildClassic(1, trailerEntries: "/Info 1 0 R");
+        using var document = PdfDocument.Open(bytes);
+        var output = new MemoryStream();
+
+        _ = document.Save(output, Pdf20);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Catalog!.GetName(PdfName.Type)!.Value.Should().Be("Catalog");
+        rewritten.Catalog!.ContainsKey(PdfName.Pages).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_packet_whose_data_does_not_decode_whole_is_not_edited()
+    {
+        var packet = Encoding.ASCII.GetBytes(Packet(string.Empty));
+        var compressed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(packet);
+        }
+
+        var cut = compressed.ToArray()[..^8];
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Title (T) >>")
+            .Stream(5, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", cut).BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+            .Which.Message.Should().Contain("its data does not decode whole");
+    }
+
+    [Fact]
+    public void An_empty_entry_is_removed_and_not_carried()
+    {
+        using var document = PdfDocument.Open(WithInfo("/Subject () /Title (T)"));
+        var output = new MemoryStream();
+
+        _ = document.Save(output, Pdf20);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var packet = PacketOf(rewritten);
+        packet.Has(XmpProperty.Subject).Should().BeFalse("an empty text carries nothing");
+        packet.ValueOf(XmpProperty.Title).Should().Be("T");
+        rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
+    }
+
     /// <summary>Reads the packet of <paramref name="document"/>'s catalog.</summary>
     internal static XmpPacket PacketOf(PdfDocument document)
     {

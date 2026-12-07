@@ -91,7 +91,7 @@ public sealed class CorpusVersionTests
         {
             var key = $"/{property.Key.Value}";
 
-            if (original.Info.Get(property.Key) is not PdfString { } value || messages.Any(message => message.Contains(key, StringComparison.Ordinal) && !message.StartsWith("PDF 2.0 deprecates", StringComparison.Ordinal) && !message.StartsWith("The edited", StringComparison.Ordinal)))
+            if (original.Info.Get(property.Key) is not PdfString { Bytes.Length: > 0 } value || messages.Any(message => message.Contains(key, StringComparison.Ordinal) && !message.StartsWith("PDF 2.0 deprecates", StringComparison.Ordinal) && !message.StartsWith("The edited", StringComparison.Ordinal)))
             {
                 // An entry that holds no text, or that a conflict or a refusal names, is held by the unit tests.
                 continue;
