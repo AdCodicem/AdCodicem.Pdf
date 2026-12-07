@@ -1192,6 +1192,17 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     internal bool IsLoading => _loads > 0;
 
+    /// <summary>How many finishes of an unfinished rebuild are under way (<see cref="FinishUnfinishedRebuild"/>).</summary>
+    private int _finishingRebuilds;
+
+    /// <summary>
+    /// Gets a value indicating whether an unfinished rebuild is being finished, its index not whole until it returns: the one
+    /// rebuild that can run outside any load and any operation, as <see cref="FinishCanceledRebuild"/> runs it from what
+    /// describes the index. Every other rebuild runs inside a load, an operation or the document's read of its file, which
+    /// say so themselves.
+    /// </summary>
+    internal bool IsFinishingRebuild => _finishingRebuilds > 0;
+
     /// <summary>
     /// Whether <see cref="SettleIndex"/> ran: it rebuilt the index, or found that no load can; either way no later load
     /// rebuilds it, and it does not look again.

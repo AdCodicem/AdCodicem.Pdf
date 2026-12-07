@@ -68,6 +68,11 @@ public sealed class PdfValidator
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
     /// <exception cref="ObjectDisposedException"><paramref name="document"/> was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save or another validation runs on <paramref name="document"/>, or it is reading an object or rebuilding its index: the validation was
+    /// started while a <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the
+    /// caller's source.
+    /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// Validation reached one of the document's reader limits — in a rule, or in the rebuild it runs before the first —, and
     /// the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>. Without it, a rule reports at most that
@@ -87,6 +92,9 @@ public sealed class PdfValidator
         ArgumentNullException.ThrowIfNull(document);
         document.ThrowIfDisposed();
         var reader = document.Reader;
+
+        // Refused from inside a save or another validation, whose token and reporter it would take; ended below.
+        document.BeginOperation(PdfDocument.ValidationOperation);
 
         // The validation is one operation under the caller's token and reporter, its rebuild before the first rule included;
         // what the caller reads after checks and reports nothing (ADR 61).
@@ -110,6 +118,7 @@ public sealed class PdfValidator
         {
             document.EndFileRead();
             reader.EndOperation();
+            document.EndOperation();
         }
     }
 

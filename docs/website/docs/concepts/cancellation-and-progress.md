@@ -34,7 +34,10 @@ value, which allocates nothing. What the reporter does with it is the caller's: 
 synchronization context it was created on, which allocates there and keeps a user interface responsive; a reporter of
 the caller's own can do less. Whichever it is, it is called in the middle of the work, on the operation's thread or
 posted elsewhere, and a document belongs to one thread at a time: a reporter that touches the document reads it half
-rebuilt, or from another thread.
+rebuilt, or from another thread. The library refuses what it can tell — a save, a validation or a change started from
+inside another operation, or before the task of `SaveAsync` completed —, as the
+[saving](../reference/saving.md#what-it-refuses) and [validation](../reference/validation.md) references list. That is no
+lock: the document checks its own state, on whichever thread calls, and is no safer to share between threads for it.
 
 Opening, validating or saving with a token and a reporter allocates exactly what it allocates without them, which the
 benchmarks for each measure.
