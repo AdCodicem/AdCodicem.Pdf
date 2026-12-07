@@ -353,6 +353,60 @@ public sealed class UpdateTests
     }
 
     [Fact]
+    public void A_catalog_the_caller_set_without_the_version_the_file_declared_is_given_it_back()
+    {
+        using var document = PdfDocument.Open(Minimal("/Version /1.7").BuildClassic(1, version: "1.4"));
+        var catalog = new PdfDictionary();
+        catalog.Set(PdfName.Type, PdfName.Get("Catalog"));
+        catalog.Set(PdfName.Get("Pages"), document.Catalog!.GetRaw(PdfName.Get("Pages"))!);
+        document.SetObject(new PdfObjectId(1), catalog);
+        var output = new MemoryStream();
+
+        document.Save(output, Incremental).Version.Should().Be("1.7");
+
+        using var updated = PdfDocument.Open(output.ToArray());
+        updated.Version.Should().Be("1.7", "the file declared 1.7, and is never written below it");
+    }
+
+    [Fact]
+    public void A_raise_a_feature_needs_is_reported_once()
+    {
+        using var document = PdfDocument.Open(Classic(version: "1.4"));
+        var info = new PdfDictionary();
+        info.Set(Title, new PdfString(new byte[] { 0xEF, 0xBB, 0xBF, (byte)'a' }));
+        document.SetInfo(info);
+
+        var result = document.Save(new MemoryStream(), Incremental);
+
+        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_rebuilt_index_holding_objects_in_object_streams_is_listed_in_a_stream_whatever_section_was_read()
+    {
+        // A stream-based file updated with a classic table, whose row for its new object names a place inside the original
+        // and whose object's header is damaged: the table is read, the index rebuilt, and objects 2 and 3 lie in an object
+        // stream, which only a stream can say.
+        var original = Minimal().WithObject(4, "<< /Title (Original) >>").BuildWithXRefStream(1, compressedObjects: [2, 3]);
+        var text = Text(TestPdfBuilder.AppendIncrementalUpdate(original, 1, [(9, "<< /Title (Second) >>")]));
+        var row = text.LastIndexOf("xref\n9 1\n", StringComparison.Ordinal) + 9;
+        text = text[..row] + (original.Length - 40).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..];
+        var at = text.LastIndexOf("9 0 obj", StringComparison.Ordinal);
+        var input = Encoding.Latin1.GetBytes(text[..at] + "4 0 obX" + text[(at + 7)..]);
+        using var document = PdfDocument.Open(input);
+        _ = document.GetObject(9);
+        document.SetInfo(Info("Updated"));
+        document.WasRepaired.Should().BeTrue();
+
+        var output = new MemoryStream();
+        document.Save(output, Incremental).CrossReference.Stream.Should().BeTrue();
+
+        using var reopened = PdfDocument.Open(output.ToArray());
+        reopened.WasRepaired.Should().BeFalse();
+        ((PdfDictionary)reopened.GetObject(3)).IsOfType(PdfName.Get("Page")).Should().BeTrue();
+    }
+
+    [Fact]
     public void A_raise_with_no_catalog_object_to_carry_it_is_refused()
     {
         using var document = PdfDocument.Open(new TestPdfBuilder().WithObject(1, "5").BuildClassic(1));
@@ -377,6 +431,9 @@ public sealed class UpdateTests
             .Should().Throw<ArgumentException>().WithMessage("*newest section is a classic table*");
         FluentActions.Invoking(() => stream.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Table }))
             .Should().Throw<ArgumentException>().WithMessage("*newest section is a cross-reference stream*");
+        using var unedited = PdfDocument.Open(Classic());
+        FluentActions.Invoking(() => unedited.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Stream }))
+            .Should().Throw<ArgumentException>("an empty change set is held to the same options");
 
         table.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Table, ObjectStreams = PdfObjectStreamMode.Never }).ObjectsWritten.Should().Be(1);
         stream.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Stream }).ObjectsWritten.Should().Be(2);

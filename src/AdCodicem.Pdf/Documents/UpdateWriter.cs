@@ -159,6 +159,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var diagnostics = new PdfDiagnostics();
         var changes = document.Changes;
         var empty = changes is null || changes.IsEmpty;
+        var newest = NewestSection(reader);
+        var stream = newest is null ? RebuiltUsesStreams(reader) : newest.Kind == XRefSectionKind.Stream;
+        CheckFormat(options, stream);
 
         // The file is written as it is, whatever version it declares: nothing the caller asked for needs another (#604).
         if (empty && options.Version is null)
@@ -170,19 +173,23 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         }
 
         // A cross-reference stream raises nothing: the update writes one only after a file that has one.
-        var version = PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: false, diagnostics, out var floor);
+        var reported = diagnostics.Count;
+        var version = PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: false, diagnostics, out _);
+        var floor = WrittenVersion(reader, document.Catalog);
         DocumentRewriter.ThrowIfCut(reader, cuts);
         var raise = version > floor;
+        var raiseReported = false;
+
+        for (var i = reported; i < diagnostics.Count; i++)
+        {
+            raiseReported |= diagnostics[i].Code == PdfDiagnosticCodes.WriteVersionRaised;
+        }
 
         if (empty && !raise)
         {
             await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
             return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, 0, diagnostics);
         }
-
-        var newest = NewestSection(reader);
-        var stream = newest is null ? CrossReferencePlan.InputUsesStreams(reader) : newest.Kind == XRefSectionKind.Stream;
-        CheckFormat(options, stream);
 
         var trailer = document.Trailer;
         var (catalogId, catalog) = raise ? CatalogToRaise(document, trailer) : (default, null);
@@ -204,7 +211,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             lineFeed,
             FirstFreeNumber(reader, changes));
 
-        if (raise)
+        if (raise && !raiseReported)
         {
             diagnostics.Add(
                 PdfDiagnosticSeverity.Information,
@@ -262,6 +269,36 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether the section listing a rebuilt index is a stream: where the index places an object in an object stream, which
+    /// only a stream can say, or where the file locates its objects with streams, as a full rewrite's <c>Auto</c> reads it.
+    /// </summary>
+    private static bool RebuiltUsesStreams(PdfFileReader reader)
+    {
+        foreach (var (_, entry) in reader.Index)
+        {
+            if (entry.Kind == XRefEntryKind.Compressed)
+            {
+                return true;
+            }
+        }
+
+        return CrossReferencePlan.InputUsesStreams(reader);
+    }
+
+    /// <summary>
+    /// The version the file written declares unless the update raises it: the later of its header's, which the update copies,
+    /// and the <c>/Version</c> of the catalog it holds — the change set's where the caller changed it —, each as ISO 32000
+    /// defines one; a file that declares none is read as a new document is, in 1.7.
+    /// </summary>
+    private static int WrittenVersion(PdfFileReader reader, PdfDictionary? catalog)
+    {
+        var header = PdfVersionRequirements.TryParse(reader.Structure.HeaderVersion, out var headerVersion) ? PdfVersionRequirements.Normalize(headerVersion) : 0;
+        var written = PdfVersionRequirements.TryParse(catalog.GetName(Version)?.Value, out var catalogVersion) ? PdfVersionRequirements.Normalize(catalogVersion) : 0;
+        var declared = Math.Max(header, written);
+        return declared == 0 ? PdfVersionRequirements.NewDocument : declared;
     }
 
     /// <summary>Refuses a section kind the caller named that is not the one the update writes.</summary>
