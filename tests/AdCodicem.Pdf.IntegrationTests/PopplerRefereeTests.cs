@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <remarks>
 /// A rewrite or an update is held to the same answers after it as before: the same pages counted, the same text
 /// extracted. Three damaged documents are ones poppler cannot open at all, where qpdf and the reader recover them;
-/// they are named, so that a fourth is a regression of the referee to look at.
+/// they are named, so that a fourth is a regression of the referee to look at. What poppler repairs in an original to
+/// answer is recorded in the test's output, not failed on: the corpus holds damaged files on purpose.
 /// </remarks>
 [Collection(RefereeCollection.Name)]
 public class PopplerRefereeTests(RefereeContainer referee)
@@ -33,7 +34,8 @@ public class PopplerRefereeTests(RefereeContainer referee)
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var entry = Corpus.Get(file);
-        var pages = await _poppler.PageCountAsync(file, entry.Expect.Password);
+        var (pages, repairs) = await _poppler.PageCountAsync(file, entry.Expect.Password);
+        RefereeRepairs.Record("pdfinfo", file, repairs);
 
         if (Unopenable.TryGetValue(file, out var reason))
         {
@@ -50,7 +52,8 @@ public class PopplerRefereeTests(RefereeContainer referee)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var text = await _poppler.TextAsync(file, Corpus.Get(file).Expect.Password);
+        var (text, repairs) = await _poppler.TextAsync(file, Corpus.Get(file).Expect.Password);
+        RefereeRepairs.Record("pdftotext", file, repairs);
 
         text.Should().NotBeNullOrWhiteSpace();
     }
