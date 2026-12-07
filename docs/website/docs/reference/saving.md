@@ -25,6 +25,7 @@ An immutable record; `PdfSaveOptions.Default` is `new()`.
 | Property | Default | Meaning |
 |---|---|---|
 | `Mode` | `FullRewrite` | How the file is written; a value `PdfSaveMode` does not define is refused, `ArgumentOutOfRangeException` |
+| `Version` | null | The version of PDF to write, `PdfOutputVersion.Pdf17` or `Pdf20`; null writes the version the document declares. The version written is the later of it and the minimum the document needs, as [PDF versions](pdf-versions.md) lists; a value `PdfOutputVersion` does not define is refused, `ArgumentOutOfRangeException` |
 | `DocumentId` | null | The `/ID` to write. Null keeps the input's permanent identifier, its first element, and computes the second from the bytes written |
 | `AllowInvalidatingSignatures` | false | Whether a full rewrite of a signed document proceeds, reporting each signature it breaks, rather than throwing ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)) |
 
@@ -36,7 +37,7 @@ built and equal by value.
 | Property | Value |
 |---|---|
 | `BytesWritten` | The bytes written to the output |
-| `Version` | The version the header names |
+| `Version` | The version the header names, such as `1.7` |
 | `Mode` | The mode the file was written in |
 | `ObjectsWritten` | The objects the file holds, its free entry aside |
 | `Diagnostics` | What the save changed as it wrote, under the [codes a save reports](diagnostics.md#codes-a-save-reports); the document's own diagnostics are not repeated there |
@@ -55,8 +56,11 @@ built and equal by value.
   hold. The change set is kept: a second save writes it again.
 - A classic cross-reference table and a trailer with `/Root`, `/Info`, `/Size` and `/ID`. Object streams and
   cross-reference streams are not written yet (slice 4).
-- The header's version is the document's `Version` — the later of the header's and the catalog's —, or 1.7 for a file
-  whose header names none. A catalog `/Version` lower than it is removed, `write.catalog-version-dropped`.
+- The header's version is the later of the one asked — `Version`, or the version the document declares, 1.7 when its header
+  names none — and the minimum the document needs, a raise reported, `write.version-raised`, as
+  [PDF versions](pdf-versions.md) says. A declared version ISO 32000 does not define is read as the nearest one,
+  `write.version-unknown`. A catalog `/Version` naming another version than the header's — a lower one, or one ISO 32000
+  does not define — is removed, `write.catalog-version-dropped`. The catalog's `/Extensions` is written as read.
 - The `/ID`, as [`PdfDocumentId`](api/AdCodicem.Pdf.Documents.PdfDocumentId.md) says: the input's permanent element
   kept, the changing one computed from the bytes written, unless `DocumentId` gives both. The same document saved twice
   writes the same bytes, and a save of what a save wrote writes them again — but for a file that holds a stream as a

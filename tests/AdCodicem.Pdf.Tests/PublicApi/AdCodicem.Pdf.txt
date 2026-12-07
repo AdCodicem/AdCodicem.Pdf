@@ -58,6 +58,8 @@ namespace AdCodicem.Pdf.Diagnostics
         public const string WriteLinearizationDropped = "write.linearization-dropped";
         public const string WriteSignatureInvalidated = "write.signature-invalidated";
         public const string WriteUnreferencedDropped = "write.unreferenced-dropped";
+        public const string WriteVersionRaised = "write.version-raised";
+        public const string WriteVersionUnknown = "write.version-unknown";
         public const string XRefChainCycle = "xref.chain-cycle";
         public const string XRefEntryOutOfRange = "xref.entry-out-of-range";
         public const string XRefEntryReserved = "xref.entry-reserved";
@@ -172,6 +174,11 @@ namespace AdCodicem.Pdf.Documents
         public static bool operator !=(AdCodicem.Pdf.Documents.PdfDocumentId? left, AdCodicem.Pdf.Documents.PdfDocumentId? right) { }
         public static bool operator ==(AdCodicem.Pdf.Documents.PdfDocumentId? left, AdCodicem.Pdf.Documents.PdfDocumentId? right) { }
     }
+    public enum PdfOutputVersion
+    {
+        Pdf17 = 0,
+        Pdf20 = 1,
+    }
     public readonly struct PdfProgress : System.IEquatable<AdCodicem.Pdf.Documents.PdfProgress>
     {
         public PdfProgress(AdCodicem.Pdf.Documents.PdfProgressStage Stage, long Completed, long Total) { }
@@ -226,6 +233,7 @@ namespace AdCodicem.Pdf.Documents
         public bool AllowInvalidatingSignatures { get; init; }
         public AdCodicem.Pdf.Documents.PdfDocumentId? DocumentId { get; init; }
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; init; }
+        public AdCodicem.Pdf.Documents.PdfOutputVersion? Version { get; init; }
         public static AdCodicem.Pdf.Documents.PdfSaveOptions Default { get; }
     }
     public sealed class PdfSaveResult
