@@ -1361,30 +1361,74 @@ public sealed class Pdf20MetadataTests
         PacketOf(rewritten).ValueOf(XmpProperty.ModDate).Should().Be("2021-01-01", "the removed date carried nothing");
     }
 
-    [Fact]
-    public void A_file_packet_that_does_not_decode_whole_tells_no_property_apart()
+    [Theory]
+    [InlineData("unknown filter")]
+    [InlineData("filter a guard cut")]
+    [InlineData("checksum mismatch")]
+    [InlineData("guard cut")]
+    public void A_file_packet_that_does_not_decode_whole_tells_no_property_apart(string shape)
     {
-        // The file's packet, Flate data cut before its end, decodes in part — dc:title read, pdf:Producer lost —: refused,
-        // every property of the caller's packet reads as changed, so the caller's pdf:Producer leads /Info.
-        var original = Encoding.ASCII.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Keywords="K"/>{new string(' ', 4000)}<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
-        var compressed = new MemoryStream();
-        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.NoCompression, leaveOpen: true))
+        // The file's packet decodes to XML that parses, but not whole — left encoded, faulted, or cut by a guard —: refused.
+        // Read, it would hold the caller's pdf:Producer unchanged, an untouched disagreement with /Info; refused, the
+        // caller's packet leads /Info, with no conflict.
+        var original = Encoding.ASCII.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="X"/>"""));
+        var builder = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Producer (P) >>");
+        var limits = PdfReaderLimits.Default;
+
+        switch (shape)
         {
-            zlib.Write(original);
+            case "unknown filter":
+                builder = builder.Stream(5, "/Type /Metadata /Subtype /XML /Filter /UnknownDecode", original);
+                break;
+            case "filter a guard cut":
+                // The filter's name is an object a lowered limit cuts: decoding ends before it, the data left encoded, and
+                // nothing more is said of it in the decoding's record.
+                builder = builder.Stream(5, "/Type /Metadata /Subtype /XML /Filter 8 0 R", original).WithObject(8, $"{new string(' ', 4096)}/FlateDecode");
+                limits = limits with { MaxObjectLength = 2048 };
+                break;
+            case "checksum mismatch":
+                var compressed = new MemoryStream();
+                using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+                {
+                    zlib.Write(original);
+                }
+
+                var data = compressed.ToArray();
+                data[^1] ^= 0xFF;
+                builder = builder.Stream(5, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", data);
+                break;
+            default:
+                var text = Encoding.ASCII.GetString(original);
+                builder = builder.WithObject(5, $"<< /Type /Metadata /Subtype /XML /Length 9 0 R >>\nstream\n{text}\nendstream\nendobj\n(not an object)")
+                    .WithObject(9, $"{new string(' ', 4096)}{original.Length}");
+                limits = limits with { MaxObjectLength = 2048 };
+                break;
         }
 
-        var cut = compressed.ToArray()[..(compressed.ToArray().Length / 2)];
-        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Producer (P) >>")
-            .Stream(5, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", cut).BuildClassic(1, trailerEntries: "/Info 4 0 R");
-        using var document = PdfDocument.Open(bytes);
-        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Keywords="K" pdf:Producer="Q"/>"""));
+        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: "/Info 4 0 R"), new PdfReaderOptions { Limits = limits });
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="X"/>"""));
         var output = new MemoryStream();
 
         var result = document.Save(output);
 
-        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("the caller's packet leads where the file's tells nothing apart");
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("the file's packet tells nothing apart");
         using var rewritten = PdfDocument.Open(output.ToArray());
-        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Q");
+        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("X");
+    }
+
+    [Fact]
+    public void A_deprecated_entry_removed_in_2_0_against_a_changed_packet_value_is_no_disagreement()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Producer (P) /Author (A)", original));
+        var info = document.Info!.Clone();
+        _ = info.Remove(PdfName.Get("Producer"));
+        document.SetInfo(info);
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("2.0 removes /Producer from /Info anyway");
     }
 
     private static void SetPacket(PdfDocument document, string packet)

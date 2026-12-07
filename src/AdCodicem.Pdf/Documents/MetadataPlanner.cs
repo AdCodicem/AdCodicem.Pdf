@@ -166,7 +166,8 @@ internal static class MetadataPlanner
     /// </summary>
     /// <remarks>
     /// A guard the read reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is not the save's to throw: the dictionary
-    /// is read only to tell the caller's edits apart, and what was not read counts as changed. The trailer is read before,
+    /// is read only to tell the caller's edits apart: an entry not read counts as changed where the caller's dictionary holds
+    /// it, and as not held where they removed it, so that removal is not taken as theirs. The trailer is read before,
     /// outside the catch, as every read of it is.
     /// </remarks>
     private static void ReadFileInfo(PdfDictionary trailer, string?[] values, bool[] held)
@@ -384,7 +385,7 @@ internal static class MetadataPlanner
                 }
 
                 // In 2.0, the dictionary's value the packet's superseded is no value carried.
-                Drop(property, key, drop, equal ? _moved : empty ? _emptied : _superseded);
+                Drop(property, key, drop, empty ? _emptied : equal ? _moved : _superseded);
                 return;
             }
 
@@ -437,10 +438,11 @@ internal static class MetadataPlanner
                 return;
             }
 
-            if (changed && xmpChanged)
+            if (changed && xmpChanged && (!pdf20 || property.StaysInInfo))
             {
                 // The caller removed the entry from /Info and changed the property in the packet: two edits that disagree,
-                // the packet's kept — and given to /Info in 1.7 below.
+                // the packet's kept — and given to /Info in 1.7 below. A deprecated entry removed in 2.0 is what the save
+                // does anyway: no disagreement.
                 _conflicts.Add($"{key} removed, {property.QualifiedName} changed");
             }
             else if (changed)

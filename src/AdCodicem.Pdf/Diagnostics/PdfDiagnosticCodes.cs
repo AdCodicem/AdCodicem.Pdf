@@ -735,8 +735,8 @@ public static class PdfDiagnosticCodes
     /// <summary>
     /// The XMP metadata holds, for one of the nine entries of the document information dictionary with an equivalent, a
     /// value that differs from the dictionary's — a date naming another moment, a value in a form the library does not
-    /// read —: XMP is authoritative (ADR 40), so its value was kept; in 1.7 output, and for a date in 2.0, the dictionary
-    /// was given it. Not reported where the caller changed the entry in one form alone, which the other then follows
+    /// read —: XMP is authoritative (ADR 40), so its value was kept; in 1.7 output, and for a date the dictionary holds in
+    /// 2.0, the dictionary was given it. Not reported where the caller changed the entry in one form alone, which the other then follows
     /// (<see cref="WriteMetadataSynchronized"/>), but where the two of the caller's edits disagree — the entry changed, emptied
     /// or removed in the dictionary and changed in the packet —, or where the packet property the caller wrote is in a form
     /// the library does not read. Warning, reported once for each entry.

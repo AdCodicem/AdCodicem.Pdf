@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — The per-entry metadata rule's debt ([#648])
+
+- **Delivered.** `MetadataPlanner` reports where the caller's two edits disagree: a packet property rewritten into a form
+  the library does not read, an `/Info` entry emptied or removed against a packet value changed (in 2.0, a deprecated
+  entry removed is no disagreement, the save removing it anyway); a 2.0 value the packet's superseded is said so, not
+  "carried"; an empty date is not held, its removal clearing nothing.
+- **The file reads.** Each catches a guard around its own read only, after the trailer or the catalog; the file packet
+  read refuses data left encoded, cut by a guard or faulted, as the save's own read does.
+- **Review** (ADR 54): one round with no blocker and no major; its findings fixed — a test that exercised nothing
+  replaced by one row per flag, two diagnostics, two texts.
+- **Mutation** (ADR 53): eight mutants over the defenses changed — the refusal whole and each of its three flags, the two
+  catches, the empty date — all killed, the refusal's flags each by its own row.
+
 ## 2026-12-07 — M03 slice 8's debt: the two forms of metadata led entry by entry ([#643])
 
 - **Delivered.** `MetadataPlanner` settles each of the nine entries against the file's own values, read with the change
