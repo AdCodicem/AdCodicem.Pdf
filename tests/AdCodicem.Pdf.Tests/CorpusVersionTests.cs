@@ -28,7 +28,8 @@ public sealed class CorpusVersionTests
             var output = new MemoryStream();
             var result = original.Save(output, new PdfSaveOptions { Version = choice, AllowInvalidatingSignatures = true });
 
-            var needed = Needed(original);
+            // A cross-reference stream or object streams, which Auto writes after a stream, need 1.5 (slice 4).
+            var needed = Math.Max(Needed(original), result.CrossReference.NeedsPdf15 ? 15 : 0);
             var asked = choice switch
             {
                 PdfOutputVersion.Pdf17 => 17,
@@ -67,7 +68,8 @@ public sealed class CorpusVersionTests
     }
 
     /// <summary>The version a default save of <paramref name="document"/> writes: the later of the one it declares and the one its extensions need.</summary>
-    internal static string Expected(PdfDocument document) => PdfVersionRequirements.Format(Math.Max(Declared(document), Needed(document)));
+    internal static string Expected(PdfDocument document, bool streams = false) =>
+        PdfVersionRequirements.Format(Math.Max(Math.Max(Declared(document), Needed(document)), streams ? 15 : 0));
 
     /// <summary>The version a document declares, read as ISO 32000 defines one: 1.8 as 1.7, none as 1.7.</summary>
     private static int Declared(PdfDocument document) =>

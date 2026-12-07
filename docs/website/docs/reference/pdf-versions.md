@@ -32,7 +32,7 @@ extensions in the order `/Extensions` names them, the sections written, the chan
 | A developer extension under the `ISO_` prefix (ISO/TS 32001 to 32004) | 2.0 | 7.12 |
 | A UTF-8 text string — a string whose bytes begin `EF BB BF` — in a value of the change set, whether the save then writes the object or not | 2.0 | 7.9.2.2 |
 
-A full rewrite writes classic tables, so no cross-reference stream raises its version until they arrive. Associated files
+A full rewrite writes a cross-reference stream where `PdfSaveOptions.CrossReference` chooses one, which raises its version to 1.5 at least. Associated files
 (`/AF`) set no minimum: PDF/A-3 brought them into 1.7-based files. A UTF-8 string the file holds is written as read and
 sets none.
 

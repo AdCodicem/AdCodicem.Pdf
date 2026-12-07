@@ -9,7 +9,8 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// Writes a document anew from its trailer (M03, *Full rewrite*): every object reachable from <c>/Root</c> and <c>/Info</c>,
-/// renumbered in the order it is met, its streams copied as they are encoded, then a classic table and a trailer.
+/// renumbered in the order it is met, its streams copied as they are encoded, then a classic table and a trailer, or a
+/// cross-reference stream, its objects gathered into object streams or not, as <see cref="CrossReferencePlan"/> decides.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,6 +32,12 @@ namespace AdCodicem.Pdf.Documents;
 /// each place it stands, as any direct value is — once, where the file alone places it, the one object that holds it
 /// written once —, and can hold nothing of the caller's, hence not itself.
 /// </para>
+/// <para>
+/// With object streams, every object but a stream goes into one, but for a signature dictionary, whose <c>/Contents</c> must
+/// stay at a byte position a <c>/ByteRange</c> can exclude (M03, *Cross-reference output*). The streams' <c>/Length</c> are
+/// written direct, so that none lies in an object stream (M03, *Traps*), and an encryption dictionary is never written: an
+/// encrypted document is refused.
+/// </para>
 /// </remarks>
 internal sealed class DocumentRewriter : IPdfReferenceMap
 {
@@ -38,11 +45,17 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     internal const int CopyBufferLength = 1024 * 1024;
 
     private static readonly PdfName Linearized = PdfName.Get("Linearized");
+    private static readonly PdfName Sig = PdfName.Get("Sig");
+    private static readonly PdfName DocTimeStamp = PdfName.Get("DocTimeStamp");
+    private static readonly PdfName ByteRange = PdfName.Get("ByteRange");
 
     private readonly PdfDocument _document;
     private readonly PdfFileReader _reader;
     private readonly PdfWriter _writer;
     private readonly PdfDiagnostics _diagnostics;
+
+    /// <summary>Whether the objects but streams and signature dictionaries go into object streams.</summary>
+    private readonly bool _objectStreams;
 
     /// <summary>The caller's edits (ADR 59), which the rewrite applies, or null when there are none.</summary>
     private readonly PdfChangeSet? _changes;
@@ -86,8 +99,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The objects written so far: the units of <see cref="PdfProgressStage.Writing"/>.</summary>
     private long _written;
 
-    private DocumentRewriter(PdfDocument document, PdfWriter writer, PdfDiagnostics diagnostics, int cuts, bool async, CancellationToken cancellationToken)
+    private DocumentRewriter(PdfDocument document, PdfWriter writer, PdfDiagnostics diagnostics, int cuts, bool objectStreams, bool async, CancellationToken cancellationToken)
     {
+        _objectStreams = objectStreams;
         _async = async;
         _cancellationToken = cancellationToken;
         _document = document;
@@ -107,6 +121,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// operation of the reader's: its token is checked, and its progress reported, before each object written and each
     /// piece of a stream's data past the first, and through the rebuild the settling of the index may run first.
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="options"/> ask for object streams with a classic table.</exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
@@ -120,6 +135,8 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     public static async ValueTask<PdfSaveResult> Rewrite(
         PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
+        CrossReferencePlan.Check(options);
+
         if (document.IsEncrypted)
         {
             throw new PdfEncryptedException("The document is encrypted: saving it needs the file key to write its strings and streams back, which the library cannot use yet.");
@@ -186,16 +203,25 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                     $"The full rewrite invalidated {signature}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.");
             }
 
+            var plan = CrossReferencePlan.For(document, catalog, options, diagnostics);
+            ThrowIfCut(reader, cuts);
+
             // The version is worked out before the header, the first bytes written: the rows read only what the save knows
-            // before it writes an object. A rewrite writes classic tables, so no cross-reference stream raises it (slice 4).
-            var version = PdfVersionRequirements.Format(PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: false, diagnostics));
+            // before it writes an object, a cross-reference stream or object streams among them.
+            var version = PdfVersionRequirements.Format(PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: plan.NeedsPdf15, diagnostics));
             ThrowIfCut(reader, cuts);
 
             // The writer refuses what nests past the bound the reader read under, but for the trailer it builds itself, whose
             // /ID array needs a depth of 2 whatever bound the caller set.
-            using var writer = new PdfWriter(output, version, Math.Max(2, reader.Guard.Bound(PdfLimit.NestingDepth)), deferred: async);
-            await new DocumentRewriter(document, writer, diagnostics, cuts, async, cancellationToken).Write(version, options.DocumentId).ConfigureAwait(false);
-            return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics);
+            using var writer = new PdfWriter(
+                output,
+                version,
+                Math.Max(2, reader.Guard.Bound(PdfLimit.NestingDepth)),
+                deferred: async,
+                crossReferenceStream: plan.Stream,
+                objectStreams: plan.ObjectStreams);
+            await new DocumentRewriter(document, writer, diagnostics, cuts, plan.ObjectStreams, async, cancellationToken).Write(version, options.DocumentId).ConfigureAwait(false);
+            return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics, plan);
         }
         finally
         {
@@ -424,10 +450,10 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 await WriteStream(id, stream, buffer).ConfigureAwait(false);
                 break;
             case PdfDictionary catalog when id == rootId && CatalogVersionToDrop(catalog, version):
-                _writer.WriteDictionary(id, catalog, [new(PdfName.Version, null)], this);
+                _writer.WriteDictionary(id, catalog, [new(PdfName.Version, null)], this, _objectStreams);
                 break;
             default:
-                _writer.WriteObject(id, value, this);
+                _writer.WriteObject(id, value, this, _objectStreams && !IsSignature(value));
                 break;
         }
 
@@ -524,6 +550,14 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
         _writer.EndStream();
     }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is a signature dictionary — typed <c>/Sig</c> or <c>/DocTimeStamp</c>, or giving a
+    /// <c>/ByteRange</c> —, which stays out of an object stream so that its <c>/Contents</c> keeps a byte position.
+    /// </summary>
+    private static bool IsSignature(PdfObject value) =>
+        value is PdfDictionary dictionary
+        && (dictionary.ContainsKey(ByteRange) || dictionary.GetRaw(PdfName.Type) is PdfName type && (type == Sig || type == DocTimeStamp));
 
     /// <summary>
     /// Whether the catalog's <c>/Version</c> names a version other than the header written, which is removed: a lower one

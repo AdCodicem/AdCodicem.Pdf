@@ -54,6 +54,7 @@ namespace AdCodicem.Pdf.Diagnostics
         public const string TrailerEncryptLate = "trailer.encrypt-late";
         public const string TrailerRootRecovered = "trailer.root-recovered";
         public const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
+        public const string WriteConformanceLost = "write.conformance-lost";
         public const string WriteDanglingReference = "write.dangling-reference";
         public const string WriteLinearizationDropped = "write.linearization-dropped";
         public const string WriteSignatureInvalidated = "write.signature-invalidated";
@@ -135,6 +136,12 @@ namespace AdCodicem.Pdf.Diagnostics
 }
 namespace AdCodicem.Pdf.Documents
 {
+    public enum PdfCrossReferenceFormat
+    {
+        Auto = 0,
+        Table = 1,
+        Stream = 2,
+    }
     public sealed class PdfDocument : System.IDisposable
     {
         public AdCodicem.Pdf.Objects.PdfDictionary? Catalog { get; }
@@ -175,6 +182,12 @@ namespace AdCodicem.Pdf.Documents
         public override string ToString() { }
         public static bool operator !=(AdCodicem.Pdf.Documents.PdfDocumentId? left, AdCodicem.Pdf.Documents.PdfDocumentId? right) { }
         public static bool operator ==(AdCodicem.Pdf.Documents.PdfDocumentId? left, AdCodicem.Pdf.Documents.PdfDocumentId? right) { }
+    }
+    public enum PdfObjectStreamMode
+    {
+        Auto = 0,
+        Never = 1,
+        Generate = 2,
     }
     public enum PdfOutputVersion
     {
@@ -233,8 +246,10 @@ namespace AdCodicem.Pdf.Documents
     {
         public PdfSaveOptions() { }
         public bool AllowInvalidatingSignatures { get; init; }
+        public AdCodicem.Pdf.Documents.PdfCrossReferenceFormat CrossReference { get; init; }
         public AdCodicem.Pdf.Documents.PdfDocumentId? DocumentId { get; init; }
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; init; }
+        public AdCodicem.Pdf.Documents.PdfObjectStreamMode ObjectStreams { get; init; }
         public AdCodicem.Pdf.Documents.PdfOutputVersion? Version { get; init; }
         public static AdCodicem.Pdf.Documents.PdfSaveOptions Default { get; }
     }
