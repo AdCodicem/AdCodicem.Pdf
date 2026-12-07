@@ -70,9 +70,11 @@ entry whose value is not of its kind, or holds characters XML cannot carry.
 
 XMP is the authoritative form ([ADR 40](/project/adr/the-caller-chooses-pdf-1-7-or-2-0-output)). Where the packet already
 holds a different value, the packet wins and the difference is reported, `write.metadata-conflict`, rather than resolved in
-silence. There is one exception, for the caller's own edits: an `/Info` entry given a new value through the change set, over a
-packet left alone, is the newer value, and the packet takes it; an entry the caller's dictionary carries over unchanged
-from the file is no edit.
+silence. There is one exception, for the caller's own edits: an `/Info` entry given a new value through the change set, where the
+caller did not change that property of the packet, is the newer value, and the packet takes it; an entry the caller's
+dictionary carries over unchanged from the file is no edit. An entry the caller removes from `/Info` takes the packet's
+value out too — so removing `/Info` whole, as PDF 2.0's deprecation may suggest, takes its values out of the packet as
+well, and they are then in neither form.
 
 Nothing is invented on the way: the packet is the file's, its other properties kept as written, with one description added
 for what it lacked; a new packet holds only what `/Info` gave — no identifier, no date, no tool name —, so two saves of the

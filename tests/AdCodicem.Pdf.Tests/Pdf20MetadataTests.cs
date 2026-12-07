@@ -1224,6 +1224,48 @@ public sealed class Pdf20MetadataTests
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse();
     }
 
+    [Fact]
+    public void A_guard_the_file_s_replaced_packet_reaches_under_throw_on_limit_does_not_fail_the_save()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>{new string(' ', 8192)}""");
+        var compressed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(Encoding.ASCII.GetBytes(original));
+        }
+
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Producer (P) >>")
+            .Stream(5, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", compressed.ToArray()).BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 4096 } });
+        var edited = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>""");
+        var reference = (PdfReference)document.Catalog!.GetRaw(PdfName.Metadata)!;
+        document.SetObject(reference.Id, new PdfStream(Dictionary("/Type /Metadata /Subtype /XML"), PdfStreamData.FromMemory(Encoding.ASCII.GetBytes(edited))));
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Q", "the caller's packet leads, the file's old one being unread");
+    }
+
+    [Fact]
+    public void An_info_the_file_named_as_its_catalog_holds_no_entry_whose_removal_clears_the_packet()
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">T</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R /Title (T)")
+            .Stream(5, "/Type /Metadata /Subtype /XML", Encoding.ASCII.GetBytes(packet)).BuildClassic(1, trailerEntries: "/Info 1 0 R");
+        using var document = PdfDocument.Open(bytes);
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Author"), PdfString.FromText("A"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("T", "the catalog's /Title was never an entry of /Info");
+    }
+
     /// <summary>Reads the packet of <paramref name="document"/>'s catalog.</summary>
     internal static XmpPacket PacketOf(PdfDocument document)
     {

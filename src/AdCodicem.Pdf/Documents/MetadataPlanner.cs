@@ -18,10 +18,11 @@ namespace AdCodicem.Pdf.Documents;
 /// In <b>PDF 2.0 output</b>, which deprecates every entry of the dictionary but the two dates, the seven others are carried
 /// into the packet and removed from the dictionary; the dates stay, and the packet is given those it lacks. XMP is
 /// authoritative: a value the packet holds that differs from the dictionary's wins, and the difference is reported — the
-/// dictionary's date taking the packet's. The one exception is an entry the caller changed in the dictionary over a packet
-/// they did not touch: its value — other than the one the file held — is the newer, and the packet takes it, as 1.7 output
-/// brings it in step. A dictionary left with
-/// nothing is not written. A document claiming PDF/A-1, 2 or 3, which those parts write in a 1.n file, loses its claim.
+/// dictionary's date taking the packet's. The exception is what the caller changed, entry by entry, as 1.7 output brings
+/// it in step: an entry of the dictionary given a value other than the file's leads the packet, where the caller did not
+/// change that property of the packet; one the file held and the caller removed takes the packet's value out — so a
+/// dictionary removed whole takes the nine values it held out of the packet too. A dictionary left with nothing is not
+/// written. A document claiming PDF/A-1, 2 or 3, which those parts write in a 1.n file, loses its claim.
 /// </para>
 /// <para>
 /// In <b>1.7 output</b> — any version below 2.0 — nothing changes unless the change set touches one of the two forms: then

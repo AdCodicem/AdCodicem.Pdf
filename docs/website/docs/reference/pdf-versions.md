@@ -81,8 +81,8 @@ these entries between the document information dictionary and the XMP packet (IS
 |---|---|---|
 | A round trip, nothing touched | Moved; the packet given what it lacks | Nothing changed |
 | The packet holds another value | The packet's kept, `write.metadata-conflict`; a date in `/Info` takes the packet's | Nothing changed |
-| The caller changed `/Info` alone | The packet takes the values of the entries the caller changed — other than the file's — and loses those they removed, `write.metadata-synchronized`, then moved | The packet takes the values of the entries the caller changed and loses those they removed, `write.metadata-synchronized` |
-| The caller changed the packet, or both | `/Info` follows the properties the caller changed, the packet given back what it lacks | `/Info` follows the properties the caller changed, the packet given back what it lacks; an untouched one that differs, or one both forms changed differently, `write.metadata-conflict` |
+| The caller changed `/Info` alone | The packet takes the values of the entries the caller changed — other than the file's — and loses those they removed (all of them for `/Info` removed whole), `write.metadata-synchronized`, then moved | The packet takes the values of the entries the caller changed and loses those they removed, `write.metadata-synchronized` |
+| The caller changed the packet, or both | Each entry follows the form the caller changed it in, the packet given back what it lacks, then moved; one both forms changed differently keeps the packet's, `write.metadata-conflict` | Each entry follows the form the caller changed it in, the packet given back what it lacks; an untouched one that differs, or one both forms changed differently, keeps the packet's, `write.metadata-conflict` |
 | The packet does not parse, or declares a document type | `/Info` kept whole, `write.metadata-not-moved` | Nothing brought in step, `write.metadata-not-moved` |
 | An entry that is no value of its kind, or text XML cannot hold | Kept where it is, `write.metadata-not-moved` | Kept where it is, `write.metadata-not-moved` |
 

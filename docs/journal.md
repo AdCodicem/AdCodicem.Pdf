@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — M03 slice 8's debt: the two forms of metadata led entry by entry ([#643])
+
+- **Delivered.** `MetadataPlanner` settles each of the nine entries against the file's own values, read with the change
+  set aside, whichever forms the caller touched: an `/Info` entry given another value than the file's leads the packet; a
+  packet property given another value than the file's packet's leads `/Info`; XMP leads an entry changed in both,
+  reported (`write.metadata-conflict`). A date rewritten as the same moment is no change; `/Trapped` compares trimmed.
+- **Removals.** An `/Info` entry the file held with a value and the caller removed takes the packet's value out, as the
+  coordinator decided on 2026-12-07 — `/Info` removed whole takes its nine values out of the packet, documented. An empty
+  entry removed clears nothing. A property left out of a packet the caller wrote is given back from `/Info`: a new
+  packet rarely means to drop the title (chosen without asking, after review).
+- **Hardening.** The packet is decoded once for the PDF/A claim; a guard the file's replaced packet reaches under
+  `ThrowOnLimit` does not fail the save; the file read ignores an `/Info` naming the catalog; a test reaches a packet whose
+  data a guard cut with no warning, killing the slice's surviving mutant.
+- **Review** (ADR 54): two rounds. Round 1: two majors (an unreadable entry's removal undone; per-entry leading off when
+  both forms were touched) and a design point (a new packet erasing `/Info` values), fixed; round 2 none.
+- **Mutation** (ADR 53): four mutants over the defenses added (the file read's guard catch, its catalog exclusion, the
+  empty entry's removal, and slice 8's cut-by-guard refusal), all killed.
+- **Filed.** [#648] under M03: round 2's minors, which would change behavior.
+
 ## 2026-12-07 — M03 slice 8: PDF 2.0 output, the metadata in XMP ([#606])
 
 - **Delivered, for the full rewrite.** In 2.0 output `/Title`, `/Author`, `/Subject`, `/Keywords`, `/Creator`,
@@ -3264,3 +3283,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639
 [#643]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/643
 [#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
+[#648]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/648
