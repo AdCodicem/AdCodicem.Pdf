@@ -57,8 +57,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   version, each developer extension's base version, 2.0 for `ISO_`, 1.5 for a cross-reference stream (slice 4 passes it),
   2.0 for a UTF-8 string among the change set's values —, each raise reported (`write.version-raised`); 1.8 read as 1.7,
   above 2.0 as 2.0, none as 1.7, reported (`write.version-unknown`); `/Extensions` written as read, its model and
-  `Union` internal for M06. The catalog `/Version` of an update waits for slice 6; 2.0 metadata for slice 8. It filed
-  [#630] under M23.
+  `Union` internal for M06. The catalog `/Version` of an update waits for slice 6. It filed [#630] under M23.
+  Slice 8, PDF 2.0 output ([#606]), is done for the full rewrite, reviewed, in its pull request: in 2.0 output the
+  entries of `/Info` with an XMP equivalent but the two dates are carried into the catalog's XMP packet — edited in place,
+  or new — and removed from `/Info`, XMP winning a conflict, reported; a packet that does not parse, or declares a
+  document type, leaves `/Info` whole; a PDF/A-1, 2 or 3 claim written in 2.0 is reported lost; in 1.7 output the two
+  forms are brought in step when the change set touches one. The packet is the first XML the library parses
+  (`XmpPacketReader`, `XmlReader` with no document type and no resolver; `docs/threat-model.md`). An update's metadata
+  waits for slice 6.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1663,4 +1669,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#627]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/627
 [#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
 [#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
+[#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
 [#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630
