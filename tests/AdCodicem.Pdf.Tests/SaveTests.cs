@@ -330,7 +330,7 @@ public sealed class SaveTests
         using (var document = PdfDocument.Open(file))
         {
             var output = new MemoryStream();
-            document.Save(output).ObjectsWritten.Should().Be(10);
+            document.Save(output).ObjectsWritten.Should().Be(12, "ten objects, the object stream Auto gathers them in after a cross-reference stream, and that stream");
 
             using var saved = PdfDocument.Open(output.ToArray());
             PageTreeWalk.Run(saved).PageCount.Should().Be(8);
