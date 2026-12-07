@@ -1009,9 +1009,11 @@ public sealed class SaveTests
 
         // Data of the caller's gives its bytes a piece at a time too, and nothing past its end.
         var own = PdfStreamData.FromMemory("abc"u8.ToArray());
-        own.ReadPiece(1, new byte[1]).ToArray().Should().Equal("b"u8.ToArray());
-        own.ReadPiece(1, new byte[8]).ToArray().Should().Equal("bc"u8.ToArray());
-        own.ReadPiece(3, new byte[8]).IsEmpty.Should().BeTrue();
+        var whole = ReadOnlyMemory<byte>.Empty;
+        own.ReadPiece(0, new byte[1], ref whole).ToArray().Should().Equal("a"u8.ToArray());
+        own.ReadPiece(1, new byte[8], ref whole).ToArray().Should().Equal("bc"u8.ToArray());
+        own.ReadPiece(3, new byte[8], ref whole).IsEmpty.Should().BeTrue();
+        own.ReadFromSource.Should().BeFalse();
     }
 
     [Fact]

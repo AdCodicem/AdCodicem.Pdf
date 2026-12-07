@@ -439,6 +439,107 @@ public sealed class SaveCancellationTests
         return document;
     }
 
+    [Fact]
+    public void A_save_canceled_as_a_long_stream_starts_copying_copies_its_first_piece_before_it_stops()
+    {
+        using var document = PdfDocument.Open(Pieces());
+        using var cancellation = new CancellationTokenSource();
+        var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) => report.Stage == PdfProgressStage.Copying);
+        var output = new MemoryStream();
+
+        FluentActions.Invoking(() => document.Save(output, progress: canceling, cancellationToken: cancellation.Token))
+            .Should().Throw<OperationCanceledException>();
+
+        // Checked before each piece past the first: the first is copied, the second is not.
+        output.Length.Should().BeInRange(DocumentRewriter.CopyBufferLength - PdfOutputBuffer.Capacity, DocumentRewriter.CopyBufferLength + PdfOutputBuffer.Capacity);
+    }
+
+    [Fact]
+    public void Data_of_the_callers_that_cancels_as_it_is_asked_for_is_copied_and_the_next_check_stops_the_save()
+    {
+        // Data of one piece that cancels as its bytes are asked for: copied whole, the save stopped at the next object.
+        using var cancellation = new CancellationTokenSource();
+        var output = new MemoryStream();
+
+        using (var document = WithStream(new CancelingData(500_000, 500_000, cancellation)))
+        {
+            FluentActions.Invoking(() => document.Save(output, cancellationToken: cancellation.Token)).Should().Throw<OperationCanceledException>();
+        }
+
+        output.Length.Should().BeGreaterThan(400_000, "the data asked for was copied before the next check");
+
+        // Data that comes short and cancels: the check before the next piece stops the save, before the shortness is told.
+        using var shortened = new CancellationTokenSource();
+
+        using (var document = WithStream(new CancelingData(10, 5, shortened)))
+        {
+            FluentActions.Invoking(() => document.Save(new MemoryStream(), cancellationToken: shortened.Token)).Should().Throw<OperationCanceledException>();
+        }
+    }
+
+    [Fact]
+    public void Data_of_the_callers_is_told_from_a_documents_by_where_it_comes_from_not_by_the_position_it_gives()
+    {
+        // A position of the caller's own: the data is still asked for its bytes once, and still refused when it comes short.
+        var output = new MemoryStream();
+
+        using (var document = WithStream(new Positioned(2_000_000, first: 2_000_000, after: 10)))
+        {
+            document.Save(output, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        using (var saved = PdfDocument.Open(output.ToArray()))
+        {
+            saved.Catalog!.GetStream(PdfName.Get("Extra"))!.GetRawBytes().Length.Should().Be(2_000_000);
+        }
+
+        using (var document = WithStream(new Positioned(3, first: 2, after: 2)))
+        {
+            FluentActions.Invoking(() => document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken))
+                .Should().Throw<Diagnostics.PdfWriteException>();
+        }
+    }
+
+    [Fact]
+    public void A_disposed_document_refuses_a_path_after_the_path_s_own_refusals()
+    {
+        var document = PdfDocument.Open(CancellationTests.File("sound"));
+        document.Dispose();
+
+        FluentActions.Invoking(() => document.Save((string)null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => document.Save(string.Empty)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => document.Save("a\0b")).Should().Throw<ObjectDisposedException>();
+    }
+
+    /// <summary>Stream data of the caller's that cancels a token as its bytes are asked for, and gives as many as told.</summary>
+    private sealed class CancelingData(int length, int given, CancellationTokenSource cancellation) : PdfStreamData
+    {
+        public override int Length => length;
+
+        public override ReadOnlyMemory<byte> GetBytes()
+        {
+            cancellation.Cancel();
+            return new byte[given];
+        }
+    }
+
+    /// <summary>Stream data of the caller's that gives a position, and bytes that change once first given.</summary>
+    private sealed class Positioned(int length, int first, int after) : PdfStreamData
+    {
+        private bool _given;
+
+        public override int Length => length;
+
+        public override long Position => 100;
+
+        public override ReadOnlyMemory<byte> GetBytes()
+        {
+            var count = _given ? after : first;
+            _given = true;
+            return new byte[count];
+        }
+    }
+
     /// <summary>Stream data of the caller's that makes its bytes each time they are asked for, and counts the times.</summary>
     private sealed class MadeEachTime(int length, int given = -1) : PdfStreamData
     {

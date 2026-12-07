@@ -458,9 +458,8 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             _reader.Monitor.Start(PdfProgressStage.Copying, length);
         }
 
-        // Data that came from no file is the caller's, whose bytes may be made each time they are asked for: they are asked
-        // for once, and copied a piece at a time.
-        var whole = data.Position < 0 ? data.GetBytes() : default;
+        // The caller's data, asked for its bytes once, at the first piece (PdfStreamData.ReadPiece).
+        var whole = ReadOnlyMemory<byte>.Empty;
         var copied = 0L;
 
         while (copied < length)
@@ -475,9 +474,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 _reader.Monitor.Check();
             }
 
-            var piece = data.Position < 0
-                ? (copied >= whole.Length ? default : whole.Slice((int)copied, (int)Math.Min(buffer.Length, whole.Length - copied)))
-                : data.ReadPiece(copied, buffer);
+            var piece = data.ReadPiece(copied, buffer, ref whole);
 
             if (piece.IsEmpty)
             {
@@ -507,7 +504,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             _reader.Monitor.Resume(writing);
         }
 
-        if (copied != length && data.Position < 0)
+        if (copied != length && !data.ReadFromSource)
         {
             // Data that came from no file is the caller's: a PdfStreamData of their own whose bytes and length disagree.
             throw new PdfWriteException(string.Create(

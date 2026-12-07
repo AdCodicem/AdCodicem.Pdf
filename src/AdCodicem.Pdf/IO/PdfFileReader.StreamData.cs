@@ -1740,8 +1740,10 @@ internal sealed partial class PdfFileReader
             return buffer.AsMemory(0, read);
         }
 
+        internal override bool ReadFromSource => true;
+
         /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
-        internal override ReadOnlyMemory<byte> ReadPiece(long start, byte[] buffer)
+        internal override ReadOnlyMemory<byte> ReadPiece(long start, byte[] buffer, ref ReadOnlyMemory<byte> whole)
         {
             ObjectDisposedException.ThrowIf(reader._closed, typeof(PdfDocument));
 
