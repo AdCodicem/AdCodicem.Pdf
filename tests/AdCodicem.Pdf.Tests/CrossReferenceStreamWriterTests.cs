@@ -259,6 +259,22 @@ public sealed class CrossReferenceStreamWriterTests
     }
 
     [Fact]
+    public void A_writer_built_with_object_streams_that_compresses_nothing_writes_no_object_stream()
+    {
+        var bytes = Write(writer =>
+        {
+            var catalog = writer.Reserve();
+            writer.WriteObject(catalog, Dictionary((Type, PdfName.Catalog)));
+            writer.Finish(Trailer(catalog));
+        });
+
+        using var document = PdfDocument.Open(bytes);
+        document.Trailer.GetInteger(PdfName.Size).Should().Be(3, "the free head, the catalog and the cross-reference stream");
+        Groups(document).Should().BeEmpty();
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
     public void A_number_reserved_and_never_written_still_fails_the_finish_once_the_group_is_written()
     {
         var output = new MemoryStream();

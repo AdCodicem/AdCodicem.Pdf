@@ -67,6 +67,15 @@ public sealed class CrossReferenceOutputTests
         // Cut before its cross-reference stream: the scan finds none, and the object stream's members say what the file was.
         var cut = Encoding.Latin1.GetString(streams).LastIndexOf(" 0 obj\n<< /Type /XRef", StringComparison.Ordinal);
         Rewrite(streams[..(cut - 1)]).Sections.Should().Be(XRefSectionKind.Stream);
+
+        // No object stream: the cross-reference stream the scan met is all that says what the file was.
+        Rewrite(BreakStartXRef(Minimal().BuildWithXRefStream(1))).Sections.Should().Be(XRefSectionKind.Stream);
+    }
+
+    [Fact]
+    public void Auto_follows_a_cross_reference_stream_read_where_startxref_names_it_with_no_object_stream()
+    {
+        Rewrite(Minimal().BuildWithXRefStream(1)).Sections.Should().Be(XRefSectionKind.Stream);
     }
 
     [Fact]
@@ -136,6 +145,17 @@ public sealed class CrossReferenceOutputTests
         Rewrite(bytes, new PdfSaveOptions { ObjectStreams = PdfObjectStreamMode.Generate }).Result.Diagnostics.Should().ContainSingle().Which.Message
             .Should().Contain("the save wrote a cross-reference stream and object streams,");
         Rewrite(bytes, new PdfSaveOptions { CrossReference = PdfCrossReferenceFormat.Table }).Result.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_pdf_a_1_claim_is_read_when_object_streams_are_refused_but_the_format_is_left_to_choose()
+    {
+        const string Claim = """<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"/>""";
+        var never = new PdfSaveOptions { ObjectStreams = PdfObjectStreamMode.Never };
+
+        Rewrite(WithMetadata(Claim).BuildWithXRefStream(1, compressedObjects: [2, 3]), never).Sections.Should().Be(XRefSectionKind.Table, "the claim keeps a table");
+        Rewrite(WithMetadata(Claim).BuildClassic(1), never with { CrossReference = PdfCrossReferenceFormat.Stream }).Result.Diagnostics.Should().ContainSingle()
+            .Which.Code.Should().Be(PdfDiagnosticCodes.WriteConformanceLost);
     }
 
     [Theory]
@@ -229,6 +249,10 @@ public sealed class CrossReferenceOutputTests
     [InlineData("""<d axmlns:p="http://www.aiim.org/pdfa/ns/id/" p:part="1"/>""", 0)]
     [InlineData("""http://www.aiim.org/pdfa/ns/id/" p:part="1""", 0)]
     [InlineData("""<d xmlns:p="http://www.aiim.org/pdfa/ns/id/" x:p:part="1" p:part="  1x"/>""", 0)]
+    [InlineData("""p:part="1" xmlns:p="http://www.aiim.org/pdfa/ns/id/" """, 1)]
+    [InlineData("""xmlns:p="http://www.aiim.org/pdfa/ns/id/" p:part="1" """, 1)]
+    [InlineData("""<d abcdefgp="http://www.aiim.org/pdfa/ns/id/" gp:part="1"/>""", 0)]
+    [InlineData("""<d xmlns:p="http://www.aiim.org/pdfa/ns/id/"><p:part >1</p:part></d>""", 1)]
     public void Only_a_whole_binding_of_the_namespace_binds_a_prefix(string packet, int part)
     {
         PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(part);
@@ -240,6 +264,7 @@ public sealed class CrossReferenceOutputTests
     [InlineData("<d xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" pdfaid:part=\"                    1  \"/>", 1)]
     [InlineData("<d xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>12345</pdfaid:part><pdfaid:part>1 2</pdfaid:part><pdfaid:part>4</pdfaid:part></d>", 4)]
     [InlineData("<d xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" p:part=\"  1x\"/>", 0)]
+    [InlineData("<d xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\"><p:part>1234</p:part></d>", 1234)]
     public void A_claimed_part_is_read_between_any_white_space(string packet, int part)
     {
         PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(part);
@@ -253,6 +278,70 @@ public sealed class CrossReferenceOutputTests
 
         PdfAClaim.Part(Encoding.ASCII.GetBytes(Bindings(16) + Last)).Should().Be(0);
         PdfAClaim.Part(Encoding.ASCII.GetBytes(Bindings(15) + Last)).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_prefix_of_64_bytes_binds_and_one_of_65_does_not()
+    {
+        static string Packet(int length)
+        {
+            var prefix = new string('p', length);
+            return $"<d xmlns:{prefix}=\"http://www.aiim.org/pdfa/ns/id/\" {prefix}:part=\"1\"/>";
+        }
+
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(Packet(64))).Should().Be(1);
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(Packet(65))).Should().Be(0);
+    }
+
+    [Fact]
+    public void A_claim_whose_packet_reaches_a_limit_under_ThrowOnLimit_is_read_as_absent()
+    {
+        var packet = PdfAPrefix + """<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"/>""" + PdfASuffix;
+        var bytes = Minimal("/Metadata 4 0 R")
+            .Stream(4, "/Type /Metadata /Subtype /XML /Filter /ASCIIHexDecode", Convert.ToHexString(Encoding.ASCII.GetBytes(packet)) + ">")
+            .BuildWithXRefStream(1, compressedObjects: [2, 3]);
+        Rewrite(bytes).Sections.Should().Be(XRefSectionKind.Table, "the claim is read under the default limits");
+
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 64 }, ThrowOnLimit = true };
+        using var document = PdfDocument.Open(bytes, options);
+
+        var result = document.Save(new MemoryStream());
+
+        result.CrossReference.Stream.Should().BeTrue("the claim was not read, and the input's stream is followed");
+    }
+
+    [Theory]
+    [InlineData("a-b")]
+    [InlineData("a_b")]
+    [InlineData("a.b")]
+    [InlineData("a9b")]
+    [InlineData("aZb")]
+    [InlineData("a\u00E9b")]
+    public void A_prefix_holds_every_byte_an_xml_name_holds(string prefix)
+    {
+        var packet = $"<d xmlns:{prefix}=\"http://www.aiim.org/pdfa/ns/id/\" {prefix}:part=\"1\"/>";
+
+        PdfAClaim.Part(Encoding.Latin1.GetBytes(packet)).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_binding_repeated_or_binding_no_prefix_takes_no_place_among_the_sixteen()
+    {
+        static string Bindings(int count) => string.Concat(Enumerable.Range(0, count).Select(i => $"<d xmlns:p{i}=\"http://www.aiim.org/pdfa/ns/id/\"/>"));
+        const string Last = """<d xmlns:last="http://www.aiim.org/pdfa/ns/id/" last:part="1"/>""";
+        const string Default = """<d xmlns="http://www.aiim.org/pdfa/ns/id/"/>""";
+        const string Repeated = """<d xmlns:p0="http://www.aiim.org/pdfa/ns/id/"/>""";
+
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(Default + Bindings(15) + Last)).Should().Be(1);
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(Bindings(15) + Repeated + Last)).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("""<d p:part="1" xmlns:p="http://www.aiim.org/pdfa/ns/id/""")]
+    [InlineData("""<d xmlns:p="http://www.aiim.org/pdfa/ns/id/"/><p:part""")]
+    public void A_packet_ending_where_the_scan_reads_on_claims_nothing(string packet)
+    {
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(0);
     }
 
     [Fact]

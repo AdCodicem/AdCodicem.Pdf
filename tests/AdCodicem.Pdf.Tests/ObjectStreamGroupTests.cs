@@ -67,4 +67,69 @@ public sealed class ObjectStreamGroupTests
         FluentActions.Invoking(() => group.GetSpan(Array.MaxLength)).Should().Throw<PdfWriteException>().WithMessage("An object serializes to more bytes than an array holds*");
         group.Length.Should().Be(1);
     }
+
+    [Fact]
+    public void An_object_fits_beside_the_group_up_to_64_KB_decoded_header_included()
+    {
+        using var group = new ObjectStreamGroup();
+        _ = group.GetSpan(10);
+        group.Advance(10);
+        group.Add(1, 0);
+
+        // Entries "1 0 " and "2 10 ": nine bytes of header, then ten bytes of the first object and the second's.
+        _ = group.GetSpan(65_517);
+        group.Advance(65_517);
+        group.Fits(2, 10).Should().BeTrue("9 + 10 + 65,517 bytes is 64 KB");
+
+        _ = group.GetSpan(1);
+        group.Advance(1);
+        group.Fits(2, 10).Should().BeFalse("one byte more is past 64 KB");
+    }
+
+    [Fact]
+    public void An_object_fits_a_group_of_its_own_up_to_64_KB_decoded_header_included()
+    {
+        using var group = new ObjectStreamGroup();
+        _ = group.GetSpan(10);
+        group.Advance(10);
+        group.Add(1, 0);
+
+        // Alone, its entry is "2 0 ": four bytes of header.
+        _ = group.GetSpan(65_532);
+        group.Advance(65_532);
+        group.FitsAlone(2, 10).Should().BeTrue("4 + 65,532 bytes is 64 KB");
+
+        _ = group.GetSpan(1);
+        group.Advance(1);
+        group.FitsAlone(2, 10).Should().BeFalse("one byte more is past 64 KB");
+    }
+
+    [Fact]
+    public void A_buffer_of_twice_a_groups_size_is_kept()
+    {
+        using var group = new ObjectStreamGroup();
+        _ = group.GetSpan((64 * 1024) + 1);
+        group.Capacity.Should().Be(2 * 64 * 1024);
+
+        group.Shrink();
+
+        group.Capacity.Should().Be(2 * 64 * 1024);
+    }
+
+    [Fact]
+    public void The_room_asked_is_given_without_growing_when_the_buffer_has_it_and_no_more_is_advanced()
+    {
+        using var group = new ObjectStreamGroup();
+        "ab"u8.CopyTo(group.GetSpan(2));
+        group.Advance(2);
+        var capacity = group.Capacity;
+
+        group.GetSpan(capacity - 2).Length.Should().Be(capacity - 2);
+        group.Capacity.Should().Be(capacity, "the room asked is the room left");
+
+        FluentActions.Invoking(() => group.Advance(capacity - 1)).Should().Throw<ArgumentOutOfRangeException>();
+        group.Length.Should().Be(2);
+        group.Advance(capacity - 2);
+        group.Length.Should().Be(capacity);
+    }
 }
