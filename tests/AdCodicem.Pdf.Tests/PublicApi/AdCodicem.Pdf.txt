@@ -245,6 +245,7 @@ namespace AdCodicem.Pdf.Documents
     public enum PdfSaveMode
     {
         FullRewrite = 0,
+        Incremental = 1,
     }
     public sealed record PdfSaveOptions : System.IEquatable<AdCodicem.Pdf.Documents.PdfSaveOptions>
     {

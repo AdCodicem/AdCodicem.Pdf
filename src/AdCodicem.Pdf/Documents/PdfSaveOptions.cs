@@ -31,7 +31,9 @@ public sealed record PdfSaveOptions
     /// version of each developer extension its catalog's <c>/Extensions</c> names, and each feature the minimum versions
     /// list —: a document is never written below the version it declares, and each raise is reported as
     /// <see cref="Diagnostics.PdfDiagnosticCodes.WriteVersionRaised"/>. <see cref="PdfSaveResult.Version"/> gives the
-    /// version written.
+    /// version written. An incremental update cannot change the header, which is among the bytes it copies: it raises the
+    /// version through the catalog's <c>/Version</c>, the catalog written in its revision, reported as well; and, with an empty
+    /// change set and this left null, it writes the file as it is, whatever its features need.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not null nor one <see cref="PdfOutputVersion"/> defines.</exception>
     public PdfOutputVersion? Version
@@ -54,7 +56,9 @@ public sealed record PdfSaveOptions
     /// </summary>
     /// <remarks>
     /// A document claiming PDF/A-1, whose part predates cross-reference streams and object streams, saved with either all
-    /// the same, loses its claim, reported as <see cref="Diagnostics.PdfDiagnosticCodes.WriteConformanceLost"/>.
+    /// the same, loses its claim, reported as <see cref="Diagnostics.PdfDiagnosticCodes.WriteConformanceLost"/>. An
+    /// incremental update writes a section of the kind the file's newest is — a stream where the reader rebuilt its index
+    /// and found streams —, whatever its claim: naming the other kind refuses the save with <see cref="ArgumentException"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one <see cref="PdfCrossReferenceFormat"/> defines.</exception>
     public PdfCrossReferenceFormat CrossReference
@@ -78,7 +82,9 @@ public sealed record PdfSaveOptions
     /// <remarks>
     /// Object streams need a cross-reference stream: <see cref="PdfObjectStreamMode.Generate"/> makes
     /// <see cref="PdfCrossReferenceFormat.Auto"/> write one, and a save asked for it with
-    /// <see cref="PdfCrossReferenceFormat.Table"/> is refused.
+    /// <see cref="PdfCrossReferenceFormat.Table"/> is refused. An incremental update writes no object stream, so that its
+    /// revision stays small and a signature dictionary it holds stays where a <c>/ByteRange</c> can exclude it: one asked for
+    /// it is refused too.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one <see cref="PdfObjectStreamMode"/> defines.</exception>
     public PdfObjectStreamMode ObjectStreams
@@ -102,9 +108,10 @@ public sealed record PdfSaveOptions
     public PdfDocumentId? DocumentId { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether a save that would invalidate the document's signatures goes on, each loss reported as
+    /// Gets a value indicating whether a full rewrite that would invalidate the document's signatures goes on, each loss reported as
     /// <see cref="Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated"/>, rather than throwing
-    /// <see cref="Diagnostics.PdfSignatureInvalidationException"/>. Defaults to false.
+    /// <see cref="Diagnostics.PdfSignatureInvalidationException"/>. Defaults to false. An incremental update, which keeps
+    /// every signature, does not read it.
     /// </summary>
     public bool AllowInvalidatingSignatures { get; init; }
 }

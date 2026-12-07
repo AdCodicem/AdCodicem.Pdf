@@ -3,7 +3,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <summary>Pins pyHanko's coverage of each signature of the signed committed documents, the baseline an incremental
 /// update is held to: each signature covering, after it, what it covered before (<see cref="SignedDocuments"/>).</summary>
 [Collection(PythonRefereeCollection.Name)]
-public class PyHankoRefereeTests(PythonRefereeContainer referee)
+public class PyHankoRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
 {
     private readonly PyHankoReferee _pyHanko = new(referee);
 
@@ -19,6 +19,20 @@ public class PyHankoRefereeTests(PythonRefereeContainer referee)
 
         signatures.Select(signature => (signature.Field, string.Join(' ', signature.ByteRange), signature.Coverage)).Should().Equal(
             SignedDocuments.Expected[file].Select(signature => (signature.Field, string.Join(' ', signature.ByteRange), signature.Coverage)));
+    }
+
+    [Theory]
+    [MemberData(nameof(SignedFiles))]
+    public async Task Signatures_cover_their_revision_after_an_update(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var written = IncrementalOutput.Write(output, file);
+        var signatures = await _pyHanko.CoverageAsync(written);
+
+        // Each signature covers its revision whole, the update's revision following it; none covers the file any more.
+        signatures.Select(signature => (signature.Field, string.Join(' ', signature.ByteRange), signature.Coverage)).Should().Equal(
+            SignedDocuments.Expected[file].Select(signature => (signature.Field, string.Join(' ', signature.ByteRange), PyHankoCoverage.EntireRevision)));
     }
 
     [Fact]

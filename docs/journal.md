@@ -7,6 +7,44 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — M03 slice 6: the incremental update ([#604])
+
+- **Delivered.** `PdfSaveMode.Incremental`, the one public addition, from the milestone's sketch. `UpdateWriter`
+  copies the file byte for byte and appends the change set through `PdfWriter.ForRevision`:
+  - objects under their own numbers and generations, removed ones as free entries of raised generation chained from
+    object 0, a direct stream as an object above every number the file defines;
+  - a section of the newest section's kind, with `/Prev` where the reader read it and `/Size` from the sections;
+  - the permanent identifier kept, the changing one hashed from the previous one and the bytes appended;
+  - offsets in the header's frame.
+
+  An empty change set writes the input as it is. The version is raised through the catalog's `/Version`, the rest of
+  slice 7. The revision is held whole, patchable until `Commit` (ADR 18): a refusal or a cancellation while it is built
+  writes nothing. `StreamCopy` is shared with the full rewrite. ADR 60 amended: an update keeps signatures and refuses
+  none, and the refusal names `PdfSaveMode.Incremental`.
+- **Chosen without asking.**
+  - A rebuilt index gets a complete section without `/Prev`, so the output opens without the repair the input needed.
+  - `ObjectStreams = Generate`, or a `CrossReference` naming the other kind, refused with `ArgumentException`, even with
+    an empty change set.
+  - Nothing raised with `Version` null and no edit.
+  - The raise compared with the header and the catalog the revision holds.
+- **Proved.** `UpdateTests`, `RevisionWriterTests`, and `CorpusIncrementalTests` over the 150 committed documents
+  neither encrypted nor unsupported. Integration: `IncrementalRefereeTests` (qpdf), pyHanko and `pdfsig` after an
+  update, and pikepdf reading the edit. Run by hand here first, then green in CI: qpdf reports nothing new,
+  every signature is `ENTIRE_REVISION`, `pdfsig` gives the same verdicts and ranges.
+- **Review** (ADR 54), one round, with no blocker and no major. Three minors and a nit, each fixed with a test:
+  - a rebuilt index holding compressed objects is now listed in a stream, whatever section was read;
+  - a catalog the caller set without the file's `/Version` no longer lowers the version;
+  - a raise is reported once;
+  - the section kind the options name is checked before an empty change set.
+- **Mutation** (ADR 53). 37 mutants over the defenses added:
+  - 29 killed as the tests stood;
+  - 5 killed by tests added: a source one byte short, a placed row written, a patch past the flushed bytes, and two the
+    second agent refused as equivalents, a cut chain's row 0 in use and its row at −1 carried into a rebuilt index;
+  - 3 classed equivalent, accepted by the second agent: the hybrid stream and the relocated state of the first section,
+    which a file not rebuilt never has, and an empty source, which `Open` refuses.
+- **Filed.** [#647] under M03: an update raised to 2.0 does not carry `/Info` into XMP, nor keep the two in step in
+  1.7, as slice 8's full rewrite does — found merging with it.
+
 ## 2026-12-07 — The per-entry metadata rule's debt ([#648])
 
 - **Delivered.** `MetadataPlanner` reports where the caller's two edits disagree: a packet property rewritten into a form
@@ -3294,6 +3332,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#602]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/602
 [#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
 [#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639
+[#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#643]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/643
 [#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
+[#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#648]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/648
