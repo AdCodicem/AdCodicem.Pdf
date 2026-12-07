@@ -111,7 +111,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         // Where a revision may be written — a change to append, or a version the caller asks for —, the numbers the file names
         // are scanned first, in a walk of their own, as AddObject scans them: what the revision numbers its own objects above.
-        var named = document.Changes is { IsEmpty: false } || options.Version is not null ? document.HighestNamedNumber() : 0;
+        var named = document.Changes is { IsEmpty: false } || options.Version is not null ? document.GetNamedNumbers() : new NamedNumbers(0);
 
         // One of the library's walks, as a full rewrite is: an object read again — the catalog, a stream's data — decodes the
         // object streams the reader let go under the same bound.
@@ -173,7 +173,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     }
 
     private static async ValueTask<PdfSaveResult> UpdateWalked(
-        PdfDocument document, Stream output, PdfSaveOptions options, long named, byte[] buffer, bool async, CancellationToken cancellationToken)
+        PdfDocument document, Stream output, PdfSaveOptions options, NamedNumbers named, byte[] buffer, bool async, CancellationToken cancellationToken)
     {
         var reader = document.Reader;
         var cuts = reader.WalkCuts;
@@ -258,7 +258,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             stream,
             lineFeed,
             size,
-            Math.Max(size, named + 1L));
+            Math.Max(size, named.Highest + 1L),
+            named);
 
         if (raise && !raiseReported)
         {
@@ -388,7 +389,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// <summary>
     /// One above the highest number any section of the file defines — the index holds what each gave, free entries included —
     /// or the change set records: the revision's <c>/Size</c>, unless it reserves a number past it. Its own objects are
-    /// numbered above every number the file names (<see cref="PdfDocument.HighestNamedNumber"/>), which may be higher: the
+    /// numbered above every number the file names (<see cref="PdfDocument.GetNamedNumbers"/>), which may be higher: the
     /// numbers between stay undefined.
     /// </summary>
     private static long Size(PdfFileReader reader, PdfChangeSet? changes)

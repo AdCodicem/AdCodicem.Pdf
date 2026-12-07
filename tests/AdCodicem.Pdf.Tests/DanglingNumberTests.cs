@@ -361,10 +361,11 @@ public sealed class DanglingNumberTests
     }
 
     [Fact]
-    public void A_trailers_size_past_every_object_number_leaves_none_to_give()
+    public void A_change_at_the_last_object_number_leaves_none_to_give()
     {
-        var text = Text(Small()).Replace("/Size 5", "/Size 2147483649", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        // A huge number the file names is left out (#662): only the caller's own can take the last number.
+        using var document = PdfDocument.Open(Small());
+        document.SetObject(new PdfObjectId(int.MaxValue), PdfNull.Instance);
         var value = new PdfDictionary();
         value.Set(PdfName.Get("Extra"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("abc"u8.ToArray())));
         document.SetObject(new PdfObjectId(4), value);
