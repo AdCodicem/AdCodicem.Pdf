@@ -40,14 +40,19 @@ public sealed class CrossReferenceOutputTests
         result.Diagnostics.Should().BeEmpty();
     }
 
-    [Fact]
-    public void Auto_writes_a_stream_after_a_hybrid_file_and_never_a_hybrid_one()
+    [Theory]
+    [InlineData("documents/invoice/word-invoice-fr.pdf", true)]
+    [InlineData("documents/report/qpdf-objstm-report.pdf", true)]
+    [InlineData("vendor/uk-ogl/pdfmaker10-word-dh-care-bill-factsheet.pdf", true)]
+    [InlineData("vendor/us-federal/indesign-irs-pub1-russian.pdf", false)]
+    [InlineData("documents/invoice/libreoffice-invoice-fr.pdf", false)]
+    public void Auto_follows_the_newest_section_of_corpus_files_and_never_writes_a_hybrid_one(string file, bool stream)
     {
-        var file = "documents/invoice/word-invoice-fr.pdf";
+        // A hybrid Word file, qpdf's and PDFMaker's streams, InDesign's plain table over a hybrid index, LibreOffice's table.
         var (sections, compressed, _) = Rewrite(Corpus.Read(file));
 
-        sections.Should().Be(XRefSectionKind.Stream);
-        compressed.Should().BeGreaterThan(0);
+        sections.Should().Be(stream ? XRefSectionKind.Stream : XRefSectionKind.Table);
+        (compressed > 0).Should().Be(stream);
     }
 
     [Fact]
@@ -99,6 +104,7 @@ public sealed class CrossReferenceOutputTests
     [InlineData("""<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1" pdfaid:conformance="B"/>""")]
     [InlineData("""<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part> 1 </pdfaid:part><pdfaid:conformance>A</pdfaid:conformance></rdf:Description>""")]
     [InlineData("""<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"><broken>""")]
+    [InlineData("""<rdf:Description rdf:about=""><broken></rdf:Description><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"/>""")]
     public void A_pdf_a_1_document_read_with_a_stream_is_written_with_a_table_and_no_object_stream(string description)
     {
         var bytes = WithMetadata(description).BuildWithXRefStream(1, compressedObjects: [2, 3]);
@@ -133,7 +139,6 @@ public sealed class CrossReferenceOutputTests
     [InlineData("""<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="one"/>""")]
     [InlineData("""<rdf:Description rdf:about="" xmlns:pdfaid="http://example.com/not-pdfa/" pdfaid:part="1"/>""")]
     [InlineData("""<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part><b>1</b></pdfaid:part></rdf:Description>""")]
-    [InlineData("""<rdf:Description rdf:about=""><broken></rdf:Description><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"/>""")]
     public void A_document_claiming_another_part_or_nothing_readable_follows_its_input(string description)
     {
         var (sections, _, result) = Rewrite(WithMetadata(description).BuildWithXRefStream(1, compressedObjects: [2, 3]));
@@ -143,16 +148,64 @@ public sealed class CrossReferenceOutputTests
     }
 
     [Theory]
-    [InlineData("""<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;"><!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">]><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1" pdfaid:conformance="&lol3;"/></rdf:RDF></x:xmpmeta>""")]
-    [InlineData("""<?xml version="1.0"?><!DOCTYPE x [<!ENTITY part SYSTEM "file:///etc/hostname">]><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="&part;"/></rdf:RDF></x:xmpmeta>""")]
-    public void A_packet_with_a_dtd_claims_nothing_and_is_never_expanded(string packet)
+    [InlineData("""<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;"><!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">]><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1" pdfaid:conformance="&lol3;"/></rdf:RDF></x:xmpmeta>""", true)]
+    [InlineData("""<?xml version="1.0"?><!DOCTYPE x [<!ENTITY part SYSTEM "file:///etc/hostname">]><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="&part;"/></rdf:RDF></x:xmpmeta>""", false)]
+    public void A_packet_with_a_dtd_is_read_as_written_never_expanded_nor_fetched(string packet, bool claims)
     {
         var bytes = Minimal("/Metadata 4 0 R").Stream(4, "/Type /Metadata /Subtype /XML", packet).BuildWithXRefStream(1, compressedObjects: [2, 3]);
 
         var (sections, _, result) = Rewrite(bytes);
 
-        sections.Should().Be(XRefSectionKind.Stream, "a packet that does not parse claims nothing");
+        sections.Should().Be(claims ? XRefSectionKind.Table : XRefSectionKind.Stream, "a claim written as a number is read, and an entity is no number");
         result.Diagnostics.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("\x0B control character", "<dc:title>a\u000Bb</dc:title>", false)]
+    [InlineData("Latin-1 byte", "<dc:title>caf\u00E9</dc:title>", false)]
+    [InlineData("undeclared entity", "<dc:title>a&nbsp;b</dc:title>", false)]
+    [InlineData("NUL in the xpacket instruction", "", true)]
+    public void A_packet_xml_refuses_still_gives_its_claim(string shape, string before, bool nul)
+    {
+        var text = (nul ? "<?xpacket begin=\"\0\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>" : "  <?xml version=\"1.0\"?>") + PdfAPrefix
+            + "<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">" + before + "</rdf:Description>"
+            + "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>1</pdfaid:part></rdf:Description>" + PdfASuffix;
+
+        PdfAClaim.Part(Encoding.Latin1.GetBytes(text)).Should().Be(1, $"a packet with a {shape} still claims PDF/A-1");
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void A_utf_16_packet_gives_its_claim(bool bigEndian, bool byteOrderMark)
+    {
+        var text = PdfAPrefix + """<rdf:Description rdf:about="" xmlns:id="http://www.aiim.org/pdfa/ns/id/" id:part = '1'/>""" + PdfASuffix;
+        var encoding = new UnicodeEncoding(bigEndian, byteOrderMark);
+
+        PdfAClaim.Part([.. encoding.GetPreamble(), .. encoding.GetBytes(text)]).Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("""<x xmlns:p="http://www.aiim.org/pdfa/ns/id/"><p:partial>1</p:partial><xp:part>1</xp:part><p:part/></x>""")]
+    [InlineData("""<x xmlns:p="http://www.aiim.org/pdfa/ns/id/"></p:part><p:part>12345</p:part><p:part>1""")]
+    [InlineData("""<x xmlns:p="http://www.aiim.org/pdfa/ns/id/" p:part="1>""")]
+    [InlineData("""<x p:part="1">http://www.aiim.org/pdfa/ns/id/ xmlns="http://www.aiim.org/pdfa/ns/id/" xmlns:="http://www.aiim.org/pdfa/ns/id/"</x>""")]
+    [InlineData("""<x xmlns:p="http://www.aiim.org/pdfa/ns/id/" p:part"1"/>""")]
+    public void Only_the_property_under_a_bound_prefix_given_a_number_is_a_claim(string packet)
+    {
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(0);
+    }
+
+    [Fact]
+    public void The_claim_is_looked_for_under_sixteen_bindings_at_most()
+    {
+        static string Bindings(int count) => string.Concat(Enumerable.Range(0, count).Select(i => $"<d xmlns:p{i}=\"http://www.aiim.org/pdfa/ns/id/\"/>"));
+        const string Last = """<d xmlns:last="http://www.aiim.org/pdfa/ns/id/" last:part="1"/>""";
+
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(Bindings(16) + Last)).Should().Be(0);
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(Bindings(15) + Last)).Should().Be(1);
     }
 
     [Fact]

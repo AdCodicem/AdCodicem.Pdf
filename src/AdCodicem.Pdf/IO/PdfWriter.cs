@@ -37,7 +37,8 @@ namespace AdCodicem.Pdf.IO;
 /// </para>
 /// <para>
 /// Its memory is the buffer and one offset of 8 bytes per object reserved: 8 MB for a file of a million objects, which the
-/// cross-reference table needs whatever writes it. An exception thrown once an object's first byte is written, or one the
+/// cross-reference table needs whatever writes it. Object streams add the group's buffer and the buffer an object stream or
+/// the cross-reference stream is compressed into, the second as large as the compressed rows. An exception thrown once an object's first byte is written, or one the
 /// stream throws as it is given bytes, leaves the output unfinished: every later call but <see cref="Dispose"/> refuses,
 /// and what was written is to be discarded.
 /// </para>
@@ -159,8 +160,8 @@ internal sealed class PdfWriter : IDisposable
     /// <paramref name="objectStreams"/> is asked without <paramref name="crossReferenceStream"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="maxDepth"/> is less than 1, or <paramref name="origin"/> is negative or past
-    /// <see cref="MaxTableOffset"/>.
+    /// <paramref name="maxDepth"/> is less than 1, or <paramref name="origin"/> is negative, or past
+    /// <see cref="MaxTableOffset"/> for a writer of a classic table.
     /// </exception>
     public PdfWriter(
         Stream output,
@@ -174,7 +175,12 @@ internal sealed class PdfWriter : IDisposable
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(version);
         ArgumentOutOfRangeException.ThrowIfNegative(origin);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(origin, MaxTableOffset);
+
+        // A cross-reference stream's offsets are as wide as they need: only a classic table's ten digits bound the origin.
+        if (!crossReferenceStream)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(origin, MaxTableOffset);
+        }
 
         if (!output.CanWrite)
         {
@@ -599,6 +605,7 @@ internal sealed class PdfWriter : IDisposable
             _output.Write(group.From(start));
             _output.Write("endobj\n"u8);
             group.Truncate(start);
+            group.Shrink();
         }
         else
         {

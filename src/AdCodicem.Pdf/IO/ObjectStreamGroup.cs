@@ -41,6 +41,9 @@ internal sealed class ObjectStreamGroup : IBufferWriter<byte>, IDisposable
     /// <summary>Gets where the next object's bytes start: the length of what the group's objects hold.</summary>
     public int Length { get; private set; }
 
+    /// <summary>Gets how many bytes the buffer holds before it grows.</summary>
+    public int Capacity => Buffer.Length;
+
     /// <summary>Gets the number of the object at <paramref name="index"/>.</summary>
     public int NumberAt(int index) => _numbers[index];
 
@@ -62,6 +65,25 @@ internal sealed class ObjectStreamGroup : IBufferWriter<byte>, IDisposable
 
     /// <summary>Drops what was serialized from <paramref name="start"/> to the end, and keeps the group's objects.</summary>
     public void Truncate(int start) => Length = start;
+
+    /// <summary>
+    /// Gives back a buffer an object larger than a group grew, for one of a group's size holding what the group holds: what
+    /// the save holds past its turn is a group, not its largest object.
+    /// </summary>
+    public void Shrink()
+    {
+        var buffer = Buffer;
+
+        if (buffer.Length <= 2 * MaxDecodedLength)
+        {
+            return;
+        }
+
+        var smaller = ArrayPool<byte>.Shared.Rent(Math.Max(Length, MaxDecodedLength));
+        buffer.AsSpan(0, Length).CopyTo(smaller);
+        ArrayPool<byte>.Shared.Return(buffer);
+        _buffer = smaller;
+    }
 
     /// <summary>Takes the object <paramref name="number"/>, serialized from <paramref name="start"/> to the end, into the group.</summary>
     public void Add(int number, int start)
@@ -165,6 +187,13 @@ internal sealed class ObjectStreamGroup : IBufferWriter<byte>, IDisposable
 
         if (buffer.Length - Length < size)
         {
+            // An object no array holds, which no file's object reaches under the reader's limits, is refused rather than
+            // given less room than asked.
+            if ((long)Length + size > Array.MaxLength)
+            {
+                throw new Diagnostics.PdfWriteException("An object serializes to more bytes than an array holds: no object stream, and no object of its own, can be built from it.");
+            }
+
             // The buffer doubles, as far as an array goes: an object larger than a group, written on its own all the same,
             // is held whole until it is, as the reader holds it whole once parsed.
             var wanted = Math.Max((long)Length + size, 2L * buffer.Length);
