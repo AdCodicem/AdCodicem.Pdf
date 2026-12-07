@@ -129,7 +129,10 @@ internal sealed class PdfWriter : IDisposable
     /// </summary>
     private MemoryStream? _compressed;
 
-    /// <summary>The offset of each object written, by number; -1 for one reserved and not yet written.</summary>
+    /// <summary>
+    /// The offset of each object written, by number; <see cref="Reserved"/> for one reserved and not yet written,
+    /// <see cref="Grouped"/> for one in the group, and from <see cref="FirstCompressed"/> down one written in an object stream.
+    /// </summary>
     private long[] _offsets = new long[64];
 
     private int _reserved;

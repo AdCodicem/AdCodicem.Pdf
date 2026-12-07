@@ -63,6 +63,10 @@ public sealed class CrossReferenceOutputTests
 
         Rewrite(BreakStartXRef(streams)).Sections.Should().Be(XRefSectionKind.Stream);
         Rewrite(BreakStartXRef(table)).Sections.Should().Be(XRefSectionKind.Table);
+
+        // Cut before its cross-reference stream: the scan finds none, and the object stream's members say what the file was.
+        var cut = Encoding.Latin1.GetString(streams).LastIndexOf(" 0 obj\n<< /Type /XRef", StringComparison.Ordinal);
+        Rewrite(streams[..(cut - 1)]).Sections.Should().Be(XRefSectionKind.Stream);
     }
 
     [Fact]
@@ -219,9 +223,9 @@ public sealed class CrossReferenceOutputTests
     [Fact]
     public void A_signature_dictionary_and_a_stream_stay_out_of_object_streams()
     {
-        var bytes = Minimal("/AcroForm << /Fields [4 0 R] >> /Extra [6 0 R 7 0 R]")
+        var bytes = Minimal("/AcroForm << /Fields [4 0 R] >> /Extra [6 0 R 7 0 R 8 0 R]")
             .WithObject(4, "<< /FT /Sig /T (Signature1) /V 5 0 R >>")
-            .WithObject(5, "<< /Type /Sig /ByteRange [0 10 20 30] /Contents <00> >>")
+            .WithObject(5, "<< /Type /Sig /Contents <00> >>")
             .WithObject(6, "<< /Type /DocTimeStamp /Contents <00> >>")
             .WithObject(7, "<< /ByteRange [0 1 2 3] >>")
             .Stream(8, "", "0 0 m")
@@ -239,6 +243,7 @@ public sealed class CrossReferenceOutputTests
         Kind(written, signature.Id).Should().Be(XRefEntryKind.Regular, "a /Sig dictionary keeps its /Contents at a byte position");
         Kind(written, ((PdfReference)extra[0]).Id).Should().Be(XRefEntryKind.Regular, "so does a /DocTimeStamp");
         Kind(written, ((PdfReference)extra[1]).Id).Should().Be(XRefEntryKind.Regular, "so does a dictionary giving a /ByteRange");
+        Kind(written, ((PdfReference)extra[2]).Id).Should().Be(XRefEntryKind.Regular, "a stream is never in an object stream");
         written.Diagnostics.Should().BeEmpty();
     }
 
