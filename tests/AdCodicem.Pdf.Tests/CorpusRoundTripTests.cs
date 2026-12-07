@@ -6,7 +6,9 @@ namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
 /// Every committed document neither encrypted nor unsupported, rewritten in full and read back: sound, the same pages, the
-/// same object graph, and the same bytes from one save to the next (M03, slice 3).
+/// same object graph, and the same bytes from one save to the next (M03, slice 3) — with the cross-reference section
+/// <see cref="PdfCrossReferenceFormat.Auto"/> chooses and with the other, a stream with object streams or a table without
+/// (slice 4).
 /// </summary>
 public sealed class CorpusRoundTripTests
 {
@@ -19,15 +21,82 @@ public sealed class CorpusRoundTripTests
     {
         var entry = Corpus.Get(file);
         using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
-        var output = new MemoryStream();
 
-        var signed = IsSigned(entry);
-        if (signed)
+        if (IsSigned(entry))
         {
             FluentActions.Invoking(() => original.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>($"{entry.Name} is signed and a full rewrite is refused by default");
         }
 
-        var result = original.Save(output, signed ? Invalidating : new PdfSaveOptions());
+        AssertRoundTrip(entry, original, new PdfSaveOptions());
+    }
+
+    [Theory]
+    [MemberData(nameof(RewritableDocuments))]
+    public void Every_document_survives_a_full_rewrite_in_the_format_auto_does_not_choose(string file)
+    {
+        var entry = Corpus.Get(file);
+        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+
+        AssertRoundTrip(entry, original, Other(original));
+    }
+
+    [Theory]
+    [MemberData(nameof(RewritableDocuments))]
+    public void Rewriting_is_deterministic_and_a_fixed_point(string file)
+    {
+        var entry = Corpus.Get(file);
+        var options = CorpusReadingTests.OptionsFor(entry);
+        PdfSaveOptions other;
+
+        using (var original = PdfDocument.Open(Corpus.Read(file), options))
+        {
+            other = Other(original);
+        }
+
+        foreach (var save in (PdfSaveOptions[])[Invalidating, other])
+        {
+            var first = Rewrite(Corpus.Read(file), options, save);
+            var second = Rewrite(Corpus.Read(file), options, save);
+            var small = Rewrite(Corpus.Read(file), options with { ObjectCacheCapacity = 64 }, save);
+            var again = Rewrite(first, options, save);
+
+            second.Should().Equal(first, $"two saves of {entry.Name} write the same bytes ({save.CrossReference})");
+            small.Should().Equal(first, $"a reader cache of 64 objects gives the bytes the default gives for {entry.Name} ({save.CrossReference})");
+            again.Should().Equal(first, $"saving {entry.Name} rewritten writes the same bytes again ({save.CrossReference})");
+        }
+    }
+
+    public static TheoryData<string> ClaimingPdfA =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable && document.Expect.ClaimsConformance?.StartsWith("PDF/A-", StringComparison.Ordinal) == true)];
+
+    [Theory]
+    [MemberData(nameof(ClaimingPdfA))]
+    public void A_pdf_a_1_document_is_written_with_a_table_and_no_object_stream_and_its_claim_read_as_veraPDF_reads_it(string file)
+    {
+        var entry = Corpus.Get(file);
+        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        var part = entry.Expect.ClaimsConformance![6] - '0';
+
+        PdfAClaim.Part(original.Catalog!).Should().Be(part, $"{entry.Name} claims {entry.Expect.ClaimsConformance}");
+
+        var result = original.Save(Stream.Null, Invalidating);
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse();
+
+        if (part == 1)
+        {
+            result.CrossReference.Should().Be(new CrossReferencePlan(Stream: false, ObjectStreams: false), $"{entry.Name} claims PDF/A-1");
+        }
+    }
+
+    /// <summary>
+    /// Saves <paramref name="original"/> with <paramref name="options"/>, invalidating its signatures if it is signed, and
+    /// reads the output back: sound, the same pages, the same graph, with the section the save says it wrote.
+    /// </summary>
+    private static void AssertRoundTrip(CorpusDocument entry, PdfDocument original, PdfSaveOptions options)
+    {
+        var output = new MemoryStream();
+        var signed = IsSigned(entry);
+        var result = original.Save(output, options with { AllowInvalidatingSignatures = signed });
 
         result.Mode.Should().Be(PdfSaveMode.FullRewrite);
         result.BytesWritten.Should().Be(output.Length);
@@ -43,21 +112,20 @@ public sealed class CorpusRoundTripTests
             .Should().BeNull($"{entry.Name} keeps its object graph");
         rewritten.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("xref.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("syntax.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("header.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("trailer.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("stream.length-", StringComparison.Ordinal))
             .Should().BeEmpty($"{entry.Name} rewritten, every object read, reads with no cross-reference, syntax or stream length diagnostic");
+
+        var sections = rewritten.Reader.Structure.Sections;
+        sections.Should().ContainSingle($"{entry.Name} rewritten has one section");
+        sections[0].Kind.Should().Be(result.CrossReference.Stream ? IO.XRef.XRefSectionKind.Stream : IO.XRef.XRefSectionKind.Table, $"{entry.Name} is written with the section the save chose");
+        rewritten.Reader.Index.Any(row => row.Value.Kind == IO.XRef.XRefEntryKind.Compressed).Should().Be(result.CrossReference.ObjectStreams, $"{entry.Name} has object streams when the save chose them");
     }
 
-    [Theory]
-    [MemberData(nameof(RewritableDocuments))]
-    public void Rewriting_is_deterministic_and_a_fixed_point(string file)
+    /// <summary>The cross-reference output <see cref="PdfCrossReferenceFormat.Auto"/> does not choose for <paramref name="document"/>.</summary>
+    private static PdfSaveOptions Other(PdfDocument document)
     {
-        var entry = Corpus.Get(file);
-        var first = Rewrite(Corpus.Read(file), CorpusReadingTests.OptionsFor(entry));
-        var second = Rewrite(Corpus.Read(file), CorpusReadingTests.OptionsFor(entry));
-        var small = Rewrite(Corpus.Read(file), CorpusReadingTests.OptionsFor(entry) with { ObjectCacheCapacity = 64 });
-        var again = Rewrite(first, CorpusReadingTests.OptionsFor(entry));
-
-        second.Should().Equal(first, $"two saves of {entry.Name} write the same bytes");
-        small.Should().Equal(first, $"a reader cache of 64 objects gives the bytes the default gives for {entry.Name}");
-        again.Should().Equal(first, $"saving {entry.Name} rewritten writes the same bytes again");
+        var chosen = document.Save(Stream.Null, Invalidating).CrossReference;
+        return chosen.Stream
+            ? Invalidating with { CrossReference = PdfCrossReferenceFormat.Table, ObjectStreams = PdfObjectStreamMode.Never }
+            : Invalidating with { CrossReference = PdfCrossReferenceFormat.Stream, ObjectStreams = PdfObjectStreamMode.Generate };
     }
 
     private static PdfSaveOptions Invalidating { get; } = new() { AllowInvalidatingSignatures = true };
@@ -73,11 +141,11 @@ public sealed class CorpusRoundTripTests
     private static bool IsSigned(CorpusDocument entry) =>
         entry.Features.Any(SignedFeatures.Contains) && !entry.Features.Contains("ur-signature-without-byterange");
 
-    private static byte[] Rewrite(byte[] bytes, PdfReaderOptions options)
+    private static byte[] Rewrite(byte[] bytes, PdfReaderOptions options, PdfSaveOptions save)
     {
         using var document = PdfDocument.Open(bytes, options);
         var output = new MemoryStream();
-        _ = document.Save(output, Invalidating);
+        _ = document.Save(output, save);
         return output.ToArray();
     }
 }
