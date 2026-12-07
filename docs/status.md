@@ -69,6 +69,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
   when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
   [#635] under M05, a cut hybrid file read through its pre-1.5 table, and its mutation step [#639] under M23.
+  Slice 6 ([#604]) is done, reviewed, in its pull request: `PdfSaveMode.Incremental` copies the file byte for byte and
+  appends the change set — objects under their own numbers and generations, removed ones as free entries of raised
+  generation, a section of the newest section's kind whose `/Prev` names it where the reader read it, `/Size` from the
+  sections, the permanent identifier kept and the changing one hashed from the previous one, offsets in the header's
+  frame —; an empty change set writes the input as it is; the version is raised through the catalog's `/Version`, slice
+  7's remainder; a rebuilt index gets a section listing every object, without `/Prev`. The revision is held whole in
+  `PdfWriter.ForRevision`'s buffer, patchable until committed (ADR 18). An update keeps signatures and refuses none
+  (ADR 60 amended). Over the 150 committed documents neither encrypted nor unsupported, qpdf reports nothing it did not
+  report on the original, pyHanko gives every signature `ENTIRE_REVISION` and `pdfsig` the same verdicts and ranges
+  (checked here by hand; CI runs the referees).
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1679,3 +1689,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
 [#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630
 [#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639
+[#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
