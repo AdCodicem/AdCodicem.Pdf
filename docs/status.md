@@ -68,7 +68,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   Slice 4 ([#602]) is done, reviewed, in its pull request: `PdfSaveOptions.CrossReference` and
   `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
   when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
-  [#635] under M05: a cut hybrid file read through its pre-1.5 table.
+  [#635] under M05, a cut hybrid file read through its pre-1.5 table, and its mutation step [#639] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1678,3 +1678,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
 [#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
 [#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630
+[#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639

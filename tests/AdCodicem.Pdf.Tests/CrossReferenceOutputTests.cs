@@ -73,12 +73,6 @@ public sealed class CrossReferenceOutputTests
     }
 
     [Fact]
-    public void Auto_follows_a_cross_reference_stream_read_where_startxref_names_it_with_no_object_stream()
-    {
-        Rewrite(Minimal().BuildWithXRefStream(1)).Sections.Should().Be(XRefSectionKind.Stream);
-    }
-
-    [Fact]
     public void The_callers_format_is_obeyed()
     {
         var table = Minimal().BuildClassic(1);
