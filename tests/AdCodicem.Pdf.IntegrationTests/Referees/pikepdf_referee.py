@@ -15,7 +15,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
 """
 
 import json
+import os
 import sys
+import tempfile
 
 import pikepdf
 
@@ -33,6 +35,26 @@ def is_null(value):
     return value is None or value._type_code == pikepdf.ObjectType.null
 
 
+def open_saying(path):
+    """Opens a document, with what qpdf printed on standard error while it opened it.
+
+    qpdf says some things about a file through its warnings, which get_warnings() returns, and some on standard error
+    alone: a page tree's kid that names no object is said there, the same kid naming an object whose value is null as a
+    warning. Both are what qpdf found wrong, and both count.
+    """
+    with tempfile.TemporaryFile() as captured:
+        saved = os.dup(2)
+        os.dup2(captured.fileno(), 2)
+        try:
+            pdf = pikepdf.open(path)
+        finally:
+            os.dup2(saved, 2)
+            os.close(saved)
+        captured.seek(0)
+        said = [line.strip() for line in captured.read().decode(errors="replace").splitlines() if line.strip()]
+    return pdf, said
+
+
 def kind(value):
     return value._type_code
 
@@ -46,7 +68,9 @@ def isomorphic(path_a, path_b, without_metadata=False):
     difference; a null is a null however it is reached. The walk keeps its own stack: a chain 100,000 objects long
     needs no recursion.
     """
-    with pikepdf.open(path_a) as a, pikepdf.open(path_b) as b:
+    a, said_a = open_saying(path_a)
+    b, said_b = open_saying(path_b)
+    with a, b:
         answer = walk(a, b, without_metadata)
         # qpdf repairs what it can without failing — a table whose offsets are wrong is rebuilt, a stream's length
         # recovered —, and the graph it then serves may be the right one: what it had to repair is part of the answer,
@@ -55,8 +79,8 @@ def isomorphic(path_a, path_b, without_metadata=False):
         for pdf in (a, b):
             for _ in pdf.objects:
                 pass
-        answer["warningsA"] = a.get_warnings()
-        answer["warningsB"] = b.get_warnings()
+        answer["warningsA"] = said_a + a.get_warnings()
+        answer["warningsB"] = said_b + b.get_warnings()
         return answer
 
 
@@ -151,7 +175,8 @@ def difference(forward, where, reason):
 
 
 def describe(path):
-    with pikepdf.open(path) as pdf:
+    pdf, said = open_saying(path)
+    with pdf:
         properties = {}
         with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as metadata:
             for key in metadata:
@@ -161,7 +186,7 @@ def describe(path):
             "version": pdf.pdf_version,
             "extensionLevel": pdf.extension_level,
             "xmp": properties,
-            "warnings": pdf.get_warnings(),
+            "warnings": said + pdf.get_warnings(),
         }
 
 

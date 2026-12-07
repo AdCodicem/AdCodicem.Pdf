@@ -174,10 +174,11 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
         _ => 2,
     };
 
-    internal static int Warnings(string said) => WarningLine().Count(said);
+    /// <summary>The faults qpdf reports, warnings and errors: a rewrite may say as a warning what the original said as an error.</summary>
+    internal static int Warnings(string said) => FaultLine().Count(said);
 
-    [GeneratedRegex("WARNING", RegexOptions.CultureInvariant)]
-    private static partial Regex WarningLine();
+    [GeneratedRegex("WARNING|ERROR:", RegexOptions.CultureInvariant)]
+    private static partial Regex FaultLine();
 
     [GeneratedRegex("xref|reconstruct|damaged|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     internal static partial Regex StructuralComplaint();

@@ -49,6 +49,10 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
             }
         }
 
+        // A rewrite keeps the page tree or the catalog pikepdf could not find in the original: then it cannot read either.
+        var unreadableWritten = unreadable is null ? null : await _pikepdf.CannotReadAsync(written);
+        Assert.SkipWhen(unreadableWritten is not null, $"pikepdf cannot read {file} nor its rewrite: {unreadableWritten}");
+
         var description = await _pikepdf.DescribeAsync(written);
         description.Version.Should().Be("2.0");
 
