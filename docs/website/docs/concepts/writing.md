@@ -1,7 +1,7 @@
 ---
 title: Writing
 sidebar_position: 5
-description: How a save writes a document — forward only, renumbered, deterministic —, why it reports what it changes rather than refuse or hide it, and what it holds in memory while it writes.
+description: How a save writes a document — a full rewrite or an incremental update, forward only, deterministic —, why it reports what it changes rather than refuse or hide it, and what it holds in memory while it writes.
 ---
 
 # Writing
@@ -22,12 +22,27 @@ that failed to decode in the input fails alike in the output, and a stream comes
 What a rewrite cannot carry over, it says. An object nothing refers to is left out; a reference to an object the
 document does not hold is written null; a linearized file is not linearized any more; a version the document needs
 raises the one asked; in PDF 2.0 output, the document information dictionary's entries but its two dates move into the
-XMP packet, which 2.0 makes their authoritative form ([PDF versions](pdf-versions.md)). Each is a diagnostic of the result (`write.*`), never a silence: a caller who saves a document they
-did not write can see what the save changed. Three things a rewrite refuses outright rather than write: a document with
+XMP packet, which 2.0 makes their authoritative form ([PDF versions](pdf-versions.md)). Each is a diagnostic of the
+result (`write.*`), never a silence: a caller who saves a document they did not write can see what the save changed. Three things a rewrite refuses outright rather than write: a document with
 no catalog, since the file would open in no reader; an encrypted document, whose strings and streams it cannot write back
 without the file key; and a signed one, whose signatures a new file breaks — unless the caller insists, and then each
 broken signature is reported
 ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)).
+
+## An incremental update
+
+An incremental update leaves the file as it is and appends the edits after it: the objects the change set holds, under
+their own numbers, a free entry for each removed one, and a cross-reference section of the newest section's kind whose
+`/Prev` leads back to the file's. The original bytes come first, untouched, which is what keeps a signature valid: each
+still covers the bytes it signed, and a viewer shows the edits as a later revision. An update with no edit writes the
+file back byte for byte.
+
+The two modes answer different needs. A rewrite gives a compact, sound file, and gives up the history and the
+signatures; an update keeps both, and carries whatever the file already held — its unused objects, its old revisions, its
+linearization, which every update leaves stale, as viewers expect. An update cannot change the header, so a version
+the edits need is raised through the catalog's `/Version`. It builds its revision whole before writing any byte, so
+that a refusal or a cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a
+time.
 
 ## Edits, and what reads them
 
@@ -57,6 +72,8 @@ Measured on the corpus's 1,000-page journal, 1.5 MB in 2,006 objects: beside the
 stands 181 KB above what the open document held before the save, and grows by less than 100 bytes between 10 % and 100 %
 of the output; the save allocates about 600 KB and takes about 3 ms. The test suite holds those figures to a budget
 (`CorpusRoundTripTests.Budgets`), and the benchmarks measure them (`WriterBenchmarks`).
+An incremental update of that journal, its `/Info` edited, holds about 2 KB over the open document and takes about
+0.1 ms: it holds the change set and the revision it appends, nothing of the file it copies.
 
 ## Asynchronous saving
 

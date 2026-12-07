@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -74,6 +75,32 @@ public sealed partial class CorpusRoundTripTests
             }
 
             fastest.Should().BeLessThan(Throughput, "a full rewrite of the journal stays within its throughput guard");
+        }
+
+        [Fact]
+        public void Updating_the_largest_document_holds_the_revision_and_one_buffer()
+        {
+            // An update holds the change set and the revision it appends, and copies the file through the 1 MB buffer: an /Info
+            // edit of the journal holds what its revision needs, at each checkpoint of the copy and of the revision: 2 KB on
+            // 2026-12-07, under the rewrite's ceiling.
+            using var document = PdfDocument.Open(Corpus.Read(CorpusReadingTests.LargestDocument));
+            var info = document.Info?.Clone() ?? new PdfDictionary();
+            info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));
+            document.SetInfo(info);
+            var options = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+
+            var total = document.Save(Stream.Null, options).BytesWritten;
+            var before = Retained();
+            var output = new CheckpointStream(total);
+
+            _ = document.Save(output, options);
+
+            output.Checkpoints.Should().HaveCount(3, "the output passed 10, 50 and 100 % of its length");
+
+            foreach (var checkpoint in output.Checkpoints)
+            {
+                (checkpoint - before).Should().BeLessThan(Ceiling, $"the update holds no more than its ceiling over the {before:N0} B retained before it");
+            }
         }
 
         /// <summary>

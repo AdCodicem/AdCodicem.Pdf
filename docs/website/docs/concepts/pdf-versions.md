@@ -96,10 +96,10 @@ changed an entry in both forms, XMP leads, and says so. A property left out of a
 from `/Info`: a new packet is rarely meant to drop the title. An entry no edit touched is given to the form that lacks it. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
 the two forms to agree.
 
-## What is still to come
+## An incremental update
 
-An incremental update, which cannot change the header, raises the version through the catalog's `/Version`; it arrives
-with M03's slice 6.
+An incremental update cannot change the header, which is among the bytes it copies: it raises the version through the
+catalog's `/Version`, written in the revision with the catalog, and the file reads as the later of the two.
 
 The minimum versions, the extensions' model and the codes a save reports are listed in the
 [PDF versions reference](../reference/pdf-versions.md).

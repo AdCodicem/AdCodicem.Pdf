@@ -23,6 +23,9 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// (<see cref="YieldingStream"/>): what an asynchronous save costs when the stream makes it wait, the continuations of the
 /// frames a wait suspends (#632). Over
 /// <c>stress/reportlab-journal-1000-pages</c>, they are the rewrite of the journal M03 holds to its budgets.
+/// <see cref="Update"/> and <see cref="UpdateAsync"/> append an incremental update to the same document, its <c>/Info</c>
+/// edited through the change set: the file copied a megabyte at a time, then the revision — M03's
+/// <c>UpdateTheJournal</c>.
 /// </para>
 /// </remarks>
 [MemoryDiagnoser]
@@ -42,6 +45,10 @@ public class WriterBenchmarks
     // A stream that keeps nothing, shared likewise: one save writes into it at a time.
     private static readonly YieldingStream Yielding = new();
     private PdfDocument? _document;
+    private PdfDocument? _edited;
+
+    // An update that appends the edit of /Info to the file.
+    private static readonly PdfSaveOptions Incremental = new() { Mode = PdfSaveMode.Incremental };
 
     [Params("stress/reportlab-journal-1000-pages", "invoice/word-print-driver-invoice-fr")]
     public string Document { get; set; } = string.Empty;
@@ -73,10 +80,27 @@ public class WriterBenchmarks
         _document = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
         _ = _document.Save(Stream.Null);
         _ = Yielding.Run(_document.SaveAsync(Yielding));
+
+        _edited = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
+        var info = _edited.Info?.Clone() ?? new PdfDictionary();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));
+        _edited.SetInfo(info);
+        _ = _edited.Save(Stream.Null, Incremental);
+        _ = Yielding.Run(_edited.SaveAsync(Yielding, Incremental));
     }
 
     [GlobalCleanup]
-    public void Cleanup() => _document?.Dispose();
+    public void Cleanup()
+    {
+        _document?.Dispose();
+        _edited?.Dispose();
+    }
+
+    [Benchmark(Description = "Update the document, its /Info edited")]
+    public long Update() => _edited!.Save(Stream.Null, Incremental).BytesWritten;
+
+    [Benchmark(Description = "Update the document asynchronously into a stream that yields")]
+    public long UpdateAsync() => Yielding.Run(_edited!.SaveAsync(Yielding, Incremental)).BytesWritten;
 
     [Benchmark(Description = "Rewrite the document")]
     public long Rewrite() => _document!.Save(Stream.Null).BytesWritten;

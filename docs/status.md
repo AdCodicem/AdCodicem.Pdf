@@ -93,6 +93,19 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   edits that disagree reported, a value the packet superseded said so, the file reads' guards and refusals as the save's.
   [#619] is done, reviewed, in [#645]: poppler's and MuPDF's answers carry what they repaired to give them
   (`RefereeAnswer`), a rewrite held to no more repair than its original; Renovate proposes veraPDF's tag and digest.
+  Slice 10 ([#608]), with [#632], is done, reviewed, in its pull request. Async methods are compiled for the runtime's own
+  suspension (ADR 56), which ignores `PoolingAsyncValueTaskMethodBuilder`: a wait a stream imposes costs a continuation
+  per frame on the stack, so `DocumentRewriter.WriteOne` is no longer asynchronous — about 63 bytes a wait instead of
+  107, as `WriterBenchmarks.RewriteAsync` measures over a stream that completes none of its writes at once.
+  `WriterBenchmarks.Rewrite` and `Update` over the journal are M03's `RewriteTheJournal` and `UpdateTheJournal`.
+  `CorpusRoundTripTests.Budgets` holds the journal's full rewrite flat, the retained heap measured inside the save at
+  10, 50 and 100 % of its output: 181 KB over the open document beside the pooled 1 MB copy buffer, under a ceiling of
+  512 KB, growing by 80 bytes at most against a budget of 1 MB; the fastest of five saves took 10 to 17 ms of the
+  thread's time against a guard of 60 ms, three times 20. The update of the journal holds 2 KB under the same ceiling;
+  over the remote corpus, the USGS map and the 1902 scan are copied within 31 KB and 253 KB, under 1 MB. The encrypted
+  documents and the one whose catalog no reader recovers are asserted refused. The round trip's graph leaves out the
+  metadata a 2.0 save rewrites, and the update's theory the document with no catalog: both failed over the remote
+  corpus once slices 6 and 8 merged.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -626,6 +639,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 | Rewriting in full, under a live token and a reporter | the same | 3.1 to 3.8 ms | 596 KB |
 | Rewriting in full through `SaveAsync`, every write of the stream completed later (`RewriteAsync`, [#632]) | the same, 24 waits | 3.1 to 3.4 ms | 598 KB, 599 KB before [#632] |
 | Rewriting in full, the same three ways | Word's invoice, one page | 141 to 199 µs | 9.9 KB; 11.0 KB through `SaveAsync` |
+| Appending an incremental update, `/Info` edited (`WriterBenchmarks.Update`, M03's `UpdateTheJournal`) | real ReportLab document, 1000 pages, 1.5 MB | 107 µs | 4.1 KB; 4.8 KB through `SaveAsync` |
 | Decoding a whole Flate content stream | 4 MB decoded, about 330 KB encoded | 8.3 ms | 13.1 MB |
 | Decoding the same stream without its checksum, or without its last five bytes | 4 MB decoded | 11.7 ms | 13.1 MB |
 | Decoding the same stream under a wrong checksum, kept whole | 4 MB decoded | 12.1 ms | 13.1 MB |
@@ -840,8 +854,9 @@ serialization ([#599]), done, reviewed, in [#614]; the referees the round trips 
 the writer ([#600]), done, reviewed, in [#624]; slice 3, the full rewrite ([#601]), with the change set's application
 ([#603]), done, reviewed, in [#636]; slice 7, the output version ([#605]), in [#637]; the save half of slice 9 ([#607]),
 in [#633]; slice 4, cross-reference streams and object streams ([#602]), in [#641]; [#634], operations started from
-inside another refused, in [#644]. Next, slice 6, the incremental update, and slice 8, PDF 2.0 output, then slice
-10 and the review.
+inside another refused, in [#644]; slice 6, the incremental update ([#604]), in [#646]; slice 8, PDF 2.0 output
+([#606]), in [#642]; slice 10, budgets, remote corpus and documentation ([#608], [#632]), in its pull request. Next, the
+milestone's adversarial review ([#609]), once every other issue filed under M03 is closed.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1719,3 +1734,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#641]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/641
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
+[#608]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/608
+[#646]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/646
+[#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
