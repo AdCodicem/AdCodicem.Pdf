@@ -7,6 +7,29 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — An update's metadata, as a full rewrite plans it ([#647], [#652])
+
+- **Delivered.** `UpdateWriter` plans the metadata through `MetadataPlanner`, as `DocumentRewriter` does: an update raised
+  to 2.0 carries `/Info` into XMP, and in 1.7 an edit of either form brings the other in step, with the same reports. The
+  packet is written in place of the stream the catalog names, or as a new object with the catalog written again to name
+  it; `/Info` as the change set's object for it — not one the caller removed, nor the catalog — or a new one, never the
+  file's, which another value may share.
+- **Chosen without asking.** An `/Info` left with nothing, or removed through `SetInfo(null)`, is written as an empty
+  dictionary: a revision's trailer without `/Info` lets a reader take the previous trailer's, which no other means short
+  of freeing a shared object prevents. A packet a `/Root` held by no object cannot name is not added, reported
+  (`write.metadata-not-moved`), rather than the update refused where it was accepted before.
+- **#652.** An empty `/Info` entry the caller left against a rewrite into a form not read is no disagreement; a date of a
+  byte order mark alone is not held; `ReadFilePacket`'s remarks name the object's read.
+- **Proved.** `UpdateMetadataTests`, one test a case; `CorpusIncrementalTests` holds every update's packet in step in 1.7
+  and every update raised to 2.0 carrying `/Info` into XMP (`CorpusVersionTests.CarriesMetadataInXmp`, shared).
+  Integration: pikepdf reads the update's `dc:title`; veraPDF upholds PDF/A-4 on the fixture updated in 2.0. Checked here
+  by hand over the 150 updatable documents in 1.7 and 2.0: qpdf reports nothing it did not on the original, pikepdf reads
+  the title in XMP.
+- **Review** (ADR 54): round 1 found a major — `SetInfo(null)` let the earlier trailer's `/Info` be read, out of step with
+  the packet — and three minors (a removed `/Info` number reused, `/Info` naming the catalog written over it, a direct
+  `/Root` throwing) and a nit, each fixed with a test.
+- **Mutation** (ADR 53): each fix's guard reverted, each mutant killed by its own test.
+
 ## 2026-12-07 — M03 slice 6: the incremental update ([#604])
 
 - **Delivered.** `PdfSaveMode.Incremental`, the one public addition, from the milestone's sketch. `UpdateWriter`
@@ -3337,3 +3360,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#648]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/648
+[#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
