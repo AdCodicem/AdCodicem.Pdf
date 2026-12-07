@@ -32,6 +32,7 @@ singleton. The document stays open, and belongs to one thread at a time, validat
 |---|---|
 | `ArgumentNullException` | The document is null |
 | `ObjectDisposedException` | The document was disposed |
+| `InvalidOperationException` | A save or another validation runs on the document, or it is reading an object or rebuilding its index: the validation was started before the task of a `SaveAsync` completed, or from a callback — a progress reporter, the output stream, the caller's source |
 | `PdfLimitExceededException` | Validation reached one of the document's [reader limits](reader-limits.md), and the document was opened with `ThrowOnLimit` |
 | `OperationCanceledException` | `cancellationToken` was canceled; the document stays as usable as before |
 

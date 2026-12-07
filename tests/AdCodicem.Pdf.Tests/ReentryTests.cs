@@ -1,0 +1,425 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// A save, a validation or a change started from inside an operation the document runs — from a progress reporter, the output
+/// stream or the source it calls — is refused (#634): it would read the document as the running operation left it, the
+/// change set aside, and take that operation's token and reporter.
+/// </summary>
+public sealed class ReentryTests
+{
+    private static readonly PdfName Marker = PdfName.Get("Marker");
+
+    [Fact]
+    public void A_save_started_from_a_validations_reporter_is_refused_and_the_validation_goes_on()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        Exception? refused = null;
+        var reporter = new Once(() => refused = Catch(() => document.Save(new MemoryStream())));
+
+        var report = new PdfValidator().Validate(document, reporter);
+
+        refused.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a validation is under way");
+        report.Should().BeEquivalentTo(new PdfValidator().Validate(document));
+    }
+
+    [Fact]
+    public void A_save_or_a_validation_started_from_a_saves_reporter_is_refused_and_the_save_goes_on()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        Exception? save = null;
+        Exception? validation = null;
+        var reporter = new Once(() =>
+        {
+            save = Catch(() => document.Save(new MemoryStream()));
+            validation = Catch(() => new PdfValidator().Validate(document));
+        });
+        var output = new MemoryStream();
+
+        _ = document.Save(output, progress: reporter);
+
+        save.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a save is under way");
+        validation.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("A validation cannot start while a save");
+        output.ToArray().Should().Equal(Saved(document));
+    }
+
+    [Fact]
+    public void A_change_or_a_save_started_from_an_incremental_updates_reporter_is_refused_and_the_update_goes_on()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));
+        document.SetInfo(info);
+        var update = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+        Exception? save = null;
+        Exception? change = null;
+        var reporter = new Once(() =>
+        {
+            save = Catch(() => document.Save(new MemoryStream(), update));
+            change = Catch(() => document.SetInfo(null));
+        });
+        var expected = new MemoryStream();
+        _ = document.Save(expected, update);
+        var output = new MemoryStream();
+
+        _ = document.Save(output, update, reporter);
+
+        save.Should().BeOfType<InvalidOperationException>();
+        change.Should().BeOfType<InvalidOperationException>();
+        output.ToArray().Should().Equal(expected.ToArray(), "the update writes the document as it began");
+    }
+
+    [Fact]
+    public void An_asynchronous_save_started_during_another_is_refused_at_the_call()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        Exception? refused = null;
+        ValueTask<PdfSaveResult> returned = default;
+        var reporter = new Once(() => refused = Catch(() => returned = document.SaveAsync(new MemoryStream())));
+
+        _ = document.Save(new MemoryStream(), progress: reporter);
+
+        refused.Should().BeOfType<InvalidOperationException>();
+        returned.Should().Be(default(ValueTask<PdfSaveResult>), "the call threw, returning no task");
+    }
+
+    [Fact]
+    public async Task A_save_started_from_the_output_stream_of_an_asynchronous_save_is_refused()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        Exception? refused = null;
+        var output = new CallingStream(() => refused = Catch(() => document.Save(new MemoryStream())));
+
+        _ = await document.SaveAsync(output);
+
+        refused.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a save is under way");
+        output.ToArray().Should().Equal(Saved(document));
+    }
+
+    [Fact]
+    public void A_save_to_a_path_started_during_another_is_refused_before_the_path_is_touched()
+    {
+        // The directory does not exist: a save that went as far as making its temporary file would fail on it instead.
+        using var document = PdfDocument.Open(Minimal());
+        var path = Path.Combine(Path.GetTempPath(), $"adcodicem-absent-{Guid.NewGuid():N}", "out.pdf");
+        Exception? refused = null;
+        var reporter = new Once(() => refused = Catch(() => document.Save(path)));
+
+        _ = document.Save(new MemoryStream(), progress: reporter);
+
+        refused.Should().BeOfType<InvalidOperationException>();
+        FluentActions.Invoking(() => document.Save(path)).Should().Throw<DirectoryNotFoundException>("outside another save, the same call reaches the path");
+    }
+
+    [Theory]
+    [InlineData("set")]
+    [InlineData("add")]
+    [InlineData("remove")]
+    [InlineData("info")]
+    public void A_change_made_during_a_save_is_refused_and_the_save_writes_the_document_as_it_began(string change)
+    {
+        // The first report comes before the first object is written: a change recorded then would be written.
+        using var document = PdfDocument.Open(Minimal());
+        var before = Saved(document);
+        Exception? refused = null;
+        var output = new MemoryStream();
+
+        _ = document.Save(output, progress: new Once(() => refused = Catch(() => Change(document, change))));
+
+        refused.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a save is under way");
+        output.ToArray().Should().Equal(before);
+        Unchanged(document, before);
+    }
+
+    [Fact]
+    public void A_change_made_from_the_output_stream_of_a_save_is_refused()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        var before = Saved(document);
+        Exception? refused = null;
+        var output = new CallingStream(() => refused = Catch(() => Change(document, "set")));
+
+        _ = document.Save(output);
+
+        refused.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a save is under way");
+        Unchanged(document, before);
+    }
+
+    [Fact]
+    public async Task A_document_whose_asynchronous_save_has_not_completed_refuses_a_change_a_save_and_a_validation()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        var before = Saved(document);
+        var output = new GatedStream();
+
+        var saving = document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken);
+
+        output.Reached.IsCompleted.Should().BeTrue("the save waits on the output's first write");
+        saving.IsCompleted.Should().BeFalse();
+        Catch(() => Change(document, "set")).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a save is under way");
+        Catch(() => document.Save(new MemoryStream())).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("A save cannot start while a save is under way");
+        Catch(() => new PdfValidator().Validate(document)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("A validation cannot start while a save is under way");
+
+        output.Release();
+        _ = await saving;
+
+        output.ToArray().Should().Equal(before);
+        _ = new PdfValidator().Validate(document);
+        Change(document, "set");
+        Text(Saved(document)).Should().Contain("/Marker 1");
+    }
+
+    [Fact]
+    public void A_document_whose_save_failed_saves_and_changes_again()
+    {
+        using var document = PdfDocument.Open(Minimal());
+
+        FluentActions.Invoking(() => document.Save(new FailingStream())).Should().Throw<IOException>();
+        FluentActions.Invoking(() => document.SaveAsync(new FailingStream()).AsTask().GetAwaiter().GetResult()).Should().Throw<IOException>();
+
+        Change(document, "set");
+        Text(Saved(document)).Should().Contain("/Marker 1");
+    }
+
+    [Fact]
+    public void A_change_made_from_a_validations_reporter_is_refused_and_the_validation_goes_on()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        var before = Saved(document);
+        var expected = new PdfValidator().Validate(document);
+        Exception? refused = null;
+        var reporter = new Once(() => refused = Catch(() => Change(document, "set")));
+
+        var report = new PdfValidator().Validate(document, reporter);
+
+        refused.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a validation is under way");
+        report.Should().BeEquivalentTo(expected);
+        Unchanged(document, before);
+    }
+
+    [Fact]
+    public void A_save_or_a_change_started_from_inside_a_read_of_the_source_is_refused()
+    {
+        using var source = new CallbackSource(Minimal());
+        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        Exception? save = null;
+        Exception? change = null;
+        source.OnNextRead = () =>
+        {
+            save = Catch(() => document.Save(new MemoryStream()));
+            change = Catch(() => Change(document, "add"));
+        };
+
+        _ = document.GetObject(new PdfObjectId(3));
+
+        save.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("A save cannot start while a read of the document is under way");
+        change.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a read of the document is under way");
+        document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance, "the refused addition was not recorded");
+    }
+
+    [Fact]
+    public void A_save_or_a_change_started_from_inside_the_read_a_first_change_makes_of_the_file_is_refused()
+    {
+        // The first change settles the index, reading the file alone: no object is loaded then, and no rebuild runs.
+        using var source = new CallbackSource(Minimal());
+        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        Exception? save = null;
+        Exception? change = null;
+        source.OnNextRead = () =>
+        {
+            save = Catch(() => document.Save(new MemoryStream()));
+            change = Catch(() => Change(document, "add"));
+        };
+
+        Change(document, "set");
+
+        save.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a read of the document");
+        change.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a read of the document");
+        Text(Saved(document)).Should().Contain("/Marker 1");
+        document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance, "the refused addition was not recorded");
+    }
+
+    [Fact]
+    public void A_save_or_a_change_started_from_inside_a_rebuild_run_outside_any_operation_is_refused()
+    {
+        // A validation canceled in its rebuild leaves it to what next describes the index, which runs it outside any
+        // operation and any read of an object.
+        using var source = new CallbackSource(CancellationTests.File("misplaced"));
+        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        using var cancellation = new CancellationTokenSource();
+        var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) => report.Stage == PdfProgressStage.Rebuilding);
+        FluentActions.Invoking(() => new PdfValidator().Validate(document, canceling, cancellation.Token)).Should().Throw<OperationCanceledException>();
+        Exception? save = null;
+        Exception? change = null;
+        source.OnNextRead = () =>
+        {
+            save = Catch(() => document.Save(new MemoryStream()));
+            change = Catch(() => Change(document, "add"));
+        };
+
+        _ = document.ObjectCount;
+
+        save.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a read of the document");
+        change.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a read of the document");
+        document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance, "the refused addition was not recorded");
+    }
+
+    private static byte[] Minimal() => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+        .BuildClassic(1);
+
+    private static void Change(PdfDocument document, string change)
+    {
+        switch (change)
+        {
+            case "set":
+                var catalog = document.Catalog!.Clone();
+                catalog.Set(Marker, PdfInteger.Create(1));
+                document.SetObject(new PdfObjectId(1), catalog);
+                break;
+            case "add":
+                _ = document.AddObject(PdfInteger.Create(1));
+                break;
+            case "remove":
+                document.RemoveObject(new PdfObjectId(3));
+                break;
+            default:
+                var info = new PdfDictionary();
+                info.Set(Marker, PdfInteger.Create(1));
+                document.SetInfo(info);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Asserts that no change was recorded: the document saves as <paramref name="before"/>, and no number past the file's
+    /// reads an object — a full rewrite leaves out an added object nothing refers to, which the bytes would not show.
+    /// </summary>
+    private static void Unchanged(PdfDocument document, byte[] before)
+    {
+        Saved(document).Should().Equal(before, "the refused change was not recorded");
+        document.GetObject(new PdfObjectId(4)).Should().BeSameAs(PdfNull.Instance, "the refused addition was not recorded");
+    }
+
+    private static byte[] Saved(PdfDocument document)
+    {
+        var output = new MemoryStream();
+        _ = document.Save(output);
+        return output.ToArray();
+    }
+
+    private static string Text(byte[] bytes) => System.Text.Encoding.Latin1.GetString(bytes);
+
+    private static Exception? Catch(Action action)
+    {
+        try
+        {
+            action();
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
+    }
+
+    /// <summary>A reporter that runs <paramref name="action"/> at its first report only.</summary>
+    private sealed class Once(Action action) : IProgress<PdfProgress>
+    {
+        private bool _done;
+
+        public void Report(PdfProgress value)
+        {
+            if (!_done)
+            {
+                _done = true;
+                action();
+            }
+        }
+    }
+
+    /// <summary>A stream that runs <paramref name="action"/> at its first write, whichever way it is written.</summary>
+    private sealed class CallingStream(Action action) : MemoryStream
+    {
+        private bool _done;
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Call();
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Call();
+            base.Write(buffer);
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Call();
+            return base.WriteAsync(buffer, cancellationToken);
+        }
+
+        private void Call()
+        {
+            if (!_done)
+            {
+                _done = true;
+                action();
+            }
+        }
+    }
+
+    /// <summary>A stream whose first asynchronous write or flush waits until <see cref="Release"/>.</summary>
+    private sealed class GatedStream : MemoryStream
+    {
+        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Reached => _reached.Task;
+
+        public void Release() => _gate.TrySetResult();
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Wait();
+            await base.WriteAsync(buffer, cancellationToken);
+        }
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await Wait();
+            await base.WriteAsync(buffer.AsMemory(offset, count), cancellationToken);
+        }
+
+        public override async Task FlushAsync(CancellationToken cancellationToken)
+        {
+            await Wait();
+            await base.FlushAsync(cancellationToken);
+        }
+
+        private Task Wait()
+        {
+            _ = _reached.TrySetResult();
+            return _gate.Task;
+        }
+    }
+
+    /// <summary>A stream whose every write fails.</summary>
+    private sealed class FailingStream : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("The output failed.");
+
+        public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("The output failed.");
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException(new IOException("The output failed."));
+    }
+}

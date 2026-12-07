@@ -70,6 +70,11 @@ public sealed partial class PdfDocument
     /// <see cref="PdfSaveOptions.CrossReference"/> and <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
+    /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
+    /// stream data.
+    /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
@@ -105,7 +110,7 @@ public sealed partial class PdfDocument
     /// The stream's synchronous <c>Write</c> is never called — which an ASP.NET Core response body refuses by default —: the
     /// bytes of each object are serialized synchronously into the save's buffer, and given to the stream between objects,
     /// and between the pieces of a stream's data, once the buffer holds 64 KB. Reading the document stays synchronous, as
-    /// every read of it is. The arguments and a disposed document are refused at the call, before the task is returned.
+    /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are refused at the call, before the task is returned.
     /// </remarks>
     /// <param name="output">The stream to write to.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
@@ -123,6 +128,11 @@ public sealed partial class PdfDocument
     /// <see cref="PdfSaveOptions.CrossReference"/> and <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
+    /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
+    /// stream data.
+    /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
@@ -206,6 +216,11 @@ public sealed partial class PdfDocument
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
+    /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
+    /// stream data.
+    /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
@@ -244,8 +259,9 @@ public sealed partial class PdfDocument
     /// <remarks>
     /// The file is written beside its place under a temporary name, and moved into place once whole, replacing a file there:
     /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was. The file written is a new one,
-    /// created as the process creates files: the permissions of a file it replaces are not carried over. The arguments, a disposed document
-    /// and a path that names the file the document reads are refused at the call, before the task is returned.
+    /// created as the process creates files: the permissions of a file it replaces are not carried over. The arguments, a disposed document,
+    /// a path that names the file the document reads and a save started while another operation runs on it are refused at the
+    /// call, before the task is returned.
     /// </remarks>
     /// <param name="path">The file to write.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
@@ -264,6 +280,11 @@ public sealed partial class PdfDocument
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
+    /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
+    /// stream data.
+    /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
@@ -294,13 +315,14 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    /// Refuses a path a save cannot write — empty, or the file the document reads —, and names the temporary file beside it
-    /// that the save writes first.
+    /// Refuses a path a save cannot write — empty, or the file the document reads —, and a save that cannot start, before any
+    /// file is made; names the temporary file beside the target that the save writes first.
     /// </summary>
     private string TemporaryBeside(string path, out string target)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ThrowIfDisposed();
+        ThrowIfBusy(SaveOperation);
 
         target = Path.GetFullPath(path);
 
