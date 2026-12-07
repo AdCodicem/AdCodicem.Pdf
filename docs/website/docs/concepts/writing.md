@@ -22,9 +22,10 @@ that failed to decode in the input fails alike in the output, and a stream comes
 What a rewrite cannot carry over, it says. An object nothing refers to is left out; a reference to an object the
 document does not hold is written null; a linearized file is not linearized any more; a version the document needs
 raises the one asked. Each is a diagnostic of the result (`write.*`), never a silence: a caller who saves a document they
-did not write can see what the save changed. Two things a rewrite refuses outright rather than break: an encrypted
-document, whose strings and streams it cannot write back without the file key, and a signed one, whose signatures a new
-file breaks — unless the caller insists, and then each broken signature is reported
+did not write can see what the save changed. Three things a rewrite refuses outright rather than write: a document with
+no catalog, since the file would open in no reader; an encrypted document, whose strings and streams it cannot write back
+without the file key; and a signed one, whose signatures a new file breaks — unless the caller insists, and then each
+broken signature is reported
 ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)).
 
 ## Edits, and what reads them
@@ -44,15 +45,16 @@ compresses the streams the writer makes — its cross-reference streams and obje
 
 ## Memory
 
-A full rewrite holds the reader's index and cache, the list of objects waiting to be written, the object being
-serialized, one object stream of at most 64 KB, one 1 MB buffer through which stream data is copied a piece at a time,
-the 64 KB output buffer, and the writer's offsets — 8 bytes for each object written, which the cross-reference section
-needs whatever writes it. Nothing grows with the pages written: a stream of 15 MB is copied in fifteen pieces through the
-same buffer.
+A full rewrite holds the reader's index and cache, the object being serialized, one object stream of at most 64 KB, one
+1 MB buffer through which stream data is copied a piece at a time, rented from the shared pool, and the 64 KB output
+buffer. What grows with the document is a few tens of bytes per object: the map from the file's object numbers to the
+written ones, the list of the objects to write, and the writer's offsets, 8 bytes each, which the cross-reference section
+needs whatever writes it. Nothing grows with the size of a stream or a page: a stream of 15 MB is copied in fifteen
+pieces through the same buffer.
 
-Measured on the corpus's 1,000-page journal, 1.5 MB in 2,006 objects: the retained heap stands 181 KB above what the
-open document held before the save, and grows by less than 100 bytes between 10 % and 100 % of the output; the save
-allocates about 600 KB and takes about 3 ms. The test suite holds those figures to a budget
+Measured on the corpus's 1,000-page journal, 1.5 MB in 2,006 objects: beside the pooled copy buffer, the retained heap
+stands 181 KB above what the open document held before the save, and grows by less than 100 bytes between 10 % and 100 %
+of the output; the save allocates about 600 KB and takes about 3 ms. The test suite holds those figures to a budget
 (`CorpusRoundTripTests.Budgets`), and the benchmarks measure them (`WriterBenchmarks`).
 
 ## Asynchronous saving
@@ -60,5 +62,5 @@ allocates about 600 KB and takes about 3 ms. The test suite holds those figures 
 `SaveAsync` serializes each object synchronously, as `Save` does, and gives the stream its bytes through `WriteAsync`
 between objects and between the pieces of a copied stream, 64 KB at a time — never through `Write`, which ASP.NET Core
 refuses by default. When the stream makes it wait, a network stream for instance, the save resumes where it stopped,
-for less than a hundred bytes each time; nothing else differs from a synchronous save, the bytes written included
+for about sixty bytes each time on average; nothing else differs from a synchronous save, the bytes written included
 ([Cancellation and progress](cancellation-and-progress.md)).

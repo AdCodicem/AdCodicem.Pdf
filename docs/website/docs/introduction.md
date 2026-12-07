@@ -70,8 +70,8 @@ use follows the complexity of a page rather than the size of a file.
 Indexing a thousand-page document costs **about 210 µs and 83 KB**. Reading every page of it afterwards costs
 3.7 ms and 1.7 MB. The gap between those two numbers is the whole design: opening a document does not read
 its content.
-Writing it back works the same way: a full rewrite of that document holds 181 KB more than the open document did, and that
-figure does not grow with the pages written ([Writing](concepts/writing.md#memory)).
+Writing it back works the same way: a full rewrite of that document holds 181 KB more than the open document did, beside a pooled
+1 MB copy buffer, and that figure does not grow with the pages written ([Writing](concepts/writing.md#memory)).
 
 ## Design commitments
 

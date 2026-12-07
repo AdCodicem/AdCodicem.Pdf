@@ -284,12 +284,13 @@ document of the corpus, committed and remote, but three kinds, which the manifes
   asserts every save of them refused, `PdfEncryptedException`, nothing written.
 - **Unsupported documents** (`expect.unsupported`), which the reader cannot open yet, each naming the milestone that will.
 - **Documents whose catalog no reader recovers** (`expect.catalogRecoverable: false`): a save refuses a document with no
-  catalog, since the file it would write opens in no reader, and the corpus tests that refusal instead.
+  catalog, since the file it would write opens in no reader, and
+  `CorpusRoundTripTests.Documents_whose_catalog_no_reader_recovers_are_refused` asserts that refusal instead.
 
 A signed document is rewritten with `AllowInvalidatingSignatures`, its broken signatures asserted reported; its default
 save is asserted refused. The remote documents join every round trip in the nightly `Remote corpus` job, which also
 holds the rewrite of a stream larger than the 1 MB copy buffer — the USGS map's image, the 1902 scan's JPEG 2000 plates —
-to a few buffers' memory (`CorpusRoundTripTests.Budgets`).
+to one buffer's memory (`CorpusRoundTripTests.Budgets`).
 
 ## How a milestone is accepted
 

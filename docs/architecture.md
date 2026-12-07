@@ -233,10 +233,11 @@ goes wrong. No intermediate layer may drop it.
   parameters before any of its data, so that a chain of loads — a parameter an object stream holds, that object
   stream's own parameters — holds no decoded output per level. What reading holds at once is the object streams
   the reader keeps (32 MB), the one it decoded last, and one decoding in progress, which costs up to about five
-  times its output while it runs. What writing holds is the reader's, the list of objects waiting to be written, the
-  object being serialized, one object stream of at most 64 KB, the 1 MB copy buffer, the 64 KB output buffer and 8 bytes
-  of offset an object written: a full rewrite of the 1,000-page journal holds 181 KB over the open document, flat within
-  100 bytes from 10 % to 100 % of its output, under the budget `CorpusRoundTripTests.Budgets` enforces (M03).
+  times its output while it runs. What writing holds is the reader's, the object being serialized, one object stream of
+  at most 64 KB, the 1 MB copy buffer, pooled, and the 64 KB output buffer, and a few tens of bytes per object: the map
+  from the file's numbers to the written ones, the list of objects to write and 8 bytes of offset. A full rewrite of the
+  1,000-page journal holds 181 KB over the open document beside the copy buffer, flat within 100 bytes from 10 % to 100 %
+  of its output, under the budget `CorpusRoundTripTests.Budgets` enforces (M03).
 - **Pooling**: write buffers, glyph arrays and layout boxes come from `ArrayPool<T>` or dedicated pools.
   What is rented is returned, exceptions included.
 - **Structs and spans**: computed CSS values, metrics, rectangles and positions are structs. Parsing works
@@ -251,7 +252,8 @@ goes wrong. No intermediate layer may drop it.
   ([ADR 61](adr/0061-long-operations-take-a-token-and-report-their-progress.md)). Async methods are compiled for the
   runtime's own suspension (ADR 56), which ignores a custom method builder: a wait the stream imposes costs a continuation
   for each frame on the stack, so the rewriter keeps two asynchronous frames between its loop over the objects and the
-  stream's write, about 60 bytes a wait (#632, `WriterBenchmarks.RewriteAsync`).
+  stream's write — three within a stream's copy —, about 60 bytes a wait on average (#632,
+  `WriterBenchmarks.RewriteAsync`).
 - **Cancellation and progress**: every operation whose work grows with the document takes a `CancellationToken`, and an
   `IProgress<PdfProgress>` when it can say how far it is, checked once per unit of work and reported at a bounded rate,
   neither allocating (ADR 61).

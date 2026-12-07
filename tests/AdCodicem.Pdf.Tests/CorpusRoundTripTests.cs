@@ -78,17 +78,48 @@ public sealed partial class CorpusRoundTripTests
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
         document.IsEncrypted.Should().BeTrue($"{entry.Name} is encrypted");
 
+        await AssertRefusedBeforeTheFirstByte<PdfEncryptedException>(entry, document);
+    }
+
+    public static TheoryData<string> DocumentsWithoutCatalog =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && !document.Expect.CatalogRecoverable)];
+
+    [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(DocumentsWithoutCatalog))]
+    public async Task Documents_whose_catalog_no_reader_recovers_are_refused(string file)
+    {
+        // A file written without a catalog opens in no reader: every save is refused, typed, before a byte is written.
+        var entry = Corpus.Get(file);
+        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        document.Catalog.Should().BeNull($"{entry.Name} has no catalog a reader recovers");
+
+        await AssertRefusedBeforeTheFirstByte<PdfWriteException>(entry, document);
+    }
+
+    /// <summary>
+    /// Saves <paramref name="document"/> into a stream, asynchronously, and to a path in an empty directory, each refused with
+    /// <typeparamref name="TException"/> and leaving nothing written.
+    /// </summary>
+    private static async Task AssertRefusedBeforeTheFirstByte<TException>(CorpusDocument entry, PdfDocument document)
+        where TException : Exception
+    {
         var output = new MemoryStream();
         var directory = Directory.CreateTempSubdirectory();
         var path = Path.Combine(directory.FullName, "saved.pdf");
 
-        FluentActions.Invoking(() => document.Save(output, Invalidating)).Should().Throw<PdfEncryptedException>();
-        await FluentActions.Awaiting(() => document.SaveAsync(output, Invalidating).AsTask()).Should().ThrowAsync<PdfEncryptedException>();
-        FluentActions.Invoking(() => document.Save(path, Invalidating)).Should().Throw<PdfEncryptedException>();
+        try
+        {
+            FluentActions.Invoking(() => document.Save(output, Invalidating)).Should().Throw<TException>();
+            await FluentActions.Awaiting(() => document.SaveAsync(output, Invalidating).AsTask()).Should().ThrowAsync<TException>();
+            FluentActions.Invoking(() => document.Save(path, Invalidating)).Should().Throw<TException>();
 
-        output.Length.Should().Be(0, $"nothing of {entry.Name} is written");
-        directory.GetFileSystemInfos().Should().BeEmpty($"no file, temporary or saved, is left for {entry.Name}");
-        directory.Delete();
+            output.Length.Should().Be(0, $"nothing of {entry.Name} is written");
+            directory.GetFileSystemInfos().Should().BeEmpty($"no file, temporary or saved, is left for {entry.Name}");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     public static TheoryData<string> ClaimingPdfA =>

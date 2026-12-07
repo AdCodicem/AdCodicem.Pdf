@@ -15,15 +15,18 @@ public sealed partial class CorpusRoundTripTests
     {
         /// <summary>
         /// How much the retained heap may grow between the checkpoint at 10 % of the output and those at 50 and 100 %: M03's
-        /// budget. It grew by 80 bytes at most on 2026-12-07, the writer's offsets and the rewrite's list of objects to write
-        /// being sized when the numbers are reserved, before the first checkpoint.
+        /// budget. What the rewrite keeps per object — the map from the file's numbers to the written ones, the list of every
+        /// object reserved, the writer's 8 bytes of offset — grows as numbers are reserved, which happens as references are
+        /// met; the journal's pages and their content streams are met within the first 13 % of the output, and the heap grew
+        /// by 80 bytes at most on 2026-12-07.
         /// </summary>
         private const long Flatness = 1024 * 1024;
 
         /// <summary>
         /// The most the retained heap may stand above what it was before the save, at any checkpoint: set from the first
-        /// measurement, 181 KB on 2026-12-07 — the 1 MB copy buffer, rented from the shared pool and returned to it by the
-        /// save before, counts on both sides —, with room for a runtime's own noise.
+        /// measurement, 181 KB on 2026-12-07. The 1 MB copy buffer counts on both sides: the save before returned it to the
+        /// shared pool, which keeps it unless a collection under memory pressure trims it — then the save rents a new one,
+        /// and this bound fails on a runner short of memory, not on a regression.
         /// </summary>
         private const long Ceiling = 512 * 1024;
 
