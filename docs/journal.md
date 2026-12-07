@@ -7,6 +7,36 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — M03 slice 9, the save half: cancellation, progress and SaveAsync ([#607])
+
+- **Delivered.** `Save(Stream|string, PdfSaveOptions?, IProgress<PdfProgress>?, CancellationToken)` in place of the
+  two-parameter overloads, and `SaveAsync` on both, as settled on 2026-12-06. `DocumentRewriter` is one traversal for
+  both ways of saving, written as `async ValueTask` methods under a `bool async`: synchronous, it never awaits and its
+  task is complete; asynchronous, `PdfWriter` and `PdfOutputBuffer` are *deferred* — the buffer grows rather than
+  calling the stream's `Write`, and is given to it through `WriteAsync` between objects and between the pieces of a
+  stream's data once it holds 64 KB, the table a buffer at a time (`FinishAsync`).
+- **The convention (ADR 61).** The save is one reader operation: the token checked before each object and each 1 MB
+  piece of a stream's data past the first, and through a rebuild settling the index; `Writing` reported one unit an
+  object, and within it `Copying`, one unit a byte, for data past 1 MB. `PdfStreamData.CopyTo` became `ReadPiece`.
+  The temporary file of a save to a path is deleted on cancellation.
+- **Chosen without asking.** `Writing`'s total unknown until the last object (the pending list grows); `Copying` only for
+  data past one piece, so that small streams cost no reports; an unwritable stream refused at the call.
+- **Proved.** `SaveCancellationTests` cancels each save, synchronous and asynchronous, at each of its checks in turn over
+  seven documents — rebuilds, a stream of three pieces, an edit —, the next save writing the uninterrupted bytes;
+  `SaveAsync` into a stream whose synchronous `Write` throws and whose writes complete later; equal allocations with and
+  without a token and a reporter, the journal included; `WriterBenchmarks.Rewrite` and `RewriteWithTokenAndReporter`.
+- **Review** (ADR 54). Round 1: no blocker, no major; the loop stops. Minors fixed: an unwritable stream refused inside
+  the task after settling the index; a caller's data asked for its bytes once a piece; `SaveAsync`'s reporter thread.
+- **Mutation** (ADR 53). 118 mutants over the defenses added: 81 killed as the tests stood, 12 by tests added — the
+  deferred buffer's room past twice its length, a faulted deferred writer, full-buffer writes, the copy's pieces of
+  a caller's data, a stream of exactly one piece, the first check before a signed document is read, the opening's check
+  count replaced, a path differing by case on Linux —, 23 classed equivalent and checked by a second agent, 2 filed.
+- **Process.** #631 was replaced by #633: one commit message past commitlint's length and a worktree link committed by
+  mistake needed a force push, which this session could not make; slice 3 was merged in rather than rebased onto.
+- **Filed.** [#632] under M03 (the async state machines boxed at each write a stream completes later); [#638] under M23
+  (the two mutants of the deferred buffer's growth past an array's largest length); the synchronous table's missing
+  check added to [#620].
+
 ## 2026-12-07 — M03 slice 3: the full rewrite ([#601], [#613]), and the change set applied ([#603])
 
 - **Delivered.** `PdfDocument.Save(Stream)` and `Save(string)`, with `PdfSaveOptions`, `PdfSaveResult`, `PdfSaveMode`
@@ -3098,3 +3128,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
 [#634]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/634
 [#636]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/636
+[#632]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/632
+[#638]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/638

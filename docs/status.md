@@ -55,7 +55,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   stream and a path, and `SaveAsync` on both writes through `WriteAsync` alone — one traversal of `DocumentRewriter` for
   both, over a deferred `PdfWriter` when asynchronous —, checked before each object and each megabyte of a stream's data
   past the first, reported as `Writing` and `Copying`; a canceled save leaves the document as it was and deletes its
-  temporary file. Slices 4, 6, 7 and 8 keep those checks in what they add to the writer. It filed [#632] under M03.
+  temporary file. Slices 4, 6, 7 and 8 keep those checks in what they add to the writer. It filed [#632] under M03 and
+  [#638] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1646,6 +1647,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
 [#633]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/633
+[#638]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/638
 [#632]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/632
 [#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
 [#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
