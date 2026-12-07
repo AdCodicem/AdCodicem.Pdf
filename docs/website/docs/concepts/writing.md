@@ -18,12 +18,12 @@ trailer's `/Root` and `/Info` down, and a new cross-reference section after them
 sound whatever the input's was — a damaged input comes out as the objects the reader recovered, which read back without
 repair. Streams are copied as they are encoded: a rewrite never decodes an image only to encode it again, so a stream
 that failed to decode in the input fails alike in the output, and a stream comes out byte for byte as it went in — but
-the XMP packet a 2.0 save carries `/Info` into.
+an XMP packet the save rewrites ([PDF versions](pdf-versions.md)).
 
 What a rewrite cannot carry over, it says. An object nothing refers to is left out; a reference to an object the
 document does not hold is left out of the dictionary that held it, written null elsewhere; a linearized file is not linearized any more; a version the document needs
-raises the one asked; in PDF 2.0 output, the document information dictionary's entries but its two dates move into the
-XMP packet, which 2.0 makes their authoritative form ([PDF versions](pdf-versions.md)). Each is a diagnostic of the
+raises the one asked; in PDF 2.0 output, the document information dictionary's entries that have an XMP equivalent, but
+its two dates, move into the XMP packet, which 2.0 makes their authoritative form ([PDF versions](pdf-versions.md)). Each is a diagnostic of the
 result (`write.*`), never a silence: a caller who saves a document they did not write can see what the save changed. Three things a rewrite refuses outright rather than write: a document with
 no catalog, since the file would open in no reader; an encrypted document, whose strings and streams it cannot write back
 without the file key; and a signed one, whose signatures a new file breaks — unless the caller insists, and then each
@@ -81,7 +81,7 @@ An incremental update of that journal, its `/Info` edited, holds about 2 KB over
 ## Asynchronous saving
 
 `SaveAsync` serializes each object synchronously, as `Save` does, and gives the stream its bytes through `WriteAsync`
-between objects and between the pieces of a copied stream, 64 KB at a time — never through `Write`, which ASP.NET Core
-refuses by default. When the stream makes it wait, a network stream for instance, the save resumes where it stopped,
+alone — never through `Write`, which ASP.NET Core refuses by default: a rewrite between objects and between the pieces
+of a copied stream, a buffer at a time; an update the file a megabyte at a time, then its revision whole. When the stream makes it wait, a network stream for instance, the save resumes where it stopped,
 for about sixty bytes each time on average; nothing else differs from a synchronous save, the bytes written included
 ([Cancellation and progress](cancellation-and-progress.md)).
