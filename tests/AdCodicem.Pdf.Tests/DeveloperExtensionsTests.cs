@@ -31,6 +31,20 @@ public sealed class DeveloperExtensionsTests
     }
 
     [Fact]
+    public void The_type_entry_of_the_extensions_dictionary_names_no_prefix() =>
+        Read("<< /Type << /BaseVersion /1.7 /ExtensionLevel 3 >> >>").Should().BeSameAs(PdfDeveloperExtensions.Empty);
+
+    [Theory]
+    [InlineData("0.9", true)]
+    [InlineData("9.9", true)]
+    [InlineData("1.0", true)]
+    [InlineData("x.7", false)]
+    [InlineData("1x7", false)]
+    [InlineData("1.x", false)]
+    public void Only_a_base_version_written_as_one_digit_a_period_and_one_digit_makes_an_extension(string baseVersion, bool extension) =>
+        Read($"<< /ADBE << /BaseVersion /{baseVersion} /ExtensionLevel 3 >> >>").Extensions.Count.Should().Be(extension ? 1 : 0);
+
+    [Fact]
     public void The_union_of_two_prefixes_holds_both_ordered_by_prefix()
     {
         var union = PdfDeveloperExtensions.Union(

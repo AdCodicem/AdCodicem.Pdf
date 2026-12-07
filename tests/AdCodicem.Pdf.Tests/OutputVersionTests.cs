@@ -133,6 +133,36 @@ public sealed class OutputVersionTests
         rewritten.Version.Should().Be(written, "a document is never written below the version its catalog declares");
     }
 
+    [Theory]
+    [InlineData("x.7", "1.4", "1.4", new string[0])]
+    [InlineData("1x7", "1.4", "1.4", new string[0])]
+    [InlineData("1.x", "1.4", "1.4", new string[0])]
+    [InlineData("9.9", "1.4", "2.0", new[] { PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteCatalogVersionDropped })]
+    [InlineData("1.9", "1.4", "1.7", new[] { PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteCatalogVersionDropped })]
+    [InlineData("0.9", "x", "1.7", new[] { PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteCatalogVersionDropped })]
+    [InlineData("9.9", "x", "2.0", new[] { PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteVersionUnknown, PdfDiagnosticCodes.WriteCatalogVersionDropped })]
+    public void Only_a_catalog_version_written_as_one_digit_a_period_and_one_digit_is_a_declared_version(string catalogVersion, string header, string written, string[] codes)
+    {
+        using var document = PdfDocument.Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1, version: header));
+
+        var result = document.Save(new MemoryStream());
+
+        result.Version.Should().Be(written);
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(codes);
+    }
+
+    [Fact]
+    public void A_catalog_version_lower_than_the_header_is_removed_as_a_lower_one()
+    {
+        using var document = PdfDocument.Open(Minimal("/Version /1.4").BuildClassic(1, version: "1.7"));
+
+        var result = document.Save(new MemoryStream());
+
+        result.Version.Should().Be("1.7");
+        result.Diagnostics.Should().ContainSingle().Which.Message.Should()
+            .Be("The catalog's /Version 1.4 is lower than the 1.7 the header names, which a reader takes: it was removed.");
+    }
+
     [Fact]
     public void A_catalog_version_the_caller_raised_is_the_version_declared()
     {
@@ -195,6 +225,7 @@ public sealed class OutputVersionTests
     [InlineData("/ADBE << /BaseVersion /1.8 /ExtensionLevel 3 >>", "1.7")]
     [InlineData("/ADBE << /BaseVersion /3.0 /ExtensionLevel 3 >>", "2.0")]
     [InlineData("/ADBE << /BaseVersion /0.5 /ExtensionLevel 3 >>", "1.4")]
+    [InlineData("/ADBE << /BaseVersion /0.9 /ExtensionLevel 3 >>", "1.4")]
     [InlineData("/ADBE << /BaseVersion /1.7 >>", "1.4")]
     [InlineData("/ADBE << /BaseVersion (1.7) /ExtensionLevel 3 >>", "1.4")]
     [InlineData("/ADBE << /BaseVersion /17 /ExtensionLevel 3 >>", "1.4")]
@@ -288,6 +319,20 @@ public sealed class OutputVersionTests
         document.RemoveObject(new PdfObjectId(3, 0));
 
         PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, new PdfDiagnostics()).Should().Be(17);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task An_array_the_caller_set_that_holds_itself_is_walked_once()
+    {
+        using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: "1.7"));
+        var array = new PdfArray();
+        array.Add(PdfString.FromText("plain"));
+        array.Add(array);
+        _ = document.AddObject(array);
+
+        var version = await Task.Run(() => PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, new PdfDiagnostics()), TestContext.Current.CancellationToken);
+
+        version.Should().Be(17);
     }
 
     [Fact]
