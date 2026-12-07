@@ -6,8 +6,8 @@ description: Why every long operation takes a token and a reporter, what a cance
 
 # Cancellation and progress
 
-Opening a damaged file scans it whole; validating a long document walks every object it reaches. Both grow with the
-document, and a caller — a server that gives up on a request, an application whose user presses Cancel — needs to stop
+Opening a damaged file scans it whole; validating a long document walks every object it reaches; saving it writes every
+object and copies every stream. Each grows with the document, and a caller — a server that gives up on a request, an application whose user presses Cancel — needs to stop
 them and to say how far they have gone. Every such operation of the library takes the same two parameters, last and in
 this order: an `IProgress<PdfProgress>` and a `CancellationToken`, both optional. The convention is
 [ADR 61](/project/adr/long-operations-take-a-token-and-report-their-progress).
@@ -22,7 +22,8 @@ holds the record; so it travels with the call, as it does across .NET.
 
 The library's loops that read a file allocate nothing, and cancellation keeps it so. The token is asked, with
 `ThrowIfCancellationRequested`, once per unit of work: a cross-reference section as the document opens, a megabyte of the
-scan that rebuilds a damaged index, a rule of a validation, and each object, page or stream its walks visit. Nothing
+scan that rebuilds a damaged index, a rule of a validation, and each object, page or stream its walks visit, each object
+a save writes and each megabyte of a stream's data it copies. Nothing
 registers on the token and nothing is captured: a check counts itself and reads the token's state. A few stretches between those units are not checked yet — a cancellation waits for them, bounded by the
 [reader limits](reader-limits.md) ([#620](https://github.com/AdCodicem/AdCodicem.Pdf/issues/620)).
 
@@ -35,8 +36,8 @@ the caller's own can do less. Whichever it is, it is called in the middle of the
 posted elsewhere, and a document belongs to one thread at a time: a reporter that touches the document reads it half
 rebuilt, or from another thread.
 
-Opening or validating with a token and a reporter allocates exactly what it allocates without them, which the benchmarks
-for both measure.
+Opening, validating or saving with a token and a reporter allocates exactly what it allocates without them, which the
+benchmarks for each measure.
 
 ## The stages
 
@@ -45,7 +46,8 @@ for both measure.
 | `Indexing` | opening | a cross-reference section of the chain | unknown until the chain is read |
 | `Rebuilding` | opening, or a validation that settles the index first | a byte of the file scanned | the file's length |
 | `Validating` | a validation | a rule | the rules the profile runs |
-| `Writing`, `Copying` | saving, which M03 brings | — | — |
+| `Writing` | saving | an object written | unknown until the last is written |
+| `Copying` | saving, within `Writing`, for each stream whose data runs past a megabyte | a byte of the stream's data | the data's length |
 
 A caller that switches on the stage keeps a default arm: later milestones add theirs.
 
@@ -59,6 +61,10 @@ A canceled operation throws `OperationCanceledException`, and leaves nothing hal
   is withdrawn — the way the reader treats a source that fails in the middle of one — and run again, under no token, as
   soon as the caller reads the document or asks what its index holds; the next validation gives the report an
   uninterrupted one would have given.
+- **A save** leaves the document as usable as before it, its change set as it was: the next save writes the bytes an
+  uninterrupted one would have written. A rebuild that settling the index began before the first object is treated as a
+  validation's is. A save to a stream leaves what it wrote there, a partial file for the caller to discard; a save to a
+  path writes a temporary file beside it, deleted on cancellation, and leaves the path as it was.
 
 The token and the reporter belong to the call: once it returns, what the caller reads — and a rebuild such a read sets
 off — answers to no token and reports nowhere.
@@ -72,3 +78,9 @@ through `ReadAsync` alone into memory, under the token, then opens the document 
 stream as `Open(Stream)` does — a `MemoryStream` that exposes its buffer read where it is, any other copied, a seekable
 one included —: read lazily, every later read of the document would be a synchronous read of that stream. Only a
 document opened from its path is read without being held in memory.
+
+ASP.NET Core refuses a synchronous write to a response body as well. `PdfDocument.SaveAsync` serves it: it never calls the
+stream's synchronous `Write`. Each object is serialized synchronously into the save's buffer, and the buffer is given to
+the stream through `WriteAsync` between objects, and between the pieces of a stream's data, once it holds 64 KB: the
+buffer holds about that and the object being written, whatever the length of a stream copied. Reading the document stays
+synchronous, as every read of it is. `SaveAsync` to a path opens the file for asynchronous writes.
