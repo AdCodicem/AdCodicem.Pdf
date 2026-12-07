@@ -97,6 +97,9 @@ public sealed partial class PdfDocument : IDisposable
     /// </summary>
     private int _fileReads;
 
+    /// <summary>The operation running on the document — <see cref="SaveOperation"/> or <see cref="ValidationOperation"/> —, or null.</summary>
+    private string? _operation;
+
     /// <summary>
     /// The number <see cref="AddObject"/> gives next; 0 until it is first called, and past <see cref="int.MaxValue"/> once
     /// every number is taken.
@@ -182,6 +185,9 @@ public sealed partial class PdfDocument : IDisposable
                 return trailer;
             }
 
+            // Only a rebuild replaces the reader's trailer, and none runs once a change set exists — the first change settles
+            // the index, and no change is made while a rebuild runs (#634) —: the base is compared all the same, so that a
+            // trailer a later rebuild made is never served without the change set's /Info.
             if (_editedTrailer is null || !ReferenceEquals(_editedTrailerBase, trailer))
             {
                 _editedTrailer = WithInfo(trailer, changes.Info);
@@ -673,6 +679,11 @@ public sealed partial class PdfDocument : IDisposable
     /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save or a validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
+    /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
+    /// stream data.
+    /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
@@ -709,7 +720,11 @@ public sealed partial class PdfDocument : IDisposable
     /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
     /// </exception>
-    /// <exception cref="InvalidOperationException">No number is left above the highest the document holds.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// No number is left above the highest the document holds; or a save or a validation runs on the document, or a read of
+    /// it is under way: the object was added while a <c>SaveAsync</c> had not completed, or from a callback — a progress
+    /// reporter, the output stream, the caller's source.
+    /// </exception>
     public PdfReference AddObject(PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -754,6 +769,11 @@ public sealed partial class PdfDocument : IDisposable
     /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save or a validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
+    /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
+    /// stream data.
+    /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
@@ -779,6 +799,11 @@ public sealed partial class PdfDocument : IDisposable
     /// </remarks>
     /// <param name="info">The new information dictionary, kept as given; null to remove it.</param>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save or a validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
+    /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
+    /// stream data.
+    /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
@@ -897,6 +922,55 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>Ends a read <see cref="BeginFileRead"/> started.</summary>
     internal void EndFileRead() => _fileReads--;
 
+    /// <summary>The name of a save, as <see cref="BeginOperation"/> takes it.</summary>
+    internal const string SaveOperation = "save";
+
+    /// <summary>The name of a validation, as <see cref="BeginOperation"/> takes it.</summary>
+    internal const string ValidationOperation = "validation";
+
+    /// <summary>
+    /// Starts <paramref name="operation"/> — a save or a validation —, refused while another runs on the document or a read of
+    /// it is under way, as <see cref="ThrowIfBusy"/> says; <see cref="EndOperation"/> ends it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">An operation or a read of the document is under way.</exception>
+    internal void BeginOperation(string operation)
+    {
+        ThrowIfBusy(operation);
+        _operation = operation;
+    }
+
+    /// <summary>Ends the operation <see cref="BeginOperation"/> started.</summary>
+    internal void EndOperation() => _operation = null;
+
+    /// <summary>
+    /// Refuses <paramref name="operation"/> while another runs on the document, or it is reading an object or rebuilding its index: started from one
+    /// of their callbacks — a reporter, the output stream, the caller's source —, it would read the document as the running one
+    /// left it, the change set aside, and take the reader's token and reporter from it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">An operation or a read of the document is under way.</exception>
+    internal void ThrowIfBusy(string operation)
+    {
+        if (IsBusy)
+        {
+            throw new InvalidOperationException(
+                $"A {operation} cannot start while {BusyWith}: start it once that has returned.");
+        }
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether an operation runs on the document, or it is reading an object or rebuilding its index — a read of the file
+    /// alone, a load, a rebuild —, during which it neither starts another nor changes.
+    /// </summary>
+    private bool IsBusy => _operation is not null || _fileReads > 0 || _reader.IsLoading || _reader.IsFinishingRebuild;
+
+    /// <summary>Gets what keeps the document busy, named for a refusal.</summary>
+    private string BusyWith => _operation switch
+    {
+        SaveOperation => "a save is under way — the call came before its task completed, or from its progress reporter, its output stream or the caller's source —",
+        ValidationOperation => "a validation is under way — the call came from its progress reporter or the caller's source —",
+        _ => "a read of the document is under way — the call came from the caller's source —",
+    };
+
     /// <summary>Throws if the document was disposed, for an operation that would otherwise fail later.</summary>
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -949,12 +1023,22 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
-    /// Readies the change set for an edit: refuses one once the document is disposed, and before the first, settles the index
-    /// reading the file alone, so that no rebuild after it reads an edit (<see cref="SetObject"/>).
+    /// Readies the change set for an edit: refuses one once the document is disposed, or while an operation or a read of it is
+    /// under way; and before the first, settles the index reading the file alone, so that no rebuild after it reads an edit
+    /// (<see cref="SetObject"/>).
     /// </summary>
     private PdfChangeSet StartEdit()
     {
         ThrowIfDisposed();
+
+        // An operation or a read under way reads the document as it was when it began — a save writes it, a validation and a
+        // read take the file alone, a rebuild's index is not whole —: a change made then would be read in part, or not at all,
+        // or read what it numbers from the file half indexed.
+        if (IsBusy)
+        {
+            throw new InvalidOperationException(
+                $"The document cannot change while {BusyWith}: the change would be read in part or not at all. Change it once that has returned.");
+        }
 
         if (_changes is { } changes)
         {
@@ -972,8 +1056,7 @@ public sealed partial class PdfDocument : IDisposable
             EndFileRead();
         }
 
-        // A source that edits the document from inside the read that settles it has made the change set already.
-        return _changes ??= new PdfChangeSet();
+        return _changes = new PdfChangeSet();
     }
 
     /// <summary>Records <paramref name="change"/>, and keeps <see cref="AddObject"/> from giving its number or one below.</summary>

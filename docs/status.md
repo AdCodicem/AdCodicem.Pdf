@@ -51,7 +51,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   walks, refused where its guard would cut a read. A reference read from another document is refused ([#626]). It filed
   [#625] under M04, [#627] and [#628] under M23, and [#634] under M03, paid by slice 10 at the latest: a save or a
   change made from inside a callback the document runs is not refused.
-  Slice 7, the output version ([#605]), is done for the full rewrite, reviewed, in its pull request:
+  Slice 7, the output version ([#605]), is done for the full rewrite, reviewed, in [#637]:
   `PdfSaveOptions.Version`, `PdfOutputVersion` `Pdf17` or `Pdf20`, null for the version the document declares; the
   version written the later of that and the minimum `PdfVersionRequirements` computes before the header — the declared
   version, each developer extension's base version, 2.0 for `ISO_`, 1.5 for a cross-reference stream (slice 4 passes it),
@@ -64,8 +64,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   both, over a deferred `PdfWriter` when asynchronous —, checked before each object and each megabyte of a stream's data
   past the first, reported as `Writing` and `Copying`; a canceled save leaves the document as it was and deletes its
   temporary file. Slices 4, 6, 7 and 8 keep those checks in what they add to the writer. It filed [#632] under M03 and
-  [#638] under M23.
-  Slice 4 ([#602]) is done, reviewed, in its pull request: `PdfSaveOptions.CrossReference` and
+  [#638] under M23. [#634] is paid in [#644]: a save or a validation started on a document while another
+  operation runs on it — from a reporter, the output stream or the caller's source —, or while it reads an object or
+  rebuilds its index, throws `InvalidOperationException` at the call, and so does a change made meanwhile, or before an
+  asynchronous save's task completes.
+  Slice 4 ([#602]) is done, reviewed, in [#641]: `PdfSaveOptions.CrossReference` and
   `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
   when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
   [#635] under M05, a cut hybrid file read through its pre-1.5 table, and its mutation step [#639] under M23.
@@ -814,8 +817,10 @@ M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress:
 [#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#611]; slice 1,
 serialization ([#599]), done, reviewed, in [#614]; the referees the round trips are checked against in [#618]; slice 2,
 the writer ([#600]), done, reviewed, in [#624]; slice 3, the full rewrite ([#601]), with the change set's application
-([#603]), done, reviewed, in [#636]. Next, slice 4, cross-reference streams and object streams ([#602]), then slice 6,
-the incremental update, which needs it; slices 7, 8 and the save half of 9 beside them, then slice 10, which pays [#634], and the review.
+([#603]), done, reviewed, in [#636]; slice 7, the output version ([#605]), in [#637]; the save half of slice 9 ([#607]),
+in [#633]; slice 4, cross-reference streams and object streams ([#602]), in [#641]; [#634], operations started from
+inside another refused, in [#644]. Next, slice 6, the incremental update, and slice 8, PDF 2.0 output, then slice
+10 and the review.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1682,4 +1687,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
 [#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
 [#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630
+[#637]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/637
+[#644]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/644
 [#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639
+[#641]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/641
