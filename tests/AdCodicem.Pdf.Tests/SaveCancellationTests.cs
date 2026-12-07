@@ -87,6 +87,7 @@ public sealed class SaveCancellationTests
             result.BytesWritten.Should().Be(expected.BytesWritten);
             result.ObjectsWritten.Should().Be(expected.ObjectsWritten);
             output.AsyncWrites.Should().BeGreaterThan(1);
+            output.WriteLengths.SkipLast(1).Should().OnlyContain(length => length >= PdfOutputBuffer.Capacity, "the stream is given a full buffer at a time");
             reports.Reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Writing, result.ObjectsWritten, result.ObjectsWritten));
 
             // The buffer is given to the stream once it holds 64 KB: a stream's data, whatever its length, does not grow it.
@@ -387,9 +388,11 @@ public sealed class SaveCancellationTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        FluentActions.Invoking(() => document.Save(new MemoryStream(), cancellationToken: cancellation.Token)).Should().Throw<OperationCanceledException>();
         FluentActions.Invoking(() => document.Save(new MemoryStream(new byte[4], writable: false))).Should().Throw<ArgumentException>().WithParameterName("output");
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<Diagnostics.PdfSignatureInvalidationException>();
+
+        // The index settled by the save refused, the next save's first check is its own, before the signatures are read.
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), cancellationToken: cancellation.Token)).Should().Throw<OperationCanceledException>();
     }
 
     [Fact]
