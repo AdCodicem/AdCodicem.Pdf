@@ -123,8 +123,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   tighter of `MaxIndexEntries` above the highest number defined and a third of the file's length, past which qpdf ignores
   an object; a number past it — a hostile `/Size 2147483647`, a stray `2147483647 0 R` — is reported once
   (`object.number-past-index`) and kept as a range that `AddObject` and an update's own objects skip, so that no number
-  the file names is ever given and a huge one no longer refuses every new object. #653's remainders for
-  `ReferencedNumbers` (a cross-reference stream's `/Prev`, its comment and threat-model wording) wait on its merge.
+  the file names is ever given and a huge one no longer refuses every new object. With [#653] merged, a cross-reference
+  stream's dictionary skips its `/Prev` and `/XRefStm` as a trailer does, the gap that leaves listed in the threat model.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -867,15 +867,8 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done, reviewed, in [#610];
-[#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#611]; slice 1,
-serialization ([#599]), done, reviewed, in [#614]; the referees the round trips are checked against in [#618]; slice 2,
-the writer ([#600]), done, reviewed, in [#624]; slice 3, the full rewrite ([#601]), with the change set's application
-([#603]), done, reviewed, in [#636]; slice 7, the output version ([#605]), in [#637]; the save half of slice 9 ([#607]),
-in [#633]; slice 4, cross-reference streams and object streams ([#602]), in [#641]; [#634], operations started from
-inside another refused, in [#644]; slice 6, the incremental update ([#604]), in [#646]; slice 8, PDF 2.0 output
-([#606]), in [#642]; slice 10, budgets, remote corpus and documentation ([#608], [#632]), in its pull request. Next, the
-milestone's adversarial review ([#609]), once every other issue filed under M03 is closed.
+M03's adversarial review ([#609]), started in a fresh session with `/milestone-review M03`: once [#662] merges, it is the
+only open issue filed under M03.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1758,6 +1751,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
 [#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
+[#653]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/653
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
 [#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659

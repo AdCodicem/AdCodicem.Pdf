@@ -29,7 +29,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Proved.** `NamedNumberBoundTests` (each huge source, update and rewrite reopened, the window's edges, the adjacent
   pair, the skip, the qpdf bound, the report), `DanglingNumberRefereeTests` (qpdf reads the added object and the dangling
   one as null; checked by hand with qpdf 11.9).
-- **Left.** #653's remainders for `ReferencedNumbers`, once it merges. Eight remote-corpus tests fail on `main` as on
+- **Merged with #653.** Its skip of a trailer's `/Prev` and `/XRefStm` kept, and extended to a cross-reference
+  stream's dictionary, walked again as an indexed object; the gap it leaves, in the threat model. Round 3 reviewed it.
+- **Left.** Eight remote-corpus tests fail on `main` as on
   this branch (the iPRES file without a catalog, two 2.0 files' metadata), reported to the coordinator.
 
 ## 2026-12-07 — M03 slice 10: budgets, remote corpus, documentation ([#608], [#632])
