@@ -81,12 +81,12 @@ these entries between the document information dictionary and the XMP packet (IS
 |---|---|---|
 | A round trip, nothing touched | Moved; the packet given what it lacks | Nothing changed |
 | The packet holds another value | The packet's kept, `write.metadata-conflict`; a date in `/Info` takes the packet's | Nothing changed |
-| The caller changed `/Info` alone | The packet takes the values of the entries the caller changed — other than the file's —, `write.metadata-synchronized`, then moved | The packet takes the values of the entries the caller changed, `write.metadata-synchronized` |
-| The caller changed the packet, or both | `/Info` follows the packet | `/Info` follows the packet; where both were changed and differ, `write.metadata-conflict` |
+| The caller changed `/Info` alone | The packet takes the values of the entries the caller changed — other than the file's — and loses those they removed, `write.metadata-synchronized`, then moved | The packet takes the values of the entries the caller changed and loses those they removed, `write.metadata-synchronized` |
+| The caller changed the packet, or both | `/Info` follows the properties the caller changed or took out | `/Info` follows the properties the caller changed or took out; an untouched one that differs, or one both forms changed differently, `write.metadata-conflict` |
 | The packet does not parse, or declares a document type | `/Info` kept whole, `write.metadata-not-moved` | Nothing brought in step, `write.metadata-not-moved` |
 | An entry that is no value of its kind, or text XML cannot hold | Kept where it is, `write.metadata-not-moved` | Kept where it is, `write.metadata-not-moved` |
 
-An entry one form lacks is given to it; none is removed. A packet the file holds is edited, not rebuilt: what it held
+An entry no edit touched is given to the form that lacks it. A packet the file holds is edited, not rebuilt: what it held
 otherwise is kept as written, a value it replaces taken out, and one description added before its `rdf:RDF` end tag, in
 the packet's own encoding. A new packet is UTF-8, in its `xpacket` wrapper with 2 KB of padding, and holds nothing `/Info`
 did not give. A value from XMP goes into `/Info` as a text string, PDFDocEncoding where every character has a code there

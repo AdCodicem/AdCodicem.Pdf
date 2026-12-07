@@ -88,8 +88,9 @@ the version declared is the default.
 In 1.7 output both forms are written. A save that only rewrites a document changes neither, even where they disagree —
 the [validation](validation.md) reports that, and a save does not repair what nobody asked it to. When the change set
 touches one form, the save brings the other in step for the nine entries they share, reported as
-`write.metadata-synchronized`: the form the caller changed leads — in `/Info`, the entries given a new value —, and where they changed both, XMP does. An entry one form
-lacks is given to it; none is removed. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
+`write.metadata-synchronized`. It goes entry by entry: what the caller changed in one form — a value other than the
+file's, or an entry the file held taken out — leads the other, which takes the value or loses the entry; where they
+changed both forms, XMP leads. An entry no edit touched is given to the form that lacks it. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
 the two forms to agree.
 
 ## What is still to come

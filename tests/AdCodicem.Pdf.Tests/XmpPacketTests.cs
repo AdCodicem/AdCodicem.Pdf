@@ -2,6 +2,7 @@ using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Metadata;
+using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -137,6 +138,24 @@ public sealed class XmpPacketTests
         var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
 
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeFalse("only the dates, which PDF 2.0 keeps, were in /Info");
+    }
+
+    [Fact]
+    public void A_packet_whose_data_a_guard_cut_is_not_edited()
+    {
+        // The stream's /Length is an object a lowered limit cuts, and what follows its endstream is no object of the file:
+        // where the data ends is the guard's, and a decoding with no filter says nothing more of it.
+        var packet = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"></rdf:RDF></x:xmpmeta>";
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Title (T) >>")
+            .WithObject(5, $"<< /Type /Metadata /Subtype /XML /Length 9 0 R >>\nstream\n{packet}\nendstream\nendobj\n(not an object)")
+            .WithObject(9, $"{new string(' ', 4096)}{packet.Length}").BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } });
+        document.Catalog.GetStream(PdfName.Metadata)!.Data.CutByGuard.Should().BeTrue("the shape this test is for");
+
+        var result = document.Save(new MemoryStream(), new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+            .Which.Message.Should().Contain("its data does not decode whole");
     }
 
     private static byte[] Encode(string name, string text) => name switch
