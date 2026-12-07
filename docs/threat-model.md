@@ -766,8 +766,10 @@ file gives it is the reader's, already bounded, and nothing of the file is parse
 - **The metadata is planned as a full rewrite plans it** (`MetadataPlanner`, [#647]), its packet read under the defenses of
   *Writing a document*; what the plan writes is listed once: the packet under the number of the stream it replaces —
   declared unless the change set holds it, skipped in a rebuilt index's listing —, or under a new number with the catalog
-  written again to name it, and `/Info` under the number of the object the change set holds for it, or a new one, never
-  the file's, which another value may share. `UpdateMetadataTests` holds it.
+  written again to name it, and `/Info` under the number of the object the change set holds for it — not one it removed,
+  nor the catalog, which a damaged trailer's `/Info` may name —, or a new one, never the file's, which another value may
+  share. A packet a `/Root` held by no object cannot name is not added, reported (`write.metadata-not-moved`), the update
+  not refused for it. `UpdateMetadataTests` holds it.
 
 `UpdateTests`, `RevisionWriterTests` and `CorpusIncrementalTests` hold it; integration: `IncrementalRefereeTests`, the
 pyHanko and `pdfsig` coverage of the signed documents after an update. Not fuzzed.

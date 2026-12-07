@@ -102,8 +102,8 @@ An incremental update, which cannot change the header, raises the version throug
 follows the rules above, as a full rewrite's does: raised to 2.0, it carries `/Info` into XMP; in 1.7, an edit of either
 form brings the other in step. What changes is written as objects of the revision: the packet in place of the stream the
 catalog names, or a new one with the catalog written again to name it, and `/Info` as a new object. A dictionary left with
-nothing is written empty rather than left out, since a reader takes `/Info` from an earlier trailer when the revision's
-names none.
+nothing, or removed through `SetInfo(null)`, is written empty rather than left out, since a reader takes `/Info` from an
+earlier trailer when the revision's names none.
 
 The minimum versions, the extensions' model and the codes a save reports are listed in the
 [PDF versions reference](../reference/pdf-versions.md).

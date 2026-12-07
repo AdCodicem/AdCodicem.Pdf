@@ -220,6 +220,69 @@ public sealed class UpdateMetadataTests
         Tail(output, input).Should().NotContain("/Metadata");
     }
 
+    [Fact]
+    public void An_info_the_caller_removed_is_written_empty_so_that_no_earlier_trailer_s_is_read()
+    {
+        var input = WithInfo("/Title (T)", Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">T</rdf:li></rdf:Alt></dc:title></rdf:Description>"""));
+        using var document = PdfDocument.Open(input);
+        document.SetInfo(null);
+
+        var (_, output) = Save(document, Incremental);
+
+        using var updated = PdfDocument.Open(output);
+        updated.Info?.ContainsKey(Title).Should().NotBe(true, "the /Info the caller removed is not read from the previous trailer");
+        PacketOf(updated).ValueOf(XmpProperty.Title).Should().BeNull("the removal takes the packet's value out too");
+    }
+
+    [Fact]
+    public void An_info_object_the_caller_removed_is_not_the_number_the_plan_writes_it_under()
+    {
+        var input = WithInfo("/Author (A)", Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">T</rdf:li></rdf:Alt></dc:title></rdf:Description>"""));
+        using var document = PdfDocument.Open(input);
+        document.RemoveObject(new PdfObjectId(4));
+
+        var (_, output) = Save(document, Incremental);
+
+        using var updated = PdfDocument.Open(output);
+        updated.Trailer.GetRaw(PdfName.Info).Should().BeOfType<PdfReference>().Which.Id.Number.Should().NotBe(4);
+        updated.Info.GetText(Title).Should().Be("T", "the packet's title is given to the /Info the plan writes");
+    }
+
+    [Fact]
+    public void An_info_naming_the_catalog_is_not_written_over_it()
+    {
+        var input = OutputVersionTests.Minimal("/Metadata 5 0 R")
+            .Stream(5, "/Type /Metadata /Subtype /XML", Encoding.ASCII.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">T</rdf:li></rdf:Alt></dc:title></rdf:Description>""")))
+            .BuildClassic(1, trailerEntries: "/Info 1 0 R");
+        using var document = PdfDocument.Open(input);
+        var catalog = document.Catalog!.Clone();
+        catalog.Set(PdfName.Get("Lang"), PdfString.FromText("fr"));
+        document.SetObject(new PdfObjectId(1), catalog);
+
+        var (_, output) = Save(document, Incremental);
+
+        using var updated = PdfDocument.Open(output);
+        updated.Catalog!.ContainsKey(PdfName.Get("Pages")).Should().BeTrue("the catalog stays the catalog");
+        updated.Catalog.GetText(PdfName.Get("Lang")).Should().Be("fr");
+    }
+
+    [Fact]
+    public void A_packet_a_catalog_not_held_as_an_object_cannot_name_is_not_added_reported()
+    {
+        var bytes = WithInfo("/Title (T)");
+        var text = Encoding.Latin1.GetString(bytes).Replace("/Root 1 0 R", "/Root << /Type /Catalog /Pages 2 0 R >>", StringComparison.Ordinal);
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        document.Catalog.Should().NotBeNull("the reader takes a /Root held directly");
+        document.SetInfo(InfoWith("/Title", "U"));
+
+        var (result, output) = Save(document, Incremental);
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+            .Which.Message.Should().Contain("names no catalog object");
+        using var updated = PdfDocument.Open(output);
+        updated.Info.GetText(Title).Should().Be("U");
+    }
+
     private static PdfDictionary InfoWith(string key, string value)
     {
         var info = new PdfDictionary();

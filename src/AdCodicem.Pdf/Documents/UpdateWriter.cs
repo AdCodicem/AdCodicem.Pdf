@@ -87,8 +87,10 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// change set's catalog where the caller changed it. The metadata is written as a full rewrite writes it
     /// (<see cref="MetadataPlanner"/>), its objects in the revision: the packet in place of the stream the catalog names, or as
     /// a new object the catalog is written again to name; the information dictionary as a new object — the one the change set
-    /// holds for the trailer's <c>/Info</c> where it holds one —, written empty where the plan leaves it with nothing, so that
-    /// a reader does not take the previous trailer's.
+    /// holds for the trailer's <c>/Info</c> where it holds one, and did not remove, and that is not the catalog —, written
+    /// empty where the plan leaves it with nothing or the caller removed it, so that a reader does not take the previous
+    /// trailer's. A packet a damaged file's catalog, held by no object, cannot name is not added, reported
+    /// (<see cref="PdfDiagnosticCodes.WriteMetadataNotMoved"/>).
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// <see cref="PdfSaveOptions.CrossReference"/> names another kind of section than the one the update writes.
@@ -211,9 +213,28 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         // The metadata a full rewrite would write, written in the revision: an /Info carried into XMP in 2.0, the two forms
         // kept in step in 1.7 where the change set touches either (#647), with the same reports.
-        var metadata = document.Catalog is null ? MetadataPlan.None : MetadataPlanner.Plan(document, version, diagnostics);
+        var planned = new PdfDiagnostics();
+        var metadata = document.Catalog is null ? MetadataPlan.None : MetadataPlanner.Plan(document, version, planned);
         DocumentRewriter.ThrowIfCut(reader, cuts);
         var addPacket = metadata.Packet is not null && metadata.PacketTarget == default;
+
+        // A packet the catalog must be written again to name, which a damaged file's /Root does not let the update do, is not
+        // added: the metadata stays as the change set left it, reported, rather than the update refused where it is not
+        // raising the version, as it was before it planned the metadata.
+        if (addPacket && !raise && CatalogObject(document, trailer) is null)
+        {
+            metadata = MetadataPlan.None;
+            addPacket = false;
+            planned = new PdfDiagnostics();
+            planned.Warn(
+                PdfDiagnosticCodes.WriteMetadataNotMoved,
+                "The metadata was not brought in step: the packet it needs must be named by the catalog, which the update writes again, and the trailer's /Root names no catalog object to carry it. Save the document in full to keep the two forms in step.");
+        }
+
+        foreach (var report in planned)
+        {
+            diagnostics.Add(report.Severity, report.Code, report.Message, report.Position);
+        }
         var (catalogId, catalog) = raise || addPacket ? CatalogToWrite(document, trailer) : (default, null);
         DocumentRewriter.ThrowIfCut(reader, cuts);
 
@@ -324,6 +345,10 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         return declared == 0 ? PdfVersionRequirements.NewDocument : declared;
     }
 
+    /// <summary>The catalog object the trailer's <c>/Root</c> names, and its identifier; null where it names none, or no dictionary.</summary>
+    private static (PdfObjectId Id, PdfDictionary Catalog)? CatalogObject(PdfDocument document, PdfDictionary trailer) =>
+        trailer.GetRaw(PdfName.Root) is PdfReference root && document.GetObject(root.Id) is PdfDictionary catalog ? (root.Id, catalog) : null;
+
     /// <summary>Refuses a section kind the caller named that is not the one the update writes.</summary>
     private static void CheckFormat(PdfSaveOptions options, bool stream)
     {
@@ -346,9 +371,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// <exception cref="PdfWriteException">The trailer's <c>/Root</c> names no object, or one that is no dictionary.</exception>
     private static (PdfObjectId Id, PdfDictionary Catalog) CatalogToWrite(PdfDocument document, PdfDictionary trailer)
     {
-        if (trailer.GetRaw(PdfName.Root) is PdfReference root && document.GetObject(root.Id) is PdfDictionary catalog)
+        if (CatalogObject(document, trailer) is { } catalog)
         {
-            return (root.Id, catalog);
+            return catalog;
         }
 
         throw new PdfWriteException("The update must write the catalog again — to raise the version through its /Version, or to name the metadata packet it adds —, and the trailer's /Root names no catalog object to carry it: save the document in full.");
@@ -605,24 +630,36 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             }
         }
 
-        // A dictionary the plan leaves with nothing is written empty where the file's trailer names one: a revision's trailer
-        // without /Info would let a reader take the previous trailer's.
-        _info = _metadata.InfoReplaced && _metadata.Info is null && trailer.GetRaw(PdfName.Info) is not null ? new PdfDictionary() : _metadata.Info;
+        // A revision whose trailer would name no /Info — the plan left it with nothing, or the caller removed it — writes it
+        // empty where the file's trailer names one: a reader takes a key a revision's trailer lacks from the previous one.
+        var named = _metadata.InfoReplaced ? _metadata.Info is not null : trailer.GetRaw(PdfName.Info) is not null;
+        _info = _metadata.InfoReplaced ? _metadata.Info : null;
+
+        if (!named && _reader.Trailer.GetRaw(PdfName.Info) is not null)
+        {
+            _info = new PdfDictionary();
+        }
 
         if (_info is not null)
         {
-            _infoId = trailer.GetRaw(PdfName.Info) is PdfReference info && changes?.TryGet(info.Id.Number, out _) == true ? info.Id : _writer.Reserve();
+            // The change set's own object for the trailer's /Info is written as the plan's, unless the caller removed it, or it
+            // is the catalog, as only a damaged file names it.
+            _infoId = trailer.GetRaw(PdfName.Info) is PdfReference info && changes?.TryGet(info.Id.Number, out var change) == true && change.Kind != PdfChangeKind.Removed
+                && !(trailer.GetRaw(PdfName.Root) is PdfReference root && root.Id.Number == info.Id.Number)
+                    ? info.Id
+                    : _writer.Reserve();
         }
     }
 
     /// <summary>The value the metadata plan writes as object <paramref name="id"/>, or null where it writes none.</summary>
+    /// <remarks>By number, as the change set records its objects: a generation the caller recorded otherwise is the same object.</remarks>
     private PdfObject? Planned(PdfObjectId id) =>
-        id == default ? null : id == _infoId ? _info : id == _packetId ? _metadata.Packet : null;
+        _infoId != default && id.Number == _infoId.Number ? _info : _packetId != default && id.Number == _packetId.Number ? _metadata.Packet : null;
 
     /// <summary>The trailer the revision writes: <paramref name="trailer"/>, its <c>/Info</c> the plan's where it replaces it.</summary>
     private PdfDictionary RevisionTrailer(PdfDictionary trailer)
     {
-        if (!_metadata.InfoReplaced)
+        if (!_metadata.InfoReplaced && _infoId == default)
         {
             return trailer;
         }
