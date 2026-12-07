@@ -100,7 +100,7 @@ public sealed class CorpusRoundTripTests
 
         result.Mode.Should().Be(PdfSaveMode.FullRewrite);
         result.BytesWritten.Should().Be(output.Length);
-        result.Version.Should().Be(original.Version ?? "1.7");
+        result.Version.Should().Be(CorpusVersionTests.Expected(original, result.CrossReference.NeedsPdf15), $"{entry.Name} is written in the version it declares, raised to the minimum it needs — 1.5 with a cross-reference stream");
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteSignatureInvalidated).Should().Be(signed, $"a signature of {entry.Name} is reported invalidated exactly when the manifest says it is signed");
 
         using var rewritten = PdfDocument.Open(output.ToArray(), CorpusReadingTests.OptionsFor(entry));

@@ -165,7 +165,10 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             var plan = CrossReferencePlan.For(document, catalog, options, diagnostics);
             ThrowIfCut(reader, cuts);
 
-            var version = document.Version ?? "1.7";
+            // The version is worked out before the header, the first bytes written: the rows read only what the save knows
+            // before it writes an object, a cross-reference stream or object streams among them.
+            var version = PdfVersionRequirements.Format(PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: plan.NeedsPdf15, diagnostics));
+            ThrowIfCut(reader, cuts);
 
             // The writer refuses what nests past the bound the reader read under, but for the trailer it builds itself, whose
             // /ID array needs a depth of 2 whatever bound the caller set.
@@ -432,10 +435,14 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         value is PdfDictionary dictionary
         && (dictionary.ContainsKey(ByteRange) || dictionary.GetRaw(PdfName.Type) is PdfName type && (type == Sig || type == DocTimeStamp));
 
-    /// <summary>Whether the catalog's <c>/Version</c> names a version lower than the header written, which is removed (#240).</summary>
+    /// <summary>
+    /// Whether the catalog's <c>/Version</c> names a version other than the header written, which is removed: a lower one
+    /// (#240), or a later one ISO 32000 does not define, which the save read as the version it wrote.
+    /// </summary>
     private bool CatalogVersionToDrop(PdfDictionary catalog, string version)
     {
-        if (catalog.GetName(PdfName.Version) is not { } declared || !TryParseVersion(declared.Value, out var catalogVersion) || !TryParseVersion(version, out var header) || catalogVersion >= header)
+        if (catalog.GetName(PdfName.Version) is not { } declared || !PdfVersionRequirements.TryParse(declared.Value, out var catalogVersion)
+            || !PdfVersionRequirements.TryParse(version, out var header) || catalogVersion == header)
         {
             return false;
         }
@@ -443,20 +450,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         _diagnostics.Add(
             PdfDiagnosticSeverity.Information,
             PdfDiagnosticCodes.WriteCatalogVersionDropped,
-            $"The catalog's /Version {declared.Value} is lower than the {version} the header names, which a reader takes: it was removed.");
-        return true;
-    }
-
-    private static bool TryParseVersion(string text, out int version)
-    {
-        version = 0;
-
-        if (text.Length != 3 || !char.IsAsciiDigit(text[0]) || text[1] != '.' || !char.IsAsciiDigit(text[2]))
-        {
-            return false;
-        }
-
-        version = ((text[0] - '0') * 10) + (text[2] - '0');
+            catalogVersion < header
+                ? $"The catalog's /Version {declared.Value} is lower than the {version} the header names, which a reader takes: it was removed."
+                : $"The catalog's /Version {declared.Value} names a version ISO 32000 does not define, which the save read as the {version} the header names: it was removed.");
         return true;
     }
 

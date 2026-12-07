@@ -7,6 +7,29 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — M03 slice 7: the output version and the developer extensions ([#605])
+
+- **Delivered, for the full rewrite.** `PdfSaveOptions.Version`, a `PdfOutputVersion?` (`Pdf17`, `Pdf20`; null for the
+  version the document declares), as the maintainer settled; `PdfSaveResult.Version` the version written.
+  `PdfVersionRequirements`, internal, one constant a row of M03's table with its source, works out before the header —
+  the first bytes of a forward-only output — the later of the version asked and the minimum: the declared version, each
+  developer extension's `/BaseVersion`, 2.0 for `ISO_`, 1.5 for a cross-reference stream (a parameter slice 4 sets), 2.0
+  for a UTF-8 string among the change set's values. A raise is `write.version-raised`, naming its cause; a declared
+  version ISO 32000 does not define is read as the nearest one (1.8 as 1.7, above 2.0 as 2.0, none as 1.7),
+  `write.version-unknown`. `PdfDeveloperExtensions` and `Union`, internal for M06.
+- **Chosen without asking.** A UTF-8 string the file holds raises nothing: the file was invalid as read, and a rewrite
+  repairs nothing nobody asked for. A catalog `/Version` naming an undefined later version is removed, as a lower one is
+  (#240); the change set's catalog `/Version` counts as declared; a header-less file takes its catalog's version (review).
+- **Left.** The catalog `/Version` raise of an update waits for slice 6, 2.0 metadata for slice 8.
+- **Proved.** `OutputVersionTests` (each row, raise, unknown version, catalog case), `DeveloperExtensionsTests` (two
+  prefixes, one prefix at two levels, the `ISO_` array, mixed forms), `CorpusVersionTests` (every rewritable document
+  under each choice keeps its extensions and is never written below what it needs), `OutputVersionRefereeTests`
+  (pikepdf's `pdf_version` and `extension_level`, skipped without Docker).
+- **Review** (ADR 54). Round 1: no blocker, no major; the loop stops. Its minors fixed — a header-less file whose
+  catalog said 2.0 written 1.7 with the entry removed; the UTF-8 row's over-approximation documented — and its nits.
+- **Mutation** (ADR 53). 157 mutants over the defenses added: 124 killed as the tests stood, 16 by tests added, 14
+  equivalent, checked by a second agent, 3 not viable.
+- **Filed.** [#630] under M23: an unreachable change set object's UTF-8 string still raises the version.
 ## 2026-12-07 — M03 slice 3: the full rewrite ([#601], [#613]), and the change set applied ([#603])
 
 - **Delivered.** `PdfDocument.Save(Stream)` and `Save(string)`, with `PdfSaveOptions`, `PdfSaveResult`, `PdfSaveMode`
@@ -3098,3 +3121,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
 [#634]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/634
 [#636]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/636
+[#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
+[#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630

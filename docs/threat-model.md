@@ -713,6 +713,13 @@ reaches it.
   `:part`, whose prefix is read back over those 64 bytes at most and compared with the 16. Options that choose a table
   without object streams read no claim. `CrossReferenceOutputTests` holds the
   hostile and malformed packets; not fuzzed.
+- **The version written is read before the first byte, and from what the parser already bounded**
+  (`PdfVersionRequirements`, `PdfDeveloperExtensions`): the version the document declares, one digit, a period and one
+  digit, a version ISO 32000 does not define read as the nearest it does, so that no header names one the file invented;
+  the catalog's `/Extensions`, one entry for each dictionary the parser read, each reference resolved once, nothing
+  recursed into, an entry of another shape ignored and written as read; and the change set's values, the caller's, walked
+  with a stack and a visited set by identity, references not followed. `OutputVersionTests`, `DeveloperExtensionsTests`
+  and `CorpusVersionTests` hold it; not fuzzed.
 - **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
   place once whole; a failure deletes it and leaves the target as it was. A path naming the file the document reads is
   refused; another spelling of it — a link — is not seen, and the move replaces the name, not the file the reader holds

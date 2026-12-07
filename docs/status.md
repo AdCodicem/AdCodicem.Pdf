@@ -50,7 +50,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the edits applied; a signed document is refused unless the caller allows it (ADR 60); the save is one of the reader's
   walks, refused where its guard would cut a read. A reference read from another document is refused ([#626]). It filed
   [#625] under M04, [#627] and [#628] under M23, and [#634] under M03, paid by slice 10 at the latest: a save or a
-  change made from inside a callback the document runs is not refused. Slice 4 ([#602]) is done, reviewed, in its pull request: `PdfSaveOptions.CrossReference` and
+  change made from inside a callback the document runs is not refused.
+  Slice 7, the output version ([#605]), is done for the full rewrite, reviewed, in its pull request:
+  `PdfSaveOptions.Version`, `PdfOutputVersion` `Pdf17` or `Pdf20`, null for the version the document declares; the
+  version written the later of that and the minimum `PdfVersionRequirements` computes before the header — the declared
+  version, each developer extension's base version, 2.0 for `ISO_`, 1.5 for a cross-reference stream (slice 4 passes it),
+  2.0 for a UTF-8 string among the change set's values —, each raise reported (`write.version-raised`); 1.8 read as 1.7,
+  above 2.0 as 2.0, none as 1.7, reported (`write.version-unknown`); `/Extensions` written as read, its model and
+  `Union` internal for M06. The catalog `/Version` of an update waits for slice 6; 2.0 metadata for slice 8. It filed
+  [#630] under M23.
+  Slice 4 ([#602]) is done, reviewed, in its pull request: `PdfSaveOptions.CrossReference` and
   `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
   when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
   [#635] under M05: a cut hybrid file read through its pre-1.5 table.
@@ -1658,3 +1667,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#627]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/627
 [#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
 [#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
+[#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
+[#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630

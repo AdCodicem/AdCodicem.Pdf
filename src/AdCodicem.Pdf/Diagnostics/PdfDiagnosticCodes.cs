@@ -665,10 +665,28 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
-    /// names: a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
-    /// catalog alone (#240). Information, reported once a save.
+    /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
+    /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote
+    /// (<see cref="WriteVersionUnknown"/>). Information, reported once a save.
     /// </summary>
     public const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
+
+    /// <summary>
+    /// A save wrote a later version of PDF than the one asked — the caller's <see cref="Documents.PdfSaveOptions.Version"/>,
+    /// or the version the document declares —, since the document needs it (ADR 40): the version it declares, a developer
+    /// extension its catalog's <c>/Extensions</c> names (on its base version, or 2.0 under the <c>ISO_</c> prefix), a
+    /// cross-reference stream the save writes (1.5), or a UTF-8 text string a value of the caller's holds (2.0). The message
+    /// names the two versions and the cause of the later. Information, reported once a save.
+    /// </summary>
+    public const string WriteVersionRaised = "write.version-raised";
+
+    /// <summary>
+    /// The version the document declares is none ISO 32000 defines: its header names none, and the save took its catalog's
+    /// <c>/Version</c> or, with none there either, wrote it as a new document is, in 1.7; or it names one between 1.7 and 2.0, such as PDFMaker 11's <c>1.8</c>, read as 1.7, one above
+    /// 2.0, read as 2.0, or one below 1.0, read as none. A document is never written below the version it declares, read so.
+    /// Warning, reported once a save.
+    /// </summary>
+    public const string WriteVersionUnknown = "write.version-unknown";
 
     /// <summary>
     /// A full rewrite left out the objects that nothing it wrote refers to — reachable neither from the trailer's
