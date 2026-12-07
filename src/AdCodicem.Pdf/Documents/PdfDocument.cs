@@ -107,6 +107,12 @@ public sealed partial class PdfDocument : IDisposable
     private long _nextNumber;
 
     /// <summary>
+    /// The highest object number the file names — defined, named by a trailer or by a reference inside an object it defines
+    /// (<see cref="ReferencedNumbers"/>) —; -1 until <see cref="HighestNamedNumber"/> has scanned it.
+    /// </summary>
+    private long _highestNamed = -1;
+
+    /// <summary>
     /// The trailer <see cref="Trailer"/> gives while the change set sets or removes <c>/Info</c>: the reader's trailer
     /// <see cref="_editedTrailerBase"/> with the change set's <c>/Info</c>; null until asked, and after each change of it.
     /// </summary>
@@ -700,14 +706,28 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>
     /// Adds <paramref name="value"/> to the document as a new object, in its change set (ADR 59), and gives the reference to
-    /// it: numbered from the highest number the file's sections define or the change set holds, plus one, under
-    /// generation 0.
+    /// it: numbered one above the highest number the file names or the change set holds, under generation 0.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The file names a number by defining it — its sections' entries, free ones included —, by a trailer — a reference it
+    /// holds, or its <c>/Size</c>, one above the numbers it claims —, or by a reference inside an object it defines, so that
+    /// no reference the file holds to an object it lacks, which reads as null, comes to read the new object (#654). The first
+    /// number given reads every object the file defines once to know them, as a validation reads them, under the reader's
+    /// guards, keeping no more of each than its cache keeps; the numbers after it read nothing. The numbers between the
+    /// highest the file defines and the first given stay undefined: a save's <c>/Size</c> is one above the highest number it
+    /// defines.
+    /// </para>
+    /// <para>
+    /// A reference inside a value of the caller's — this one, or one <see cref="SetObject"/> recorded — is the caller's: one
+    /// to a number nothing defines may come to read an object added after it.
+    /// </para>
+    /// <para>
     /// The value is kept as given, as <see cref="SetObject"/> keeps one. The reference resolves through the document, as
     /// every reference read from it does. The index is settled by the first edit (<see cref="SetObject"/>), so that no
     /// object a rebuild finds later takes a number given before. A number given is never given again, though
     /// <see cref="RemoveObject"/> removes its object.
+    /// </para>
     /// </remarks>
     /// <param name="value">The new object's value.</param>
     /// <returns>A reference to the new object.</returns>
@@ -717,11 +737,12 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
-    /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
-    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// The first edit settled the index, rebuilding it, or the first number given read the file's objects, and reached one of
+    /// <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and
+    /// the next call settles the index, or reads the objects, again.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// No number is left above the highest the document holds; or a save or a validation runs on the document, or a read of
+    /// No number is left above the highest the document names or holds; or a save or a validation runs on the document, or a read of
     /// it is under way: the object was added while a <c>SaveAsync</c> had not completed, or from a callback — a progress
     /// reporter, the output stream, the caller's source.
     /// </exception>
@@ -733,20 +754,13 @@ public sealed partial class PdfDocument : IDisposable
 
         if (_nextNumber == 0)
         {
-            var highest = changes.HighestNumber;
-
-            foreach (var number in _reader.ObjectNumbers)
-            {
-                highest = Math.Max(highest, number);
-            }
-
-            _nextNumber = highest + 1L;
+            _nextNumber = Math.Max(changes.HighestNumber, HighestNamedNumber(CancellationToken.None)) + 1L;
         }
 
         if (_nextNumber > int.MaxValue)
         {
             throw new InvalidOperationException(
-                "No object number is left above the highest the document holds, 2147483647: a new object cannot be numbered.");
+                "No object number is left above the highest the document names or holds, 2147483647: a new object cannot be numbered.");
         }
 
         var id = new PdfObjectId((int)_nextNumber, 0);
@@ -1057,6 +1071,39 @@ public sealed partial class PdfDocument : IDisposable
         }
 
         return _changes = new PdfChangeSet();
+    }
+
+    /// <summary>
+    /// Gives the highest object number the file names — defined, named by a trailer or by a reference inside an object it
+    /// defines (<see cref="ReferencedNumbers"/>) —, scanned once, after settling the index, which no rebuild changes after
+    /// (#654): what <see cref="AddObject"/> and an incremental update's own objects are numbered above.
+    /// </summary>
+    /// <remarks>
+    /// The scan is a read of the file alone, refusing a change made from a callback meanwhile. Canceled, or thrown out of by a
+    /// guard, it keeps nothing, and the next call scans again.
+    /// </remarks>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Settling the index, or a read, reached one of the reader's guards, and the document was opened to throw on one.
+    /// </exception>
+    internal long HighestNamedNumber(CancellationToken cancellationToken)
+    {
+        if (_highestNamed >= 0)
+        {
+            return _highestNamed;
+        }
+
+        BeginFileRead();
+
+        try
+        {
+            _reader.SettleIndex();
+            return _highestNamed = ReferencedNumbers.Highest(_reader, cancellationToken);
+        }
+        finally
+        {
+            EndFileRead();
+        }
     }
 
     /// <summary>Records <paramref name="change"/>, and keeps <see cref="AddObject"/> from giving its number or one below.</summary>

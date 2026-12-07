@@ -141,6 +141,12 @@ internal sealed class PdfWriter : IDisposable
     /// <summary>The number a revision's <see cref="Reserve"/> gives next: one above the highest it listed.</summary>
     private long _next;
 
+    /// <summary>
+    /// The <c>/Size</c> a revision's trailer gives: one above the highest number the file defines, or the revision lists or
+    /// reserves.
+    /// </summary>
+    private long _size;
+
     private bool _committed;
 
     /// <summary>The objects gathered for the next object stream; null for a writer built without object streams.</summary>
@@ -273,22 +279,29 @@ internal sealed class PdfWriter : IDisposable
     /// </param>
     /// <param name="crossReferenceStream">Whether <see cref="FinishRevision"/> writes a cross-reference stream rather than a table.</param>
     /// <param name="lineFeedFirst">Whether a line feed goes first, so that the revision does not run into a file that does not end on one.</param>
+    /// <param name="size">
+    /// The least <c>/Size</c> the revision's trailer gives: one above the highest number any section of the file defines or the
+    /// caller declares. A number listed or reserved past it raises it.
+    /// </param>
     /// <param name="firstNumber">
-    /// The number <see cref="Reserve"/> gives first: one above the highest any section of the file defines or the caller
-    /// declares, so that none is used twice.
+    /// The number <see cref="Reserve"/> gives first: <paramref name="size"/> or above — above every number the file names, so
+    /// that no reference it holds to an object it lacks reads one written here (#654) —, so that none is used twice.
     /// </param>
     /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="maxDepth"/> or <paramref name="firstNumber"/> is less than 1, or <paramref name="origin"/> is negative, or
-    /// past <see cref="MaxTableOffset"/> for a writer of a classic table.
+    /// <paramref name="maxDepth"/> or <paramref name="size"/> is less than 1, <paramref name="firstNumber"/> is less than
+    /// <paramref name="size"/>, or <paramref name="origin"/> is negative, or past <see cref="MaxTableOffset"/> for a writer of a
+    /// classic table.
     /// </exception>
     public static PdfWriter ForRevision(
-        Stream output, int maxDepth, long origin, ReadOnlySpan<byte> previousIdentifier, bool crossReferenceStream, bool lineFeedFirst, long firstNumber)
+        Stream output, int maxDepth, long origin, ReadOnlySpan<byte> previousIdentifier, bool crossReferenceStream, bool lineFeedFirst, long size, long firstNumber)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(firstNumber, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(firstNumber, size);
         var writer = new PdfWriter(output, null, maxDepth, hashIdentifier: true, origin, deferred: false, crossReferenceStream, objectStreams: false, revision: true, previousIdentifier)
         {
             _next = firstNumber,
+            _size = size,
         };
 
         if (lineFeedFirst)
@@ -332,7 +345,7 @@ internal sealed class PdfWriter : IDisposable
     /// <remarks>
     /// A number may be reserved while a stream is open or an object is being written — for a reference its value holds, as
     /// a map gives them while the value is written —, and after a write failed, which leaves the output as it is. A
-    /// revision's numbers start above the highest the file defines (<see cref="ForRevision"/>).
+    /// revision's numbers start above the highest the file names (<see cref="ForRevision"/>).
     /// </remarks>
     /// <exception cref="InvalidOperationException">The file is finished, or every object number is taken.</exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
@@ -346,10 +359,11 @@ internal sealed class PdfWriter : IDisposable
             // A revision's numbers are listed by number, not tracked in an array: only the largest number bounds them.
             if (_next > int.MaxValue)
             {
-                throw new InvalidOperationException("Every object number is taken: the file defines, or the revision declares, 2147483647.");
+                throw new InvalidOperationException("Every object number is taken: the file names, or the revision declares, 2147483647.");
             }
 
             var next = (int)_next++;
+            _size = Math.Max(_size, _next);
             _rows.Add(next, new Row(1, Reserved, 0, Own: true));
             _reserved++;
             return new PdfObjectId(next);
@@ -833,7 +847,7 @@ internal sealed class PdfWriter : IDisposable
                     new(XRefStm, null),
                     .. StreamOnlyEntries,
                     new(PdfName.Type, XRef),
-                    new(Size, PdfInteger.Create(_next)),
+                    new(Size, PdfInteger.Create(_size)),
                     new(IndexKey, index),
                     new(W, new PdfArray(3) { PdfInteger.Create(1), PdfInteger.Create(secondWidth), PdfInteger.Create(thirdWidth) }),
                     new(Filter, FlateDecode),
@@ -875,7 +889,7 @@ internal sealed class PdfWriter : IDisposable
                 trailer,
                 _output,
                 [
-                    new(Size, PdfInteger.Create(_next)),
+                    new(Size, PdfInteger.Create(_size)),
                     new(Prev, prev),
                     new(XRefStm, null),
                     .. StreamTrailerEntries,
@@ -1019,6 +1033,7 @@ internal sealed class PdfWriter : IDisposable
         }
 
         _next = Math.Max(_next, number + 1L);
+        _size = Math.Max(_size, number + 1L);
     }
 
     /// <summary>
