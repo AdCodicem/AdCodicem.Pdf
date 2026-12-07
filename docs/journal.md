@@ -28,8 +28,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   decoded packet, 2 GB from a 200 KB file — and one minor, malformed XMP read as no claim; both fixed by the byte scan.
   Round 2: a blocker, the scan quadratic in its bindings (36 s); round 3: a blocker, a value window that missed an
   indented claim; each fixed. Round 4: nits. Round 5, over the merges of slices 7 and 9: nits. Nits fixed in a final pass.
-- **Mutation** (ADR 53). 231 mutants: 155 killed as the tests stood, 40 by tests added, 35 classed equivalent and checked
-  by a second agent, 1 filed.
+- **Mutation** (ADR 53). 231 mutants: 155 killed as the tests stood, 43 by tests added, 32 classed equivalent and checked
+  by a second agent, 1 filed. The second agent refused three equivalents: a name with a colon took one of the sixteen
+  binding places (a test now holds it), and a save asked for a table decoded the metadata for a claim it could not use —
+  now no claim is read under `Table`, which a test of the allocation holds.
 - **Filed.** [#635] under M05: a cut hybrid file read through its pre-1.5 table, whose free rows hide its object streams'
   members. [#639] under M23: the group's refusal at an array's length, off by one only with 2 GB.
 

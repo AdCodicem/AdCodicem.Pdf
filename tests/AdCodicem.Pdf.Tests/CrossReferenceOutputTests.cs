@@ -265,6 +265,55 @@ public sealed class CrossReferenceOutputTests
     }
 
     [Fact]
+    public void A_name_holding_a_colon_binds_no_prefix_and_takes_none_of_the_sixteen_places()
+    {
+        // Sixteen bindings under names that are no prefix, then the claim's own: only the last binds.
+        var colons = string.Concat(Enumerable.Range(1, 16).Select(i => $"<d xmlns:a:b{i}=\"http://www.aiim.org/pdfa/ns/id/\"/>"));
+
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(colons + """<d xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"/>""")).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_save_asked_for_a_table_decodes_no_metadata()
+    {
+        // 32 MB of white space before the claim, compressed to a few kilobytes: decoding it allocates the 32 MB.
+        var packet = new byte[32 * 1024 * 1024];
+        packet.AsSpan().Fill((byte)' ');
+        var claim = Encoding.ASCII.GetBytes(PdfAPrefix + """<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" pdfaid:part="1"/>""" + PdfASuffix);
+        claim.CopyTo(packet, packet.Length - claim.Length);
+        var compressed = new MemoryStream();
+
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(packet);
+        }
+
+        // ASCIIHex over Flate, so that the builder's ASCII bodies carry the compressed bytes.
+        var hex = Convert.ToHexString(compressed.ToArray()) + ">";
+        var file = Minimal("/Metadata 4 0 R")
+            .Stream(4, "/Type /Metadata /Subtype /XML /Filter [/ASCIIHexDecode /FlateDecode]", hex)
+            .BuildWithXRefStream(1, compressedObjects: [2, 3]);
+
+        foreach (var format in (PdfCrossReferenceFormat[])[PdfCrossReferenceFormat.Table, PdfCrossReferenceFormat.Auto])
+        {
+            using var document = PdfDocument.Open(file);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var result = document.Save(Stream.Null, new PdfSaveOptions { CrossReference = format });
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            if (format == PdfCrossReferenceFormat.Table)
+            {
+                allocated.Should().BeLessThan(16 * 1024 * 1024, "a table leaves the claim nothing to decide, under any object stream mode");
+            }
+            else
+            {
+                allocated.Should().BeGreaterThan(32 * 1024 * 1024, "Auto decodes the packet to read the claim");
+                result.CrossReference.Stream.Should().BeFalse("the claim keeps the document on a table");
+            }
+        }
+    }
+
+    [Fact]
     public void The_claim_is_looked_for_under_sixteen_bindings_at_most()
     {
         static string Bindings(int count) => string.Concat(Enumerable.Range(0, count).Select(i => $"<d xmlns:p{i}=\"http://www.aiim.org/pdfa/ns/id/\"/>"));

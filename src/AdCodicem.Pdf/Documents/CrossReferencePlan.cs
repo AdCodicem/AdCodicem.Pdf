@@ -52,9 +52,9 @@ internal readonly record struct CrossReferencePlan(bool Stream, bool ObjectStrea
     /// </exception>
     public static CrossReferencePlan For(PdfDocument document, PdfDictionary catalog, PdfSaveOptions options, PdfDiagnostics diagnostics)
     {
-        // Options that leave nothing to choose read no claim: the packet is decoded only where it decides something.
-        var claimsPdfA1 = !(options.CrossReference == PdfCrossReferenceFormat.Table && options.ObjectStreams == PdfObjectStreamMode.Never)
-            && PdfAClaim.Part(catalog) == 1;
+        // A table leaves nothing to choose — no object stream goes with it, and nothing is reported —: the packet is decoded
+        // only where the claim decides something.
+        var claimsPdfA1 = options.CrossReference != PdfCrossReferenceFormat.Table && PdfAClaim.Part(catalog) == 1;
 
         var stream = options.CrossReference switch
         {
