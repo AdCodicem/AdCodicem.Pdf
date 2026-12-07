@@ -25,7 +25,6 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var unreadable = await _pikepdf.CannotReadAsync(file);
-        Assert.SkipWhen(unreadable is not null, $"pikepdf cannot read {file}: {unreadable}");
 
         var written = output.PathOf($"pdf20-{file.Replace('/', '_')}");
         var expected = new List<(XmpPropertyInfo Property, string Value)>();
@@ -51,10 +50,14 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
         }
 
         var description = await _pikepdf.DescribeAsync(written);
-        var original = await _pikepdf.DescribeAsync(file);
-
         description.Version.Should().Be("2.0");
-        description.Warnings.Count.Should().BeLessThanOrEqualTo(original.Warnings.Count, $"qpdf repairs no more in {file} rewritten in 2.0 than in the original");
+
+        // An original pikepdf cannot open is one it cannot compare the rewrite with; the rewrite it still reads.
+        if (unreadable is null)
+        {
+            var original = await _pikepdf.DescribeAsync(file);
+            description.Warnings.Count.Should().BeLessThanOrEqualTo(original.Warnings.Count, $"qpdf repairs no more in {file} rewritten in 2.0 than in the original");
+        }
 
         foreach (var (property, value) in expected)
         {

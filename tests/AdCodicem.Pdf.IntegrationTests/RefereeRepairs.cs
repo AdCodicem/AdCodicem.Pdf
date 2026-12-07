@@ -43,8 +43,9 @@ public static partial class RefereeRepairs
     {
         foreach (var line in repairs)
         {
-            if (line.Contains("reconstruct", StringComparison.Ordinal) || line.Contains("Couldn't find trailer dictionary", StringComparison.Ordinal)
-                || line.Contains("Couldn't read xref table", StringComparison.Ordinal))
+            // Not "try to reconstruct": poppler prints it for any reference to an object the table does not list, a table it
+            // reads whole included.
+            if (line.Contains("Couldn't find trailer dictionary", StringComparison.Ordinal) || line.Contains("Couldn't read xref table", StringComparison.Ordinal))
             {
                 return true;
             }

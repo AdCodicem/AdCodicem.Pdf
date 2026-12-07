@@ -725,9 +725,7 @@ public sealed class SaveTests
         var result = document.Save(output);
 
         var text = Text(output);
-        // In an array and as an object's value, a reference to an object whose value is null, one for each object named:
-        // qpdf takes a direct null where a kid or a content stream belongs for an error, the reference for the warning the
-        // file drew.
+        // In an array and as an object's value, a reference to an object whose value is null, one for each object named.
         text.Should().NotContain("/Missing");
         var nothing = Regex.Match(text, @"/Listed \[(\d+) 0 R \d+ 0 R\]");
         nothing.Success.Should().BeTrue(text);

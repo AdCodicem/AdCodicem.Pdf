@@ -143,6 +143,15 @@ public sealed class CorpusIncrementalTests
         var result = original.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 });
 
         result.Version.Should().Be("2.0");
+
+        if (original.Version == "2.0")
+        {
+            // A file that declares 2.0 already, with no edit, is written as it is, byte for byte: nothing the update writes
+            // could carry its /Info, which a full rewrite in 2.0 carries (CorpusVersionTests).
+            output.ToArray().Should().Equal(Corpus.Read(file), $"{entry.Name}, in 2.0 already and not edited, is written as it is");
+            return;
+        }
+
         using var updated = PdfDocument.Open(output.ToArray(), options);
         updated.WasRepaired.Should().BeFalse($"{entry.Name} updated in 2.0 needs no repair");
         CorpusVersionTests.CarriesMetadataInXmp(entry.Name, original, result, updated);

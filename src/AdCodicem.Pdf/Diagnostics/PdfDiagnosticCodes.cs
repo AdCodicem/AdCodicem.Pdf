@@ -701,9 +701,10 @@ public static class PdfDiagnosticCodes
     /// A full rewrite met references to objects the document does not hold — the file does not define them, or the caller
     /// removed them or set them under another generation (ADR 59) —, or that the reader could not produce, which mean
     /// <c>null</c> (ISO 32000-1, 7.3.10): it left out each dictionary entry that held one, as an entry whose value is null is
-    /// no entry (7.3.7), and wrote a reference to an object whose value is null — one for each object named — where an array or an
-    /// object's value held one — a direct <c>null</c> where a kid or a content stream belongs is an error to some readers, where the reference
-    /// was a warning. The message gives their count and the first object named. Warning, reported once a save.
+    /// no entry (7.3.7), and wrote a reference to an object whose value is null, one for each object named, where an array or an object's
+    /// value held one. A direct <c>null</c> would mean the same, but some readers take one where a kid or a content stream
+    /// belongs for an error, where the file's reference drew a warning. The message gives their count and the first object
+    /// named. Warning, reported once a save.
     /// </summary>
     public const string WriteDanglingReference = "write.dangling-reference";
 

@@ -21,10 +21,7 @@ internal interface IPdfReferenceMap
     /// array's element, an object's value — the identifier of an indirect object whose value is null, the reference to
     /// which takes its place; default to write <c>null</c> there.
     /// </summary>
-    /// <remarks>
-    /// Both mean null (ISO 32000-1, 7.3.10), but a reader that finds a direct <c>null</c> where a page tree's kid or a
-    /// content stream belongs may take it for an error, where the reference the file held drew a warning: qpdf does.
-    /// </remarks>
+    /// <remarks>Why, the diagnostic <see cref="Diagnostics.PdfDiagnosticCodes.WriteDanglingReference"/> says.</remarks>
     PdfObjectId MapNothing(PdfReference reference);
 
     /// <summary>
