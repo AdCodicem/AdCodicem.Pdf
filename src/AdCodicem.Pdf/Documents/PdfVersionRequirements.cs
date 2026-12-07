@@ -21,6 +21,12 @@ namespace AdCodicem.Pdf.Documents;
 /// string the file itself holds is written as read and raises nothing: a file that declares a version below 2.0 and holds
 /// one was invalid as read, which the validator reports, and a rewrite changes nothing the caller did not change.
 /// </para>
+/// <para>
+/// The UTF-8 row over-approximates, on the side of a later version: it counts every object of the change set, one the
+/// rewrite then leaves out as unreachable included, since which are reachable is known only once written; and every
+/// string whose bytes begin with UTF-8's byte order mark, a byte string of the caller's that happens to begin so included, since
+/// whether a string is text depends on where it stands.
+/// </para>
 /// </remarks>
 internal static class PdfVersionRequirements
 {
@@ -140,13 +146,23 @@ internal static class PdfVersionRequirements
 
     /// <summary>
     /// The version the document declares — the later of <paramref name="declared"/>, worked out as the document opened, and
-    /// the <c>/Version</c> of <paramref name="catalog"/>, the change set's where the caller changed it —, read as ISO 32000
-    /// defines one, and reported when it names none it defines.
+    /// the <c>/Version</c> of <paramref name="catalog"/>, the change set's where the caller changed it; the catalog's alone
+    /// when the header names none —, read as ISO 32000 defines one, and reported when it names none it defines.
     /// </summary>
     private static int Declared(string? declared, PdfDictionary? catalog, PdfDiagnostics diagnostics)
     {
-        if (declared is not null && catalog.GetName(PdfName.Version)?.Value is [>= '0' and <= '9', '.', >= '0' and <= '9'] current
-            && string.CompareOrdinal(current, declared) > 0)
+        var current = catalog.GetName(PdfName.Version)?.Value is [>= '0' and <= '9', '.', >= '0' and <= '9'] written ? written : null;
+
+        if (declared is null && current is not null)
+        {
+            // A header that names no version leaves the catalog's the one declaration the document makes: dropping it would
+            // write a document below the version it declares.
+            diagnostics.Warn(
+                PdfDiagnosticCodes.WriteVersionUnknown,
+                $"The document's header names no version: the {current} its catalog's /Version names was taken.");
+            declared = current;
+        }
+        else if (declared is not null && current is not null && string.CompareOrdinal(current, declared) > 0)
         {
             declared = current;
         }
@@ -155,7 +171,7 @@ internal static class PdfVersionRequirements
         {
             diagnostics.Warn(
                 PdfDiagnosticCodes.WriteVersionUnknown,
-                $"The document declares no version — its header names none —: it was written as a new document is, in {Format(NewDocument)}.");
+                $"The document declares no version — its header names none, nor its catalog —: it was written as a new document is, in {Format(NewDocument)}.");
             return NewDocument;
         }
 

@@ -11,6 +11,6 @@ public enum PdfOutputVersion
     /// <summary>PDF 1.7, ISO 32000-1: the base of PDF/A-2, PDF/A-3, Factur-X and PDF/UA-1.</summary>
     Pdf17,
 
-    /// <summary>PDF 2.0, ISO 32000-2: the base of PDF/A-4, PDF/UA-2 and the ISO/TS 32001 to 32005 extensions.</summary>
+    /// <summary>PDF 2.0, ISO 32000-2: the base of PDF/A-4, PDF/UA-2 and the ISO/TS 32001 to 32004 extensions.</summary>
     Pdf20,
 }

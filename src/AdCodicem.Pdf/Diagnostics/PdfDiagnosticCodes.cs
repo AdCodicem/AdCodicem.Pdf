@@ -681,8 +681,8 @@ public static class PdfDiagnosticCodes
     public const string WriteVersionRaised = "write.version-raised";
 
     /// <summary>
-    /// The version the document declares is none ISO 32000 defines: its header names none, and the save wrote it as a new
-    /// document is, in 1.7; or it names one between 1.7 and 2.0, such as PDFMaker 11's <c>1.8</c>, read as 1.7, one above
+    /// The version the document declares is none ISO 32000 defines: its header names none, and the save took its catalog's
+    /// <c>/Version</c> or, with none there either, wrote it as a new document is, in 1.7; or it names one between 1.7 and 2.0, such as PDFMaker 11's <c>1.8</c>, read as 1.7, one above
     /// 2.0, read as 2.0, or one below 1.0, read as none. A document is never written below the version it declares, read so.
     /// Warning, reported once a save.
     /// </summary>

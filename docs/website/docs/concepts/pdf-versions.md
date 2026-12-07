@@ -7,7 +7,7 @@ description: Why a save writes the version a document declares unless told other
 # PDF versions
 
 Two families of standards pull a PDF writer apart. PDF/A-2, PDF/A-3 — and so Factur-X and ZUGFeRD — and PDF/UA-1 are
-built on PDF 1.7; PDF/A-4, PDF/UA-2 and the ISO/TS 32001 to 32005 extensions on PDF 2.0. A library that wrote only one
+built on PDF 1.7; PDF/A-4, PDF/UA-2 and the ISO/TS 32001 to 32004 extensions on PDF 2.0. A library that wrote only one
 would keep its callers from the other, so the caller chooses ([ADR 40](/project/adr/the-caller-chooses-pdf-1-7-or-2-0-output)):
 `PdfSaveOptions.Version` is `Pdf17`, `Pdf20`, or nothing.
 
@@ -40,7 +40,8 @@ asked it to.
 Files declare versions ISO 32000 never defined: PDFMaker 11 wrote `%PDF-1.8`. A save reads such a version as the nearest
 that exists — 1.8 and 1.9 as 1.7, anything above 2.0 as 2.0 — and reports it, `write.version-unknown`; a catalog
 `/Version` naming one is removed once read so, rather than carried into a file that would declare it again. A header that
-names no version at all is written as a new document is, in 1.7, reported the same way.
+names no version leaves the catalog's `/Version` the document's declaration; with neither, the document is written as a
+new one is, in 1.7, reported the same way.
 
 ## The catalog's `/Version`
 

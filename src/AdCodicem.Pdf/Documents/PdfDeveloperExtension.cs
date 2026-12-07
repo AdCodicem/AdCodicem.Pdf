@@ -13,7 +13,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="Dictionary">The developer extensions dictionary the extension was read from, written as read.</param>
 internal sealed record PdfDeveloperExtension(PdfName Prefix, string BaseVersion, long Level, bool InArray, PdfDictionary Dictionary)
 {
-    /// <summary>The prefix ISO registers its own extensions under, ISO/TS 32001 to 32005 among them, which only PDF 2.0 defines.</summary>
+    /// <summary>The prefix ISO registers its own extensions under, ISO/TS 32001 to 32004 among them, which only PDF 2.0 defines.</summary>
     public static readonly PdfName IsoPrefix = PdfName.Get("ISO_");
 
     /// <summary>Gets a value indicating whether the extension is one of ISO's own, registered under <see cref="IsoPrefix"/>.</summary>

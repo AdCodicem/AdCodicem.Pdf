@@ -70,7 +70,7 @@ public sealed class OutputVersionTests
     [InlineData("2.1", "2.0", "The document declares the version 2.1, which ISO 32000 does not define: it was read as 2.0.")]
     [InlineData("3.0", "2.0", "The document declares the version 3.0, which ISO 32000 does not define: it was read as 2.0.")]
     [InlineData("0.9", "1.7", "The document declares the version 0.9, which ISO 32000 does not define: it was read as 1.7.")]
-    [InlineData("x", "1.7", "The document declares no version — its header names none —: it was written as a new document is, in 1.7.")]
+    [InlineData("x", "1.7", "The document declares no version — its header names none, nor its catalog —: it was written as a new document is, in 1.7.")]
     public void A_version_iso_32000_does_not_define_is_read_as_the_nearest_one_and_reported(string header, string written, string message)
     {
         using var document = PdfDocument.Open(Minimal().BuildClassic(1, version: header));
@@ -113,6 +113,24 @@ public sealed class OutputVersionTests
         using var rewritten = PdfDocument.Open(output.ToArray());
         rewritten.Catalog!.ContainsKey(PdfName.Version).Should().BeFalse();
         rewritten.Version.Should().Be(written);
+    }
+
+    [Theory]
+    [InlineData("2.0", "2.0", 1)]
+    [InlineData("1.4", "1.4", 1)]
+    [InlineData("1.8", "1.7", 2)]
+    public void A_catalog_version_is_the_version_declared_when_the_header_names_none(string catalogVersion, string written, int unknown)
+    {
+        using var document = PdfDocument.Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1, version: "x"));
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Version.Should().Be(written);
+        result.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionUnknown).Should().Be(unknown);
+        result.Diagnostics[0].Message.Should().Be($"The document's header names no version: the {catalogVersion} its catalog's /Version names was taken.");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Version.Should().Be(written, "a document is never written below the version its catalog declares");
     }
 
     [Fact]

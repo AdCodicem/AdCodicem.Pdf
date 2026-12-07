@@ -299,7 +299,9 @@
               "write.unreferenced-dropped",
               "write.dangling-reference",
               "write.linearization-dropped",
-              "write.signature-invalidated"
+              "write.signature-invalidated",
+              "write.version-raised",
+              "write.version-unknown"
             ]
           },
           "uniqueItems": true
