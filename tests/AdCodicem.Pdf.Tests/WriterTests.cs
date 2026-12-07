@@ -329,6 +329,76 @@ public sealed class WriterTests
     }
 
     [Fact]
+    public async Task A_deferred_writer_writes_the_bytes_a_synchronous_one_writes_through_write_async_alone()
+    {
+        // Enough objects for the table to be given to the stream in several writes, and a stream whose data, written at
+        // once, grows the buffer past its capacity.
+        var data = new byte[3 * PdfOutputBuffer.Capacity];
+        new Random(5).NextBytes(data);
+        var expected = Write(writer => writer.Finish(Fill(writer, data)));
+        using var stream = new AsyncOnlyWriteStream();
+
+        using (var writer = new PdfWriter(stream, "1.7", deferred: true))
+        {
+            var trailer = Fill(writer, data);
+            await writer.FlushAsync(TestContext.Current.CancellationToken);
+            await writer.FinishAsync(trailer, default, default, TestContext.Current.CancellationToken);
+        }
+
+        stream.Written.Should().Equal(expected);
+        stream.AsyncWrites.Should().BeGreaterThan(2);
+
+        // The stream is given a full buffer at a time, or more where an object grew it, but for the last write.
+        stream.WriteLengths.SkipLast(1).Should().OnlyContain(length => length >= PdfOutputBuffer.Capacity);
+
+        static PdfDictionary Fill(PdfWriter writer, byte[] data)
+        {
+            var trailer = Catalog(writer);
+            writer.WriteStream(writer.Reserve(), new PdfDictionary(), data);
+
+            for (var i = 0; i < 4000; i++)
+            {
+                writer.WriteObject(writer.Reserve(), PdfNull.Instance);
+            }
+
+            return trailer;
+        }
+    }
+
+    [Fact]
+    public async Task A_deferred_writer_whose_write_failed_partway_gives_the_stream_nothing_more()
+    {
+        using var stream = new AsyncOnlyWriteStream();
+        using var writer = new PdfWriter(stream, "1.7", deferred: true);
+        _ = writer.BeginStream(writer.Reserve(), new PdfDictionary(), length: 2, compress: false);
+        FluentActions.Invoking(writer.EndStream).Should().Throw<InvalidOperationException>().WithMessage("*its /Length would lie.");
+
+        await FluentActions.Awaiting(async () => await writer.FlushAsync(TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("An earlier write failed*");
+        stream.AsyncWrites.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Each_writer_refuses_the_other_ones_way_of_giving_the_stream_its_bytes()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var synchronous = new PdfWriter(new MemoryStream(), "1.7");
+        var catalog = Catalog(synchronous);
+        await FluentActions.Awaiting(async () => await synchronous.FlushAsync(token)).Should().ThrowAsync<InvalidOperationException>().WithMessage("*not built deferred.");
+        await FluentActions.Awaiting(async () => await synchronous.FinishAsync(catalog, default, default, token)).Should().ThrowAsync<InvalidOperationException>().WithMessage("*not built deferred.");
+        synchronous.Finish(catalog);
+
+        var deferred = new PdfWriter(new MemoryStream(), "1.7", deferred: true);
+        var deferredCatalog = Catalog(deferred);
+        FluentActions.Invoking(() => deferred.Finish(deferredCatalog)).Should().Throw<InvalidOperationException>().WithMessage("A deferred writer finishes with FinishAsync.");
+        await deferred.FlushAsync(token);
+        deferred.Room.Should().BeGreaterThan(0);
+        deferred.Dispose();
+        await FluentActions.Awaiting(async () => await deferred.FlushAsync(token)).Should().ThrowAsync<ObjectDisposedException>();
+        await FluentActions.Awaiting(async () => await deferred.FinishAsync(deferredCatalog, default, default, token)).Should().ThrowAsync<ObjectDisposedException>();
+    }
+
+    [Fact]
     public void A_disposed_writer_refuses_every_call()
     {
         var writer = new PdfWriter(new MemoryStream(), "1.7");

@@ -28,7 +28,7 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
 
         using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
         {
-            result = document.Save(written, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+            result = document.Save(written, new PdfSaveOptions { AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
         }
 
         result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse($"the default options keep the claim of {file}");
@@ -44,7 +44,7 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
 
         using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
         {
-            result = document.Save(streams, new PdfSaveOptions { AllowInvalidatingSignatures = true, CrossReference = PdfCrossReferenceFormat.Stream, ObjectStreams = PdfObjectStreamMode.Generate });
+            result = document.Save(streams, new PdfSaveOptions { AllowInvalidatingSignatures = true, CrossReference = PdfCrossReferenceFormat.Stream, ObjectStreams = PdfObjectStreamMode.Generate }, cancellationToken: TestContext.Current.CancellationToken);
         }
 
         result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse();

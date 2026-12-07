@@ -512,7 +512,7 @@ public sealed class CancellationTests
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private static byte[] File(string name) => name switch
+    internal static byte[] File(string name) => name switch
     {
         "sound" => PdfTemplate.Build(PdfTemplate.Sound),
         "updated" => TestPdfBuilder.AppendIncrementalUpdate(

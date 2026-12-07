@@ -59,6 +59,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   above 2.0 as 2.0, none as 1.7, reported (`write.version-unknown`); `/Extensions` written as read, its model and
   `Union` internal for M06. The catalog `/Version` of an update waits for slice 6; 2.0 metadata for slice 8. It filed
   [#630] under M23.
+  Slice 9's half for saving ([#607]) is done, reviewed, in [#633]: `Save` takes the reporter and the token on a
+  stream and a path, and `SaveAsync` on both writes through `WriteAsync` alone — one traversal of `DocumentRewriter` for
+  both, over a deferred `PdfWriter` when asynchronous —, checked before each object and each megabyte of a stream's data
+  past the first, reported as `Writing` and `Copying`; a canceled save leaves the document as it was and deletes its
+  temporary file. Slices 4, 6, 7 and 8 keep those checks in what they add to the writer. It filed [#632] under M03 and
+  [#638] under M23.
   Slice 4 ([#602]) is done, reviewed, in its pull request: `PdfSaveOptions.CrossReference` and
   `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
   when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
@@ -1652,6 +1658,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
+[#633]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/633
+[#638]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/638
+[#632]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/632
 [#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
 [#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
 [#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620

@@ -34,7 +34,7 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
             var catalog = document.Catalog!.Clone();
             catalog.Set(AddedKey, document.AddObject(PdfString.FromText(Added)));
             document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, catalog);
-            _ = document.Save(written);
+            _ = document.Save(written, cancellationToken: TestContext.Current.CancellationToken);
         }
 
         using var saved = PdfDocument.Open(written, cancellationToken: TestContext.Current.CancellationToken);

@@ -66,7 +66,7 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
         var entry = Corpus.Get(file);
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken);
         var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{format}-{file.Replace('/', '_')}"));
-        _ = document.Save(written, options);
+        _ = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
         return written;
     }
 }
