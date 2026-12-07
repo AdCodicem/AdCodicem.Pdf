@@ -18,14 +18,15 @@ namespace AdCodicem.Pdf.Documents;
 /// In <b>PDF 2.0 output</b>, which deprecates every entry of the dictionary but the two dates, the seven others are carried
 /// into the packet and removed from the dictionary; the dates stay, and the packet is given those it lacks. XMP is
 /// authoritative: a value the packet holds that differs from the dictionary's wins, and the difference is reported — the
-/// dictionary's date taking the packet's. The one exception is a dictionary the caller changed and a packet they did not:
-/// the caller's values are the newer, and the packet takes them, as 1.7 output brings it in step. A dictionary left with
+/// dictionary's date taking the packet's. The one exception is an entry the caller changed in the dictionary over a packet
+/// they did not touch: its value — other than the one the file held — is the newer, and the packet takes it, as 1.7 output
+/// brings it in step. A dictionary left with
 /// nothing is not written. A document claiming PDF/A-1, 2 or 3, which those parts write in a 1.n file, loses its claim.
 /// </para>
 /// <para>
 /// In <b>1.7 output</b> — any version below 2.0 — nothing changes unless the change set touches one of the two forms: then
-/// the other is brought in step for the nine entries, the packet winning where the caller touched it, the dictionary where
-/// they touched it alone. An entry one form lacks is given to it; none is removed. A round trip touches neither, and a file
+/// the other is brought in step for the nine entries, the packet winning where the caller touched it, the dictionary's
+/// entries the caller changed — given a value other than the file's — where they touched the dictionary alone. An entry one form lacks is given to it; none is removed. A round trip touches neither, and a file
 /// whose two forms disagree keeps its disagreement.
 /// </para>
 /// <para>
@@ -68,6 +69,15 @@ internal static class MetadataPlanner
             return MetadataPlan.None;
         }
 
+        // The claim is read as the save's cross-reference output reads it (PdfAClaim), in a packet that does not parse too.
+        if (pdf20 && PdfAClaim.Part(catalog) is var part and >= 1 and <= 3)
+        {
+            diagnostics.Add(
+                PdfDiagnosticSeverity.ConformanceLoss,
+                PdfDiagnosticCodes.WriteConformanceLost,
+                string.Create(CultureInfo.InvariantCulture, $"The document claims PDF/A-{part}, whose files are PDF 1.n: written in 2.0, as asked, it no longer conforms, though its metadata still makes the claim."));
+        }
+
         // An /Info that names the catalog, as only a damaged file has it, is no information dictionary to trim: the catalog
         // would be written as the trimmed copy (PdfDocument.SetInfo refuses it alike).
         var infoDictionary = trailer.GetRaw(PdfName.Info) is PdfReference infoReference && trailer.GetRaw(PdfName.Root) is PdfReference rootReference
@@ -93,16 +103,10 @@ internal static class MetadataPlanner
             }
         }
 
-        if (pdf20 && packet?.PdfAPart?.Trim() is "1" or "2" or "3")
-        {
-            diagnostics.Add(
-                PdfDiagnosticSeverity.ConformanceLoss,
-                PdfDiagnosticCodes.WriteConformanceLost,
-                $"The document claims PDF/A-{packet.PdfAPart.Trim()}, whose files are PDF 1.n: written in 2.0, as asked, it no longer conforms, though its metadata still makes the claim.");
-        }
-
         // The file's own /Info, the change set left aside, tells an entry the caller changed from one they carried over.
-        PdfDictionary? fileInfo = null;
+        // Each entry's value is read now, the change set aside: one the caller set again unchanged — a dictionary cloned and
+        // edited elsewhere — is no change of theirs, and a reference in it would read the change set's object later.
+        var fileValues = new string?[XmpPropertyInfo.All.Count];
 
         if (infoTouched)
         {
@@ -110,7 +114,12 @@ internal static class MetadataPlanner
 
             try
             {
-                fileInfo = document.Trailer.Get(PdfName.Info) as PdfDictionary;
+                var fileInfo = document.Trailer.Get(PdfName.Info) as PdfDictionary;
+
+                foreach (var property in XmpPropertyInfo.All)
+                {
+                    fileValues[(int)property.Property] = fileInfo.Get(property.Key) is { } value && TryReadInfo(property, value, out var text, out _) ? text : null;
+                }
             }
             finally
             {
@@ -118,7 +127,7 @@ internal static class MetadataPlanner
             }
         }
 
-        var state = new State(pdf20, infoTouched && !xmpTouched, xmpTouched && !infoTouched, infoDictionary, fileInfo, packet);
+        var state = new State(pdf20, infoTouched && !xmpTouched, xmpTouched && !infoTouched, infoDictionary, fileValues, packet);
 
         foreach (var property in XmpPropertyInfo.All)
         {
@@ -207,7 +216,7 @@ internal static class MetadataPlanner
     };
 
     /// <summary>The settling of each entry, and what it leaves to write.</summary>
-    private sealed class State(bool pdf20, bool infoLeads, bool xmpLeads, PdfDictionary? info, PdfDictionary? fileInfo, XmpPacket? packet)
+    private sealed class State(bool pdf20, bool infoLeads, bool xmpLeads, PdfDictionary? info, string?[] fileValues, XmpPacket? packet)
     {
         private readonly List<KeyValuePair<XmpPropertyInfo, string>> _added = [];
         private readonly List<XmpSpan> _removed = [];
@@ -242,12 +251,15 @@ internal static class MetadataPlanner
             // An empty text carries nothing, which XMP readers read as no value: it is never added to the packet.
             var empty = inInfo && infoText.Length == 0 && property.Form != XmpValueForm.Date;
 
-            if (inInfo && (infoLeads || !inXmp))
+            // The caller changed this entry: /Info leads, and its value is not the one the file held.
+            var changed = infoLeads && fileValues[(int)property.Property] != infoText;
+
+            if (inInfo && (changed || !inXmp))
             {
-                // The packet takes the dictionary's value: it lacks it, or the caller changed the dictionary alone. An empty
+                // The packet takes the dictionary's value: it lacks it, or the caller changed this entry over a packet left alone. An empty
                 // text the caller set — one the file's /Info did not hold — clears the packet's value, as it is how a caller
                 // clears an entry; one carried over from the file changes nothing.
-                var cleared = empty && infoLeads && !(fileInfo.Get(property.Key) is PdfString { Bytes.Length: 0 });
+                var cleared = empty && changed;
                 var spans = !empty || cleared ? packet?.SpansOf(property.Property) ?? [] : [];
 
                 if (!equal && (!empty || spans.Count > 0))
@@ -262,7 +274,7 @@ internal static class MetadataPlanner
                         _added.Add(new(property, property.Form == XmpValueForm.Date ? infoDate.ToXmp() : infoText));
                     }
 
-                    if (!pdf20 || property.StaysInInfo || infoLeads)
+                    if (!pdf20 || property.StaysInInfo || changed)
                     {
                         _synchronized.Add(empty ? $"{property.QualifiedName} cleared as {key} is" : $"{key} to {property.QualifiedName}");
                     }

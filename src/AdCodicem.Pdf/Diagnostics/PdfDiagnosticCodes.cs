@@ -735,7 +735,7 @@ public static class PdfDiagnosticCodes
     /// The XMP metadata holds, for one of the nine entries of the document information dictionary with an equivalent, a
     /// value that differs from the dictionary's — a date naming another moment, a value in a form the library does not
     /// read —: XMP is authoritative (ADR 40), so its value was kept; in 1.7 output, and for a date in 2.0, the dictionary
-    /// was given it. Not reported where the caller changed one form alone, which the other then follows
+    /// was given it. Not reported where the caller changed the entry in one form alone, which the other then follows
     /// (<see cref="WriteMetadataSynchronized"/>). Warning, reported once for each entry.
     /// </summary>
     public const string WriteMetadataConflict = "write.metadata-conflict";
@@ -752,17 +752,21 @@ public static class PdfDiagnosticCodes
     /// <summary>
     /// The change set touched one of the document's two forms of metadata — the document information dictionary, or the
     /// metadata stream of the catalog's <c>/Metadata</c> — and the save brought the other in step for the nine entries the
-    /// dictionary has an XMP equivalent for (ADR 40): the form the caller changed alone leads; where they changed both, XMP
+    /// dictionary has an XMP equivalent for (ADR 40): a packet the caller changed leads; an entry of the dictionary they gave
+    /// another value than the file's leads a packet they left alone; where they changed both, XMP
     /// does. An entry one form lacks is given to it, none removed. In 2.0 output, also the dates the packet was given. The
     /// message names each entry and its direction. Information, reported once a save.
     /// </summary>
     public const string WriteMetadataSynchronized = "write.metadata-synchronized";
 
     /// <summary>
-    /// A save broke a conformance claim the document makes, as the caller asked: a document claiming PDF/A-1, 2 or 3
-    /// (<c>pdfaid:part</c> in its XMP metadata), whose files are PDF 1.n, written in PDF 2.0
-    /// (<see cref="Documents.PdfSaveOptions.Version"/>). Its metadata still makes the claim. A conformance loss, reported
-    /// once a save.
+    /// A save broke a conformance claim the document makes, as the caller asked: a document whose XMP metadata claims
+    /// PDF/A-1 (<c>pdfaid:part</c> 1), written with a cross-reference stream, and object streams with it or not, which
+    /// ISO 19005-1, built on PDF 1.4, does not admit, and which a save writes for such a document only when
+    /// <see cref="Documents.PdfSaveOptions.CrossReference"/> or <see cref="Documents.PdfSaveOptions.ObjectStreams"/> asks for
+    /// them; or a document claiming PDF/A-1, 2 or 3, whose files are PDF 1.n, written in PDF 2.0
+    /// (<see cref="Documents.PdfSaveOptions.Version"/>), its metadata still making the claim. The message names the claim and
+    /// what broke it. A conformance loss, reported once for each cause.
     /// </summary>
     public const string WriteConformanceLost = "write.conformance-lost";
 }

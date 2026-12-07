@@ -39,9 +39,6 @@ internal sealed class XmpPacket
     /// <summary>Gets the <c>rdf:about</c> of the first description, which a description inserted repeats.</summary>
     public string About { get; internal set; } = string.Empty;
 
-    /// <summary>Gets the <c>pdfaid:part</c> the packet claims, or null.</summary>
-    public string? PdfAPart { get; internal set; }
-
     /// <summary>Determines whether the packet holds <paramref name="property"/>, readable or not.</summary>
     public bool Has(XmpProperty property) => _present[(int)property];
 

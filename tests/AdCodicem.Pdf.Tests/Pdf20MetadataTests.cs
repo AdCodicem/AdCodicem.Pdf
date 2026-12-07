@@ -128,7 +128,7 @@ public sealed class Pdf20MetadataTests
         var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(text), out _)!;
         packet.ValueOf(XmpProperty.Title).Should().Be("T");
         packet.ValueOf(XmpProperty.CreationDate).Should().Be("2020-01-01T12:00:00Z");
-        packet.PdfAPart.Should().Be("4");
+        PdfAClaim.Part(Encoding.UTF8.GetBytes(text)).Should().Be(4);
     }
 
     public static TheoryData<string, string, string> Conflicts => new()
@@ -363,7 +363,7 @@ public sealed class Pdf20MetadataTests
         using var rewritten = PdfDocument.Open(output.ToArray());
         var read = PacketOf(rewritten);
         read.ValueOf(XmpProperty.Title).Should().Be("T");
-        read.PdfAPart.Should().Be("4");
+        PdfAClaim.Part(rewritten.Catalog!).Should().Be(4);
     }
 
     [Fact]
@@ -828,6 +828,42 @@ public sealed class Pdf20MetadataTests
 
         result.Diagnostics.Select(diagnostic => diagnostic.Message).Should().Equal(
             "PDF 2.0 deprecates /Subject in /Info, which holds an empty text, which carries nothing: it was removed from /Info.");
+    }
+
+    [Theory]
+    [InlineData("<FEFF>")]
+    [InlineData("(Old)")]
+    public void An_entry_carried_over_unchanged_from_the_file_does_not_lead_the_packet(string title)
+    {
+        var packet = Packet("""<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">X</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo($"/Title {title} /Author (A)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Author"), PdfString.FromText("B"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("X", "the caller changed /Author, and XMP is authoritative for the rest");
+        PacketOf(rewritten).ValueOf(XmpProperty.Author).Should().Be("B");
+    }
+
+    [Fact]
+    public void An_entry_the_caller_emptied_through_its_indirect_value_clears_the_packet_s()
+    {
+        var packet = Packet("""<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Title 6 0 R >>").WithObject(6, "(Old)")
+            .Stream(5, "/Type /Metadata /Subtype /XML", Encoding.ASCII.GetBytes(packet)).BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+        document.SetObject(new PdfObjectId(6, 0), PdfString.FromText(string.Empty));
+        document.SetInfo(document.Info!.Clone());
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).Has(XmpProperty.Title).Should().BeFalse();
     }
 
     /// <summary>Reads the packet of <paramref name="document"/>'s catalog.</summary>

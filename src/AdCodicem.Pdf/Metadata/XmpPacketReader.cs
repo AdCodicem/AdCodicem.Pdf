@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Metadata;
 
 /// <summary>
 /// Reads an XMP packet from a metadata stream's decoded bytes (ISO 16684-1): the nine properties of <see cref="XmpProperty"/>,
-/// the PDF/A claim, and where a description can be inserted — or tells why it cannot.
+/// and where a description can be inserted — or tells why it cannot.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -204,10 +204,6 @@ internal static class XmpPacketReader
                 packet.About = reader.Value;
                 aboutRead = true;
             }
-            else if (reader.LocalName == "part" && reader.NamespaceURI == XmpPropertyInfo.PdfAIdentification)
-            {
-                packet.PdfAPart ??= reader.Value;
-            }
             else if (XmpPropertyInfo.Find(reader.NamespaceURI, reader.LocalName) is { } info)
             {
                 // Only simple values can be written as attributes (ISO 16684-1, 7.9.2.3): an array so written is no value.
@@ -270,16 +266,14 @@ internal static class XmpPacketReader
     private static bool IsXmlSpace(char c) => c is ' ' or '\t' or '\r' or '\n';
 
     /// <summary>
-    /// Reads one property element of a description through its end tag, recording it when it is one of the nine or the
-    /// PDF/A part: text, or an <c>rdf:Alt</c>, <c>rdf:Seq</c> or <c>rdf:Bag</c> of text items; any other shape is held
-    /// unread.
+    /// Reads one property element of a description through its end tag, recording it when it is one of the nine: text, or
+    /// an <c>rdf:Alt</c>, <c>rdf:Seq</c> or <c>rdf:Bag</c> of text items; any other shape is held unread.
     /// </summary>
     private static void ReadPropertyElement(XmlReader reader, XmpPacket packet, List<int> lines)
     {
         var info = XmpPropertyInfo.Find(reader.NamespaceURI, reader.LocalName);
-        var part = info is null && reader.LocalName == "part" && reader.NamespaceURI == XmpPropertyInfo.PdfAIdentification;
 
-        if (info is null && !part)
+        if (info is null)
         {
             Consume(reader);
             return;
@@ -290,13 +284,7 @@ internal static class XmpPacketReader
         var form = ReadValue(reader, depth, out var value);
         var end = reader.NodeType == XmlNodeType.EndElement ? TagEnd(packet.Text, OffsetOf(reader, lines)) : TagEnd(packet.Text, start + 1);
 
-        if (part)
-        {
-            packet.PdfAPart ??= form == ReadForm.Text ? value?.Trim() : null;
-            return;
-        }
-
-        var readable = (info!.Form, form) switch
+        var readable = (info.Form, form) switch
         {
             (XmpValueForm.Text or XmpValueForm.Date, ReadForm.Text) => true,
             // FOP and early Distiller write a title, a creator or a description as simple text: its text is the value.

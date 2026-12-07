@@ -300,13 +300,13 @@
               "write.dangling-reference",
               "write.linearization-dropped",
               "write.signature-invalidated",
+              "write.conformance-lost",
               "write.version-raised",
               "write.version-unknown",
               "write.metadata-moved-to-xmp",
               "write.metadata-conflict",
               "write.metadata-not-moved",
-              "write.metadata-synchronized",
-              "write.conformance-lost"
+              "write.metadata-synchronized"
             ]
           },
           "uniqueItems": true

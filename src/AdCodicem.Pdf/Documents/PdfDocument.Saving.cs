@@ -39,8 +39,9 @@ public sealed partial class PdfDocument
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
     /// <param name="progress">
     /// Where the save reports how far it has gone, or null: <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the
-    /// index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object, their number known once the
-    /// last is written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte,
+    /// index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object of the document — not the object
+    /// streams and cross-reference stream the save adds, which <see cref="PdfSaveResult.ObjectsWritten"/> counts —, their
+    /// number known once the last is written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte,
     /// one unit a byte. It is called in the middle of the work — on the save's thread; for <c>SaveAsync</c>, on whichever thread
     /// the save goes on after a write the stream completed later —, and must not touch the document.
     /// </param>

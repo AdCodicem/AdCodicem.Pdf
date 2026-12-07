@@ -64,6 +64,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   past the first, reported as `Writing` and `Copying`; a canceled save leaves the document as it was and deletes its
   temporary file. Slices 4, 6, 7 and 8 keep those checks in what they add to the writer. It filed [#632] under M03 and
   [#638] under M23.
+  Slice 4 ([#602]) is done, reviewed, in its pull request: `PdfSaveOptions.CrossReference` and
+  `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
+  when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
+  [#635] under M05, a cut hybrid file read through its pre-1.5 table, and its mutation step [#639] under M23.
   Slice 8, PDF 2.0 output ([#606]), is done for the full rewrite, reviewed, in its pull request: in 2.0 output the
   entries of `/Info` with an XMP equivalent but the two dates are carried into the catalog's XMP packet — edited in place,
   or new — and removed from `/Info`, XMP winning a conflict, reported; a packet that does not parse, or declares a
@@ -1677,6 +1681,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#626]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/626
 [#627]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/627
 [#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
+[#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
 [#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
 [#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
 [#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630
+[#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639

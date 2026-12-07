@@ -5,8 +5,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <summary>What a save wrote, and what it noticed while writing.</summary>
 public sealed class PdfSaveResult
 {
-    internal PdfSaveResult(long bytesWritten, string version, PdfSaveMode mode, int objectsWritten, PdfDiagnostics diagnostics)
+    internal PdfSaveResult(long bytesWritten, string version, PdfSaveMode mode, int objectsWritten, PdfDiagnostics diagnostics, CrossReferencePlan crossReference = default)
     {
+        CrossReference = crossReference;
         BytesWritten = bytesWritten;
         Version = version;
         Mode = mode;
@@ -23,7 +24,10 @@ public sealed class PdfSaveResult
     /// <summary>Gets how the document was written.</summary>
     public PdfSaveMode Mode { get; }
 
-    /// <summary>Gets how many indirect objects the save wrote, the lengths of the streams it wrote on the fly included.</summary>
+    /// <summary>
+    /// Gets how many indirect objects the save wrote: the lengths of the streams it wrote on the fly, its object streams and
+    /// its cross-reference stream included.
+    /// </summary>
     public int ObjectsWritten { get; }
 
     /// <summary>
@@ -31,4 +35,7 @@ public sealed class PdfSaveResult
     /// broke at the caller's request — the save's own record, apart from the reader's <see cref="PdfDocument.Diagnostics"/>.
     /// </summary>
     public PdfDiagnostics Diagnostics { get; }
+
+    /// <summary>Gets what the save wrote to locate its objects: a cross-reference stream, object streams.</summary>
+    internal CrossReferencePlan CrossReference { get; }
 }

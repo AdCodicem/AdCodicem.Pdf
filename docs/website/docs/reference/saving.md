@@ -1,6 +1,6 @@
 ---
 title: Saving
-description: What PdfDocument.Save writes — the full rewrite, its options and result, what it keeps, drops and reports, and what it refuses.
+description: What PdfDocument.Save writes — the full rewrite, its cross-reference section and object streams, its options and result, what it keeps, drops and reports, and what it refuses.
 ---
 
 # Saving
@@ -31,6 +31,8 @@ An immutable record; `PdfSaveOptions.Default` is `new()`.
 |---|---|---|
 | `Mode` | `FullRewrite` | How the file is written; a value `PdfSaveMode` does not define is refused, `ArgumentOutOfRangeException` |
 | `Version` | null | The version of PDF to write, `PdfOutputVersion.Pdf17` or `Pdf20`; null writes the version the document declares. The version written is the later of it and the minimum the document needs, as [PDF versions](pdf-versions.md) lists; a value `PdfOutputVersion` does not define is refused, `ArgumentOutOfRangeException` |
+| `CrossReference` | `Auto` | Which cross-reference section locates the objects: `Table`, `Stream`, or `Auto` — the kind of the document's newest section, a table for a document claiming PDF/A-1. A value `PdfCrossReferenceFormat` does not define is refused, `ArgumentOutOfRangeException` |
+| `ObjectStreams` | `Auto` | Whether objects are gathered into object streams: `Never`, `Generate`, or `Auto` — when a cross-reference stream is written and the document does not claim PDF/A-1. `Generate` makes `CrossReference = Auto` write a stream, and is refused with `Table`, `ArgumentException`. A value `PdfObjectStreamMode` does not define is refused, `ArgumentOutOfRangeException` |
 | `DocumentId` | null | The `/ID` to write. Null keeps the input's permanent identifier, its first element, and computes the second from the bytes written |
 | `AllowInvalidatingSignatures` | false | Whether a full rewrite of a signed document proceeds, reporting each signature it breaks, rather than throwing ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)) |
 
@@ -44,7 +46,7 @@ built and equal by value.
 | `BytesWritten` | The bytes written to the output |
 | `Version` | The version the header names, such as `1.7` |
 | `Mode` | The mode the file was written in |
-| `ObjectsWritten` | The objects the file holds, its free entry aside |
+| `ObjectsWritten` | The objects the file holds, its free entry aside: its object streams and cross-reference stream included |
 | `Diagnostics` | What the save changed as it wrote, under the [codes a save reports](diagnostics.md#codes-a-save-reports); the document's own diagnostics are not repeated there |
 
 ## What a full rewrite writes
@@ -59,13 +61,22 @@ built and equal by value.
   `SetObject` or `AddObject` recorded is written in place of the file's, wherever a reference reaches it, and the
   information dictionary `SetInfo` gave as `/Info`; an object `RemoveObject` removed is an object the document does not
   hold. The change set is kept: a second save writes it again.
-- A classic cross-reference table and a trailer with `/Root`, `/Info`, `/Size` and `/ID`. Object streams and
-  cross-reference streams are not written yet (slice 4).
+- A classic cross-reference table and a trailer with `/Root`, `/Info`, `/Size` and `/ID`; or a cross-reference stream,
+  compressed with Flate, its `/W` as narrow as its largest offset, object number and index need, whose dictionary carries
+  the same entries. A hybrid file — a table naming a stream through `/XRefStm` — is never written.
+- With object streams, every object but a stream and a signature dictionary — typed `/Sig` or `/DocTimeStamp`, or giving
+  a `/ByteRange` — goes into one, compressed with Flate, at most 100 objects and 64 KB decoded to a stream; an object
+  larger than that stands on its own. A stream's `/Length` is written direct, never in an object stream.
+- `CrossReference = Auto` follows the newest section the reader read: a table after a table, a stream after a stream or
+  a hybrid file; after an index the reader rebuilt, a stream when the rebuild found a cross-reference stream or an object
+  stream, a table otherwise. A document whose XMP metadata claims PDF/A-1 (`pdfaid:part` 1), whose part admits neither
+  cross-reference streams nor object streams, gets a table and no object stream; written with either as the options ask,
+  its claim is reported lost, `write.conformance-lost`.
 - The header's version is the later of the one asked — `Version`, or the version the document declares, 1.7 when its header
   names none — and the minimum the document needs, a raise reported, `write.version-raised`, as
   [PDF versions](pdf-versions.md) says. A declared version ISO 32000 does not define is read as the nearest one,
   `write.version-unknown`. A catalog `/Version` naming another version than the header's — a lower one, or one ISO 32000
-  does not define — is removed, `write.catalog-version-dropped`. The catalog's `/Extensions` is written as read.
+  does not define — is removed, `write.catalog-version-dropped`. The catalog's `/Extensions` is written as read. A cross-reference stream or an object stream raises it to 1.5 at least.
 - The metadata, as [PDF versions](pdf-versions.md#metadata) lists it: in 2.0 output, the entries of `/Info` with an XMP
   equivalent but the two dates carried into the catalog's XMP packet — a new one, uncompressed, when the document has
   none — and removed from `/Info`, `write.metadata-moved-to-xmp`, an `/Info` left with nothing not written; in 1.7 output,
@@ -86,6 +97,7 @@ built and equal by value.
 | A reference to an object the document does not hold — the file does not define it, or the change set removed it or holds it under another generation —, or one built with no source, which reads as null: the dictionary entry that holds it is left out, an array's element or an object's value written `null` | `write.dangling-reference` |
 | A linearized file's linearization: the file written is not linearized | `write.linearization-dropped` |
 | Each signature, when `AllowInvalidatingSignatures` lets the rewrite break them | `write.signature-invalidated` |
+| A PDF/A-1 claim, when the options ask for a cross-reference stream, object streams with it or not | `write.conformance-lost` |
 
 A stream an invalid file holds directly, inside an array or a dictionary, is written as an object of its own, right after
 the object that holds it, and referred to where it stood ([#613](https://github.com/AdCodicem/AdCodicem.Pdf/issues/613));
@@ -99,10 +111,10 @@ written.
 |---|---|
 | `PdfEncryptedException` | The document is encrypted: saving it needs the file key, which the library cannot use yet |
 | `PdfSignatureInvalidationException` | The document holds a signature — a signature field, or a `/Perms` entry, whose value gives a `/ByteRange` of four integers; a placeholder giving none signs nothing —, read in the file whatever the change set holds, and `AllowInvalidatingSignatures` is not set. Nothing is written |
-| `PdfWriteException` | The document has no catalog — `Catalog` is null: its trailer's `/Root` names none, an object it does not hold, or one that is no dictionary, as a file cut before its catalog has it —, since a file written without one opens in no reader; or an object holds a value no PDF file holds, as its [reference](api/AdCodicem.Pdf.Diagnostics.PdfWriteException.md) lists them — a reference read from another document, stream data of the caller's whose bytes and length disagree —, or starts past the ten digits of a classic table's offsets |
+| `PdfWriteException` | The document has no catalog — `Catalog` is null: its trailer's `/Root` names none, an object it does not hold, or one that is no dictionary, as a file cut before its catalog has it —, since a file written without one opens in no reader; or an object holds a value no PDF file holds, as its [reference](api/AdCodicem.Pdf.Diagnostics.PdfWriteException.md) lists them — a reference read from another document, stream data of the caller's whose bytes and length disagree —, or starts past the ten digits of a classic table's offsets, which a cross-reference stream does not have |
 | `PdfLimitExceededException` | A guard of the reader's limits was reached while the save read the document, which was opened with `ThrowOnLimit`; or, whatever it was opened with, the save decoded again the object streams the reader let go past `MaxObjectStreamDecodePasses`, past which an object reads as null, which the file written cannot hold in its place (`limit.object-stream-decodes`) |
 | `IOException` | The source ended before a stream's data: the file changed after the document was opened |
-| `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads |
+| `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads; or the options ask for object streams with a classic table. Nothing is written |
 | `ObjectDisposedException` | The document is disposed of |
 | `OperationCanceledException` | The token was canceled |
 

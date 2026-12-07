@@ -1,6 +1,6 @@
 ---
 title: Save a document
-description: Write a document to a file or a stream, check what the save changed, choose the PDF version, keep or set its identifier, and decide what to do with a signed document.
+description: Write a document to a file or a stream, check what the save changed, choose the PDF version and the cross-reference format, keep or set its identifier, and decide what to do with a signed document.
 ---
 
 # Save a document
@@ -110,6 +110,29 @@ In PDF 2.0, which deprecates most of the document information dictionary, the sa
 other entries with an XMP equivalent into the XMP metadata, and says so in `result.Diagnostics`
 (`write.metadata-moved-to-xmp`); read them back from the packet, not from `/Info`. In 1.7, a full rewrite carries an edit of
 `/Info` through `SetInfo` into the XMP metadata too.
+
+## Choose the cross-reference format
+
+By default, the save locates its objects the way the document did: a classic table for a document read with one, a
+cross-reference stream with object streams — smaller, readable from PDF 1.5 on — for one read with a stream. A document
+claiming PDF/A-1 keeps a table. To choose, set `CrossReference` and `ObjectStreams`:
+
+```csharp
+// The most compact output, for readers from PDF 1.5 on.
+var compact = new PdfSaveOptions
+{
+    CrossReference = PdfCrossReferenceFormat.Stream,
+    ObjectStreams = PdfObjectStreamMode.Generate,
+};
+
+// The output every reader reads.
+var classic = new PdfSaveOptions { CrossReference = PdfCrossReferenceFormat.Table };
+
+document.Save("copy.pdf", compact);
+```
+
+Object streams need a cross-reference stream: `Generate` with `Table` is refused. A PDF/A-1 document written with a
+stream or object streams no longer conforms, which the result reports as `write.conformance-lost`.
 
 ## Keep or set the file identifier
 
