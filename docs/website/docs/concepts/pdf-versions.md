@@ -70,9 +70,11 @@ entry whose value is not of its kind, or holds characters XML cannot carry.
 
 XMP is the authoritative form ([ADR 40](/project/adr/the-caller-chooses-pdf-1-7-or-2-0-output)). Where the packet already
 holds a different value, the packet wins and the difference is reported, `write.metadata-conflict`, rather than resolved in
-silence. There is one exception, for the caller's own edits: an `/Info` entry given a new value through the change set, over a
-packet left alone, is the newer value, and the packet takes it; an entry the caller's dictionary carries over unchanged
-from the file is no edit.
+silence. There is one exception, for the caller's own edits: an `/Info` entry given a new value through the change set, where the
+caller did not change that property of the packet, is the newer value, and the packet takes it; an entry the caller's
+dictionary carries over unchanged from the file is no edit. An entry the caller removes from `/Info` takes the packet's
+value out too — so removing `/Info` whole, as PDF 2.0's deprecation may suggest, takes its values out of the packet as
+well, and they are then in neither form.
 
 Nothing is invented on the way: the packet is the file's, its other properties kept as written, with one description added
 for what it lacked; a new packet holds only what `/Info` gave — no identifier, no date, no tool name —, so two saves of the
@@ -88,8 +90,10 @@ the version declared is the default.
 In 1.7 output both forms are written. A save that only rewrites a document changes neither, even where they disagree —
 the [validation](validation.md) reports that, and a save does not repair what nobody asked it to. When the change set
 touches one form, the save brings the other in step for the nine entries they share, reported as
-`write.metadata-synchronized`: the form the caller changed leads — in `/Info`, the entries given a new value —, and where they changed both, XMP does. An entry one form
-lacks is given to it; none is removed. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
+`write.metadata-synchronized`. It goes entry by entry: what the caller changed in one form — a value other than the
+file's, or an entry of `/Info` the file held taken out — leads the other, which takes the value or loses it; where they
+changed an entry in both forms, XMP leads, and says so. A property left out of a packet the caller wrote is given back
+from `/Info`: a new packet is rarely meant to drop the title. An entry no edit touched is given to the form that lacks it. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
 the two forms to agree.
 
 ## What is still to come
