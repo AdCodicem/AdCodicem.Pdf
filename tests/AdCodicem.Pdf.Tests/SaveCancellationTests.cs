@@ -339,15 +339,105 @@ public sealed class SaveCancellationTests
         document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, catalog);
         var output = new MemoryStream();
 
-        document.Save(output, cancellationToken: TestContext.Current.CancellationToken);
+        var reports = new ProgressRecorder();
+        document.Save(output, progress: reports, cancellationToken: TestContext.Current.CancellationToken);
 
         data.Calls.Should().Be(1);
+        reports.Reports.Where(report => report.Stage == PdfProgressStage.Copying).Select(report => report.Completed).Should().Equal(
+            0, DocumentRewriter.CopyBufferLength, 2L * DocumentRewriter.CopyBufferLength, LongStreamLength);
         using var saved = PdfDocument.Open(output.ToArray());
         saved.Catalog!.GetStream(PdfName.Get("Extra"))!.GetRawBytes().Length.Should().Be(LongStreamLength);
     }
 
+    [Fact]
+    public void Data_of_one_piece_is_copied_within_its_object_and_data_that_comes_short_reports_no_bytes_as_objects()
+    {
+        // Exactly one piece long: no stage of its own.
+        var reports = new ProgressRecorder();
+
+        using (var document = WithStream(new MadeEachTime(DocumentRewriter.CopyBufferLength)))
+        {
+            document.Save(new MemoryStream(), progress: reports, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        reports.Reports.Should().OnlyContain(report => report.Stage == PdfProgressStage.Writing);
+
+        // Data of the caller's that gives fewer bytes than its length is refused; the bytes it gave are no objects written.
+        var cut = new ProgressRecorder();
+
+        using (var document = WithStream(new MadeEachTime(5000, given: 2000)))
+        {
+            FluentActions.Invoking(() => document.Save(new MemoryStream(), progress: cut, cancellationToken: TestContext.Current.CancellationToken))
+                .Should().Throw<Diagnostics.PdfWriteException>();
+        }
+
+        cut.Reports.Should().OnlyContain(report => report.Completed < 10);
+    }
+
+    [Fact]
+    public void A_save_answers_to_its_token_and_refuses_an_unwritable_stream_before_it_reads_a_signed_document()
+    {
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .WithObject(4, "<< /FT /Sig /V << /ByteRange [0 1 2 3] >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), cancellationToken: cancellation.Token)).Should().Throw<OperationCanceledException>();
+        FluentActions.Invoking(() => document.Save(new MemoryStream(new byte[4], writable: false))).Should().Throw<ArgumentException>().WithParameterName("output");
+        FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<Diagnostics.PdfSignatureInvalidationException>();
+    }
+
+    [Fact]
+    public void A_save_counts_its_checks_once_it_ends()
+    {
+        // At least one as it starts, one as it starts writing, one for each of the three objects; the opening's count replaced.
+        using var document = PdfDocument.Open(CancellationTests.File("sound"));
+        var opening = document.Reader.LastOperationChecks;
+        document.Save(new MemoryStream(), cancellationToken: TestContext.Current.CancellationToken);
+        document.Reader.LastOperationChecks.Should().BeGreaterThanOrEqualTo(5).And.NotBe(opening);
+    }
+
+    [Fact]
+    public void A_path_that_differs_from_the_documents_own_by_case_alone_names_another_file_where_names_are_case_sensitive()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var path = Path.Combine(directory.FullName, "doc.pdf");
+            File.WriteAllBytes(path, CancellationTests.File("sound"));
+            using var document = PdfDocument.Open(path);
+
+            document.Save(Path.Combine(directory.FullName, "DOC.pdf"), cancellationToken: TestContext.Current.CancellationToken).ObjectsWritten.Should().Be(3);
+            File.Exists(Path.Combine(directory.FullName, "DOC.pdf")).Should().BeTrue();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static PdfDocument WithStream(PdfStreamData data)
+    {
+        var document = PdfDocument.Open(CancellationTests.File("sound"));
+        var catalog = document.Catalog!.Clone();
+        catalog.Set(PdfName.Get("Extra"), document.AddObject(new PdfStream(new PdfDictionary(), data)));
+        document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, catalog);
+        return document;
+    }
+
     /// <summary>Stream data of the caller's that makes its bytes each time they are asked for, and counts the times.</summary>
-    private sealed class MadeEachTime(int length) : PdfStreamData
+    private sealed class MadeEachTime(int length, int given = -1) : PdfStreamData
     {
         public int Calls { get; private set; }
 
@@ -356,7 +446,7 @@ public sealed class SaveCancellationTests
         public override ReadOnlyMemory<byte> GetBytes()
         {
             Calls++;
-            return new byte[length];
+            return new byte[given < 0 ? length : given];
         }
     }
 
