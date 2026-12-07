@@ -791,7 +791,10 @@ public sealed class Pdf20MetadataTests
         var page = rewritten.Catalog.GetDictionary(PdfName.Pages).GetArray(PdfName.Kids)![0].Resolved().Should().BeOfType<PdfDictionary>().Subject;
         page.GetName(PdfName.Type)!.Value.Should().Be("Page");
         page.ContainsKey(PdfName.MediaBox).Should().BeTrue();
-        rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse("the page's title went into the packet");
+        page.ContainsKey(PdfName.Get("Title")).Should().BeTrue("the page is written as the file holds it");
+        rewritten.Info!.ContainsKey(PdfName.Get("Title")).Should().BeFalse("the information dictionary's title went into the packet");
+        rewritten.Info.Should().NotBeSameAs(page);
+        PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("T");
     }
 
     [Theory]

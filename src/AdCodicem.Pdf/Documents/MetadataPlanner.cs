@@ -248,7 +248,7 @@ internal static class MetadataPlanner
                 // text the caller set — one the file's /Info did not hold — clears the packet's value, as it is how a caller
                 // clears an entry; one carried over from the file changes nothing.
                 var cleared = empty && infoLeads && !(fileInfo.Get(property.Key) is PdfString { Bytes.Length: 0 });
-                var spans = cleared ? packet?.SpansOf(property.Property) ?? [] : [];
+                var spans = !empty || cleared ? packet?.SpansOf(property.Property) ?? [] : [];
 
                 if (!equal && (!empty || spans.Count > 0))
                 {
