@@ -300,6 +300,7 @@
               "write.dangling-reference",
               "write.linearization-dropped",
               "write.signature-invalidated",
+              "write.conformance-lost",
               "write.version-raised",
               "write.version-unknown"
             ]

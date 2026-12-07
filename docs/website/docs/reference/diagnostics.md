@@ -178,6 +178,7 @@ document as it wrote it. [Saving](saving.md) says what a full rewrite keeps.
 | `write.version-unknown` | The version the document declares is none ISO 32000 defines — 1.8, 3.0, or none at all —, read as the nearest one. Warning ([`WriteVersionUnknown`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteVersionUnknown)) |
 | `write.linearization-dropped` | The file was linearized, and the file written is not. Information ([`WriteLinearizationDropped`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteLinearizationDropped)) |
 | `write.signature-invalidated` | A signature the full rewrite broke, as `PdfSaveOptions.AllowInvalidatingSignatures` allowed; one for each signature, naming where it stands. Conformance loss ([`WriteSignatureInvalidated`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteSignatureInvalidated)) |
+| `write.conformance-lost` | A conformance claim the save broke as the options asked: a document claiming PDF/A-1 written with a cross-reference stream, with object streams or not. Conformance loss ([`WriteConformanceLost`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteConformanceLost)) |
 
 ### Faults of the syntax
 

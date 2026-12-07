@@ -1,0 +1,72 @@
+using System.Globalization;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.IntegrationTests;
+
+/// <summary>
+/// Puts every corpus document the library rewrites to pikepdf, running in a container, in both cross-reference formats — a
+/// classic table without object streams, a cross-reference stream with them —: qpdf reads each output with no more to repair
+/// than in the original, and finds the two outputs' graphs isomorphic to each other and, where it reads the original sound,
+/// to the original's (M03, slice 4).
+/// </summary>
+/// <remarks>
+/// qpdf serves the graph it recovers, and recovers a damaged file in its own way — a stream whose <c>/Length</c> lies taken
+/// at another length than the library's reader takes it —, so an original qpdf had to repair is held to its rewrites only
+/// through the warnings: the two rewrites, which only the library's reading made, are held to each other, the same graph
+/// whatever section locates it.
+/// </remarks>
+[Collection(PythonRefereeCollection.Name)]
+public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput output)
+{
+    private static readonly PdfSaveOptions Table = new()
+    {
+        AllowInvalidatingSignatures = true,
+        CrossReference = PdfCrossReferenceFormat.Table,
+        ObjectStreams = PdfObjectStreamMode.Never,
+    };
+
+    private static readonly PdfSaveOptions Streams = new()
+    {
+        AllowInvalidatingSignatures = true,
+        CrossReference = PdfCrossReferenceFormat.Stream,
+        ObjectStreams = PdfObjectStreamMode.Generate,
+    };
+
+    private readonly PikepdfReferee _pikepdf = new(referee);
+
+    public static TheoryData<string> RewritableDocuments =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable)];
+
+    [Theory]
+    [MemberData(nameof(RewritableDocuments))]
+    public async Task The_rewritten_graph_is_the_original_graph(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var table = Rewrite(file, Table, "table");
+        var streams = Rewrite(file, Streams, "streams");
+
+        var withTable = await _pikepdf.AreIsomorphicAsync(file, table);
+        var withStreams = await _pikepdf.AreIsomorphicAsync(file, streams);
+        var between = await _pikepdf.AreIsomorphicAsync(table, streams);
+
+        withTable.SecondWarnings.Count.Should().BeLessThanOrEqualTo(withTable.FirstWarnings.Count, $"qpdf repairs no more in {file} rewritten with a table:\n{string.Join('\n', withTable.SecondWarnings)}");
+        withStreams.SecondWarnings.Count.Should().BeLessThanOrEqualTo(withStreams.FirstWarnings.Count, $"qpdf repairs no more in {file} rewritten with streams:\n{string.Join('\n', withStreams.SecondWarnings)}");
+        between.IsIsomorphic.Should().BeTrue($"{file} rewritten with a table and with streams is the same graph: {between.Difference}");
+
+        if (withTable.FirstWarnings.Count == 0)
+        {
+            withTable.IsIsomorphic.Should().BeTrue($"{file} rewritten with a table is the original's graph: {withTable.Difference}");
+            withStreams.IsIsomorphic.Should().BeTrue($"{file} rewritten with streams is the original's graph: {withStreams.Difference}");
+        }
+    }
+
+    private string Rewrite(string file, PdfSaveOptions options, string format)
+    {
+        var entry = Corpus.Get(file);
+        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken);
+        var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{format}-{file.Replace('/', '_')}"));
+        _ = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
+        return written;
+    }
+}

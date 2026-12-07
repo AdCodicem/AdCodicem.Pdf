@@ -5,8 +5,9 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.IO;
 
 /// <summary>
-/// Writes a PDF file forward only: the header, indirect objects under numbers reserved ahead, streams whose data is known
-/// or produced on the fly, then a classic cross-reference table, the trailer, <c>startxref</c> and <c>%%EOF</c>.
+/// Writes a PDF file forward only: the header, indirect objects under numbers reserved ahead — on their own, or gathered
+/// into object streams —, streams whose data is known or produced on the fly, then a classic cross-reference table and the
+/// trailer, or a cross-reference stream, <c>startxref</c> and <c>%%EOF</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,6 +16,13 @@ namespace AdCodicem.Pdf.IO;
 /// number is reserved when a reference to it is first needed — <see cref="Reserve"/>, numbers from 1 up — and its body
 /// written when its turn comes; <see cref="Finish"/> refuses a number reserved and never written, which would leave a
 /// reference to nothing.
+/// </para>
+/// <para>
+/// A writer built with object streams takes the objects it is asked to compress into an <see cref="ObjectStreamGroup"/>,
+/// written as an object stream compressed with Flate, under its length given directly, once it holds as many objects or
+/// bytes as a group holds, or when <see cref="Finish"/> comes; an object larger than a group is written on its own. Object
+/// streams need a cross-reference stream, which says where in them each object is (ISO 32000-1, 7.5.8): its rows, of the
+/// widths the largest offset, number and index need, are compressed with Flate as well, and its dictionary is the trailer.
 /// </para>
 /// <para>
 /// A stream's data is either known before it is written, then given its length directly — a stream copied encoded, whose
@@ -29,7 +37,8 @@ namespace AdCodicem.Pdf.IO;
 /// </para>
 /// <para>
 /// Its memory is the buffer and one offset of 8 bytes per object reserved: 8 MB for a file of a million objects, which the
-/// cross-reference table needs whatever writes it. An exception thrown once an object's first byte is written, or one the
+/// cross-reference table needs whatever writes it. Object streams add the group's buffer and the buffer an object stream or
+/// the cross-reference stream is compressed into, the second as large as the compressed rows. An exception thrown once an object's first byte is written, or one the
 /// stream throws as it is given bytes, leaves the output unfinished: every later call but <see cref="Dispose"/> refuses,
 /// and what was written is to be discarded.
 /// </para>
@@ -48,6 +57,18 @@ internal sealed class PdfWriter : IDisposable
     /// <summary>The length of a classic table's row: ten digits, a space, five digits, a space, a letter, CR LF.</summary>
     private const int RowLength = 20;
 
+    /// <summary>What <see cref="_offsets"/> holds for a number reserved and not yet written.</summary>
+    private const long Reserved = -1;
+
+    /// <summary>What <see cref="_offsets"/> holds for an object in the group not yet written as an object stream.</summary>
+    private const long Grouped = -2;
+
+    /// <summary>
+    /// Where <see cref="_offsets"/>' encoding of an object written in an object stream starts: <c>-3 - (stream × 100 +
+    /// index)</c>, every value at or below it.
+    /// </summary>
+    private const long FirstCompressed = -3;
+
     private static readonly PdfName Size = PdfName.Get("Size");
     private static readonly PdfName Id = PdfName.Get("ID");
     private static readonly PdfName Prev = PdfName.Get("Prev");
@@ -55,6 +76,14 @@ internal sealed class PdfWriter : IDisposable
     private static readonly PdfName Filter = PdfName.Get("Filter");
     private static readonly PdfName FlateDecode = PdfName.Get("FlateDecode");
     private static readonly PdfName DecodeParms = PdfName.Get("DecodeParms");
+    private static readonly PdfName ObjStm = PdfName.Get("ObjStm");
+    private static readonly PdfName XRef = PdfName.Get("XRef");
+    private static readonly PdfName N = PdfName.Get("N");
+    private static readonly PdfName First = PdfName.Get("First");
+    private static readonly PdfName W = PdfName.Get("W");
+
+    /// <summary>A dictionary with no entry, which the writer completes with the entries of a stream it builds itself.</summary>
+    private static readonly PdfDictionary NoEntries = new(0);
 
     /// <summary>
     /// The entries of a cross-reference stream's dictionary, which a trailer read from one carries and a classic trailer
@@ -74,12 +103,39 @@ internal sealed class PdfWriter : IDisposable
         new(PdfName.Get("DL"), null),
     ];
 
+    /// <summary>
+    /// The entries of a cross-reference stream's dictionary the writer does not give its own cross-reference stream, left
+    /// out of the trailer it is given: the stream has no filter parameters, holds every number from 0, and lies in the file.
+    /// </summary>
+    private static readonly KeyValuePair<PdfName, PdfObject?>[] StreamOnlyEntries =
+    [
+        new(PdfName.Get("Index"), null),
+        new(PdfName.Get("DecodeParms"), null),
+        new(PdfName.Get("F"), null),
+        new(PdfName.Get("FFilter"), null),
+        new(PdfName.Get("FDecodeParms"), null),
+        new(PdfName.Get("DL"), null),
+    ];
+
     private readonly PdfOutputBuffer _output;
     private readonly PdfObjectSerializer _serializer;
     private readonly bool _hashIdentifier;
     private readonly long _origin;
+    private readonly bool _crossReferenceStream;
 
-    /// <summary>The offset of each object written, by number; -1 for one reserved and not yet written.</summary>
+    /// <summary>The objects gathered for the next object stream; null for a writer built without object streams.</summary>
+    private readonly ObjectStreamGroup? _group;
+
+    /// <summary>
+    /// What an object stream or the cross-reference stream compresses into before it is written under its length: reused
+    /// for the save, created at its first use.
+    /// </summary>
+    private MemoryStream? _compressed;
+
+    /// <summary>
+    /// The offset of each object written, by number; <see cref="Reserved"/> for one reserved and not yet written,
+    /// <see cref="Grouped"/> for one in the group, and from <see cref="FirstCompressed"/> down one written in an object stream.
+    /// </summary>
     private long[] _offsets = new long[64];
 
     private int _reserved;
@@ -98,6 +154,12 @@ internal sealed class PdfWriter : IDisposable
     /// revision appended to them, at most <see cref="MaxTableOffset"/>. Every offset the writer writes counts from the
     /// file's start.
     /// </param>
+    /// <param name="crossReferenceStream">
+    /// Whether <see cref="Finish"/> writes a cross-reference stream (ISO 32000-1, 7.5.8) rather than a classic table.
+    /// </param>
+    /// <param name="objectStreams">
+    /// Whether objects may be written into object streams (7.5.7), which only a cross-reference stream can locate.
+    /// </param>
     /// <param name="deferred">
     /// Whether the bytes go to the stream only through <see cref="FlushAsync"/> and <see cref="FinishAsync"/>, never through
     /// its synchronous <c>Write</c>: the buffer then grows to hold what an object needs, and the caller flushes it between
@@ -105,18 +167,32 @@ internal sealed class PdfWriter : IDisposable
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="output"/> or <paramref name="version"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="output"/> does not write, or <paramref name="version"/> is not one digit, a point and one digit.
+    /// <paramref name="output"/> does not write; <paramref name="version"/> is not one digit, a point and one digit; or
+    /// <paramref name="objectStreams"/> is asked without <paramref name="crossReferenceStream"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="maxDepth"/> is less than 1, or <paramref name="origin"/> is negative or past
-    /// <see cref="MaxTableOffset"/>.
+    /// <paramref name="maxDepth"/> is less than 1, or <paramref name="origin"/> is negative, or past
+    /// <see cref="MaxTableOffset"/> for a writer of a classic table.
     /// </exception>
-    public PdfWriter(Stream output, string version, int maxDepth = PdfObjectParser.DefaultMaxDepth, bool hashIdentifier = true, long origin = 0, bool deferred = false)
+    public PdfWriter(
+        Stream output,
+        string version,
+        int maxDepth = PdfObjectParser.DefaultMaxDepth,
+        bool hashIdentifier = true,
+        long origin = 0,
+        bool deferred = false,
+        bool crossReferenceStream = false,
+        bool objectStreams = false)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(version);
         ArgumentOutOfRangeException.ThrowIfNegative(origin);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(origin, MaxTableOffset);
+
+        // A cross-reference stream's offsets are as wide as they need: only a classic table's ten digits bound the origin.
+        if (!crossReferenceStream)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(origin, MaxTableOffset);
+        }
 
         if (!output.CanWrite)
         {
@@ -129,11 +205,18 @@ internal sealed class PdfWriter : IDisposable
             throw new ArgumentException($"The version {version} is not one digit, a point and one digit.", nameof(version));
         }
 
+        if (objectStreams && !crossReferenceStream)
+        {
+            throw new ArgumentException("Object streams need a cross-reference stream: a classic table cannot say where in a stream an object is.", nameof(objectStreams));
+        }
+
         // The serializer checks its depth before the buffer is rented, so that a refusal leaves nothing to return.
         _serializer = new PdfObjectSerializer(maxDepth);
         _output = new PdfOutputBuffer(output, hashIdentifier, deferred: deferred);
         _hashIdentifier = hashIdentifier;
         _origin = origin;
+        _crossReferenceStream = crossReferenceStream;
+        _group = objectStreams ? new ObjectStreamGroup() : null;
 
         // The header, then a comment of four bytes above 127: the binary marker that tells a transfer the file is binary,
         // which PDF/A requires (ISO 19005-1, 6.1.2).
@@ -196,7 +279,7 @@ internal sealed class PdfWriter : IDisposable
             Array.Resize(ref _offsets, (int)Math.Min(2L * _offsets.Length, Array.MaxLength));
         }
 
-        _offsets[number] = -1;
+        _offsets[number] = Reserved;
         return new PdfObjectId(number);
     }
 
@@ -204,14 +287,19 @@ internal sealed class PdfWriter : IDisposable
     /// <param name="id">The object's number, reserved.</param>
     /// <param name="value">The object's value.</param>
     /// <param name="map">What gives each reference the value holds its identifier in the file written; null to write them as they are.</param>
+    /// <param name="compressed">
+    /// Whether the object goes into an object stream, as <see cref="ObjectStreamGroup"/> groups them, rather than on its own:
+    /// only for a writer built with object streams. The object is written on its own all the same when it is larger than
+    /// a group.
+    /// </param>
     /// <exception cref="ArgumentException"><paramref name="value"/> is a stream, which <see cref="BeginStream"/> writes.</exception>
     /// <exception cref="InvalidOperationException">
-    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
-    /// write failed.
+    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; an earlier
+    /// write failed; or the object is to be compressed by a writer built without object streams.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The value holds a value no file holds.</exception>
-    public void WriteObject(PdfObjectId id, PdfObject value, IPdfReferenceMap? map = null)
+    public void WriteObject(PdfObjectId id, PdfObject value, IPdfReferenceMap? map = null, bool compressed = false)
     {
         ArgumentNullException.ThrowIfNull(value);
 
@@ -220,7 +308,16 @@ internal sealed class PdfWriter : IDisposable
             throw new ArgumentException("A stream is written with BeginStream, its dictionary and its data apart.", nameof(value));
         }
 
-        CheckObject(id);
+        CheckObject(id, compressed);
+
+        if (compressed)
+        {
+            var start = StartGrouped();
+            _serializer.Write(value, _group!, map);
+            EndGrouped(id, start);
+            return;
+        }
+
         StartObject(id);
         _serializer.Write(value, _output, map);
         _output.Write("\nendobj\n"u8);
@@ -230,19 +327,29 @@ internal sealed class PdfWriter : IDisposable
     /// <summary>
     /// Writes the indirect object <paramref name="id"/>, a dictionary written with some of its entries replaced, as
     /// <see cref="PdfObjectSerializer.WriteDictionary"/>
-    /// says: what a rewrite removes from a dictionary it does not own.
+    /// says: what a rewrite removes from a dictionary it does not own. It goes into an object stream when
+    /// <paramref name="compressed"/> is set, as <see cref="WriteObject"/> says.
     /// </summary>
     /// <exception cref="ArgumentException">A replacing value is a dictionary, a stream, or an array holding a container.</exception>
     /// <exception cref="InvalidOperationException">
-    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; or an earlier
-    /// write failed.
+    /// <paramref name="id"/> was not reserved, or is written already; a stream is open; the file is finished; an earlier
+    /// write failed; or the dictionary is to be compressed by a writer built without object streams.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The dictionary holds a value no file holds.</exception>
-    public void WriteDictionary(PdfObjectId id, PdfDictionary dictionary, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced, IPdfReferenceMap? map)
+    public void WriteDictionary(PdfObjectId id, PdfDictionary dictionary, ReadOnlySpan<KeyValuePair<PdfName, PdfObject?>> replaced, IPdfReferenceMap? map, bool compressed = false)
     {
         ArgumentNullException.ThrowIfNull(dictionary);
-        CheckObject(id);
+        CheckObject(id, compressed);
+
+        if (compressed)
+        {
+            var start = StartGrouped();
+            _serializer.WriteDictionary(dictionary, _group!, replaced, map);
+            EndGrouped(id, start);
+            return;
+        }
+
         StartObject(id);
         _serializer.WriteDictionary(dictionary, _output, replaced, map);
         _output.Write("\nendobj\n"u8);
@@ -378,17 +485,20 @@ internal sealed class PdfWriter : IDisposable
     }
 
     /// <summary>
-    /// Writes the cross-reference table, the trailer, <c>startxref</c> and <c>%%EOF</c>, and gives the stream the bytes
-    /// still buffered.
+    /// Writes the object stream the group still holds, then the cross-reference table and the trailer — or the
+    /// cross-reference stream, whose dictionary is the trailer, under the next number —, <c>startxref</c> and <c>%%EOF</c>,
+    /// and gives the stream the bytes still buffered.
     /// </summary>
     /// <param name="trailer">
     /// The trailer's entries: <c>/Root</c>, <c>/Info</c>, and what else the file carries. The writer gives <c>/Size</c> and
-    /// <c>/ID</c>, and leaves out a <c>/Prev</c> and an <c>/XRefStm</c>, which name sections of another file, and the
-    /// entries of a cross-reference stream's dictionary, which describe a stream this file does not have.
+    /// <c>/ID</c> — and, for a cross-reference stream, its <c>/Type</c>, <c>/W</c>, <c>/Filter</c> and <c>/Length</c> —,
+    /// and leaves out a <c>/Prev</c> and an <c>/XRefStm</c>, which name sections of another file, and the entries of a
+    /// cross-reference stream's dictionary, which describe a stream this file does not have.
     /// </param>
     /// <param name="first">The identifier's first element; empty to take the second.</param>
     /// <param name="second">
-    /// The identifier's second element; empty to compute it from the bytes written before the trailer.
+    /// The identifier's second element; empty to compute it from the bytes written before the trailer — before the
+    /// cross-reference stream, which holds it.
     /// </param>
     /// <exception cref="InvalidOperationException">
     /// A number was reserved and never written; a stream is open; the file is finished; an earlier write failed; or the
@@ -407,14 +517,24 @@ internal sealed class PdfWriter : IDisposable
             throw new InvalidOperationException("A deferred writer finishes with FinishAsync.");
         }
 
-        var table = BeginTable(second.IsEmpty);
+        CheckFinish(second.IsEmpty);
 
-        for (var number = 1; number <= _reserved; number++)
+        if (_crossReferenceStream)
         {
-            WriteRow(number);
+            WriteCrossReferenceStream(trailer, first, second);
+        }
+        else
+        {
+            var table = BeginTable();
+
+            for (var number = 1; number <= _reserved; number++)
+            {
+                WriteRow(number);
+            }
+
+            WriteTrailer(trailer, table, first, second);
         }
 
-        WriteTrailer(trailer, table, first, second);
         _output.Flush();
         _finished = true;
         _faulted = false;
@@ -422,7 +542,7 @@ internal sealed class PdfWriter : IDisposable
 
     /// <summary>
     /// Finishes the file as <see cref="Finish"/> does, a deferred writer's way: the table's rows given to the stream through
-    /// its <c>WriteAsync</c> a buffer at a time, then the trailer.
+    /// its <c>WriteAsync</c> a buffer at a time, then the trailer — or the cross-reference stream, whole.
     /// </summary>
     /// <param name="trailer">The trailer's entries, as <see cref="Finish"/> takes them.</param>
     /// <param name="first">The identifier's first element; empty to take the second.</param>
@@ -440,19 +560,30 @@ internal sealed class PdfWriter : IDisposable
         ArgumentNullException.ThrowIfNull(trailer);
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfNotDeferred();
-        var table = BeginTable(second.IsEmpty);
+        CheckFinish(second.IsEmpty);
 
-        for (var number = 1; number <= _reserved; number++)
+        if (_crossReferenceStream)
         {
-            WriteRow(number);
+            // The stream's data is compressed before it is written, under its length: the buffer holds it until the flush.
+            WriteCrossReferenceStream(trailer, first.Span, second.Span);
+        }
+        else
+        {
+            var table = BeginTable();
 
-            if (_output.Pending >= PdfOutputBuffer.Capacity)
+            for (var number = 1; number <= _reserved; number++)
             {
-                await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
+                WriteRow(number);
+
+                if (_output.Pending >= PdfOutputBuffer.Capacity)
+                {
+                    await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
+
+            WriteTrailer(trailer, table, first.Span, second.Span);
         }
 
-        WriteTrailer(trailer, table, first.Span, second.Span);
         await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
         _finished = true;
         _faulted = false;
@@ -476,24 +607,267 @@ internal sealed class PdfWriter : IDisposable
             open.Data.Dispose();
         }
 
+        _group?.Dispose();
+        _compressed?.Dispose();
         _output.Dispose();
     }
 
     /// <summary>Refuses to start <paramref name="id"/> for any reason that leaves the output as it is.</summary>
-    private void CheckObject(PdfObjectId id)
+    private void CheckObject(PdfObjectId id, bool compressed = false)
     {
         ThrowIfUnusable();
         ThrowIfStreamOpen();
+
+        if (compressed && _group is null)
+        {
+            throw new InvalidOperationException("The writer was built without object streams: an object it writes stands on its own.");
+        }
 
         if (id.Generation != 0 || id.Number < 1 || id.Number > _reserved)
         {
             throw new InvalidOperationException($"Object {id} was not reserved by this writer.");
         }
 
-        if (_offsets[id.Number] >= 0)
+        if (_offsets[id.Number] != Reserved)
         {
             throw new InvalidOperationException($"Object {id} is written already.");
         }
+    }
+
+    /// <summary>
+    /// Marks the writer faulted until the object being serialized into the group is placed, and returns where its bytes
+    /// start: an exception thrown from here on leaves the group, or the output, half written.
+    /// </summary>
+    private int StartGrouped()
+    {
+        _faulted = true;
+        return _group!.Length;
+    }
+
+    /// <summary>
+    /// Places object <paramref name="id"/>, serialized into the group from <paramref name="start"/>: on its own when no group
+    /// holds it; otherwise in the group, once the objects it holds are written as an object stream when it does not fit
+    /// among them.
+    /// </summary>
+    private void EndGrouped(PdfObjectId id, int start)
+    {
+        var group = _group!;
+
+        // A line feed ends each object, so that two numbers, or a number and a keyword, do not run together.
+        group.GetSpan(1)[0] = (byte)'\n';
+        group.Advance(1);
+
+        if (!group.FitsAlone(id.Number, start))
+        {
+            // Larger than a group: written on its own, its bytes as they were serialized, the line feed included, and the
+            // group goes on without it.
+            StartObject(id);
+            _output.Write(group.From(start));
+            _output.Write("endobj\n"u8);
+            group.Truncate(start);
+            group.Shrink();
+        }
+        else
+        {
+            if (!group.Fits(id.Number, start))
+            {
+                WriteGroup(start);
+                group.Clear(start);
+                start = 0;
+            }
+
+            group.Add(id.Number, start);
+            _offsets[id.Number] = Grouped;
+        }
+
+        _faulted = false;
+    }
+
+    /// <summary>
+    /// Writes the group's objects, whose bytes end at <paramref name="end"/>, as an object stream under the next number,
+    /// compressed with Flate under its length given directly, and records where each of them is.
+    /// </summary>
+    private void WriteGroup(int end)
+    {
+        var group = _group!;
+        var id = Reserve();
+        var compressed = _compressed ??= new MemoryStream();
+        var first = group.Compress(compressed, end);
+
+        StartObject(id);
+        _serializer.WriteDictionary(
+            NoEntries,
+            _output,
+            [
+                new(PdfName.Type, ObjStm),
+                new(N, PdfInteger.Create(group.Count)),
+                new(First, PdfInteger.Create(first)),
+                new(Filter, FlateDecode),
+                new(PdfName.Length, PdfInteger.Create(compressed.Length)),
+            ]);
+        _output.Write("\nstream\n"u8);
+        _output.Write(compressed.GetBuffer().AsSpan(0, (int)compressed.Length));
+        _output.Write("\nendstream\nendobj\n"u8);
+
+        for (var index = 0; index < group.Count; index++)
+        {
+            _offsets[group.NumberAt(index)] = FirstCompressed - ((long)id.Number * ObjectStreamGroup.MaxObjects) - index;
+        }
+    }
+
+    /// <summary>
+    /// Writes the cross-reference stream under the next number — a row for each object, from 0 to itself, compressed with
+    /// Flate under its length given directly —, its dictionary the trailer's entries, then <c>startxref</c> and <c>%%EOF</c>.
+    /// </summary>
+    private void WriteCrossReferenceStream(PdfDictionary trailer, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
+    {
+        var self = Reserve();
+        var position = Position;
+        _faulted = true;
+
+        // The identifier is computed from every byte before the stream, which holds it.
+        var id = Identifier(first, second);
+        _offsets[self.Number] = position;
+
+        // Each field as wide as its largest value needs (ISO 32000-1, 7.5.8.2), the type one byte, and the other two at
+        // least one: the object numbers and offsets of the second field, the indexes within an object stream of the third,
+        // whose free head and in-use objects are all of generation 0, as qpdf writes them.
+        long largest = 0;
+        var largestIndex = 0;
+
+        for (var number = 1; number <= _reserved; number++)
+        {
+            var value = _offsets[number];
+
+            if (value >= 0)
+            {
+                largest = Math.Max(largest, value);
+            }
+            else
+            {
+                var located = FirstCompressed - value;
+                largest = Math.Max(largest, located / ObjectStreamGroup.MaxObjects);
+                largestIndex = Math.Max(largestIndex, (int)(located % ObjectStreamGroup.MaxObjects));
+            }
+        }
+
+        var numberWidth = Width(largest);
+        var indexWidth = Width(largestIndex);
+        var compressed = _compressed ??= new MemoryStream();
+        WriteRows(compressed, numberWidth, indexWidth);
+
+        StartObject(self);
+        _serializer.WriteDictionary(
+            trailer,
+            _output,
+            [
+                new(Prev, null),
+                new(XRefStm, null),
+                .. StreamOnlyEntries,
+                new(PdfName.Type, XRef),
+                new(Size, PdfInteger.Create(_reserved + 1L)),
+                new(W, new PdfArray(3) { PdfInteger.Create(1), PdfInteger.Create(numberWidth), PdfInteger.Create(indexWidth) }),
+                new(Filter, FlateDecode),
+                new(PdfName.Length, PdfInteger.Create(compressed.Length)),
+                new(Id, id),
+            ]);
+        _output.Write("\nstream\n"u8);
+        _output.Write(compressed.GetBuffer().AsSpan(0, (int)compressed.Length));
+        _output.Write("\nendstream\nendobj\n"u8);
+        WriteEnd(position);
+    }
+
+    /// <summary>
+    /// Compresses into <paramref name="compressed"/>, emptied first, a cross-reference stream's rows for every object from
+    /// 0 to the last reserved, its fields 1, <paramref name="second"/> and <paramref name="third"/> bytes wide, big-endian.
+    /// </summary>
+    private void WriteRows(MemoryStream compressed, int second, int third)
+    {
+        var width = 1 + second + third;
+        Span<byte> chunk = stackalloc byte[4096];
+        var rows = chunk.Length / width;
+        var used = 0;
+        compressed.SetLength(0);
+
+        using var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true);
+
+        for (var number = 0; number <= _reserved; number++)
+        {
+            var row = chunk.Slice(used * width, width);
+            var value = number == 0 ? 0 : _offsets[number];
+
+            if (number == 0)
+            {
+                // The head of the free list, which no object follows: type 0, next free 0, generation 0.
+                row[0] = 0;
+                Fill(row.Slice(1, second), 0);
+                Fill(row.Slice(1 + second, third), 0);
+            }
+            else if (value >= 0)
+            {
+                row[0] = 1;
+                Fill(row.Slice(1, second), value);
+                Fill(row.Slice(1 + second, third), 0);
+            }
+            else
+            {
+                var located = FirstCompressed - value;
+                row[0] = 2;
+                Fill(row.Slice(1, second), located / ObjectStreamGroup.MaxObjects);
+                Fill(row.Slice(1 + second, third), located % ObjectStreamGroup.MaxObjects);
+            }
+
+            if (++used == rows)
+            {
+                zlib.Write(chunk[..(used * width)]);
+                used = 0;
+            }
+        }
+
+        zlib.Write(chunk[..(used * width)]);
+    }
+
+    /// <summary>Writes <paramref name="value"/> big-endian into <paramref name="field"/>, which is wide enough.</summary>
+    private static void Fill(Span<byte> field, long value)
+    {
+        for (var i = field.Length - 1; i >= 0; i--)
+        {
+            field[i] = (byte)value;
+            value >>= 8;
+        }
+    }
+
+    /// <summary>The bytes <paramref name="value"/> needs, at least one.</summary>
+    private static int Width(long value)
+    {
+        var width = 1;
+
+        while ((value >>= 8) > 0)
+        {
+            width++;
+        }
+
+        return width;
+    }
+
+    /// <summary>The <c>/ID</c> array: <paramref name="first"/> or else the second element, and <paramref name="second"/> or else the hash so far.</summary>
+    private PdfArray Identifier(ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
+    {
+        var secondElement = second.IsEmpty ? _output.GetHash(IdentifierLength) : second.ToArray();
+        var firstElement = first.IsEmpty ? secondElement : first.ToArray();
+        return new PdfArray(2)
+        {
+            new PdfString(firstElement, hexadecimal: true),
+            new PdfString(secondElement, hexadecimal: true),
+        };
+    }
+
+    /// <summary>Writes <c>startxref</c>, <paramref name="section"/>'s offset and <c>%%EOF</c>.</summary>
+    private void WriteEnd(long section)
+    {
+        _output.Write("\nstartxref\n"u8);
+        WriteNumber(section);
+        _output.Write("\n%%EOF\n"u8);
     }
 
     /// <summary>
@@ -509,29 +883,42 @@ internal sealed class PdfWriter : IDisposable
     }
 
     /// <summary>
-    /// Refuses to finish for any reason that leaves the output as it is, then writes the table's head: what <see cref="Finish"/>
-    /// and <see cref="FinishAsync"/> share. Returns the table's offset.
+    /// Refuses to finish for any reason that leaves the output as it is, once the group's objects are written: what
+    /// <see cref="Finish"/> and <see cref="FinishAsync"/> share.
     /// </summary>
-    private long BeginTable(bool hashed)
+    private void CheckFinish(bool hashed)
     {
         ThrowIfUnusable();
         ThrowIfStreamOpen();
-
-        for (var number = 1; number <= _reserved; number++)
-        {
-            if (_offsets[number] < 0)
-            {
-                throw new InvalidOperationException(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Object {number} was reserved and never written: a reference to it would name nothing."));
-            }
-        }
 
         if (hashed && !_hashIdentifier)
         {
             throw new InvalidOperationException("The writer was built not to hash, and no identifier was given.");
         }
 
+        // The objects still gathered are written first: their numbers are reserved, and the check below counts them.
+        if (_group is { Count: > 0 })
+        {
+            _faulted = true;
+            WriteGroup(_group.Length);
+            _group.Clear(_group.Length);
+            _faulted = false;
+        }
+
+        for (var number = 1; number <= _reserved; number++)
+        {
+            if (_offsets[number] == Reserved)
+            {
+                throw new InvalidOperationException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Object {number} was reserved and never written: a reference to it would name nothing."));
+            }
+        }
+    }
+
+    /// <summary>Writes a classic table's head, and returns the table's offset.</summary>
+    private long BeginTable()
+    {
         var table = Position;
         _faulted = true;
         _output.Write("xref\n0 "u8);
@@ -568,14 +955,7 @@ internal sealed class PdfWriter : IDisposable
     /// <summary>Writes the trailer, <c>startxref</c> and <c>%%EOF</c> after the table at <paramref name="table"/>.</summary>
     private void WriteTrailer(PdfDictionary trailer, long table, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
     {
-        var secondElement = second.IsEmpty ? _output.GetHash(IdentifierLength) : second.ToArray();
-        var firstElement = first.IsEmpty ? secondElement : first.ToArray();
-        var id = new PdfArray(2)
-        {
-            new PdfString(firstElement, hexadecimal: true),
-            new PdfString(secondElement, hexadecimal: true),
-        };
-
+        var id = Identifier(first, second);
         _output.Write("trailer\n"u8);
         _serializer.WriteDictionary(
             trailer,
@@ -587,9 +967,7 @@ internal sealed class PdfWriter : IDisposable
                 .. StreamTrailerEntries,
                 new(Id, id),
             ]);
-        _output.Write("\nstartxref\n"u8);
-        WriteNumber(table);
-        _output.Write("\n%%EOF\n"u8);
+        WriteEnd(table);
     }
 
     private void WriteNumber(long value)

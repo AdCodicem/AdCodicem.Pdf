@@ -7,6 +7,32 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — M03 slice 4: cross-reference streams and object streams ([#602])
+
+- **Delivered.** `PdfSaveOptions.CrossReference` (`PdfCrossReferenceFormat`: `Auto`, `Table`, `Stream`) and
+  `ObjectStreams` (`PdfObjectStreamMode`: `Auto`, `Never`, `Generate`), the API the maintainer settled. `PdfWriter` writes
+  a cross-reference stream — Flate, `/W` as narrow as its values, its dictionary the trailer — and gathers objects into
+  `ObjectStreamGroup`s of at most 100 objects and 64 KB decoded, an object larger than a group on its own, a stream or a
+  signature dictionary never in one. `CrossReferencePlan` follows the input's newest section — a table after a table, a
+  stream after a stream or a hybrid file, after a rebuild what the scan found — and keeps a document claiming PDF/A-1 on a
+  table; asked otherwise, `write.conformance-lost`. The plan feeds slice 7's raise to 1.5, and goes through slice 9's
+  deferred writer on the asynchronous path.
+- **Chosen without asking.** `Generate` with `Table` refused, `ArgumentException`; `Generate` makes `Auto` write a stream;
+  row 0 of the stream `0 0 0`, as qpdf writes it; the PDF/A claim read by a scan of the XMP packet's bytes, not an XML
+  parser.
+- **Proved.** `CrossReferenceStreamWriterTests`, `ObjectStreamGroupTests`, `CrossReferenceOutputTests`,
+  `CrossReferenceAsyncTests`; `CorpusRoundTripTests` in both formats, deterministic and a fixed point in each;
+  `SaveCancellationTests` on a file saved with object streams; `PikepdfRoundTripTests` and `VeraPdfRoundTripTests`
+  (CI), the first run here by hand over the 150 rewritable documents.
+- **Review** (ADR 54), five rounds. Round 1: one major — the claim read through `XmlReader` cost several times the
+  decoded packet, 2 GB from a 200 KB file — and one minor, malformed XMP read as no claim; both fixed by the byte scan.
+  Round 2: a blocker, the scan quadratic in its bindings (36 s); round 3: a blocker, a value window that missed an
+  indented claim; each fixed. Round 4: nits. Round 5, over the merges of slices 7 and 9: nits. Nits fixed in a final pass.
+- **Mutation** (ADR 53). 231 mutants: 155 killed as the tests stood, 40 by tests added, 35 classed equivalent and checked
+  by a second agent, 1 filed.
+- **Filed.** [#635] under M05: a cut hybrid file read through its pre-1.5 table, whose free rows hide its object streams'
+  members. [#639] under M23: the group's refusal at an array's length, off by one only with 2 GB.
+
 ## 2026-12-07 — M03 slice 9, the save half: cancellation, progress and SaveAsync ([#607])
 
 - **Delivered.** `Save(Stream|string, PdfSaveOptions?, IProgress<PdfProgress>?, CancellationToken)` in place of the
@@ -3157,3 +3183,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#638]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/638
 [#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
 [#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630
+[#602]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/602
+[#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
+[#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639

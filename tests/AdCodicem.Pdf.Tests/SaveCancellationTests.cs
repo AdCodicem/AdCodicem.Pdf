@@ -24,7 +24,7 @@ public sealed class SaveCancellationTests
         {
             var data = new TheoryData<string, bool>();
 
-            foreach (var name in (string[])["sound", "updated", "no-xref", "misplaced", "misplaced-large", "pieces", "edited"])
+            foreach (var name in (string[])["sound", "updated", "no-xref", "misplaced", "misplaced-large", "pieces", "edited", "objstm"])
             {
                 data.Add(name, false);
                 data.Add(name, true);
@@ -570,6 +570,12 @@ public sealed class SaveCancellationTests
         if (name == "pieces")
         {
             return PdfDocument.Open(Pieces());
+        }
+
+        if (name == "objstm")
+        {
+            // Read with a cross-reference stream: saved with one, and object streams (slice 4).
+            return PdfDocument.Open(Corpus.Read("documents/report/qpdf-objstm-report.pdf"));
         }
 
         if (name == "journal")
