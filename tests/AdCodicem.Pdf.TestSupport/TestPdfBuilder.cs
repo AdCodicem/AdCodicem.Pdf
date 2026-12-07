@@ -18,6 +18,14 @@ public sealed class TestPdfBuilder
         return this;
     }
 
+    /// <summary>Adds a stream whose data is <paramref name="data"/>, byte for byte.</summary>
+    public TestPdfBuilder Stream(int number, string dictionaryEntries, byte[] data)
+    {
+        byte[] body = [.. Encoding.ASCII.GetBytes($"<< {dictionaryEntries} /Length {data.Length} >>\nstream\n"), .. data, .. "\nendstream"u8];
+        _objects.Add((number, body));
+        return this;
+    }
+
     public TestPdfBuilder Stream(int number, string dictionaryEntries, string data)
     {
         var body = $"<< {dictionaryEntries} /Length {data.Length} >>\nstream\n{data}\nendstream";

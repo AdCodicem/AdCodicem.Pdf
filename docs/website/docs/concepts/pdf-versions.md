@@ -58,12 +58,43 @@ own extensions under the `ISO_` prefix over 2.0. A save writes the catalog's `/E
 writes is at least each extension's base version; an `ISO_` extension, which only PDF 2.0 defines, raises the output to
 2.0. A merge of documents will write the union of their extensions, each prefix at its highest level.
 
+## Metadata in PDF 2.0
+
+PDF 2.0 deprecates every entry of the document information dictionary but its two dates, in favor of the XMP packet the
+catalog's `/Metadata` holds. A save in 2.0 therefore carries `/Title`, `/Author`, `/Subject`, `/Keywords`, `/Creator`,
+`/Producer` and `/Trapped` into the packet — creating one when the document has none — and removes them from `/Info`,
+reported as `write.metadata-moved-to-xmp`; the two dates stay, and the packet is given those it lacks. A move, not a
+deletion: a value that has nowhere to go stays where it is. A packet that does not parse, or one that declares a document
+type, which the library refuses to read, leaves `/Info` whole, reported as `write.metadata-not-moved`; so does a single
+entry whose value is not of its kind, or holds characters XML cannot carry.
+
+XMP is the authoritative form ([ADR 40](/project/adr/the-caller-chooses-pdf-1-7-or-2-0-output)). Where the packet already
+holds a different value, the packet wins and the difference is reported, `write.metadata-conflict`, rather than resolved in
+silence. There is one exception, for the caller's own edits: an `/Info` changed through the change set over a packet left
+alone is the newer value, and the packet takes it.
+
+Nothing is invented on the way: the packet is the file's, its other properties kept as written, with one description added
+for what it lacked; a new packet holds only what `/Info` gave — no identifier, no date, no tool name —, so two saves of the
+same document still write the same bytes. Custom keys of `/Info` stay there until the library has a model to give them a
+schema.
+
+A document that claims PDF/A-1, 2 or 3 — parts whose files are PDF 1.n — loses that claim in 2.0 output. The save obeys
+the caller and reports `write.conformance-lost`; left to its declared version, the document keeps its claim, which is why
+the version declared is the default.
+
+## Metadata in 1.7
+
+In 1.7 output both forms are written. A save that only rewrites a document changes neither, even where they disagree —
+the [validation](validation.md) reports that, and a save does not repair what nobody asked it to. When the change set
+touches one form, the save brings the other in step for the nine entries they share, reported as
+`write.metadata-synchronized`: the form the caller changed leads, and where they changed both, XMP does. An entry one form
+lacks is given to it; none is removed. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
+the two forms to agree.
+
 ## What is still to come
 
-PDF 2.0 deprecates the document information dictionary in favor of XMP: a 2.0 output carries `/Info`'s values into the
-XMP packet, and 1.7 output keeps the two in step when an edit touches one. That arrives with M03's slice 8; until then a
-save in 2.0 writes the header and the minimum, and leaves the metadata as it was. An incremental update, which cannot
-change the header, raises the version through the catalog's `/Version`; it arrives with slice 6.
+An incremental update, which cannot change the header, raises the version through the catalog's `/Version`; it arrives
+with M03's slice 6.
 
 The minimum versions, the extensions' model and the codes a save reports are listed in the
 [PDF versions reference](../reference/pdf-versions.md).

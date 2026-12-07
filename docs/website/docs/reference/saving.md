@@ -61,6 +61,13 @@ built and equal by value.
   [PDF versions](pdf-versions.md) says. A declared version ISO 32000 does not define is read as the nearest one,
   `write.version-unknown`. A catalog `/Version` naming another version than the header's — a lower one, or one ISO 32000
   does not define — is removed, `write.catalog-version-dropped`. The catalog's `/Extensions` is written as read.
+- The metadata, as [PDF versions](pdf-versions.md#metadata) lists it: in 2.0 output, the entries of `/Info` with an XMP
+  equivalent but the two dates carried into the catalog's XMP packet — a new one, uncompressed, when the document has
+  none — and removed from `/Info`, `write.metadata-moved-to-xmp`, an `/Info` left with nothing not written; in 1.7 output,
+  when the change set touches `/Info` or the metadata stream, the other form brought in step,
+  `write.metadata-synchronized`. A value XMP holds otherwise wins, `write.metadata-conflict`; a packet that does not parse
+  leaves `/Info` whole, `write.metadata-not-moved`; a PDF/A-1, 2 or 3 claim written in 2.0 is lost,
+  `write.conformance-lost`.
 - The `/ID`, as [`PdfDocumentId`](api/AdCodicem.Pdf.Documents.PdfDocumentId.md) says: the input's permanent element
   kept, the changing one computed from the bytes written, unless `DocumentId` gives both. The same document saved twice
   writes the same bytes, and a save of what a save wrote writes them again — but for a file that holds a stream as a

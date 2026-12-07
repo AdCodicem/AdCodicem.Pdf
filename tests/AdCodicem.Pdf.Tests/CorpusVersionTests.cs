@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
@@ -64,6 +65,68 @@ public sealed class CorpusVersionTests
             .Should().Equal(reported is null ? [] : [reported]);
         using var rewritten = PdfDocument.Open(output.ToArray());
         Describe(rewritten).Should().Equal(extension is null ? [] : [extension]);
+    }
+
+    [Theory]
+    [MemberData(nameof(RewritableDocuments))]
+    public void Pdf20_output_carries_the_metadata_in_xmp(string file)
+    {
+        var entry = Corpus.Get(file);
+        var options = CorpusReadingTests.OptionsFor(entry);
+        using var original = PdfDocument.Open(Corpus.PathOf(file), options);
+        var output = new MemoryStream();
+
+        var result = original.Save(output, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true });
+
+        result.Version.Should().Be("2.0");
+        using var rewritten = PdfDocument.Open(output.ToArray(), options);
+        rewritten.WasRepaired.Should().BeFalse($"{entry.Name} rewritten in 2.0 needs no repair");
+        rewritten.Version.Should().Be("2.0");
+
+        var messages = result.Diagnostics.Select(diagnostic => diagnostic.Message).ToList();
+        var notMoved = result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved);
+        var packet = rewritten.Catalog.GetStream(PdfName.Metadata) is { } stream ? XmpPacketReader.Read(stream.Decode().Span, out _) : null;
+
+        foreach (var property in XmpPropertyInfo.All)
+        {
+            var key = $"/{property.Key.Value}";
+
+            if (original.Info.Get(property.Key) is not PdfString { } value || messages.Any(message => message.Contains(key, StringComparison.Ordinal) && !message.StartsWith("PDF 2.0 deprecates", StringComparison.Ordinal) && !message.StartsWith("The edited", StringComparison.Ordinal)))
+            {
+                // An entry that holds no text, or that a conflict or a refusal names, is held by the unit tests.
+                continue;
+            }
+
+            if (!property.StaysInInfo && !notMoved)
+            {
+                rewritten.Info?.ContainsKey(property.Key).Should().NotBe(true, $"{entry.Name}'s {key} was carried out of /Info");
+            }
+
+            if (notMoved && packet is null)
+            {
+                continue;
+            }
+
+            packet.Should().NotBeNull($"{entry.Name} has metadata to carry");
+            var isDate = MetadataDate.TryParsePdf(value.ToText(), out var date) && property.Form == XmpValueForm.Date;
+            var expected = isDate ? date.ToXmp() : value.ToText();
+
+            if (isDate && MetadataDate.TryParseXmp(packet!.ValueOf(property.Property) ?? string.Empty, out var written))
+            {
+                written.SameMoment(date).Should().BeTrue($"{entry.Name}'s {key} reads the same moment in XMP");
+            }
+            else
+            {
+                packet!.ValueOf(property.Property).Should().Be(expected, $"{entry.Name}'s {key} is in XMP");
+            }
+        }
+
+        var claim = original.Catalog.GetStream(PdfName.Metadata) is { } before ? XmpPacketReader.Read(before.Decode().Span, out _)?.PdfAPart?.Trim() : null;
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteConformanceLost).Should().Be(claim is "1" or "2" or "3", $"{entry.Name} claims PDF/A part {claim ?? "none"}");
+
+        var again = new MemoryStream();
+        _ = rewritten.Save(again, new PdfSaveOptions { AllowInvalidatingSignatures = true });
+        again.ToArray().Should().Equal(output.ToArray(), $"{entry.Name} written in 2.0 is a fixed point");
     }
 
     /// <summary>The version a default save of <paramref name="document"/> writes: the later of the one it declares and the one its extensions need.</summary>

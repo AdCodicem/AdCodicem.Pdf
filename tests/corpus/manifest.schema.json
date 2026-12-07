@@ -301,7 +301,12 @@
               "write.linearization-dropped",
               "write.signature-invalidated",
               "write.version-raised",
-              "write.version-unknown"
+              "write.version-unknown",
+              "write.metadata-moved-to-xmp",
+              "write.metadata-conflict",
+              "write.metadata-not-moved",
+              "write.metadata-synchronized",
+              "write.conformance-lost"
             ]
           },
           "uniqueItems": true

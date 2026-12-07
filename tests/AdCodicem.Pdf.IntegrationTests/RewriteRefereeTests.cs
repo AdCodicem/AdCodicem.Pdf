@@ -124,20 +124,20 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     }
 
     /// <summary>qpdf's exit codes in order of severity: 0 clean, 3 warnings, 2 errors.</summary>
-    private static int Rank(long? exitCode) => exitCode switch
+    internal static int Rank(long? exitCode) => exitCode switch
     {
         0 => 0,
         3 => 1,
         _ => 2,
     };
 
-    private static int Warnings(string said) => WarningLine().Count(said);
+    internal static int Warnings(string said) => WarningLine().Count(said);
 
     [GeneratedRegex("WARNING", RegexOptions.CultureInvariant)]
     private static partial Regex WarningLine();
 
     [GeneratedRegex("xref|reconstruct|damaged|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex StructuralComplaint();
+    internal static partial Regex StructuralComplaint();
 
     [GeneratedRegex(@"PDF version:\s+(\S+)", RegexOptions.CultureInvariant)]
     private static partial Regex VersionLine();

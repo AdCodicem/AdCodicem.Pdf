@@ -70,6 +70,11 @@ A document is never written below the version it needs: asked for 1.7, a documen
 names an extension of PDF 2.0, is written in 2.0, and the result reports `write.version-raised` with the reason. Why, and
 what else raises a version, is in [PDF versions](../concepts/pdf-versions.md).
 
+In PDF 2.0, which deprecates most of the document information dictionary, the save moves `/Title`, `/Author` and the
+other entries with an XMP equivalent into the XMP metadata, and says so in `result.Diagnostics`
+(`write.metadata-moved-to-xmp`); read them back from the packet, not from `/Info`. In 1.7, an edit of `/Info` through
+`SetInfo` reaches the XMP metadata too.
+
 ## Keep or set the file identifier
 
 The save keeps the document's permanent identifier, the first element of its `/ID`, and computes a new second one from

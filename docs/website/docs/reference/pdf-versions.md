@@ -60,6 +60,39 @@ later one ISO 32000 does not define, read as the version written —, reporting
 [`write.catalog-version-dropped`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteCatalogVersionDropped);
 one equal to the header stays. A `/Version` that is not a name of one digit, a period and one digit stays as it is.
 
+## Metadata
+
+In 2.0 output, and in 1.7 output when the change set touches `/Info` or the catalog's metadata stream, a save carries
+these entries between the document information dictionary and the XMP packet (ISO 32000-2, 14.3.3):
+
+| `/Info` | XMP | Form in XMP | In 2.0 output |
+|---|---|---|---|
+| `/Title` | `dc:title` | language alternative, its `x-default` item | moved to XMP |
+| `/Author` | `dc:creator` | ordered array, its items joined by `; ` | moved to XMP |
+| `/Subject` | `dc:description` | language alternative, its `x-default` item | moved to XMP |
+| `/Keywords` | `pdf:Keywords` | text | moved to XMP |
+| `/Creator` | `xmp:CreatorTool` | text | moved to XMP |
+| `/Producer` | `pdf:Producer` | text | moved to XMP |
+| `/Trapped` | `pdf:Trapped` | `True`, `False` or `Unknown` | moved to XMP |
+| `/CreationDate` | `xmp:CreateDate` | date | kept in both |
+| `/ModDate` | `xmp:ModifyDate` | date | kept in both |
+
+| Situation | 2.0 output | 1.7 output |
+|---|---|---|
+| A round trip, nothing touched | Moved; the packet given what it lacks | Nothing changed |
+| The packet holds another value | The packet's kept, `write.metadata-conflict`; a date in `/Info` takes the packet's | Nothing changed |
+| The caller changed `/Info` alone | The packet takes `/Info`'s values, `write.metadata-synchronized`, then moved | The packet takes `/Info`'s values, `write.metadata-synchronized` |
+| The caller changed the packet, or both | `/Info` follows the packet | `/Info` follows the packet; where both were changed and differ, `write.metadata-conflict` |
+| The packet does not parse, or declares a document type | `/Info` kept whole, `write.metadata-not-moved` | Nothing brought in step, `write.metadata-not-moved` |
+| An entry that is no value of its kind, or text XML cannot hold | Kept where it is, `write.metadata-not-moved` | Kept where it is, `write.metadata-not-moved` |
+
+An entry one form lacks is given to it; none is removed. A packet the file holds is edited, not rebuilt: what it held
+otherwise is kept as written, a value it replaces taken out, and one description added before its `rdf:RDF` end tag, in
+the packet's own encoding. A new packet is UTF-8, in its `xpacket` wrapper with 2 KB of padding, and holds nothing `/Info`
+did not give. A value from XMP goes into `/Info` as a text string, PDFDocEncoding where every character has a code there
+and UTF-16BE otherwise; a date as `D:YYYYMMDDHHmmSS` and its offset, as precise as XMP gave it. A document claiming
+PDF/A-1, 2 or 3 written in 2.0 is reported `write.conformance-lost`.
+
 ## Developer extensions
 
 A save writes the catalog's `/Extensions` as read. Its entries, `/Type` aside, name a prefix and hold a developer

@@ -74,11 +74,31 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The reads the walks' guard had cut when the save began (<see cref="PdfFileReader.WalkCuts"/>).</summary>
     private readonly int _cuts;
 
+    /// <summary>What the save writes in place of the document's metadata.</summary>
+    private readonly MetadataPlan _metadata;
+
+    /// <summary>The object the trailer's <c>/Info</c> names, which the plan's information dictionary is written in place of.</summary>
+    private PdfObjectId _infoSource;
+
+    /// <summary>
+    /// The reference the catalog is written with as its <c>/Metadata</c> when the plan adds a packet, known by its identity:
+    /// mapped as the serializer meets it, as a reference read from the file is, so that the packet's number and place are
+    /// those a save of the file written gives it again.
+    /// </summary>
+    private readonly PdfReference _packetReference = new(new PdfObjectId(1, 0));
+
+    /// <summary>The identifier the added packet was given, once the serializer met <see cref="_packetReference"/>.</summary>
+    private PdfObjectId _packetId;
+
+    /// <summary>The number of the information dictionary the plan leaves out, which is not counted dropped; -1 for none.</summary>
+    private int _droppedInfo = -1;
+
     private int _dangling;
     private PdfObjectId _firstDangling;
 
-    private DocumentRewriter(PdfDocument document, PdfWriter writer, PdfDiagnostics diagnostics, int cuts)
+    private DocumentRewriter(PdfDocument document, PdfWriter writer, PdfDiagnostics diagnostics, int cuts, MetadataPlan metadata)
     {
+        _metadata = metadata;
         _document = document;
         _reader = document.Reader;
         _writer = writer;
@@ -147,13 +167,19 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
             // The version is worked out before the header, the first bytes written: the rows read only what the save knows
             // before it writes an object. A rewrite writes classic tables, so no cross-reference stream raises it (slice 4).
-            var version = PdfVersionRequirements.Format(PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: false, diagnostics));
+            var resolved = PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: false, diagnostics);
+            var version = PdfVersionRequirements.Format(resolved);
+            ThrowIfCut(reader, cuts);
+
+            // What the save writes of the metadata depends on the version (ADR 40), and is worked out before the first object:
+            // a packet that changes is written in place of the file's, or added to the catalog.
+            var metadata = MetadataPlanner.Plan(document, resolved, diagnostics);
             ThrowIfCut(reader, cuts);
 
             // The writer refuses what nests past the bound the reader read under, but for the trailer it builds itself, whose
             // /ID array needs a depth of 2 whatever bound the caller set.
             using var writer = new PdfWriter(output, version, Math.Max(2, reader.Guard.Bound(PdfLimit.NestingDepth)));
-            new DocumentRewriter(document, writer, diagnostics, cuts).Write(version, options.DocumentId);
+            new DocumentRewriter(document, writer, diagnostics, cuts, metadata).Write(version, options.DocumentId);
             return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics);
         }
         finally
@@ -205,6 +231,18 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     public bool TryMap(PdfReference reference, out PdfObjectId mapped)
     {
         var id = reference.Id;
+
+        if (ReferenceEquals(reference, _packetReference))
+        {
+            if (_packetId == default)
+            {
+                _packetId = _writer.Reserve();
+                _pending.Add(new Pending(_packetId, default, _metadata.Packet));
+            }
+
+            mapped = _packetId;
+            return true;
+        }
 
         if (reference.Source is null)
         {
@@ -282,6 +320,12 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         // dictionary, is not written.
         foreach (var key in (ReadOnlySpan<PdfName>)[PdfName.Root, PdfName.Info])
         {
+            if (key == PdfName.Info && _metadata.InfoReplaced)
+            {
+                WriteInfo(trailer, written);
+                continue;
+            }
+
             switch (trailer.GetRaw(key))
             {
                 case PdfReference reference when TryMap(reference, out var mapped):
@@ -319,6 +363,32 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <summary>
+    /// Writes the trailer's <c>/Info</c> as the metadata plan has it: none, or its dictionary in place of the object the
+    /// trailer names — or as an object of its own, where the trailer names none.
+    /// </summary>
+    private void WriteInfo(PdfDictionary trailer, PdfDictionary written)
+    {
+        if (_metadata.Info is not { } info)
+        {
+            // The dictionary the plan leaves out is no object nothing refers to: its entries went into the packet, reported.
+            _droppedInfo = trailer.GetRaw(PdfName.Info) is PdfReference dropped ? dropped.Id.Number : -1;
+            return;
+        }
+
+        if (trailer.GetRaw(PdfName.Info) is PdfReference reference && TryMap(reference, out var mapped))
+        {
+            _infoSource = reference.Id;
+        }
+        else
+        {
+            mapped = _writer.Reserve();
+            _pending.Add(new Pending(mapped, default, info));
+        }
+
+        written.Set(PdfName.Info, new PdfReference(mapped));
+    }
+
+    /// <summary>
     /// Writes the objects reserved, in the order of their numbers, those met on the way included — but for the direct streams
     /// an object holds, written right after it.
     /// </summary>
@@ -349,7 +419,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>Writes object <paramref name="id"/>: <paramref name="direct"/>, or else what <paramref name="source"/> names.</summary>
     private void WriteOne(PdfObjectId id, PdfObjectId source, PdfObject? direct, PdfObjectId rootId, string version, byte[] buffer)
     {
-        var value = direct ?? Read(source);
+        var value = direct ?? Substitute(source) ?? Read(source);
 
         if (value is PdfNull && direct is null && !IsDefined(source))
         {
@@ -363,12 +433,59 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             case PdfStream stream:
                 WriteStream(id, stream, buffer);
                 break;
-            case PdfDictionary catalog when id == rootId && CatalogVersionToDrop(catalog, version):
-                _writer.WriteDictionary(id, catalog, [new(PdfName.Version, null)], this);
+            case PdfDictionary catalog when id == rootId:
+                WriteCatalog(id, catalog, version);
                 break;
             default:
                 _writer.WriteObject(id, value, this);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// What the metadata plan writes in place of object <paramref name="source"/>: its information dictionary, or its
+    /// packet; null for an object written as the document holds it.
+    /// </summary>
+    private PdfObject? Substitute(PdfObjectId source)
+    {
+        if (_metadata.Info is { } info && _infoSource != default && source == _infoSource)
+        {
+            return info;
+        }
+
+        return _metadata.Packet is { } packet && _metadata.PacketTarget != default && source == _metadata.PacketTarget ? packet : null;
+    }
+
+    /// <summary>
+    /// Writes the catalog: a <c>/Version</c> other than the header's removed, and the metadata plan's packet as its
+    /// <c>/Metadata</c> where it names no stream to write it in place of, an object of its own.
+    /// </summary>
+    private void WriteCatalog(PdfObjectId id, PdfDictionary catalog, string version)
+    {
+        var dropVersion = CatalogVersionToDrop(catalog, version);
+
+        if (_metadata.Packet is not null && _metadata.PacketTarget == default)
+        {
+            var written = new PdfDictionary(catalog.Count + 1);
+
+            foreach (var (key, value) in catalog)
+            {
+                if (key != PdfName.Metadata && !(dropVersion && key == PdfName.Version))
+                {
+                    written.Set(key, value);
+                }
+            }
+
+            written.Set(PdfName.Metadata, _packetReference);
+            _writer.WriteObject(id, written, this);
+        }
+        else if (dropVersion)
+        {
+            _writer.WriteDictionary(id, catalog, [new(PdfName.Version, null)], this);
+        }
+        else
+        {
+            _writer.WriteObject(id, catalog, this);
         }
     }
 
@@ -546,7 +663,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         foreach (var (number, entry) in _reader.Index)
         {
             if (entry.Kind != XRefEntryKind.Free && number > 0 && !written.Contains(number) && !structural.Contains(number) && !_lengths.Contains(number)
-                && _changes?.TryGet(number, out _) != true)
+                && _changes?.TryGet(number, out _) != true && number != _droppedInfo)
             {
                 dropped++;
             }
@@ -556,7 +673,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             foreach (var change in _changes.Changes())
             {
-                if (change.Kind != PdfChangeKind.Removed && !written.Contains(change.Id.Number) && !_lengths.Contains(change.Id.Number))
+                if (change.Kind != PdfChangeKind.Removed && !written.Contains(change.Id.Number) && !_lengths.Contains(change.Id.Number) && change.Id.Number != _droppedInfo)
                 {
                     dropped++;
                 }
