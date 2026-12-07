@@ -652,8 +652,9 @@ reaches it.
   half-written object is followed by a table that names it.
 - **An object stream holds at most 100 objects and 64 KB decoded** (`ObjectStreamGroup.MaxObjects`, `MaxDecodedLength`,
   constants): an object is serialized into the group's pooled buffer and placed when it fits, after the group is written
-  when it does not, on its own when no group holds it — so that buffer grows to the largest object a save writes, as the
-  reader holds that object whole once parsed. A cross-reference stream's rows are formatted in a 4 KB chunk and
+  when it does not, on its own when no group holds it — so that buffer grows to an object larger than a group while it is
+  written, as the reader holds that object whole once parsed, and is given back for one of a group's size once it is
+  (`ObjectStreamGroup.Shrink`); an object no array holds is refused, `PdfWriteException`. A cross-reference stream's rows are formatted in a 4 KB chunk and
   compressed as they come; the object stream and the cross-reference stream compress into one buffer the writer reuses,
   the second as large as its compressed rows. A stream's `/Length` is never placed in an object stream.
 - Memory is the 64 KB pooled buffer and the offsets — one `long` a number, which also encodes the object stream and
@@ -703,10 +704,13 @@ reaches it.
   that holds it, forgotten once the walk moves on to another, and each indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements —
   read once, what it gave kept by its number; bounded by the fields the file holds, in reads as in entries, and read
   under the save's walk).
-- **A PDF/A claim is read from an XMP packet, hostile XML** (`PdfAClaim`): the metadata stream is decoded under the
-  document's limits — `MaxDecodedStreamLength` bounds the packet —, and read with `XmlReader`, DTDs prohibited and no
-  resolver, so that a billion-laughs packet or an external entity is a packet that does not parse, never expanded nor
-  fetched; reading stops at the first `pdfaid:part`. `CrossReferenceOutputTests` holds both hostile packets; not fuzzed.
+- **A PDF/A claim is read from an XMP packet without an XML parser** (`PdfAClaim`): the metadata stream is decoded under
+  the document's limits — `MaxDecodedStreamLength` bounds the packet, and a limit reached under `ThrowOnLimit` reads as no
+  claim rather than refusing the save —, then scanned as bytes for the prefixes bound to the PDF/A identification
+  namespace and the `part` property under them, so that nothing is expanded or fetched and nothing is allocated past the
+  packet but a UTF-16 one's low bytes; at most 16 bindings are followed (`PdfAClaim.MaxBindings`, an internal bound), each
+  a linear scan. Options that choose a table without object streams read no claim. `CrossReferenceOutputTests` holds the
+  hostile and malformed packets; not fuzzed.
 - **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
   place once whole; a failure deletes it and leaves the target as it was. A path naming the file the document reads is
   refused; another spelling of it — a link — is not seen, and the move replaces the name, not the file the reader holds
@@ -820,7 +824,7 @@ before it writes code.
 
 | Surface | Opens in | Decided by | What the specifications decide, and what they leave open |
 |---|---|---|---|
-| XMP packets: the metadata a 2.0 save moves, M14's model | [M02] slice 5 ([#61]), [M03] slice 8, [M14] | ADR 34 | The first XML the library parses, a save's PDF/A claim, is *Rewriting a document*'s (M03, slice 4), under the settings each later reader adopts: DTDs prohibited, no resolver, iterative, size under the stream's guard, billion-laughs and external-entity packets read as malformed. |
+| XMP packets: the metadata a 2.0 save moves, M14's model | [M02] slice 5 ([#61]), [M03] slice 8, [M14] | ADR 34 | A save's PDF/A claim is scanned as bytes, with no parser (*Rewriting a document*, M03 slice 4). The first XML parser must adopt: DTDs prohibited, no resolver, iterative, size under the stream's guard, billion-laughs and external-entity packets read as malformed. |
 | The writer: the incremental copy | [M03] | ADR 6, 13, 18 | Nesting, offsets, recovered values, object streams, cross-reference streams and the files a save writes are *The writer*'s (slices 1 to 4). An update copies the original's bytes as they are, under the source's guards. `OpenAsync(Stream)` buffers a non-seekable stream whole, with no bound stated. |
 | Revisions and signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Byte ranges checked against the file before use, none sizing an allocation; a revision opened on a slice that ends at its end; iterative walks. |
 | Repair | [M05] | ADR 22 | Hostile documents end in a report or a typed exception within time and allocation budgets. No bounds table yet. |

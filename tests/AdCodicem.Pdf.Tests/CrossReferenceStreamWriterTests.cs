@@ -348,6 +348,24 @@ public sealed class CrossReferenceStreamWriterTests
         FluentActions.Invoking(() => writer.WriteObject(writer.Reserve(), PdfInteger.Create(1), compressed: true)).Should().Throw<ObjectDisposedException>();
     }
 
+    [Fact]
+    public void A_cross_reference_stream_starts_past_the_offsets_a_table_holds()
+    {
+        var output = new MemoryStream();
+        var origin = PdfWriter.MaxTableOffset + 1;
+
+        FluentActions.Invoking(() => new PdfWriter(output, "1.7", origin: origin)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("origin");
+
+        using var writer = new PdfWriter(output, "1.7", origin: origin, crossReferenceStream: true);
+        var catalog = writer.Reserve();
+        writer.WriteObject(catalog, Dictionary((Type, PdfName.Catalog)));
+        writer.Finish(Trailer(catalog));
+
+        var text = Encoding.Latin1.GetString(output.ToArray());
+        var startxref = long.Parse(text[(text.LastIndexOf("startxref\n", StringComparison.Ordinal) + 10)..text.LastIndexOf("\n%%EOF", StringComparison.Ordinal)], CultureInfo.InvariantCulture);
+        startxref.Should().Be(origin + text.LastIndexOf("2 0 obj", StringComparison.Ordinal), "offsets count from the file's start, past ten digits");
+    }
+
     /// <summary>How many objects each object stream holds, in the order of the streams' numbers.</summary>
     private static List<int> Groups(PdfDocument document)
     {
