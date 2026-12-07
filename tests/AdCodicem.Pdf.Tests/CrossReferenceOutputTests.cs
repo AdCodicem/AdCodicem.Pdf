@@ -203,6 +203,38 @@ public sealed class CrossReferenceOutputTests
     }
 
     [Fact]
+    public void A_packet_built_to_slow_the_scan_is_scanned_in_linear_time()
+    {
+        // Sixteen one-letter prefixes bound, then 64 MB of what each pass would stop at: one byte a match.
+        var bindings = string.Concat(Enumerable.Range(0, 16).Select(i => $"<d xmlns:{(char)('a' + i)}=\"http://www.aiim.org/pdfa/ns/id/\"/>"));
+        var packet = new byte[64 * 1024 * 1024];
+        Encoding.ASCII.GetBytes(bindings).CopyTo(packet, 0);
+
+        for (var i = bindings.Length; i + 6 < packet.Length; i += 6)
+        {
+            "a:part"u8.CopyTo(packet.AsSpan(i));
+        }
+
+        var started = ThreadCpuTime.Used;
+        PdfAClaim.Part(packet).Should().Be(0);
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData("""<d xmlns:p="http://www.aiim.org/pdfa/ns/id/extra" p:part="1"/>""", 0)]
+    [InlineData("""<d xmlns:p="http://www.aiim.org/pdfa/ns/id/' p:part="1"/>""", 0)]
+    [InlineData("""<d xmlns:p='http://www.aiim.org/pdfa/ns/id/' p:part='2'/>""", 2)]
+    [InlineData("""<d xmlns:p = "http://www.aiim.org/pdfa/ns/id/"><p:part>3</p:part></d>""", 3)]
+    [InlineData("""<d xmlns:x:p="http://www.aiim.org/pdfa/ns/id/" p:part="1"/>""", 0)]
+    [InlineData("""<d axmlns:p="http://www.aiim.org/pdfa/ns/id/" p:part="1"/>""", 0)]
+    [InlineData("""http://www.aiim.org/pdfa/ns/id/" p:part="1""", 0)]
+    [InlineData("""<d xmlns:p="http://www.aiim.org/pdfa/ns/id/" x:p:part="1" p:part="                    1"/>""", 0)]
+    public void Only_a_whole_binding_of_the_namespace_binds_a_prefix(string packet, int part)
+    {
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(part);
+    }
+
+    [Fact]
     public void The_claim_is_looked_for_under_sixteen_bindings_at_most()
     {
         static string Bindings(int count) => string.Concat(Enumerable.Range(0, count).Select(i => $"<d xmlns:p{i}=\"http://www.aiim.org/pdfa/ns/id/\"/>"));

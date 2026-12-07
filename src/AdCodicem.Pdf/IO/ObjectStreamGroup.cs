@@ -67,8 +67,8 @@ internal sealed class ObjectStreamGroup : IBufferWriter<byte>, IDisposable
     public void Truncate(int start) => Length = start;
 
     /// <summary>
-    /// Gives back a buffer an object larger than a group grew, for one of a group's size holding what the group holds: what
-    /// the save holds past its turn is a group, not its largest object.
+    /// Returns to the pool a buffer an object larger than a group grew, for one of a group's size holding what the group
+    /// holds: what the save keeps rented past that object's turn is a group, not its largest object.
     /// </summary>
     public void Shrink()
     {
