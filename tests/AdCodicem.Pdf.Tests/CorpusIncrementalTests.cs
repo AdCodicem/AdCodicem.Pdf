@@ -17,8 +17,9 @@ public sealed class CorpusIncrementalTests
     private static readonly PdfName ByteRange = PdfName.Get("ByteRange");
 
     /// <summary>
-    /// Every document neither encrypted nor unsupported whose catalog a reader recovers: one with none — the remote IPRES
-    /// file — is read through a rebuild that its update cannot spare it, since no section names a catalog it does not have.
+    /// Every document neither encrypted nor unsupported whose catalog a reader recovers. The one with none, the remote IPRES
+    /// file, names a catalog no object defines, and the update gives that number to the new /Info, which the reader then
+    /// takes for the catalog: a new object must not land on a number a reference names (#654), until which it is left out.
     /// </summary>
     public static TheoryData<string> UpdatableDocuments =>
         [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable)];

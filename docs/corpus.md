@@ -285,11 +285,13 @@ document of the corpus, committed and remote, but three kinds, which the manifes
 
 - **Encrypted documents** (`expect.encrypted`): a save needs the file key to write their strings and streams back, which
   the library cannot use until M16. They are not skipped: `CorpusRoundTripTests.Encrypted_documents_are_refused_until_m16`
-  asserts every save of them refused, `PdfEncryptedException`, nothing written.
+  asserts every save of them refused, a full rewrite or an update, `PdfEncryptedException`, nothing written.
 - **Unsupported documents** (`expect.unsupported`), which the reader cannot open yet, each naming the milestone that will.
-- **Documents whose catalog no reader recovers** (`expect.catalogRecoverable: false`): a save refuses a document with no
-  catalog, since the file it would write opens in no reader, and
-  `CorpusRoundTripTests.Documents_whose_catalog_no_reader_recovers_are_refused` asserts that refusal instead.
+- **Documents whose catalog no reader recovers** (`expect.catalogRecoverable: false`): a full rewrite refuses a document
+  with no catalog, since the file it would write opens in no reader, and
+  `CorpusRoundTripTests.Documents_whose_catalog_no_reader_recovers_are_refused` asserts that refusal instead. An update
+  of one is not refused, and leaves the update's round trip until
+  [#654](https://github.com/AdCodicem/AdCodicem.Pdf/issues/654) stops a new object taking the number its trailer names.
 
 A signed document is rewritten with `AllowInvalidatingSignatures`, its broken signatures asserted reported; its default
 save is asserted refused. The remote documents join every round trip in the nightly `Remote corpus` job, which also

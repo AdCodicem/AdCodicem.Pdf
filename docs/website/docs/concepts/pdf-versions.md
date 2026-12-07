@@ -99,7 +99,10 @@ the two forms to agree.
 ## An incremental update
 
 An incremental update cannot change the header, which is among the bytes it copies: it raises the version through the
-catalog's `/Version`, written in the revision with the catalog, and the file reads as the later of the two.
+catalog's `/Version`, written in the revision with the catalog, and the file reads as the later of the two. It neither
+carries `/Info` into XMP in 2.0 nor keeps the two in step in 1.7 yet
+([#647](https://github.com/AdCodicem/AdCodicem.Pdf/issues/647)): an `/Info` edit appended to a PDF/A file can break its
+claim.
 
 The minimum versions, the extensions' model and the codes a save reports are listed in the
 [PDF versions reference](../reference/pdf-versions.md).

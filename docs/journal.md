@@ -30,8 +30,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Documentation.** `concepts/writing.md`, the introduction, `pdf-versions.md`'s update section, architecture §3.2 as
   built and §5's memory and asynchronous waits, `docs/corpus.md`'s round-trip exclusions; M03's last three exit criteria
   ticked.
-- **Review (ADR 54).** Round 1 on the rewrite half: no blocker, no major; its nine nits paid. Rounds on the whole after.
-  No defense added in `src/`: no mutation step (ADR 53).
+- **Review (ADR 54).** Round 1 on the rewrite half: no blocker, no major; its nine nits paid. Round 2 on the whole: one
+  major, on main before this PR — a new object takes a number a dangling reference names, which is why the IPRES file's
+  update failed —, filed as [#654] under M03, blocking the review; the comparer's trigger narrowed to the codes of a
+  rewritten metadata; the docs' details corrected. No defense added in `src/`: no mutation step (ADR 53).
 
 ## 2026-12-07 — M03 slice 6: the incremental update ([#604])
 
@@ -3364,3 +3366,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#648]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/648
 [#608]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/608
+[#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654

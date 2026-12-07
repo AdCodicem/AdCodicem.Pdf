@@ -17,10 +17,11 @@ A full rewrite writes every object the document still uses, renumbered from 1 in
 trailer's `/Root` and `/Info` down, and a new cross-reference section after them. It is a new file: compact, its index
 sound whatever the input's was — a damaged input comes out as the objects the reader recovered, which read back without
 repair. Streams are copied as they are encoded: a rewrite never decodes an image only to encode it again, so a stream
-that failed to decode in the input fails alike in the output, and a stream comes out byte for byte as it went in.
+that failed to decode in the input fails alike in the output, and a stream comes out byte for byte as it went in — but
+the XMP packet a 2.0 save carries `/Info` into.
 
 What a rewrite cannot carry over, it says. An object nothing refers to is left out; a reference to an object the
-document does not hold is written null; a linearized file is not linearized any more; a version the document needs
+document does not hold is left out of the dictionary that held it, written null elsewhere; a linearized file is not linearized any more; a version the document needs
 raises the one asked; in PDF 2.0 output, the document information dictionary's entries but its two dates move into the
 XMP packet, which 2.0 makes their authoritative form ([PDF versions](pdf-versions.md)). Each is a diagnostic of the
 result (`write.*`), never a silence: a caller who saves a document they did not write can see what the save changed. Three things a rewrite refuses outright rather than write: a document with
@@ -33,14 +34,16 @@ broken signature is reported
 
 An incremental update leaves the file as it is and appends the edits after it: the objects the change set holds, under
 their own numbers, a free entry for each removed one, and a cross-reference section of the newest section's kind whose
-`/Prev` leads back to the file's. The original bytes come first, untouched, which is what keeps a signature valid: each
+`/Prev` leads back to the file's — or, after an index the reader had to rebuild, a section that lists every object and
+needs no `/Prev`. The original bytes come first, untouched, which is what keeps a signature valid: each
 still covers the bytes it signed, and a viewer shows the edits as a later revision. An update with no edit writes the
-file back byte for byte.
+file back byte for byte, unless the version asked is later than the file's.
 
 The two modes answer different needs. A rewrite gives a compact, sound file, and gives up the history and the
 signatures; an update keeps both, and carries whatever the file already held — its unused objects, its old revisions, its
 linearization, which every update leaves stale, as viewers expect. An update cannot change the header, so a version
-the edits need is raised through the catalog's `/Version`. It builds its revision whole before writing any byte, so
+the edits need is raised through the catalog's `/Version`; and it does not yet bring `/Info` and the XMP packet in step, as
+a rewrite does ([#647](https://github.com/AdCodicem/AdCodicem.Pdf/issues/647)). It builds its revision whole before writing any byte, so
 that a refusal or a cancellation while it is built leaves the output untouched, and then copies the file a megabyte at a
 time.
 

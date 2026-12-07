@@ -39,8 +39,8 @@ public static class PdfGraphComparer
     /// <param name="catalogVersionDropped">Whether the catalog's <c>/Version</c> may be missing from <paramref name="actual"/>.</param>
     /// <param name="metadataRewritten">
     /// Whether the save rewrote the document's metadata — carried <c>/Info</c> into XMP for 2.0 output, or brought the two
-    /// forms in step, as a <c>write.metadata-*</c> diagnostic says —: the trailer's <c>/Info</c> and the catalog's
-    /// <c>/Metadata</c> are then left out, which the metadata tests check instead.
+    /// forms in step, as <c>write.metadata-moved-to-xmp</c>, <c>-synchronized</c> or <c>-conflict</c> says —: the trailer's
+    /// <c>/Info</c> and the catalog's <c>/Metadata</c> are then left out, which the metadata tests check instead.
     /// </param>
     public static string? Compare(PdfDocument expected, PdfDocument actual, bool catalogVersionDropped = false, bool metadataRewritten = false)
     {

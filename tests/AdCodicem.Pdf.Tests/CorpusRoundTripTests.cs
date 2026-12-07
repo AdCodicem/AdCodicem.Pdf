@@ -73,12 +73,14 @@ public sealed partial class CorpusRoundTripTests
     [MemberData(nameof(EncryptedDocuments))]
     public async Task Encrypted_documents_are_refused_until_m16(string file)
     {
-        // Opened without decryption, which arrives in M16: every save is refused, typed, before a byte is written.
+        // Opened without decryption, which arrives in M16: every save, a full rewrite or an update, is refused, typed, before
+        // a byte is written.
         var entry = Corpus.Get(file);
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
         document.IsEncrypted.Should().BeTrue($"{entry.Name} is encrypted");
 
-        await AssertRefusedBeforeTheFirstByte<PdfEncryptedException>(entry, document);
+        await AssertRefusedBeforeTheFirstByte<PdfEncryptedException>(entry, document, Invalidating);
+        await AssertRefusedBeforeTheFirstByte<PdfEncryptedException>(entry, document, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
     }
 
     public static TheoryData<string> DocumentsWithoutCatalog =>
@@ -88,19 +90,21 @@ public sealed partial class CorpusRoundTripTests
     [MemberData(nameof(DocumentsWithoutCatalog))]
     public async Task Documents_whose_catalog_no_reader_recovers_are_refused(string file)
     {
-        // A file written without a catalog opens in no reader: every save is refused, typed, before a byte is written.
+        // A file written without a catalog opens in no reader: every full rewrite is refused, typed, before a byte is
+        // written. An update, which writes the file's bytes as they are, is not refused (#654 keeps it out of the update's
+        // theory).
         var entry = Corpus.Get(file);
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
         document.Catalog.Should().BeNull($"{entry.Name} has no catalog a reader recovers");
 
-        await AssertRefusedBeforeTheFirstByte<PdfWriteException>(entry, document);
+        await AssertRefusedBeforeTheFirstByte<PdfWriteException>(entry, document, Invalidating);
     }
 
     /// <summary>
-    /// Saves <paramref name="document"/> into a stream, asynchronously, and to a path in an empty directory, each refused with
-    /// <typeparamref name="TException"/> and leaving nothing written.
+    /// Saves <paramref name="document"/> with <paramref name="options"/> into a stream, asynchronously, and to a path in an
+    /// empty directory, each refused with <typeparamref name="TException"/> and leaving nothing written.
     /// </summary>
-    private static async Task AssertRefusedBeforeTheFirstByte<TException>(CorpusDocument entry, PdfDocument document)
+    private static async Task AssertRefusedBeforeTheFirstByte<TException>(CorpusDocument entry, PdfDocument document, PdfSaveOptions options)
         where TException : Exception
     {
         var output = new MemoryStream();
@@ -109,9 +113,9 @@ public sealed partial class CorpusRoundTripTests
 
         try
         {
-            FluentActions.Invoking(() => document.Save(output, Invalidating)).Should().Throw<TException>();
-            await FluentActions.Awaiting(() => document.SaveAsync(output, Invalidating).AsTask()).Should().ThrowAsync<TException>();
-            FluentActions.Invoking(() => document.Save(path, Invalidating)).Should().Throw<TException>();
+            FluentActions.Invoking(() => document.Save(output, options)).Should().Throw<TException>();
+            await FluentActions.Awaiting(() => document.SaveAsync(output, options).AsTask()).Should().ThrowAsync<TException>();
+            FluentActions.Invoking(() => document.Save(path, options)).Should().Throw<TException>();
 
             output.Length.Should().Be(0, $"nothing of {entry.Name} is written");
             directory.GetFileSystemInfos().Should().BeEmpty($"no file, temporary or saved, is left for {entry.Name}");
@@ -164,7 +168,8 @@ public sealed partial class CorpusRoundTripTests
         rewritten.Version.Should().Be(result.Version);
 
         PageTreeWalk.Run(rewritten).PageCount.Should().Be(PageTreeWalk.Run(original).PageCount, $"{entry.Name} keeps its pages");
-        var metadataRewritten = result.Diagnostics.Any(diagnostic => diagnostic.Code.StartsWith("write.metadata-", StringComparison.Ordinal));
+        // Only the codes of a save that rewrote the metadata: write.metadata-not-moved says it left both forms as they were.
+        var metadataRewritten = result.Diagnostics.Any(diagnostic => diagnostic.Code is PdfDiagnosticCodes.WriteMetadataMovedToXmp or PdfDiagnosticCodes.WriteMetadataSynchronized or PdfDiagnosticCodes.WriteMetadataConflict);
         PdfGraphComparer.Compare(original, rewritten, result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped), metadataRewritten)
             .Should().BeNull($"{entry.Name} keeps its object graph");
         rewritten.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("xref.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("syntax.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("header.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("trailer.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("stream.length-", StringComparison.Ordinal))

@@ -179,8 +179,9 @@ The writer only ever moves forward: it alone knows byte offsets. As built in M03
   recursion, renumbering in the order it meets objects, applies the change set (ADR 59), copies each stream's encoded data
   through one 1 MB buffer a piece at a time, and reports in the result what it drops, raises or breaks. It is one of the
   reader's walks, under the reader's guards, and one traversal serves `Save` and `SaveAsync`.
-- The **incremental update** appends a revision after the original bytes, which it copies untouched — what keeps a
-  signature valid (slice 6).
+- **`UpdateWriter`** is the **incremental update**: it builds the revision whole in the writer's held buffer, patchable
+  until committed (ADR 18), then copies the original bytes a megabyte at a time, untouched — what keeps a signature
+  valid — and appends the revision after them.
 - **`PdfVersionRequirements`** computes the minimum version the document needs before the header is written, and the
   output is raised to it, reported (ADR 40).
 - Output is deterministic: the write order follows the graph, never the reader's cache, and the `/ID` is a hash of what is

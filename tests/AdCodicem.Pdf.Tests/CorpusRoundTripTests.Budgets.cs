@@ -81,8 +81,9 @@ public sealed partial class CorpusRoundTripTests
         public void Updating_the_largest_document_holds_the_revision_and_one_buffer()
         {
             // An update holds the change set and the revision it appends, and copies the file through the 1 MB buffer: an /Info
-            // edit of the journal holds what its revision needs, at each checkpoint of the copy and of the revision: 2 KB on
-            // 2026-12-07, under the rewrite's ceiling.
+            // edit of the journal holds what its revision needs: 2 KB on 2026-12-07, under the rewrite's ceiling. The file is
+            // given a megabyte at a time, so the checkpoints at 10 and 50 % fall at the same write, within the copy; the one
+            // at 100 % follows the revision.
             using var document = PdfDocument.Open(Corpus.Read(CorpusReadingTests.LargestDocument));
             var info = document.Info?.Clone() ?? new PdfDictionary();
             info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));

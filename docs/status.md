@@ -105,7 +105,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   over the remote corpus, the USGS map and the 1902 scan are copied within 31 KB and 253 KB, under 1 MB. The encrypted
   documents and the one whose catalog no reader recovers are asserted refused. The round trip's graph leaves out the
   metadata a 2.0 save rewrites, and the update's theory the document with no catalog: both failed over the remote
-  corpus once slices 6 and 8 merged.
+  corpus once slices 6 and 8 merged. It filed [#654] under M03: a new object can take a number a dangling reference
+  already names.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1737,3 +1738,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#608]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/608
 [#646]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/646
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
+[#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
