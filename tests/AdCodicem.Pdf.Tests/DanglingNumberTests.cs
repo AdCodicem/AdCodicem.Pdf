@@ -323,6 +323,27 @@ public sealed class DanglingNumberTests
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
     }
 
+    [Theory]
+    [InlineData("/Prev 297298 0 R")]
+    [InlineData("/XRefStm 297298 0 R")]
+    public void A_reference_where_a_trailer_holds_an_offset_names_no_number(string entry)
+    {
+        // An offset written as a reference, as a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R: a number
+        // given above it would put the object past what qpdf reads.
+        using var document = PdfDocument.Open(Small(trailer: entry + " /Info 4 0 R"));
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(5);
+    }
+
+    [Fact]
+    public void An_outline_items_prev_is_named_as_any_reference_inside_an_object()
+    {
+        // Only a trailer's /Prev is an offset: an outline item's names its previous sibling, an object.
+        using var document = PdfDocument.Open(Small(extra: "<< /Title (Item) /Prev 20 0 R >>"));
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
+    }
+
     [Fact]
     public void A_reference_in_an_older_trailer_is_named()
     {

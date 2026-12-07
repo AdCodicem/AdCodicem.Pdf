@@ -41,7 +41,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   an array now names an object whose value is null, one for each object named. The rest were originals the referee
   cannot judge — pikepdf cannot open them, or qpdf or poppler rebuilt their table — under one rule in the shared helpers,
   the 2.0 metadata left out of pikepdf's isomorphism as of the unit comparer, and a `/Producer` of a space, which
-  pikepdf's XML parser reads empty.
+  pikepdf's XML parser reads empty. Once #661 merged, a tiff2pdf scan's first trailer, `/Prev 297298 0 R`, made the
+  update number its packet 297,299, past what qpdf reads: a trailer's `/Prev` and `/XRefStm` are offsets, and no longer
+  count; five mutants over the condition killed, one by a test added.
 ## 2026-12-07 — New numbers above every number the file names ([#654])
 
 - **Delivered.** The first number `AddObject` gives, and an update's own objects — a direct stream, the cross-reference
