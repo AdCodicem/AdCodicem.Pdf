@@ -81,8 +81,9 @@ for what it lacked; a new packet holds only what `/Info` gave — no identifier,
 same document still write the same bytes. Custom keys of `/Info` stay there until the library has a model to give them a
 schema.
 
-A document that claims PDF/A-1, 2 or 3 — parts whose files are PDF 1.n — loses that claim in 2.0 output. The save obeys
-the caller and reports `write.conformance-lost`; left to its declared version, the document keeps its claim, which is why
+A document that claims PDF/A-1, 2 or 3 — parts whose files are PDF 1.n — loses that claim in 2.0 output: the claim no
+longer holds, though the XMP's `pdfaid` properties are kept as written, and now false. The save obeys the caller and
+reports `write.conformance-lost`; left to its declared version, the document keeps its claim, which is why
 the version declared is the default.
 
 ## Metadata in 1.7

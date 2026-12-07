@@ -175,7 +175,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
-    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// It ran again a rebuild a canceled validation or save left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
     /// </exception>
     public PdfDictionary Trailer
@@ -216,7 +216,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
-    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// It ran again a rebuild a canceled validation or save left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
     /// </exception>
     public PdfDictionary? Catalog => Trailer.GetDictionary(PdfName.Root);
@@ -292,7 +292,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
-    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// It ran again a rebuild a canceled validation or save left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
     /// </exception>
     public int ObjectCount
@@ -714,7 +714,8 @@ public sealed partial class PdfDocument : IDisposable
     /// holds, or its <c>/Size</c>, one above the numbers it claims —, or by a reference inside an object it defines, so that
     /// no reference the file holds to an object it lacks, which reads as null, comes to read the new object (#654). The first
     /// number given reads every object the file defines once to know them, as a validation reads them, under the reader's
-    /// guards, keeping no more of each than its cache keeps; the numbers after it read nothing. The numbers between the
+    /// guards, keeping no more of each than its cache keeps — under no token: the edits take none (ADR 61), the cost bounded
+    /// by the reader's limits —; the numbers after it read nothing. The numbers between the
     /// highest the file defines and the first given stay undefined: a save's <c>/Size</c> is one above the highest number it
     /// defines.
     /// </para>
@@ -779,8 +780,8 @@ public sealed partial class PdfDocument : IDisposable
     /// </summary>
     /// <remarks>
     /// A reference to it that something still holds is left as it is: it reads null, as a reference to an object the file
-    /// lacks does, and a full rewrite leaves it out of the dictionary that holds it, writes it <c>null</c> elsewhere and
-    /// reports it; an incremental update writes the number as a free entry. <see cref="SetObject"/> recording the number
+    /// lacks does, and a full rewrite leaves it out of the dictionary that holds it, writes it elsewhere as a reference to an
+    /// object whose value is null and reports it; an incremental update writes the number as a free entry. <see cref="SetObject"/> recording the number
     /// again undoes the removal.
     /// </remarks>
     /// <param name="id">The object's number, and the generation a save frees.</param>
@@ -866,7 +867,7 @@ public sealed partial class PdfDocument : IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfLimitExceededException">
-    /// It ran again a rebuild a canceled validation left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
+    /// It ran again a rebuild a canceled validation or save left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
     /// </exception>
     public IEnumerable<int> ObjectNumbers
