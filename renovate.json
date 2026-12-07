@@ -5,6 +5,21 @@
     "github>AdCodicem/renovate-config:groups-ecosystem"
   ],
   "minimumReleaseAge": "7 days",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The veraPDF referee's image, by tag and digest, in the container the integration tests start and in the docker pull of each job running them, which RefereeImagesTests keeps equal and RenovateTests holds this manager to.",
+      "managerFilePatterns": [
+        "/^tests/AdCodicem\\.Pdf\\.IntegrationTests/VeraPdfContainer\\.cs$/",
+        "/^\\.github/workflows/(ci|remote-corpus)\\.yml$/"
+      ],
+      "matchStrings": [
+        "(?<depName>verapdf/cli):(?<currentValue>v\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    }
+  ],
   "packageRules": [
     {
       "description": "NuGet packages, the .NET SDK in global.json and the local tools are build tooling: build(deps), which releases nothing.",
@@ -39,6 +54,13 @@
       "description": "The Python referees are installed without resolving dependencies, so they move as one set: test(deps), which releases nothing.",
       "matchFileNames": ["tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt"],
       "groupName": "Python referees",
+      "semanticCommitType": "test"
+    },
+    {
+      "description": "The veraPDF image moves in its three places at once, apart from the GitHub Actions group the workflows' share would put it in: test(deps), which releases nothing.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["verapdf/cli"],
+      "groupName": "veraPDF image",
       "semanticCommitType": "test"
     },
     {

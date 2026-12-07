@@ -7,6 +7,22 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — M03 debt: the referees' repairs read, veraPDF's image under Renovate ([#619])
+
+- **Delivered.** `PopplerReferee` and `MutoolReferee` return a `RefereeAnswer<T>`: the answer and the lines poppler
+  (`Syntax Error`, `Syntax Warning`, `Internal Error`) or `mutool` (`warning:`, any `error:`) printed on standard error
+  about the file, read by `RefereeRepairs`, which `RefereeRepairsTests` holds without Docker. `RewriteRefereeTests`
+  holds a rewrite's repairs to its original's — no more lines, none about a table, a trailer or a rebuild, so none
+  where the original read clean — for `pdfinfo`, `pdftotext` and `mutool info`, and a synthetic rewrite to none at
+  all. `PopplerRefereeTests` and `MutoolRefereeTests` keep their answers on the originals and write a repair to the
+  test's output.
+- **Renovate.** A regex manager in `renovate.json` reads `verapdf/cli:<tag>@<digest>` in `VeraPdfContainer.cs`,
+  `ci.yml` and `remote-corpus.yml`, release tags only, under one group out of the GitHub Actions group so the three
+  move together; `RenovateTests` holds its file patterns and match string to each place, and Renovate 41's validator
+  and a local extraction found the three.
+- **Chosen without asking.** Content-stream faults copied as they are come back at other offsets: the repairs are
+  counted, not compared line by line.
+
 ## 2026-12-07 — M03 slice 4: cross-reference streams and object streams ([#602])
 
 - **Delivered.** `PdfSaveOptions.CrossReference` (`PdfCrossReferenceFormat`: `Auto`, `Table`, `Stream`) and

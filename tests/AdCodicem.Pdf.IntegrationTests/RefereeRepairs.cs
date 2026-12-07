@@ -1,0 +1,66 @@
+namespace AdCodicem.Pdf.IntegrationTests;
+
+/// <summary>Reads what poppler and MuPDF say on standard error about the document they read: the repairs a
+/// <see cref="RefereeAnswer{T}"/> carries.</summary>
+public static class RefereeRepairs
+{
+    /// <summary>poppler's categories for what it found wrong in the file: a <c>Syntax Error</c> or <c>Syntax Warning</c>,
+    /// and the <c>Internal Error</c> it prints before reconstructing a cross-reference table. Its other categories — a
+    /// command line, a password, an I/O failure, a configuration — are about the run, not the file.</summary>
+    private static readonly string[] PopplerPrefixes = ["Syntax Error", "Syntax Warning", "Internal Error"];
+
+    /// <summary>The lines of poppler's standard error that say what it found wrong in the file and worked around.</summary>
+    /// <param name="stderr">What <c>pdfinfo</c> or <c>pdftotext</c> printed on standard error.</param>
+    public static IReadOnlyList<string> FromPoppler(string stderr) => Lines(stderr, IsPopplerRepair);
+
+    /// <summary>The lines of <c>mutool</c>'s standard error that say what it found wrong and worked around: its warnings,
+    /// and its errors, which it prints as <c>error:</c> or under their kind — <c>format error:</c>, <c>syntax
+    /// error:</c>.</summary>
+    /// <param name="stderr">What <c>mutool</c> printed on standard error.</param>
+    public static IReadOnlyList<string> FromMupdf(string stderr) => Lines(stderr, IsMupdfRepair);
+
+    /// <summary>Writes a referee's repairs of a committed original to the test's output: recorded, not failed on.</summary>
+    /// <param name="referee">The tool that answered, as the output names it.</param>
+    /// <param name="file">The document, as the manifest names it.</param>
+    /// <param name="repairs">The repairs its answer carries.</param>
+    public static void Record(string referee, string file, IReadOnlyList<string> repairs)
+    {
+        if (repairs.Count > 0)
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine($"{referee} repaired {file} to answer:\n{string.Join('\n', repairs)}");
+        }
+    }
+
+    private static bool IsPopplerRepair(string line)
+    {
+        foreach (var prefix in PopplerPrefixes)
+        {
+            if (line.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsMupdfRepair(string line) =>
+        line.StartsWith("warning:", StringComparison.Ordinal) || line.Contains("error:", StringComparison.Ordinal);
+
+    private static List<string> Lines(string stderr, Func<string, bool> isRepair)
+    {
+        var lines = new List<string>();
+
+        foreach (var raw in stderr.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+
+            if (isRepair(line))
+            {
+                lines.Add(line);
+            }
+        }
+
+        return lines;
+    }
+}

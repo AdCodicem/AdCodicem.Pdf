@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <remarks>
 /// Both read the larger of the header's version and the catalog's <c>/Version</c> — the iBooks Author file's catalog
 /// says 1.4 over a 1.3 header —, where pikepdf gives the header's alone (<see cref="PikepdfRefereeTests"/>); and both read
-/// the 1.8 header that names no version as it is written.
+/// the 1.8 header that names no version as it is written. What either repairs to answer is recorded, not failed on.
 /// </remarks>
 [Collection(RefereeCollection.Name)]
 public class MutoolRefereeTests(RefereeContainer referee)
@@ -24,7 +24,12 @@ public class MutoolRefereeTests(RefereeContainer referee)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        (await _mutool.VersionAsync(file)).Should().Be(version);
-        (await _poppler.VersionAsync(file)).Should().Be(version);
+        var mutool = await _mutool.VersionAsync(file);
+        var poppler = await _poppler.VersionAsync(file);
+        RefereeRepairs.Record("mutool", file, mutool.Repairs);
+        RefereeRepairs.Record("pdfinfo", file, poppler.Repairs);
+
+        mutool.Value.Should().Be(version);
+        poppler.Value.Should().Be(version);
     }
 }
