@@ -89,7 +89,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   forms are brought in step when the change set touches one. The packet is the first XML the library parses
   (`XmpPacketReader`, `XmlReader` with no document type and no resolver; `docs/threat-model.md`). An update's metadata
   waits for slice 6. It filed [#643] under M03, paid in its own pull request: the two forms led entry by entry, a removal
-  from `/Info` taking the packet's value out; it filed [#648] under M03.
+  from `/Info` taking the packet's value out; it filed [#648] under M03, paid in its own pull request: the caller's two
+  edits that disagree reported, a value the packet superseded said so, the file reads' guards and refusals as the save's.
   [#619] is done, reviewed, in [#645]: poppler's and MuPDF's answers carry what they repaired to give them
   (`RefereeAnswer`), a rewrite held to no more repair than its original; Renovate proposes veraPDF's tag and digest.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria

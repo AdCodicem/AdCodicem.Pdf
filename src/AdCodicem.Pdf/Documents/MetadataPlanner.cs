@@ -124,18 +124,7 @@ internal static class MetadataPlanner
             try
             {
                 var fileTrailer = document.Trailer;
-                var fileInfo = fileTrailer.GetRaw(PdfName.Info) is PdfReference fileInfoReference && fileTrailer.GetRaw(PdfName.Root) is PdfReference fileRoot
-                    && fileInfoReference.Id.Number == fileRoot.Id.Number
-                        ? null
-                        : fileTrailer.Get(PdfName.Info) as PdfDictionary;
-
-                foreach (var property in XmpPropertyInfo.All)
-                {
-                    var value = fileInfo.Get(property.Key);
-                    var read = value is not null && TryReadInfo(property, value, out var text, out _) ? text : null;
-                    fileValues[(int)property.Property] = read;
-                    fileHeld[(int)property.Property] = value is not null and not PdfNull && read is not "";
-                }
+                ReadFileInfo(fileTrailer, fileValues, fileHeld);
             }
             finally
             {
@@ -152,20 +141,7 @@ internal static class MetadataPlanner
 
             try
             {
-                if (document.Catalog.Get(PdfName.Metadata) is PdfStream fileStream
-                    && PdfFilterPipeline.Decode(fileStream, new PdfDiagnostics(), out _, out _) is var fileBytes
-                    && XmpPacketReader.Read(fileBytes.Span, out _) is { } filePacket)
-                {
-                    foreach (var property in XmpPropertyInfo.All)
-                    {
-                        filePacketValues[(int)property.Property] = filePacket.ValueOf(property.Property);
-                    }
-                }
-            }
-            catch (PdfLimitExceededException)
-            {
-                // A guard the file's own packet reaches under ThrowOnLimit is not the save's to throw: the save no longer
-                // writes it, and every property of the caller's packet then reads as changed.
+                ReadFilePacket(document.Catalog, filePacketValues);
             }
             finally
             {
@@ -181,6 +157,77 @@ internal static class MetadataPlanner
         }
 
         return state.Finish(stream, metadataEntry, diagnostics);
+    }
+
+    /// <summary>
+    /// Reads the file's own <c>/Info</c> — none where it names the catalog, as only a damaged file has it — into
+    /// <paramref name="values"/>, each entry's value as its XMP property would hold it, and <paramref name="held"/>, whether
+    /// the file held the entry with a value: readable or not, but for an empty text, a date's included, which carries none.
+    /// </summary>
+    /// <remarks>
+    /// A guard the read reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is not the save's to throw: the dictionary
+    /// is read only to tell the caller's edits apart: an entry not read counts as changed where the caller's dictionary holds
+    /// it, and as not held where they removed it, so that removal is not taken as theirs. The trailer is read before,
+    /// outside the catch, as every read of it is.
+    /// </remarks>
+    private static void ReadFileInfo(PdfDictionary trailer, string?[] values, bool[] held)
+    {
+        try
+        {
+            var fileInfo = trailer.GetRaw(PdfName.Info) is PdfReference infoReference && trailer.GetRaw(PdfName.Root) is PdfReference root
+                && infoReference.Id.Number == root.Id.Number
+                    ? null
+                    : trailer.Get(PdfName.Info) as PdfDictionary;
+
+            foreach (var property in XmpPropertyInfo.All)
+            {
+                var value = fileInfo.Get(property.Key);
+                var read = value is not null && TryReadInfo(property, value, out var text, out _) ? text : null;
+                values[(int)property.Property] = read;
+                held[(int)property.Property] = value is not null and not PdfNull && read is not "" && value is not PdfString { Bytes.Length: 0 };
+            }
+        }
+        catch (PdfLimitExceededException)
+        {
+            // What was read stands; the rest reads as not held, its values as unknown.
+        }
+    }
+
+    /// <summary>
+    /// Reads the file's own packet, the one the catalog's <c>/Metadata</c> names in the file, into <paramref name="values"/>
+    /// — none where its data does not decode whole or does not parse, as the save's own reading refuses it.
+    /// </summary>
+    /// <remarks>
+    /// A guard the decoding reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is not the save's to throw: the save no
+    /// longer writes that packet, and every property of the caller's then reads as changed. The catalog is read before,
+    /// outside the catch, as every read of it is.
+    /// </remarks>
+    private static void ReadFilePacket(PdfDictionary? catalog, string?[] values)
+    {
+        try
+        {
+            if (catalog.Get(PdfName.Metadata) is not PdfStream stream)
+            {
+                return;
+            }
+
+            var decoding = new PdfDiagnostics();
+            var bytes = PdfFilterPipeline.Decode(stream, decoding, out var leftEncoded, out var cutByGuard);
+
+            if (leftEncoded || cutByGuard || Faulted(decoding) || XmpPacketReader.Read(bytes.Span, out _) is not { } packet)
+            {
+                return;
+            }
+
+            foreach (var property in XmpPropertyInfo.All)
+            {
+                values[(int)property.Property] = packet.ValueOf(property.Property);
+            }
+        }
+        catch (PdfLimitExceededException)
+        {
+            // The packet reads as none.
+        }
     }
 
     /// <summary>
@@ -269,6 +316,7 @@ internal static class MetadataPlanner
         private readonly Dictionary<PdfName, PdfObject?> _infoChanges = [];
         private readonly List<string> _moved = [];
         private readonly List<string> _emptied = [];
+        private readonly List<string> _superseded = [];
         private readonly List<string> _synchronized = [];
         private readonly List<string> _notMoved = [];
         private readonly List<string> _conflicts = [];
@@ -322,7 +370,13 @@ internal static class MetadataPlanner
                 // changed the entry in both forms, a difference between their two edits reported.
                 if (!equal)
                 {
-                    if (changed && !empty)
+                    // A property rewritten into a form the library does not read holds no value /Info can take: the two
+                    // forms disagree, which is said, as where the caller changed the entry in both — emptied included.
+                    if (!xmpReadable)
+                    {
+                        _conflicts.Add($"{key} differs from {property.QualifiedName}, held in a form the library does not read");
+                    }
+                    else if (changed)
                     {
                         _conflicts.Add($"{key} differs from {property.QualifiedName}, both changed");
                     }
@@ -330,7 +384,8 @@ internal static class MetadataPlanner
                     SetInfoFromXmp(property, key, xmpReadable ? xmpText : null, drop);
                 }
 
-                Drop(property, key, drop, carried: !empty);
+                // In 2.0, the dictionary's value the packet's superseded is no value carried.
+                Drop(property, key, drop, empty ? _emptied : equal ? _moved : _superseded);
                 return;
             }
 
@@ -360,7 +415,7 @@ internal static class MetadataPlanner
                     }
                 }
 
-                Drop(property, key, drop, carried: !empty);
+                Drop(property, key, drop, empty ? _emptied : _moved);
                 return;
             }
 
@@ -379,11 +434,21 @@ internal static class MetadataPlanner
                     SetInfoFromXmp(property, key, xmpReadable ? xmpText : null, drop);
                 }
 
-                Drop(property, key, drop, carried: !empty);
+                Drop(property, key, drop, empty ? _emptied : _moved);
                 return;
             }
 
-            if (changed && !xmpChanged)
+            if (changed && xmpChanged)
+            {
+                // The caller removed the entry from /Info and changed the property in the packet: the packet's value is kept —
+                // and given to /Info in 1.7 below. Two edits that disagree, but for a deprecated entry removed in 2.0, which
+                // the save removes anyway.
+                if (!pdf20 || property.StaysInInfo)
+                {
+                    _conflicts.Add($"{key} removed, {property.QualifiedName} changed");
+                }
+            }
+            else if (changed)
             {
                 // The caller removed the entry the file held: the packet's value is taken out too (#643).
                 var spans = packet?.SpansOf(property.Property) ?? [];
@@ -408,12 +473,12 @@ internal static class MetadataPlanner
             }
         }
 
-        private void Drop(XmpPropertyInfo property, string key, bool drop, bool carried)
+        private void Drop(XmpPropertyInfo property, string key, bool drop, List<string> into)
         {
             if (drop)
             {
                 _infoChanges[property.Key] = null;
-                (carried ? _moved : _emptied).Add(key);
+                into.Add(key);
             }
         }
 
@@ -512,6 +577,16 @@ internal static class MetadataPlanner
 
         private void Report(PdfDiagnostics diagnostics)
         {
+            if (_superseded.Count > 0)
+            {
+                diagnostics.Add(
+                    PdfDiagnosticSeverity.Information,
+                    PdfDiagnosticCodes.WriteMetadataMovedToXmp,
+                    _superseded.Count == 1
+                        ? $"PDF 2.0 deprecates {List(_superseded)} in /Info: the packet's value, which the caller changed, superseded it, and it was removed from /Info."
+                        : $"PDF 2.0 deprecates {List(_superseded)} in /Info: the packet's values, which the caller changed, superseded them, and they were removed from /Info.");
+            }
+
             if (_emptied.Count > 0)
             {
                 diagnostics.Add(
