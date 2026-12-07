@@ -43,8 +43,8 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var table = Rewrite(file, Table, "table");
-        var streams = Rewrite(file, Streams, "streams");
+        var (table, tableDropped) = Rewrite(file, Table, "table");
+        var (streams, streamsDropped) = Rewrite(file, Streams, "streams");
 
         var withTable = await _pikepdf.AreIsomorphicAsync(file, table);
         var withStreams = await _pikepdf.AreIsomorphicAsync(file, streams);
@@ -52,21 +52,28 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
 
         withTable.SecondWarnings.Count.Should().BeLessThanOrEqualTo(withTable.FirstWarnings.Count, $"qpdf repairs no more in {file} rewritten with a table:\n{string.Join('\n', withTable.SecondWarnings)}");
         withStreams.SecondWarnings.Count.Should().BeLessThanOrEqualTo(withStreams.FirstWarnings.Count, $"qpdf repairs no more in {file} rewritten with streams:\n{string.Join('\n', withStreams.SecondWarnings)}");
-        between.IsIsomorphic.Should().BeTrue($"{file} rewritten with a table and with streams is the same graph: {between.Difference}");
+        Same(between, tableDropped != streamsDropped).Should().BeTrue($"{file} rewritten with a table and with streams is the same graph: {between.Difference}");
 
         if (withTable.FirstWarnings.Count == 0)
         {
-            withTable.IsIsomorphic.Should().BeTrue($"{file} rewritten with a table is the original's graph: {withTable.Difference}");
-            withStreams.IsIsomorphic.Should().BeTrue($"{file} rewritten with streams is the original's graph: {withStreams.Difference}");
+            Same(withTable, tableDropped).Should().BeTrue($"{file} rewritten with a table is the original's graph: {withTable.Difference}");
+            Same(withStreams, streamsDropped).Should().BeTrue($"{file} rewritten with streams is the original's graph: {withStreams.Difference}");
         }
     }
 
-    private string Rewrite(string file, PdfSaveOptions options, string format)
+    /// <summary>
+    /// Whether two graphs are the same, but for a catalog <c>/Version</c> one save removed as lower than the header it wrote
+    /// (#240): a cross-reference stream raises the version to 1.5, which a catalog's 1.4 then falls below.
+    /// </summary>
+    private static bool Same(PikepdfIsomorphism isomorphism, bool versionDropped) =>
+        isomorphism.IsIsomorphic || (versionDropped && isomorphism.Difference == "trailer/Root: keys ['/Version'] on one side only");
+
+    private (string Written, bool VersionDropped) Rewrite(string file, PdfSaveOptions options, string format)
     {
         var entry = Corpus.Get(file);
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken);
         var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{format}-{file.Replace('/', '_')}"));
-        _ = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
-        return written;
+        var result = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
+        return (written, result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteCatalogVersionDropped));
     }
 }
