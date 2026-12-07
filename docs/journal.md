@@ -30,7 +30,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   pair, the skip, the qpdf bound, the report), `DanglingNumberRefereeTests` (qpdf reads the added object and the dangling
   one as null; checked by hand with qpdf 11.9).
 - **Merged with #653.** Its skip of a trailer's `/Prev` and `/XRefStm` kept, and extended to a cross-reference
-  stream's dictionary, walked again as an indexed object; the gap it leaves, in the threat model. Round 3 reviewed it.
+  stream's dictionary, walked again as an indexed object; the gap it leaves, in the threat model. Round 3: no blocker, no major; one minor, the reason given for the
+  skip, reworded. Seven mutants over the merge's conditions, all killed, two by a test added.
 - **Left.** Eight remote-corpus tests fail on `main` as on
   this branch (the iPRES file without a catalog, two 2.0 files' metadata), reported to the coordinator.
 

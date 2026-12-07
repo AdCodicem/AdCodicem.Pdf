@@ -359,6 +359,21 @@ public sealed class DanglingNumberTests
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(4);
     }
 
+    [Theory]
+    [InlineData("/Type /XObject /Subtype /Form /Prev 20 0 R")]
+    [InlineData("/Prev 20 0 R")]
+    public void A_prev_in_a_stream_that_is_no_cross_reference_stream_is_named(string dictionary)
+    {
+        // Only a cross-reference stream's dictionary is a section's trailer.
+        using var document = PdfDocument.Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Stream(3, dictionary, "data")
+            .BuildClassic(1));
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
+    }
+
     [Fact]
     public void An_outline_items_prev_is_named_as_any_reference_inside_an_object()
     {
