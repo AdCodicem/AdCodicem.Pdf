@@ -229,11 +229,18 @@ public sealed class CrossReferenceOutputTests
     [InlineData("""<d axmlns:p="http://www.aiim.org/pdfa/ns/id/" p:part="1"/>""", 0)]
     [InlineData("""http://www.aiim.org/pdfa/ns/id/" p:part="1""", 0)]
     [InlineData("""<d xmlns:p="http://www.aiim.org/pdfa/ns/id/" x:p:part="1" p:part="  1x"/>""", 0)]
+    public void Only_a_whole_binding_of_the_namespace_binds_a_prefix(string packet, int part)
+    {
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(part);
+    }
+
+    [Theory]
     [InlineData("<d xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>\n            1\n         </pdfaid:part></d>", 1)]
     [InlineData("<d xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>1\n                </pdfaid:part></d>", 1)]
     [InlineData("<d xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" pdfaid:part=\"                    1  \"/>", 1)]
     [InlineData("<d xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>12345</pdfaid:part><pdfaid:part>1 2</pdfaid:part><pdfaid:part>4</pdfaid:part></d>", 4)]
-    public void Only_a_whole_binding_of_the_namespace_binds_a_prefix(string packet, int part)
+    [InlineData("<d xmlns:p=\"http://www.aiim.org/pdfa/ns/id/\" p:part=\"  1x\"/>", 0)]
+    public void A_claimed_part_is_read_between_any_white_space(string packet, int part)
     {
         PdfAClaim.Part(Encoding.ASCII.GetBytes(packet)).Should().Be(part);
     }
