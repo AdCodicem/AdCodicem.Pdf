@@ -7,6 +7,10 @@ namespace AdCodicem.Pdf.Tests;
 internal sealed class AsyncOnlyWriteStream : Stream
 {
     private readonly MemoryStream _written = new();
+    private readonly bool _yields;
+
+    /// <param name="yields">Whether each asynchronous write completes later, the save going on after it on another thread.</param>
+    public AsyncOnlyWriteStream(bool yields = false) => _yields = yields;
 
     /// <summary>Gets the asynchronous writes made so far.</summary>
     public int AsyncWrites { get; private set; }
@@ -45,7 +49,9 @@ internal sealed class AsyncOnlyWriteStream : Stream
         AsyncWrites++;
         LargestWrite = Math.Max(LargestWrite, buffer.Length);
         _written.Write(buffer.Span);
-        return ValueTask.CompletedTask;
+        return _yields ? Later() : ValueTask.CompletedTask;
+
+        static async ValueTask Later() => await Task.Yield();
     }
 
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>

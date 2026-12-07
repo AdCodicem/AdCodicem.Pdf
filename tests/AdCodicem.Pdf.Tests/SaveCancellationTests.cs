@@ -78,14 +78,16 @@ public sealed class SaveCancellationTests
             using var document = PdfDocument.Open(bytes);
             var synchronous = new MemoryStream();
             var expected = document.Save(synchronous);
-            using var output = new AsyncOnlyWriteStream();
+            using var output = new AsyncOnlyWriteStream(yields: true);
+            var reports = new ProgressRecorder();
 
-            var result = await document.SaveAsync(output, cancellationToken: token);
+            var result = await document.SaveAsync(output, progress: reports, cancellationToken: token);
 
             output.Written.Should().Equal(synchronous.ToArray());
             result.BytesWritten.Should().Be(expected.BytesWritten);
             result.ObjectsWritten.Should().Be(expected.ObjectsWritten);
             output.AsyncWrites.Should().BeGreaterThan(1);
+            reports.Reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Writing, result.ObjectsWritten, result.ObjectsWritten));
 
             // The buffer is given to the stream once it holds 64 KB: a stream's data, whatever its length, does not grow it.
             output.LargestWrite.Should().BeLessThanOrEqualTo(2 * PdfOutputBuffer.Capacity);
@@ -103,6 +105,10 @@ public sealed class SaveCancellationTests
 
         FluentActions.Invoking(() => document.SaveAsync((Stream)null!)).Should().Throw<ArgumentNullException>();
         FluentActions.Invoking(() => document.SaveAsync(string.Empty)).Should().Throw<ArgumentException>();
+
+        var unwritable = new MemoryStream(new byte[16], writable: false);
+        FluentActions.Invoking(() => document.Save(unwritable)).Should().Throw<ArgumentException>().WithParameterName("output");
+        FluentActions.Invoking(() => document.SaveAsync(unwritable)).Should().Throw<ArgumentException>().WithParameterName("output");
 
         var output = new MemoryStream();
         FluentActions.Invoking(() => document.Save(output, cancellationToken: token)).Should().Throw<OperationCanceledException>();
@@ -290,6 +296,37 @@ public sealed class SaveCancellationTests
             reports?.Clear();
             output.Position = 0;
             return document.Save(output, progress: reports, cancellationToken: token).BytesWritten;
+        }
+    }
+
+    [Fact]
+    public void Data_of_the_callers_is_asked_for_its_bytes_once_however_many_pieces_it_is_copied_in()
+    {
+        using var document = PdfDocument.Open(CancellationTests.File("sound"));
+        var data = new MadeEachTime(LongStreamLength);
+        var catalog = document.Catalog!.Clone();
+        catalog.Set(PdfName.Get("Extra"), document.AddObject(new PdfStream(new PdfDictionary(), data)));
+        document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, catalog);
+        var output = new MemoryStream();
+
+        document.Save(output, cancellationToken: TestContext.Current.CancellationToken);
+
+        data.Calls.Should().Be(1);
+        using var saved = PdfDocument.Open(output.ToArray());
+        saved.Catalog!.GetStream(PdfName.Get("Extra"))!.GetRawBytes().Length.Should().Be(LongStreamLength);
+    }
+
+    /// <summary>Stream data of the caller's that makes its bytes each time they are asked for, and counts the times.</summary>
+    private sealed class MadeEachTime(int length) : PdfStreamData
+    {
+        public int Calls { get; private set; }
+
+        public override int Length => length;
+
+        public override ReadOnlyMemory<byte> GetBytes()
+        {
+            Calls++;
+            return new byte[length];
         }
     }
 
