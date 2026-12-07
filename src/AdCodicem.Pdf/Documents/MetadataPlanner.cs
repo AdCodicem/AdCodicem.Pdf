@@ -84,7 +84,7 @@ internal static class MetadataPlanner
             var decoding = new PdfDiagnostics();
             var bytes = PdfFilterPipeline.Decode(stream, decoding, out var leftEncoded, out var cutByGuard);
             var reason = "its data does not decode whole";
-            packet = leftEncoded || cutByGuard || decoding.Count > 0 ? null : XmpPacketReader.Read(bytes.Span, out reason);
+            packet = leftEncoded || cutByGuard || Faulted(decoding) ? null : XmpPacketReader.Read(bytes.Span, out reason);
 
             if (packet is null)
             {
@@ -109,6 +109,23 @@ internal static class MetadataPlanner
         }
 
         return state.Finish(stream, metadataEntry, diagnostics);
+    }
+
+    /// <summary>
+    /// Whether decoding reported a fault in the data — a warning or worse —, not a repair of data that decoded whole, such as
+    /// a Flate stream with no checksum.
+    /// </summary>
+    private static bool Faulted(PdfDiagnostics decoding)
+    {
+        foreach (var diagnostic in decoding)
+        {
+            if (diagnostic.Severity >= PdfDiagnosticSeverity.Warning)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Reports a packet that does not parse, which leaves the dictionary as it is.</summary>
@@ -179,6 +196,7 @@ internal static class MetadataPlanner
         private readonly List<XmpSpan> _removed = [];
         private readonly Dictionary<PdfName, PdfObject?> _infoChanges = [];
         private readonly List<string> _moved = [];
+        private readonly List<string> _emptied = [];
         private readonly List<string> _synchronized = [];
         private readonly List<string> _notMoved = [];
         private readonly List<string> _conflicts = [];
@@ -207,23 +225,30 @@ internal static class MetadataPlanner
             if (inInfo && (infoLeads || !inXmp))
             {
                 // The packet takes the dictionary's value: it lacks it, or the caller changed the dictionary alone. An empty
-                // text carries nothing, which XMP readers read as no value: none is added.
-                if (!equal && (infoText.Length > 0 || property.Form == XmpValueForm.Date))
+                // text carries nothing, which XMP readers read as no value: none is added, and a value the packet held is
+                // taken out — an empty text is how a caller clears an entry.
+                var empty = infoText.Length == 0 && property.Form != XmpValueForm.Date;
+                var spans = packet?.SpansOf(property.Property) ?? [];
+
+                if (!equal && (!empty || spans.Count > 0))
                 {
-                    foreach (var span in packet?.SpansOf(property.Property) ?? [])
+                    foreach (var span in spans)
                     {
                         _removed.Add(span);
                     }
 
-                    _added.Add(new(property, property.Form == XmpValueForm.Date ? infoDate.ToXmp() : infoText));
+                    if (!empty)
+                    {
+                        _added.Add(new(property, property.Form == XmpValueForm.Date ? infoDate.ToXmp() : infoText));
+                    }
 
                     if (!pdf20 || property.StaysInInfo || infoLeads)
                     {
-                        _synchronized.Add($"{key} to {property.QualifiedName}");
+                        _synchronized.Add(empty ? $"{property.QualifiedName} cleared as {key} is" : $"{key} to {property.QualifiedName}");
                     }
                 }
 
-                Drop(property, key, drop);
+                Drop(property, key, drop, carried: !empty);
                 return;
             }
 
@@ -261,12 +286,12 @@ internal static class MetadataPlanner
             }
         }
 
-        private void Drop(XmpPropertyInfo property, string key, bool drop)
+        private void Drop(XmpPropertyInfo property, string key, bool drop, bool carried = true)
         {
             if (drop)
             {
                 _infoChanges[property.Key] = null;
-                _moved.Add(key);
+                (carried ? _moved : _emptied).Add(key);
             }
         }
 
@@ -365,6 +390,14 @@ internal static class MetadataPlanner
 
         private void Report(PdfDiagnostics diagnostics)
         {
+            if (_emptied.Count > 0)
+            {
+                diagnostics.Add(
+                    PdfDiagnosticSeverity.Information,
+                    PdfDiagnosticCodes.WriteMetadataMovedToXmp,
+                    $"PDF 2.0 deprecates {List(_emptied)} in /Info, which {(_emptied.Count == 1 ? "holds" : "hold")} an empty text, which carries nothing: {(_emptied.Count == 1 ? "it was" : "they were")} removed from /Info.");
+            }
+
             if (_moved.Count > 0)
             {
                 diagnostics.Add(

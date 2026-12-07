@@ -705,6 +705,95 @@ public sealed class Pdf20MetadataTests
         rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PdfOutputVersion.Pdf20)]
+    public void An_entry_the_caller_cleared_clears_the_packet_s(PdfOutputVersion? version)
+    {
+        var packet = Packet("""<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Title (Old)", packet));
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Title"), PdfString.FromText(string.Empty));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        var result = document.Save(output, new PdfSaveOptions { Version = version });
+
+        result.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataSynchronized && diagnostic.Message.Contains("dc:title cleared as /Title is", StringComparison.Ordinal));
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).Has(XmpProperty.Title).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_empty_entry_removed_in_2_0_is_reported_as_removed_not_carried()
+    {
+        using var document = PdfDocument.Open(WithInfo("/Title () /Author (A)"));
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp).Select(diagnostic => diagnostic.Message).Should().Equal(
+            "PDF 2.0 deprecates /Title in /Info, which holds an empty text, which carries nothing: it was removed from /Info.",
+            "PDF 2.0 deprecates /Author in /Info: it was carried into the XMP metadata, and removed from /Info.");
+    }
+
+    [Fact]
+    public void A_packet_whose_flate_data_lacks_its_checksum_is_edited()
+    {
+        var packet = Encoding.ASCII.GetBytes(Packet(string.Empty));
+        var compressed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(packet);
+        }
+
+        var unchecked_ = compressed.ToArray()[..^4];
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Title (T) >>")
+            .Stream(5, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", unchecked_).BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+        var output = new MemoryStream();
+
+        var result = document.Save(output, Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeFalse("the data decoded whole, unchecked");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("T");
+    }
+
+    [Fact]
+    public void A_moved_value_the_caller_changed_is_not_counted_as_an_object_nothing_refers_to()
+    {
+        var bytes = OutputVersionTests.Minimal().WithObject(4, "<< /Title 6 0 R >>").WithObject(6, "(Old)").BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+        document.SetObject(new PdfObjectId(6, 0), PdfString.FromText("New"));
+        var output = new MemoryStream();
+
+        var result = document.Save(output, Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteUnreferencedDropped).Should().BeFalse();
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("New");
+    }
+
+    [Fact]
+    public void An_info_that_names_a_page_leaves_the_page_as_it_is()
+    {
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Title (T) >>")
+            .BuildClassic(1, trailerEntries: "/Info 3 0 R");
+        using var document = PdfDocument.Open(bytes);
+        var output = new MemoryStream();
+
+        _ = document.Save(output, Pdf20);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var page = rewritten.Catalog.GetDictionary(PdfName.Pages).GetArray(PdfName.Kids)![0].Resolved().Should().BeOfType<PdfDictionary>().Subject;
+        page.GetName(PdfName.Type)!.Value.Should().Be("Page");
+        page.ContainsKey(PdfName.MediaBox).Should().BeTrue();
+        rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse("the page's title went into the packet");
+    }
+
     /// <summary>Reads the packet of <paramref name="document"/>'s catalog.</summary>
     internal static XmpPacket PacketOf(PdfDocument document)
     {

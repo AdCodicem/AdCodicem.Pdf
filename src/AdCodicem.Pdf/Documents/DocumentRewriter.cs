@@ -77,9 +77,6 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>What the save writes in place of the document's metadata.</summary>
     private readonly MetadataPlan _metadata;
 
-    /// <summary>The object the trailer's <c>/Info</c> names, which the plan's information dictionary is written in place of.</summary>
-    private PdfObjectId _infoSource;
-
     /// <summary>
     /// The reference the catalog is written with as its <c>/Metadata</c> when the plan adds a packet, known by its identity:
     /// mapped as the serializer meets it, as a reference read from the file is, so that the packet's number and place are
@@ -90,7 +87,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The identifier the added packet was given, once the serializer met <see cref="_packetReference"/>.</summary>
     private PdfObjectId _packetId;
 
-    /// <summary>The number of the information dictionary the plan leaves out, which is not counted dropped; -1 for none.</summary>
+    /// <summary>The number of the object the trailer's <c>/Info</c> named when the plan replaces it, not counted dropped; -1 for none.</summary>
     private int _droppedInfo = -1;
 
     /// <summary>Whether the writer is deferred, its bytes given to the stream through <c>WriteAsync</c> between objects.</summary>
@@ -413,29 +410,20 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <summary>
-    /// Writes the trailer's <c>/Info</c> as the metadata plan has it: none, or its dictionary in place of the object the
-    /// trailer names — or as an object of its own, where the trailer names none.
+    /// Writes the trailer's <c>/Info</c> as the metadata plan has it: none, or its dictionary as an object of its own. The
+    /// object the trailer named is written only where something else refers to it, as it was — a damaged file can name a page
+    /// as its /Info —; otherwise it is not counted dropped: its entries went where the save's reports say.
     /// </summary>
     private void WriteInfo(PdfDictionary trailer, PdfDictionary written)
     {
-        if (_metadata.Info is not { } info)
-        {
-            // The dictionary the plan leaves out is no object nothing refers to: its entries went into the packet, reported.
-            _droppedInfo = trailer.GetRaw(PdfName.Info) is PdfReference dropped ? dropped.Id.Number : -1;
-            return;
-        }
+        _droppedInfo = trailer.GetRaw(PdfName.Info) is PdfReference dropped ? dropped.Id.Number : -1;
 
-        if (trailer.GetRaw(PdfName.Info) is PdfReference reference && TryMap(reference, out var mapped))
+        if (_metadata.Info is { } info)
         {
-            _infoSource = reference.Id;
+            var own = _writer.Reserve();
+            _pending.Add(new Pending(own, default, info));
+            written.Set(PdfName.Info, new PdfReference(own));
         }
-        else
-        {
-            mapped = _writer.Reserve();
-            _pending.Add(new Pending(mapped, default, info));
-        }
-
-        written.Set(PdfName.Info, new PdfReference(mapped));
     }
 
     /// <summary>
@@ -508,16 +496,11 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <summary>
-    /// What the metadata plan writes in place of object <paramref name="source"/>: its information dictionary, or its
-    /// packet; null for an object written as the document holds it.
+    /// What the metadata plan writes in place of object <paramref name="source"/>: its packet; null for an object written as
+    /// the document holds it.
     /// </summary>
-    private PdfObject? Substitute(PdfObjectId source)
+    private PdfStream? Substitute(PdfObjectId source)
     {
-        if (_metadata.Info is { } info && _infoSource != default && source == _infoSource)
-        {
-            return info;
-        }
-
         return _metadata.Packet is { } packet && _metadata.PacketTarget != default && source == _metadata.PacketTarget ? packet : null;
     }
 
@@ -796,7 +779,8 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             foreach (var change in _changes.Changes())
             {
-                if (change.Kind != PdfChangeKind.Removed && !written.Contains(change.Id.Number) && !_lengths.Contains(change.Id.Number) && change.Id.Number != _droppedInfo)
+                if (change.Kind != PdfChangeKind.Removed && !written.Contains(change.Id.Number) && !_lengths.Contains(change.Id.Number) && change.Id.Number != _droppedInfo
+                    && !_metadata.Unwritten.Contains(change.Id.Number))
                 {
                     dropped++;
                 }
