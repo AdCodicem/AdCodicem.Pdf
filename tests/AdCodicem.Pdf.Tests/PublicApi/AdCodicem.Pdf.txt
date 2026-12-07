@@ -35,6 +35,7 @@ namespace AdCodicem.Pdf.Diagnostics
         public const string LimitXRefSectionCount = "limit.xref-section-count";
         public const string LimitXRefSectionLength = "limit.xref-section-length";
         public const string ObjectGenerationMismatch = "object.generation-mismatch";
+        public const string ObjectNumberPastIndex = "object.number-past-index";
         public const string ObjectRedefined = "object.redefined";
         public const string ObjectReferenceChainCut = "object.reference-chain-cut";
         public const string ObjectStreamMemberMoved = "object-stream.member-moved";
