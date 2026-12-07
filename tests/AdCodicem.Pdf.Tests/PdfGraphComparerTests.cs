@@ -94,7 +94,27 @@ public sealed class PdfGraphComparerTests
     }
 
     /// <summary>A document whose catalog holds <paramref name="catalogEntries"/>, with the objects given beside its page tree.</summary>
-    private static PdfDocument Open(string catalogEntries, params (int Number, string Body)[] objects)
+    [Fact]
+    public void Metadata_a_save_rewrote_is_left_out_and_nothing_else()
+    {
+        // A 2.0 save carries /Info into XMP: the trailer's /Info and the catalog's /Metadata change, added or not, and are
+        // left out when the save says so; any other change is still a difference.
+        using var expected = Open("/Metadata 4 0 R /Extra 6 0 R", "/Info 5 0 R", (4, "<< /Length 3 >>\nstream\nabc\nendstream"), (5, "<< /Title (T) >>"), (6, "(x)"));
+        using var moved = Open("/Metadata 4 0 R /Extra 6 0 R", "/Info 5 0 R", (4, "<< /Length 3 >>\nstream\nxyz\nendstream"), (5, "<< /CreationDate (D:2026) >>"), (6, "(x)"));
+        using var added = Open("/Extra 6 0 R", null, (6, "(x)"));
+        using var changed = Open("/Metadata 4 0 R /Extra 6 0 R", "/Info 5 0 R", (4, "<< /Length 3 >>\nstream\nxyz\nendstream"), (5, "<< >>"), (6, "(y)"));
+
+        PdfGraphComparer.Compare(expected, moved).Should().NotBeNull("the metadata differs");
+        PdfGraphComparer.Compare(expected, moved, metadataRewritten: true).Should().BeNull();
+        PdfGraphComparer.Compare(added, moved, metadataRewritten: true).Should().BeNull("a /Metadata added is left out too");
+        PdfGraphComparer.Compare(moved, added, metadataRewritten: true).Should().BeNull("and a /Metadata removed");
+        PdfGraphComparer.Compare(expected, changed, metadataRewritten: true).Should().Be("/Root (1 0 R) /Extra (6 0 R): \"x\" against \"y\".");
+    }
+
+    private static PdfDocument Open(string catalogEntries, params (int Number, string Body)[] objects) =>
+        Open(catalogEntries, null, objects);
+
+    private static PdfDocument Open(string catalogEntries, string? trailerEntries, params (int Number, string Body)[] objects)
     {
         var builder = new TestPdfBuilder()
             .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R {catalogEntries} >>")
@@ -106,6 +126,6 @@ public sealed class PdfGraphComparerTests
             builder.WithObject(number, body);
         }
 
-        return PdfDocument.Open(builder.BuildClassic(1));
+        return PdfDocument.Open(builder.BuildClassic(1, trailerEntries: trailerEntries));
     }
 }

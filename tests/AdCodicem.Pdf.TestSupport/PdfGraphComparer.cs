@@ -28,6 +28,7 @@ namespace AdCodicem.Pdf.TestSupport;
 public static class PdfGraphComparer
 {
     private static readonly PdfName Version = PdfName.Get("Version");
+    private static readonly PdfName Metadata = PdfName.Get("Metadata");
 
     /// <summary>
     /// Compares the graph of <paramref name="expected"/> with that of <paramref name="actual"/>, and returns where they first
@@ -36,7 +37,12 @@ public static class PdfGraphComparer
     /// <param name="expected">The document the other was written from.</param>
     /// <param name="actual">The document written.</param>
     /// <param name="catalogVersionDropped">Whether the catalog's <c>/Version</c> may be missing from <paramref name="actual"/>.</param>
-    public static string? Compare(PdfDocument expected, PdfDocument actual, bool catalogVersionDropped = false)
+    /// <param name="metadataRewritten">
+    /// Whether the save rewrote the document's metadata — carried <c>/Info</c> into XMP for 2.0 output, or brought the two
+    /// forms in step, as a <c>write.metadata-*</c> diagnostic says —: the trailer's <c>/Info</c> and the catalog's
+    /// <c>/Metadata</c> are then left out, which the metadata tests check instead.
+    /// </param>
+    public static string? Compare(PdfDocument expected, PdfDocument actual, bool catalogVersionDropped = false, bool metadataRewritten = false)
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(actual);
@@ -50,7 +56,11 @@ public static class PdfGraphComparer
         var steps = new List<(int From, string Step)>();
         var root = expected.Trailer.GetRaw(PdfName.Root);
 
-        pending.Push((expected.Trailer.GetRaw(PdfName.Info), actual.Trailer.GetRaw(PdfName.Info), AddStep(steps, -1, "/Info"), false));
+        if (!metadataRewritten)
+        {
+            pending.Push((expected.Trailer.GetRaw(PdfName.Info), actual.Trailer.GetRaw(PdfName.Info), AddStep(steps, -1, "/Info"), false));
+        }
+
         pending.Push((root, actual.Trailer.GetRaw(PdfName.Root), AddStep(steps, -1, "/Root"), false));
 
         while (pending.TryPop(out var item))
@@ -123,11 +133,13 @@ public static class PdfGraphComparer
                     break;
 
                 case (PdfDictionary x, PdfDictionary y):
-                    var isCatalog = catalogVersionDropped && ReferenceEquals(x, root.Resolved());
+                    var catalog = ReferenceEquals(x, root.Resolved());
+                    var isCatalog = catalogVersionDropped && catalog;
+                    var skipMetadata = metadataRewritten && catalog;
 
                     foreach (var (key, value) in x)
                     {
-                        if ((inStream && key == PdfName.Length) || (isCatalog && key == Version && !y.ContainsKey(Version)))
+                        if ((inStream && key == PdfName.Length) || (isCatalog && key == Version && !y.ContainsKey(Version)) || (skipMetadata && key == Metadata))
                         {
                             continue;
                         }
@@ -148,7 +160,7 @@ public static class PdfGraphComparer
 
                     foreach (var (key, _) in y)
                     {
-                        if (!x.ContainsKey(key) && !(inStream && key == PdfName.Length))
+                        if (!x.ContainsKey(key) && !(inStream && key == PdfName.Length) && !(skipMetadata && key == Metadata))
                         {
                             return $"{PathOf(steps, step)}: {key} is added.";
                         }

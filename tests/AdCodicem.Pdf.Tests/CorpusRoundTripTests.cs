@@ -164,7 +164,8 @@ public sealed partial class CorpusRoundTripTests
         rewritten.Version.Should().Be(result.Version);
 
         PageTreeWalk.Run(rewritten).PageCount.Should().Be(PageTreeWalk.Run(original).PageCount, $"{entry.Name} keeps its pages");
-        PdfGraphComparer.Compare(original, rewritten, result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped))
+        var metadataRewritten = result.Diagnostics.Any(diagnostic => diagnostic.Code.StartsWith("write.metadata-", StringComparison.Ordinal));
+        PdfGraphComparer.Compare(original, rewritten, result.Diagnostics.Contains(PdfDiagnosticCodes.WriteCatalogVersionDropped), metadataRewritten)
             .Should().BeNull($"{entry.Name} keeps its object graph");
         rewritten.Diagnostics.Where(diagnostic => diagnostic.Code.StartsWith("xref.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("syntax.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("header.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("trailer.", StringComparison.Ordinal) || diagnostic.Code.StartsWith("stream.length-", StringComparison.Ordinal))
             .Should().BeEmpty($"{entry.Name} rewritten, every object read, reads with no cross-reference, syntax or stream length diagnostic");
