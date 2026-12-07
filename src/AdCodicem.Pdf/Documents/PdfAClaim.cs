@@ -220,58 +220,40 @@ internal static class PdfAClaim
         }
 
         after = after[1..].TrimStart(Spaces);
-
-        if (after is not [(byte)'"' or (byte)'\'', ..])
-        {
-            return 0;
-        }
-
-        var quote = after[0];
-        after = after[1..];
-
-        // A part number is a few digits: past a few bytes the value is not one, and the scan goes on.
-        var end = after[..Math.Min(after.Length, 16)].IndexOf(quote);
-        return end < 0 ? 0 : Number(after[..end]);
+        return after is [(byte)'"' or (byte)'\'', ..] ? Number(after[1..], after[0]) : 0;
     }
 
-    /// <summary>The number an element's text gives, from its start tag's <c>&gt;</c> to the next <c>&lt;</c>, or 0.</summary>
+    /// <summary>The number an element's text gives, after its start tag's <c>&gt;</c> and up to a <c>&lt;</c>, or 0.</summary>
     private static int ElementValue(ReadOnlySpan<byte> after)
     {
         after = after.TrimStart(Spaces);
-
-        if (after is not [(byte)'>', ..])
-        {
-            return 0;
-        }
-
-        after = after[1..];
-        var end = after[..Math.Min(after.Length, 16)].IndexOf((byte)'<');
-        return end < 0 ? 0 : Number(after[..end]);
+        return after is [(byte)'>', ..] ? Number(after[1..], (byte)'<') : 0;
     }
 
-    /// <summary>A part number: one to four digits between white space; 0 otherwise.</summary>
-    private static int Number(ReadOnlySpan<byte> text)
+    /// <summary>
+    /// A part number at the start of <paramref name="text"/>: white space, one to four digits, white space, then
+    /// <paramref name="end"/>; 0 otherwise. Each step reads what it takes and stops: a value is never searched for its end,
+    /// which keeps the scan linear.
+    /// </summary>
+    private static int Number(ReadOnlySpan<byte> text, byte end)
     {
-        text = text.Trim(Spaces);
+        text = text.TrimStart(Spaces);
+        var value = 0;
+        var digits = 0;
 
-        if (text.IsEmpty || text.Length > 4)
+        while (digits < text.Length && digits < 5 && text[digits] is >= (byte)'0' and <= (byte)'9')
+        {
+            value = (value * 10) + (text[digits] - '0');
+            digits++;
+        }
+
+        if (digits is 0 or > 4)
         {
             return 0;
         }
 
-        var value = 0;
-
-        foreach (var digit in text)
-        {
-            if (digit is < (byte)'0' or > (byte)'9')
-            {
-                return 0;
-            }
-
-            value = (value * 10) + (digit - '0');
-        }
-
-        return value;
+        text = text[digits..].TrimStart(Spaces);
+        return text is [var next, ..] && next == end ? value : 0;
     }
 
     /// <summary>Whether <paramref name="value"/> may stand in an XML name: an ASCII letter or digit, <c>-</c>, <c>_</c>, <c>.</c>, <c>:</c>, or a byte past ASCII.</summary>
