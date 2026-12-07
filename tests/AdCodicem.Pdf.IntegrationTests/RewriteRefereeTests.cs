@@ -7,7 +7,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <summary>
 /// Puts every corpus document the library rewrites to qpdf and poppler, running in a container, beside the document it was
 /// rewritten from: the rewrite never reads worse than the original, its structure reads with no complaint, poppler counts
-/// the same pages and extracts the same text, and its version is the one the library wrote (M03, slice 3).
+/// the same pages and extracts the same text with no more repair than in the original, and its version is the one the
+/// library wrote (M03, slice 3).
 /// </summary>
 /// <remarks>
 /// A rewrite keeps the content as it is: a content stream qpdf finds fault with in the original, it finds the same fault
@@ -49,10 +50,18 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
         var poppler = new PopplerReferee(referee);
 
-        if (await poppler.PageCountAsync(file) is { } originalPageCount)
+        var originalPageCount = await poppler.PageCountAsync(file);
+
+        if (originalPageCount.Value is not null)
         {
-            (await poppler.PageCountAsync(written)).Should().Be(originalPageCount, $"poppler counts the pages of {file} rewritten as it counts the original's");
-            (await poppler.TextAsync(written)).Should().Be(await poppler.TextAsync(file), $"poppler extracts the text of {file} rewritten as it extracts the original's");
+            var pageCount = await poppler.PageCountAsync(written);
+            var originalText = await poppler.TextAsync(file);
+            var text = await poppler.TextAsync(written);
+
+            pageCount.Value.Should().Be(originalPageCount.Value, $"poppler counts the pages of {file} rewritten as it counts the original's");
+            text.Value.Should().Be(originalText.Value, $"poppler extracts the text of {file} rewritten as it extracts the original's");
+            RepairsNoMoreThan(pageCount, originalPageCount, path, $"pdfinfo reads {file} rewritten");
+            RepairsNoMoreThan(text, originalText, path, $"pdftotext reads {file} rewritten");
         }
 
         var (info, infoOut, infoErr) = await referee.RunAsync("pdfinfo", path);
@@ -82,8 +91,15 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
         var (written, result) = await RewriteAsync(file);
 
-        (await new MutoolReferee(referee).VersionAsync(written)).Should().Be(result.Version, $"MuPDF reads the version {file} rewritten names");
-        (await new PopplerReferee(referee).VersionAsync(written)).Should().Be(result.Version, $"poppler reads the version {file} rewritten names");
+        var mutool = new MutoolReferee(referee);
+        var poppler = new PopplerReferee(referee);
+        var mutoolVersion = await mutool.VersionAsync(written);
+        var popplerVersion = await poppler.VersionAsync(written);
+
+        mutoolVersion.Value.Should().Be(result.Version, $"MuPDF reads the version {file} rewritten names");
+        popplerVersion.Value.Should().Be(result.Version, $"poppler reads the version {file} rewritten names");
+        RepairsNoMoreThan(mutoolVersion, await mutool.VersionAsync(file), referee.Map(written), $"mutool reads {file} rewritten");
+        RepairsNoMoreThan(popplerVersion, await poppler.VersionAsync(file), referee.Map(written), $"pdfinfo reads {file} rewritten");
     }
 
     [Fact]
@@ -104,8 +120,13 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
             document.Save(stream, cancellationToken: TestContext.Current.CancellationToken).Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteCatalogVersionDropped).Should().BeTrue();
         }
 
-        (await new MutoolReferee(referee).VersionAsync(written)).Should().Be("1.7");
-        (await new PopplerReferee(referee).VersionAsync(written)).Should().Be("1.7");
+        var mutoolVersion = await new MutoolReferee(referee).VersionAsync(written);
+        var popplerVersion = await new PopplerReferee(referee).VersionAsync(written);
+
+        mutoolVersion.Value.Should().Be("1.7");
+        mutoolVersion.Repairs.Should().BeEmpty("MuPDF reads the rewrite as written");
+        popplerVersion.Value.Should().Be("1.7");
+        popplerVersion.Repairs.Should().BeEmpty("poppler reads the rewrite as written");
     }
 
     private async Task<(string Written, PdfSaveResult Result)> RewriteAsync(string file)
@@ -123,21 +144,45 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
         return (written, result);
     }
 
+    /// <summary>
+    /// Holds what a referee repaired in a rewrite to what it repaired in the original: nothing where it read the original
+    /// as written, and otherwise no more lines, none of them about the table, the trailer or the offsets the rewrite owns.
+    /// </summary>
+    /// <remarks>
+    /// The rewrite copies content streams as they are, so a content stream poppler finds fault with in the original it finds
+    /// the same fault with in the rewrite, at another offset: the lines are counted, not compared. The file's name, which
+    /// MuPDF repeats in a message, is no complaint: a corpus name may hold "xref" or "trailer".
+    /// </remarks>
+    private static void RepairsNoMoreThan<T>(RefereeAnswer<T> rewrite, RefereeAnswer<T> original, string path, string reads)
+    {
+        var said = string.Join('\n', rewrite.Repairs);
+
+        rewrite.Repairs.Count.Should().BeLessThanOrEqualTo(original.Repairs.Count, $"{reads} with no more repair than the original:\n{said}");
+        rewrite.Repairs.Where(line => StructuralRepair().IsMatch(line.Replace(path, "the file", StringComparison.Ordinal))).Should().BeEmpty($"{reads} with nothing to repair in its table or trailer");
+    }
+
     /// <summary>qpdf's exit codes in order of severity: 0 clean, 3 warnings, 2 errors.</summary>
-    private static int Rank(long? exitCode) => exitCode switch
+    internal static int Rank(long? exitCode) => exitCode switch
     {
         0 => 0,
         3 => 1,
         _ => 2,
     };
 
-    private static int Warnings(string said) => WarningLine().Count(said);
+    internal static int Warnings(string said) => WarningLine().Count(said);
 
     [GeneratedRegex("WARNING", RegexOptions.CultureInvariant)]
     private static partial Regex WarningLine();
 
     [GeneratedRegex("xref|reconstruct|damaged|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex StructuralComplaint();
+    internal static partial Regex StructuralComplaint();
+
+    /// <summary>What poppler and MuPDF say when they rebuild a table or look for a trailer — <c>Couldn't read xref
+    /// table</c>, <c>try to reconstruct</c>, <c>trying to repair broken xref</c>, <c>cannot find startxref</c>. poppler's
+    /// <c>Invalid XRef entry</c> is not one: it names a reference into no object, which the rewrite copies from the
+    /// content as it is.</summary>
+    [GeneratedRegex("xref(?! entry)|reconstruct|repair|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex StructuralRepair();
 
     [GeneratedRegex(@"PDF version:\s+(\S+)", RegexOptions.CultureInvariant)]
     private static partial Regex VersionLine();

@@ -57,6 +57,10 @@ namespace AdCodicem.Pdf.Diagnostics
         public const string WriteConformanceLost = "write.conformance-lost";
         public const string WriteDanglingReference = "write.dangling-reference";
         public const string WriteLinearizationDropped = "write.linearization-dropped";
+        public const string WriteMetadataConflict = "write.metadata-conflict";
+        public const string WriteMetadataMovedToXmp = "write.metadata-moved-to-xmp";
+        public const string WriteMetadataNotMoved = "write.metadata-not-moved";
+        public const string WriteMetadataSynchronized = "write.metadata-synchronized";
         public const string WriteSignatureInvalidated = "write.signature-invalidated";
         public const string WriteUnreferencedDropped = "write.unreferenced-dropped";
         public const string WriteVersionRaised = "write.version-raised";

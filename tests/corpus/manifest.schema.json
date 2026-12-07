@@ -302,7 +302,11 @@
               "write.signature-invalidated",
               "write.conformance-lost",
               "write.version-raised",
-              "write.version-unknown"
+              "write.version-unknown",
+              "write.metadata-moved-to-xmp",
+              "write.metadata-conflict",
+              "write.metadata-not-moved",
+              "write.metadata-synchronized"
             ]
           },
           "uniqueItems": true
