@@ -74,7 +74,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   document type, leaves `/Info` whole; a PDF/A-1, 2 or 3 claim written in 2.0 is reported lost; in 1.7 output the two
   forms are brought in step when the change set touches one. The packet is the first XML the library parses
   (`XmpPacketReader`, `XmlReader` with no document type and no resolver; `docs/threat-model.md`). An update's metadata
-  waits for slice 6.
+  waits for slice 6. It filed [#643] under M03.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1684,5 +1684,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
 [#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
 [#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
+[#643]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/643
 [#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630
 [#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639
