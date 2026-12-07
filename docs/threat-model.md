@@ -708,8 +708,10 @@ reaches it.
   the document's limits — `MaxDecodedStreamLength` bounds the packet, and a limit reached under `ThrowOnLimit` reads as no
   claim rather than refusing the save —, then scanned as bytes for the prefixes bound to the PDF/A identification
   namespace and the `part` property under them, so that nothing is expanded or fetched and nothing is allocated past the
-  packet but a UTF-16 one's low bytes; at most 16 bindings are followed (`PdfAClaim.MaxBindings`, an internal bound), each
-  a linear scan. Options that choose a table without object streams read no claim. `CrossReferenceOutputTests` holds the
+  packet but a UTF-16 one's low bytes. Two passes, each linear whatever the packet holds: the bindings — at most 16
+  distinct prefixes of at most 64 bytes (`PdfAClaim.MaxBindings`, `MaxPrefixLength`, internal bounds) —, then each
+  `:part`, whose prefix is read back over those 64 bytes at most and compared with the 16. Options that choose a table
+  without object streams read no claim. `CrossReferenceOutputTests` holds the
   hostile and malformed packets; not fuzzed.
 - **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
   place once whole; a failure deletes it and leaves the target as it was. A path naming the file the document reads is

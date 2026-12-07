@@ -12,11 +12,13 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// The packet comes from the file, hence is hostile, and is often not well-formed XML — control characters, Latin-1 bytes,
 /// entities HTML defines, a NUL where the <c>xpacket</c> instruction wants a byte order mark —, which veraPDF reads past. The
-/// claim is ASCII, so it is found by a scan of the packet's bytes rather than by an XML parser: each prefix bound to the
-/// PDF/A identification namespace (<c>xmlns:p="http://www.aiim.org/pdfa/ns/id/"</c>), then the property under it, as an
-/// attribute (<c>p:part="1"</c>) or an element (<c>&lt;p:part&gt;1&lt;</c>), the two forms RDF gives it, the first giving a
-/// number counting. Nothing is expanded or fetched, and nothing is allocated past the decoded packet but for a UTF-16 one,
-/// read through the low byte of each code unit.
+/// claim is ASCII, so it is found by a scan of the packet's bytes rather than by an XML parser, in two passes each linear
+/// whatever the packet holds: the prefixes bound to the PDF/A identification namespace
+/// (<c>xmlns:p="http://www.aiim.org/pdfa/ns/id/"</c>), then each <c>:part</c> under one of them, as an attribute
+/// (<c>p:part="1"</c>) or an element (<c>&lt;p:part&gt;1&lt;</c>), the two forms RDF gives it, the first giving a number
+/// counting. Nothing is expanded or fetched, and nothing is allocated past the decoded packet but for a UTF-16 one, read
+/// through the low byte of each code unit. A claim in a comment or out of its binding's scope counts all the same: it keeps
+/// a document on a classic table, which every reader reads.
 /// </para>
 /// <para>
 /// The packet is decoded under the document's limits, which bound it. A limit reached under
@@ -25,12 +27,16 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal static class PdfAClaim
 {
-    /// <summary>The bindings of the namespace the scan follows, each a scan of the packet for its prefix: 16.</summary>
+    /// <summary>The distinct prefixes bound to the namespace the scan follows: 16.</summary>
     /// <remarks>
-    /// An internal bound: a packet binds the namespace once in each <c>rdf:Description</c> that uses it, a few times at most;
-    /// only a packet written to slow the scan binds it more, and its claim is then read as absent.
+    /// An internal bound: a packet binds the namespace once in each <c>rdf:Description</c> that uses it, under one prefix or a
+    /// few; only a packet written to slow the scan binds more, and the claim under them is then read as absent.
     /// </remarks>
     private const int MaxBindings = 16;
+
+    /// <summary>The longest prefix the scan follows: 64 bytes.</summary>
+    /// <remarks>An internal bound: producers write <c>pdfaid</c>, or a few letters; a longer prefix is read as no binding.</remarks>
+    private const int MaxPrefixLength = 64;
 
     private static ReadOnlySpan<byte> Namespace => "http://www.aiim.org/pdfa/ns/id/"u8;
 
@@ -84,77 +90,65 @@ internal static class PdfAClaim
 
     private static int Scan(ReadOnlySpan<byte> packet)
     {
-        var from = 0;
+        // The prefixes, kept as places in the packet.
+        Span<int> starts = stackalloc int[MaxBindings];
+        Span<int> lengths = stackalloc int[MaxBindings];
         var bindings = 0;
+        var from = 0;
 
         while (bindings < MaxBindings && packet[from..].IndexOf(Namespace) is var found and >= 0)
         {
             var at = from + found;
             from = at + Namespace.Length;
 
-            if (BoundPrefix(packet[..at]) is { IsEmpty: false } prefix)
-            {
-                bindings++;
-
-                if (Property(packet, prefix) is var part and > 0)
-                {
-                    return part;
-                }
-            }
-        }
-
-        return 0;
-    }
-
-    /// <summary>
-    /// The prefix an <c>xmlns:prefix="</c> ending <paramref name="before"/> binds, or nothing when the namespace stands
-    /// elsewhere.
-    /// </summary>
-    private static ReadOnlySpan<byte> BoundPrefix(ReadOnlySpan<byte> before)
-    {
-        if (before is not [.., (byte)'"' or (byte)'\''])
-        {
-            return default;
-        }
-
-        before = before[..^1].TrimEnd(Spaces);
-
-        if (before is not [.., (byte)'='])
-        {
-            return default;
-        }
-
-        before = before[..^1].TrimEnd(Spaces);
-        var start = before.Length;
-
-        while (start > 0 && IsNameByte(before[start - 1]))
-        {
-            start--;
-        }
-
-        var name = before[start..];
-        return name.Length > Xmlns.Length && name.StartsWith(Xmlns) ? name[Xmlns.Length..] : default;
-    }
-
-    /// <summary>The number the first <c>prefix:part</c> of <paramref name="packet"/> that gives one gives, as an attribute or an element; 0 when none does.</summary>
-    private static int Property(ReadOnlySpan<byte> packet, ReadOnlySpan<byte> prefix)
-    {
-        var from = 0;
-
-        while (packet[from..].IndexOf(prefix) is var found and >= 0)
-        {
-            var at = from + found;
-            from = at + prefix.Length;
-            var after = packet[from..];
-
-            // The prefix as a whole name, then ":part" as a whole local name.
-            if ((at > 0 && IsNameByte(packet[at - 1])) || !after.StartsWith(":part"u8) || after is [_, _, _, _, _, var next, ..] && IsNameByte(next))
+            // The namespace whole: the quote that opens it closes it right after.
+            if (at == 0 || packet[at - 1] is not ((byte)'"' or (byte)'\'') || from >= packet.Length || packet[from] != packet[at - 1])
             {
                 continue;
             }
 
-            after = after[5..];
-            var value = at > 0 && packet[at - 1] == '<' ? ElementValue(after) : AttributeValue(after);
+            if (BoundPrefix(packet[..(at - 1)], out var start) is var length and > 0
+                && Find(packet, starts[..bindings], lengths[..bindings], packet.Slice(start, length)) < 0)
+            {
+                starts[bindings] = start;
+                lengths[bindings] = length;
+                bindings++;
+            }
+        }
+
+        if (bindings == 0)
+        {
+            return 0;
+        }
+
+        from = 0;
+
+        while (packet[from..].IndexOf(":part"u8) is var found and >= 0)
+        {
+            var colon = from + found;
+            from = colon + 5;
+
+            // "part" as a whole local name, after a prefix — a name with no colon — read back over a bounded number of bytes.
+            if (from < packet.Length && IsNameByte(packet[from]))
+            {
+                continue;
+            }
+
+            var start = colon;
+
+            while (start > 0 && colon - start <= MaxPrefixLength && IsNameByte(packet[start - 1]) && packet[start - 1] != ':')
+            {
+                start--;
+            }
+
+            if (start == colon || (start > 0 && IsNameByte(packet[start - 1]))
+                || Find(packet, starts[..bindings], lengths[..bindings], packet[start..colon]) < 0)
+            {
+                continue;
+            }
+
+            var after = packet[from..];
+            var value = start > 0 && packet[start - 1] == '<' ? ElementValue(after) : AttributeValue(after);
 
             if (value > 0)
             {
@@ -163,6 +157,56 @@ internal static class PdfAClaim
         }
 
         return 0;
+    }
+
+    /// <summary>Where <paramref name="name"/> stands among the prefixes kept as places in <paramref name="packet"/>, or -1.</summary>
+    private static int Find(ReadOnlySpan<byte> packet, ReadOnlySpan<int> starts, ReadOnlySpan<int> lengths, ReadOnlySpan<byte> name)
+    {
+        for (var i = 0; i < starts.Length; i++)
+        {
+            if (lengths[i] == name.Length && packet.Slice(starts[i], lengths[i]).SequenceEqual(name))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// The length of the prefix an <c>xmlns:prefix=</c> ending <paramref name="before"/> binds, and where it starts; 0 when
+    /// none does, or one longer than <see cref="MaxPrefixLength"/>.
+    /// </summary>
+    private static int BoundPrefix(ReadOnlySpan<byte> before, out int start)
+    {
+        start = 0;
+        before = before.TrimEnd(Spaces);
+
+        if (before is not [.., (byte)'='])
+        {
+            return 0;
+        }
+
+        before = before[..^1].TrimEnd(Spaces);
+        var end = before.Length;
+        var name = end;
+
+        // A bounded walk: a name longer than any prefix the scan follows is not one.
+        while (name > 0 && end - name <= MaxPrefixLength + Xmlns.Length && IsNameByte(before[name - 1]))
+        {
+            name--;
+        }
+
+        var length = end - name - Xmlns.Length;
+
+        if (length <= 0 || length > MaxPrefixLength || (name > 0 && IsNameByte(before[name - 1])) || !before[name..].StartsWith(Xmlns)
+            || before[(name + Xmlns.Length)..end].Contains((byte)':'))
+        {
+            return 0;
+        }
+
+        start = name + Xmlns.Length;
+        return length;
     }
 
     /// <summary>The number <c>="1"</c> gives after an attribute's name, or 0.</summary>
@@ -184,7 +228,9 @@ internal static class PdfAClaim
 
         var quote = after[0];
         after = after[1..];
-        var end = after.IndexOf(quote);
+
+        // A part number is a few digits: past a few bytes the value is not one, and the scan goes on.
+        var end = after[..Math.Min(after.Length, 16)].IndexOf(quote);
         return end < 0 ? 0 : Number(after[..end]);
     }
 
@@ -199,7 +245,7 @@ internal static class PdfAClaim
         }
 
         after = after[1..];
-        var end = after.IndexOf((byte)'<');
+        var end = after[..Math.Min(after.Length, 16)].IndexOf((byte)'<');
         return end < 0 ? 0 : Number(after[..end]);
     }
 
