@@ -1042,6 +1042,36 @@ public class HostileInputMemoryTests
         (source.MostLive - before).Should().BeLessThan(60_000_000, $"memory was sampled {source.Samples} times");
     }
 
+    [Fact]
+    public void The_signature_walk_holds_the_direct_fields_of_one_field_at_a_time_however_many_fields_hold_one()
+    {
+        // Four hundred fields, each holding a direct kid whose dictionary holds 10,000 integers, read through a cache of 64
+        // objects. A walk that kept what it knew of each direct node past the field that holds it would hold all four hundred
+        // at once, about 150 MB, growing with the form; one that forgets them field by field holds what the reader keeps.
+        const int Fields = 400;
+        var big = "[" + string.Join(' ', Enumerable.Range(1000, 10_000)) + "]";
+        var builder = new TestPdfBuilder()
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [{string.Join(' ', Enumerable.Range(10, Fields).Select(number => $"{number} 0 R"))}] >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+
+        for (var k = 0; k < Fields; k++)
+        {
+            builder.WithObject(10 + k, $"<< /T (f) /Kids [<< /T (k) /Big {big} >>] >>");
+        }
+
+        var source = new SamplingSource(builder.BuildClassic(1)) { Every = 16 };
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: true);
+        var catalog = document.Catalog;
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        source.Sampling = true;
+
+        var signatures = SignatureFinder.Find(catalog);
+
+        source.Sampling = false;
+        signatures.Should().BeEmpty();
+        (source.MostLive - before).Should().BeLessThan(60_000_000, $"memory was sampled {source.Samples} times");
+    }
+
     /// <summary>A file in memory that samples the memory live at once, every object collected first, at each read.</summary>
     private sealed class SamplingSource(byte[] data) : PdfFileSource
     {

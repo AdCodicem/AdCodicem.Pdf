@@ -7,6 +7,43 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — M03 slice 3: the full rewrite ([#601], [#613]), and the change set applied ([#603])
+
+- **Delivered.** `PdfDocument.Save(Stream)` and `Save(string)`, with `PdfSaveOptions`, `PdfSaveResult`, `PdfSaveMode`
+  and `PdfDocumentId` (an immutable class, as the maintainer chose), over the slice 2 writer. `DocumentRewriter` writes
+  every object reachable from `/Root` and `/Info`, renumbered in the order met, without recursion, each read again when
+  its turn comes; streams copied encoded through one 1 MB buffer under the length the reader took; a direct stream
+  written as an object of its own ([#613]); a reference to nothing left out of its dictionary or written `null`. It
+  applies the change set: what `SetObject`, `AddObject` and `SetInfo` recorded is written, what `RemoveObject` removed
+  is a reference to nothing, an added object nothing reaches is counted dropped. `Save(path)` writes a temporary file
+  beside the target and moves it into place.
+- **Signatures** (ADR 60): a signed document's rewrite throws `PdfSignatureInvalidationException` unless
+  `AllowInvalidatingSignatures`; `SignatureFinder` walks the field tree with a stack. **Reported**:
+  `write.dangling-reference`, `write.unreferenced-dropped`, `write.linearization-dropped`,
+  `write.catalog-version-dropped` ([#240]), `write.signature-invalidated`.
+- **Proved.** `SaveTests` (each behavior and refusal, the edits saved, determinism, a chain of 100,000 objects),
+  `PdfGraphComparerTests`, `CorpusRoundTripTests` (every rewritable corpus document, graph compared, saved twice to the
+  same bytes, a fixed point, a 64-object cache); `RewriteRefereeTests` under qpdf, poppler and MuPDF;
+  `ChangeSetRefereeTests`: pikepdf reads the edits.
+- **Review** (ADR 54), six rounds. Round 1: what was read before a save changed what it wrote (now read first).
+  Round 2: the field walk looping on a shared or cyclic tree. Round 3: the field walk and the rewrite reading again
+  what a reference named, quadratic past the cache (now decided by number before any read); a caller's stream holding
+  itself; a reference from another document written as this one's object (now refused, [#626]). Round 4: an object
+  stream decoded again per object (now one of the reader's walks under `MaxObjectStreamDecodePasses`, the save refused
+  where its guard would cut a read); a field's leaf read again per field; every direct stream of the file kept until the
+  end. Round 5: every direct stream kept until its holder was written (now written right after it,
+  `HostileInputMemoryTests` holding the heap flat); a document with no catalog written as a file no reader opens (now
+  refused before the first byte). Round 6: no blocker and no major; its minors fixed, one filed as [#628].
+- **Mutation** (ADR 53). 128 mutants over the save's defenses: 92 killed, 36 survivors. Twenty-one killed by tests
+  added — the nesting bound at its edge, the index settled before the walk, a file changed under the save, the walk's
+  guard at each place it cuts, shared kids and signature parents, malformed catalog versions and `/ID`, a short source,
+  a disposed document's stream, `WriteDictionary`'s checks. Fourteen equivalent, each reason checked by a second agent.
+  One, told apart only by a save made from inside the validator's progress callback, filed as [#634].
+- **Filed.** [#625] under M04: a `/V` inherited from a parent field, which no signing tool writes. [#627] under M23: a
+  rewrite reads objects in the order met, not grouped by object stream, which the walk's guard bounds; [#628] under
+  M23: an object a reader guard cut is written in its cut form; [#634] under M03: a save or a change made from inside a
+  callback the document runs is not refused. Pull request [#636]; closes [#601], [#613], [#603] and [#626].
+
 ## 2026-12-06 — M03 slice 2: the writer ([#600])
 
 - **Delivered.** `PdfWriter`, internal: the header and its binary marker, objects under numbers reserved ahead
@@ -3055,3 +3092,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#607]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/607
 [#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
 [#621]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/621
+[#625]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/625
+[#626]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/626
+[#627]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/627
+[#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
+[#634]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/634
+[#636]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/636

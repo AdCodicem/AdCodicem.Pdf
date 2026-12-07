@@ -35,6 +35,92 @@ public sealed class SaveTests
     }
 
     [Fact]
+    public void A_save_the_guard_cuts_is_refused_at_the_read_before_null_is_written_in_place_of_the_object()
+    {
+        // Objects 20 to 27, of 50 KB each, which the catalog names, lie in turn in object streams 10 and 11: reading 24
+        // decodes stream 11 again past a guard of one pass. Refused there, the save writes nothing in its place, though the
+        // objects after it would carry what it wrote past the output's buffer.
+        var text = new string('x', 50_000);
+        var file = Alternating([.. Enumerable.Range(20, 8).Select(number => (number, $"({text})"))], Catalog("/X [20 0 R 21 0 R 22 0 R 23 0 R 24 0 R 25 0 R 26 0 R 27 0 R]"), "/Root 1 0 R");
+        using var document = PdfDocument.Open(file, OnePass());
+        var output = new MemoryStream();
+
+        FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfLimitExceededException>();
+
+        Text(output).Should().NotContain("null");
+    }
+
+    [Fact]
+    public void A_save_whose_trailer_identifier_the_guard_cuts_is_refused_and_one_within_it_keeps_the_identifier()
+    {
+        // Objects 20 to 23, which the catalog names, lie in turn in object streams 10 and 11: reading them decodes each stream
+        // once again, which a guard of one pass allows. The trailer's /ID, object 28, is read after them, in stream 11 again:
+        // past the guard, it would read as null, and the save write an identifier of its own in place of the file's.
+        (int, string)[] members = [(20, "(a)"), (21, "(b)"), (22, "(c)"), (23, "(d)"), (28, "[<0102> <0304>]")];
+        var file = Alternating(members, Catalog("/X [20 0 R 21 0 R 22 0 R 23 0 R]"), "/Root 1 0 R /ID 28 0 R");
+
+        using (var document = PdfDocument.Open(file, OnePass()))
+        {
+            FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
+                .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        }
+
+        using var whole = PdfDocument.Open(file);
+        Text(Save(whole)).Should().Contain("/ID [<0102> <");
+    }
+
+    [Fact]
+    public void A_save_the_guard_cuts_where_it_looks_for_a_linearization_dictionary_is_refused_there_reading_nothing_more()
+    {
+        // The catalog 20 and objects 21 to 24 lie in turn in object streams 10 and 11, which reading them decodes again as far
+        // as a guard of one pass allows. Object 1, which nothing names and which lies first in the file, is read last, for
+        // whether the file was linearized: its /Length, object 45, lies in stream 10 again, past the guard. Refused there, the
+        // save reads nothing more — not the trailer's /ID, whose reference names object 100 under another generation.
+        (int, string)[] members = [(20, "<< /Type /Catalog /Pages 2 0 R /X [21 0 R 22 0 R 23 0 R 24 0 R] >>"), (21, "(b)"), (22, "(c)"), (23, "(d)"), (24, "(e)"), (45, "3")];
+        var file = Alternating(members, "<< /Length 45 0 R >>\nstream\nabc\nendstream", "/Root 20 0 R /ID [100 1 R <0304>]", regular: 1);
+        using var document = PdfDocument.Open(file, OnePass());
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.ObjectGenerationMismatch);
+    }
+
+    [Fact]
+    public void A_signed_document_whose_field_walk_the_guard_cuts_is_refused_for_the_cut()
+    {
+        // The signature field 20 and the fields 21 to 24 lie in turn in object streams 10 and 11: the walk of the fields
+        // decodes stream 11 again past a guard of one pass at 24. The signature it found does not decide: what it did not read
+        // is not what the file holds.
+        (int, string)[] members = [(20, "<< /FT /Sig /V << /ByteRange [0 1 2 3] >> >>"), (21, "<< /T (b) >>"), (22, "<< /T (c) >>"), (23, "<< /T (d) >>"), (24, "<< /T (e) >>")];
+        var file = Alternating(members, Catalog("/AcroForm << /Fields [20 0 R 21 0 R 22 0 R 23 0 R 24 0 R] >>"), "/Root 1 0 R");
+        using var document = PdfDocument.Open(file, OnePass());
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+    }
+
+    [Fact]
+    public void A_save_whose_catalog_the_guard_cuts_is_refused_for_the_cut_not_as_a_document_without_one()
+    {
+        // The trailer's /Root names 20, a reference to 21, and so on to 27, the catalog, in turn in object streams 10 and 11,
+        // which reading the chain decodes again past a guard of one pass. Opening read it outside any walk; the seventy
+        // objects read after it let it go from a cache of sixty-four.
+        var members = Enumerable.Range(20, 8).Select(number => (number, number < 27 ? $"{number + 1} 0 R" : "<< /Type /Catalog /Pages 2 0 R >>")).ToArray();
+        var file = Alternating(members, "<< >>", "/Root 20 0 R", regular: 70);
+        using var document = PdfDocument.Open(file, OnePass() with { ObjectCacheCapacity = 64 });
+        document.Catalog.Should().NotBeNull();
+
+        for (var number = 100; number < 170; number++)
+        {
+            _ = document.GetObject(new PdfObjectId(number));
+        }
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfLimitExceededException>()
+            .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+    }
+
+    [Fact]
     public void A_signed_document_is_refused_unless_invalidating_its_signatures_is_allowed()
     {
         var bytes = Minimal("/AcroForm << /Fields [4 0 R] >>")
@@ -125,6 +211,107 @@ public sealed class SaveTests
         using var document = PdfDocument.Open(bytes);
 
         SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 6 0 R");
+    }
+
+    [Fact]
+    public void A_kids_array_entered_first_not_inheriting_sig_is_entered_again_when_reached_inheriting_it()
+    {
+        // The walk enters 7 through 4 first, not inheriting /Sig, then reaches it through 5, a signature field: 8, which has
+        // no type of its own, is a signature field through 5 alone.
+        var bytes = Minimal("/AcroForm << /Fields [4 0 R 5 0 R] >>")
+            .WithObject(4, "<< /Kids 7 0 R >>")
+            .WithObject(5, "<< /FT /Sig /Kids 7 0 R >>")
+            .WithObject(7, "[8 0 R]")
+            .WithObject(8, "<< /V << /ByteRange [0 1 2 3] >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 8 0 R");
+    }
+
+    [Fact]
+    public void A_field_two_signature_fields_name_as_a_kid_is_one_signature_its_value_written_direct()
+    {
+        var bytes = Minimal("/AcroForm << /Fields [4 0 R 5 0 R] >>")
+            .WithObject(4, "<< /FT /Sig /Kids [8 0 R] >>")
+            .WithObject(5, "<< /FT /Sig /Kids [8 0 R] >>")
+            .WithObject(8, "<< /V << /ByteRange [0 1 2 3] >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 8 0 R");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_field_or_an_array_of_kids_that_is_neither_named_again_and_again_is_read_once_whatever_the_cache_holds(bool kids)
+    {
+        // Sixty-five objects of 7 KB, 10 to 74, through a cache of sixty-four objects, each named a hundred times as a field —
+        // an array, which is no field — or as a field's kids — a dictionary, which is no array: every read past the first
+        // would parse it again.
+        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 1000)) + "]";
+        TestPdfBuilder builder;
+
+        if (kids)
+        {
+            builder = Minimal("/AcroForm << /Fields 4 0 R >>").WithObject(4, $"[{string.Join(' ', Enumerable.Range(100, 6500).Select(number => $"{number} 0 R"))}]");
+
+            for (var k = 0; k < 6500; k++)
+            {
+                builder.WithObject(100 + k, $"<< /T (f) /Kids {10 + (k % 65)} 0 R >>");
+            }
+        }
+        else
+        {
+            var references = string.Join(' ', Enumerable.Repeat(string.Join(' ', Enumerable.Range(10, 65).Select(number => $"{number} 0 R")), 100));
+            builder = Minimal("/AcroForm << /Fields 4 0 R >>").WithObject(4, $"[{references}]");
+        }
+
+        for (var number = 10; number < 75; number++)
+        {
+            builder.WithObject(number, kids ? $"<< /Junk {junk} >>" : junk);
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        SignatureFinder.Find(document.Catalog).Should().BeEmpty();
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(20_000_000, "a number found neither a field nor an array is entered for good");
+    }
+
+    [Fact]
+    public void A_field_with_a_type_of_its_own_reached_again_inheriting_sig_is_not_read_again()
+    {
+        // Sixty-five fields of 75 KB with a type of their own, through a cache of sixty-four objects, each named by a field
+        // that is no signature field — whose kids the walk enters first — and by one that is: reaching them again through
+        // the second reads nothing, since a field's own type is what it inherits nothing past.
+        var junk = "[" + string.Join(' ', Enumerable.Range(1000, 10_000)) + "]";
+        var kids = string.Join(' ', Enumerable.Range(10, 65).Select(number => $"{number} 0 R"));
+
+        var once = Allocated($"<< /Kids [{kids}] >>");
+        var twice = Allocated($"<< /FT /Sig /Kids [{kids}] >> << /Kids [{kids}] >>");
+
+        twice.Should().BeLessThan(once + (once / 4), "the fields entered for good through the first are not read through the second");
+
+        long Allocated(string fields)
+        {
+            var builder = Minimal($"/AcroForm << /Fields [{fields}] >>");
+
+            for (var number = 10; number < 75; number++)
+            {
+                builder.WithObject(number, $"<< /FT /Tx /Junk {junk} >>");
+            }
+
+            using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { ObjectCacheCapacity = 64 });
+            var catalog = document.Catalog;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+
+            SignatureFinder.Find(catalog).Should().BeEmpty();
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     [Fact]
@@ -666,6 +853,62 @@ public sealed class SaveTests
     }
 
     [Fact]
+    public void A_save_writes_containers_as_deep_as_the_readers_bound_and_refuses_one_deeper()
+    {
+        var limits = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxNestingDepth = 3 } };
+        using var document = PdfDocument.Open(Minimal("/Deep 4 0 R").WithObject(4, "1").BuildClassic(1), limits);
+
+        document.SetObject(new PdfObjectId(4, 0), Nested(3));
+        Text(Save(document)).Should().Contain("[[[]]]", "an array inside two others is within a bound of three");
+
+        document.SetObject(new PdfObjectId(4, 0), Nested(4));
+        FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfWriteException>(
+            "an array inside three others is past the bound of three the reader read under");
+
+        static PdfArray Nested(int levels)
+        {
+            var array = new PdfArray();
+            for (var i = 1; i < levels; i++)
+            {
+                array = new PdfArray([array]);
+            }
+
+            return array;
+        }
+    }
+
+    [Fact]
+    public void A_save_decides_every_reference_on_the_index_a_later_load_would_rebuild()
+    {
+        // Object 5 is in the file but not in its table, and object 4's entry places it where it is not, far from where it
+        // is: a load of 4 rebuilds the index, and the rebuild finds 5. The catalog names 5 before 4, so a save that met
+        // them on the table as read would leave /A out as a reference to nothing; one that settles the index first writes it.
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /A 5 0 R /N 4 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Padding ({new string('x', 1024)}) >>")
+            .WithObject(4, "(four)")
+            .WithObject(5, "(five)")
+            .BuildClassic(1);
+        var text = Encoding.Latin1.GetString(bytes);
+        var table = text.IndexOf("xref\n", StringComparison.Ordinal);
+        var rows = text[table..].Split('\n');
+        // Rows 3 to 7 are the entries of objects 1 to 5: 4's takes 1's offset, and 5's is cut from a table one shorter.
+        rows[1] = "0 5";
+        rows[6] = rows[3];
+        rows[7] = null!;
+        text = text[..table] + string.Join('\n', rows.Where(row => row is not null)).Replace("/Size 6", "/Size 5", StringComparison.Ordinal);
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        document.WasRepaired.Should().BeFalse("nothing read yet has asked the index for object 4");
+
+        var output = Save(document);
+
+        using var saved = PdfDocument.Open(output.ToArray());
+        TextOf(saved.Catalog!.Get(PdfName.Get("A"))).Should().Be("five");
+        TextOf(saved.Catalog.Get(PdfName.Get("N"))).Should().Be("four");
+    }
+
+    [Fact]
     public void A_linearized_document_is_written_unlinearized_and_reported()
     {
         var bytes = new TestPdfBuilder()
@@ -699,6 +942,10 @@ public sealed class SaveTests
     [InlineData("1.7", "1.7", false)]
     [InlineData("2.0", "2.0", false)]
     [InlineData("1.x", "1.7", false)]
+    [InlineData("-.4", "1.7", false)]
+    [InlineData("1.+", "1.7", false)]
+    [InlineData("1.45", "1.7", false)]
+    [InlineData("1_4", "1.7", false)]
     public void A_catalog_version_lower_than_the_header_written_is_removed_and_reported(string catalogVersion, string header, bool dropped)
     {
         using var document = PdfDocument.Open(Minimal($"/Version /{catalogVersion}").BuildClassic(1));
@@ -872,6 +1119,9 @@ public sealed class SaveTests
         match.Success.Should().BeTrue();
         match.Groups[1].Value.Should().Be(match.Groups[2].Value, "a file with no identifier is given the hash for both");
 
+        using var single = PdfDocument.Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<0102>]"));
+        Text(Save(single)).Should().MatchRegex(@"/ID \[<0102> <[0-9A-F]{32}>\]", "an identifier of one element still names the permanent one");
+
         using var empty = PdfDocument.Open(Minimal().BuildClassic(1, trailerEntries: "/ID [<> <0304>]"));
         Text(Save(empty)).Should().MatchRegex(@"/ID \[<([0-9A-F]{32})> <\1>\]", "an empty first element is no permanent identifier");
 
@@ -992,18 +1242,65 @@ public sealed class SaveTests
         }
     }
 
-    [Fact]
-    public void A_source_cut_short_before_a_streams_data_is_copied_fails_the_save()
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(199_999)]
+    public void A_source_cut_short_before_a_streams_data_is_copied_fails_the_save(int kept)
     {
         var data = new string('x', 200_000);
         var bytes = Minimal("/Extra 4 0 R").Stream(4, "", data).BuildClassic(1);
         var source = new CuttableSource(bytes);
         using var document = PdfDocument.Open(source, null, ownsSource: true);
         var stream = document.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfStream>().Subject;
-        source.Cut = stream.Data.Position + 1000;
+        source.Cut = stream.Data.Position + kept;
 
         FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<IOException>()
             .WithMessage("The source ended * bytes before the end of a stream's data*: the file changed since the document was read.");
+    }
+
+    [Fact]
+    public void An_object_the_file_no_longer_holds_when_its_turn_comes_is_written_null_and_reported()
+    {
+        // Object 4 is read when the catalog names it, then let go by the reader's cache of 64 as the 70 objects named after
+        // it are read, and read again when its turn comes; in between, the caller's stream the catalog holds, written right
+        // after it, changes the file under the document.
+        var builder = Minimal($"/N 4 0 R /Many [{string.Join(' ', Enumerable.Range(5, 70).Select(number => $"{number} 0 R"))}]")
+            .WithObject(4, "(four)");
+        for (var number = 5; number < 75; number++)
+        {
+            builder = builder.WithObject(number, "(many)");
+        }
+
+        var bytes = builder.BuildClassic(1);
+        var source = new CuttableSource(bytes);
+        using var document = PdfDocument.Open(source, new PdfReaderOptions { ObjectCacheCapacity = 64 }, ownsSource: true);
+        var catalog = document.Catalog!.Clone();
+        catalog.Set(PdfName.Get("S"), new PdfStream(new PdfDictionary(), new ChangingData(() =>
+        {
+            var at = Encoding.Latin1.GetString(bytes).IndexOf("4 0 obj", StringComparison.Ordinal);
+            "9 9"u8.CopyTo(bytes.AsSpan(at));
+        })));
+        document.SetObject(new PdfObjectId(1, 0), catalog);
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
+            .Which.Message.Should().Contain("4 0 R");
+        using var saved = PdfDocument.Open(output.ToArray());
+        saved.Catalog!.Get(PdfName.Get("N")).Should().BeOfType<PdfNull>("its number was written in the catalog before the file changed");
+    }
+
+    [Fact]
+    public void A_stream_read_from_a_document_disposed_since_fails_the_save_of_another()
+    {
+        var other = PdfDocument.Open(Minimal("/S 4 0 R").Stream(4, "", "abc").BuildClassic(1));
+        var stream = other.GetObject(new PdfObjectId(4)).Should().BeOfType<PdfStream>().Subject;
+        other.Dispose();
+        using var document = PdfDocument.Open(Minimal("/S 4 0 R").WithObject(4, "1").BuildClassic(1));
+        document.SetObject(new PdfObjectId(4, 0), stream);
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<ObjectDisposedException>();
     }
 
     [Fact]
@@ -1110,6 +1407,53 @@ public sealed class SaveTests
         .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
         .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>");
 
+    /// <summary>A catalog over the empty page tree, object 2, with <paramref name="entries"/>.</summary>
+    private static string Catalog(string entries) => $"<< /Type /Catalog /Pages 2 0 R {entries} >>";
+
+    /// <summary>Reader options under which a walk decodes again no more than what its first decodings weighed.</summary>
+    private static PdfReaderOptions OnePass() => new() { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
+
+    /// <summary>
+    /// A file whose <paramref name="members"/>, numbered 12 to 99, lie in turn in object streams 10 and 11 — an odd number in
+    /// 10, an even one in 11 —, of 17 MB each, which the reader cannot keep together: object 1 is <paramref name="one"/>,
+    /// object 2 an empty page tree, objects 100 and on <paramref name="regular"/> integers, and the trailer holds
+    /// <paramref name="trailer"/>.
+    /// </summary>
+    private static byte[] Alternating((int Number, string Body)[] members, string one, string trailer, int regular = 0)
+    {
+        const int Decoded = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var first = file.Object(1, one);
+        var tree = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var odd = members.Where(member => member.Number % 2 == 1).ToArray();
+        var even = members.Where(member => member.Number % 2 == 0).ToArray();
+        var oddAt = file.PaddedObjectStream(10, odd, Decoded);
+        var evenAt = file.PaddedObjectStream(11, even, Decoded);
+        var offsets = new long[regular];
+
+        for (var k = 0; k < regular; k++)
+        {
+            offsets[k] = file.Object(100 + k, "1");
+        }
+
+        file.CompressedCrossReferenceStream(
+            100 + regular,
+            101 + regular,
+            number => number switch
+            {
+                1 => (1, first, 0),
+                2 => (1, tree, 0),
+                10 => (1, oddAt, 0),
+                11 => (1, evenAt, 0),
+                >= 100 => (1, offsets[number - 100], 0),
+                _ when Array.FindIndex(odd, member => member.Number == number) is >= 0 and var at => (2, 10, at),
+                _ when Array.FindIndex(even, member => member.Number == number) is >= 0 and var at => (2, 11, at),
+                _ => (0, 0, 0),
+            },
+            trailer);
+        return file.Bytes;
+    }
+
     private static MemoryStream Save(PdfDocument document)
     {
         var output = new MemoryStream();
@@ -1127,6 +1471,18 @@ public sealed class SaveTests
         public override int Length => 5;
 
         public override ReadOnlyMemory<byte> GetBytes() => new byte[] { 1, 2, 3 };
+    }
+
+    /// <summary>Stream data of a caller's own that runs <paramref name="onRead"/> when the writer reads it.</summary>
+    private sealed class ChangingData(Action onRead) : PdfStreamData
+    {
+        public override int Length => 3;
+
+        public override ReadOnlyMemory<byte> GetBytes()
+        {
+            onRead();
+            return new byte[] { 1, 2, 3 };
+        }
     }
 
     /// <summary>A source over bytes whose data ends at <see cref="Cut"/> once it is set: a file truncated after it was opened.</summary>

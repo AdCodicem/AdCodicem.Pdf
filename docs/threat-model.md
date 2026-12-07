@@ -692,14 +692,15 @@ reaches it.
   holds, which walks the field tree with stacks, entering each field and each array of kids twice at most — the corpus
   holds a widget that is its own `/Parent` —, an indirect one known by its number before it is read, so that a field
   named again and again past the reader's cache is read twice at most, a direct one by its identity within the object
-  that holds it, and each indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements —
+  that holds it, forgotten once the walk moves on to another, and each indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements —
   read once, what it gave kept by its number; bounded by the fields the file holds, in reads as in entries, and read
   under the save's walk).
 - **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
   place once whole; a failure deletes it and leaves the target as it was. A path naming the file the document reads is
   refused; another spelling of it — a link — is not seen, and the move replaces the name, not the file the reader holds
   open, on Linux, where Windows refuses to replace a file open for reading.
-- `SaveTests` and `CorpusRoundTripTests` hold each, every corpus document rewritten and read back with the same graph,
+- `SaveTests`, `HostileInputMemoryTests` (the direct streams a save holds, the direct fields the signature walk holds)
+  and `CorpusRoundTripTests` hold each, every corpus document rewritten and read back with the same graph,
   and `RewriteRefereeTests` puts each rewrite to qpdf and poppler beside its original; not fuzzed.
 
 ## What holds the defenses

@@ -27,8 +27,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   content, and `PdfDocument` records edits in a change set (`SetObject`, `AddObject`, `RemoveObject`, `SetInfo`, `Info`),
   which `GetObject`, every reference, `Trailer` and `Catalog` read and the writer reads through the internal
   `PdfChangeSet`; the first edit settles the index; `Validate` judges the file, not the edits; the document's own
-  diagnostics refuse a caller's entries ([#310]); `PdfArray`'s constructor refuses a null item ([#615]). The full
-  rewrite's application of the change set and its pikepdf proof wait for `Save` ([#601]), so [#603] stays open. The
+  diagnostics refuse a caller's entries ([#310]); `PdfArray`'s constructor refuses a null item ([#615]). The
   referees M03's
   integration tests need — qpdf, poppler with `pdfsig`, MuPDF, pikepdf, pyHanko and veraPDF in containers, typed
   helpers, their answers pinned on the committed originals — are in [#618] (`docs/corpus.md`, *The referees*).
@@ -45,7 +44,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the writer ([#600]), is done, reviewed, in [#624]: `PdfWriter`, internal, writes a file forward only — header and binary marker,
   objects under numbers reserved ahead, streams of known length or made on the fly, compressed with Flate or not, a
   classic table, the trailer and its identifier — through one pooled buffer, and refuses every call once a write fails
-  partway. Slice 9's half for saving ([#607]) is done, reviewed, in [#633]: `Save` takes the reporter and the token on a
+  partway. Slice 3, the full rewrite ([#601], [#613]), is done, reviewed, in [#636], with slice 5's application of the
+  change set and its pikepdf proof, which close [#603]: `PdfDocument.Save` writes every object reachable from `/Root`
+  and `/Info`, renumbered, without recursion, streams copied encoded, a direct stream written as an object of its own,
+  the edits applied; a signed document is refused unless the caller allows it (ADR 60); the save is one of the reader's
+  walks, refused where its guard would cut a read. A reference read from another document is refused ([#626]). It filed
+  [#625] under M04, [#627] and [#628] under M23, and [#634] under M03, paid by slice 10 at the latest: a save or a
+  change made from inside a callback the document runs is not refused.
+  Slice 9's half for saving ([#607]) is done, reviewed, in [#633]: `Save` takes the reporter and the token on a
   stream and a path, and `SaveAsync` on both writes through `WriteAsync` alone — one traversal of `DocumentRewriter` for
   both, over a deferred `PdfWriter` when asynchronous —, checked before each object and each megabyte of a stream's data
   past the first, reported as `Writing` and `Copying`; a canceled save leaves the document as it was and deletes its
@@ -790,9 +796,9 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), in progress: slice 0 ([#598]) done, reviewed, in [#610];
 [#52] with [#331] and [#367] — a source whose reads come back short — done, reviewed, in [#611]; slice 1,
 serialization ([#599]), done, reviewed, in [#614]; the referees the round trips are checked against in [#618]; slice 2,
-the writer ([#600]), done, reviewed. Next, slice 3, the full rewrite ([#601]), and the slices after it in their order;
-[#36] before slice 8. Three sub-sessions carry the change set ([#603]), cancellation ([#607]), and [#36] with [#483],
-each in its own pull request.
+the writer ([#600]), done, reviewed, in [#624]; slice 3, the full rewrite ([#601]), with the change set's application
+([#603]), done, reviewed, in [#636]. Next, slice 4, cross-reference streams and object streams ([#602]), then slice 6,
+the incremental update, which needs it; slices 7, 8 and the save half of 9 beside them, then slice 10, which pays [#634], and the review.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1648,3 +1654,10 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#621]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/621
 [#622]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/622
 [#624]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/624
+[#636]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/636
+[#634]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/634
+[#602]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/602
+[#625]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/625
+[#626]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/626
+[#627]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/627
+[#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
