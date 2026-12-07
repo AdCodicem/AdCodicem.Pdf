@@ -866,6 +866,177 @@ public sealed class Pdf20MetadataTests
         PacketOf(rewritten).Has(XmpProperty.Title).Should().BeFalse();
     }
 
+    // The tests below hold the defenses of the packet's reading, of the text XML can hold, of the dates and of the plan's
+    // refusals: each fails on a mutant of them (ADR 53).
+
+    public static TheoryData<string, byte[], Encoding, byte[]> MisencodedPackets => new()
+    {
+        { "UTF-32BE", [0x00, 0x00, 0xFE, 0xFF], new UTF32Encoding(bigEndian: true, byteOrderMark: false), [0x00, 0x11, 0x00, 0x00] },
+        { "UTF-32LE", [0xFF, 0xFE, 0x00, 0x00], new UTF32Encoding(bigEndian: false, byteOrderMark: false), [0x00, 0x00, 0x11, 0x00] },
+        { "UTF-8 with its mark", [0xEF, 0xBB, 0xBF], new UTF8Encoding(false), [0xFF] },
+        { "UTF-16BE with its mark", [0xFE, 0xFF], new UnicodeEncoding(bigEndian: true, byteOrderMark: false), [0xD8, 0x00] },
+        { "UTF-16LE with its mark", [0xFF, 0xFE], new UnicodeEncoding(bigEndian: false, byteOrderMark: false), [0x00, 0xD8] },
+        { "UTF-16BE", [], new UnicodeEncoding(bigEndian: true, byteOrderMark: false), [0xD8, 0x00] },
+        { "UTF-16LE", [], new UnicodeEncoding(bigEndian: false, byteOrderMark: false), [0x00, 0xD8] },
+        { "UTF-8", [], new UTF8Encoding(false), [0xFF] },
+    };
+
+    [Theory]
+    [MemberData(nameof(MisencodedPackets))]
+    public void A_byte_sequence_its_encoding_does_not_hold_makes_the_packet_unreadable(string encodingName, byte[] mark, Encoding encoding, byte[] invalid)
+    {
+        _ = encodingName;
+        var text = Packet($"""<rdf:Description rdf:about="" {Namespaces}><pdf:Producer>P#</pdf:Producer></rdf:Description>""");
+        var cut = text.IndexOf('#', StringComparison.Ordinal);
+        byte[] bytes = [.. mark, .. encoding.GetBytes(text[..cut]), .. invalid, .. encoding.GetBytes(text[(cut + 1)..])];
+
+        XmpPacketReader.Read(bytes, out var reason).Should().BeNull();
+
+        reason.Should().Be("its bytes are not text in the encoding they announce");
+    }
+
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public void A_packet_s_places_are_found_whatever_breaks_its_lines(string lineBreak)
+    {
+        var description = $"""<rdf:Description rdf:about=""{lineBreak} {Namespaces}>{lineBreak}<pdf:Producer>P</pdf:Producer>{lineBreak}</rdf:Description>""";
+        var text = Packet(description).ReplaceLineEndings(lineBreak) + lineBreak;
+
+        var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(text), out var reason);
+
+        packet.Should().NotBeNull(reason);
+        packet!.InsertAt.Should().Be(text.IndexOf("</rdf:RDF>", StringComparison.Ordinal));
+        var span = packet.SpansOf(XmpProperty.Producer).Should().ContainSingle().Subject;
+        text[span.Start..span.End].Should().Be("<pdf:Producer>P</pdf:Producer>");
+    }
+
+    [Fact]
+    public void An_empty_property_the_library_does_not_know_hides_none_after_it()
+    {
+        var packet = XmpPacketReader.Read(
+            Encoding.UTF8.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces} xmlns:foo="urn:foo"><foo:bar/><pdf:Producer>P</pdf:Producer></rdf:Description>""")),
+            out var reason);
+
+        packet.Should().NotBeNull(reason);
+        packet!.ValueOf(XmpProperty.Producer).Should().Be("P");
+    }
+
+    [Theory]
+    [InlineData("a<rdf:Seq><rdf:li>b</rdf:li></rdf:Seq>")]
+    [InlineData("<![CDATA[a]]><rdf:Seq><rdf:li>b</rdf:li></rdf:Seq>")]
+    [InlineData("<rdf:Seq><rdf:li>a</rdf:li></rdf:Seq><rdf:Seq><rdf:li>b</rdf:li></rdf:Seq>")]
+    public void An_array_beside_text_or_another_array_is_not_read(string content)
+    {
+        var packet = XmpPacketReader.Read(
+            Encoding.UTF8.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:creator>{content}</dc:creator></rdf:Description>""")),
+            out var reason);
+
+        packet.Should().NotBeNull(reason);
+        packet!.Has(XmpProperty.Author).Should().BeTrue();
+        packet.ValueOf(XmpProperty.Author).Should().BeNull("a value that holds more than one array is not read");
+    }
+
+    [Theory]
+    [InlineData("""pdf:Producer="" """, """ pdf:Producer="" """)]
+    [InlineData("""pdf:Producer = 'P' """, """ pdf:Producer = 'P' """)]
+    public void A_property_written_as_an_attribute_is_placed_through_its_closing_quote(string attribute, string expected)
+    {
+        var text = Packet($"""<rdf:Description rdf:about="" {attribute}{Namespaces}/>""");
+
+        var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(text), out var reason);
+
+        packet.Should().NotBeNull(reason);
+        var span = packet!.SpansOf(XmpProperty.Producer).Should().ContainSingle().Subject;
+        text[span.Start..span.End].Should().Be(expected.TrimEnd());
+    }
+
+    [Theory]
+    [InlineData("""<pdf:Producer rdf:resource="a>b"/>""")]
+    [InlineData("""<pdf:Producer rdf:resource='a>b'/>""")]
+    [InlineData("""<pdf:Producer rdf:resource='a">b' xml:lang="x>y"/>""")]
+    public void An_empty_property_is_placed_through_the_end_of_its_tag_whatever_its_quoted_values_hold(string element)
+    {
+        var text = Packet($"""<rdf:Description rdf:about="" {Namespaces}>{element}</rdf:Description>""");
+
+        var packet = XmpPacketReader.Read(Encoding.UTF8.GetBytes(text), out var reason);
+
+        packet.Should().NotBeNull(reason);
+        var span = packet!.SpansOf(XmpProperty.Producer).Should().ContainSingle().Subject;
+        text[span.Start..span.End].Should().Be(element);
+    }
+
+    [Theory]
+    [InlineData('\u001F')]
+    [InlineData('\uFFFF')]
+    public void The_last_control_character_and_the_last_noncharacter_are_text_xml_cannot_hold(char c) =>
+        XmpPacketWriter.IsRepresentable($"a{c}b").Should().BeFalse();
+
+    [Theory]
+    [InlineData("D:202")]
+    [InlineData("D:20240001")]
+    [InlineData("D:20240100")]
+    [InlineData("D:20240132")]
+    [InlineData("D:2024010124")]
+    [InlineData("D:202401011060")]
+    [InlineData("D:20240101100060")]
+    [InlineData("D:20240101120000+01'00'x")]
+    public void A_pdf_date_with_a_field_out_of_its_range_or_its_length_is_none(string pdf) =>
+        MetadataDate.TryParsePdf(pdf, out _).Should().BeFalse();
+
+    [Theory]
+    [InlineData("2024-01-01T10:00.5")]
+    [InlineData("2024-01-01x")]
+    public void An_xmp_date_with_a_fraction_but_no_seconds_or_with_text_after_it_is_none(string xmp) =>
+        MetadataDate.TryParseXmp(xmp, out _).Should().BeFalse();
+
+    public static TheoryData<string, string, PdfReaderLimits> PacketsDecodedInPart
+    {
+        get
+        {
+            var hex = Convert.ToHexString(Encoding.ASCII.GetBytes(Packet(string.Empty)));
+            return new()
+            {
+                { "/Filter [/ASCIIHexDecode /ASCIIHexDecode]", Convert.ToHexString(Encoding.ASCII.GetBytes(hex)), PdfReaderLimits.Default with { MaxFilterChainLength = 1 } },
+                { "/Filter /ASCIIHexDecode", hex, PdfReaderLimits.Default with { MaxDecodedStreamLength = 100 } },
+                { string.Empty, Packet(string.Empty), PdfReaderLimits.Default with { MaxStreamLength = 100 } },
+                { "/Filter 9 0 R", hex, PdfReaderLimits.Default with { MaxObjectLength = 1000 } },
+            };
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(PacketsDecodedInPart))]
+    public void A_packet_a_guard_left_encoded_or_cut_is_not_edited(string filter, string data, PdfReaderLimits limits)
+    {
+        // The filter the last row names is an object past the guard on an object's length.
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Title (T) >>")
+            .Stream(5, $"/Type /Metadata /Subtype /XML {filter}", data).WithObject(9, $"[/ASCIIHexDecode{new string(' ', 2000)}]")
+            .BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits });
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataNotMoved)
+            .Which.Message.Should().Contain("its data does not decode whole");
+    }
+
+    [Fact]
+    public void An_info_that_names_the_catalog_gives_none_of_the_catalog_s_entries_to_a_packet()
+    {
+        var bytes = OutputVersionTests.Minimal("/Title (T)").BuildClassic(1, trailerEntries: "/Info 1 0 R");
+        using var document = PdfDocument.Open(bytes);
+        var output = new MemoryStream();
+
+        var result = document.Save(output, Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataMovedToXmp).Should().BeFalse("the catalog is no information dictionary");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Catalog!.ContainsKey(PdfName.Metadata).Should().BeFalse();
+        rewritten.Catalog!.GetText(PdfName.Get("Title")).Should().Be("T");
+    }
+
     /// <summary>Reads the packet of <paramref name="document"/>'s catalog.</summary>
     internal static XmpPacket PacketOf(PdfDocument document)
     {
