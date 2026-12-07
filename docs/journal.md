@@ -7,6 +7,29 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — A huge named number no longer exhausts new numbers ([#662])
+
+- **Delivered.** `ReferencedNumbers` counts a number the file names toward where new numbers start only within
+  `Ceiling`: the tighter of `MaxIndexEntries` above the highest number the index defines and a third of the file's
+  length. A number past it is reported once (`object.number-past-index`, warning, new in `PdfDiagnosticCodes`) and kept
+  as a range, its least and highest (`NamedNumbers`): `AddObject` and `PdfWriter.Reserve` for a revision skip from the
+  least to past the highest, so no number the file names is given, whatever the window.
+- **Decided by the coordinator.** The issue's window from `MaxIndexEntries`; with #653's review, tightened by qpdf's
+  rule (`QPDF_objects.cc`: an object id of a third of the file's length or more is "impossibly large" and ignored),
+  so that an update's objects stay readable by qpdf — run 222's packet numbered 297299 was not.
+- **Review** (ADR 54): round 1, three reviewers, one blocker found by all three — a counted number at the window's top
+  and a left-out one just past it let the first new number take the left-out one, the #654 defect again; fixed by the
+  skipped range, which makes the window only choose where numbering starts. Round 2: no blocker, no major; two nits on
+  the texts, fixed.
+- **Mutation** (ADR 53): see the pull request.
+- **Corpus.** 403 documents scanned, none refused: two remote jhove-hul-157 scans name a number past the window, their
+  trailer's `/Prev N 0 R`, which #653 stops counting; the largest gap still inside it is 245.
+- **Proved.** `NamedNumberBoundTests` (each huge source, update and rewrite reopened, the window's edges, the adjacent
+  pair, the skip, the qpdf bound, the report), `DanglingNumberRefereeTests` (qpdf reads the added object and the dangling
+  one as null; checked by hand with qpdf 11.9).
+- **Left.** #653's remainders for `ReferencedNumbers`, once it merges. Eight remote-corpus tests fail on `main` as on
+  this branch (the iPRES file without a catalog, two 2.0 files' metadata), reported to the coordinator.
+
 ## 2026-12-07 — New numbers above every number the file names ([#654])
 
 - **Delivered.** The first number `AddObject` gives, and an update's own objects — a direct stream, the cross-reference
@@ -3387,6 +3410,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
 [#653]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/653
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
 [#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
 [#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660
