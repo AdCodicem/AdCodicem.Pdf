@@ -335,7 +335,7 @@ public sealed record PdfReaderLimits
     /// size: a stream it let go is decoded again when one of its objects is read again. The library's own walks of a
     /// document weigh what they decode: the search for a catalog, which a <c>/Root</c> that leads to none sets off as the
     /// document opens or as a rebuild of its index finishes, a validation's rules
-    /// (<see cref="Validation.PdfValidator.Validate"/>), and a save (<see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/>).
+    /// (<see cref="Validation.PdfValidator.Validate"/>), and a save (<see cref="PdfDocument.Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
     /// During one walk, a nested one counted with it, the object streams it
     /// decoded and the reader let go may be decoded again, together, up to this many times what their first decodings in
     /// that walk weighed — their decoded data, and their headers' tables. Past it, every object a stream the walk decoded

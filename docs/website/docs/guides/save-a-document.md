@@ -25,14 +25,50 @@ A document cannot be saved over the file it reads: save to another path, dispose
 
 ## Save to a stream
 
-Give `Save` a writable stream, a file's or a `MemoryStream`. `Save` writes synchronously, so a stream that refuses
-synchronous writes, such as an ASP.NET Core response body, takes the document saved to a `MemoryStream` first. The stream
-stays open:
+Give `Save` a writable stream, a file's or a `MemoryStream`. The stream stays open:
 
 ```csharp
 using var output = File.Create("copy.pdf");
 var result = document.Save(output);
 ```
+
+## Save into an ASP.NET Core response
+
+A response body refuses synchronous writes by default. `SaveAsync` writes through `WriteAsync` alone, so the document goes
+straight into the response, with no copy in memory; pass the request's token, so that a client that goes away stops the
+save:
+
+```csharp
+app.MapGet("/copy", async (HttpContext context) =>
+{
+    using var document = PdfDocument.Open("received.pdf");
+    context.Response.ContentType = "application/pdf";
+    await document.SaveAsync(context.Response.Body, cancellationToken: context.RequestAborted);
+});
+```
+
+## Cancel a save and show its progress
+
+Every overload takes a reporter and a token, last. A canceled save throws `OperationCanceledException`, leaves the
+document as it was, and, saving to a path, deletes the temporary file and leaves the file there untouched:
+
+```csharp
+using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+var progress = new Progress<PdfProgress>(report => Console.WriteLine($"{report.Stage} {report.Completed}/{report.Total}"));
+
+try
+{
+    document.Save("copy.pdf", progress: progress, cancellationToken: cancellation.Token);
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine("Not saved: copy.pdf is as it was.");
+}
+```
+
+`Writing` counts objects, whose number is known once the last is written; `Copying` counts the bytes of a stream longer
+than a megabyte. [Cancellation and progress](../concepts/cancellation-and-progress.md) explains what each check and report
+costs.
 
 ## Check what the save changed
 

@@ -70,20 +70,36 @@ public abstract class PdfStreamData
     public abstract ReadOnlyMemory<byte> GetBytes();
 
     /// <summary>
-    /// Writes the encoded bytes into <paramref name="destination"/>, a piece at a time through <paramref name="buffer"/>,
-    /// and returns how many it wrote: what a rewrite copies of a stream, without holding it whole.
+    /// Gets a value indicating whether the data is read from a document's source, which can end before it: data that came from
+    /// no file is the caller's, whatever its <see cref="Position"/> says.
+    /// </summary>
+    internal virtual bool ReadFromSource => false;
+
+    /// <summary>
+    /// Gives the encoded bytes from <paramref name="start"/> on, as many as <paramref name="buffer"/> holds or fewer where the
+    /// data ends: what a save copies of a stream a piece at a time, without holding it whole.
     /// </summary>
     /// <remarks>
-    /// The whole data is copied, past <see cref="Documents.PdfReaderLimits.MaxStreamLength"/> too: that guard bounds what a
-    /// read holds in memory, and a copy holds one buffer. Fewer bytes than <see cref="Length"/> come back only when the
-    /// source ends before the data does — a file another process cut since the document was read.
+    /// The pieces are asked for in order, from 0. Data read from a document lends a piece where the bytes are held in memory,
+    /// and reads it into <paramref name="buffer"/> otherwise, the whole data, past
+    /// <see cref="Documents.PdfReaderLimits.MaxStreamLength"/> too: that guard bounds what a read holds in memory, and a copy
+    /// holds one buffer; it gives an empty piece from <see cref="Length"/> on, and before it only where the source ends — a
+    /// file another process cut since the document was read. Other data — the caller's, whose bytes may be made each time
+    /// they are asked for — is asked for them once, at the first piece, kept in <paramref name="whole"/>, and given from there.
     /// </remarks>
+    /// <param name="start">The first byte of the piece, counted from the data's start; 0 or more.</param>
+    /// <param name="buffer">Where the piece is read when it is not lent; its length bounds the piece's.</param>
+    /// <param name="whole">The caller's data, which the first piece fills; the copy's to keep between pieces.</param>
+    /// <returns>The piece: empty once the data has given every byte it has.</returns>
     /// <exception cref="ObjectDisposedException">The data was read from a document that is disposed.</exception>
-    internal virtual long CopyTo(Stream destination, byte[] buffer)
+    internal virtual ReadOnlyMemory<byte> ReadPiece(long start, byte[] buffer, ref ReadOnlyMemory<byte> whole)
     {
-        var bytes = GetBytes();
-        destination.Write(bytes.Span);
-        return bytes.Length;
+        if (start == 0)
+        {
+            whole = GetBytes();
+        }
+
+        return start >= whole.Length ? default : whole.Slice((int)start, (int)Math.Min(buffer.Length, whole.Length - start));
     }
 
     /// <summary>Creates stream data over bytes already in memory.</summary>
