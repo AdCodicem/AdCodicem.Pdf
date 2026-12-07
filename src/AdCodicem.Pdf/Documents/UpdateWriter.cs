@@ -1,0 +1,530 @@
+using System.Buffers;
+using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Appends a document's change set to the file it was read from (M03, *Incremental update*): the file's bytes copied as they
+/// are, then a revision — each object changed or added under its own number and generation, each one removed as a free
+/// entry, a cross-reference section of the kind the file's newest is, and a trailer whose <c>/Prev</c> names that section.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Nothing is renumbered: a reference the change set holds is written as it is, but for one that names nothing, which reads
+/// null through the document and is written so, as a full rewrite writes it. A stream an object of the change set holds as a
+/// direct value is written as an object of its own, under a number above every number the file defines, as is the
+/// cross-reference stream. The revision is built whole in the writer's held buffer before a byte reaches the stream — so that
+/// a value no file holds, or a cancellation, leaves the output untouched, and so that a region of it can be patched until
+/// it is given (ADR 18) —, then the file's bytes are copied a piece of <see cref="DocumentRewriter.CopyBufferLength"/> bytes at
+/// a time, and the revision given after them.
+/// </para>
+/// <para>
+/// Offsets are written in the frame the file's own count in, from its header (#125): bytes before <c>%PDF</c> shift the
+/// revision's as they shift the file's. <c>/Prev</c> names the newest section where the reader read it, which is not where
+/// the file's <c>startxref</c> named it when that was a byte or a line off. A file the reader could not take its index from —
+/// rebuilt, as a damaged file is — has no section to name: the revision's section then lists every object the index holds,
+/// where the reader found it, and names no <c>/Prev</c>, so that the file written opens without the repair the input needed.
+/// </para>
+/// </remarks>
+internal sealed class UpdateWriter : IPdfReferenceMap
+{
+    private static readonly PdfName Version = PdfName.Version;
+
+    private readonly PdfDocument _document;
+    private readonly PdfFileReader _reader;
+    private readonly PdfWriter _writer;
+    private readonly int _cuts;
+
+    /// <summary>
+    /// The direct streams the object being written holds, reserved as the serializer met them: written right after it, with
+    /// those they hold, then let go.
+    /// </summary>
+    private readonly List<(PdfObjectId Id, PdfStream Stream)> _held = [];
+
+    /// <summary>
+    /// The identifier written for each stream of the caller's met as a direct value, by identity: the same instance met again
+    /// — a value of the caller's that holds itself, or shares a stream — is the same object.
+    /// </summary>
+    private readonly Dictionary<PdfStream, PdfObjectId> _streams = new(ReferenceEqualityComparer.Instance);
+
+    private int _dangling;
+    private PdfObjectId _firstDangling;
+
+    /// <summary>The objects written so far: the units of <see cref="PdfProgressStage.Writing"/>.</summary>
+    private long _written;
+
+    private UpdateWriter(PdfDocument document, PdfWriter writer, int cuts)
+    {
+        _document = document;
+        _reader = document.Reader;
+        _writer = writer;
+        _cuts = cuts;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="document"/>, whose index is settled, into <paramref name="output"/> as an incremental update of
+    /// the file it was read from.
+    /// </summary>
+    /// <remarks>
+    /// An empty change set writes the file as it is, byte for byte, unless <see cref="PdfSaveOptions.Version"/> asks a version
+    /// later than the one the file declares. The version written is raised, when it must be, through the catalog's
+    /// <c>/Version</c>, the header being part of the bytes copied: the catalog is then written in the revision with it, the
+    /// change set's catalog where the caller changed it.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <see cref="PdfSaveOptions.CrossReference"/> names another kind of section than the one the update writes.
+    /// </exception>
+    /// <exception cref="PdfWriteException">
+    /// The version must be raised and the document has no catalog object to carry it; an object of the change set holds a
+    /// value no file holds; or an object the index places before the file's header must be listed again.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>.
+    /// </exception>
+    /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
+    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
+    public static async ValueTask<PdfSaveResult> Update(PdfDocument document, Stream output, PdfSaveOptions options, bool async, CancellationToken cancellationToken)
+    {
+        var reader = document.Reader;
+
+        // One of the library's walks, as a full rewrite is: an object read again — the catalog, a stream's data — decodes the
+        // object streams the reader let go under the same bound.
+        reader.BeginWalk("save");
+        var buffer = ArrayPool<byte>.Shared.Rent(DocumentRewriter.CopyBufferLength);
+
+        try
+        {
+            return await UpdateWalked(document, output, options, buffer, async, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            reader.EndWalk();
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool TryMap(PdfReference reference, out PdfObjectId mapped)
+    {
+        mapped = reference.Id;
+
+        if (reference.Source is null)
+        {
+            // A reference with no source reads as null, through the document as anywhere: written as its number, it would name
+            // the file's object of that number.
+            NoteDangling(reference.Id);
+            return false;
+        }
+
+        if (!ReferenceEquals(reference.Source, _document.ObjectSource))
+        {
+            throw new PdfWriteException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"The reference {mapped.Number} {mapped.Generation} R resolves through another source than the document saved — another document's, or one of the caller's —: the object it reads is not this document's, and writing the number would name another one."));
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public PdfObjectId MapStream(PdfStream stream)
+    {
+        if (_streams.TryGetValue(stream, out var mapped))
+        {
+            return mapped;
+        }
+
+        mapped = _writer.Reserve();
+
+        // A stream whose dictionary was read from the file is written once for each place it stands, as any direct value is.
+        if (!stream.Dictionary.IsReadOnly)
+        {
+            _streams.Add(stream, mapped);
+        }
+
+        _held.Add((mapped, stream));
+        return mapped;
+    }
+
+    private static async ValueTask<PdfSaveResult> UpdateWalked(
+        PdfDocument document, Stream output, PdfSaveOptions options, byte[] buffer, bool async, CancellationToken cancellationToken)
+    {
+        var reader = document.Reader;
+        var cuts = reader.WalkCuts;
+        var source = reader.Source;
+        var diagnostics = new PdfDiagnostics();
+        var changes = document.Changes;
+        var empty = changes is null || changes.IsEmpty;
+
+        // The file is written as it is, whatever version it declares: nothing the caller asked for needs another (#604).
+        if (empty && options.Version is null)
+        {
+            _ = PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, new PdfDiagnostics(), out var declared);
+            DocumentRewriter.ThrowIfCut(reader, cuts);
+            await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
+            return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(declared), PdfSaveMode.Incremental, 0, diagnostics);
+        }
+
+        // A cross-reference stream raises nothing: the update writes one only after a file that has one.
+        var version = PdfVersionRequirements.Resolve(document, options.Version, crossReferenceStreams: false, diagnostics, out var floor);
+        DocumentRewriter.ThrowIfCut(reader, cuts);
+        var raise = version > floor;
+
+        if (empty && !raise)
+        {
+            await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
+            return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, 0, diagnostics);
+        }
+
+        var newest = NewestSection(reader);
+        var stream = newest is null ? CrossReferencePlan.InputUsesStreams(reader) : newest.Kind == XRefSectionKind.Stream;
+        CheckFormat(options, stream);
+
+        var trailer = document.Trailer;
+        var (catalogId, catalog) = raise ? CatalogToRaise(document, trailer) : (default, null);
+        DocumentRewriter.ThrowIfCut(reader, cuts);
+
+        var documentId = options.DocumentId;
+        var first = documentId is not null ? documentId.Permanent : DocumentRewriter.FirstIdentifier(trailer);
+        var second = documentId is not null ? documentId.Changing : default;
+        var lineFeed = !EndsOnLineEnd(source);
+
+        // The writer refuses what nests past the bound the reader read under, but for the trailer it builds itself, whose
+        // /ID array needs a depth of 2 whatever bound the caller set.
+        using var writer = PdfWriter.ForRevision(
+            output,
+            Math.Max(2, reader.Guard.Bound(PdfLimit.NestingDepth)),
+            source.Length - reader.HeaderOffset,
+            documentId is null ? SecondIdentifier(trailer).Span : default,
+            stream,
+            lineFeed,
+            FirstFreeNumber(reader, changes));
+
+        if (raise)
+        {
+            diagnostics.Add(
+                PdfDiagnosticSeverity.Information,
+                PdfDiagnosticCodes.WriteVersionRaised,
+                $"The update raised the version the file declares, {PdfVersionRequirements.Format(floor)}, to {PdfVersionRequirements.Format(version)} through the catalog's /Version, object {catalogId.Number} {catalogId.Generation}, written in the revision: the header is among the bytes the update copies.");
+        }
+
+        var update = new UpdateWriter(document, writer, cuts);
+        update.List(changes, catalogId, complete: newest is null);
+        await update.WriteObjects(changes, catalogId, catalog, PdfVersionRequirements.Format(version), buffer, cancellationToken).ConfigureAwait(false);
+        update.ReportDangling(diagnostics);
+
+        // What the update read besides the objects — the trailer's /ID — is read under the guard too.
+        DocumentRewriter.ThrowIfCut(reader, cuts);
+        writer.FinishRevision(trailer, newest is null ? -1 : newest.Offset - reader.HeaderOffset, first.Span, second.Span);
+
+        await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
+
+        if (async)
+        {
+            await writer.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            writer.Commit();
+        }
+
+        return new PdfSaveResult(
+            source.Length + writer.BytesWritten,
+            PdfVersionRequirements.Format(version),
+            PdfSaveMode.Incremental,
+            writer.Count,
+            diagnostics,
+            new CrossReferencePlan(stream, ObjectStreams: false));
+    }
+
+    /// <summary>
+    /// The file's newest section the reader took its index from, which the revision's <c>/Prev</c> names: the first the chain
+    /// read, but for the cross-reference stream a hybrid file's table names, which the table stands for. Null when the index
+    /// was rebuilt, or no section was read.
+    /// </summary>
+    private static XRefSectionRecord? NewestSection(PdfFileReader reader)
+    {
+        if (reader.WasRepaired)
+        {
+            return null;
+        }
+
+        foreach (var section in reader.Structure.Sections)
+        {
+            if (section.State is (XRefSectionState.Read or XRefSectionState.Relocated) && !section.IsHybridStream)
+            {
+                return section;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Refuses a section kind the caller named that is not the one the update writes.</summary>
+    private static void CheckFormat(PdfSaveOptions options, bool stream)
+    {
+        if (options.CrossReference == PdfCrossReferenceFormat.Auto || (options.CrossReference == PdfCrossReferenceFormat.Stream) == stream)
+        {
+            return;
+        }
+
+        throw new ArgumentException(
+            stream
+                ? "PdfSaveOptions.CrossReference is Table, and the file's newest section is a cross-reference stream: an incremental update appends a section of the kind the file's newest is. Leave it Auto."
+                : "PdfSaveOptions.CrossReference is Stream, and the file's newest section is a classic table: an incremental update appends a section of the kind the file's newest is, so that a reader from before PDF 1.5 still reads it. Leave it Auto.",
+            nameof(options));
+    }
+
+    /// <summary>
+    /// The catalog the revision writes with a raised <c>/Version</c>, and its identifier: the change set's where the caller
+    /// changed it, the file's otherwise.
+    /// </summary>
+    /// <exception cref="PdfWriteException">The trailer's <c>/Root</c> names no object, or one that is no dictionary.</exception>
+    private static (PdfObjectId Id, PdfDictionary Catalog) CatalogToRaise(PdfDocument document, PdfDictionary trailer)
+    {
+        if (trailer.GetRaw(PdfName.Root) is PdfReference root && document.GetObject(root.Id) is PdfDictionary catalog)
+        {
+            return (root.Id, catalog);
+        }
+
+        throw new PdfWriteException("The version written must be raised, which an incremental update does through the catalog's /Version, and the trailer's /Root names no catalog object to carry it: save the document in full.");
+    }
+
+    /// <summary>
+    /// One above the highest number any section of the file defines — the index holds what each gave, free entries included —
+    /// or the change set records: what a new object of the revision is numbered from, and its <c>/Size</c>.
+    /// </summary>
+    private static long FirstFreeNumber(PdfFileReader reader, PdfChangeSet? changes)
+    {
+        long highest = changes?.HighestNumber ?? 0;
+
+        foreach (var number in reader.ObjectNumbers)
+        {
+            highest = Math.Max(highest, number);
+        }
+
+        return highest + 1;
+    }
+
+    /// <summary>The second element of the file's identifier, which the revision's own is computed after; empty when it has none.</summary>
+    private static ReadOnlyMemory<byte> SecondIdentifier(PdfDictionary trailer) =>
+        trailer.Get(PdfName.ID) is PdfArray { Count: > 1 } id && id[1].Resolved() is PdfString second
+            ? second.Bytes
+            : default;
+
+    /// <summary>Whether the file's last byte ends a line: a revision glued to the last <c>%%EOF</c> would not be read.</summary>
+    private static bool EndsOnLineEnd(PdfFileSource source)
+    {
+        Span<byte> last = stackalloc byte[1];
+        return source.Length > 0 && source.Fill(source.Length - 1, last) == 1 && last[0] is (byte)'\n' or (byte)'\r';
+    }
+
+    /// <summary>
+    /// Copies the file's bytes into <paramref name="output"/>, a piece at a time: the token checked before each piece, the
+    /// copy reported as <see cref="PdfProgressStage.Copying"/>, one unit a byte.
+    /// </summary>
+    /// <exception cref="IOException">The source ended before its length.</exception>
+    private static async ValueTask CopyFile(PdfFileReader reader, Stream output, byte[] buffer, bool async, CancellationToken cancellationToken)
+    {
+        var source = reader.Source;
+        var length = source.Length;
+        reader.Monitor.Start(PdfProgressStage.Copying, length);
+
+        for (var copied = 0L; copied < length;)
+        {
+            if (copied > 0)
+            {
+                reader.Monitor.Advance(copied);
+            }
+
+            var count = (int)Math.Min(DocumentRewriter.CopyBufferLength, length - copied);
+            var read = source.Fill(copied, buffer.AsSpan(0, count));
+
+            if (read < count)
+            {
+                throw new IOException(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The source ended at byte {copied + read}, {length - copied - read} bytes short of the {length} it held when the document was read: the file changed since."));
+            }
+
+            if (async)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                output.Write(buffer, 0, read);
+            }
+
+            copied += read;
+        }
+
+        reader.Monitor.End(length);
+    }
+
+    /// <summary>
+    /// Lists in the revision's section each number it writes, each one the caller removed — free, its generation raised, in a
+    /// free list headed by object 0 —, and, when the section stands alone, every object the index holds where it is.
+    /// </summary>
+    private void List(PdfChangeSet? changes, PdfObjectId catalogId, bool complete)
+    {
+        var changed = changes?.Changes() ?? [];
+        var firstRemoved = 0;
+        var previous = -1;
+        var previousGeneration = 0;
+
+        foreach (var change in changed)
+        {
+            if (change.Kind != PdfChangeKind.Removed)
+            {
+                _writer.Declare(change.Id);
+                continue;
+            }
+
+            // Each removed number links to the next, the last to 0 (ISO 32000-1, 7.5.4): a row is listed once its next is known.
+            if (previous < 0)
+            {
+                firstRemoved = change.Id.Number;
+            }
+            else
+            {
+                _writer.ListFree(previous, change.Id.Number, previousGeneration);
+            }
+
+            previous = change.Id.Number;
+            previousGeneration = Math.Min(change.Id.Generation + 1, 65_535);
+        }
+
+        if (previous >= 0)
+        {
+            _writer.ListFree(previous, 0, previousGeneration);
+        }
+
+        if (catalogId.Number > 0 && changes?.TryGet(catalogId.Number, out _) != true)
+        {
+            _writer.Declare(catalogId);
+        }
+
+        if (previous >= 0 || complete)
+        {
+            _writer.ListFree(0, firstRemoved, 65_535);
+        }
+
+        if (complete)
+        {
+            ListIndex(changes, catalogId);
+        }
+    }
+
+    /// <summary>Lists every object the index holds that the revision does not write, where the reader found it.</summary>
+    /// <exception cref="PdfWriteException">The index places an object before the file's header, which no offset names.</exception>
+    private void ListIndex(PdfChangeSet? changes, PdfObjectId catalogId)
+    {
+        foreach (var (number, entry) in _reader.Index)
+        {
+            if (number <= 0 || number == catalogId.Number || changes?.TryGet(number, out _) == true)
+            {
+                continue;
+            }
+
+            switch (entry.Kind)
+            {
+                case XRefEntryKind.Regular when entry.Offset < 0:
+                    throw new PdfWriteException(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Object {number} lies before the file's header, where no offset of the file's frame can name it, and the update's section must list it again, the index having been rebuilt: save the document in full."));
+                case XRefEntryKind.Regular:
+                    _writer.ListPlaced(number, entry.Offset, entry.Generation);
+                    break;
+                case XRefEntryKind.Compressed:
+                    _writer.ListCompressed(number, entry.ObjectStreamNumber, entry.IndexInObjectStream);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes each object the revision declared, in the order of their numbers — the catalog with its raised <c>/Version</c>
+    /// —, each a unit of <see cref="PdfProgressStage.Writing"/>, and the direct streams each holds right after it.
+    /// </summary>
+    private async ValueTask WriteObjects(PdfChangeSet? changes, PdfObjectId catalogId, PdfDictionary? catalog, string version, byte[] buffer, CancellationToken cancellationToken)
+    {
+        _reader.Monitor.Start(PdfProgressStage.Writing, -1);
+
+        foreach (var change in changes?.Changes() ?? [])
+        {
+            if (change.Kind != PdfChangeKind.Removed)
+            {
+                var raised = change.Id == catalogId ? catalog : null;
+                await WriteOne(change.Id, raised ?? change.Value!, raised is not null ? version : null, buffer, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (catalog is not null && changes?.TryGet(catalogId.Number, out _) != true)
+        {
+            await WriteOne(catalogId, catalog, version, buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        _reader.Monitor.End(_written);
+    }
+
+    /// <summary>Writes object <paramref name="id"/>, then the direct streams it holds; a catalog with <paramref name="version"/> as its <c>/Version</c>.</summary>
+    private async ValueTask WriteOne(PdfObjectId id, PdfObject value, string? version, byte[] buffer, CancellationToken cancellationToken)
+    {
+        await WriteValue(id, value, version, buffer, cancellationToken).ConfigureAwait(false);
+
+        // The direct streams the object held, and those they hold, are written now.
+        for (var k = 0; k < _held.Count; k++)
+        {
+            var (streamId, stream) = _held[k];
+            await WriteValue(streamId, stream, null, buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        _held.Clear();
+    }
+
+    private async ValueTask WriteValue(PdfObjectId id, PdfObject value, string? version, byte[] buffer, CancellationToken cancellationToken)
+    {
+        _reader.Monitor.Advance(_written++);
+
+        switch (value)
+        {
+            case PdfStream stream:
+                // The revision is held whole until it is committed: nothing is given to the stream between its objects.
+                await StreamCopy.Write(_writer, _reader, id, stream, buffer, this, flush: false, cancellationToken).ConfigureAwait(false);
+                break;
+            case PdfDictionary dictionary when version is not null:
+                _writer.WriteDictionary(id, dictionary, [new(Version, PdfName.Get(version))], this);
+                break;
+            default:
+                _writer.WriteObject(id, value, this);
+                break;
+        }
+
+        DocumentRewriter.ThrowIfCut(_reader, _cuts);
+    }
+
+    private void NoteDangling(PdfObjectId id)
+    {
+        if (_dangling++ == 0)
+        {
+            _firstDangling = id;
+        }
+    }
+
+    private void ReportDangling(PdfDiagnostics diagnostics)
+    {
+        if (_dangling > 0)
+        {
+            diagnostics.Warn(
+                PdfDiagnosticCodes.WriteDanglingReference,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{_dangling} {(_dangling == 1 ? "reference names" : "references name")} nothing the document can read — the first {_firstDangling.Number} {_firstDangling.Generation} R, which resolves through no document —, left out of the dictionaries that held them and written null elsewhere."));
+        }
+    }
+}

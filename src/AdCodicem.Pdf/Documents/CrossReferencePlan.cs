@@ -20,12 +20,19 @@ internal readonly record struct CrossReferencePlan(bool Stream, bool ObjectStrea
     public bool NeedsPdf15 => Stream || ObjectStreams;
 
     /// <summary>
-    /// Refuses <paramref name="options"/> that ask for object streams with a classic table, which cannot locate them: before
-    /// anything is read or written.
+    /// Refuses <paramref name="options"/> that ask for object streams with a classic table, which cannot locate them, or with
+    /// an incremental update, which writes none: before anything is read or written.
     /// </summary>
-    /// <exception cref="ArgumentException">The options ask for both.</exception>
+    /// <exception cref="ArgumentException">The options ask for object streams with either.</exception>
     public static void Check(PdfSaveOptions options)
     {
+        if (options.Mode == PdfSaveMode.Incremental && options.ObjectStreams == PdfObjectStreamMode.Generate)
+        {
+            throw new ArgumentException(
+                "PdfSaveOptions.ObjectStreams is Generate and PdfSaveOptions.Mode is Incremental: an incremental update writes no object stream, so that its revision stays small and a signature dictionary it holds stays where a /ByteRange can reach it.",
+                nameof(options));
+        }
+
         if (options.ObjectStreams == PdfObjectStreamMode.Generate && options.CrossReference == PdfCrossReferenceFormat.Table)
         {
             throw new ArgumentException(
@@ -84,7 +91,7 @@ internal readonly record struct CrossReferencePlan(bool Stream, bool ObjectStrea
     }
 
     /// <summary>Whether the input's newest section the reader read is a cross-reference stream, or a table naming one.</summary>
-    private static bool InputUsesStreams(PdfFileReader reader)
+    internal static bool InputUsesStreams(PdfFileReader reader)
     {
         foreach (var section in reader.Structure.Sections)
         {

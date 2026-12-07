@@ -60,10 +60,26 @@ internal static class PdfVersionRequirements
     /// <param name="crossReferenceStreams">Whether the save writes a cross-reference stream or object streams.</param>
     /// <param name="diagnostics">The save's own record.</param>
     /// <returns>The version written, ten times its value.</returns>
-    public static int Resolve(PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics)
+    public static int Resolve(PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics) =>
+        Resolve(document, choice, crossReferenceStreams, diagnostics, out _);
+
+    /// <summary>
+    /// Works out the version a save of <paramref name="document"/> writes, as
+    /// <see cref="Resolve(PdfDocument, PdfOutputVersion?, bool, PdfDiagnostics)"/> does, and gives the version the document
+    /// declares, as ISO 32000 defines one: what an incremental update, which cannot change the header, raises through the
+    /// catalog's <c>/Version</c> when the version written is later.
+    /// </summary>
+    /// <param name="document">The document saved.</param>
+    /// <param name="choice">The caller's choice, or null for the version the document declares.</param>
+    /// <param name="crossReferenceStreams">Whether the save writes a cross-reference stream or object streams.</param>
+    /// <param name="diagnostics">The save's own record.</param>
+    /// <param name="declared">The version the document declares, ten times its value.</param>
+    /// <returns>The version written, ten times its value.</returns>
+    public static int Resolve(PdfDocument document, PdfOutputVersion? choice, bool crossReferenceStreams, PdfDiagnostics diagnostics, out int declared)
     {
         var catalog = document.Catalog;
         var floor = Declared(document.Version, catalog, diagnostics);
+        declared = floor;
         var minimum = floor;
         var cause = $"the version the document declares, {Format(floor)},";
 

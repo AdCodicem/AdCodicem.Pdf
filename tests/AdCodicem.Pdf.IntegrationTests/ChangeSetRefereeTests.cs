@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
 /// Puts a corpus document edited through its change set (ADR 59) and saved as a full rewrite to pikepdf, running in a
-/// container: the edits are what pikepdf reads in the file written (M03, slice 5).
+/// container: the edits are what pikepdf reads in the file written (M03, slice 5) — and in every corpus document's
+/// incremental update (slice 6).
 /// </summary>
 [Collection(PythonRefereeCollection.Name)]
 public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
@@ -49,5 +50,23 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
         infoRead.GetProperty("/Title").GetString().Should().EndWith(Title, "pikepdf reads the information dictionary SetInfo gave");
         catalogRead.GetProperty("/Added").GetString().Should().Be($"{addedId.Number} {addedId.Generation} R", "pikepdf reads the catalog SetObject gave");
         addedRead.GetString().Should().EndWith(Added, "pikepdf reads the object AddObject added");
+    }
+
+    public static TheoryData<string> UpdatableDocuments =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null)];
+
+    [Theory]
+    [MemberData(nameof(UpdatableDocuments))]
+    public async Task Pikepdf_reads_the_edit_an_incremental_update_appended(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var written = IncrementalOutput.Write(output, file);
+        using var saved = PdfDocument.Open(written, CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken);
+        var infoId = ((PdfReference)saved.Trailer.GetRaw(PdfName.Info)!).Id;
+
+        var infoRead = await _pikepdf.ObjectAsync(written, infoId.Number, infoId.Generation);
+
+        infoRead.GetProperty("/Title").GetString().Should().EndWith(IncrementalOutput.Title, $"pikepdf reads the /Title appended to {file}");
     }
 }

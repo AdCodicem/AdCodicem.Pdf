@@ -4,7 +4,7 @@ using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Documents;
 
-/// <summary>Saving a document: written anew, its objects renumbered, into a stream or a file.</summary>
+/// <summary>Saving a document — written anew, its objects renumbered, or as an update of its file — into a stream or a file.</summary>
 public sealed partial class PdfDocument
 {
     /// <summary>Writes the document into <paramref name="output"/>.</summary>
@@ -28,6 +28,20 @@ public sealed partial class PdfDocument
     /// signs the file's bytes, and a value of the caller's signs none of them.
     /// </para>
     /// <para>
+    /// <see cref="PdfSaveMode.Incremental"/> writes the file the document was read from byte for byte, then appends the change
+    /// set as a revision: each object changed or added under its own number and generation, each one removed as a free entry
+    /// whose generation is raised, a stream an object holds directly as an object of its own, and a cross-reference section
+    /// of the kind the file's newest is — a classic table after a table or a hybrid file, a stream after a stream —, whose
+    /// trailer keeps the previous one's entries, names that section in <c>/Prev</c>, counts <c>/Size</c> from the numbers the
+    /// sections define, and keeps the permanent identifier. A file whose index the reader rebuilt has no section to name: the
+    /// revision's section then lists every object where the reader found it. Nothing the file holds moves, so its signatures
+    /// still cover the bytes they signed, and a signed document is not refused. An empty change set writes the file as it is,
+    /// unless <see cref="PdfSaveOptions.Version"/> asks a later version than it declares, which an update raises through the
+    /// catalog's <c>/Version</c>, the header being among the bytes it copies. The revision is built whole before a byte is
+    /// written, so that a refusal leaves the output as it was; then the file's bytes are copied, a megabyte at a time, and the
+    /// revision follows.
+    /// </para>
+    /// <para>
     /// The stream is given the bytes through its synchronous <c>Write</c>, 64 KB at a time;
     /// <see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> gives them through its
     /// <c>WriteAsync</c> alone. A failure, or a cancellation, leaves what was written in <paramref name="output"/>, for the
@@ -42,24 +56,31 @@ public sealed partial class PdfDocument
     /// index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object of the document — not the object
     /// streams and cross-reference stream the save adds, which <see cref="PdfSaveResult.ObjectsWritten"/> counts —, their
     /// number known once the last is written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte,
-    /// one unit a byte. It is called in the middle of the work — on the save's thread; for <c>SaveAsync</c>, on whichever thread
+    /// one unit a byte; an incremental update then reports the copy of the file as <see cref="PdfProgressStage.Copying"/>, one
+    /// unit a byte. It is called in the middle of the work — on the save's thread; for <c>SaveAsync</c>, on whichever thread
     /// the save goes on after a write the stream completed later —, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
-    /// Cancels the save, checked before each object written, each megabyte of a stream's data past the first, and each
-    /// megabyte of a rebuild's scan.
+    /// Cancels the save, checked before each object written, each megabyte of a stream's data past the first, each
+    /// megabyte of the file an incremental update copies, and each megabyte of a rebuild's scan.
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
-    /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="output"/> does not write; or <paramref name="options"/> ask for what the save cannot write, as
+    /// <see cref="PdfSaveOptions.CrossReference"/> and <see cref="PdfSaveOptions.ObjectStreams"/> say.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
+    /// set.
     /// </exception>
     /// <exception cref="PdfWriteException">
-    /// The document has no catalog, as <see cref="Catalog"/> says; or an object holds a value no file holds — a reference
-    /// that resolves through another document, or data of the caller's whose bytes and length disagree, among those
-    /// <see cref="PdfWriteException"/> lists —, or starts past the ten digits of a classic table's offsets.
+    /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
+    /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
+    /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
+    /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
+    /// past the ten digits of a classic table's offsets.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
@@ -67,7 +88,9 @@ public sealed partial class PdfDocument
     /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
     /// cannot hold in its place.
     /// </exception>
-    /// <exception cref="IOException">The output failed, or the file the document reads changed since it was read.</exception>
+    /// <exception cref="IOException">
+    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public PdfSaveResult Save(
         Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
@@ -95,11 +118,15 @@ public sealed partial class PdfDocument
     /// says, and given to the stream's writes.
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
-    /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="output"/> does not write; or <paramref name="options"/> ask for what the save cannot write, as
+    /// <see cref="PdfSaveOptions.CrossReference"/> and <see cref="PdfSaveOptions.ObjectStreams"/> say.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
+    /// set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
@@ -107,7 +134,9 @@ public sealed partial class PdfDocument
     /// <exception cref="PdfLimitExceededException">
     /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
     /// </exception>
-    /// <exception cref="IOException">The output failed, or the file the document reads changed since it was read.</exception>
+    /// <exception cref="IOException">
+    /// The output failed, or the file the document reads changed since it was read — shorter than it was, for an update.
+    /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public ValueTask<PdfSaveResult> SaveAsync(
         Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
@@ -172,17 +201,22 @@ public sealed partial class PdfDocument
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it.
+    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it;
+    /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
+    /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
+    /// set.
     /// </exception>
     /// <exception cref="PdfWriteException">
-    /// The document has no catalog, as <see cref="Catalog"/> says; or an object holds a value no file holds — a reference
-    /// that resolves through another document, or data of the caller's whose bytes and length disagree, among those
-    /// <see cref="PdfWriteException"/> lists —, or starts past the ten digits of a classic table's offsets.
+    /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
+    /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
+    /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
+    /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
+    /// past the ten digits of a classic table's offsets.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
@@ -225,17 +259,22 @@ public sealed partial class PdfDocument
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it.
+    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it;
+    /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
+    /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
+    /// set.
     /// </exception>
     /// <exception cref="PdfWriteException">
-    /// The document has no catalog, as <see cref="Catalog"/> says; or an object holds a value no file holds — a reference
-    /// that resolves through another document, or data of the caller's whose bytes and length disagree, among those
-    /// <see cref="PdfWriteException"/> lists —, or starts past the ten digits of a classic table's offsets.
+    /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
+    /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
+    /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
+    /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
+    /// past the ten digits of a classic table's offsets.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>

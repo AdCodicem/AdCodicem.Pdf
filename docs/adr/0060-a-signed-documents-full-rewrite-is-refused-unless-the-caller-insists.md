@@ -8,7 +8,8 @@ Accepted on 2026-12-06, by the maintainer, with M03's save API ([#601]): the exc
 settled with the API sketch of `docs/milestones/M03.md`, *The public API settled on 2026-12-06*. Implemented by
 `PdfSignatureInvalidationException`, `PdfSaveOptions.AllowInvalidatingSignatures`, the diagnostic code
 `write.signature-invalidated` and the internal `SignatureFinder`, and documented in
-`docs/website/docs/reference/saving.md`.
+`docs/website/docs/reference/saving.md`. Amended on 2026-12-07 by slice 6 ([#604]), which adds the incremental update:
+*Updates*, below.
 
 ## Context
 
@@ -41,6 +42,19 @@ whose signatures were broken already.
 - The detection is internal and minimal: M04 makes signatures a public model, and classifies an update's changes against
   their permissions.
 
+## Updates
+
+Amended on 2026-12-07 with `PdfSaveMode.Incremental` ([#604]):
+
+- An incremental update looks for no signature and refuses none: it copies the file byte for byte and appends a revision,
+  so every `/ByteRange` covers the bytes it covered, and each signature then covers its own revision, not the whole file —
+  which is how ISO 32000 expects a signed file to change. `AllowInvalidatingSignatures` does not concern it.
+- The refusal's message names `PdfSaveMode.Incremental` as the save that keeps the signatures, and the option as the way to
+  rewrite all the same.
+- Whether the revision's changes are ones a signature's `DocMDP` or `FieldMDP` permissions allow is not judged: M04
+  classifies them, and adds that guard to the update. Until then an update may make a change a certification forbids,
+  which a validator reports, never a signed byte it moves.
+
 ## Rejected alternatives
 
 - **Rewriting with a diagnostic only.** The default would break signatures without the caller deciding to, and a
@@ -65,6 +79,8 @@ whose signatures were broken already.
   an indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements — is read once, what it
   gave kept by its number: the walk's reads are bounded as its entries are, whatever the reader's cache holds. It runs
   within the save's walk of the document, whose object streams decoded again are bounded as the rewrite's are.
-- When slice 6 adds `PdfSaveMode.Incremental`, the refusal's message names it as the save that keeps the signatures.
+- Slice 6 added `PdfSaveMode.Incremental`, which the refusal's message names as the save that keeps the signatures
+  (*Updates*).
 
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
+[#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604

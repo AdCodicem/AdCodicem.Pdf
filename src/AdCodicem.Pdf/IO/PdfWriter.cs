@@ -42,6 +42,14 @@ namespace AdCodicem.Pdf.IO;
 /// stream throws as it is given bytes, leaves the output unfinished: every later call but <see cref="Dispose"/> refuses,
 /// and what was written is to be discarded.
 /// </para>
+/// <para>
+/// A writer made by <see cref="ForRevision"/> writes a revision appended to a file instead (M03, *Incremental update*): no
+/// header, objects under the numbers and generations the caller declares, rows of the caller's own — free entries, objects
+/// of the file the section lists again —, a section listing only those, in subsections, and a trailer naming the previous
+/// section. It holds the whole revision until <see cref="Commit"/> gives it to the stream, so that a region of it can be
+/// patched until then (<see cref="Patch"/>): ADR 18's space reserved, which M26 signs through. Its memory is the revision
+/// and one row per number it lists.
+/// </para>
 /// </remarks>
 internal sealed class PdfWriter : IDisposable
 {
@@ -81,6 +89,7 @@ internal sealed class PdfWriter : IDisposable
     private static readonly PdfName N = PdfName.Get("N");
     private static readonly PdfName First = PdfName.Get("First");
     private static readonly PdfName W = PdfName.Get("W");
+    private static readonly PdfName IndexKey = PdfName.Get("Index");
 
     /// <summary>A dictionary with no entry, which the writer completes with the entries of a stream it builds itself.</summary>
     private static readonly PdfDictionary NoEntries = new(0);
@@ -122,6 +131,17 @@ internal sealed class PdfWriter : IDisposable
     private readonly bool _hashIdentifier;
     private readonly long _origin;
     private readonly bool _crossReferenceStream;
+
+    /// <summary>
+    /// What the section of a revision says of each number it lists, by number; null for a whole file, whose numbers
+    /// <see cref="_offsets"/> tracks.
+    /// </summary>
+    private readonly Dictionary<int, Row>? _rows;
+
+    /// <summary>The number a revision's <see cref="Reserve"/> gives next: one above the highest it listed.</summary>
+    private long _next;
+
+    private bool _committed;
 
     /// <summary>The objects gathered for the next object stream; null for a writer built without object streams.</summary>
     private readonly ObjectStreamGroup? _group;
@@ -183,9 +203,28 @@ internal sealed class PdfWriter : IDisposable
         bool deferred = false,
         bool crossReferenceStream = false,
         bool objectStreams = false)
+        : this(output, CheckedVersion(version), maxDepth, hashIdentifier, origin, deferred, crossReferenceStream, objectStreams, revision: false, hashSeed: default)
+    {
+        // The header, then a comment of four bytes above 127: the binary marker that tells a transfer the file is binary,
+        // which PDF/A requires (ISO 19005-1, 6.1.2).
+        _output.Write("%PDF-"u8);
+        WriteAscii(version);
+        _output.Write([(byte)'\n', (byte)'%', 0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n']);
+    }
+
+    private PdfWriter(
+        Stream output,
+        string? version,
+        int maxDepth,
+        bool hashIdentifier,
+        long origin,
+        bool deferred,
+        bool crossReferenceStream,
+        bool objectStreams,
+        bool revision,
+        ReadOnlySpan<byte> hashSeed)
     {
         ArgumentNullException.ThrowIfNull(output);
-        ArgumentNullException.ThrowIfNull(version);
         ArgumentOutOfRangeException.ThrowIfNegative(origin);
 
         // A cross-reference stream's offsets are as wide as they need: only a classic table's ten digits bound the origin.
@@ -199,10 +238,9 @@ internal sealed class PdfWriter : IDisposable
             throw new ArgumentException("The stream does not write.", nameof(output));
         }
 
-        // As the reader yields a version (ISO 32000-1, 7.5.2): one digit, a point, one digit.
-        if (version is not [>= '0' and <= '9', '.', >= '0' and <= '9'])
+        if (version is null && !revision)
         {
-            throw new ArgumentException($"The version {version} is not one digit, a point and one digit.", nameof(version));
+            throw new ArgumentNullException(nameof(version));
         }
 
         if (objectStreams && !crossReferenceStream)
@@ -212,17 +250,53 @@ internal sealed class PdfWriter : IDisposable
 
         // The serializer checks its depth before the buffer is rented, so that a refusal leaves nothing to return.
         _serializer = new PdfObjectSerializer(maxDepth);
-        _output = new PdfOutputBuffer(output, hashIdentifier, deferred: deferred);
+        _output = new PdfOutputBuffer(output, hashIdentifier, hashSeed, deferred: deferred, held: revision);
         _hashIdentifier = hashIdentifier;
         _origin = origin;
         _crossReferenceStream = crossReferenceStream;
         _group = objectStreams ? new ObjectStreamGroup() : null;
+        _rows = revision ? new Dictionary<int, Row>(SeededComparer.Instance) : null;
+    }
 
-        // The header, then a comment of four bytes above 127: the binary marker that tells a transfer the file is binary,
-        // which PDF/A requires (ISO 19005-1, 6.1.2).
-        _output.Write("%PDF-"u8);
-        WriteAscii(version);
-        _output.Write([(byte)'\n', (byte)'%', 0xE2, 0xE3, 0xCF, 0xD3, (byte)'\n']);
+    /// <summary>
+    /// Makes a writer of a revision appended to a file (M03, *Incremental update*), held whole until <see cref="Commit"/>.
+    /// </summary>
+    /// <param name="output">The stream the revision goes to, after the file's bytes; the caller's, never closed here.</param>
+    /// <param name="maxDepth">How deeply containers may nest: the reading document's <c>MaxNestingDepth</c>.</param>
+    /// <param name="origin">
+    /// The offset, in the frame the file's own offsets count in — from its header —, of the first byte written here: the
+    /// file's length less the bytes before its header.
+    /// </param>
+    /// <param name="previousIdentifier">
+    /// The second element of the file's identifier, which the hash of an identifier computed here takes before the bytes
+    /// written; empty when the file has none.
+    /// </param>
+    /// <param name="crossReferenceStream">Whether <see cref="FinishRevision"/> writes a cross-reference stream rather than a table.</param>
+    /// <param name="lineFeedFirst">Whether a line feed goes first, so that the revision does not run into a file that does not end on one.</param>
+    /// <param name="firstNumber">
+    /// The number <see cref="Reserve"/> gives first: one above the highest any section of the file defines or the caller
+    /// declares, so that none is used twice.
+    /// </param>
+    /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="maxDepth"/> or <paramref name="firstNumber"/> is less than 1, or <paramref name="origin"/> is negative, or
+    /// past <see cref="MaxTableOffset"/> for a writer of a classic table.
+    /// </exception>
+    public static PdfWriter ForRevision(
+        Stream output, int maxDepth, long origin, ReadOnlySpan<byte> previousIdentifier, bool crossReferenceStream, bool lineFeedFirst, long firstNumber)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(firstNumber, 1);
+        var writer = new PdfWriter(output, null, maxDepth, hashIdentifier: true, origin, deferred: false, crossReferenceStream, objectStreams: false, revision: true, previousIdentifier)
+        {
+            _next = firstNumber,
+        };
+
+        if (lineFeedFirst)
+        {
+            writer._output.Write("\n"u8);
+        }
+
+        return writer;
     }
 
     /// <summary>Gets the offset in the file the next byte will have: the origin and every byte written since.</summary>
@@ -257,7 +331,8 @@ internal sealed class PdfWriter : IDisposable
     /// <summary>Reserves the next object number, of generation 0, whose body <see cref="WriteObject"/> or <see cref="BeginStream"/> writes.</summary>
     /// <remarks>
     /// A number may be reserved while a stream is open or an object is being written — for a reference its value holds, as
-    /// a map gives them while the value is written —, and after a write failed, which leaves the output as it is.
+    /// a map gives them while the value is written —, and after a write failed, which leaves the output as it is. A
+    /// revision's numbers start above the highest the file defines (<see cref="ForRevision"/>).
     /// </remarks>
     /// <exception cref="InvalidOperationException">The file is finished, or every object number is taken.</exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
@@ -265,6 +340,20 @@ internal sealed class PdfWriter : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ThrowIfFinished();
+
+        if (_rows is not null)
+        {
+            // A revision's numbers are listed by number, not tracked in an array: only the largest number bounds them.
+            if (_next > int.MaxValue)
+            {
+                throw new InvalidOperationException("Every object number is taken: the file defines, or the revision declares, 2147483647.");
+            }
+
+            var next = (int)_next++;
+            _rows.Add(next, new Row(1, Reserved, 0, Own: true));
+            _reserved++;
+            return new PdfObjectId(next);
+        }
 
         // The offsets are kept in one array, indexed by number: past its largest length, no number can be tracked.
         if (_reserved == Array.MaxLength - 1)
@@ -281,6 +370,89 @@ internal sealed class PdfWriter : IDisposable
 
         _offsets[number] = Reserved;
         return new PdfObjectId(number);
+    }
+
+    /// <summary>
+    /// Declares that a revision writes object <paramref name="id"/>, under its own number and generation: a changed object of
+    /// the file, or one the caller added. <see cref="WriteObject"/> or <see cref="BeginStream"/> then writes its body.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="id"/>'s number is not positive, or its generation is not between 0 and 65,535.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The writer writes a whole file; the revision lists the number already; or the file is finished.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public void Declare(PdfObjectId id)
+    {
+        CheckRow(id.Number, id.Generation);
+        _rows!.Add(id.Number, new Row(1, Reserved, id.Generation, Own: true));
+        _reserved++;
+    }
+
+    /// <summary>
+    /// Lists, in a revision's section, object <paramref name="number"/> as free: its row names <paramref name="next"/>, the
+    /// next free number, and <paramref name="generation"/>, the one a later object of that number would take (ISO 32000-1,
+    /// 7.5.4).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="number"/> or <paramref name="next"/> is negative, or <paramref name="generation"/> is not between 0 and
+    /// 65,535.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The writer writes a whole file; the revision lists the number already; or the file is finished.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public void ListFree(int number, int next, int generation)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(next);
+        CheckRow(number, generation, allowZero: true);
+        _rows!.Add(number, new Row(0, next, generation));
+    }
+
+    /// <summary>
+    /// Lists, in a revision's section, object <paramref name="number"/> of the file where it already is: at
+    /// <paramref name="offset"/>, counted in the file's frame, under <paramref name="generation"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="number"/> is not positive, <paramref name="offset"/> is negative, or <paramref name="generation"/> is not
+    /// between 0 and 65,535.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The writer writes a whole file; the revision lists the number already; or the file is finished.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public void ListPlaced(int number, long offset, int generation)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        CheckRow(number, generation);
+        _rows!.Add(number, new Row(1, offset, generation));
+    }
+
+    /// <summary>
+    /// Lists, in a revision's section, object <paramref name="number"/> of the file where it already is: the
+    /// <paramref name="index"/>th object of the object stream <paramref name="objectStream"/>. Only a cross-reference stream
+    /// says so (ISO 32000-1, 7.5.8.3).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="number"/> or <paramref name="objectStream"/> is not positive, or <paramref name="index"/> is negative.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The writer writes a whole file, or a classic table; the revision lists the number already; or the file is finished.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public void ListCompressed(int number, int objectStream, int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(objectStream);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        CheckRow(number, 0);
+
+        if (!_crossReferenceStream)
+        {
+            throw new InvalidOperationException("A classic table cannot say where in an object stream an object is: only a cross-reference stream lists it.");
+        }
+
+        _rows!.Add(number, new Row(2, objectStream, index));
     }
 
     /// <summary>Writes the indirect object <paramref name="id"/>, whose value is <paramref name="value"/>.</summary>
@@ -517,6 +689,7 @@ internal sealed class PdfWriter : IDisposable
             throw new InvalidOperationException("A deferred writer finishes with FinishAsync.");
         }
 
+        ThrowIfRevision();
         CheckFinish(second.IsEmpty);
 
         if (_crossReferenceStream)
@@ -589,6 +762,176 @@ internal sealed class PdfWriter : IDisposable
         _faulted = false;
     }
 
+    /// <summary>
+    /// Finishes a revision: its section — a classic table or a cross-reference stream, listing in subsections the numbers the
+    /// revision declared, reserved or listed —, its trailer, <c>startxref</c> and <c>%%EOF</c>, held with the rest until
+    /// <see cref="Commit"/>.
+    /// </summary>
+    /// <param name="trailer">
+    /// The trailer's entries: the previous trailer's, and what the caller changed. The writer gives <c>/Size</c> — one above
+    /// the highest number the file defines or the revision lists —, <c>/Prev</c> and <c>/ID</c>, and leaves out an
+    /// <c>/XRefStm</c> and the entries of a cross-reference stream's dictionary, which describe a section this one is not.
+    /// </param>
+    /// <param name="previous">The offset of the file's newest section, which <c>/Prev</c> names; -1 for none, a section that lists every object itself.</param>
+    /// <param name="first">The identifier's first element; empty to take the second.</param>
+    /// <param name="second">
+    /// The identifier's second element; empty to compute it from the file's previous one and the bytes written before the
+    /// trailer — before the cross-reference stream, which holds it.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// The writer writes a whole file; a number was declared or reserved and never written; a stream is open; the file is
+    /// finished; or an earlier write failed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    /// <exception cref="Diagnostics.PdfWriteException">
+    /// The trailer holds a value no file holds, or an object starts past the offset a classic table can give.
+    /// </exception>
+    public void FinishRevision(PdfDictionary trailer, long previous, ReadOnlySpan<byte> first = default, ReadOnlySpan<byte> second = default)
+    {
+        ArgumentNullException.ThrowIfNull(trailer);
+        ArgumentOutOfRangeException.ThrowIfLessThan(previous, -1);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_rows is null)
+        {
+            throw new InvalidOperationException("The writer writes a whole file: Finish ends it.");
+        }
+
+        CheckFinish(second.IsEmpty);
+        PdfObject? prev = previous >= 0 ? PdfInteger.Create(previous) : null;
+
+        if (_crossReferenceStream)
+        {
+            var self = Reserve();
+            var position = Position;
+            _faulted = true;
+            var id = Identifier(first, second);
+            _rows[self.Number] = _rows[self.Number] with { Second = position };
+            var numbers = SortedNumbers();
+            long largest = 0;
+            var largestThird = 0;
+
+            foreach (var number in numbers)
+            {
+                var row = _rows[number];
+                largest = Math.Max(largest, row.Second);
+                largestThird = Math.Max(largestThird, row.Third);
+            }
+
+            var secondWidth = Width(largest);
+            var thirdWidth = Width(largestThird);
+            var index = new PdfArray();
+            var compressed = _compressed ??= new MemoryStream();
+            WriteRevisionRows(compressed, numbers, secondWidth, thirdWidth, index);
+
+            StartObject(self);
+            _serializer.WriteDictionary(
+                trailer,
+                _output,
+                [
+                    new(Prev, prev),
+                    new(XRefStm, null),
+                    .. StreamOnlyEntries,
+                    new(PdfName.Type, XRef),
+                    new(Size, PdfInteger.Create(_next)),
+                    new(IndexKey, index),
+                    new(W, new PdfArray(3) { PdfInteger.Create(1), PdfInteger.Create(secondWidth), PdfInteger.Create(thirdWidth) }),
+                    new(Filter, FlateDecode),
+                    new(PdfName.Length, PdfInteger.Create(compressed.Length)),
+                    new(Id, id),
+                ]);
+            _output.Write("\nstream\n"u8);
+            _output.Write(compressed.GetBuffer().AsSpan(0, (int)compressed.Length));
+            _output.Write("\nendstream\nendobj\n"u8);
+            WriteEnd(position);
+        }
+        else
+        {
+            var table = Position;
+            _faulted = true;
+            _output.Write("xref\n"u8);
+            var numbers = SortedNumbers();
+
+            for (var start = 0; start < numbers.Length;)
+            {
+                var end = RunEnd(numbers, start);
+                WriteNumber(numbers[start]);
+                _output.Write(" "u8);
+                WriteNumber(end - start);
+                _output.Write("\n"u8);
+
+                for (var i = start; i < end; i++)
+                {
+                    var row = _rows[numbers[i]];
+                    WriteRow(numbers[i], row.Second, row.Third, free: row.Type == 0);
+                }
+
+                start = end;
+            }
+
+            var id = Identifier(first, second);
+            _output.Write("trailer\n"u8);
+            _serializer.WriteDictionary(
+                trailer,
+                _output,
+                [
+                    new(Size, PdfInteger.Create(_next)),
+                    new(Prev, prev),
+                    new(XRefStm, null),
+                    .. StreamTrailerEntries,
+                    new(Id, id),
+                ]);
+            WriteEnd(table);
+        }
+
+        _finished = true;
+        _faulted = false;
+    }
+
+    /// <summary>
+    /// Overwrites, in a revision not yet given to the stream, the bytes at <paramref name="position"/> — an offset in the
+    /// file's frame, as <see cref="Position"/> gives them — with <paramref name="bytes"/>: a region the caller wrote to patch,
+    /// a signature's placeholder (ADR 18). The identifier computed when the revision was finished is not computed again.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The writer writes a whole file, or the revision was given to the stream.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The bytes do not lie wholly within the revision.</exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public void Patch(long position, ReadOnlySpan<byte> bytes)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_rows is null || _committed)
+        {
+            throw new InvalidOperationException("Only a revision not yet given to the stream can be patched: a whole file's bytes go to the stream as they are written.");
+        }
+
+        _output.Patch(position - _origin, bytes);
+    }
+
+    /// <summary>Gives the stream a finished revision, through its synchronous <c>Write</c>: nothing can be patched after.</summary>
+    /// <exception cref="InvalidOperationException">The writer writes a whole file, or the revision is not finished, or was given already.</exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public void Commit()
+    {
+        CheckCommit();
+        _committed = true;
+        _output.Flush();
+    }
+
+    /// <summary>Gives the stream a finished revision, through its <c>WriteAsync</c> alone: nothing can be patched after.</summary>
+    /// <param name="cancellationToken">Given to the stream's write.</param>
+    /// <exception cref="InvalidOperationException">The writer writes a whole file, or the revision is not finished, or was given already.</exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public ValueTask CommitAsync(CancellationToken cancellationToken)
+    {
+        CheckCommit();
+        _committed = true;
+        return _output.FlushAsync(cancellationToken);
+    }
+
+    /// <summary>Gets how many bytes the writer has written, those it holds included.</summary>
+    public long BytesWritten => _output.Position;
+
     /// <summary>Returns the pooled buffer; what was not finished is left unfinished in the stream, and nothing more is written.</summary>
     public void Dispose()
     {
@@ -623,6 +966,21 @@ internal sealed class PdfWriter : IDisposable
             throw new InvalidOperationException("The writer was built without object streams: an object it writes stands on its own.");
         }
 
+        if (_rows is not null)
+        {
+            if (!_rows.TryGetValue(id.Number, out var row) || !row.Own || row.Third != id.Generation)
+            {
+                throw new InvalidOperationException($"Object {id} was not declared or reserved by this writer.");
+            }
+
+            if (row.Second != Reserved)
+            {
+                throw new InvalidOperationException($"Object {id} is written already.");
+            }
+
+            return;
+        }
+
         if (id.Generation != 0 || id.Number < 1 || id.Number > _reserved)
         {
             throw new InvalidOperationException($"Object {id} was not reserved by this writer.");
@@ -632,6 +990,35 @@ internal sealed class PdfWriter : IDisposable
         {
             throw new InvalidOperationException($"Object {id} is written already.");
         }
+    }
+
+    /// <summary>Refuses a row a revision cannot list: from a whole file's writer, of an impossible number or generation, or listed already.</summary>
+    private void CheckRow(int number, int generation, bool allowZero = false)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfFinished();
+
+        if (_rows is null)
+        {
+            throw new InvalidOperationException("The writer writes a whole file: it lists only the objects it writes.");
+        }
+
+        if (allowZero ? number < 0 : number < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(number), number, "An object's number is positive (ISO 32000-1, 7.3.10); 0 heads the free list.");
+        }
+
+        if ((uint)generation > 65_535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(generation), generation, "A generation is between 0 and 65,535 (ISO 32000-1, 7.3.10).");
+        }
+
+        if (_rows.ContainsKey(number))
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"The revision lists object {number} already."));
+        }
+
+        _next = Math.Max(_next, number + 1L);
     }
 
     /// <summary>
@@ -877,9 +1264,20 @@ internal sealed class PdfWriter : IDisposable
     private void StartObject(PdfObjectId id)
     {
         _faulted = true;
-        _offsets[id.Number] = Position;
+
+        if (_rows is not null)
+        {
+            _rows[id.Number] = _rows[id.Number] with { Second = Position };
+        }
+        else
+        {
+            _offsets[id.Number] = Position;
+        }
+
         WriteNumber(id.Number);
-        _output.Write(" 0 obj\n"u8);
+        _output.Write(" "u8);
+        WriteNumber(id.Generation);
+        _output.Write(" obj\n"u8);
     }
 
     /// <summary>
@@ -905,6 +1303,21 @@ internal sealed class PdfWriter : IDisposable
             _faulted = false;
         }
 
+        if (_rows is not null)
+        {
+            foreach (var (number, row) in _rows)
+            {
+                if (row.Own && row.Second == Reserved)
+                {
+                    throw new InvalidOperationException(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Object {number} was declared or reserved and never written: the section would place it nowhere."));
+                }
+            }
+
+            return;
+        }
+
         for (var number = 1; number <= _reserved; number++)
         {
             if (_offsets[number] == Reserved)
@@ -928,10 +1341,13 @@ internal sealed class PdfWriter : IDisposable
     }
 
     /// <summary>Writes the table's row for object <paramref name="number"/>.</summary>
-    private void WriteRow(int number)
-    {
-        var offset = _offsets[number];
+    private void WriteRow(int number) => WriteRow(number, _offsets[number], 0, free: false);
 
+    /// <summary>
+    /// Writes a table's row: <paramref name="offset"/> — or, free, the next free number — and <paramref name="generation"/>.
+    /// </summary>
+    private void WriteRow(int number, long offset, int generation, bool free)
+    {
         if (offset > MaxTableOffset)
         {
             throw new Diagnostics.PdfWriteException(string.Create(
@@ -948,7 +1364,9 @@ internal sealed class PdfWriter : IDisposable
             throw new InvalidOperationException($"Object {number}'s offset {offset} does not fit ten digits.");
         }
 
-        " 00000 n\r\n"u8.CopyTo(row[10..]);
+        row[10] = (byte)' ';
+        _ = generation.TryFormat(row.Slice(11, 5), out _, "D5", CultureInfo.InvariantCulture);
+        (free ? " f\r\n"u8 : " n\r\n"u8).CopyTo(row[16..]);
         _output.Advance(RowLength);
     }
 
@@ -1028,5 +1446,109 @@ internal sealed class PdfWriter : IDisposable
         }
     }
 
+    /// <summary>Refuses a version a header cannot name, and returns it.</summary>
+    private static string CheckedVersion(string version)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+
+        // As the reader yields a version (ISO 32000-1, 7.5.2): one digit, a point, one digit.
+        if (version is not [>= '0' and <= '9', '.', >= '0' and <= '9'])
+        {
+            throw new ArgumentException($"The version {version} is not one digit, a point and one digit.", nameof(version));
+        }
+
+        return version;
+    }
+
+    /// <summary>The numbers a revision lists, in order.</summary>
+    private int[] SortedNumbers()
+    {
+        var numbers = new int[_rows!.Count];
+        _rows.Keys.CopyTo(numbers, 0);
+        Array.Sort(numbers);
+        return numbers;
+    }
+
+    /// <summary>Where the run of consecutive numbers starting at <paramref name="start"/> ends: a subsection of a section.</summary>
+    private static int RunEnd(int[] numbers, int start)
+    {
+        var end = start + 1;
+
+        while (end < numbers.Length && numbers[end] == numbers[end - 1] + 1)
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    /// <summary>
+    /// Compresses into <paramref name="compressed"/>, emptied first, a revision's rows for <paramref name="numbers"/>, its fields
+    /// 1, <paramref name="second"/> and <paramref name="third"/> bytes wide, big-endian, and puts each subsection's first
+    /// number and count in <paramref name="index"/>.
+    /// </summary>
+    private void WriteRevisionRows(MemoryStream compressed, int[] numbers, int second, int third, PdfArray index)
+    {
+        var width = 1 + second + third;
+        Span<byte> chunk = stackalloc byte[4096];
+        var rows = chunk.Length / width;
+        var used = 0;
+        compressed.SetLength(0);
+
+        using var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true);
+
+        for (var start = 0; start < numbers.Length;)
+        {
+            var end = RunEnd(numbers, start);
+            index.Add(PdfInteger.Create(numbers[start]));
+            index.Add(PdfInteger.Create(end - start));
+
+            for (var i = start; i < end; i++)
+            {
+                var value = _rows![numbers[i]];
+                var row = chunk.Slice(used * width, width);
+                row[0] = value.Type;
+                Fill(row.Slice(1, second), value.Second);
+                Fill(row.Slice(1 + second, third), value.Third);
+
+                if (++used == rows)
+                {
+                    zlib.Write(chunk[..(used * width)]);
+                    used = 0;
+                }
+            }
+
+            start = end;
+        }
+
+        zlib.Write(chunk[..(used * width)]);
+    }
+
+    private void CheckCommit()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfFaulted();
+
+        if (_rows is null || !_finished || _committed)
+        {
+            throw new InvalidOperationException("Only a finished revision, not yet given to the stream, is committed.");
+        }
+    }
+
+    private void ThrowIfRevision()
+    {
+        if (_rows is not null)
+        {
+            throw new InvalidOperationException("The writer writes a revision: FinishRevision ends it.");
+        }
+    }
+
     private sealed record OpenStream(PdfObjectId Id, PdfStreamBody Body, Stream Data, long? Length, PdfObjectId LengthId);
+
+    /// <summary>
+    /// One row of a revision's section, as a cross-reference stream holds it (ISO 32000-1, 7.5.8.3): its type — 0 free, 1 at
+    /// an offset, 2 in an object stream — and its two fields. <see cref="Own"/> marks an object the revision writes, whose
+    /// offset is <see cref="Reserved"/> until it is.
+    /// </summary>
+    private readonly record struct Row(byte Type, long Second, int Third, bool Own = false);
 }

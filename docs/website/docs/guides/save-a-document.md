@@ -1,12 +1,13 @@
 ---
 title: Save a document
-description: Write a document to a file or a stream, check what the save changed, choose the PDF version and the cross-reference format, keep or set its identifier, and decide what to do with a signed document.
+description: Write a document to a file or a stream, append your edits as an incremental update, check what the save changed, choose the PDF version and the cross-reference format, keep or set its identifier, and decide what to do with a signed document.
 ---
 
 # Save a document
 
-`PdfDocument.Save` writes the document anew, as a full rewrite. This guide shows how to save to a file or a stream, how
-to read what the save changed, and what to do when the document is signed. [Saving](../reference/saving.md) describes
+`PdfDocument.Save` writes the document anew, as a full rewrite, or appends your edits to its file as an incremental update.
+This guide shows how to save to a file or a stream, how to read what the save changed, and what to do when the document
+is signed. [Saving](../reference/saving.md) describes
 everything a save writes.
 
 ## Save to a file
@@ -143,7 +144,31 @@ var options = new PdfSaveOptions
 document.Save("copy.pdf", options);
 ```
 
+## Append your edits as an incremental update
+
+An incremental update writes the file the document was read from as it is, then your edits after it. Nothing already in
+the file moves, so what you did not change keeps its bytes:
+
+```csharp
+var info = document.Info?.Clone() ?? new PdfDictionary();
+info.Set(PdfName.Get("Title"), PdfString.FromText("Reviewed"));
+document.SetInfo(info);
+
+var result = document.Save("reviewed.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+With no edit, the file is written back exactly as it was read. Objects nothing refers to any more stay in the file, and a
+removed object stays in its bytes: use a full rewrite when the file must not keep them.
+
 ## Save a signed document
+
+An incremental update keeps every signature: each still covers the bytes it signed, and your edits follow them as a new
+revision. Save a signed document so:
+
+```csharp
+document.Save("annotated.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
 
 A full rewrite breaks every signature the document holds, so `Save` refuses a signed document with
 `PdfSignatureInvalidationException`, and writes nothing. When a copy whose signatures no longer hold is what you want,
