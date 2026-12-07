@@ -1329,6 +1329,25 @@ public sealed class Pdf20MetadataTests
     }
 
     [Fact]
+    public void A_date_removed_in_2_0_against_a_changed_packet_value_is_said_to_disagree()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces}><xmp:ModifyDate>2021-01-01</xmp:ModifyDate></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/ModDate (D:20210101) /Author (A)", original));
+        var info = document.Info!.Clone();
+        _ = info.Remove(PdfName.Get("ModDate"));
+        document.SetInfo(info);
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces}><xmp:ModifyDate>2022-02-02</xmp:ModifyDate></rdf:Description>"""));
+        var output = new MemoryStream();
+
+        var result = document.Save(output, Pdf20);
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+            .Which.Message.Should().StartWith("/ModDate removed, xmp:ModifyDate changed", "2.0 keeps the dates in /Info");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.ModDate).Should().Be("2022-02-02", "the caller's packet value is kept");
+    }
+
+    [Fact]
     public void A_guard_the_file_s_info_reaches_under_throw_on_limit_does_not_fail_the_save()
     {
         var bytes = OutputVersionTests.Minimal().WithObject(4, "<< /Title 6 0 R >>").WithObject(6, $"{new string(' ', 4096)}(T)")
