@@ -1310,6 +1310,53 @@ public sealed class Pdf20MetadataTests
     }
 
     [Fact]
+    public void Values_the_packet_superseded_in_2_0_are_reported_together()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P" xmp:CreatorTool="C"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Producer (P) /Creator (C)", original));
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q" xmp:CreatorTool="D"/>"""));
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp)
+            .Which.Message.Should().Contain("the packet's values, which the caller changed, superseded them, and they were removed from /Info.");
+    }
+
+    [Fact]
+    public void A_file_metadata_entry_that_is_no_stream_tells_no_property_apart()
+    {
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Producer (P) >>").WithObject(5, "<< /Type /Metadata >>")
+            .BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("only the packet changed");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Q", "the caller's packet leads an /Info they left alone");
+    }
+
+    [Fact]
+    public void A_null_info_entry_the_caller_removed_takes_nothing_out_of_the_packet()
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Producer 9 0 R /Author (A) >>").WithObject(9, "null")
+            .Stream(5, "/Type /Metadata /Subtype /XML", Encoding.ASCII.GetBytes(packet)).BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+        var info = document.Info!.Clone();
+        _ = info.Remove(PdfName.Get("Producer"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Producer).Should().Be("P", "the removed null carried nothing");
+    }
+
+    [Fact]
     public void An_entry_removed_from_info_while_its_packet_value_changed_is_said_to_disagree()
     {
         var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
