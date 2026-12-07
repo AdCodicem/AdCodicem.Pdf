@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.IO;
@@ -140,6 +141,9 @@ internal sealed class PdfWriter : IDisposable
 
     /// <summary>The number a revision's <see cref="Reserve"/> gives next: one above the highest it listed.</summary>
     private long _next;
+
+    /// <summary>The numbers a revision skips when it comes to them (<see cref="ForRevision"/>); none for a whole file.</summary>
+    private NamedNumbers _named = new(0);
 
     /// <summary>
     /// The <c>/Size</c> a revision's trailer gives: one above the highest number the file defines, or the revision lists or
@@ -287,6 +291,10 @@ internal sealed class PdfWriter : IDisposable
     /// The number <see cref="Reserve"/> gives first: <paramref name="size"/> or above — above every number the file names, so
     /// that no reference it holds to an object it lacks reads one written here (#654) —, so that none is used twice.
     /// </param>
+    /// <param name="named">
+    /// The numbers the file names past the window its scan counted in, which <see cref="Reserve"/> skips when it comes to
+    /// them (#662); null for none.
+    /// </param>
     /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="maxDepth"/> or <paramref name="size"/> is less than 1, <paramref name="firstNumber"/> is less than
@@ -294,7 +302,7 @@ internal sealed class PdfWriter : IDisposable
     /// classic table.
     /// </exception>
     public static PdfWriter ForRevision(
-        Stream output, int maxDepth, long origin, ReadOnlySpan<byte> previousIdentifier, bool crossReferenceStream, bool lineFeedFirst, long size, long firstNumber)
+        Stream output, int maxDepth, long origin, ReadOnlySpan<byte> previousIdentifier, bool crossReferenceStream, bool lineFeedFirst, long size, long firstNumber, NamedNumbers? named = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(firstNumber, size);
@@ -302,6 +310,7 @@ internal sealed class PdfWriter : IDisposable
         {
             _next = firstNumber,
             _size = size,
+            _named = named ?? new(0),
         };
 
         if (lineFeedFirst)
@@ -356,7 +365,10 @@ internal sealed class PdfWriter : IDisposable
 
         if (_rows is not null)
         {
-            // A revision's numbers are listed by number, not tracked in an array: only the largest number bounds them.
+            // A revision's numbers are listed by number, not tracked in an array: only the largest number bounds them. A number
+            // the file names past the window its scan counted in is skipped, never given (#662).
+            _next = _named.Next(_next);
+
             if (_next > int.MaxValue)
             {
                 throw new InvalidOperationException("Every object number is taken: the file names, or the revision declares, 2147483647.");

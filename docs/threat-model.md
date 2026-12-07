@@ -763,17 +763,23 @@ names, below.
   back as read, under the writer's nesting bound.
 - **A new number lands on no number the file names** (`ReferencedNumbers`, [#654]): the first number `AddObject` gives,
   and an update's own objects, are numbered above the highest number the file defines, a trailer names — a reference, but
-  none where an offset belongs, `/Prev` and `/XRefStm`, which a hostile file can set past any plausible number, or its
-  `/Size` less one —, or a reference inside an object the index defines names, so that a dangling reference does not
+  none where an offset belongs, `/Prev` and `/XRefStm` in a trailer or a cross-reference stream's dictionary, where a
+  producer's offset written as a reference dangles, or its `/Size` less one —, or a reference inside an object the index defines names, so that a dangling reference does not
   come to read the caller's object. The scan reads each object once through the reader, under its guards, depth bounds and
   cache — one of its walks, so that `MaxObjectStreamDecodePasses` bounds the object streams it decodes again —, walks its
   values from one pooled array that holds at most the containers of the object being read, follows no reference, and keeps
   a number beside what any read keeps — the reader's bounded cache, a generation per object read, which the index bounds —:
   memory follows the heaviest object, not the file. A compressed entry's object stream counts as named. A damaged object is read as far as the reader reads
-  it, with its diagnostics; what a guard cut is not seen. A hostile number near 2,147,483,647, or a `/Size` past it, leaves
-  no number to give: `AddObject`, or an update that needs one, throws `InvalidOperationException`, never wraps. The scan
-  runs once per document, after the index is settled, and a save's monitor checks its token before each object. `/Size` stays
-  one above the highest number defined. `DanglingNumberTests` holds it.
+  it, with its diagnostics; what a guard cut is not seen. A named number raises where new numbers start only within the tighter of `MaxIndexEntries` above the
+  highest number the index defines and a third of the file's length, past which qpdf ignores an object ([#662]): a
+  hostile `/Size 2147483647`, a `/Size` past it, a stray `2147483647 0 R`, or a dangling reference past a third of the
+  length is left out and reported once (`object.number-past-index`), so that the edit API stays usable and the update's
+  objects stay readable by qpdf. What is left out is kept as a range, two numbers whatever the file names: new numbers
+  skip from its least to past its highest, so none lands on a number the file names. A number defined in the file, or
+  set by the caller, at 2,147,483,647 leaves none to give: `AddObject`, or an update that needs one, throws
+  `InvalidOperationException`, never wraps. The scan runs once per document, after the index is settled, and a save's
+  monitor checks its token before each object. `/Size` stays one above the highest number defined. `DanglingNumberTests`,
+  `NamedNumberBoundTests` and `DanglingNumberRefereeTests` hold it.
 - **No reference is renumbered, and none is written that names another object**: a reference built with no source, which
   reads null, is written null and reported; one of another document is refused (`PdfWriteException`), as a full rewrite
   refuses it.
@@ -787,6 +793,16 @@ names, below.
 
 `UpdateTests`, `RevisionWriterTests`, `DanglingNumberTests` and `CorpusIncrementalTests` hold it; integration: `IncrementalRefereeTests`, the
 pyHanko and `pdfsig` coverage of the signed documents after an update. Not fuzzed.
+
+Known gaps:
+
+- A trailer's `/Prev` or `/XRefStm` written as a reference to a number the file does not define is left out of the
+  numbers named, so a new object may take it. The reader follows such a reference to an integer object's value as the
+  section's offset (`ReadSectionOffset`, `StreamPrevious`): on reopening, a new integer object under that number would be
+  read as the offset — a section looked for there, found or reported missing as any stale `/Prev` is. Counting the number
+  instead would raise where new numbers start to a byte offset, or report it past the window, for a producer's quirk: the
+  tiff2pdf scans of the corpus write a section's offset so ([#662]). Only a hand-made reference near the numbers defined
+  is reached.
 
 ## What holds the defenses
 
@@ -1194,3 +1210,4 @@ before it writes code.
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662

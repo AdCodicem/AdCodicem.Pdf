@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
@@ -12,7 +14,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// The file names a number by defining it — an entry of the index, free ones included —, by a trailer — a reference it holds
-/// but where an offset belongs, <c>/Prev</c> and <c>/XRefStm</c>, or its <c>/Size</c>, one above the numbers it claims —, by a compressed entry's object stream, or by a reference inside an
+/// but where an offset belongs, <c>/Prev</c> and <c>/XRefStm</c>, in a trailer or a cross-reference stream's dictionary, or
+/// its <c>/Size</c>, one above the numbers it claims —, by a compressed entry's object stream, or by a reference inside an
 /// object the index defines, compressed ones included. qpdf's <c>fixDanglingReferences</c> takes the same view: a reference to a number the file lacks reads as
 /// null, and stays so only while nothing takes its number.
 /// </para>
@@ -27,6 +30,13 @@ namespace AdCodicem.Pdf.Documents;
 /// reader's walks, so that the object streams it decodes again count against
 /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which the objects a stream holds read as null for it.
 /// </para>
+/// <para>
+/// A number the file names past a window above the highest number its index defines (<see cref="Ceiling"/>) does not raise
+/// where new numbers start: it is left out, and reported once (<see cref="PdfDiagnosticCodes.ObjectNumberPastIndex"/>), so
+/// that a damaged or hostile file — a trailer's <c>/Size 2147483647</c>, a stray <c>2147483647 0 R</c> — leaves numbers to
+/// give (#662). It is not forgotten: new numbers skip from the least number left out to past the highest
+/// (<see cref="NamedNumbers.Next"/>), so that no number the file names is ever given, whatever the window.
+/// </para>
 /// </remarks>
 internal static class ReferencedNumbers
 {
@@ -34,55 +44,72 @@ internal static class ReferencedNumbers
     private const int InitialRoom = 16;
 
     /// <summary>
-    /// Gives the highest object number <paramref name="reader"/>'s file names — defined, named by a trailer or by a
-    /// reference inside an object it defines —, or 0 for none. The index is read as it stands: the caller settles it first.
+    /// Gives the object numbers <paramref name="reader"/>'s file names — defined, named by a trailer or by a reference inside
+    /// an object it defines —: the highest within the window <see cref="Ceiling"/> gives, 0 for none, and the range those
+    /// past it span. The index is read as it stands: the caller settles it first.
     /// </summary>
     /// <param name="reader">
     /// The file's reader, whose monitor — a save's token, when a save scans; none for <see cref="PdfDocument.AddObject"/> — is
     /// checked before each object is read.
     /// </param>
+    /// <param name="diagnostics">
+    /// The document's record, which takes the report of a number left out (<see cref="PdfDiagnosticCodes.ObjectNumberPastIndex"/>)
+    /// once the scan is whole.
+    /// </param>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// A read reached one of the reader's guards, and the document was opened to throw on one.
     /// </exception>
-    public static long Highest(PdfFileReader reader)
+    public static NamedNumbers Scan(PdfFileReader reader, PdfDiagnostics diagnostics)
     {
+        var index = reader.Index;
+        long defined = 0;
+
+        foreach (var number in index.Numbers)
+        {
+            defined = Math.Max(defined, number);
+        }
+
+        var limit = reader.Guard.Bound(PdfLimit.IndexEntries);
+        var scan = new Count(defined, Ceiling(defined, limit, reader.Source.Length));
         var pending = ArrayPool<PdfObject>.Shared.Rent(InitialRoom);
         reader.BeginWalk("scan for the numbers the file names");
 
         try
         {
-            long highest = Walk(reader.Trailer, trailer: true, ref pending);
+            Walk(reader.Trailer, owner: Count.Trailer, ref scan, ref pending);
             var sections = reader.Structure.Sections;
 
             for (var i = 0; i < sections.Count; i++)
             {
                 if (sections[i].Trailer is { } trailer)
                 {
-                    highest = Math.Max(highest, Walk(trailer, trailer: true, ref pending));
+                    Walk(trailer, owner: Count.Trailer, ref scan, ref pending);
                 }
             }
 
-            var index = reader.Index;
-
             foreach (var number in index.Numbers)
             {
-                highest = Math.Max(highest, number);
-
                 if (index.TryGet(number, out var entry) && entry.Kind != XRefEntryKind.Free)
                 {
                     // A compressed entry names the object stream that holds it, which a damaged index may not define.
                     if (entry.Kind == XRefEntryKind.Compressed)
                     {
-                        highest = Math.Max(highest, entry.ObjectStreamNumber);
+                        scan.Add(entry.ObjectStreamNumber, Count.StreamOf(number));
                     }
 
                     reader.Monitor.Check();
-                    highest = Math.Max(highest, Walk(reader.GetIndexedObject(number), trailer: false, ref pending));
+                    Walk(reader.GetIndexedObject(number), owner: number, ref scan, ref pending);
                 }
             }
 
-            return highest;
+            // Reported once the scan is whole: a scan a guard or a token stopped keeps nothing, and the next one reports.
+            if (scan.LeftOut)
+            {
+                diagnostics.RecordWarning(PdfDiagnosticCodes.ObjectNumberPastIndex, scan.Message(limit, reader.Source.Length));
+            }
+
+            return scan.LeftOut ? new NamedNumbers(scan.Highest, scan.LeastLeftOut, scan.HighestLeftOut) : new NamedNumbers(scan.Highest);
         }
         finally
         {
@@ -92,25 +119,43 @@ internal static class ReferencedNumbers
     }
 
     /// <summary>
-    /// Gives the highest number a reference inside <paramref name="value"/> names — and, of a <paramref name="trailer"/>, its
-    /// <c>/Size</c> less one —, or 0 for none: its containers walked from an array, <paramref name="pending"/>, grown when
-    /// full, never from the stack.
+    /// The highest number the file may name and have it raise where new numbers start: the tighter of
+    /// <paramref name="limit"/>, the document's <see cref="PdfReaderLimits.MaxIndexEntries"/>, above
+    /// <paramref name="defined"/>, the highest number its index defines, and a third of <paramref name="length"/>, the file's.
     /// </summary>
-    private static long Walk(PdfObject value, bool trailer, ref PdfObject[] pending)
+    /// <remarks>
+    /// An internal bound drawn from a guard, and no guard of its own (ADR 34): it bounds nothing read, and only chooses where
+    /// new numbers start, the numbers left out past it being skipped when they come (<see cref="NamedNumbers.Next"/>). A new
+    /// number above it would be one the readers of the output refuse: our own, reopening the file under the same limits, once
+    /// the index takes more numbers than <paramref name="limit"/>; and qpdf, which ignores an object number of a third of the
+    /// output's length or more (<c>QPDF::Objects</c>, "impossibly large" ids: no object takes fewer than three bytes). An update
+    /// only lengthens the file, by more than three bytes a new object, so a new number above one within a third of the input's
+    /// length is still below a third of the output's (#662).
+    /// </remarks>
+    internal static long Ceiling(long defined, int limit, long length) => Math.Min(defined + limit, length / 3);
+
+    /// <summary>
+    /// Counts each number a reference inside <paramref name="value"/> names — and, of a trailer, its <c>/Size</c> less one —
+    /// into <paramref name="scan"/>: its containers walked from an array, <paramref name="pending"/>, grown when full, never
+    /// from the stack. The owner is the object <paramref name="value"/> is, or <see cref="Count.Trailer"/> for a trailer.
+    /// </summary>
+    private static void Walk(PdfObject value, int owner, ref Count scan, ref PdfObject[] pending)
     {
-        long highest = 0;
         var count = 0;
 
-        if (trailer && value is PdfDictionary top)
+        // A trailer's /Prev and /XRefStm, and those of a cross-reference stream's dictionary — the section's trailer, walked
+        // again as the object the index defines —, hold offsets. A reference there is a producer's offset written as a
+        // reference, which the reader follows to an integer object's value; one that names a defined object is counted as
+        // defined, and one that dangles is not counted: its number is a byte offset, which would raise where new numbers
+        // start to that offset, or be reported as past the window, for what is a producer's quirk and no object. The gap
+        // left — a new object taking its number would be read as the offset — is in the threat model.
+        if ((owner == Count.Trailer ? value as PdfDictionary : CrossReferenceStreamDictionary(value)) is { } sectionTrailer)
         {
-            // A trailer's /Prev and /XRefStm are offsets, not objects: a reference an invalid file writes there names no
-            // number — a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R, which a number given above would
-            // put past what qpdf reads (jhove-hul-157).
-            foreach (var (key, entry) in top)
+            foreach (var (key, entry) in sectionTrailer)
             {
                 if (key != PdfName.Prev && key != PdfName.XRefStm)
                 {
-                    Push(entry, ref pending, ref count, ref highest);
+                    Push(entry, owner, ref scan, ref pending, ref count);
                 }
             }
         }
@@ -127,24 +172,24 @@ internal static class ReferencedNumbers
             switch (item)
             {
                 case PdfReference reference:
-                    highest = Math.Max(highest, reference.Id.Number);
+                    scan.Add(reference.Id.Number, owner);
                     break;
                 case PdfArray array:
                     foreach (var element in array)
                     {
-                        Push(element, ref pending, ref count, ref highest);
+                        Push(element, owner, ref scan, ref pending, ref count);
                     }
 
                     break;
                 case PdfDictionary dictionary:
                     foreach (var (_, entry) in dictionary)
                     {
-                        Push(entry, ref pending, ref count, ref highest);
+                        Push(entry, owner, ref scan, ref pending, ref count);
                     }
 
                     break;
                 case PdfStream stream:
-                    Push(stream.Dictionary, ref pending, ref count, ref highest);
+                    Push(stream.Dictionary, owner, ref scan, ref pending, ref count);
                     break;
                 default:
                     break;
@@ -153,24 +198,26 @@ internal static class ReferencedNumbers
 
         // A trailer's /Size claims the numbers below it: one past every object number leaves none to give. A size that is not
         // positive claims none, and less one would wrap past the least long.
-        if (trailer && value is PdfDictionary dictionaryValue && dictionaryValue[PdfName.Size] is PdfInteger { Value: > 0 } size)
+        if (owner == Count.Trailer && value is PdfDictionary dictionaryValue && dictionaryValue[PdfName.Size] is PdfInteger { Value: > 0 } size)
         {
-            highest = Math.Max(highest, size.Value - 1);
+            scan.Add(size.Value - 1, Count.Size);
         }
-
-        return highest;
     }
+
+    /// <summary>Gives the dictionary of <paramref name="value"/> when it is a cross-reference stream, whose dictionary is its section's trailer; null otherwise.</summary>
+    private static PdfDictionary? CrossReferenceStreamDictionary(PdfObject value) =>
+        value is PdfStream stream && stream.Dictionary[PdfName.Type] is PdfName type && type == PdfName.XRef ? stream.Dictionary : null;
 
     /// <summary>
     /// Counts <paramref name="value"/> when it is a reference, and keeps it to walk when it is a container: a scalar holds no
     /// number.
     /// </summary>
-    private static void Push(PdfObject value, ref PdfObject[] pending, ref int count, ref long highest)
+    private static void Push(PdfObject value, int owner, ref Count scan, ref PdfObject[] pending, ref int count)
     {
         switch (value)
         {
             case PdfReference reference:
-                highest = Math.Max(highest, reference.Id.Number);
+                scan.Add(reference.Id.Number, owner);
                 return;
             case PdfArray or PdfDictionary or PdfStream:
                 if (count == pending.Length)
@@ -185,6 +232,83 @@ internal static class ReferencedNumbers
                 return;
             default:
                 return;
+        }
+    }
+
+    /// <summary>
+    /// What the scan has counted: the highest number within its window, and the least and the highest number past it, with
+    /// where the least was named.
+    /// </summary>
+    /// <param name="defined">The highest number the index defines, which counts whatever the window.</param>
+    /// <param name="ceiling">The highest number that counts (<see cref="Ceiling"/>).</param>
+    private struct Count(long defined, long ceiling)
+    {
+        /// <summary>The owner of a value a trailer holds.</summary>
+        public const int Trailer = -1;
+
+        /// <summary>The owner of a trailer's <c>/Size</c> less one.</summary>
+        public const int Size = -2;
+
+        /// <summary>The highest number defined.</summary>
+        private readonly long _defined = defined;
+
+        /// <summary>Where the least number left out was named: an owner, or one of <see cref="StreamOf"/>'s.</summary>
+        private long _leastOwner;
+
+        /// <summary>Gets the highest number counted.</summary>
+        public long Highest { get; private set; } = defined;
+
+        /// <summary>Gets whether a number past the window was left out.</summary>
+        public bool LeftOut { get; private set; }
+
+        /// <summary>Gets the least number left out.</summary>
+        public long LeastLeftOut { get; private set; } = long.MaxValue;
+
+        /// <summary>Gets the highest number left out.</summary>
+        public long HighestLeftOut { get; private set; }
+
+        /// <summary>The owner that stands for the compressed entry of object <paramref name="number"/>, naming its object stream.</summary>
+        public static long StreamOf(int number) => -3L - number;
+
+        /// <summary>Counts <paramref name="number"/>, which <paramref name="owner"/> names, or leaves it out past the window.</summary>
+        public void Add(long number, long owner)
+        {
+            // A number at or below one counted takes nothing: the window may lie below the numbers defined.
+            if (number <= Highest)
+            {
+                return;
+            }
+
+            if (number <= ceiling)
+            {
+                Highest = number;
+                return;
+            }
+
+            LeftOut = true;
+            HighestLeftOut = Math.Max(HighestLeftOut, number);
+
+            if (number < LeastLeftOut)
+            {
+                LeastLeftOut = number;
+                _leastOwner = owner;
+            }
+        }
+
+        /// <summary>Gives the report's message: the least number left out, where it was named, and the highest left out.</summary>
+        public readonly string Message(int limit, long length)
+        {
+            var where = _leastOwner switch
+            {
+                Trailer => "by a reference in a trailer",
+                Size => "by a trailer's /Size",
+                >= 0 => string.Create(CultureInfo.InvariantCulture, $"by a reference inside object {_leastOwner}"),
+                _ => string.Create(CultureInfo.InvariantCulture, $"as the object stream of compressed object {-3L - _leastOwner}"),
+            };
+            var more = HighestLeftOut == LeastLeftOut ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" (the highest left out is {HighestLeftOut})");
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"Object number {LeastLeftOut}, named {where}{more}, lies more than PdfReaderLimits.MaxIndexEntries, {limit}, above the highest number the index defines, {_defined}, or past a third of the file's length, {length}: new objects are numbered from below it, and skip past the highest number left out when they reach it.");
         }
     }
 }

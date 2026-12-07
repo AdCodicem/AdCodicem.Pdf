@@ -107,10 +107,10 @@ public sealed partial class PdfDocument : IDisposable
     private long _nextNumber;
 
     /// <summary>
-    /// The highest object number the file names — defined, named by a trailer or by a reference inside an object it defines
-    /// (<see cref="ReferencedNumbers"/>) —; -1 until <see cref="HighestNamedNumber"/> has scanned it.
+    /// The object numbers the file names — defined, named by a trailer or by a reference inside an object it defines
+    /// (<see cref="ReferencedNumbers"/>) —; null until <see cref="GetNamedNumbers"/> has scanned them.
     /// </summary>
-    private long _highestNamed = -1;
+    private NamedNumbers? _named;
 
     /// <summary>
     /// The trailer <see cref="Trailer"/> gives while the change set sets or removes <c>/Info</c>: the reader's trailer
@@ -752,10 +752,15 @@ public sealed partial class PdfDocument : IDisposable
         ThrowIfInvalidValue(value);
         var changes = StartEdit();
 
+        var named = GetNamedNumbers();
+
         if (_nextNumber == 0)
         {
-            _nextNumber = Math.Max(changes.HighestNumber, HighestNamedNumber()) + 1L;
+            _nextNumber = Math.Max(changes.HighestNumber, named.Highest) + 1L;
         }
+
+        // A number the file names past the window the scan counts in is skipped when it comes, never given (#662).
+        _nextNumber = named.Next(_nextNumber);
 
         if (_nextNumber > int.MaxValue)
         {
@@ -1074,9 +1079,10 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
-    /// Gives the highest object number the file names — defined, named by a trailer or by a reference inside an object it
-    /// defines (<see cref="ReferencedNumbers"/>) —, scanned once, after settling the index, which no rebuild changes after
-    /// (#654): what <see cref="AddObject"/> and an incremental update's own objects are numbered above.
+    /// Gives the object numbers the file names — defined, named by a trailer or by a reference inside an object it defines
+    /// (<see cref="ReferencedNumbers"/>) —, scanned once, after settling the index, which no rebuild changes after (#654):
+    /// what <see cref="AddObject"/> and an incremental update's own objects are numbered above, and the numbers past the
+    /// scan's window they skip (#662).
     /// </summary>
     /// <remarks>
     /// The scan is a read of the file alone, refusing a change made from a callback meanwhile. Canceled, or thrown out of by a
@@ -1086,11 +1092,11 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Settling the index, or a read, reached one of the reader's guards, and the document was opened to throw on one.
     /// </exception>
-    internal long HighestNamedNumber()
+    internal NamedNumbers GetNamedNumbers()
     {
-        if (_highestNamed >= 0)
+        if (_named is { } named)
         {
-            return _highestNamed;
+            return named;
         }
 
         BeginFileRead();
@@ -1098,7 +1104,9 @@ public sealed partial class PdfDocument : IDisposable
         try
         {
             _reader.SettleIndex();
-            return _highestNamed = ReferencedNumbers.Highest(_reader);
+            named = ReferencedNumbers.Scan(_reader, Diagnostics);
+            _named = named;
+            return named;
         }
         finally
         {

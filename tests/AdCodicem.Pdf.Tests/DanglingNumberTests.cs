@@ -328,11 +328,50 @@ public sealed class DanglingNumberTests
     [InlineData("/XRefStm 297298 0 R")]
     public void A_reference_where_a_trailer_holds_an_offset_names_no_number(string entry)
     {
-        // An offset written as a reference, as a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R: a number
-        // given above it would put the object past what qpdf reads.
+        // An offset written as a reference, as a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R: its number
+        // is a byte offset, not an object's.
         using var document = PdfDocument.Open(Small(trailer: entry + " /Info 4 0 R"));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(5);
+    }
+
+    [Theory]
+    [InlineData("/Prev 50 0 R")]
+    [InlineData("/XRefStm 50 0 R")]
+    public void A_reference_where_a_cross_reference_streams_dictionary_holds_an_offset_names_no_number(string entry)
+    {
+        // The stream's dictionary is its section's trailer, walked again as the object the index defines.
+        var file = new MemoryStream();
+        void Write(string text) => file.Write(Encoding.Latin1.GetBytes(text));
+        Write("%PDF-1.5\n");
+        var one = file.Position;
+        Write("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        var two = file.Position;
+        Write("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var three = file.Position;
+        byte[] rows = [0, 0, 0, 255, 1, 0, (byte)one, 0, 1, 0, (byte)two, 0, 1, 0, (byte)three, 0];
+        Write($"3 0 obj\n<< /Type /XRef /Size 4 /W [1 2 1] /Root 1 0 R {entry} /Length {rows.Length} >>\nstream\n");
+        file.Write(rows);
+        Write($"\nendstream\nendobj\nstartxref\n{three}\n%%EOF\n");
+        three.Should().BeLessThan(256, "each offset fits the row's byte");
+        using var document = PdfDocument.Open(file.ToArray());
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(4);
+    }
+
+    [Theory]
+    [InlineData("/Type /XObject /Subtype /Form /Prev 20 0 R")]
+    [InlineData("/Prev 20 0 R")]
+    public void A_prev_in_a_stream_that_is_no_cross_reference_stream_is_named(string dictionary)
+    {
+        // Only a cross-reference stream's dictionary is a section's trailer.
+        using var document = PdfDocument.Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Stream(3, dictionary, "data")
+            .BuildClassic(1));
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
     }
 
     [Fact]
@@ -382,10 +421,11 @@ public sealed class DanglingNumberTests
     }
 
     [Fact]
-    public void A_trailers_size_past_every_object_number_leaves_none_to_give()
+    public void A_change_at_the_last_object_number_leaves_none_to_give()
     {
-        var text = Text(Small()).Replace("/Size 5", "/Size 2147483649", StringComparison.Ordinal);
-        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        // A huge number the file names is left out (#662): only the caller's own can take the last number.
+        using var document = PdfDocument.Open(Small());
+        document.SetObject(new PdfObjectId(int.MaxValue), PdfNull.Instance);
         var value = new PdfDictionary();
         value.Set(PdfName.Get("Extra"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("abc"u8.ToArray())));
         document.SetObject(new PdfObjectId(4), value);

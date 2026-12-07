@@ -274,6 +274,7 @@
               "object.redefined",
               "object.generation-mismatch",
               "object.reference-chain-cut",
+              "object.number-past-index",
               "trailer.root-recovered",
               "trailer.encrypt-invalid",
               "trailer.encrypt-late",
