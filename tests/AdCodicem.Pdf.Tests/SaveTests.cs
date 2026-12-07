@@ -15,6 +15,8 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public sealed class SaveTests
 {
+    private static readonly PdfName Note = PdfName.Get("Note");
+
     private static readonly PdfName Title = PdfName.Get("Title");
     private static readonly PdfName Next = PdfName.Get("Next");
 
@@ -1321,7 +1323,8 @@ public sealed class SaveTests
         document.SetObject(new PdfObjectId(5, 0), PdfString.FromText("changed"));
         document.RemoveObject(new PdfObjectId(4, 0));
         var info = new PdfDictionary();
-        info.Set(Title, PdfString.FromText("After"));
+        // A custom key: an entry with an XMP equivalent would bring a packet in step (Pdf20MetadataTests).
+        info.Set(Note, PdfString.FromText("After"));
         document.SetInfo(info);
         var output = new MemoryStream();
 
@@ -1334,7 +1337,7 @@ public sealed class SaveTests
         TextOf(savedCatalog.Get(PdfName.Get("Added"))).Should().Be("added");
         TextOf(savedCatalog.Get(PdfName.Get("Kept"))).Should().Be("changed");
         savedCatalog.ContainsKey(PdfName.Get("Gone")).Should().BeFalse("a reference to an object removed is a reference to nothing");
-        TextOf(saved.Info!.Get(Title)).Should().Be("After");
+        TextOf(saved.Info!.Get(Note)).Should().Be("After");
         result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteDanglingReference)
             .Which.Message.Should().StartWith("2 references name an object the document does not hold").And.Contain("the first 4 0 R");
         result.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteUnreferencedDropped, "the object removed is the caller's doing, not a rewrite's");

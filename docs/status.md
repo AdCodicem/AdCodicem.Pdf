@@ -57,8 +57,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   version, each developer extension's base version, 2.0 for `ISO_`, 1.5 for a cross-reference stream (slice 4 passes it),
   2.0 for a UTF-8 string among the change set's values —, each raise reported (`write.version-raised`); 1.8 read as 1.7,
   above 2.0 as 2.0, none as 1.7, reported (`write.version-unknown`); `/Extensions` written as read, its model and
-  `Union` internal for M06. The catalog `/Version` of an update waits for slice 6; 2.0 metadata for slice 8. It filed
-  [#630] under M23.
+  `Union` internal for M06. The catalog `/Version` of an update waits for slice 6. It filed [#630] under M23.
   Slice 9's half for saving ([#607]) is done, reviewed, in [#633]: `Save` takes the reporter and the token on a
   stream and a path, and `SaveAsync` on both writes through `WriteAsync` alone — one traversal of `DocumentRewriter` for
   both, over a deferred `PdfWriter` when asynchronous —, checked before each object and each megabyte of a stream's data
@@ -81,7 +80,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `PdfWriter.ForRevision`'s buffer, patchable until committed (ADR 18). An update keeps signatures and refuses none
   (ADR 60 amended). Over the 150 committed documents neither encrypted nor unsupported, qpdf reports nothing it did not
   report on the original, pyHanko gives every signature `ENTIRE_REVISION` and `pdfsig` the same verdicts and ranges
-  (checked here by hand; CI runs the referees).
+  (checked here by hand; CI runs the referees). It filed [#647] under M03: an update raised to 2.0 neither carries
+  `/Info` into XMP nor keeps the two in step in 1.7, as slice 8's full rewrite does.
+  Slice 8, PDF 2.0 output ([#606]), is done for the full rewrite, reviewed, in its pull request: in 2.0 output the
+  entries of `/Info` with an XMP equivalent but the two dates are carried into the catalog's XMP packet — edited in place,
+  or new — and removed from `/Info`, XMP winning a conflict, reported; a packet that does not parse, or declares a
+  document type, leaves `/Info` whole; a PDF/A-1, 2 or 3 claim written in 2.0 is reported lost; in 1.7 output the two
+  forms are brought in step when the change set touches one. The packet is the first XML the library parses
+  (`XmpPacketReader`, `XmlReader` with no document type and no resolver; `docs/threat-model.md`). An update's metadata
+  waits for slice 6. It filed [#643] under M03.
   [#619] is done, reviewed, in [#645]: poppler's and MuPDF's answers carry what they repaired to give them
   (`RefereeAnswer`), a rewrite held to no more repair than its original; Renovate proposes veraPDF's tag and digest.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
@@ -1696,9 +1703,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
 [#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
 [#605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/605
+[#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
+[#643]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/643
 [#630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/630
 [#637]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/637
 [#644]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/644
 [#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#641]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/641
+[#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647

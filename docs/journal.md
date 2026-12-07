@@ -42,8 +42,39 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
     second agent refused as equivalents, a cut chain's row 0 in use and its row at −1 carried into a rebuilt index;
   - 3 classed equivalent, accepted by the second agent: the hybrid stream and the relocated state of the first section,
     which a file not rebuilt never has, and an empty source, which `Open` refuses.
-- **Filed.** Nothing.
+- **Filed.** [#647] under M03: an update raised to 2.0 does not carry `/Info` into XMP, nor keep the two in step in
+  1.7, as slice 8's full rewrite does — found merging with it.
 
+## 2026-12-07 — M03 slice 8: PDF 2.0 output, the metadata in XMP ([#606])
+
+- **Delivered, for the full rewrite.** In 2.0 output `/Title`, `/Author`, `/Subject`, `/Keywords`, `/Creator`,
+  `/Producer` and `/Trapped` go into the catalog's XMP packet and leave `/Info` (`write.metadata-moved-to-xmp`); the
+  dates stay, the packet given those it lacks; XMP wins a conflict (`write.metadata-conflict`); a packet that does not
+  parse, declares a document type or does not decode whole leaves `/Info` whole (`write.metadata-not-moved`); a PDF/A-1,
+  2 or 3 claim in 2.0 is `write.conformance-lost`, read through slice 4's `PdfAClaim`. In 1.7 output the two forms are
+  brought in step when the change set touches one (`write.metadata-synchronized`).
+- **How.** `MetadataPlanner` works out the plan before the first object; `XmpPacketReader` (`XmlReader`, no document
+  type, no resolver) records each property's value and place by offsets from the reader's lines and columns;
+  `XmpPacketWriter` edits the packet in place — places cut out, one description inserted before `</rdf:RDF>`, in its own
+  encoding — or writes a new one with 2 KB of padding and nothing invented. The packet added to a catalog takes the number
+  a re-save gives it, so a 2.0 save is a fixed point.
+- **Chosen without asking.** In 2.0, an `/Info` entry the caller changed — another value than the file's — over a
+  packet they did not touch leads it; an empty text is never carried, and clears the packet's value only where the caller
+  emptied the entry; an `/Info` left with nothing is not written; a replaced `/Info` is an object of its own, so an `/Info`
+  naming a page leaves the page whole; an entry one form lacks is given to it, none removed.
+- **Proved.** `Pdf20MetadataTests` (each property and conflict, the hostile packets, date edges, producer shapes:
+  LibreOffice's `Z'`, FOP's simple-text title, Quartz's indirect values), `CorpusVersionTests` (every rewritable document
+  in 2.0, a fixed point); referees `Pdf20MetadataRefereeTests` (pikepdf), `Pdf20RewriteRefereeTests` (`qpdf --check`),
+  `Pdf20VeraPdfRefereeTests` (the PDF/A-4 fixture, 2.0 to 2.0).
+- **Review** (ADR 54): five rounds. Round 1: two blockers (quadratic time on a hostile packet; `DateTime` overflow in a
+  date comparison), a major (LibreOffice dates refused); rounds 2 to 4 each a major in the empty-entry and leading rules,
+  settled per entry against the file's values; round 5 none. Main merged twice (slices 9 and 4).
+- **Mutation** (ADR 53): 108 mutants over the defenses added (XML settings, strict decoders, the walk's loops and
+  scans, `IsRepresentable`, the dates' ranges, the decode refusal): 40 killed as the tests stood, 44 by tests added, 19
+  equivalent — each reason checked by a second agent —, 4 not compiled and replaced, 1 surviving (the guard-cut flag of
+  the decode refusal), filed in [#643].
+- **Filed.** [#643] under M03: the packet side's per-entry rule, a removal given back in 1.7 (a question for the
+  maintainer), dates compared as text, one decode of the packet.
 ## 2026-12-07 — M03 debt: the referees' repairs read, veraPDF's image under Renovate ([#619], [#645])
 
 - **Delivered.** `PopplerReferee` and `MutoolReferee` return a `RefereeAnswer<T>`: the answer and the lines poppler
@@ -3270,3 +3301,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
 [#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
+[#643]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/643
+[#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
+[#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647

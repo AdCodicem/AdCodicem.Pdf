@@ -1,0 +1,474 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.IO.Filters;
+using AdCodicem.Pdf.Metadata;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Works out what a full rewrite writes of the document's two forms of metadata — the document information dictionary and
+/// the XMP packet of the catalog's <c>/Metadata</c> — for the nine entries the dictionary has an XMP equivalent for (ADR 40;
+/// M03, *PDF 2.0 output*).
+/// </summary>
+/// <remarks>
+/// <para>
+/// In <b>PDF 2.0 output</b>, which deprecates every entry of the dictionary but the two dates, the seven others are carried
+/// into the packet and removed from the dictionary; the dates stay, and the packet is given those it lacks. XMP is
+/// authoritative: a value the packet holds that differs from the dictionary's wins, and the difference is reported — the
+/// dictionary's date taking the packet's. The one exception is an entry the caller changed in the dictionary over a packet
+/// they did not touch: its value — other than the one the file held — is the newer, and the packet takes it, as 1.7 output
+/// brings it in step. A dictionary left with
+/// nothing is not written. A document claiming PDF/A-1, 2 or 3, which those parts write in a 1.n file, loses its claim.
+/// </para>
+/// <para>
+/// In <b>1.7 output</b> — any version below 2.0 — nothing changes unless the change set touches one of the two forms: then
+/// the other is brought in step for the nine entries, the packet winning where the caller touched it, the dictionary's
+/// entries the caller changed — given a value other than the file's — where they touched the dictionary alone. An entry one form lacks is given to it; none is removed. A round trip touches neither, and a file
+/// whose two forms disagree keeps its disagreement.
+/// </para>
+/// <para>
+/// A packet that does not parse — not well-formed, a document type declared, not text in its encoding, no <c>rdf:RDF</c>
+/// to add to — changes nothing: the dictionary keeps its entries, reported (<see cref="PdfDiagnosticCodes.WriteMetadataNotMoved"/>).
+/// So does an entry that holds no value of its kind, or text XML cannot hold. A document without a packet is given one when
+/// there is something to put in it, its stream uncompressed, as PDF/A asks.
+/// </para>
+/// </remarks>
+internal static class MetadataPlanner
+{
+    private static readonly PdfName MetadataType = PdfName.Get("Metadata");
+    private static readonly PdfName Xml = PdfName.Get("XML");
+
+    /// <summary>The stream entries a packet written by the library does not keep: it is written uncompressed, in the file.</summary>
+    private static readonly PdfName[] StreamEntriesDropped =
+        [PdfName.Length, PdfName.Filter, PdfName.DecodeParms, PdfName.Get("DL"), PdfName.Get("F"), PdfName.Get("FFilter"), PdfName.Get("FDecodeParms")];
+
+    /// <summary>Works out the plan for a full rewrite of <paramref name="document"/> in <paramref name="version"/>, reporting into <paramref name="diagnostics"/>.</summary>
+    /// <param name="document">The document saved.</param>
+    /// <param name="version">The version written, ten times its value.</param>
+    /// <param name="diagnostics">The save's own record.</param>
+    public static MetadataPlan Plan(PdfDocument document, int version, PdfDiagnostics diagnostics)
+    {
+        var pdf20 = version >= PdfVersionRequirements.Latest;
+        var trailer = document.Trailer;
+        var catalog = document.Catalog!;
+        var changes = document.Changes;
+
+        var infoTouched = changes is not null
+            && (changes.InfoChanged || (trailer.GetRaw(PdfName.Info) is PdfReference info && changes.TryGet(info.Id.Number, out _)));
+        var metadataEntry = catalog.GetRaw(PdfName.Metadata);
+        var xmpTouched = changes is not null
+            && (metadataEntry is PdfReference metadata
+                ? changes.TryGet(metadata.Id.Number, out _)
+                : metadataEntry is PdfStream && trailer.GetRaw(PdfName.Root) is PdfReference root && changes.TryGet(root.Id.Number, out _));
+
+        if (!pdf20 && !infoTouched && !xmpTouched)
+        {
+            return MetadataPlan.None;
+        }
+
+        // The claim is read as the save's cross-reference output reads it (PdfAClaim), in a packet that does not parse too.
+        if (pdf20 && PdfAClaim.Part(catalog) is var part and >= 1 and <= 3)
+        {
+            diagnostics.Add(
+                PdfDiagnosticSeverity.ConformanceLoss,
+                PdfDiagnosticCodes.WriteConformanceLost,
+                string.Create(CultureInfo.InvariantCulture, $"The document claims PDF/A-{part}, whose files are PDF 1.n: written in 2.0, as asked, it no longer conforms, though its metadata still makes the claim."));
+        }
+
+        // An /Info that names the catalog, as only a damaged file has it, is no information dictionary to trim: the catalog
+        // would be written as the trimmed copy (PdfDocument.SetInfo refuses it alike).
+        var infoDictionary = trailer.GetRaw(PdfName.Info) is PdfReference infoReference && trailer.GetRaw(PdfName.Root) is PdfReference rootReference
+            && infoReference.Id.Number == rootReference.Id.Number
+                ? null
+                : trailer.Get(PdfName.Info) as PdfDictionary;
+        var stream = metadataEntry.Resolved() as PdfStream;
+        XmpPacket? packet = null;
+
+        if (stream is not null)
+        {
+            // A packet whose data does not decode whole — a filter failed, left it encoded or a guard cut it — may read as
+            // well-formed and lack its end: it is not edited.
+            var decoding = new PdfDiagnostics();
+            var bytes = PdfFilterPipeline.Decode(stream, decoding, out var leftEncoded, out var cutByGuard);
+            var reason = "its data does not decode whole";
+            packet = leftEncoded || cutByGuard || Faulted(decoding) ? null : XmpPacketReader.Read(bytes.Span, out reason);
+
+            if (packet is null)
+            {
+                ReportUnread(infoDictionary, pdf20, reason, diagnostics);
+                return MetadataPlan.None;
+            }
+        }
+
+        // The file's own /Info, the change set left aside, tells an entry the caller changed from one they carried over.
+        // Each entry's value is read now, the change set aside: one the caller set again unchanged — a dictionary cloned and
+        // edited elsewhere — is no change of theirs, and a reference in it would read the change set's object later.
+        var fileValues = new string?[XmpPropertyInfo.All.Count];
+
+        if (infoTouched)
+        {
+            document.BeginFileRead();
+
+            try
+            {
+                var fileInfo = document.Trailer.Get(PdfName.Info) as PdfDictionary;
+
+                foreach (var property in XmpPropertyInfo.All)
+                {
+                    fileValues[(int)property.Property] = fileInfo.Get(property.Key) is { } value && TryReadInfo(property, value, out var text, out _) ? text : null;
+                }
+            }
+            finally
+            {
+                document.EndFileRead();
+            }
+        }
+
+        var state = new State(pdf20, infoTouched && !xmpTouched, xmpTouched && !infoTouched, infoDictionary, fileValues, packet);
+
+        foreach (var property in XmpPropertyInfo.All)
+        {
+            state.Settle(property);
+        }
+
+        return state.Finish(stream, metadataEntry, diagnostics);
+    }
+
+    /// <summary>
+    /// Whether decoding reported a fault in the data — a warning or worse —, not a repair of data that decoded whole, such as
+    /// a Flate stream with no checksum.
+    /// </summary>
+    private static bool Faulted(PdfDiagnostics decoding)
+    {
+        foreach (var diagnostic in decoding)
+        {
+            if (diagnostic.Severity >= PdfDiagnosticSeverity.Warning)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Reports a packet that does not parse, which leaves the dictionary as it is.</summary>
+    private static void ReportUnread(PdfDictionary? info, bool pdf20, string reason, PdfDiagnostics diagnostics)
+    {
+        var keys = new List<string>();
+
+        foreach (var property in XmpPropertyInfo.All)
+        {
+            if (info?.ContainsKey(property.Key) == true && (!pdf20 || !property.StaysInInfo))
+            {
+                keys.Add($"/{property.Key.Value}");
+            }
+        }
+
+        if (keys.Count == 0 && pdf20)
+        {
+            return;
+        }
+
+        diagnostics.Warn(
+            PdfDiagnosticCodes.WriteMetadataNotMoved,
+            pdf20
+                ? $"The packet of the catalog's /Metadata cannot be added to — {reason} —: /Info keeps {string.Join(", ", keys)}, which PDF 2.0 deprecates, rather than lose them."
+                : $"The packet of the catalog's /Metadata cannot be added to — {reason} —: the edited metadata was not brought in step with the other form.");
+    }
+
+    /// <summary>The value an entry of the dictionary holds, as its XMP property would: text, a name's text, a date.</summary>
+    private static bool TryReadInfo(XmpPropertyInfo property, PdfObject value, out string text, out MetadataDate date)
+    {
+        date = default;
+        text = string.Empty;
+
+        switch (property.Property, value)
+        {
+            case (XmpProperty.Trapped, PdfName { Value: "True" or "False" or "Unknown" } name):
+                text = name.Value;
+                return true;
+            case (XmpProperty.Trapped, PdfBoolean boolean):
+                // PDF 1.3 wrote /Trapped as a boolean.
+                text = boolean.Value ? "True" : "False";
+                return true;
+            case (XmpProperty.Trapped, _):
+                return false;
+            case (_, PdfString pdfString) when property.Form == XmpValueForm.Date:
+                text = pdfString.ToText();
+                return MetadataDate.TryParsePdf(text, out date);
+            case (_, PdfString pdfString):
+                text = pdfString.ToText();
+                return XmpPacketWriter.IsRepresentable(text);
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>The value the dictionary is given for an XMP property's <paramref name="text"/>, or null when it holds none of its kind.</summary>
+    private static PdfObject? InfoValue(XmpPropertyInfo property, string text) => property.Property switch
+    {
+        XmpProperty.Trapped => text.Trim() is "True" or "False" or "Unknown" ? PdfName.Get(text.Trim()) : null,
+        _ when property.Form == XmpValueForm.Date => MetadataDate.TryParseXmp(text.Trim(), out var date) ? PdfString.FromText(date.ToPdf()) : null,
+        _ => PdfString.FromText(text),
+    };
+
+    /// <summary>The settling of each entry, and what it leaves to write.</summary>
+    private sealed class State(bool pdf20, bool infoLeads, bool xmpLeads, PdfDictionary? info, string?[] fileValues, XmpPacket? packet)
+    {
+        private readonly List<KeyValuePair<XmpPropertyInfo, string>> _added = [];
+        private readonly List<XmpSpan> _removed = [];
+        private readonly Dictionary<PdfName, PdfObject?> _infoChanges = [];
+        private readonly List<string> _moved = [];
+        private readonly List<string> _emptied = [];
+        private readonly List<string> _synchronized = [];
+        private readonly List<string> _notMoved = [];
+        private readonly List<string> _conflicts = [];
+
+        public void Settle(XmpPropertyInfo property)
+        {
+            var key = $"/{property.Key.Value}";
+            var raw = info.Get(property.Key);
+            var inInfo = raw is not null && raw is not PdfNull;
+            var readable = TryReadInfo(property, raw ?? PdfNull.Instance, out var infoText, out var infoDate);
+
+            if (inInfo && !readable)
+            {
+                // An entry that holds no value of its kind, or text XML cannot hold, stays where it is.
+                _notMoved.Add(key);
+                return;
+            }
+
+            var inXmp = packet?.Has(property.Property) == true;
+            var xmpText = packet?.ValueOf(property.Property);
+            var xmpDate = default(MetadataDate);
+            var xmpReadable = xmpText is not null && (property.Form != XmpValueForm.Date || MetadataDate.TryParseXmp(xmpText.Trim(), out xmpDate));
+            var equal = inInfo && xmpReadable && (property.Form == XmpValueForm.Date ? infoDate.SameMoment(xmpDate) : infoText == xmpText);
+            var drop = pdf20 && !property.StaysInInfo;
+
+            // An empty text carries nothing, which XMP readers read as no value: it is never added to the packet.
+            var empty = inInfo && infoText.Length == 0 && property.Form != XmpValueForm.Date;
+
+            // The caller changed this entry: /Info leads, and its value is not the one the file held.
+            var changed = infoLeads && fileValues[(int)property.Property] != infoText;
+
+            if (inInfo && (changed || !inXmp))
+            {
+                // The packet takes the dictionary's value: it lacks it, or the caller changed this entry over a packet left alone. An empty
+                // text the caller set — one the file's /Info did not hold — clears the packet's value, as it is how a caller
+                // clears an entry; one carried over from the file changes nothing.
+                var cleared = empty && changed;
+                var spans = !empty || cleared ? packet?.SpansOf(property.Property) ?? [] : [];
+
+                if (!equal && (!empty || spans.Count > 0))
+                {
+                    foreach (var span in spans)
+                    {
+                        _removed.Add(span);
+                    }
+
+                    if (!empty)
+                    {
+                        _added.Add(new(property, property.Form == XmpValueForm.Date ? infoDate.ToXmp() : infoText));
+                    }
+
+                    if (!pdf20 || property.StaysInInfo || changed)
+                    {
+                        _synchronized.Add(empty ? $"{property.QualifiedName} cleared as {key} is" : $"{key} to {property.QualifiedName}");
+                    }
+                }
+
+                Drop(property, key, drop, carried: !empty);
+                return;
+            }
+
+            if (inInfo && xmpLeads)
+            {
+                // The caller changed the packet alone: the dictionary takes its values.
+                if (!equal)
+                {
+                    SetInfoFromXmp(property, key, xmpReadable ? xmpText : null, drop);
+                }
+
+                Drop(property, key, drop, carried: !empty);
+                return;
+            }
+
+            if (inInfo)
+            {
+                // The packet holds the property, and wins: an empty text, which holds no value, is no conflict.
+                if (!equal)
+                {
+                    if (!empty)
+                    {
+                        _conflicts.Add(xmpReadable
+                            ? $"{key} differs from {property.QualifiedName}"
+                            : $"{key} differs from {property.QualifiedName}, held in a form the library does not read");
+                    }
+
+                    SetInfoFromXmp(property, key, xmpReadable ? xmpText : null, drop);
+                }
+
+                Drop(property, key, drop, carried: !empty);
+                return;
+            }
+
+            if (inXmp && xmpReadable && !pdf20)
+            {
+                // In 1.7 output, the dictionary lacks the entry the packet holds: it is given it.
+                SetInfoFromXmp(property, key, xmpText, drop: false);
+            }
+        }
+
+        private void Drop(XmpPropertyInfo property, string key, bool drop, bool carried)
+        {
+            if (drop)
+            {
+                _infoChanges[property.Key] = null;
+                (carried ? _moved : _emptied).Add(key);
+            }
+        }
+
+        private void SetInfoFromXmp(XmpPropertyInfo property, string key, string? text, bool drop)
+        {
+            if (drop || text is null)
+            {
+                return;
+            }
+
+            if (InfoValue(property, text) is { } value)
+            {
+                _infoChanges[property.Key] = value;
+                _synchronized.Add($"{property.QualifiedName} to {key}");
+            }
+            else
+            {
+                _notMoved.Add(property.QualifiedName);
+            }
+        }
+
+        public MetadataPlan Finish(PdfStream? stream, PdfObject? metadataEntry, PdfDiagnostics diagnostics)
+        {
+            Report(diagnostics);
+
+            var infoReplaced = _infoChanges.Count > 0;
+            PdfDictionary? newInfo = null;
+            var unwritten = new HashSet<int>(SeededComparer.Instance);
+
+            foreach (var (key, _) in _infoChanges)
+            {
+                if (info.GetRaw(key) is PdfReference value)
+                {
+                    _ = unwritten.Add(value.Id.Number);
+                }
+            }
+
+            if (infoReplaced)
+            {
+                newInfo = new PdfDictionary();
+
+                if (info is not null)
+                {
+                    foreach (var (key, value) in info)
+                    {
+                        if (!_infoChanges.ContainsKey(key))
+                        {
+                            newInfo.Set(key, value);
+                        }
+                    }
+                }
+
+                foreach (var (key, value) in _infoChanges)
+                {
+                    if (value is not null)
+                    {
+                        newInfo.Set(key, value);
+                    }
+                }
+
+                // A dictionary left with nothing is no dictionary to write: PDF 2.0 needs none.
+                newInfo = newInfo.Count > 0 ? newInfo : null;
+            }
+
+            if (_added.Count == 0 && _removed.Count == 0)
+            {
+                return infoReplaced ? new MetadataPlan(true, newInfo, null, default, unwritten) : MetadataPlan.None;
+            }
+
+            _added.Sort(static (left, right) => left.Key.Property.CompareTo(right.Key.Property));
+            var bytes = packet is null ? XmpPacketWriter.Create(_added) : XmpPacketWriter.Edit(packet, _removed, _added);
+            var dictionary = new PdfDictionary();
+
+            if (stream is not null)
+            {
+                foreach (var (key, value) in stream.Dictionary)
+                {
+                    if (Array.IndexOf(StreamEntriesDropped, key) < 0)
+                    {
+                        dictionary.Set(key, value);
+                    }
+                }
+            }
+
+            dictionary.Set(PdfName.Type, MetadataType);
+            dictionary.Set(PdfName.Subtype, Xml);
+            var target = stream is not null && metadataEntry is PdfReference reference ? reference.Id : default;
+
+            if (stream?.Dictionary.GetRaw(PdfName.Length) is PdfReference length)
+            {
+                _ = unwritten.Add(length.Id.Number);
+            }
+
+            return new MetadataPlan(infoReplaced, newInfo, new PdfStream(dictionary, PdfStreamData.FromMemory(bytes)), target, unwritten);
+        }
+
+        private void Report(PdfDiagnostics diagnostics)
+        {
+            if (_emptied.Count > 0)
+            {
+                diagnostics.Add(
+                    PdfDiagnosticSeverity.Information,
+                    PdfDiagnosticCodes.WriteMetadataMovedToXmp,
+                    $"PDF 2.0 deprecates {List(_emptied)} in /Info, which {(_emptied.Count == 1 ? "holds" : "hold")} an empty text, which carries nothing: {(_emptied.Count == 1 ? "it was" : "they were")} removed from /Info.");
+            }
+
+            if (_moved.Count > 0)
+            {
+                diagnostics.Add(
+                    PdfDiagnosticSeverity.Information,
+                    PdfDiagnosticCodes.WriteMetadataMovedToXmp,
+                    $"PDF 2.0 deprecates {List(_moved)} in /Info: {(_moved.Count == 1 ? "it was" : "they were")} carried into the XMP metadata, and removed from /Info.");
+            }
+
+            foreach (var conflict in _conflicts)
+            {
+                diagnostics.Warn(
+                    PdfDiagnosticCodes.WriteMetadataConflict,
+                    $"{conflict}: the XMP metadata, which is authoritative, was kept{(pdf20 ? string.Empty : ", and /Info given its value where it could hold it")}.");
+            }
+
+            if (_synchronized.Count > 0)
+            {
+                diagnostics.Add(
+                    PdfDiagnosticSeverity.Information,
+                    PdfDiagnosticCodes.WriteMetadataSynchronized,
+                    $"The metadata was brought in step with the other form: {List(_synchronized)}.");
+            }
+
+            if (_notMoved.Count > 0)
+            {
+                diagnostics.Warn(
+                    PdfDiagnosticCodes.WriteMetadataNotMoved,
+                    $"{List(_notMoved)} {(_notMoved.Count == 1 ? "holds" : "hold")} no value of {(_notMoved.Count == 1 ? "its" : "their")} kind, or text XML cannot hold: {(_notMoved.Count == 1 ? "it was" : "they were")} left where {(_notMoved.Count == 1 ? "it stands" : "they stand")}.");
+            }
+        }
+
+        private static string List(List<string> items) => items.Count switch
+        {
+            1 => items[0],
+            _ => string.Create(CultureInfo.InvariantCulture, $"{string.Join(", ", items.GetRange(0, items.Count - 1))} and {items[^1]}"),
+        };
+    }
+}

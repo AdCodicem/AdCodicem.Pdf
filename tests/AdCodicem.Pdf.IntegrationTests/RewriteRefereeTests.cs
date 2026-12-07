@@ -162,20 +162,20 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     }
 
     /// <summary>qpdf's exit codes in order of severity: 0 clean, 3 warnings, 2 errors.</summary>
-    private static int Rank(long? exitCode) => exitCode switch
+    internal static int Rank(long? exitCode) => exitCode switch
     {
         0 => 0,
         3 => 1,
         _ => 2,
     };
 
-    private static int Warnings(string said) => WarningLine().Count(said);
+    internal static int Warnings(string said) => WarningLine().Count(said);
 
     [GeneratedRegex("WARNING", RegexOptions.CultureInvariant)]
     private static partial Regex WarningLine();
 
     [GeneratedRegex("xref|reconstruct|damaged|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex StructuralComplaint();
+    internal static partial Regex StructuralComplaint();
 
     /// <summary>What poppler and MuPDF say when they rebuild a table or look for a trailer — <c>Couldn't read xref
     /// table</c>, <c>try to reconstruct</c>, <c>trying to repair broken xref</c>, <c>cannot find startxref</c>. poppler's

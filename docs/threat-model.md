@@ -94,10 +94,11 @@ Where a byte from outside the caller's code enters today:
 | The file source | `PdfDocument.Open(string)`, `Open(ReadOnlyMemory<byte>)`, `Open(Stream)`, `OpenAsync(Stream)`, `Open(PdfFileSource, PdfReaderOptions?, bool)` | Every byte of the file, read lazily through windows; a stream other than a `MemoryStream` that lends its buffer copied into memory first, `OpenAsync` through `ReadAsync` alone, under the caller's token ([ADR 61](adr/0061-long-operations-take-a-token-and-report-their-progress.md)): no bound beyond what an array holds, the caller's stream being the caller's choice, as for `Open(Stream)` |
 | What the reader derives | `GetObject`, `PdfReference.Resolve`, the `PdfObjectExtensions` accessors, `Trailer`, `Catalog`, `ObjectNumbers`, `PdfStream.GetRawBytes`, `Decode` | Values the file chose, handed to the caller's code. A later read that rebuilds the index changes what the next call gives, never what a call gave before it or gives after it; only a caller's own `PdfFileSource`, asking from inside the rebuilding read, can take a trailer the rebuild still changes ([#167]); a rebuild the source fails, in its scan or its finish, is run again by the next read or validation, and the calls between give the unfinished rebuild's index and trailer, and `Catalog` reads that trailer's `/Root`, which need not name a catalog |
 | Messages | `PdfDiagnostic.Message` and `ToString`, `PdfValidationFinding.Message` and `ToString`; the `ToString` of the objects a document hands out — `PdfName`, `PdfDictionary`, `PdfStream`, `PdfString`, `PdfReal` | Text that quotes names and keywords from the file, escaped and cut; a string's text, escaped and cut; a real's shortest decimal |
+| A save's metadata | `PdfDocument.Save`, in PDF 2.0 output or when the change set touches `/Info` or the metadata stream | The catalog's XMP packet, decoded under the stream guards and parsed as XML with no document type, no resolver and no entity ([*Rewriting a document*](#rewriting-a-document)); values carried between it and `/Info`, escaped one way and encoded through `PdfString.FromText` the other |
 | The validator | `PdfValidator.Validate` | The same document, plus bytes the validator reads itself: the file's tail, each entry's header read as a load reads it, object stream headers, and each member whose bytes hold `stream`, parsed as a load parses it |
 
 Every surface still to come adds a boundary of its own: HTML, CSS and template data, the resource loader, font
-programs, image files, content streams, XML, encryption, signatures and the network, DOCX packages and e-mail.
+programs, image files, content streams, XML other than XMP, encryption, signatures and the network, DOCX packages and e-mail.
 *Surfaces still to come* lists each one.
 
 ## Defenses every surface shares
@@ -719,6 +720,21 @@ reaches it.
   recursed into, an entry of another shape ignored and written as read; and the change set's values, the caller's, walked
   with a stack and a visited set by identity, references not followed. `OutputVersionTests`, `DeveloperExtensionsTests`
   and `CorpusVersionTests` hold it; not fuzzed.
+- **The XMP packet a save reads is XML from the file** (`XmpPacketReader`), the first the library parses: the metadata
+  stream of the catalog's `/Metadata`, decoded under `PdfReaderLimits.MaxDecodedStreamLength` (a guard,
+  `limit.decoded-stream`), which bounds its text, read whenever a save writes PDF 2.0 or the change set touches either
+  form of metadata (`MetadataPlanner`). `XmlReader` reads it with a document type declaration refused
+  (`DtdProcessing.Prohibit`), no resolver and no more characters than the text holds, so no entity is declared, none
+  expanded and nothing fetched: a billion-laughs packet and one naming an external entity are malformed before their
+  first entity, as is one that is not text in the encoding its byte order mark announces (a decoder that throws on an
+  invalid sequence). A packet that does not parse changes nothing — `/Info` keeps its entries, reported
+  (`write.metadata-not-moved`) —, never a crash. Its walk is a loop over the reader's nodes, a property's content read
+  through its end tag by depth counts, no recursion, its text and items held only for the nine properties; the places
+  it records — offsets from the reader's lines and columns — are bounded by the text, and an edited packet is the text
+  with those places cut out and one description inserted, in the packet's own encoding. Text from `/Info` goes in
+  escaped, a value XML cannot hold left in `/Info` (`XmpPacketWriter.IsRepresentable`); a value from XMP goes into
+  `/Info` through `PdfString.FromText`, a date through a parser of fixed fields. `Pdf20MetadataTests` holds each, the
+  hostile packets among them, and `CorpusVersionTests` every corpus document written in 2.0; not fuzzed.
 - **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
   place once whole; a failure deletes it and leaves the target as it was. A path naming the file the document reads is
   refused; another spelling of it — a link — is not seen, and the move replaces the name, not the file the reader holds
@@ -856,7 +872,7 @@ before it writes code.
 
 | Surface | Opens in | Decided by | What the specifications decide, and what they leave open |
 |---|---|---|---|
-| XMP packets: the metadata a 2.0 save moves, M14's model | [M02] slice 5 ([#61]), [M03] slice 8, [M14] | ADR 34 | A save's PDF/A claim is scanned as bytes, with no parser (*Rewriting a document*, M03 slice 4). The first XML parser must adopt: DTDs prohibited, no resolver, iterative, size under the stream's guard, billion-laughs and external-entity packets read as malformed. |
+| XMP packets: M14's model | [M14] | ADR 34 | M03's parser and its settings (*Rewriting a document*: no document type, no resolver, iterative, the stream's guard) are the ones the model adopts; a save's PDF/A claim is scanned as bytes (M03 slice 4). |
 | The writer: the incremental copy | [M03] | ADR 6, 13, 18 | Nesting, offsets, recovered values, object streams, cross-reference streams and the files a save writes are *The writer*'s (slices 1 to 4). An update copies the original's bytes as they are, under the source's guards. `OpenAsync(Stream)` buffers a non-seekable stream whole, with no bound stated. |
 | Revisions and signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Byte ranges checked against the file before use, none sizing an allocation; a revision opened on a slice that ends at its end; iterative walks. |
 | Repair | [M05] | ADR 22 | Hostile documents end in a report or a typed exception within time and allocation budgets. No bounds table yet. |
