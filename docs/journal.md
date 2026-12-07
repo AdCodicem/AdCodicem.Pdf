@@ -21,7 +21,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   and a left-out one just past it let the first new number take the left-out one, the #654 defect again; fixed by the
   skipped range, which makes the window only choose where numbering starts. Round 2: no blocker, no major; two nits on
   the texts, fixed.
-- **Mutation** (ADR 53): see the pull request.
+- **Mutation** (ADR 53): 26 mutants over the window, the range, the skip and the report; 25 killed — three by tests
+  added for them (a number the index defines past the window, the least name kept, a number above the range) —, one
+  equivalent, the range's default start, checked by a second agent.
 - **Corpus.** 403 documents scanned, none refused: two remote jhove-hul-157 scans name a number past the window, their
   trailer's `/Prev N 0 R`, which #653 stops counting; the largest gap still inside it is 245.
 - **Proved.** `NamedNumberBoundTests` (each huge source, update and rewrite reopened, the window's edges, the adjacent
