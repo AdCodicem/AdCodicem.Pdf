@@ -83,7 +83,7 @@ built and equal by value.
 | A reference to an object the document does not hold — the file does not define it, or the change set removed it or holds it under another generation —, or one built with no source, which reads as null: the dictionary entry that holds it is left out, an array's element or an object's value written `null` | `write.dangling-reference` |
 | A linearized file's linearization: the file written is not linearized | `write.linearization-dropped` |
 | Each signature, when `AllowInvalidatingSignatures` lets the rewrite break them | `write.signature-invalidated` |
-| A PDF/A-1 claim, when the options ask for a cross-reference stream or object streams | `write.conformance-lost` |
+| A PDF/A-1 claim, when the options ask for a cross-reference stream, object streams with it or not | `write.conformance-lost` |
 
 A stream an invalid file holds directly, inside an array or a dictionary, is written as an object of its own, right after
 the object that holds it, and referred to where it stood ([#613](https://github.com/AdCodicem/AdCodicem.Pdf/issues/613));

@@ -30,6 +30,23 @@ public sealed class ObjectStreamGroupTests
     }
 
     [Fact]
+    public void Memory_and_span_give_the_same_room_after_what_the_group_holds()
+    {
+        using var group = new ObjectStreamGroup();
+        "ab"u8.CopyTo(group.GetMemory(2).Span);
+        group.Advance(2);
+
+        var room = group.GetMemory(100_000);
+        room.Length.Should().BeGreaterThanOrEqualTo(100_000);
+        room.Span[0] = (byte)'c';
+        group.Advance(1);
+
+        group.From(0).ToArray().Should().Equal("abc"u8.ToArray());
+        FluentActions.Invoking(() => group.Advance(-1)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => group.GetSpan(-1)).Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
     public void A_buffer_of_a_groups_size_is_kept()
     {
         using var group = new ObjectStreamGroup();

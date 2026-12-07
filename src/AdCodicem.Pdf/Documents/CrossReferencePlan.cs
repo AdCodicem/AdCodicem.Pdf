@@ -70,14 +70,10 @@ internal readonly record struct CrossReferencePlan(bool Stream, bool ObjectStrea
             _ => stream && !claimsPdfA1,
         };
 
-        if (claimsPdfA1 && (stream || objectStreams))
+        // Object streams come only with a cross-reference stream, which Check made sure of.
+        if (claimsPdfA1 && stream)
         {
-            var what = (stream, objectStreams) switch
-            {
-                (true, true) => "a cross-reference stream and object streams",
-                (true, false) => "a cross-reference stream",
-                _ => "object streams",
-            };
+            var what = objectStreams ? "a cross-reference stream and object streams" : "a cross-reference stream";
             diagnostics.Add(
                 PdfDiagnosticSeverity.ConformanceLoss,
                 PdfDiagnosticCodes.WriteConformanceLost,

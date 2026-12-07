@@ -33,5 +33,21 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
 
         result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse($"the default options keep the claim of {file}");
         (await _veraPdf.VerdictAsync(written)).Should().Be(new VeraPdfVerdict(entry.Expect.ClaimsConformance!, true), $"veraPDF upholds the claim of {file} rewritten");
+
+        if (entry.Expect.ClaimsConformance!.StartsWith("PDF/A-1", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        // Parts 2 to 4 admit cross-reference streams and object streams: written with them, the claim holds as well.
+        var streams = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"verapdf-streams-{file.Replace('/', '_')}"));
+
+        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
+        {
+            result = document.Save(streams, new PdfSaveOptions { AllowInvalidatingSignatures = true, CrossReference = PdfCrossReferenceFormat.Stream, ObjectStreams = PdfObjectStreamMode.Generate });
+        }
+
+        result.Diagnostics.Contains(Diagnostics.PdfDiagnosticCodes.WriteConformanceLost).Should().BeFalse();
+        (await _veraPdf.VerdictAsync(streams)).Should().Be(new VeraPdfVerdict(entry.Expect.ClaimsConformance!, true), $"veraPDF upholds the claim of {file} rewritten with streams");
     }
 }

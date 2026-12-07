@@ -12,6 +12,11 @@ public enum PdfObjectStreamMode
     /// <summary>No object stream: every object is written on its own.</summary>
     Never,
 
-    /// <summary>Object streams, which need a cross-reference stream: <see cref="PdfCrossReferenceFormat.Table"/> refuses them.</summary>
+    /// <summary>
+    /// Object streams, which need a cross-reference stream: <see cref="PdfCrossReferenceFormat.Table"/> refuses them. Every
+    /// object goes into one but for a stream and a signature dictionary — typed <c>/Sig</c> or <c>/DocTimeStamp</c>, or giving
+    /// a <c>/ByteRange</c> —, whose <c>/Contents</c> keeps a byte position; at most 100 objects and 64 KB decoded to a
+    /// stream, compressed with Flate, an object larger than that standing on its own.
+    /// </summary>
     Generate,
 }
