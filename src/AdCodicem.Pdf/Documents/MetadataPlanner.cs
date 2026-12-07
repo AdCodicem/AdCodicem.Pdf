@@ -438,12 +438,15 @@ internal static class MetadataPlanner
                 return;
             }
 
-            if (changed && xmpChanged && (!pdf20 || property.StaysInInfo))
+            if (changed && xmpChanged)
             {
-                // The caller removed the entry from /Info and changed the property in the packet: two edits that disagree,
-                // the packet's kept — and given to /Info in 1.7 below. A deprecated entry removed in 2.0 is what the save
-                // does anyway: no disagreement.
-                _conflicts.Add($"{key} removed, {property.QualifiedName} changed");
+                // The caller removed the entry from /Info and changed the property in the packet: the packet's value is kept —
+                // and given to /Info in 1.7 below. Two edits that disagree, but for a deprecated entry removed in 2.0, which
+                // the save removes anyway.
+                if (!pdf20 || property.StaysInInfo)
+                {
+                    _conflicts.Add($"{key} removed, {property.QualifiedName} changed");
+                }
             }
             else if (changed)
             {

@@ -1426,9 +1426,14 @@ public sealed class Pdf20MetadataTests
         document.SetInfo(info);
         SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
 
-        var result = document.Save(new MemoryStream(), Pdf20);
+        var output = new MemoryStream();
+
+        var result = document.Save(output, Pdf20);
 
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("2.0 removes /Producer from /Info anyway");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Producer).Should().Be("Q", "the caller's packet value is kept");
+        (rewritten.Info?.ContainsKey(PdfName.Get("Producer")) ?? false).Should().BeFalse("2.0 removes the deprecated entry");
     }
 
     private static void SetPacket(PdfDocument document, string packet)
