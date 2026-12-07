@@ -269,6 +269,7 @@ public sealed class SaveCancellationTests
     [Theory]
     [InlineData("updated")]
     [InlineData("pieces")]
+    [InlineData("journal")]
     public void A_save_allocates_the_same_with_a_live_token_and_a_reporter(string name)
     {
         using var document = Open(name);
@@ -308,6 +309,11 @@ public sealed class SaveCancellationTests
         if (name == "pieces")
         {
             return PdfDocument.Open(Pieces());
+        }
+
+        if (name == "journal")
+        {
+            return PdfDocument.Open(Corpus.Read("documents/stress/reportlab-journal-1000-pages.pdf"));
         }
 
         if (name != "edited")
