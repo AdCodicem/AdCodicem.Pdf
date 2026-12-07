@@ -71,6 +71,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
   when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
   [#635] under M05, a cut hybrid file read through its pre-1.5 table, and its mutation step [#639] under M23.
+  Slice 6 ([#604]) is done, reviewed, in its pull request: `PdfSaveMode.Incremental` copies the file byte for byte and
+  appends the change set — objects under their own numbers and generations, removed ones as free entries of raised
+  generation, a section of the newest section's kind whose `/Prev` names it where the reader read it, `/Size` from the
+  sections, the permanent identifier kept and the changing one hashed from the previous one, offsets in the header's
+  frame —; an empty change set writes the input as it is; the version is raised through the catalog's `/Version`, slice
+  7's remainder; a rebuilt index gets a section listing every object, without `/Prev`. The revision is held whole in
+  `PdfWriter.ForRevision`'s buffer, patchable until committed (ADR 18). An update keeps signatures and refuses none
+  (ADR 60 amended). Over the 150 committed documents neither encrypted nor unsupported, qpdf reports nothing it did not
+  report on the original, pyHanko gives every signature `ENTIRE_REVISION` and `pdfsig` the same verdicts and ranges
+  (checked here by hand; CI runs the referees). It filed [#647] under M03: an update raised to 2.0 neither carries
+  `/Info` into XMP nor keeps the two in step in 1.7, as slice 8's full rewrite does.
   Slice 8, PDF 2.0 output ([#606]), is done for the full rewrite, reviewed, in its pull request: in 2.0 output the
   entries of `/Info` with an XMP equivalent but the two dates are carried into the catalog's XMP packet — edited in place,
   or new — and removed from `/Info`, XMP winning a conflict, reported; a packet that does not parse, or declares a
@@ -1705,4 +1716,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#637]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/637
 [#644]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/644
 [#639]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/639
+[#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#641]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/641
+[#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647

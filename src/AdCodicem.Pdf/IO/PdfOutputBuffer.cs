@@ -12,7 +12,10 @@ namespace AdCodicem.Pdf.IO;
 /// and the position of the next byte is known without asking the stream, which may not seek. A deferred output never writes
 /// to the stream of its own: it grows to hold what it is given, and gives it to the stream only through
 /// <see cref="FlushAsync"/>, its <c>WriteAsync</c>, which its writer calls between objects — so that an asynchronous save never
-/// calls a stream's synchronous <c>Write</c>, which an ASP.NET Core response body refuses (ADR 61). The hash, a SHA-256, takes the
+/// calls a stream's synchronous <c>Write</c>, which an ASP.NET Core response body refuses (ADR 61). A held output grows as a
+/// deferred one does and gives the stream nothing until its writer is done — an incremental update's revision, built whole
+/// so that a region of it can be patched until then (<see cref="Patch"/>) —, then everything at once, through
+/// <see cref="Flush"/> or <see cref="FlushAsync"/>. The hash, a SHA-256, takes the
 /// bytes as they leave the buffer, a whole buffer a call; <see cref="GetHash"/> takes the ones still pending too, without
 /// writing them. The buffer is rented from <see cref="ArrayPool{T}.Shared"/> and returned on <see cref="Dispose"/>; the
 /// stream is the caller's, never closed here.
@@ -34,7 +37,11 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
     /// <param name="hash">Whether to hash the bytes for <see cref="GetHash"/>.</param>
     /// <param name="hashSeed">Bytes the hash takes before any written here: for an update, the previous identifier.</param>
     /// <param name="deferred">Whether the bytes go to the stream only through <see cref="FlushAsync"/>.</param>
-    public PdfOutputBuffer(Stream stream, bool hash, ReadOnlySpan<byte> hashSeed = default, bool deferred = false)
+    /// <param name="held">
+    /// Whether the output grows to hold every byte it is given, and gives the stream none until <see cref="Flush"/> or
+    /// <see cref="FlushAsync"/> is called.
+    /// </param>
+    public PdfOutputBuffer(Stream stream, bool hash, ReadOnlySpan<byte> hashSeed = default, bool deferred = false, bool held = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
 
@@ -46,6 +53,7 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         _stream = stream;
         _buffer = ArrayPool<byte>.Shared.Rent(Capacity);
         Deferred = deferred;
+        Held = held;
 
         if (hash)
         {
@@ -65,6 +73,9 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
 
     /// <summary>Gets whether the bytes go to the stream only through <see cref="FlushAsync"/>.</summary>
     public bool Deferred { get; }
+
+    /// <summary>Gets whether the output holds every byte it is given until it is flushed.</summary>
+    public bool Held { get; }
 
     /// <summary>Gets how many bytes the buffer holds that the stream was not given yet.</summary>
     public int Pending => _pending;
@@ -107,6 +118,32 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
             _pending += count;
             bytes = bytes[count..];
         }
+    }
+
+    /// <summary>
+    /// Overwrites the bytes written at <paramref name="position"/> with <paramref name="bytes"/>: bytes the buffer still holds,
+    /// not given to the stream yet.
+    /// </summary>
+    /// <remarks>
+    /// A hash already taken of them (<see cref="GetHash"/>) is not taken again: the identifier of an update covers what its
+    /// revision held when its trailer was written, a placeholder before its patch.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The bytes do not lie wholly between the first byte the stream was not given and the last written.
+    /// </exception>
+    public void Patch(long position, ReadOnlySpan<byte> bytes)
+    {
+        var buffer = Buffer;
+
+        if (position < _flushed || position > Position - bytes.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(position),
+                position,
+                "The bytes to patch do not lie wholly among those written and not yet given to the stream.");
+        }
+
+        bytes.CopyTo(buffer.AsSpan((int)(position - _flushed)));
     }
 
     /// <summary>Gives the stream every byte the buffer holds, through its synchronous <c>Write</c>.</summary>
@@ -218,11 +255,11 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
 
         if (buffer.Length - _pending < size)
         {
-            if (Deferred)
+            if (Deferred || Held)
             {
                 // What the stream is not given yet is kept: a larger buffer takes it, at least twice the size, so that an
                 // object of many pieces grows it a few times only. Its length is bounded by what an object, or the table,
-                // holds, the writer giving the stream a buffer's worth between them.
+                // holds, the writer giving the stream a buffer's worth between them — or, held, by the revision it builds.
                 ThrowIfFaulted();
                 var needed = (long)_pending + size;
                 var larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(Math.Max(needed, 2L * buffer.Length), Array.MaxLength));

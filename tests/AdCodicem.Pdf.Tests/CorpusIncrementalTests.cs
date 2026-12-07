@@ -1,0 +1,146 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// Every committed document neither encrypted nor unsupported, saved as an incremental update (M03, slice 6): an empty change
+/// set writes the file as it is, an edit leaves the file a byte-identical prefix of the output, which reopens without repair
+/// and reads the edit; the signed documents keep every signature over the bytes it covered; and the update shapes the
+/// acceptance conditions name get a section of their newest's kind, whose <c>/Prev</c> lands on it.
+/// </summary>
+public sealed class CorpusIncrementalTests
+{
+    private static readonly PdfName Title = PdfName.Get("Title");
+    private static readonly PdfName ByteRange = PdfName.Get("ByteRange");
+
+    public static TheoryData<string> UpdatableDocuments =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null)];
+
+    public static TheoryData<string> SignedDocuments =>
+    [
+        "vendor/us-federal/itext-govinfo-us-code-certified.pdf",
+        "vendor/fr-licence-ouverte/fop-dictao-dila-signed-joafe-notice.pdf",
+        "vendor/pyhanko/acrobat-reader-signed-twice.pdf",
+        "vendor/node-signpdf/skia-chrome74-node-signpdf-reason-contains-trailer.pdf",
+        "vendor/lu-legilux/antenna-house-legilux-memorial-pades-lta.pdf",
+        "vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf",
+        "vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf",
+    ];
+
+    public static TheoryData<string> UpdateShapes =>
+    [
+        "documents/invoice/word-invoice-fr.pdf",
+        "vendor/uk-ogl/word2019-ccs-contract-schedule.pdf",
+        "vendor/us-federal/indesign-irs-pub1-russian.pdf",
+        "vendor/opf-format-corpus/pdfmaker5-distiller5-va-select-agents.pdf",
+        "vendor/uk-ogl/pdfmaker25-home-office-eia.pdf",
+        "vendor/us-federal/illustrator-irs-pub1-english.pdf",
+        "vendor/node-signpdf/skia-chrome74-node-signpdf-reason-contains-trailer.pdf",
+        "documents/damaged/invoice-junk-prefix.pdf",
+        "vendor/pdf-association/handwritten-dual-startxref.pdf",
+        "vendor/opf-format-corpus/quartz-word-mac2011-lorem-ipsum.pdf",
+    ];
+
+    [Theory]
+    [MemberData(nameof(UpdatableDocuments))]
+    public void An_update_leaves_the_original_bytes_untouched(string file)
+    {
+        var entry = Corpus.Get(file);
+        var input = Corpus.Read(file);
+        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+
+        var unchanged = new MemoryStream();
+        var nothing = document.Save(unchanged, Incremental);
+        unchanged.ToArray().Should().Equal(input, $"an empty change set writes {entry.Name} as it is");
+        nothing.BytesWritten.Should().Be(input.Length);
+        nothing.ObjectsWritten.Should().Be(0);
+
+        var output = Edit(document, out var result);
+        output.AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue($"{entry.Name} is a byte-identical prefix of its update");
+        result.BytesWritten.Should().Be(output.Length);
+        result.Mode.Should().Be(PdfSaveMode.Incremental);
+
+        using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
+        updated.Info.GetText(Title).Should().Be("Updated", $"{entry.Name} updated reads the edit");
+        updated.WasRepaired.Should().BeFalse($"{entry.Name} updated opens without repair");
+        PageTreeWalk.Run(updated).PageCount.Should().Be(PageTreeWalk.Run(document).PageCount, $"{entry.Name} updated keeps its pages");
+        updated.WasRepaired.Should().BeFalse($"{entry.Name} updated reads its pages without repair");
+    }
+
+    [Theory]
+    [MemberData(nameof(SignedDocuments))]
+    public void Existing_signatures_still_cover_their_byte_range(string file)
+    {
+        var entry = Corpus.Get(file);
+        var input = Corpus.Read(file);
+        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        var before = ByteRanges(document);
+        before.Should().NotBeEmpty($"{entry.Name} is signed");
+
+        var output = Edit(document, out _);
+        using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
+
+        ByteRanges(updated).Should().BeEquivalentTo(before, options => options.WithStrictOrdering(), $"each signature of {entry.Name} names the range it named");
+        before.Should().OnlyContain(range => range[2] + range[3] <= input.Length, $"each range of {entry.Name} lies in the bytes the update copied");
+    }
+
+    [Theory]
+    [MemberData(nameof(UpdateShapes))]
+    public void An_update_follows_the_shape_of_the_file(string file)
+    {
+        var entry = Corpus.Get(file);
+        var input = Corpus.Read(file);
+        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        var newest = document.Reader.Structure.Sections.First(section => section.State is XRefSectionState.Read or XRefSectionState.Relocated && !section.IsHybridStream);
+        var header = document.Reader.HeaderOffset;
+
+        var output = Edit(document, out var result);
+        using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
+        var appended = updated.Reader.Structure.Sections[0];
+
+        appended.Kind.Should().Be(newest.Kind, $"the section appended to {entry.Name} is of the kind its newest is");
+        result.CrossReference.Stream.Should().Be(newest.Kind == XRefSectionKind.Stream);
+        appended.WasRelocated.Should().BeFalse($"the startxref appended to {entry.Name} names its section");
+        appended.Offset.Should().BeGreaterThanOrEqualTo(input.Length, $"the section appended to {entry.Name} follows its bytes");
+        appended.Trailer!.GetInteger(PdfName.Get("Prev")).Should().Be(newest.Offset - header, $"the /Prev appended to {entry.Name} names its newest section in its frame");
+        appended.Trailer!.ContainsKey(PdfName.Get("XRefStm")).Should().BeFalse();
+        updated.Reader.Structure.Sections[1].Offset.Should().Be(newest.Offset, $"the chain of {entry.Name} updated goes on at its newest section");
+        updated.Reader.Structure.Sections[1].WasRelocated.Should().BeFalse($"the /Prev appended to {entry.Name} names its newest section where it is");
+        updated.WasRepaired.Should().BeFalse();
+        PageTreeWalk.Run(updated).PageCount.Should().Be(PageTreeWalk.Run(document).PageCount, $"{entry.Name} updated keeps its pages");
+    }
+
+    private static PdfSaveOptions Incremental { get; } = new() { Mode = PdfSaveMode.Incremental };
+
+    /// <summary>Sets <paramref name="document"/>'s <c>/Title</c> to <c>Updated</c>, and saves it as an incremental update.</summary>
+    private static byte[] Edit(PdfDocument document, out PdfSaveResult result)
+    {
+        var info = document.Info?.Clone() ?? new PdfDictionary();
+        info.Set(Title, PdfString.FromText("Updated"));
+        document.SetInfo(info);
+
+        var output = new MemoryStream();
+        result = document.Save(output, Incremental);
+        return output.ToArray();
+    }
+
+    /// <summary>The <c>/ByteRange</c> of each signature dictionary the document holds, in the order of their numbers.</summary>
+    private static List<long[]> ByteRanges(PdfDocument document)
+    {
+        var ranges = new List<(int Number, long[] Range)>();
+
+        foreach (var number in document.ObjectNumbers)
+        {
+            if (document.GetObject(number) is PdfDictionary dictionary && dictionary.Get(ByteRange) is PdfArray { Count: 4 } range
+                && range.All(item => item is PdfInteger))
+            {
+                ranges.Add((number, [.. range.Select(item => ((PdfInteger)item).Value)]));
+            }
+        }
+
+        return [.. ranges.OrderBy(pair => pair.Number).Select(pair => pair.Range)];
+    }
+}

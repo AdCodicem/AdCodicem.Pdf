@@ -129,7 +129,11 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         _cuts = cuts;
     }
 
-    /// <summary>Writes <paramref name="document"/> anew into <paramref name="output"/>, under <paramref name="monitor"/>.</summary>
+    /// <summary>
+    /// Writes <paramref name="document"/> anew into <paramref name="output"/>, under <paramref name="monitor"/> — or, for
+    /// <see cref="PdfSaveMode.Incremental"/>, as an update of the file it was read from (<see cref="UpdateWriter"/>), within the
+    /// same operation.
+    /// </summary>
     /// <remarks>
     /// One traversal serves both ways of saving. Synchronous, the writer gives the stream its bytes a full buffer at a time
     /// through its <c>Write</c>, and the task returned is complete. Asynchronous, the writer is deferred: it gives the stream
@@ -138,12 +142,17 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// operation of the reader's: its token is checked, and its progress reported, before each object written and each
     /// piece of a stream's data past the first, and through the rebuild the settling of the index may run first.
     /// </remarks>
-    /// <exception cref="ArgumentException"><paramref name="options"/> ask for object streams with a classic table.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="options"/> ask for object streams with a classic table or with an incremental update, or for a section
+    /// of another kind than an incremental update writes.
+    /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// A full rewrite of a signed document, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
-    /// <exception cref="PdfWriteException">The document has no catalog, or an object holds a value no file holds.</exception>
+    /// <exception cref="PdfWriteException">
+    /// The document has no catalog, or an object holds a value no file holds; or as <see cref="UpdateWriter.Update"/> says.
+    /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>.
     /// </exception>
@@ -186,7 +195,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 // The index is settled first, as a validation settles it: no read the rewrite makes rebuilds it midway, and two
                 // saves of one document, whatever was read between them, see the same index.
                 reader.SettleIndex();
-                return await RewriteSettled(document, output, options, async, cancellationToken).ConfigureAwait(false);
+                return options.Mode == PdfSaveMode.Incremental
+                    ? await UpdateWriter.Update(document, output, options, async, cancellationToken).ConfigureAwait(false)
+                    : await RewriteSettled(document, output, options, async, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -229,7 +240,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             {
                 throw new PdfSignatureInvalidationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The document holds {(signatures.Count == 1 ? $"a signature, {signatures[0]}," : $"{signatures.Count} signatures, the first {signatures[0]},")} which a full rewrite invalidates by rewriting the bytes {(signatures.Count == 1 ? "it covers" : "they cover")}: set PdfSaveOptions.AllowInvalidatingSignatures to rewrite it all the same."));
+                    $"The document holds {(signatures.Count == 1 ? $"a signature, {signatures[0]}," : $"{signatures.Count} signatures, the first {signatures[0]},")} which a full rewrite invalidates by rewriting the bytes {(signatures.Count == 1 ? "it covers" : "they cover")}: save it with PdfSaveMode.Incremental, which keeps them, or set PdfSaveOptions.AllowInvalidatingSignatures to rewrite it all the same."));
             }
 
             foreach (var signature in signatures)
@@ -277,7 +288,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// file — and what was read through it — is not what the file holds.
     /// </summary>
     /// <exception cref="PdfLimitExceededException">The guard cut a read.</exception>
-    private static void ThrowIfCut(PdfFileReader reader, int cuts)
+    internal static void ThrowIfCut(PdfFileReader reader, int cuts)
     {
         if (reader.WalkCuts == cuts)
         {
@@ -583,92 +594,15 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         }
     }
 
-    /// <summary>
-    /// Writes a stream, its data copied a piece of <see cref="CopyBufferLength"/> bytes at a time: the token checked before each
-    /// piece past the first, and the copy of data longer than one piece reported as a stage of its own,
-    /// <see cref="PdfProgressStage.Copying"/>, one unit a byte, within the object's <see cref="PdfProgressStage.Writing"/>.
-    /// </summary>
-    private async ValueTask WriteStream(PdfObjectId id, PdfStream stream, byte[] buffer)
+    /// <summary>Writes a stream, as <see cref="StreamCopy.Write"/> says, noting the object that held its <c>/Length</c>.</summary>
+    private ValueTask WriteStream(PdfObjectId id, PdfStream stream, byte[] buffer)
     {
-        var data = stream.Data;
-        var length = data.Length;
-
         if (stream.Dictionary.GetRaw(PdfName.Length) is PdfReference indirect)
         {
             _ = _lengths.Add(indirect.Id.Number);
         }
 
-        var body = _writer.BeginStream(id, stream.Dictionary, length, compress: false, this);
-        var pieces = length > CopyBufferLength;
-        var writing = pieces ? _reader.Monitor.Suspend() : default;
-
-        if (pieces)
-        {
-            _reader.Monitor.Start(PdfProgressStage.Copying, length);
-        }
-
-        // The caller's data, asked for its bytes once, at the first piece (PdfStreamData.ReadPiece).
-        var whole = ReadOnlyMemory<byte>.Empty;
-        var copied = 0L;
-
-        while (copied < length)
-        {
-            if (copied > 0 && pieces)
-            {
-                _reader.Monitor.Advance(copied);
-            }
-            else if (copied > 0)
-            {
-                // Data of one piece that gave fewer bytes: the source ended, which the next piece, empty, says.
-                _reader.Monitor.Check();
-            }
-
-            var piece = data.ReadPiece(copied, buffer, ref whole);
-
-            if (piece.IsEmpty)
-            {
-                break;
-            }
-
-            copied += piece.Length;
-
-            // Synchronous, the piece goes to the buffer, which gives the stream its bytes a buffer at a time; asynchronous, it
-            // goes as much as the buffer has room for at a time, given to the stream in between.
-            while (!piece.IsEmpty)
-            {
-                if (_async)
-                {
-                    await _writer.FlushAsync(_cancellationToken).ConfigureAwait(false);
-                }
-
-                var count = _async ? Math.Min(piece.Length, _writer.Room) : piece.Length;
-                body.Write(piece.Span[..count]);
-                piece = piece[count..];
-            }
-        }
-
-        if (pieces)
-        {
-            _reader.Monitor.End(copied);
-            _reader.Monitor.Resume(writing);
-        }
-
-        if (copied != length && !data.ReadFromSource)
-        {
-            // Data that came from no file is the caller's: a PdfStreamData of their own whose bytes and length disagree.
-            throw new PdfWriteException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The data of the stream written as object {id.Number} gave {copied} bytes where its Length says {length}: data that came from no file gives as many bytes as its Length says."));
-        }
-
-        if (copied != length)
-        {
-            throw new IOException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The source ended {length - copied} bytes before the end of a stream's data, at byte {data.Position + copied}: the file changed since the document was read."));
-        }
-
-        _writer.EndStream();
+        return StreamCopy.Write(_writer, _reader, id, stream, buffer, this, _async, _cancellationToken);
     }
 
     /// <summary>
@@ -701,7 +635,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <summary>The input's permanent identifier, the first element of its <c>/ID</c>, or nothing.</summary>
-    private static ReadOnlyMemory<byte> FirstIdentifier(PdfDictionary trailer) =>
+    internal static ReadOnlyMemory<byte> FirstIdentifier(PdfDictionary trailer) =>
         trailer.Get(PdfName.ID) is PdfArray { Count: > 0 } id && id[0].Resolved() is PdfString { Bytes.Length: > 0 } first
             ? first.Bytes
             : default;

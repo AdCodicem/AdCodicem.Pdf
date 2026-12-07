@@ -48,6 +48,32 @@ public sealed class ReentryTests
     }
 
     [Fact]
+    public void A_change_or_a_save_started_from_an_incremental_updates_reporter_is_refused_and_the_update_goes_on()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));
+        document.SetInfo(info);
+        var update = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+        Exception? save = null;
+        Exception? change = null;
+        var reporter = new Once(() =>
+        {
+            save = Catch(() => document.Save(new MemoryStream(), update));
+            change = Catch(() => document.SetInfo(null));
+        });
+        var expected = new MemoryStream();
+        _ = document.Save(expected, update);
+        var output = new MemoryStream();
+
+        _ = document.Save(output, update, reporter);
+
+        save.Should().BeOfType<InvalidOperationException>();
+        change.Should().BeOfType<InvalidOperationException>();
+        output.ToArray().Should().Equal(expected.ToArray(), "the update writes the document as it began");
+    }
+
+    [Fact]
     public void An_asynchronous_save_started_during_another_is_refused_at_the_call()
     {
         using var document = PdfDocument.Open(Minimal());

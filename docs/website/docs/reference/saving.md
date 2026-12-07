@@ -1,6 +1,6 @@
 ---
 title: Saving
-description: What PdfDocument.Save writes — the full rewrite, its cross-reference section and object streams, its options and result, what it keeps, drops and reports, and what it refuses.
+description: What PdfDocument.Save writes — the full rewrite, its cross-reference section and object streams, the incremental update, its options and result, what it keeps, drops and reports, and what it refuses.
 ---
 
 # Saving
@@ -20,8 +20,10 @@ Each returns a `PdfSaveResult`. The progress and the token follow
 [the library's convention](../concepts/cancellation-and-progress.md): the token is checked before each object written and
 each megabyte of a stream's data past the first; the stages reported are `Rebuilding` when the save settles a damaged
 index first, `Writing`, one unit an object, and within it `Copying` for each stream whose data runs past a megabyte, one
-unit a byte. A canceled save throws `OperationCanceledException` and leaves the document as it was. A save reads the document as it writes it, and leaves it open and as it was. Since M03
-the only mode is the full rewrite; the incremental update arrives with slice 6.
+unit a byte; an incremental update then reports the copy of the file as `Copying`, one unit a byte, checking the token
+before each megabyte. A canceled save throws `OperationCanceledException` and leaves the document as it was. A save reads
+the document as it writes it, and leaves it open and as it was. `Mode` chooses a full rewrite or an
+[incremental update](#what-an-incremental-update-writes).
 
 ## `PdfSaveOptions`
 
@@ -29,12 +31,12 @@ An immutable record; `PdfSaveOptions.Default` is `new()`.
 
 | Property | Default | Meaning |
 |---|---|---|
-| `Mode` | `FullRewrite` | How the file is written; a value `PdfSaveMode` does not define is refused, `ArgumentOutOfRangeException` |
-| `Version` | null | The version of PDF to write, `PdfOutputVersion.Pdf17` or `Pdf20`; null writes the version the document declares. The version written is the later of it and the minimum the document needs, as [PDF versions](pdf-versions.md) lists; a value `PdfOutputVersion` does not define is refused, `ArgumentOutOfRangeException` |
-| `CrossReference` | `Auto` | Which cross-reference section locates the objects: `Table`, `Stream`, or `Auto` — the kind of the document's newest section, a table for a document claiming PDF/A-1. A value `PdfCrossReferenceFormat` does not define is refused, `ArgumentOutOfRangeException` |
-| `ObjectStreams` | `Auto` | Whether objects are gathered into object streams: `Never`, `Generate`, or `Auto` — when a cross-reference stream is written and the document does not claim PDF/A-1. `Generate` makes `CrossReference = Auto` write a stream, and is refused with `Table`, `ArgumentException`. A value `PdfObjectStreamMode` does not define is refused, `ArgumentOutOfRangeException` |
+| `Mode` | `FullRewrite` | How the file is written: `FullRewrite`, or `Incremental`, the file copied and the change set appended. A value `PdfSaveMode` does not define is refused, `ArgumentOutOfRangeException` |
+| `Version` | null | The version of PDF to write, `PdfOutputVersion.Pdf17` or `Pdf20`; null writes the version the document declares. The version written is the later of it and the minimum the document needs, as [PDF versions](pdf-versions.md) lists — an update raises it through the catalog's `/Version`; a value `PdfOutputVersion` does not define is refused, `ArgumentOutOfRangeException` |
+| `CrossReference` | `Auto` | Which cross-reference section locates the objects: `Table`, `Stream`, or `Auto` — the kind of the document's newest section, a table for a document claiming PDF/A-1. An update writes the kind of the file's newest section, and refuses the other, `ArgumentException`. A value `PdfCrossReferenceFormat` does not define is refused, `ArgumentOutOfRangeException` |
+| `ObjectStreams` | `Auto` | Whether objects are gathered into object streams: `Never`, `Generate`, or `Auto` — when a cross-reference stream is written and the document does not claim PDF/A-1. `Generate` makes `CrossReference = Auto` write a stream, and is refused with `Table` and with an update, which writes no object stream, `ArgumentException`. A value `PdfObjectStreamMode` does not define is refused, `ArgumentOutOfRangeException` |
 | `DocumentId` | null | The `/ID` to write. Null keeps the input's permanent identifier, its first element, and computes the second from the bytes written |
-| `AllowInvalidatingSignatures` | false | Whether a full rewrite of a signed document proceeds, reporting each signature it breaks, rather than throwing ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)) |
+| `AllowInvalidatingSignatures` | false | Whether a full rewrite of a signed document proceeds — an update keeps the signatures, and does not read it —, reporting each signature it breaks, rather than throwing ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)) |
 
 `PdfDocumentId` is an immutable pair of byte strings, `Permanent` and `Changing`, each 1 to 255 bytes, copied when it is
 built and equal by value.
@@ -43,10 +45,10 @@ built and equal by value.
 
 | Property | Value |
 |---|---|
-| `BytesWritten` | The bytes written to the output |
-| `Version` | The version the header names, such as `1.7` |
+| `BytesWritten` | The bytes written to the output: for an update, the file's and its revision's |
+| `Version` | The version the file written declares, such as `1.7`: the header's; for an update, the version the file declared, or the catalog `/Version` it raised it to |
 | `Mode` | The mode the file was written in |
-| `ObjectsWritten` | The objects the file holds, its free entry aside: its object streams and cross-reference stream included |
+| `ObjectsWritten` | The objects the file holds, its free entry aside: its object streams and cross-reference stream included; for an update, the objects its revision holds |
 | `Diagnostics` | What the save changed as it wrote, under the [codes a save reports](diagnostics.md#codes-a-save-reports); the document's own diagnostics are not repeated there |
 
 ## What a full rewrite writes
@@ -89,6 +91,32 @@ built and equal by value.
   writes the same bytes, and a save of what a save wrote writes them again — but for a file that holds a stream as a
   direct value, whose rewrite numbers the stream's references at another turn.
 
+## What an incremental update writes
+
+- The file the document was read from, byte for byte — a line feed after it when it does not end on a line end —, then a
+  revision: each object the change set changed under its own number and generation, each one `AddObject` added under the
+  number it gave, each one `RemoveObject` removed as a free entry whose generation is raised, in a free list object 0
+  heads. Nothing is renumbered; a reference built with no source, which reads as null, is written as a full rewrite writes
+  it, `write.dangling-reference`. A stream an object holds directly becomes an object of its own, numbered above every
+  number the file defines. No object stream is written.
+- A cross-reference section of the kind the file's newest is: a classic table after a table or a hybrid file — without
+  `/XRefStm` —, a stream after a stream. Its trailer repeats the previous one's entries, but for `/Prev`, `/XRefStm` and a
+  stream's own; `/Prev` names the newest section where the reader read it; `/Size` is one above the highest number any
+  section defines or the change set holds, whatever the trailer claimed; `/ID` keeps the permanent identifier, and
+  computes the changing one from the previous one and the bytes appended, unless `DocumentId` gives both. Offsets count
+  in the file's own frame: from its header, where bytes come before it.
+- A file whose index the reader rebuilt — a damaged one — has no section the revision could name: its section lists every
+  object the index holds, where the reader found it, and names no `/Prev`, so that the file written opens without the
+  repair the input needed. A rebuilt index that places an object before the header is refused, `PdfWriteException`.
+- Nothing the file holds moves, so its signatures still cover the bytes they signed: a signed document is not refused,
+  and each signature then covers its own revision, not the whole file.
+- An empty change set writes the file as it is. A version later than the one the file declares — asked by `Version`, or
+  needed by what the change set holds — is raised through the catalog's `/Version`, the catalog written in the revision
+  (the change set's, where the caller changed it), `write.version-raised`; a trailer naming no catalog object to carry
+  it refuses the update, `PdfWriteException`.
+- The revision is built whole before a byte is written: a refusal leaves the output as it was. It is then given to the
+  output after the file's bytes, copied a megabyte at a time.
+
 ## What it drops, and reports
 
 | Dropped | Code |
@@ -110,11 +138,11 @@ written.
 | Exception | When |
 |---|---|
 | `PdfEncryptedException` | The document is encrypted: saving it needs the file key, which the library cannot use yet |
-| `PdfSignatureInvalidationException` | The document holds a signature — a signature field, or a `/Perms` entry, whose value gives a `/ByteRange` of four integers; a placeholder giving none signs nothing —, read in the file whatever the change set holds, and `AllowInvalidatingSignatures` is not set. Nothing is written |
-| `PdfWriteException` | The document has no catalog — `Catalog` is null: its trailer's `/Root` names none, an object it does not hold, or one that is no dictionary, as a file cut before its catalog has it —, since a file written without one opens in no reader; or an object holds a value no PDF file holds, as its [reference](api/AdCodicem.Pdf.Diagnostics.PdfWriteException.md) lists them — a reference read from another document, stream data of the caller's whose bytes and length disagree —, or starts past the ten digits of a classic table's offsets, which a cross-reference stream does not have |
+| `PdfSignatureInvalidationException` | A full rewrite, and the document holds a signature — a signature field, or a `/Perms` entry, whose value gives a `/ByteRange` of four integers; a placeholder giving none signs nothing —, read in the file whatever the change set holds, and `AllowInvalidatingSignatures` is not set. Nothing is written |
+| `PdfWriteException` | The document has no catalog — `Catalog` is null: its trailer's `/Root` names none, an object it does not hold, or one that is no dictionary, as a file cut before its catalog has it —, since a file written without one opens in no reader; or an object holds a value no PDF file holds, as its [reference](api/AdCodicem.Pdf.Diagnostics.PdfWriteException.md) lists them — a reference read from another document, stream data of the caller's whose bytes and length disagree —, or starts past the ten digits of a classic table's offsets, which a cross-reference stream does not have; or, for an update, as [What an incremental update writes](#what-an-incremental-update-writes) says |
 | `PdfLimitExceededException` | A guard of the reader's limits was reached while the save read the document, which was opened with `ThrowOnLimit`; or, whatever it was opened with, the save decoded again the object streams the reader let go past `MaxObjectStreamDecodePasses`, past which an object reads as null, which the file written cannot hold in its place (`limit.object-stream-decodes`) |
-| `IOException` | The source ended before a stream's data: the file changed after the document was opened |
-| `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads; or the options ask for object streams with a classic table. Nothing is written |
+| `IOException` | The source ended before a stream's data, or, for an update, before its length: the file changed after the document was opened |
+| `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads; or the options ask for object streams with a classic table or an update, or an update for the kind of section it does not write. Nothing is written |
 | `ObjectDisposedException` | The document is disposed of |
 | `InvalidOperationException` | Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started before the task of a `SaveAsync` completed, or from a callback — a progress reporter, the output stream, the caller's source —, and is refused at the call, before a file is made |
 | `OperationCanceledException` | The token was canceled |

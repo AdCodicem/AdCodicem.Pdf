@@ -133,7 +133,7 @@ public sealed class SaveTests
         var output = new MemoryStream();
 
         FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfSignatureInvalidationException>()
-            .WithMessage("The document holds a signature, the signature field 4 0 R, which a full rewrite invalidates by rewriting the bytes it covers: set PdfSaveOptions.AllowInvalidatingSignatures*");
+            .WithMessage("The document holds a signature, the signature field 4 0 R, which a full rewrite invalidates by rewriting the bytes it covers: save it with PdfSaveMode.Incremental, which keeps them, or set PdfSaveOptions.AllowInvalidatingSignatures*");
         output.Length.Should().Be(0, "nothing is written before the refusal");
 
         var result = document.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = true });

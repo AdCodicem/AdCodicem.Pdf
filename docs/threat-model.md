@@ -743,6 +743,30 @@ reaches it.
   and `CorpusRoundTripTests` hold each, every corpus document rewritten and read back with the same graph,
   and `RewriteRefereeTests` puts each rewrite to qpdf and poppler beside its original; not fuzzed.
 
+### Updating a document
+
+An incremental update (`UpdateWriter`, slice 6, [#604]) writes the file's bytes back and appends the change set; what the
+file gives it is the reader's, already bounded, and nothing of the file is parsed again.
+
+- **The file is copied, not read into memory**: a piece of 1 MB at a time (`DocumentRewriter.CopyBufferLength`) through
+  `PdfFileSource.Fill`, up to the length the source gave when the document opened, the token checked before each piece. A
+  source that ends short of it — the file changed under the document — is an `IOException`, never a file written short.
+- **The revision holds what the caller gave, and what the reader indexed**: it is built whole in the writer's held buffer
+  (`PdfOutputBuffer.Held`), so that a refusal writes nothing and a region stays patchable until it is given to the stream
+  (ADR 18): the change set's objects, one row a number they use, and, only where the reader rebuilt the index, one row for
+  each entry the index holds — which `MaxIndexEntries` bounds. An entry the rebuild placed before the header, which no
+  offset of the file's frame names, refuses the save (`PdfWriteException`) rather than being listed wrong.
+- **What the file says is taken as the reader took it**: `/Prev` is where the reader read the newest section, not the
+  offset the file wrote; offsets count from the header the reader found; `/Size` from the highest number the index holds,
+  never a trailer's claim; the previous identifier's second element only seeds a hash. A trailer's entries are written
+  back as read, under the writer's nesting bound.
+- **No reference is renumbered, and none is written that names another object**: a reference built with no source, which
+  reads null, is written null and reported; one of another document is refused (`PdfWriteException`), as a full rewrite
+  refuses it.
+
+`UpdateTests`, `RevisionWriterTests` and `CorpusIncrementalTests` hold it; integration: `IncrementalRefereeTests`, the
+pyHanko and `pdfsig` coverage of the signed documents after an update. Not fuzzed.
+
 ## What holds the defenses
 
 - **Hand-written hostile tests**, on every commit: `HostileInputTests`, `HostileInputMemoryTests` (memory left live,
@@ -1146,3 +1170,4 @@ before it writes code.
 [#575]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/575
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
 [#626]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/626
+[#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604

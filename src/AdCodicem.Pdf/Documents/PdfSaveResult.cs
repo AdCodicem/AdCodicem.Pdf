@@ -15,10 +15,14 @@ public sealed class PdfSaveResult
         Diagnostics = diagnostics;
     }
 
-    /// <summary>Gets how many bytes the save wrote.</summary>
+    /// <summary>Gets how many bytes the save wrote: for an incremental update, the file's and its revision's.</summary>
     public long BytesWritten { get; }
 
-    /// <summary>Gets the version of PDF the file's header names, such as <c>1.7</c>.</summary>
+    /// <summary>
+    /// Gets the version of PDF the file written declares, such as <c>1.7</c>: the version its header names — or, for an
+    /// incremental update, the version the file read declared, as ISO 32000 defines one, or the catalog's <c>/Version</c> the
+    /// update raised it to.
+    /// </summary>
     public string Version { get; }
 
     /// <summary>Gets how the document was written.</summary>
@@ -26,7 +30,7 @@ public sealed class PdfSaveResult
 
     /// <summary>
     /// Gets how many indirect objects the save wrote: the lengths of the streams it wrote on the fly, its object streams and
-    /// its cross-reference stream included.
+    /// its cross-reference stream included; for an incremental update, those of its revision alone.
     /// </summary>
     public int ObjectsWritten { get; }
 
