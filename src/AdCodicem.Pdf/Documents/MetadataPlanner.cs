@@ -101,7 +101,24 @@ internal static class MetadataPlanner
                 $"The document claims PDF/A-{packet.PdfAPart.Trim()}, whose files are PDF 1.n: written in 2.0, as asked, it no longer conforms, though its metadata still makes the claim.");
         }
 
-        var state = new State(pdf20, infoTouched && !xmpTouched, xmpTouched && !infoTouched, infoDictionary, packet);
+        // The file's own /Info, the change set left aside, tells an entry the caller changed from one they carried over.
+        PdfDictionary? fileInfo = null;
+
+        if (infoTouched)
+        {
+            document.BeginFileRead();
+
+            try
+            {
+                fileInfo = document.Trailer.Get(PdfName.Info) as PdfDictionary;
+            }
+            finally
+            {
+                document.EndFileRead();
+            }
+        }
+
+        var state = new State(pdf20, infoTouched && !xmpTouched, xmpTouched && !infoTouched, infoDictionary, fileInfo, packet);
 
         foreach (var property in XmpPropertyInfo.All)
         {
@@ -190,7 +207,7 @@ internal static class MetadataPlanner
     };
 
     /// <summary>The settling of each entry, and what it leaves to write.</summary>
-    private sealed class State(bool pdf20, bool infoLeads, bool xmpLeads, PdfDictionary? info, XmpPacket? packet)
+    private sealed class State(bool pdf20, bool infoLeads, bool xmpLeads, PdfDictionary? info, PdfDictionary? fileInfo, XmpPacket? packet)
     {
         private readonly List<KeyValuePair<XmpPropertyInfo, string>> _added = [];
         private readonly List<XmpSpan> _removed = [];
@@ -222,13 +239,16 @@ internal static class MetadataPlanner
             var equal = inInfo && xmpReadable && (property.Form == XmpValueForm.Date ? infoDate.SameMoment(xmpDate) : infoText == xmpText);
             var drop = pdf20 && !property.StaysInInfo;
 
+            // An empty text carries nothing, which XMP readers read as no value: it is never added to the packet.
+            var empty = inInfo && infoText.Length == 0 && property.Form != XmpValueForm.Date;
+
             if (inInfo && (infoLeads || !inXmp))
             {
                 // The packet takes the dictionary's value: it lacks it, or the caller changed the dictionary alone. An empty
-                // text carries nothing, which XMP readers read as no value: none is added, and a value the packet held is
-                // taken out — an empty text is how a caller clears an entry.
-                var empty = infoText.Length == 0 && property.Form != XmpValueForm.Date;
-                var spans = packet?.SpansOf(property.Property) ?? [];
+                // text the caller set — one the file's /Info did not hold — clears the packet's value, as it is how a caller
+                // clears an entry; one carried over from the file changes nothing.
+                var cleared = empty && infoLeads && !(fileInfo.Get(property.Key) is PdfString { Bytes.Length: 0 });
+                var spans = cleared ? packet?.SpansOf(property.Property) ?? [] : [];
 
                 if (!equal && (!empty || spans.Count > 0))
                 {
@@ -260,22 +280,26 @@ internal static class MetadataPlanner
                     SetInfoFromXmp(property, key, xmpReadable ? xmpText : null, drop);
                 }
 
-                Drop(property, key, drop);
+                Drop(property, key, drop, carried: !empty);
                 return;
             }
 
             if (inInfo)
             {
-                // The packet holds the property, and wins.
+                // The packet holds the property, and wins: an empty text, which holds no value, is no conflict.
                 if (!equal)
                 {
-                    _conflicts.Add(xmpReadable
-                        ? $"{key} differs from {property.QualifiedName}"
-                        : $"{key} differs from {property.QualifiedName}, held in a form the library does not read");
+                    if (!empty)
+                    {
+                        _conflicts.Add(xmpReadable
+                            ? $"{key} differs from {property.QualifiedName}"
+                            : $"{key} differs from {property.QualifiedName}, held in a form the library does not read");
+                    }
+
                     SetInfoFromXmp(property, key, xmpReadable ? xmpText : null, drop);
                 }
 
-                Drop(property, key, drop);
+                Drop(property, key, drop, carried: !empty);
                 return;
             }
 
@@ -286,7 +310,7 @@ internal static class MetadataPlanner
             }
         }
 
-        private void Drop(XmpPropertyInfo property, string key, bool drop, bool carried = true)
+        private void Drop(XmpPropertyInfo property, string key, bool drop, bool carried)
         {
             if (drop)
             {
@@ -418,7 +442,7 @@ internal static class MetadataPlanner
                 diagnostics.Add(
                     PdfDiagnosticSeverity.Information,
                     PdfDiagnosticCodes.WriteMetadataSynchronized,
-                    $"The edited metadata was brought in step with the other form: {List(_synchronized)}.");
+                    $"The metadata was brought in step with the other form: {List(_synchronized)}.");
             }
 
             if (_notMoved.Count > 0)

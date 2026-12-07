@@ -418,7 +418,7 @@ public sealed class Pdf20MetadataTests
         var result = document.Save(output);
 
         result.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(
-            "The edited metadata was brought in step with the other form: /Title to dc:title and /Producer to pdf:Producer.");
+            "The metadata was brought in step with the other form: /Title to dc:title and /Producer to pdf:Producer.");
         using var rewritten = PdfDocument.Open(output.ToArray());
         rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("New", "1.7 output keeps both forms");
         var text = Encoding.UTF8.GetString(rewritten.Catalog.GetStream(PdfName.Metadata)!.Decode().Span);
@@ -459,7 +459,7 @@ public sealed class Pdf20MetadataTests
         var result = document.Save(output);
 
         result.Diagnostics.Should().ContainSingle().Which.Message.Should().Be(
-            "The edited metadata was brought in step with the other form: /Author to dc:creator, pdf:Producer to /Producer, pdf:Trapped to /Trapped and xmp:ModifyDate to /ModDate.");
+            "The metadata was brought in step with the other form: /Author to dc:creator, pdf:Producer to /Producer, pdf:Trapped to /Trapped and xmp:ModifyDate to /ModDate.");
         using var rewritten = PdfDocument.Open(output.ToArray());
         rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Nouveau Ω");
         rewritten.Info!.Get(PdfName.Get("Producer")).Should().BeOfType<PdfString>().Which.Bytes.Span[..2].ToArray().Should().Equal(0xFE, 0xFF);
@@ -792,6 +792,39 @@ public sealed class Pdf20MetadataTests
         page.GetName(PdfName.Type)!.Value.Should().Be("Page");
         page.ContainsKey(PdfName.MediaBox).Should().BeTrue();
         rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse("the page's title went into the packet");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PdfOutputVersion.Pdf20)]
+    public void An_empty_entry_carried_over_from_the_file_clears_nothing(PdfOutputVersion? version)
+    {
+        var packet = Packet("""<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Real title</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Title () /Author (A)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Author"), PdfString.FromText("B"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        var result = document.Save(output, new PdfSaveOptions { Version = version });
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("an empty text holds no value to conflict");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var read = PacketOf(rewritten);
+        read.ValueOf(XmpProperty.Title).Should().Be("Real title", "the caller changed /Author, not /Title");
+        read.ValueOf(XmpProperty.Author).Should().Be("B");
+    }
+
+    [Fact]
+    public void An_empty_entry_against_a_packet_value_is_no_conflict_in_a_round_trip()
+    {
+        var packet = Packet("""<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:description><rdf:Alt><rdf:li xml:lang="x-default">Real</rdf:li></rdf:Alt></dc:description></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Subject ()", packet));
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Select(diagnostic => diagnostic.Message).Should().Equal(
+            "PDF 2.0 deprecates /Subject in /Info, which holds an empty text, which carries nothing: it was removed from /Info.");
     }
 
     /// <summary>Reads the packet of <paramref name="document"/>'s catalog.</summary>
