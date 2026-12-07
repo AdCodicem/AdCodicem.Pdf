@@ -11,8 +11,10 @@ public sealed partial class PdfDocument
     /// The output is written forward only, from where it stands, and left open. A full rewrite writes every object reachable
     /// from the trailer's <c>/Root</c> and <c>/Info</c>, numbered in the order it is met, its streams copied as they are
     /// encoded under the length the reader took for them, then a classic cross-reference table and a trailer whose
-    /// <c>/ID</c> keeps the document's permanent identifier. Nothing the caller did not change is changed, but for a catalog
-    /// <c>/Version</c> lower than the header written, which is removed, and a reference to an object the document does not
+    /// <c>/ID</c> keeps the document's permanent identifier. The header names the version <see cref="PdfSaveOptions.Version"/>
+    /// asks — the version the document declares, by default —, raised to the minimum the document needs, reported. Nothing
+    /// the caller did not change is changed, but for a catalog <c>/Version</c> naming another version than the header
+    /// written — a lower one, or one ISO 32000 does not define —, which is removed, and a reference to an object the document does not
     /// hold, left out of the dictionary that holds it and written <c>null</c> elsewhere; each is reported in the result's
     /// <see cref="PdfSaveResult.Diagnostics"/>, as are the objects nothing refers to, left out. The change set's version of
     /// each object it holds is written (<see cref="SetObject"/>). An object one of <see cref="PdfReaderOptions.Limits"/> cut

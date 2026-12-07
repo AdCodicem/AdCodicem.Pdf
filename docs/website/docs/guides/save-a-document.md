@@ -1,6 +1,6 @@
 ---
 title: Save a document
-description: Write a document to a file or a stream, check what the save changed, keep or set its identifier, and decide what to do with a signed document.
+description: Write a document to a file or a stream, check what the save changed, choose the PDF version, keep or set its identifier, and decide what to do with a signed document.
 ---
 
 # Save a document
@@ -51,6 +51,24 @@ Information write.unreferenced-dropped: 2 objects, which nothing written refers 
 ```
 
 The [codes a save reports](../reference/diagnostics.md#codes-a-save-reports) lists them.
+
+## Choose the PDF version
+
+By default a save writes the version the document declares. To write PDF 1.7 or PDF 2.0, say so; the version written
+is in the result:
+
+```csharp
+var result = document.Save("copy.pdf", new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 });
+Console.WriteLine(result.Version);
+```
+
+```text
+2.0
+```
+
+A document is never written below the version it needs: asked for 1.7, a document that declares 2.0, or whose catalog
+names an extension of PDF 2.0, is written in 2.0, and the result reports `write.version-raised` with the reason. Why, and
+what else raises a version, is in [PDF versions](../concepts/pdf-versions.md).
 
 ## Keep or set the file identifier
 
