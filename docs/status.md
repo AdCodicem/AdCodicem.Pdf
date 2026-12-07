@@ -78,6 +78,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   forms are brought in step when the change set touches one. The packet is the first XML the library parses
   (`XmpPacketReader`, `XmlReader` with no document type and no resolver; `docs/threat-model.md`). An update's metadata
   waits for slice 6. It filed [#643] under M03.
+  [#619] is done, reviewed, in [#645]: poppler's and MuPDF's answers carry what they repaired to give them
+  (`RefereeAnswer`), a rewrite held to no more repair than its original; Renovate proposes veraPDF's tag and digest.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1665,6 +1667,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/600
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
 [#618]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/618
+[#619]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/619
+[#645]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/645
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616

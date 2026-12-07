@@ -125,7 +125,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   aiohttp and its companions, packaging and frozenlist (Apache-2.0), typing_extensions and aiohappyeyeballs (PSF-2.0),
   the rest MIT —, at the exact versions
   `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or
-  MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest. Renovate updates the requirements file.
+  MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest. Renovate updates the requirements file, and the
+  image's tag and digest through a regex manager that `RenovateTests` holds to each place they are written.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
   with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been

@@ -37,6 +37,22 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   the decode refusal), filed in [#643].
 - **Filed.** [#643] under M03: the packet side's per-entry rule, a removal given back in 1.7 (a question for the
   maintainer), dates compared as text, one decode of the packet.
+## 2026-12-07 — M03 debt: the referees' repairs read, veraPDF's image under Renovate ([#619], [#645])
+
+- **Delivered.** `PopplerReferee` and `MutoolReferee` return a `RefereeAnswer<T>`: the answer and the lines poppler
+  (`Syntax Error`, `Syntax Warning`, `Internal Error`) or `mutool` (`warning:`, any `error:`) printed on standard error
+  about the file, read by `RefereeRepairs`, which `RefereeRepairsTests` holds without Docker. `RewriteRefereeTests`
+  holds a rewrite's repairs to its original's — no more lines, none about a table, a trailer or a rebuild, so none
+  where the original read clean — for `pdfinfo`, `pdftotext` and `mutool info`, and a synthetic rewrite to none at
+  all. `PopplerRefereeTests` and `MutoolRefereeTests` keep their answers on the originals and write a repair to the
+  test's output.
+- **Renovate.** A regex manager in `renovate.json` reads `verapdf/cli:<tag>@<digest>` in `VeraPdfContainer.cs`,
+  `ci.yml` and `remote-corpus.yml`, release tags only, under one group out of the GitHub Actions group so the three
+  move together; `RenovateTests` holds its file patterns and match string to each place, and Renovate 41's validator
+  and a local extraction found the three.
+- **Chosen without asking.** Content-stream faults copied as they are come back at other offsets: the repairs are
+  counted, not compared line by line.
+
 ## 2026-12-07 — Operations started from inside another refused ([#634])
 
 - **Delivered.** A document knows which operation runs on it: `DocumentRewriter.Rewrite` and `PdfValidator` mark a
@@ -3220,6 +3236,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
 [#619]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/619
+[#645]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/645
 [#618]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/618
 [#614]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/614
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
