@@ -45,7 +45,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the writer ([#600]), is done, reviewed, in [#624]: `PdfWriter`, internal, writes a file forward only — header and binary marker,
   objects under numbers reserved ahead, streams of known length or made on the fly, compressed with Flate or not, a
   classic table, the trailer and its identifier — through one pooled buffer, and refuses every call once a write fails
-  partway. Slice 9's half for saving ([#607]) is done, reviewed, in [#631]: `Save` takes the reporter and the token on a
+  partway. Slice 9's half for saving ([#607]) is done, reviewed, in [#633]: `Save` takes the reporter and the token on a
   stream and a path, and `SaveAsync` on both writes through `WriteAsync` alone — one traversal of `DocumentRewriter` for
   both, over a deferred `PdfWriter` when asynchronous —, checked before each object and each megabyte of a stream's data
   past the first, reported as `Writing` and `Copying`; a canceled save leaves the document as it was and deletes its
@@ -1639,7 +1639,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
 [#616]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/616
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
-[#631]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/631
+[#633]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/633
 [#632]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/632
 [#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
 [#617]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/617
