@@ -19,8 +19,8 @@ and whenever `main` has moved past the latest release, the **Preview** button sh
 
 :::warning Before 1.0
 
-The reader and the validator are built and tested; writing, assembly and the HTML engine are ahead, and any
-minor version may still change the API. The [roadmap](/project/roadmap) says what exists and
+The reader, the validator and saving — a full rewrite, in PDF 1.7 or 2.0 — are built and tested; assembly and the
+HTML engine are ahead, and any minor version may still change the API. The [roadmap](/project/roadmap) says what exists and
 what does not, and [status](/project/status) says where the work actually stands today.
 
 **A preview carries no guarantee at all.** Its API, its behavior and any of its features may change or
@@ -70,6 +70,8 @@ use follows the complexity of a page rather than the size of a file.
 Indexing a thousand-page document costs **about 210 µs and 83 KB**. Reading every page of it afterwards costs
 3.7 ms and 1.7 MB. The gap between those two numbers is the whole design: opening a document does not read
 its content.
+Writing it back works the same way: a full rewrite of that document holds 181 KB more than the open document did, and that
+figure does not grow with the pages written ([Writing](concepts/writing.md#memory)).
 
 ## Design commitments
 

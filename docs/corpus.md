@@ -274,6 +274,23 @@ isomorphism is itself held to qpdf's own rewrite of each document, and to small 
 A comparison of a writer's output with its input compares veraPDF's verdicts, claim included, rather than asking only
 whether a claim is upheld. Each command run in a container is bounded at three minutes.
 
+## What the round trip leaves out
+
+M03's round trips — the full rewrite read back, its determinism, the referees' verdicts on what it wrote — run over every
+document of the corpus, committed and remote, but three kinds, which the manifest names:
+
+- **Encrypted documents** (`expect.encrypted`): a save needs the file key to write their strings and streams back, which
+  the library cannot use until M16. They are not skipped: `CorpusRoundTripTests.Encrypted_documents_are_refused_until_m16`
+  asserts every save of them refused, `PdfEncryptedException`, nothing written.
+- **Unsupported documents** (`expect.unsupported`), which the reader cannot open yet, each naming the milestone that will.
+- **Documents whose catalog no reader recovers** (`expect.catalogRecoverable: false`): a save refuses a document with no
+  catalog, since the file it would write opens in no reader, and the corpus tests that refusal instead.
+
+A signed document is rewritten with `AllowInvalidatingSignatures`, its broken signatures asserted reported; its default
+save is asserted refused. The remote documents join every round trip in the nightly `Remote corpus` job, which also
+holds the rewrite of a stream larger than the 1 MB copy buffer — the USGS map's image, the 1902 scan's JPEG 2000 plates —
+to a few buffers' memory (`CorpusRoundTripTests.Budgets`).
+
 ## How a milestone is accepted
 
 Each milestone file lists its acceptance conditions in the form *"these documents, this behavior,

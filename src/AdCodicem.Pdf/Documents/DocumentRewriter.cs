@@ -407,6 +407,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             var (id, source, direct) = _pending[i];
             await WriteOne(id, source, direct, rootId, version, buffer).ConfigureAwait(false);
+            await Flush().ConfigureAwait(false);
 
             if (direct is not null)
             {
@@ -419,6 +420,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             {
                 var (streamId, _, stream) = _held[k];
                 await WriteOne(streamId, default, stream, rootId, version, buffer).ConfigureAwait(false);
+                await Flush().ConfigureAwait(false);
             }
 
             _held.Clear();
@@ -429,10 +431,11 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
     /// <summary>Writes object <paramref name="id"/>: <paramref name="direct"/>, or else what <paramref name="source"/> names.</summary>
     /// <remarks>
-    /// The token is checked first, and the progress reported; the bytes the buffer holds once it is full go to the stream
-    /// after, asynchronously when the save is.
+    /// The token is checked first, and the progress reported; the caller gives the stream the bytes the buffer holds once it
+    /// is full (<see cref="Flush"/>). Not an asynchronous method itself: only a stream's copy awaits anything, and a frame
+    /// that is on the stack when a write the stream completes later suspends the save costs a continuation each time (#632).
     /// </remarks>
-    private async ValueTask WriteOne(PdfObjectId id, PdfObjectId source, PdfObject? direct, PdfObjectId rootId, string version, byte[] buffer)
+    private ValueTask WriteOne(PdfObjectId id, PdfObjectId source, PdfObject? direct, PdfObjectId rootId, string version, byte[] buffer)
     {
         _reader.Monitor.Advance(_written++);
         var value = direct ?? Read(source);
@@ -447,21 +450,18 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         switch (value)
         {
             case PdfStream stream:
-                await WriteStream(id, stream, buffer).ConfigureAwait(false);
-                break;
+                return WriteStream(id, stream, buffer);
             case PdfDictionary catalog when id == rootId && CatalogVersionToDrop(catalog, version):
                 _writer.WriteDictionary(id, catalog, [new(PdfName.Version, null)], this, _objectStreams);
-                break;
+                return ValueTask.CompletedTask;
             default:
                 _writer.WriteObject(id, value, this, _objectStreams && !IsSignature(value));
-                break;
-        }
-
-        if (_async)
-        {
-            await _writer.FlushAsync(_cancellationToken).ConfigureAwait(false);
+                return ValueTask.CompletedTask;
         }
     }
+
+    /// <summary>Gives the stream the bytes the buffer holds once it is full, asynchronously when the save is.</summary>
+    private ValueTask Flush() => _async ? _writer.FlushAsync(_cancellationToken) : ValueTask.CompletedTask;
 
     /// <summary>
     /// Writes a stream, its data copied a piece of <see cref="CopyBufferLength"/> bytes at a time: the token checked before each

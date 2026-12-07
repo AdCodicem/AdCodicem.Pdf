@@ -1,0 +1,64 @@
+---
+title: Writing
+sidebar_position: 5
+description: How a save writes a document — forward only, renumbered, deterministic —, why it reports what it changes rather than refuse or hide it, and what it holds in memory while it writes.
+---
+
+# Writing
+
+A save writes a document into a new file. The library reads lazily ([Lazy reading](lazy-reading.md)), and it writes the
+same way: forward only, an object at a time, so that a save holds what one object needs rather than what the file
+weighs. How to save is in [Save a document](../guides/save-a-document.md); what a save writes, keeps, drops and refuses,
+rule by rule, in [Saving](../reference/saving.md).
+
+## A full rewrite
+
+A full rewrite writes every object the document still uses, renumbered from 1 in the order it meets them, from the
+trailer's `/Root` and `/Info` down, and a new cross-reference section after them. It is a new file: compact, its index
+sound whatever the input's was — a damaged input comes out as the objects the reader recovered, which read back without
+repair. Streams are copied as they are encoded: a rewrite never decodes an image only to encode it again, so a stream
+that failed to decode in the input fails alike in the output, and a stream comes out byte for byte as it went in.
+
+What a rewrite cannot carry over, it says. An object nothing refers to is left out; a reference to an object the
+document does not hold is written null; a linearized file is not linearized any more; a version the document needs
+raises the one asked. Each is a diagnostic of the result (`write.*`), never a silence: a caller who saves a document they
+did not write can see what the save changed. Two things a rewrite refuses outright rather than break: an encrypted
+document, whose strings and streams it cannot write back without the file key, and a signed one, whose signatures a new
+file breaks — unless the caller insists, and then each broken signature is reported
+([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)).
+
+## Edits, and what reads them
+
+A document's objects are read-only; an edit goes into the document's change set, which a save applies wherever a
+reference reaches the object it changes ([The change set](the-change-set.md)). The change set is kept: the next save
+writes it again, and a canceled save leaves it as it was.
+
+## The same bytes on every run
+
+The same document, the same options and the same library on the same runtime write the same bytes: the order of the
+objects follows the graph, not the reader's cache, and nothing in the file comes from a clock or a random source. The
+file identifier, `/ID`, keeps the input's permanent element and computes its changing one from the bytes written, unless
+the caller gives both ([`PdfDocumentId`](../reference/api/AdCodicem.Pdf.Documents.PdfDocumentId.md)). Saving what a save
+wrote writes it again. The one thing that can change the bytes between two runtimes is the zlib .NET ships, which
+compresses the streams the writer makes — its cross-reference streams and object streams —; copied streams do not move.
+
+## Memory
+
+A full rewrite holds the reader's index and cache, the list of objects waiting to be written, the object being
+serialized, one object stream of at most 64 KB, one 1 MB buffer through which stream data is copied a piece at a time,
+the 64 KB output buffer, and the writer's offsets — 8 bytes for each object written, which the cross-reference section
+needs whatever writes it. Nothing grows with the pages written: a stream of 15 MB is copied in fifteen pieces through the
+same buffer.
+
+Measured on the corpus's 1,000-page journal, 1.5 MB in 2,006 objects: the retained heap stands 181 KB above what the
+open document held before the save, and grows by less than 100 bytes between 10 % and 100 % of the output; the save
+allocates about 600 KB and takes about 3 ms. The test suite holds those figures to a budget
+(`CorpusRoundTripTests.Budgets`), and the benchmarks measure them (`WriterBenchmarks`).
+
+## Asynchronous saving
+
+`SaveAsync` serializes each object synchronously, as `Save` does, and gives the stream its bytes through `WriteAsync`
+between objects and between the pieces of a copied stream, 64 KB at a time — never through `Write`, which ASP.NET Core
+refuses by default. When the stream makes it wait, a network stream for instance, the save resumes where it stopped,
+for less than a hundred bytes each time; nothing else differs from a synchronous save, the bytes written included
+([Cancellation and progress](cancellation-and-progress.md)).

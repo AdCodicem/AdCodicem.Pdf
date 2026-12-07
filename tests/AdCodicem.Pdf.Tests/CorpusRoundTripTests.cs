@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Tests;
 /// <see cref="PdfCrossReferenceFormat.Auto"/> chooses and with the other, a stream with object streams or a table without
 /// (slice 4).
 /// </summary>
-public sealed class CorpusRoundTripTests
+public sealed partial class CorpusRoundTripTests
 {
     public static TheoryData<string> RewritableDocuments =>
         [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable)];
@@ -64,6 +64,31 @@ public sealed class CorpusRoundTripTests
             small.Should().Equal(first, $"a reader cache of 64 objects gives the bytes the default gives for {entry.Name} ({save.CrossReference})");
             again.Should().Equal(first, $"saving {entry.Name} rewritten writes the same bytes again ({save.CrossReference})");
         }
+    }
+
+    public static TheoryData<string> EncryptedDocuments =>
+        [.. Corpus.PathsWhere(document => document.Expect.Encrypted && document.Expect.Unsupported is null)];
+
+    [Theory]
+    [MemberData(nameof(EncryptedDocuments))]
+    public async Task Encrypted_documents_are_refused_until_m16(string file)
+    {
+        // Opened without decryption, which arrives in M16: every save is refused, typed, before a byte is written.
+        var entry = Corpus.Get(file);
+        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        document.IsEncrypted.Should().BeTrue($"{entry.Name} is encrypted");
+
+        var output = new MemoryStream();
+        var directory = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(directory.FullName, "saved.pdf");
+
+        FluentActions.Invoking(() => document.Save(output, Invalidating)).Should().Throw<PdfEncryptedException>();
+        await FluentActions.Awaiting(() => document.SaveAsync(output, Invalidating).AsTask()).Should().ThrowAsync<PdfEncryptedException>();
+        FluentActions.Invoking(() => document.Save(path, Invalidating)).Should().Throw<PdfEncryptedException>();
+
+        output.Length.Should().Be(0, $"nothing of {entry.Name} is written");
+        directory.GetFileSystemInfos().Should().BeEmpty($"no file, temporary or saved, is left for {entry.Name}");
+        directory.Delete();
     }
 
     public static TheoryData<string> ClaimingPdfA =>

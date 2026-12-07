@@ -165,15 +165,26 @@ separate types, separate severity scales, and vocabularies that never share a co
 
 ### 3.2 The write path
 
-The writer only ever moves forward: it alone knows byte offsets.
+The writer only ever moves forward: it alone knows byte offsets. As built in M03:
 
-- Object numbers are **reserved ahead of time** and bodies written later, so an object can refer to one
-  that does not exist yet (the page tree, shared resources).
-- Streams are written with an **indirect `/Length`**: compression runs straight to the output and the
-  length object follows. No content stream is ever buffered whole.
-- Two save modes: **full rewrite** (compact file, objects reordered, duplicates removed) or **incremental
-  update** (appended at the end, original bytes untouched — required not to invalidate a signature).
-- Output is deterministic: stable write order, and an `/ID` derived from content or supplied by the caller.
+- **`PdfObjectSerializer`** writes every COS type into an `IBufferWriter<byte>` as the reader's parser reads it back,
+  allocating nothing, and refuses what no file holds (`PdfWriteException`).
+- **`PdfWriter`**, internal, writes a file forward only through one pooled 64 KB output buffer: the header and its binary
+  marker, objects under numbers **reserved ahead** — so that an object refers to one not written yet —, streams of known
+  length copied as they are encoded, or compressed on the fly behind an **indirect `/Length`** written after them, object
+  streams of at most 100 objects and 64 KB, then a classic table or a cross-reference stream whose `/W` is as narrow as
+  its values allow, the trailer and the `/ID`. Its only memory that grows with the file is its offsets, 8 bytes an object.
+  A write that fails partway leaves it refusing every call.
+- **`DocumentRewriter`** is the **full rewrite**: it walks the graph from the trailer's `/Root` and `/Info` without
+  recursion, renumbering in the order it meets objects, applies the change set (ADR 59), copies each stream's encoded data
+  through one 1 MB buffer a piece at a time, and reports in the result what it drops, raises or breaks. It is one of the
+  reader's walks, under the reader's guards, and one traversal serves `Save` and `SaveAsync`.
+- The **incremental update** appends a revision after the original bytes, which it copies untouched — what keeps a
+  signature valid (slice 6).
+- **`PdfVersionRequirements`** computes the minimum version the document needs before the header is written, and the
+  output is raised to it, reported (ADR 40).
+- Output is deterministic: the write order follows the graph, never the reader's cache, and the `/ID` is a hash of what is
+  written unless the caller supplies it.
 
 ### 3.3 Fonts
 
@@ -222,7 +233,10 @@ goes wrong. No intermediate layer may drop it.
   parameters before any of its data, so that a chain of loads — a parameter an object stream holds, that object
   stream's own parameters — holds no decoded output per level. What reading holds at once is the object streams
   the reader keeps (32 MB), the one it decoded last, and one decoding in progress, which costs up to about five
-  times its output while it runs.
+  times its output while it runs. What writing holds is the reader's, the list of objects waiting to be written, the
+  object being serialized, one object stream of at most 64 KB, the 1 MB copy buffer, the 64 KB output buffer and 8 bytes
+  of offset an object written: a full rewrite of the 1,000-page journal holds 181 KB over the open document, flat within
+  100 bytes from 10 % to 100 % of its output, under the budget `CorpusRoundTripTests.Budgets` enforces (M03).
 - **Pooling**: write buffers, glyph arrays and layout boxes come from `ArrayPool<T>` or dedicated pools.
   What is rented is returned, exceptions included.
 - **Structs and spans**: computed CSS values, metrics, rectangles and positions are structs. Parsing works
@@ -232,8 +246,12 @@ goes wrong. No intermediate layer may drop it.
   synchronous, because parallelizing across documents buys more than making one document await. The edges are the
   caller's streams: `PdfDocument.OpenAsync(Stream)` reads one through `ReadAsync` alone into memory, then opens from
   there synchronously; `SaveAsync` (M03) serializes each object synchronously and flushes with `WriteAsync` between
-  them. Neither calls a stream's synchronous `Read` or `Write`, which ASP.NET Core refuses by default. The reader's own
-  reads, from a file or from memory, stay synchronous ([ADR 61](adr/0061-long-operations-take-a-token-and-report-their-progress.md)).
+  objects and between the 1 MB pieces of a copied stream, 64 KB at a time. Neither calls a stream's synchronous `Read` or
+  `Write`, which ASP.NET Core refuses by default. The reader's own reads, from a file or from memory, stay synchronous
+  ([ADR 61](adr/0061-long-operations-take-a-token-and-report-their-progress.md)). Async methods are compiled for the
+  runtime's own suspension (ADR 56), which ignores a custom method builder: a wait the stream imposes costs a continuation
+  for each frame on the stack, so the rewriter keeps two asynchronous frames between its loop over the objects and the
+  stream's write, about 60 bytes a wait (#632, `WriterBenchmarks.RewriteAsync`).
 - **Cancellation and progress**: every operation whose work grows with the document takes a `CancellationToken`, and an
   `IProgress<PdfProgress>` when it can say how far it is, checked once per unit of work and reported at a bounded rate,
   neither allocating (ADR 61).

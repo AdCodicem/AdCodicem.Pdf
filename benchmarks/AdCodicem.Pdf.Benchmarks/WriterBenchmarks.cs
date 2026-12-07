@@ -18,7 +18,11 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// <para>
 /// <see cref="Rewrite"/> saves the same document in full into a stream that keeps nothing, the document opened once and its
 /// objects read once in the setup; <see cref="RewriteWithTokenAndReporter"/> saves it under a live token and a reporter,
-/// which must allocate what the first allocates (ADR 61).
+/// which must allocate what the first allocates (ADR 61); <see cref="RewriteAsync"/> saves it through <c>SaveAsync</c> into a
+/// stream that completes none of its writes at once, as a network stream does, and allocates nothing itself
+/// (<see cref="YieldingStream"/>): what an asynchronous save costs when the stream makes it wait, the continuations of the
+/// frames a wait suspends (#632). Over
+/// <c>stress/reportlab-journal-1000-pages</c>, they are the rewrite of the journal M03 holds to its budgets.
 /// </para>
 /// </remarks>
 [MemoryDiagnoser]
@@ -34,6 +38,9 @@ public class WriterBenchmarks
 
     // A live token, never canceled, shared by every instance and disposed of with the process.
     private static readonly CancellationTokenSource Cancellation = new();
+
+    // A stream that keeps nothing, shared likewise: one save writes into it at a time.
+    private static readonly YieldingStream Yielding = new();
     private PdfDocument? _document;
 
     [Params("stress/reportlab-journal-1000-pages", "invoice/word-print-driver-invoice-fr")]
@@ -65,6 +72,7 @@ public class WriterBenchmarks
 
         _document = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
         _ = _document.Save(Stream.Null);
+        _ = Yielding.Run(_document.SaveAsync(Yielding));
     }
 
     [GlobalCleanup]
@@ -72,6 +80,9 @@ public class WriterBenchmarks
 
     [Benchmark(Description = "Rewrite the document")]
     public long Rewrite() => _document!.Save(Stream.Null).BytesWritten;
+
+    [Benchmark(Description = "Rewrite the document asynchronously into a stream that yields")]
+    public long RewriteAsync() => Yielding.Run(_document!.SaveAsync(Yielding)).BytesWritten;
 
     [Benchmark(Description = "Rewrite the document under a token and a reporter")]
     public long RewriteWithTokenAndReporter() =>

@@ -598,6 +598,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 | Walking the object streams' dependencies through nests of streams by `/Length` | generated, 1000 object streams leading through 16,128 | 360 to 364 ms | 16.9 MB |
 | Rebuilding an index past 12,000 `trailer` keywords that two comment lines hold, which hide them | generated, two comment lines | 0.22 to 0.31 ms | 6.2 KB |
 | Indexing, then reading every member of one object stream, a medium job | generated, 100,000 members | 136 ms | 64.2 MB |
+| Rewriting in full, the document open and read (`WriterBenchmarks.Rewrite`, M03's `RewriteTheJournal`) | real ReportLab document, 1000 pages, 1.5 MB | 2.7 to 3.1 ms | 596 KB |
+| Rewriting in full, under a live token and a reporter | the same | 3.1 to 3.8 ms | 596 KB |
+| Rewriting in full through `SaveAsync`, every write of the stream completed later (`RewriteAsync`, [#632]) | the same, 24 waits | 3.1 to 3.4 ms | 598 KB, 599 KB before [#632] |
+| Rewriting in full, the same three ways | Word's invoice, one page | 141 to 199 µs | 9.9 KB; 11.0 KB through `SaveAsync` |
 | Decoding a whole Flate content stream | 4 MB decoded, about 330 KB encoded | 8.3 ms | 13.1 MB |
 | Decoding the same stream without its checksum, or without its last five bytes | 4 MB decoded | 11.7 ms | 13.1 MB |
 | Decoding the same stream under a wrong checksum, kept whole | 4 MB decoded | 12.1 ms | 13.1 MB |
