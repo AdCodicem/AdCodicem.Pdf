@@ -70,20 +70,24 @@ public abstract class PdfStreamData
     public abstract ReadOnlyMemory<byte> GetBytes();
 
     /// <summary>
-    /// Writes the encoded bytes into <paramref name="destination"/>, a piece at a time through <paramref name="buffer"/>,
-    /// and returns how many it wrote: what a rewrite copies of a stream, without holding it whole.
+    /// Gives the encoded bytes from <paramref name="start"/> on, as many as <paramref name="buffer"/> holds or fewer where the
+    /// data ends: what a save copies of a stream a piece at a time, without holding it whole.
     /// </summary>
     /// <remarks>
-    /// The whole data is copied, past <see cref="Documents.PdfReaderLimits.MaxStreamLength"/> too: that guard bounds what a
-    /// read holds in memory, and a copy holds one buffer. Fewer bytes than <see cref="Length"/> come back only when the
-    /// source ends before the data does — a file another process cut since the document was read.
+    /// The piece is lent where the bytes are held in memory, and read into <paramref name="buffer"/> otherwise. The whole data
+    /// is given, past <see cref="Documents.PdfReaderLimits.MaxStreamLength"/> too: that guard bounds what a read holds in
+    /// memory, and a copy holds one buffer. Data read from a document gives an empty piece from <see cref="Length"/> on, and
+    /// before it only where the source ends — a file another process cut since the document was read. Other data gives what
+    /// <see cref="GetBytes"/> gives from <paramref name="start"/> on, asking for it once a piece.
     /// </remarks>
+    /// <param name="start">The first byte of the piece, counted from the data's start; 0 or more.</param>
+    /// <param name="buffer">Where the piece is read when it is not lent; its length bounds the piece's.</param>
+    /// <returns>The piece: empty once the data has given every byte it has.</returns>
     /// <exception cref="ObjectDisposedException">The data was read from a document that is disposed.</exception>
-    internal virtual long CopyTo(Stream destination, byte[] buffer)
+    internal virtual ReadOnlyMemory<byte> ReadPiece(long start, byte[] buffer)
     {
         var bytes = GetBytes();
-        destination.Write(bytes.Span);
-        return bytes.Length;
+        return start >= bytes.Length ? default : bytes.Slice((int)start, Math.Min(buffer.Length, bytes.Length - (int)start));
     }
 
     /// <summary>Creates stream data over bytes already in memory.</summary>

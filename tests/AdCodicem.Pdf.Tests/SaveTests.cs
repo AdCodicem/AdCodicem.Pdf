@@ -760,9 +760,11 @@ public sealed class SaveTests
         using var rewritten = PdfDocument.Open(output.ToArray());
         rewritten.Catalog.Get(PdfName.Get("Extra")).Should().BeOfType<PdfStream>().Which.GetRawBytes().Length.Should().Be(5000, "the bound holds what a read keeps in memory, and a copy keeps one buffer");
 
-        var copy = new MemoryStream();
-        PdfStreamData.FromMemory("abc"u8.ToArray()).CopyTo(copy, new byte[1]).Should().Be(3);
-        copy.ToArray().Should().Equal("abc"u8.ToArray());
+        // Data of the caller's gives its bytes a piece at a time too, and nothing past its end.
+        var own = PdfStreamData.FromMemory("abc"u8.ToArray());
+        own.ReadPiece(1, new byte[1]).ToArray().Should().Equal("b"u8.ToArray());
+        own.ReadPiece(1, new byte[8]).ToArray().Should().Equal("bc"u8.ToArray());
+        own.ReadPiece(3, new byte[8]).IsEmpty.Should().BeTrue();
     }
 
     [Fact]

@@ -1741,39 +1741,27 @@ internal sealed partial class PdfFileReader
         }
 
         /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
-        internal override long CopyTo(Stream destination, byte[] buffer)
+        internal override ReadOnlyMemory<byte> ReadPiece(long start, byte[] buffer)
         {
             ObjectDisposedException.ThrowIf(reader._closed, typeof(PdfDocument));
 
-            if (length == 0)
+            // Past the data's end, the source is not asked: it is asked only for bytes it may hold, never for none (#167).
+            if (start >= length)
             {
-                return 0;
+                return default;
             }
 
-            if (reader._source.TryLend(offset, length, out var lent))
+            var piece = (int)Math.Min(buffer.Length, length - start);
+
+            if (reader._source.TryLend(offset + start, piece, out var lent))
             {
-                destination.Write(lent.Span);
-                return lent.Length;
+                return lent;
             }
 
-            var copied = 0L;
-
-            // Each piece is read whole, the source asked again for what a short read left (#52): a piece that comes back
-            // short is the source's end, and ends the copy.
-            while (copied < length)
-            {
-                var piece = (int)Math.Min(buffer.Length, length - copied);
-                var read = reader._source.Fill(offset + copied, buffer.AsSpan(0, piece));
-                destination.Write(buffer, 0, read);
-                copied += read;
-
-                if (read < piece)
-                {
-                    break;
-                }
-            }
-
-            return copied;
+            // The piece is read whole, the source asked again for what a short read left (#52): a piece that comes back short
+            // is the source's end.
+            var read = reader._source.Fill(offset + start, buffer.AsSpan(0, piece));
+            return buffer.AsMemory(0, read);
         }
     }
 }

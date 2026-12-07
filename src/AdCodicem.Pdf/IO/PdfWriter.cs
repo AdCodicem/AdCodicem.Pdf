@@ -45,6 +45,9 @@ internal sealed class PdfWriter : IDisposable
 
     private const int IdentifierLength = 16;
 
+    /// <summary>The length of a classic table's row: ten digits, a space, five digits, a space, a letter, CR LF.</summary>
+    private const int RowLength = 20;
+
     private static readonly PdfName Size = PdfName.Get("Size");
     private static readonly PdfName Id = PdfName.Get("ID");
     private static readonly PdfName Prev = PdfName.Get("Prev");
@@ -95,6 +98,11 @@ internal sealed class PdfWriter : IDisposable
     /// revision appended to them, at most <see cref="MaxTableOffset"/>. Every offset the writer writes counts from the
     /// file's start.
     /// </param>
+    /// <param name="deferred">
+    /// Whether the bytes go to the stream only through <see cref="FlushAsync"/> and <see cref="FinishAsync"/>, never through
+    /// its synchronous <c>Write</c>: the buffer then grows to hold what an object needs, and the caller flushes it between
+    /// objects.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="output"/> or <paramref name="version"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="output"/> does not write, or <paramref name="version"/> is not one digit, a point and one digit.
@@ -103,7 +111,7 @@ internal sealed class PdfWriter : IDisposable
     /// <paramref name="maxDepth"/> is less than 1, or <paramref name="origin"/> is negative or past
     /// <see cref="MaxTableOffset"/>.
     /// </exception>
-    public PdfWriter(Stream output, string version, int maxDepth = PdfObjectParser.DefaultMaxDepth, bool hashIdentifier = true, long origin = 0)
+    public PdfWriter(Stream output, string version, int maxDepth = PdfObjectParser.DefaultMaxDepth, bool hashIdentifier = true, long origin = 0, bool deferred = false)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(version);
@@ -123,7 +131,7 @@ internal sealed class PdfWriter : IDisposable
 
         // The serializer checks its depth before the buffer is rented, so that a refusal leaves nothing to return.
         _serializer = new PdfObjectSerializer(maxDepth);
-        _output = new PdfOutputBuffer(output, hashIdentifier);
+        _output = new PdfOutputBuffer(output, hashIdentifier, deferred: deferred);
         _hashIdentifier = hashIdentifier;
         _origin = origin;
 
@@ -139,6 +147,29 @@ internal sealed class PdfWriter : IDisposable
 
     /// <summary>Gets how many object numbers were reserved, the highest of them included.</summary>
     public int Count => _reserved;
+
+    /// <summary>
+    /// Gets how many more bytes the buffer holds before it is full: what a deferred writer's caller writes of a stream's data
+    /// before it flushes.
+    /// </summary>
+    public int Room => _output.Room;
+
+    /// <summary>
+    /// Gives the stream, through its <c>WriteAsync</c>, what the buffer holds once it holds <see cref="PdfOutputBuffer.Capacity"/>
+    /// bytes or more: a deferred writer's caller calls it between objects and between the pieces of a stream's data, so that
+    /// the buffer holds about its capacity and the object being written.
+    /// </summary>
+    /// <param name="cancellationToken">Given to the stream's write.</param>
+    /// <returns>A task completed at once when the buffer holds less.</returns>
+    /// <exception cref="InvalidOperationException">The writer is not deferred, or an earlier write failed.</exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public ValueTask FlushAsync(CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfFaulted();
+        ThrowIfNotDeferred();
+        return _output.Pending < PdfOutputBuffer.Capacity ? ValueTask.CompletedTask : _output.FlushAsync(cancellationToken);
+    }
 
     /// <summary>Reserves the next object number, of generation 0, whose body <see cref="WriteObject"/> or <see cref="BeginStream"/> writes.</summary>
     /// <remarks>
@@ -370,51 +401,59 @@ internal sealed class PdfWriter : IDisposable
     public void Finish(PdfDictionary trailer, ReadOnlySpan<byte> first = default, ReadOnlySpan<byte> second = default)
     {
         ArgumentNullException.ThrowIfNull(trailer);
-        ThrowIfUnusable();
-        ThrowIfStreamOpen();
+
+        if (_output.Deferred)
+        {
+            throw new InvalidOperationException("A deferred writer finishes with FinishAsync.");
+        }
+
+        var table = BeginTable(second.IsEmpty);
 
         for (var number = 1; number <= _reserved; number++)
         {
-            if (_offsets[number] < 0)
+            WriteRow(number);
+        }
+
+        WriteTrailer(trailer, table, first, second);
+        _output.Flush();
+        _finished = true;
+        _faulted = false;
+    }
+
+    /// <summary>
+    /// Finishes the file as <see cref="Finish"/> does, a deferred writer's way: the table's rows given to the stream through
+    /// its <c>WriteAsync</c> a buffer at a time, then the trailer.
+    /// </summary>
+    /// <param name="trailer">The trailer's entries, as <see cref="Finish"/> takes them.</param>
+    /// <param name="first">The identifier's first element; empty to take the second.</param>
+    /// <param name="second">The identifier's second element; empty to compute it from the bytes written before the trailer.</param>
+    /// <param name="cancellationToken">Given to the stream's writes.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The writer is not deferred; or as <see cref="Finish"/> says.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    /// <exception cref="Diagnostics.PdfWriteException">
+    /// The trailer holds a value no file holds, or an object starts past the offset a classic table can give.
+    /// </exception>
+    public async ValueTask FinishAsync(PdfDictionary trailer, ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(trailer);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfNotDeferred();
+        var table = BeginTable(second.IsEmpty);
+
+        for (var number = 1; number <= _reserved; number++)
+        {
+            WriteRow(number);
+
+            if (_output.Pending >= PdfOutputBuffer.Capacity)
             {
-                throw new InvalidOperationException(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Object {number} was reserved and never written: a reference to it would name nothing."));
+                await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
         }
 
-        if (second.IsEmpty && !_hashIdentifier)
-        {
-            throw new InvalidOperationException("The writer was built not to hash, and no identifier was given.");
-        }
-
-        var table = Position;
-        _faulted = true;
-        WriteTable();
-
-        var secondElement = second.IsEmpty ? _output.GetHash(IdentifierLength) : second.ToArray();
-        var firstElement = first.IsEmpty ? secondElement : first.ToArray();
-        var id = new PdfArray(2)
-        {
-            new PdfString(firstElement, hexadecimal: true),
-            new PdfString(secondElement, hexadecimal: true),
-        };
-
-        _output.Write("trailer\n"u8);
-        _serializer.WriteDictionary(
-            trailer,
-            _output,
-            [
-                new(Size, PdfInteger.Create(_reserved + 1L)),
-                new(Prev, null),
-                new(XRefStm, null),
-                .. StreamTrailerEntries,
-                new(Id, id),
-            ]);
-        _output.Write("\nstartxref\n"u8);
-        WriteNumber(table);
-        _output.Write("\n%%EOF\n"u8);
-        _output.Flush();
+        WriteTrailer(trailer, table, first.Span, second.Span);
+        await _output.FlushAsync(cancellationToken).ConfigureAwait(false);
         _finished = true;
         _faulted = false;
     }
@@ -469,35 +508,88 @@ internal sealed class PdfWriter : IDisposable
         _output.Write(" 0 obj\n"u8);
     }
 
-    private void WriteTable()
+    /// <summary>
+    /// Refuses to finish for any reason that leaves the output as it is, then writes the table's head: what <see cref="Finish"/>
+    /// and <see cref="FinishAsync"/> share. Returns the table's offset.
+    /// </summary>
+    private long BeginTable(bool hashed)
     {
-        _output.Write("xref\n0 "u8);
-        WriteNumber(_reserved + 1L);
-        _output.Write("\n0000000000 65535 f\r\n"u8);
+        ThrowIfUnusable();
+        ThrowIfStreamOpen();
 
         for (var number = 1; number <= _reserved; number++)
         {
-            var offset = _offsets[number];
-
-            if (offset > MaxTableOffset)
+            if (_offsets[number] < 0)
             {
-                throw new Diagnostics.PdfWriteException(string.Create(
+                throw new InvalidOperationException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Object {number} starts at byte {offset}, past the {MaxTableOffset} a classic table's row can give: a cross-reference stream says where it is."));
+                    $"Object {number} was reserved and never written: a reference to it would name nothing."));
             }
-
-            // Ten digits, a space, five digits, a space, n, CR LF: twenty bytes exactly (ISO 32000-1, 7.5.4).
-            var row = _output.GetSpan(20);
-
-            // An offset from 0 to MaxTableOffset is ten digits exactly; the result is checked all the same.
-            if (!offset.TryFormat(row[..10], out _, "D10", CultureInfo.InvariantCulture))
-            {
-                throw new InvalidOperationException($"Object {number}'s offset {offset} does not fit ten digits.");
-            }
-
-            " 00000 n\r\n"u8.CopyTo(row[10..]);
-            _output.Advance(20);
         }
+
+        if (hashed && !_hashIdentifier)
+        {
+            throw new InvalidOperationException("The writer was built not to hash, and no identifier was given.");
+        }
+
+        var table = Position;
+        _faulted = true;
+        _output.Write("xref\n0 "u8);
+        WriteNumber(_reserved + 1L);
+        _output.Write("\n0000000000 65535 f\r\n"u8);
+        return table;
+    }
+
+    /// <summary>Writes the table's row for object <paramref name="number"/>.</summary>
+    private void WriteRow(int number)
+    {
+        var offset = _offsets[number];
+
+        if (offset > MaxTableOffset)
+        {
+            throw new Diagnostics.PdfWriteException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Object {number} starts at byte {offset}, past the {MaxTableOffset} a classic table's row can give: a cross-reference stream says where it is."));
+        }
+
+        // Ten digits, a space, five digits, a space, n, CR LF: twenty bytes exactly (ISO 32000-1, 7.5.4).
+        var row = _output.GetSpan(RowLength);
+
+        // An offset from 0 to MaxTableOffset is ten digits exactly; the result is checked all the same.
+        if (!offset.TryFormat(row[..10], out _, "D10", CultureInfo.InvariantCulture))
+        {
+            throw new InvalidOperationException($"Object {number}'s offset {offset} does not fit ten digits.");
+        }
+
+        " 00000 n\r\n"u8.CopyTo(row[10..]);
+        _output.Advance(RowLength);
+    }
+
+    /// <summary>Writes the trailer, <c>startxref</c> and <c>%%EOF</c> after the table at <paramref name="table"/>.</summary>
+    private void WriteTrailer(PdfDictionary trailer, long table, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
+    {
+        var secondElement = second.IsEmpty ? _output.GetHash(IdentifierLength) : second.ToArray();
+        var firstElement = first.IsEmpty ? secondElement : first.ToArray();
+        var id = new PdfArray(2)
+        {
+            new PdfString(firstElement, hexadecimal: true),
+            new PdfString(secondElement, hexadecimal: true),
+        };
+
+        _output.Write("trailer\n"u8);
+        _serializer.WriteDictionary(
+            trailer,
+            _output,
+            [
+                new(Size, PdfInteger.Create(_reserved + 1L)),
+                new(Prev, null),
+                new(XRefStm, null),
+                .. StreamTrailerEntries,
+                new(Id, id),
+            ]);
+        _output.Write("\nstartxref\n"u8);
+        WriteNumber(table);
+        _output.Write("\n%%EOF\n"u8);
     }
 
     private void WriteNumber(long value)
@@ -539,6 +631,14 @@ internal sealed class PdfWriter : IDisposable
         if (_faulted || _output.Faulted)
         {
             throw new InvalidOperationException("An earlier write failed: the output is unfinished, and is to be discarded.");
+        }
+    }
+
+    private void ThrowIfNotDeferred()
+    {
+        if (!_output.Deferred)
+        {
+            throw new InvalidOperationException("The writer gives its bytes to the stream through its synchronous Write: it was not built deferred.");
         }
     }
 

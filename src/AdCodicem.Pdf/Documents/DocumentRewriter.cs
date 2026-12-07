@@ -74,11 +74,22 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The reads the walks' guard had cut when the save began (<see cref="PdfFileReader.WalkCuts"/>).</summary>
     private readonly int _cuts;
 
+    /// <summary>Whether the writer is deferred, its bytes given to the stream through <c>WriteAsync</c> between objects.</summary>
+    private readonly bool _async;
+
+    /// <summary>The token given to the stream's asynchronous writes.</summary>
+    private readonly CancellationToken _cancellationToken;
+
     private int _dangling;
     private PdfObjectId _firstDangling;
 
-    private DocumentRewriter(PdfDocument document, PdfWriter writer, PdfDiagnostics diagnostics, int cuts)
+    /// <summary>The objects written so far: the units of <see cref="PdfProgressStage.Writing"/>.</summary>
+    private long _written;
+
+    private DocumentRewriter(PdfDocument document, PdfWriter writer, PdfDiagnostics diagnostics, int cuts, bool async, CancellationToken cancellationToken)
     {
+        _async = async;
+        _cancellationToken = cancellationToken;
         _document = document;
         _reader = document.Reader;
         _writer = writer;
@@ -87,7 +98,15 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         _cuts = cuts;
     }
 
-    /// <summary>Writes <paramref name="document"/> anew into <paramref name="output"/>.</summary>
+    /// <summary>Writes <paramref name="document"/> anew into <paramref name="output"/>, under <paramref name="monitor"/>.</summary>
+    /// <remarks>
+    /// One traversal serves both ways of saving. Synchronous, the writer gives the stream its bytes a full buffer at a time
+    /// through its <c>Write</c>, and the task returned is complete. Asynchronous, the writer is deferred: it gives the stream
+    /// nothing of its own, and the traversal gives it what the buffer holds through its <c>WriteAsync</c> between objects
+    /// and between the pieces of a stream's data, one object's serialization staying synchronous (ADR 61). The save is one
+    /// operation of the reader's: its token is checked, and its progress reported, before each object written and each
+    /// piece of a stream's data past the first, and through the rebuild the settling of the index may run first.
+    /// </remarks>
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
     /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
@@ -97,17 +116,39 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>.
     /// </exception>
     /// <exception cref="IOException">The source ended before a stream's data: the file changed since it was read.</exception>
-    public static PdfSaveResult Rewrite(PdfDocument document, Stream output, PdfSaveOptions options)
+    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
+    public static async ValueTask<PdfSaveResult> Rewrite(
+        PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
         if (document.IsEncrypted)
         {
             throw new PdfEncryptedException("The document is encrypted: saving it needs the file key to write its strings and streams back, which the library cannot use yet.");
         }
 
-        // The index is settled first, as a validation settles it: no read the rewrite makes rebuilds it midway, and two saves
-        // of one document, whatever was read between them, see the same index.
+        // The save is one operation under the caller's token and reporter, the rebuild that settles the index included; what
+        // the caller reads after checks and reports nothing (ADR 61).
         var reader = document.Reader;
-        reader.SettleIndex();
+        reader.BeginOperation(monitor);
+
+        try
+        {
+            reader.Monitor.Check();
+
+            // The index is settled first, as a validation settles it: no read the rewrite makes rebuilds it midway, and two
+            // saves of one document, whatever was read between them, see the same index.
+            reader.SettleIndex();
+            return await RewriteSettled(document, output, options, async, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            reader.EndOperation();
+        }
+    }
+
+    /// <summary>Writes a document whose index is settled, as <see cref="Rewrite"/> says.</summary>
+    private static async ValueTask<PdfSaveResult> RewriteSettled(PdfDocument document, Stream output, PdfSaveOptions options, bool async, CancellationToken cancellationToken)
+    {
+        var reader = document.Reader;
 
         // The save is one of the library's walks: the object streams it decodes again once the reader let them go are bounded
         // by MaxObjectStreamDecodePasses, past which an object reads as null — which the file written cannot hold in its
@@ -149,8 +190,8 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
             // The writer refuses what nests past the bound the reader read under, but for the trailer it builds itself, whose
             // /ID array needs a depth of 2 whatever bound the caller set.
-            using var writer = new PdfWriter(output, version, Math.Max(2, reader.Guard.Bound(PdfLimit.NestingDepth)));
-            new DocumentRewriter(document, writer, diagnostics, cuts).Write(version, options.DocumentId);
+            using var writer = new PdfWriter(output, version, Math.Max(2, reader.Guard.Bound(PdfLimit.NestingDepth)), deferred: async);
+            await new DocumentRewriter(document, writer, diagnostics, cuts, async, cancellationToken).Write(version, options.DocumentId).ConfigureAwait(false);
             return new PdfSaveResult(writer.Position, version, PdfSaveMode.FullRewrite, writer.Count, diagnostics);
         }
         finally
@@ -268,7 +309,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         return mapped;
     }
 
-    private void Write(string version, PdfDocumentId? documentId)
+    private async ValueTask Write(string version, PdfDocumentId? documentId)
     {
         var trailer = _document.Trailer;
         var written = new PdfDictionary(2);
@@ -298,7 +339,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
         try
         {
-            WritePending(rootId, version, buffer);
+            await WritePending(rootId, version, buffer).ConfigureAwait(false);
         }
         finally
         {
@@ -307,24 +348,36 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
         ReportDropped();
 
-        var first = documentId is not null ? documentId.Permanent.Span : FirstIdentifier(trailer);
+        var first = documentId is not null ? documentId.Permanent : FirstIdentifier(trailer);
+        var second = documentId is not null ? documentId.Changing : default;
 
         // What the rewrite read besides the objects — a stream's dictionary entries, the trailer's /ID — is read under the guard
         // too.
         ThrowIfCut(_reader, _cuts);
-        _writer.Finish(written, first, documentId is not null ? documentId.Changing.Span : default);
+
+        if (_async)
+        {
+            await _writer.FinishAsync(written, first, second, _cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _writer.Finish(written, first.Span, second.Span);
+        }
     }
 
     /// <summary>
     /// Writes the objects reserved, in the order of their numbers, those met on the way included — but for the direct streams
-    /// an object holds, written right after it.
+    /// an object holds, written right after it —, each a unit of <see cref="PdfProgressStage.Writing"/>, whose total is not
+    /// known until the last is written.
     /// </summary>
-    private void WritePending(PdfObjectId rootId, string version, byte[] buffer)
+    private async ValueTask WritePending(PdfObjectId rootId, string version, byte[] buffer)
     {
+        _reader.Monitor.Start(PdfProgressStage.Writing, -1);
+
         for (var i = 0; i < _pending.Count; i++)
         {
             var (id, source, direct) = _pending[i];
-            WriteOne(id, source, direct, rootId, version, buffer);
+            await WriteOne(id, source, direct, rootId, version, buffer).ConfigureAwait(false);
 
             if (direct is not null)
             {
@@ -336,16 +389,23 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             for (var k = 0; k < _held.Count; k++)
             {
                 var (streamId, _, stream) = _held[k];
-                WriteOne(streamId, default, stream, rootId, version, buffer);
+                await WriteOne(streamId, default, stream, rootId, version, buffer).ConfigureAwait(false);
             }
 
             _held.Clear();
         }
+
+        _reader.Monitor.End(_written);
     }
 
     /// <summary>Writes object <paramref name="id"/>: <paramref name="direct"/>, or else what <paramref name="source"/> names.</summary>
-    private void WriteOne(PdfObjectId id, PdfObjectId source, PdfObject? direct, PdfObjectId rootId, string version, byte[] buffer)
+    /// <remarks>
+    /// The token is checked first, and the progress reported; the bytes the buffer holds once it is full go to the stream
+    /// after, asynchronously when the save is.
+    /// </remarks>
+    private async ValueTask WriteOne(PdfObjectId id, PdfObjectId source, PdfObject? direct, PdfObjectId rootId, string version, byte[] buffer)
     {
+        _reader.Monitor.Advance(_written++);
         var value = direct ?? Read(source);
 
         if (value is PdfNull && direct is null && !IsDefined(source))
@@ -358,7 +418,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         switch (value)
         {
             case PdfStream stream:
-                WriteStream(id, stream, buffer);
+                await WriteStream(id, stream, buffer).ConfigureAwait(false);
                 break;
             case PdfDictionary catalog when id == rootId && CatalogVersionToDrop(catalog, version):
                 _writer.WriteDictionary(id, catalog, [new(PdfName.Version, null)], this);
@@ -367,11 +427,22 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 _writer.WriteObject(id, value, this);
                 break;
         }
+
+        if (_async)
+        {
+            await _writer.FlushAsync(_cancellationToken).ConfigureAwait(false);
+        }
     }
 
-    private void WriteStream(PdfObjectId id, PdfStream stream, byte[] buffer)
+    /// <summary>
+    /// Writes a stream, its data copied a piece of <see cref="CopyBufferLength"/> bytes at a time: the token checked before each
+    /// piece past the first, and the copy of data longer than one piece reported as a stage of its own,
+    /// <see cref="PdfProgressStage.Copying"/>, one unit a byte, within the object's <see cref="PdfProgressStage.Writing"/>.
+    /// </summary>
+    private async ValueTask WriteStream(PdfObjectId id, PdfStream stream, byte[] buffer)
     {
-        var length = stream.Data.Length;
+        var data = stream.Data;
+        var length = data.Length;
 
         if (stream.Dictionary.GetRaw(PdfName.Length) is PdfReference indirect)
         {
@@ -379,9 +450,59 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         }
 
         var body = _writer.BeginStream(id, stream.Dictionary, length, compress: false, this);
-        var copied = stream.Data.CopyTo(body, buffer);
+        var pieces = length > CopyBufferLength;
+        var writing = pieces ? _reader.Monitor.Suspend() : default;
 
-        if (copied != length && stream.Data.Position < 0)
+        if (pieces)
+        {
+            _reader.Monitor.Start(PdfProgressStage.Copying, length);
+        }
+
+        var copied = 0L;
+
+        while (copied < length)
+        {
+            if (copied > 0 && pieces)
+            {
+                _reader.Monitor.Advance(copied);
+            }
+            else if (copied > 0)
+            {
+                // Data of one piece that gave fewer bytes: the source ended, which the next piece, empty, says.
+                _reader.Monitor.Check();
+            }
+
+            var piece = data.ReadPiece(copied, buffer);
+
+            if (piece.IsEmpty)
+            {
+                break;
+            }
+
+            copied += piece.Length;
+
+            // Synchronous, the piece goes to the buffer, which gives the stream its bytes a buffer at a time; asynchronous, it
+            // goes as much as the buffer has room for at a time, given to the stream in between.
+            while (!piece.IsEmpty)
+            {
+                if (_async)
+                {
+                    await _writer.FlushAsync(_cancellationToken).ConfigureAwait(false);
+                }
+
+                var count = _async ? Math.Min(piece.Length, _writer.Room) : piece.Length;
+                body.Write(piece.Span[..count]);
+                piece = piece[count..];
+            }
+        }
+
+        if (pieces)
+        {
+            _reader.Monitor.End(copied);
+            _reader.Monitor.Resume(writing);
+        }
+
+        if (copied != length && data.Position < 0)
         {
             // Data that came from no file is the caller's: a PdfStreamData of their own whose bytes and length disagree.
             throw new PdfWriteException(string.Create(
@@ -393,7 +514,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             throw new IOException(string.Create(
                 CultureInfo.InvariantCulture,
-                $"The source ended {length - copied} bytes before the end of a stream's data, at byte {stream.Data.Position + copied}: the file changed since the document was read."));
+                $"The source ended {length - copied} bytes before the end of a stream's data, at byte {data.Position + copied}: the file changed since the document was read."));
         }
 
         _writer.EndStream();
@@ -428,9 +549,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <summary>The input's permanent identifier, the first element of its <c>/ID</c>, or nothing.</summary>
-    private static ReadOnlySpan<byte> FirstIdentifier(PdfDictionary trailer) =>
+    private static ReadOnlyMemory<byte> FirstIdentifier(PdfDictionary trailer) =>
         trailer.Get(PdfName.ID) is PdfArray { Count: > 0 } id && id[0].Resolved() is PdfString { Bytes.Length: > 0 } first
-            ? first.Bytes.Span
+            ? first.Bytes
             : default;
 
     /// <summary>Reads object <paramref name="id"/>, refusing the save if the walks' guard cut a read on the way.</summary>

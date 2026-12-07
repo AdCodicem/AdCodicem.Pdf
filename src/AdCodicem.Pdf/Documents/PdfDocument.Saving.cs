@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -24,11 +26,26 @@ public sealed partial class PdfDocument
     /// signs the file's bytes, and a value of the caller's signs none of them.
     /// </para>
     /// <para>
-    /// A failure leaves what was written in <paramref name="output"/>, for the caller to discard; the document stays usable.
+    /// The stream is given the bytes through its synchronous <c>Write</c>, 64 KB at a time;
+    /// <see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> gives them through its
+    /// <c>WriteAsync</c> alone. A failure, or a cancellation, leaves what was written in <paramref name="output"/>, for the
+    /// caller to discard; the document stays usable, its change set as it was, and the next save writes what an
+    /// uninterrupted one would have.
     /// </para>
     /// </remarks>
     /// <param name="output">The stream to write to.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the save reports how far it has gone, or null: <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the
+    /// index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object, their number known once the
+    /// last is written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte,
+    /// one unit a byte. It is called on the save's thread, in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the save, checked before each object written, each megabyte of a stream's data past the first, and each
+    /// megabyte of a rebuild's scan.
+    /// </param>
+    /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
@@ -47,21 +64,97 @@ public sealed partial class PdfDocument
     /// cannot hold in its place.
     /// </exception>
     /// <exception cref="IOException">The output failed, or the file the document reads changed since it was read.</exception>
-    public PdfSaveResult Save(Stream output, PdfSaveOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public PdfSaveResult Save(
+        Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        SaveUnder(output, options, new OperationMonitor(progress, cancellationToken));
+
+    /// <summary>
+    /// Writes the document into <paramref name="output"/> as
+    /// <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> does, giving the stream its
+    /// bytes through its <c>WriteAsync</c> alone.
+    /// </summary>
+    /// <remarks>
+    /// The stream's synchronous <c>Write</c> is never called — which an ASP.NET Core response body refuses by default —: the
+    /// bytes of each object are serialized synchronously into the save's buffer, and given to the stream between objects,
+    /// and between the pieces of a stream's data, once the buffer holds 64 KB. Reading the document stays synchronous, as
+    /// every read of it is. The arguments and a disposed document are refused at the call, before the task is returned.
+    /// </remarks>
+    /// <param name="output">The stream to write to.</param>
+    /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the save reports how far it has gone, or null, as
+    /// <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the save, checked as <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>
+    /// says, and given to the stream's writes.
+    /// </param>
+    /// <returns>What the save wrote, and what it reports.</returns>
+    /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
+    /// <exception cref="PdfSignatureInvalidationException">
+    /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// </exception>
+    /// <exception cref="PdfWriteException">
+    /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </exception>
+    /// <exception cref="IOException">The output failed, or the file the document reads changed since it was read.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public ValueTask<PdfSaveResult> SaveAsync(
+        Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        SaveUnderAsync(output, options, new OperationMonitor(progress, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Writes the document into <paramref name="output"/> synchronously, under a monitor already made: the tests cancel at
+    /// each of its checks in turn.
+    /// </summary>
+    internal PdfSaveResult SaveUnder(Stream output, PdfSaveOptions? options, OperationMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(output);
         ThrowIfDisposed();
-        return DocumentRewriter.Rewrite(this, output, options ?? PdfSaveOptions.Default);
+        var task = DocumentRewriter.Rewrite(this, output, options ?? PdfSaveOptions.Default, monitor, async: false, default);
+
+        // A synchronous save awaits nothing: its task is complete, its result or its exception there to take.
+        Debug.Assert(task.IsCompleted, "A synchronous save completes before it returns.");
+        return task.GetAwaiter().GetResult();
     }
 
-    /// <summary>Writes the document into the file at <paramref name="path"/>, as <see cref="Save(Stream, PdfSaveOptions?)"/> does.</summary>
+    /// <summary>
+    /// Writes the document into <paramref name="output"/> through its <c>WriteAsync</c> alone, under a monitor already made.
+    /// </summary>
+    internal ValueTask<PdfSaveResult> SaveUnderAsync(Stream output, PdfSaveOptions? options, OperationMonitor monitor, CancellationToken cancellationToken)
+    {
+        // Refused at the call, not when the task is awaited.
+        ArgumentNullException.ThrowIfNull(output);
+        ThrowIfDisposed();
+        return DocumentRewriter.Rewrite(this, output, options ?? PdfSaveOptions.Default, monitor, async: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the document into the file at <paramref name="path"/>, as
+    /// <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> does.
+    /// </summary>
     /// <remarks>
     /// The file is written beside its place under a temporary name, and moved into place once whole, replacing a file there:
-    /// a failure deletes the temporary file and leaves the place as it was. The file written is a new one, created as the
-    /// process creates files: the permissions of a file it replaces are not carried over.
+    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was. The file written is a new one,
+    /// created as the process creates files: the permissions of a file it replaces are not carried over.
     /// </remarks>
     /// <param name="path">The file to write.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the save reports how far it has gone, or null, as
+    /// <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the save, checked as <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>
+    /// says.
+    /// </param>
+    /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
     /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it.
     /// </exception>
@@ -83,12 +176,78 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="IOException">The file could not be written, or the file the document reads changed since it was read.</exception>
     /// <exception cref="UnauthorizedAccessException">The caller may not write the file, or create one in its directory.</exception>
-    public PdfSaveResult Save(string path, PdfSaveOptions? options = null)
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public PdfSaveResult Save(
+        string path, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var temporary = TemporaryBeside(path, out var target);
+        var task = SaveToFile(temporary, target, options, new OperationMonitor(progress, cancellationToken), async: false, default);
+        Debug.Assert(task.IsCompleted, "A synchronous save completes before it returns.");
+        return task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Writes the document into the file at <paramref name="path"/>, as
+    /// <see cref="Save(string, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> does, the file opened for
+    /// asynchronous writes and written through <c>WriteAsync</c> alone.
+    /// </summary>
+    /// <remarks>
+    /// The file is written beside its place under a temporary name, and moved into place once whole, replacing a file there:
+    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was. The file written is a new one,
+    /// created as the process creates files: the permissions of a file it replaces are not carried over. The arguments, a disposed document
+    /// and a path that names the file the document reads are refused at the call, before the task is returned.
+    /// </remarks>
+    /// <param name="path">The file to write.</param>
+    /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
+    /// <param name="progress">
+    /// Where the save reports how far it has gone, or null, as
+    /// <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the save, checked as <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>
+    /// says, and given to the file's writes.
+    /// </param>
+    /// <returns>What the save wrote, and what it reports.</returns>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
+    /// <exception cref="PdfSignatureInvalidationException">
+    /// The document is signed, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// </exception>
+    /// <exception cref="PdfWriteException">
+    /// The document has no catalog, as <see cref="Catalog"/> says; or an object holds a value no file holds — a reference
+    /// that resolves through another document, or data of the caller's whose bytes and length disagree, among those
+    /// <see cref="PdfWriteException"/> lists —, or starts past the ten digits of a classic table's offsets.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
+    /// is set; or, whatever it is, the save decoded again the object streams the reader let go past
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, past which an object reads as null, which the file written
+    /// cannot hold in its place.
+    /// </exception>
+    /// <exception cref="IOException">The file could not be written, or the file the document reads changed since it was read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The caller may not write the file, or create one in its directory.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public ValueTask<PdfSaveResult> SaveAsync(
+        string path, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        // Refused at the call, not when the task is awaited.
+        var temporary = TemporaryBeside(path, out var target);
+        return SaveToFile(temporary, target, options, new OperationMonitor(progress, cancellationToken), async: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// Refuses a path a save cannot write — empty, or the file the document reads —, and names the temporary file beside it
+    /// that the save writes first.
+    /// </summary>
+    private string TemporaryBeside(string path, out string target)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ThrowIfDisposed();
 
-        var target = Path.GetFullPath(path);
+        target = Path.GetFullPath(path);
 
         if (Source.FilePath is { } source && string.Equals(source, target, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
         {
@@ -96,15 +255,41 @@ public sealed partial class PdfDocument
         }
 
         // A name of its own length, whatever the target's: a target whose name nears the file system's bound still saves.
-        var temporary = Path.Combine(Path.GetDirectoryName(target) ?? ".", $".{Guid.NewGuid():N}.tmp");
+        return Path.Combine(Path.GetDirectoryName(target) ?? ".", $".{Guid.NewGuid():N}.tmp");
+    }
 
+    /// <summary>
+    /// Writes the document into <paramref name="temporary"/>, then moves it to <paramref name="target"/>; deletes it on a
+    /// failure or a cancellation.
+    /// </summary>
+    private async ValueTask<PdfSaveResult> SaveToFile(
+        string temporary, string target, PdfSaveOptions? options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
+    {
         try
         {
             PdfSaveResult result;
 
-            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1, FileOptions.SequentialScan))
+            // The file is not buffered: the save gives it 64 KB at a time.
+            var fileOptions = async ? FileOptions.SequentialScan | FileOptions.Asynchronous : FileOptions.SequentialScan;
+            var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1, fileOptions);
+
+            try
             {
-                result = Save(output, options);
+                result = async
+                    ? await SaveUnderAsync(output, options, monitor, cancellationToken).ConfigureAwait(false)
+                    : SaveUnder(output, options, monitor);
+            }
+            finally
+            {
+                // Synchronous, the file is closed so, so that the save awaits nothing.
+                if (async)
+                {
+                    await output.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    output.Dispose();
+                }
             }
 
             File.Move(temporary, target, overwrite: true);

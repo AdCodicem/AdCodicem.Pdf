@@ -163,6 +163,51 @@ public sealed class OutputBufferTests
             .WithMessage("The stream does not write.*").And.ParamName.Should().Be("stream");
     }
 
+    [Fact]
+    public async Task A_deferred_output_holds_what_it_is_given_until_it_is_flushed_asynchronously()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var stream = new AsyncOnlyWriteStream();
+        using var output = new PdfOutputBuffer(stream, hash: true, deferred: true);
+        using var plain = new PdfOutputBuffer(new MemoryStream(), hash: true);
+        var data = new byte[(3 * PdfOutputBuffer.Capacity) + 5];
+        new Random(11).NextBytes(data);
+
+        output.Write(data);
+        plain.Write(data);
+
+        output.Deferred.Should().BeTrue();
+        plain.Deferred.Should().BeFalse();
+        output.Pending.Should().Be(data.Length, "a deferred output grows rather than writes");
+        output.Room.Should().BeGreaterThanOrEqualTo(0);
+        stream.AsyncWrites.Should().Be(0);
+        output.GetHash(16).Should().Equal(plain.GetHash(16), "what is hashed does not depend on when it is written");
+        FluentActions.Invoking(output.Flush).Should().Throw<InvalidOperationException>().WithMessage("A deferred output gives its bytes to the stream through FlushAsync alone.");
+
+        await output.FlushAsync(token);
+        await output.FlushAsync(token);
+
+        stream.Written.Should().Equal(data);
+        stream.AsyncWrites.Should().Be(1, "what the buffer held, in one write; a flush with nothing pending writes nothing");
+        output.Pending.Should().Be(0);
+        output.Position.Should().Be(data.Length);
+    }
+
+    [Fact]
+    public async Task A_deferred_output_whose_stream_throws_is_given_nothing_more()
+    {
+        var stream = new ThrowingStream();
+        using var output = new PdfOutputBuffer(stream, hash: false, deferred: true);
+        output.Write([1, 2, 3]);
+
+        await FluentActions.Awaiting(async () => await output.FlushAsync(TestContext.Current.CancellationToken)).Should().ThrowAsync<IOException>();
+        output.Faulted.Should().BeTrue();
+        await FluentActions.Awaiting(async () => await output.FlushAsync(TestContext.Current.CancellationToken))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("The stream threw at an earlier write*");
+        FluentActions.Invoking(() => output.GetSpan(2 * PdfOutputBuffer.Capacity)).Should().Throw<InvalidOperationException>();
+        stream.Attempts.Should().Be(1);
+    }
+
     /// <summary>A stream that throws at every write, and counts them.</summary>
     private sealed class ThrowingStream : MemoryStream
     {
@@ -172,6 +217,12 @@ public sealed class OutputBufferTests
         {
             Attempts++;
             throw new IOException("The disk is full.");
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Attempts++;
+            return ValueTask.FromException(new IOException("The disk is full."));
         }
     }
 

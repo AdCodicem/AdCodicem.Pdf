@@ -149,8 +149,10 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Objects.PdfObject GetObject(AdCodicem.Pdf.Objects.PdfObjectId id) { }
         public AdCodicem.Pdf.Objects.PdfObject GetObject(int number) { }
         public void RemoveObject(AdCodicem.Pdf.Objects.PdfObjectId id) { }
-        public AdCodicem.Pdf.Documents.PdfSaveResult Save(System.IO.Stream output, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null) { }
-        public AdCodicem.Pdf.Documents.PdfSaveResult Save(string path, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null) { }
+        public AdCodicem.Pdf.Documents.PdfSaveResult Save(System.IO.Stream output, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public AdCodicem.Pdf.Documents.PdfSaveResult Save(string path, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfSaveResult> SaveAsync(System.IO.Stream output, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfSaveResult> SaveAsync(string path, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public void SetInfo(AdCodicem.Pdf.Objects.PdfDictionary? info) { }
         public void SetObject(AdCodicem.Pdf.Objects.PdfObjectId id, AdCodicem.Pdf.Objects.PdfObject value) { }
         public static AdCodicem.Pdf.Documents.PdfDocument Open(System.IO.Stream stream, AdCodicem.Pdf.Documents.PdfReaderOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }

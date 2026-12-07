@@ -15,6 +15,11 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// serializer, into one buffer emptied before each, going on through the document from where the last invocation stopped,
 /// so that every object is written as often and the figures are per object; the allocation the serializer's first object
 /// makes, its stack of containers, is the setup's.
+/// <para>
+/// <see cref="Rewrite"/> saves the same document in full into a stream that keeps nothing, the document opened once and its
+/// objects read once in the setup; <see cref="RewriteWithTokenAndReporter"/> saves it under a live token and a reporter,
+/// which must allocate what the first allocates (ADR 61).
+/// </para>
 /// </remarks>
 [MemoryDiagnoser]
 public class WriterBenchmarks
@@ -25,6 +30,11 @@ public class WriterBenchmarks
     private readonly PdfObjectSerializer _serializer = new();
     private PdfObject[] _objects = [];
     private int _next;
+    private readonly CountingProgress _progress = new();
+
+    // A live token, never canceled, shared by every instance and disposed of with the process.
+    private static readonly CancellationTokenSource Cancellation = new();
+    private PdfDocument? _document;
 
     [Params("stress/reportlab-journal-1000-pages", "invoice/word-print-driver-invoice-fr")]
     public string Document { get; set; } = string.Empty;
@@ -52,7 +62,20 @@ public class WriterBenchmarks
             _output.ResetWrittenCount();
             _serializer.Write(value, _output);
         }
+
+        _document = PdfDocument.Open(File.ReadAllBytes(Path.Combine(Corpus.Root, "documents", Document + ".pdf")));
+        _ = _document.Save(Stream.Null);
     }
+
+    [GlobalCleanup]
+    public void Cleanup() => _document?.Dispose();
+
+    [Benchmark(Description = "Rewrite the document")]
+    public long Rewrite() => _document!.Save(Stream.Null).BytesWritten;
+
+    [Benchmark(Description = "Rewrite the document under a token and a reporter")]
+    public long RewriteWithTokenAndReporter() =>
+        _document!.Save(Stream.Null, progress: _progress, cancellationToken: Cancellation.Token).BytesWritten;
 
     [Benchmark(Description = "Serialize objects", OperationsPerInvoke = ObjectsPerInvoke)]
     public long SerializeObjects()

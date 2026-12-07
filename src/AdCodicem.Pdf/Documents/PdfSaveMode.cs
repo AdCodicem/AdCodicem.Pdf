@@ -1,6 +1,6 @@
 namespace AdCodicem.Pdf.Documents;
 
-/// <summary>How <see cref="PdfDocument.Save(Stream, PdfSaveOptions?)"/> writes a document.</summary>
+/// <summary>How <see cref="PdfDocument.Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> writes a document.</summary>
 public enum PdfSaveMode
 {
     /// <summary>
