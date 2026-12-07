@@ -1280,6 +1280,34 @@ public sealed class Pdf20MetadataTests
     }
 
     [Fact]
+    public void An_empty_info_entry_left_against_a_rewrite_into_a_form_not_read_is_no_disagreement()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Producer ()", original));
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces}><pdf:Producer rdf:parseType="Resource"><pdf:x>1</pdf:x></pdf:Producer></rdf:Description>"""));
+
+        var result = document.Save(new MemoryStream());
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("an empty entry holds no value to disagree with");
+    }
+
+    [Fact]
+    public void A_date_of_a_byte_order_mark_alone_the_caller_removed_takes_nothing_out_of_the_packet()
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><xmp:ModifyDate>2021-01-01</xmp:ModifyDate></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/ModDate <FEFF> /Author (A)", packet));
+        var info = document.Info!.Clone();
+        _ = info.Remove(PdfName.Get("ModDate"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.ModDate).Should().Be("2021-01-01", "the removed date carried nothing");
+    }
+
+    [Fact]
     public void An_info_entry_the_caller_emptied_against_a_packet_value_they_changed_is_said_to_disagree()
     {
         var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
@@ -1502,7 +1530,7 @@ public sealed class Pdf20MetadataTests
         (rewritten.Info?.ContainsKey(PdfName.Get("Producer")) ?? false).Should().BeFalse("2.0 removes the deprecated entry");
     }
 
-    private static void SetPacket(PdfDocument document, string packet)
+    internal static void SetPacket(PdfDocument document, string packet)
     {
         var reference = (PdfReference)document.Catalog!.GetRaw(PdfName.Metadata)!;
         document.SetObject(reference.Id, new PdfStream(Dictionary("/Type /Metadata /Subtype /XML"), PdfStreamData.FromMemory(Encoding.ASCII.GetBytes(packet))));
@@ -1532,10 +1560,10 @@ public sealed class Pdf20MetadataTests
         <?xpacket end="w"?>
         """;
 
-    private static byte[] WithInfo(string infoEntries, string packet) => WithInfo(infoEntries, Encoding.ASCII.GetBytes(packet));
+    internal static byte[] WithInfo(string infoEntries, string packet) => WithInfo(infoEntries, Encoding.ASCII.GetBytes(packet));
 
     /// <summary>A 1.7 document whose <c>/Info</c> holds <paramref name="infoEntries"/>, with the packet given, if any.</summary>
-    private static byte[] WithInfo(string infoEntries, byte[]? packet = null)
+    internal static byte[] WithInfo(string infoEntries, byte[]? packet = null)
     {
         var builder = OutputVersionTests.Minimal(packet is null ? string.Empty : "/Metadata 5 0 R").WithObject(4, $"<< {infoEntries} >>");
 

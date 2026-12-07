@@ -38,6 +38,16 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     private readonly PdfFileReader _reader;
     private readonly PdfWriter _writer;
     private readonly int _cuts;
+    private readonly MetadataPlan _metadata;
+
+    /// <summary>The object the plan's packet is written as — the stream it replaces, or a new one —; default for none.</summary>
+    private PdfObjectId _packetId;
+
+    /// <summary>The object the plan's information dictionary is written as — the file's, or a new one —; default for none.</summary>
+    private PdfObjectId _infoId;
+
+    /// <summary>The information dictionary written as <see cref="_infoId"/>.</summary>
+    private PdfDictionary? _info;
 
     /// <summary>
     /// The direct streams the object being written holds, reserved as the serializer met them: written right after it, with
@@ -57,8 +67,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// <summary>The objects written so far: the units of <see cref="PdfProgressStage.Writing"/>.</summary>
     private long _written;
 
-    private UpdateWriter(PdfDocument document, PdfWriter writer, int cuts)
+    private UpdateWriter(PdfDocument document, PdfWriter writer, int cuts, MetadataPlan metadata)
     {
+        _metadata = metadata;
         _document = document;
         _reader = document.Reader;
         _writer = writer;
@@ -73,14 +84,19 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// An empty change set writes the file as it is, byte for byte, unless <see cref="PdfSaveOptions.Version"/> asks a version
     /// later than the one the file declares. The version written is raised, when it must be, through the catalog's
     /// <c>/Version</c>, the header being part of the bytes copied: the catalog is then written in the revision with it, the
-    /// change set's catalog where the caller changed it.
+    /// change set's catalog where the caller changed it. The metadata is written as a full rewrite writes it
+    /// (<see cref="MetadataPlanner"/>), its objects in the revision: the packet in place of the stream the catalog names, or as
+    /// a new object the catalog is written again to name; the information dictionary as a new object — the one the change set
+    /// holds for the trailer's <c>/Info</c> where it holds one —, written empty where the plan leaves it with nothing, so that
+    /// a reader does not take the previous trailer's.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// <see cref="PdfSaveOptions.CrossReference"/> names another kind of section than the one the update writes.
     /// </exception>
     /// <exception cref="PdfWriteException">
-    /// The version must be raised and the document has no catalog object to carry it; an object of the change set holds a
-    /// value no file holds; or an object the index places before the file's header must be listed again.
+    /// The version must be raised, or a metadata packet added, and the document has no catalog object to carry it; an object
+    /// of the change set holds a value no file holds; or an object the index places before the file's header must be listed
+    /// again.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>.
@@ -192,7 +208,13 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         }
 
         var trailer = document.Trailer;
-        var (catalogId, catalog) = raise ? CatalogToRaise(document, trailer) : (default, null);
+
+        // The metadata a full rewrite would write, written in the revision: an /Info carried into XMP in 2.0, the two forms
+        // kept in step in 1.7 where the change set touches either (#647), with the same reports.
+        var metadata = document.Catalog is null ? MetadataPlan.None : MetadataPlanner.Plan(document, version, diagnostics);
+        DocumentRewriter.ThrowIfCut(reader, cuts);
+        var addPacket = metadata.Packet is not null && metadata.PacketTarget == default;
+        var (catalogId, catalog) = raise || addPacket ? CatalogToWrite(document, trailer) : (default, null);
         DocumentRewriter.ThrowIfCut(reader, cuts);
 
         var documentId = options.DocumentId;
@@ -219,14 +241,15 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 $"The update raised the version the file declares, {PdfVersionRequirements.Format(floor)}, to {PdfVersionRequirements.Format(version)} through the catalog's /Version, object {catalogId.Number} {catalogId.Generation}, written in the revision: the header is among the bytes the update copies.");
         }
 
-        var update = new UpdateWriter(document, writer, cuts);
+        var update = new UpdateWriter(document, writer, cuts, metadata);
+        update.PlaceMetadata(changes, trailer, addPacket);
         update.List(changes, catalogId, complete: newest is null);
-        await update.WriteObjects(changes, catalogId, catalog, PdfVersionRequirements.Format(version), buffer, cancellationToken).ConfigureAwait(false);
+        await update.WriteObjects(changes, catalogId, catalog, raise ? PdfVersionRequirements.Format(version) : null, addPacket, buffer, cancellationToken).ConfigureAwait(false);
         update.ReportDangling(diagnostics);
 
         // What the update read besides the objects — the trailer's /ID — is read under the guard too.
         DocumentRewriter.ThrowIfCut(reader, cuts);
-        writer.FinishRevision(trailer, newest is null ? -1 : newest.Offset - reader.HeaderOffset, first.Span, second.Span);
+        writer.FinishRevision(update.RevisionTrailer(trailer), newest is null ? -1 : newest.Offset - reader.HeaderOffset, first.Span, second.Span);
 
         await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
 
@@ -317,18 +340,18 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     }
 
     /// <summary>
-    /// The catalog the revision writes with a raised <c>/Version</c>, and its identifier: the change set's where the caller
-    /// changed it, the file's otherwise.
+    /// The catalog the revision writes with a raised <c>/Version</c> or the metadata plan's packet as its <c>/Metadata</c>,
+    /// and its identifier: the change set's where the caller changed it, the file's otherwise.
     /// </summary>
     /// <exception cref="PdfWriteException">The trailer's <c>/Root</c> names no object, or one that is no dictionary.</exception>
-    private static (PdfObjectId Id, PdfDictionary Catalog) CatalogToRaise(PdfDocument document, PdfDictionary trailer)
+    private static (PdfObjectId Id, PdfDictionary Catalog) CatalogToWrite(PdfDocument document, PdfDictionary trailer)
     {
         if (trailer.GetRaw(PdfName.Root) is PdfReference root && document.GetObject(root.Id) is PdfDictionary catalog)
         {
             return (root.Id, catalog);
         }
 
-        throw new PdfWriteException("The version written must be raised, which an incremental update does through the catalog's /Version, and the trailer's /Root names no catalog object to carry it: save the document in full.");
+        throw new PdfWriteException("The update must write the catalog again — to raise the version through its /Version, or to name the metadata packet it adds —, and the trailer's /Root names no catalog object to carry it: save the document in full.");
     }
 
     /// <summary>
@@ -463,7 +486,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     {
         foreach (var (number, entry) in _reader.Index)
         {
-            if (number <= 0 || number == catalogId.Number || changes?.TryGet(number, out _) == true)
+            // The packet the plan writes in place of the file's stream is written again; the information dictionary it writes is
+            // the change set's or a new object, which the index holds neither of.
+            if (number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.TryGet(number, out _) == true)
             {
                 continue;
             }
@@ -488,43 +513,61 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// Writes each object the revision declared, in the order of their numbers — the catalog with its raised <c>/Version</c>
     /// —, each a unit of <see cref="PdfProgressStage.Writing"/>, and the direct streams each holds right after it.
     /// </summary>
-    private async ValueTask WriteObjects(PdfChangeSet? changes, PdfObjectId catalogId, PdfDictionary? catalog, string version, byte[] buffer, CancellationToken cancellationToken)
+    private async ValueTask WriteObjects(
+        PdfChangeSet? changes, PdfObjectId catalogId, PdfDictionary? catalog, string? version, bool addPacket, byte[] buffer, CancellationToken cancellationToken)
     {
         _reader.Monitor.Start(PdfProgressStage.Writing, -1);
+        KeyValuePair<PdfName, PdfObject?>[] catalogEntries =
+            version is null ? [] : [new(Version, PdfName.Get(version))];
+
+        if (addPacket)
+        {
+            // A replacing value is written as it is, not mapped: the number reserved for the packet.
+            catalogEntries = [.. catalogEntries, new(PdfName.Metadata, new PdfReference(_packetId))];
+        }
 
         foreach (var change in changes?.Changes() ?? [])
         {
             if (change.Kind != PdfChangeKind.Removed)
             {
-                var raised = change.Id == catalogId ? catalog : null;
-                await WriteOne(change.Id, raised ?? change.Value!, raised is not null ? version : null, buffer, cancellationToken).ConfigureAwait(false);
+                var written = change.Id == catalogId ? catalog : null;
+                await WriteOne(change.Id, written ?? Planned(change.Id) ?? change.Value!, written is not null ? catalogEntries : [], buffer, cancellationToken).ConfigureAwait(false);
             }
         }
 
         if (catalog is not null && changes?.TryGet(catalogId.Number, out _) != true)
         {
-            await WriteOne(catalogId, catalog, version, buffer, cancellationToken).ConfigureAwait(false);
+            await WriteOne(catalogId, catalog, catalogEntries, buffer, cancellationToken).ConfigureAwait(false);
+        }
+
+        // The plan's objects the change set does not hold: the file's /Info or packet written again, or new ones.
+        foreach (var id in (ReadOnlySpan<PdfObjectId>)[_infoId, _packetId])
+        {
+            if (id != default && changes?.TryGet(id.Number, out _) != true)
+            {
+                await WriteOne(id, Planned(id)!, [], buffer, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         _reader.Monitor.End(_written);
     }
 
-    /// <summary>Writes object <paramref name="id"/>, then the direct streams it holds; a catalog with <paramref name="version"/> as its <c>/Version</c>.</summary>
-    private async ValueTask WriteOne(PdfObjectId id, PdfObject value, string? version, byte[] buffer, CancellationToken cancellationToken)
+    /// <summary>Writes object <paramref name="id"/>, then the direct streams it holds; a dictionary with <paramref name="replaced"/> in place of its entries of those keys.</summary>
+    private async ValueTask WriteOne(PdfObjectId id, PdfObject value, KeyValuePair<PdfName, PdfObject?>[] replaced, byte[] buffer, CancellationToken cancellationToken)
     {
-        await WriteValue(id, value, version, buffer, cancellationToken).ConfigureAwait(false);
+        await WriteValue(id, value, replaced, buffer, cancellationToken).ConfigureAwait(false);
 
         // The direct streams the object held, and those they hold, are written now.
         for (var k = 0; k < _held.Count; k++)
         {
             var (streamId, stream) = _held[k];
-            await WriteValue(streamId, stream, null, buffer, cancellationToken).ConfigureAwait(false);
+            await WriteValue(streamId, stream, [], buffer, cancellationToken).ConfigureAwait(false);
         }
 
         _held.Clear();
     }
 
-    private async ValueTask WriteValue(PdfObjectId id, PdfObject value, string? version, byte[] buffer, CancellationToken cancellationToken)
+    private async ValueTask WriteValue(PdfObjectId id, PdfObject value, KeyValuePair<PdfName, PdfObject?>[] replaced, byte[] buffer, CancellationToken cancellationToken)
     {
         _reader.Monitor.Advance(_written++);
 
@@ -534,8 +577,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 // The revision is held whole until it is committed: nothing is given to the stream between its objects.
                 await StreamCopy.Write(_writer, _reader, id, stream, buffer, this, flush: false, cancellationToken).ConfigureAwait(false);
                 break;
-            case PdfDictionary dictionary when version is not null:
-                _writer.WriteDictionary(id, dictionary, [new(Version, PdfName.Get(version))], this);
+            case PdfDictionary dictionary when replaced.Length > 0:
+                _writer.WriteDictionary(id, dictionary, replaced, this);
                 break;
             default:
                 _writer.WriteObject(id, value, this);
@@ -543,6 +586,63 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         }
 
         DocumentRewriter.ThrowIfCut(_reader, _cuts);
+    }
+
+    /// <summary>
+    /// Numbers the metadata plan's objects: the packet as the stream the catalog names, or a new object the catalog is written
+    /// to name; the information dictionary as the object the change set holds for the trailer's <c>/Info</c>, or a new one —
+    /// never the file's, which another value may share.
+    /// </summary>
+    private void PlaceMetadata(PdfChangeSet? changes, PdfDictionary trailer, bool addPacket)
+    {
+        if (_metadata.Packet is not null)
+        {
+            _packetId = addPacket ? _writer.Reserve() : _metadata.PacketTarget;
+
+            if (!addPacket && changes?.TryGet(_packetId.Number, out _) != true)
+            {
+                _writer.Declare(_packetId);
+            }
+        }
+
+        // A dictionary the plan leaves with nothing is written empty where the file's trailer names one: a revision's trailer
+        // without /Info would let a reader take the previous trailer's.
+        _info = _metadata.InfoReplaced && _metadata.Info is null && trailer.GetRaw(PdfName.Info) is not null ? new PdfDictionary() : _metadata.Info;
+
+        if (_info is not null)
+        {
+            _infoId = trailer.GetRaw(PdfName.Info) is PdfReference info && changes?.TryGet(info.Id.Number, out _) == true ? info.Id : _writer.Reserve();
+        }
+    }
+
+    /// <summary>The value the metadata plan writes as object <paramref name="id"/>, or null where it writes none.</summary>
+    private PdfObject? Planned(PdfObjectId id) =>
+        id == default ? null : id == _infoId ? _info : id == _packetId ? _metadata.Packet : null;
+
+    /// <summary>The trailer the revision writes: <paramref name="trailer"/>, its <c>/Info</c> the plan's where it replaces it.</summary>
+    private PdfDictionary RevisionTrailer(PdfDictionary trailer)
+    {
+        if (!_metadata.InfoReplaced)
+        {
+            return trailer;
+        }
+
+        var written = new PdfDictionary(trailer.Count);
+
+        foreach (var (key, value) in trailer)
+        {
+            if (key != PdfName.Info)
+            {
+                written.Set(key, value);
+            }
+        }
+
+        if (_infoId != default)
+        {
+            written.Set(PdfName.Info, new PdfReference(_infoId));
+        }
+
+        return written;
     }
 
     private void NoteDangling(PdfObjectId id)
