@@ -50,7 +50,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the edits applied; a signed document is refused unless the caller allows it (ADR 60); the save is one of the reader's
   walks, refused where its guard would cut a read. A reference read from another document is refused ([#626]). It filed
   [#625] under M04, [#627] and [#628] under M23, and [#634] under M03, paid by slice 10 at the latest: a save or a
-  change made from inside a callback the document runs is not refused.
+  change made from inside a callback the document runs is not refused. Slice 4 ([#602]) is done, reviewed, in its pull request: `PdfSaveOptions.CrossReference` and
+  `ObjectStreams` — `Auto` follows the input's newest section, a PDF/A-1 claim keeps a table, `write.conformance-lost`
+  when the caller breaks it —; cross-reference streams and object streams of at most 100 objects and 64 KB. It filed
+  [#635] under M05: a cut hybrid file read through its pre-1.5 table.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1654,3 +1657,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#626]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/626
 [#627]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/627
 [#628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/628
+[#635]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/635
