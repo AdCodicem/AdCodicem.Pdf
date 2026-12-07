@@ -328,8 +328,8 @@ public sealed class DanglingNumberTests
     [InlineData("/XRefStm 297298 0 R")]
     public void A_reference_where_a_trailer_holds_an_offset_names_no_number(string entry)
     {
-        // An offset written as a reference, as a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R: a number
-        // given above it would put the object past what qpdf reads.
+        // An offset written as a reference, as a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R: its number
+        // is a byte offset, not an object's.
         using var document = PdfDocument.Open(Small(trailer: entry + " /Info 4 0 R"));
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(5);

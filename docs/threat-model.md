@@ -800,7 +800,9 @@ Known gaps:
   numbers named, so a new object may take it. The reader follows such a reference to an integer object's value as the
   section's offset (`ReadSectionOffset`, `StreamPrevious`): on reopening, a new integer object under that number would be
   read as the offset — a section looked for there, found or reported missing as any stale `/Prev` is. Counting the number
-  instead would put the update's objects past what qpdf reads, as the tiff2pdf scans of the corpus show ([#662]).
+  instead would raise where new numbers start to a byte offset, or report it past the window, for a producer's quirk: the
+  tiff2pdf scans of the corpus write a section's offset so ([#662]). Only a hand-made reference near the numbers defined
+  is reached.
 
 ## What holds the defenses
 

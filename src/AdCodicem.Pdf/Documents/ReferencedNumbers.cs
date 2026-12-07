@@ -146,8 +146,9 @@ internal static class ReferencedNumbers
         // A trailer's /Prev and /XRefStm, and those of a cross-reference stream's dictionary — the section's trailer, walked
         // again as the object the index defines —, hold offsets. A reference there is a producer's offset written as a
         // reference, which the reader follows to an integer object's value; one that names a defined object is counted as
-        // defined, and one that dangles is not counted, as numbering past it would put the update's objects past what qpdf
-        // reads. The gap left — a new object taking its number would be read as the offset — is in the threat model.
+        // defined, and one that dangles is not counted: its number is a byte offset, which would raise where new numbers
+        // start to that offset, or be reported as past the window, for what is a producer's quirk and no object. The gap
+        // left — a new object taking its number would be read as the offset — is in the threat model.
         if ((owner == Count.Trailer ? value as PdfDictionary : CrossReferenceStreamDictionary(value)) is { } sectionTrailer)
         {
             foreach (var (key, entry) in sectionTrailer)
