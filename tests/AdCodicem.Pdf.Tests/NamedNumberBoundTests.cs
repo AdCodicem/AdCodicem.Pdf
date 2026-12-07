@@ -231,6 +231,35 @@ public sealed class NamedNumberBoundTests
         Reports(document.Diagnostics).Should().Be(0);
     }
 
+    [Fact]
+    public void A_number_the_index_defines_past_the_window_is_named_without_report()
+    {
+        // Object 500, defined in a file of a few hundred bytes, lies past a third of its length; the catalog names it.
+        using var document = PdfDocument.Open(DefinedPastAThird());
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(501);
+        Reports(document.Diagnostics).Should().Be(0);
+    }
+
+    [Fact]
+    public void The_report_names_where_the_least_number_left_out_is_first_named()
+    {
+        using var document = PdfDocument.Open(Small(trailer: "/Info 900 0 R", extra: "[900 0 R]"), Limited(20));
+
+        document.AddObject(PdfNull.Instance);
+
+        Report(document.Diagnostics).Message.Should().Contain("Object number 900, named by a reference in a trailer,");
+    }
+
+    [Fact]
+    public void A_number_above_the_range_left_out_is_not_brought_back_into_it()
+    {
+        using var document = PdfDocument.Open(Small(extra: "[26 0 R]"), Limited(20));
+        document.SetObject(new PdfObjectId(50), PdfNull.Instance);
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(51);
+    }
+
     [Theory]
     [InlineData(5, 100, 600, 105)]
     [InlineData(5, 100, 300, 100)]
@@ -321,6 +350,39 @@ public sealed class NamedNumberBoundTests
         Write($"3 0 obj\n<< /Type /XRef /Size 5 /W [1 4 2] /Root 1 0 R /Length {rows.Length} >>\nstream\n");
         file.Write(rows.ToArray());
         Write($"\nendstream\nendobj\nstartxref\n{offsets[3]}\n%%EOF\n");
+        return file.ToArray();
+    }
+
+    /// <summary>Objects 1, 2 and 500, the catalog naming 500, indexed by a cross-reference stream whose /Index skips to 500.</summary>
+    private static byte[] DefinedPastAThird()
+    {
+        var file = new MemoryStream();
+        void Write(string text) => file.Write(Encoding.Latin1.GetBytes(text));
+        Write("%PDF-1.5\n");
+        var one = file.Position;
+        Write("1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Extra 500 0 R >>\nendobj\n");
+        var two = file.Position;
+        Write("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var five = file.Position;
+        Write("500 0 obj\n<< /N 500 >>\nendobj\n");
+        var three = file.Position;
+        var rows = new MemoryStream();
+
+        void Row(byte type, long second, int third)
+        {
+            rows.WriteByte(type);
+            rows.Write([(byte)(second >> 8), (byte)second, (byte)third]);
+        }
+
+        Row(0, 0, 255);
+        Row(1, one, 0);
+        Row(1, two, 0);
+        Row(1, three, 0);
+        Row(1, five, 0);
+        Write($"3 0 obj\n<< /Type /XRef /Size 501 /Index [0 4 500 1] /W [1 2 1] /Root 1 0 R /Length {rows.Length} >>\nstream\n");
+        file.Write(rows.ToArray());
+        Write($"\nendstream\nendobj\nstartxref\n{three}\n%%EOF\n");
+        file.Length.Should().BeLessThan(1500, "object 500 lies past a third of the file's length");
         return file.ToArray();
     }
 
