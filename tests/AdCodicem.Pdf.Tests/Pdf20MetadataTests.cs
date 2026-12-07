@@ -1266,6 +1266,133 @@ public sealed class Pdf20MetadataTests
         PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("T", "the catalog's /Title was never an entry of /Info");
     }
 
+    [Fact]
+    public void A_property_the_caller_rewrote_into_a_form_not_read_is_said_to_disagree_with_info()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Producer (P)", original));
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces}><pdf:Producer rdf:parseType="Resource"><pdf:x>1</pdf:x></pdf:Producer></rdf:Description>"""));
+
+        var result = document.Save(new MemoryStream());
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+            .Which.Message.Should().StartWith("/Producer differs from pdf:Producer, held in a form the library does not read");
+    }
+
+    [Fact]
+    public void An_info_entry_the_caller_emptied_against_a_packet_value_they_changed_is_said_to_disagree()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Producer (P)", original));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Producer"), PdfString.FromText(string.Empty));
+        document.SetInfo(info);
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
+
+        var result = document.Save(new MemoryStream());
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+            .Which.Message.Should().StartWith("/Producer differs from pdf:Producer, both changed");
+    }
+
+    [Fact]
+    public void A_value_the_packet_superseded_in_2_0_is_reported_superseded_not_carried()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Producer (P) /Keywords (K)", original));
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp).Select(diagnostic => diagnostic.Message).Should().BeEquivalentTo(
+            "PDF 2.0 deprecates /Producer in /Info: the packet's value, which the caller changed, superseded it, and it was removed from /Info.",
+            "PDF 2.0 deprecates /Keywords in /Info: it was carried into the XMP metadata, and removed from /Info.");
+    }
+
+    [Fact]
+    public void An_entry_removed_from_info_while_its_packet_value_changed_is_said_to_disagree()
+    {
+        var original = Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""");
+        using var document = PdfDocument.Open(WithInfo("/Producer (P) /Author (A)", original));
+        var info = document.Info!.Clone();
+        _ = info.Remove(PdfName.Get("Producer"));
+        document.SetInfo(info);
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict)
+            .Which.Message.Should().StartWith("/Producer removed, pdf:Producer changed");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Q", "the packet's value is kept");
+    }
+
+    [Fact]
+    public void A_guard_the_file_s_info_reaches_under_throw_on_limit_does_not_fail_the_save()
+    {
+        var bytes = OutputVersionTests.Minimal().WithObject(4, "<< /Title 6 0 R >>").WithObject(6, $"{new string(' ', 4096)}(T)")
+            .BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxObjectLength = 2048 } });
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("New"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.Title).Should().Be("New");
+    }
+
+    [Fact]
+    public void An_empty_date_the_caller_removed_takes_nothing_out_of_the_packet()
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><xmp:ModifyDate>2021-01-01</xmp:ModifyDate></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/ModDate () /Author (A)", packet));
+        var info = document.Info!.Clone();
+        _ = info.Remove(PdfName.Get("ModDate"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        PacketOf(rewritten).ValueOf(XmpProperty.ModDate).Should().Be("2021-01-01", "the removed date carried nothing");
+    }
+
+    [Fact]
+    public void A_file_packet_that_does_not_decode_whole_tells_no_property_apart()
+    {
+        // The file's packet, Flate data cut before its end, decodes in part — dc:title read, pdf:Producer lost —: refused,
+        // every property of the caller's packet reads as changed, so the caller's pdf:Producer leads /Info.
+        var original = Encoding.ASCII.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Keywords="K"/>{new string(' ', 4000)}<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
+        var compressed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.NoCompression, leaveOpen: true))
+        {
+            zlib.Write(original);
+        }
+
+        var cut = compressed.ToArray()[..(compressed.ToArray().Length / 2)];
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Producer (P) >>")
+            .Stream(5, "/Type /Metadata /Subtype /XML /Filter /FlateDecode", cut).BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes);
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Keywords="K" pdf:Producer="Q"/>"""));
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("the caller's packet leads where the file's tells nothing apart");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Info.GetText(PdfName.Get("Producer")).Should().Be("Q");
+    }
+
+    private static void SetPacket(PdfDocument document, string packet)
+    {
+        var reference = (PdfReference)document.Catalog!.GetRaw(PdfName.Metadata)!;
+        document.SetObject(reference.Id, new PdfStream(Dictionary("/Type /Metadata /Subtype /XML"), PdfStreamData.FromMemory(Encoding.ASCII.GetBytes(packet))));
+    }
+
     /// <summary>Reads the packet of <paramref name="document"/>'s catalog.</summary>
     internal static XmpPacket PacketOf(PdfDocument document)
     {
