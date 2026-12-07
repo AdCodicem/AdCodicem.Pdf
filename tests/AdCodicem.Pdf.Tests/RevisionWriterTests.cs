@@ -15,7 +15,7 @@ public sealed class RevisionWriterTests
     public void A_revision_writes_its_objects_under_their_own_numbers_and_lists_them_in_subsections()
     {
         var output = new MemoryStream();
-        using var writer = PdfWriter.ForRevision(output, 32, origin: 1000, [1, 2], crossReferenceStream: false, lineFeedFirst: true, firstNumber: 10);
+        using var writer = PdfWriter.ForRevision(output, 32, origin: 1000, [1, 2], crossReferenceStream: false, lineFeedFirst: true, size: 10, firstNumber: 10);
         writer.Declare(new PdfObjectId(4, 2));
         writer.Declare(new PdfObjectId(5));
         writer.ListFree(0, 7, 65_535);
@@ -44,7 +44,7 @@ public sealed class RevisionWriterTests
     public void A_revision_in_a_stream_lists_rows_of_every_type_under_its_index()
     {
         var output = new MemoryStream();
-        using var writer = PdfWriter.ForRevision(output, 32, origin: 300, [], crossReferenceStream: true, lineFeedFirst: false, firstNumber: 20);
+        using var writer = PdfWriter.ForRevision(output, 32, origin: 300, [], crossReferenceStream: true, lineFeedFirst: false, size: 20, firstNumber: 20);
         writer.ListCompressed(3, 12, 4);
         writer.ListPlaced(2, 70_000, 1);
         writer.ListFree(5, 0, 1);
@@ -63,7 +63,7 @@ public sealed class RevisionWriterTests
     public void A_revision_is_patchable_until_it_is_committed_and_not_after()
     {
         var output = new MemoryStream();
-        using var writer = PdfWriter.ForRevision(output, 32, origin: 100, [], crossReferenceStream: false, lineFeedFirst: false, firstNumber: 2);
+        using var writer = PdfWriter.ForRevision(output, 32, origin: 100, [], crossReferenceStream: false, lineFeedFirst: false, size: 2, firstNumber: 2);
         var id = writer.Reserve();
         var at = writer.Position + "2 0 obj\n(".Length;
         writer.WriteObject(id, new PdfString("0000"u8.ToArray()));
@@ -84,7 +84,7 @@ public sealed class RevisionWriterTests
     public async Task A_revision_is_committed_asynchronously_through_the_streams_asynchronous_write_alone()
     {
         using var output = new AsyncOnlyWriteStream();
-        using var writer = PdfWriter.ForRevision(output, 32, origin: 0, [], crossReferenceStream: false, lineFeedFirst: false, firstNumber: 1);
+        using var writer = PdfWriter.ForRevision(output, 32, origin: 0, [], crossReferenceStream: false, lineFeedFirst: false, size: 1, firstNumber: 1);
         FluentActions.Invoking(() => writer.CommitAsync(default)).Should().Throw<InvalidOperationException>("the revision is not finished");
         writer.FinishRevision(new PdfDictionary(), previous: 0, [1], [1]);
 
@@ -111,7 +111,7 @@ public sealed class RevisionWriterTests
     [Fact]
     public void A_revision_refuses_rows_it_cannot_list_and_objects_it_did_not_declare()
     {
-        using var writer = PdfWriter.ForRevision(new MemoryStream(), 32, 0, [], crossReferenceStream: false, lineFeedFirst: false, firstNumber: 10);
+        using var writer = PdfWriter.ForRevision(new MemoryStream(), 32, 0, [], crossReferenceStream: false, lineFeedFirst: false, size: 10, firstNumber: 10);
         writer.Declare(new PdfObjectId(4, 1));
         writer.ListPlaced(5, 10, 0);
 
@@ -141,13 +141,33 @@ public sealed class RevisionWriterTests
     }
 
     [Fact]
+    public void A_revisions_size_is_the_least_given_unless_a_number_listed_or_reserved_is_past_it()
+    {
+        static string Trailer(Action<PdfWriter> act)
+        {
+            var output = new MemoryStream();
+            using var writer = PdfWriter.ForRevision(output, 32, 0, [], crossReferenceStream: false, lineFeedFirst: false, size: 10, firstNumber: 20);
+            act(writer);
+            writer.FinishRevision(new PdfDictionary(), previous: 0, [1], [1]);
+            writer.Commit();
+            var text = Encoding.Latin1.GetString(output.ToArray());
+            return text[text.IndexOf("trailer", StringComparison.Ordinal)..];
+        }
+
+        Trailer(writer => writer.ListFree(4, 0, 1)).Should().Contain("/Size 10", "the numbers between 10 and 20 stay undefined");
+        Trailer(writer => writer.ListFree(12, 0, 1)).Should().Contain("/Size 13");
+        Trailer(writer => writer.WriteObject(writer.Reserve(), PdfInteger.Create(1))).Should().Contain("/Size 21");
+    }
+
+    [Fact]
     public void A_revision_gives_numbers_up_to_the_largest_and_no_further()
     {
-        using var writer = PdfWriter.ForRevision(new MemoryStream(), 32, 0, [], crossReferenceStream: false, lineFeedFirst: false, firstNumber: int.MaxValue);
+        using var writer = PdfWriter.ForRevision(new MemoryStream(), 32, 0, [], crossReferenceStream: false, lineFeedFirst: false, size: int.MaxValue, firstNumber: int.MaxValue);
 
         writer.Reserve().Should().Be(new PdfObjectId(int.MaxValue));
         FluentActions.Invoking(writer.Reserve).Should().Throw<InvalidOperationException>().WithMessage("*Every object number is taken*");
-        FluentActions.Invoking(() => PdfWriter.ForRevision(new MemoryStream(), 32, 0, [], false, false, firstNumber: 0)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => PdfWriter.ForRevision(new MemoryStream(), 32, 0, [], false, false, size: 0, firstNumber: 1)).Should().Throw<ArgumentOutOfRangeException>();
+        FluentActions.Invoking(() => PdfWriter.ForRevision(new MemoryStream(), 32, 0, [], false, false, size: 5, firstNumber: 4)).Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Fact]

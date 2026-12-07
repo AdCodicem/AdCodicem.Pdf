@@ -746,7 +746,8 @@ reaches it.
 ### Updating a document
 
 An incremental update (`UpdateWriter`, slice 6, [#604]) writes the file's bytes back and appends the change set; what the
-file gives it is the reader's, already bounded, and nothing of the file is parsed again.
+file gives it is the reader's, already bounded, and nothing of the file is parsed again but by the scan of the numbers it
+names, below.
 
 - **The file is copied, not read into memory**: a piece of 1 MB at a time (`DocumentRewriter.CopyBufferLength`) through
   `PdfFileSource.Fill`, up to the length the source gave when the document opened, the token checked before each piece. A
@@ -760,6 +761,18 @@ file gives it is the reader's, already bounded, and nothing of the file is parse
   offset the file wrote; offsets count from the header the reader found; `/Size` from the highest number the index holds,
   never a trailer's claim; the previous identifier's second element only seeds a hash. A trailer's entries are written
   back as read, under the writer's nesting bound.
+- **A new number lands on no number the file names** (`ReferencedNumbers`, [#654]): the first number `AddObject` gives,
+  and an update's own objects, are numbered above the highest number the file defines, a trailer names — a reference, or
+  its `/Size` less one —, or a reference inside an object the index defines names, so that a dangling reference does not
+  come to read the caller's object. The scan reads each object once through the reader, under its guards, depth bounds and
+  cache — one of its walks, so that `MaxObjectStreamDecodePasses` bounds the object streams it decodes again —, walks its
+  values from one pooled array that holds at most the containers of the object being read, follows no reference, and keeps
+  a number beside what any read keeps — the reader's bounded cache, a generation per object read, which the index bounds —:
+  memory follows the heaviest object, not the file. A compressed entry's object stream counts as named. A damaged object is read as far as the reader reads
+  it, with its diagnostics; what a guard cut is not seen. A hostile number near 2,147,483,647, or a `/Size` past it, leaves
+  no number to give: `AddObject`, or an update that needs one, throws `InvalidOperationException`, never wraps. The scan
+  runs once per document, after the index is settled, and a save's monitor checks its token before each object. `/Size` stays
+  one above the highest number defined. `DanglingNumberTests` holds it.
 - **No reference is renumbered, and none is written that names another object**: a reference built with no source, which
   reads null, is written null and reported; one of another document is refused (`PdfWriteException`), as a full rewrite
   refuses it.
@@ -771,7 +784,7 @@ file gives it is the reader's, already bounded, and nothing of the file is parse
   share. A packet a `/Root` held by no object cannot name is not added, reported (`write.metadata-not-moved`), the update
   not refused for it. `UpdateMetadataTests` holds it.
 
-`UpdateTests`, `RevisionWriterTests` and `CorpusIncrementalTests` hold it; integration: `IncrementalRefereeTests`, the
+`UpdateTests`, `RevisionWriterTests`, `DanglingNumberTests` and `CorpusIncrementalTests` hold it; integration: `IncrementalRefereeTests`, the
 pyHanko and `pdfsig` coverage of the signed documents after an update. Not fuzzed.
 
 ## What holds the defenses
@@ -1179,3 +1192,4 @@ before it writes code.
 [#626]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/626
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
+[#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654

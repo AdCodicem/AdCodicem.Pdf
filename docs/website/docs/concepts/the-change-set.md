@@ -37,7 +37,7 @@ Four members record an edit:
 | Member | What it records |
 |---|---|
 | `SetObject(id, value)` | A new value for the object `id` names |
-| `AddObject(value)` | A new object, numbered after every number the document holds; it gives the reference to it |
+| `AddObject(value)` | A new object, numbered after every number the file names — defined, or named by a trailer or by a reference, even one to an object the file lacks — or the change set holds; it gives the reference to it |
 | `RemoveObject(id)` | The removal of the object `id` names: it reads as null |
 | `SetInfo(info)` | The document information dictionary the trailer's `/Info` refers to, or none for null |
 

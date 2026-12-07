@@ -95,6 +95,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   edits that disagree reported, a value the packet superseded said so, the file reads' guards and refusals as the save's.
   [#619] is done, reviewed, in [#645]: poppler's and MuPDF's answers carry what they repaired to give them
   (`RefereeAnswer`), a rewrite held to no more repair than its original; Renovate proposes veraPDF's tag and digest.
+  [#654] is done, reviewed, in its pull request: the first number `AddObject` gives, and an update's own objects, start
+  above every number the file names — defined, named by a trailer or its `/Size`, or by a reference inside any object the
+  index defines —, scanned once per document (`ReferencedNumbers`), so that a dangling reference — the Kodak scan's
+  outline `/First`, the iPRES file's `/Root` — does not come to read the caller's object; `/Size` stays one above the
+  highest number defined. It filed [#658], [#659] and [#660] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1718,3 +1723,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#641]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/641
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
+[#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
+[#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
+[#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660

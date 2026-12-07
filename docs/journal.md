@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — New numbers above every number the file names ([#654])
+
+- **Delivered.** The first number `AddObject` gives, and an update's own objects — a direct stream, the cross-reference
+  stream —, start one above the highest of the numbers the sections define and the change set holds, every number a
+  trailer names and each trailer's `/Size` less one, a compressed entry's object stream, and every number a reference
+  inside an object the index defines names. `ReferencedNumbers` scans, `PdfDocument.HighestNamedNumber` caches it once
+  per document; `PdfWriter.ForRevision` takes the revision's `/Size` apart from its first number, so `/Size` stays one
+  above the highest number defined and the gap stays undefined.
+- **Decided by the coordinator.** The complete option, qpdf's `fixDanglingReferences`: the cheap one leaves the Kodak
+  scan's `/First 10 0 R` under `/Size 10` wrong.
+- **Cost.** The first `AddObject` on the 1000-page journal: 3.5 ms, 3.15 MB allocated by the parser; later ones 1 µs, 0 B
+  (`NumberingBenchmarks`).
+- **Proved.** `DanglingNumberTests`: the Kodak twin and the remote file, the iPRES `/Root` shape, references in every
+  container, compressed objects, older and rebuilt trailers, `/Size` edge values, the caller's values, guards, cancellation.
+- **Review** (ADR 54): round 1, no blocker, no major; three minors and three nits — the compressed entry's stream, the
+  saves' refusal documented, the version-only update tested, the docs — fixed; two filed, [#658] and [#659], under M23.
+- **Mutation** (ADR 53): 30 mutants; four equivalent, checked by a second agent; the one it judged not, the cache, filed
+  as [#660]. The mutant on the cancellation check found that the scan checked an empty token in a synchronous save: it
+  now checks the reader's monitor.
+- **Left.** The iPRES file still fails `CorpusIncrementalTests` for another reason — no catalog object to carry the
+  metadata —, so taking it back into `UpdatableDocuments` waits on that, beside [#653].
+
 ## 2026-12-07 — An update's metadata, as a full rewrite plans it ([#647], [#652])
 
 - **Delivered.** `UpdateWriter` plans the metadata through `MetadataPlanner`, as `DocumentRewriter` does: an update raised
@@ -3363,4 +3385,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#648]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/648
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
+[#653]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/653
+[#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
+[#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
+[#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660
 [#656]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/656
