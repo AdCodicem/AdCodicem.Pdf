@@ -27,14 +27,16 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   without a token and a reporter, the journal included; `WriterBenchmarks.Rewrite` and `RewriteWithTokenAndReporter`.
 - **Review** (ADR 54). Round 1: no blocker, no major; the loop stops. Minors fixed: an unwritable stream refused inside
   the task after settling the index; a caller's data asked for its bytes once a piece; `SaveAsync`'s reporter thread.
-- **Mutation** (ADR 53). 118 mutants over the defenses added: 81 killed as the tests stood, 12 by tests added — the
-  deferred buffer's room past twice its length, a faulted deferred writer, full-buffer writes, the copy's pieces of
-  a caller's data, a stream of exactly one piece, the first check before a signed document is read, the opening's check
-  count replaced, a path differing by case on Linux —, 23 classed equivalent and checked by a second agent, 2 filed.
+- **Mutation** (ADR 53). 114 mutants over the defenses added: 75 killed as the tests stood, 25 by tests added — the
+  deferred buffer's room past twice its length, a faulted deferred writer, full-buffer writes, the copy's pieces and
+  checks, data of the caller's that cancels or comes short, a stream of exactly one piece, the first check, the
+  opening's check count replaced, the refusals' order, a path differing by case on Linux —, 11 classed equivalent and
+  checked by a second agent, 3 filed. The second agent showed fourteen first classed equivalent were not: a caller's
+  `PdfStreamData` may give a position of its own, so the rewriter now tells it by an internal flag, not by `Position`.
 - **Process.** #631 was replaced by #633: one commit message past commitlint's length and a worktree link committed by
   mistake needed a force push, which this session could not make; slice 3 was merged in rather than rebased onto.
 - **Filed.** [#632] under M03 (the async state machines boxed at each write a stream completes later); [#638] under M23
-  (the two mutants of the deferred buffer's growth past an array's largest length); the synchronous table's missing
+  (three mutants only a file past 2 GB or ten million objects tells apart); the synchronous table's missing
   check added to [#620].
 
 ## 2026-12-07 — M03 slice 3: the full rewrite ([#601], [#613]), and the change set applied ([#603])
