@@ -109,8 +109,8 @@ what else raises a version, is in [PDF versions](../concepts/pdf-versions.md).
 
 In PDF 2.0, which deprecates most of the document information dictionary, the save moves `/Title`, `/Author` and the
 other entries with an XMP equivalent into the XMP metadata, and says so in `result.Diagnostics`
-(`write.metadata-moved-to-xmp`); read them back from the packet, not from `/Info`. In 1.7, a full rewrite carries an edit of
-`/Info` through `SetInfo` into the XMP metadata too.
+(`write.metadata-moved-to-xmp`); read them back from the packet, not from `/Info`. In 1.7, a save carries an edit of
+`/Info` through `SetInfo` into the XMP metadata too. An incremental update does both, as a full rewrite does.
 
 ## Choose the cross-reference format
 
@@ -164,6 +164,10 @@ var result = document.Save("reviewed.pdf", new PdfSaveOptions { Mode = PdfSaveMo
 
 With no edit, the file is written back exactly as it was read. Objects nothing refers to any more stay in the file, and a
 removed object stays in its bytes: use a full rewrite when the file must not keep them.
+
+An edit of `/Info` or of the XMP metadata appends the other form brought in step, as a full rewrite writes it: the
+packet, written again or added with the catalog that names it, and `/Info`. In the example above, the revision holds the
+new title in both.
 
 ## Save a signed document
 

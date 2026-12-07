@@ -10,14 +10,20 @@ internal static class IncrementalOutput
     public const string Title = "Updated incrementally";
 
     /// <summary>Saves <paramref name="file"/> with its <c>/Title</c> set as an incremental update, and gives the path written.</summary>
-    public static string Write(RefereeOutput output, string file)
+    public static string Write(RefereeOutput output, string file) => Write(output, file, out _);
+
+    /// <summary>
+    /// Saves <paramref name="file"/> with its <c>/Title</c> set as an incremental update, and gives the path written and what
+    /// the save reported.
+    /// </summary>
+    public static string Write(RefereeOutput output, string file, out PdfSaveResult result)
     {
         var written = output.PathOf($"update-{file.Replace('/', '_')}");
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)));
         var info = document.Info?.Clone() ?? new PdfDictionary();
         info.Set(PdfName.Get("Title"), PdfString.FromText(Title));
         document.SetInfo(info);
-        _ = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
         return written;
     }
 }

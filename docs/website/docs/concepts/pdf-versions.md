@@ -96,10 +96,14 @@ changed an entry in both forms, XMP leads, and says so. A property left out of a
 from `/Info`: a new packet is rarely meant to drop the title. An entry no edit touched is given to the form that lacks it. That keeps an `/Info` edit from breaking a PDF/A claim, whose parts 1 to 3 require
 the two forms to agree.
 
-## What is still to come
+## In an incremental update
 
-An incremental update, which cannot change the header, raises the version through the catalog's `/Version`; it arrives
-with M03's slice 6.
+An incremental update, which cannot change the header, raises the version through the catalog's `/Version`. Its metadata
+follows the rules above, as a full rewrite's does: raised to 2.0, it carries `/Info` into XMP; in 1.7, an edit of either
+form brings the other in step. What changes is written as objects of the revision: the packet in place of the stream the
+catalog names, or a new one with the catalog written again to name it, and `/Info` as a new object. A dictionary left with
+nothing, or removed through `SetInfo(null)`, is written empty rather than left out, since a reader takes `/Info` from an
+earlier trailer when the revision's names none.
 
 The minimum versions, the extensions' model and the codes a save reports are listed in the
 [PDF versions reference](../reference/pdf-versions.md).

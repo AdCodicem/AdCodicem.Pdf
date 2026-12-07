@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -61,12 +62,24 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var written = IncrementalOutput.Write(output, file);
+        var written = IncrementalOutput.Write(output, file, out var result);
         using var saved = PdfDocument.Open(written, CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken);
-        var infoId = ((PdfReference)saved.Trailer.GetRaw(PdfName.Info)!).Id;
 
-        var infoRead = await _pikepdf.ObjectAsync(written, infoId.Number, infoId.Generation);
+        // The title is brought into the packet, where there is one the library edits (#647) — and, in 2.0, only there.
+        var edited = !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);
 
-        infoRead.GetProperty("/Title").GetString().Should().EndWith(IncrementalOutput.Title, $"pikepdf reads the /Title appended to {file}");
+        if (result.Version != "2.0" || !edited)
+        {
+            var infoId = ((PdfReference)saved.Trailer.GetRaw(PdfName.Info)!).Id;
+            var infoRead = await _pikepdf.ObjectAsync(written, infoId.Number, infoId.Generation);
+            infoRead.GetProperty("/Title").GetString().Should().EndWith(IncrementalOutput.Title, $"pikepdf reads the /Title appended to {file}");
+        }
+
+        if (edited)
+        {
+            var xmp = (await _pikepdf.DescribeAsync(written)).Xmp;
+            xmp.Should().ContainKey("{http://purl.org/dc/elements/1.1/}title", $"pikepdf reads the packet appended to {file}");
+            xmp["{http://purl.org/dc/elements/1.1/}title"].GetString().Should().Be(IncrementalOutput.Title, $"pikepdf reads the dc:title appended to {file}");
+        }
     }
 }

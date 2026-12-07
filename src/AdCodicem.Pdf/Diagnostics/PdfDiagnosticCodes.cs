@@ -748,7 +748,9 @@ public static class PdfDiagnosticCodes
     /// the catalog's <c>/Metadata</c> cannot be added to — it is not well-formed XML, declares a document type, which the
     /// library refuses, is not text in the encoding it announces, or holds no <c>rdf:RDF</c> element with an end tag —, so
     /// <c>/Info</c> keeps its entries; or an entry holds no value of its kind — a title that is no string, a date that is
-    /// none —, or text XML cannot hold, and stays where it is. Warning, reported once a save.
+    /// none —, or text XML cannot hold, and stays where it is; or an incremental update would add a packet that the catalog
+    /// must be written again to name, and the trailer's <c>/Root</c> names no catalog object, so neither form is brought in
+    /// step. Warning, reported once a save.
     /// </summary>
     public const string WriteMetadataNotMoved = "write.metadata-not-moved";
 

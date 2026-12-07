@@ -6,8 +6,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
 /// Puts the PDF/A-4 fixture rewritten from 2.0 to 2.0 to veraPDF, running in a container: the claim it upheld before, it
-/// upholds after — as written, and with an <c>/Info</c> the caller set, whose title the save carries into the packet
-/// (M03, slice 8; ADR 40).
+/// upholds after — as written, and with an <c>/Info</c> the caller set, whose title the save carries into the packet, in a
+/// full rewrite and in an incremental update (M03, slice 8, #647; ADR 40).
 /// </summary>
 [Collection(VeraPdfCollection.Name)]
 public class Pdf20VeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput output)
@@ -17,13 +17,14 @@ public class Pdf20VeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput ou
     private readonly VeraPdfReferee _veraPdf = new(referee);
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task VeraPdf_upholds_the_pdf_a_4_fixture_rewritten_from_2_0_to_2_0(bool infoSet)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task VeraPdf_upholds_the_pdf_a_4_fixture_rewritten_from_2_0_to_2_0(bool infoSet, bool incremental)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var written = output.PathOf($"pdf20-pdfa4-{(infoSet ? "info-set" : "as-read")}.pdf");
+        var written = output.PathOf($"pdf20-pdfa4-{(infoSet ? "info-set" : "as-read")}{(incremental ? "-update" : string.Empty)}.pdf");
 
         using (var document = PdfDocument.Open(Corpus.PathOf(Fixture), CorpusOptions.For(Corpus.Get(Fixture)), cancellationToken: TestContext.Current.CancellationToken))
         {
@@ -34,7 +35,8 @@ public class Pdf20VeraPdfRefereeTests(VeraPdfContainer referee, RefereeOutput ou
                 document.SetInfo(info);
             }
 
-            var result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 }, cancellationToken: TestContext.Current.CancellationToken);
+            var options = new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, Mode = incremental ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite };
+            var result = document.Save(written, options, cancellationToken: TestContext.Current.CancellationToken);
             result.Version.Should().Be("2.0");
             result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataMovedToXmp).Should().Be(infoSet);
         }

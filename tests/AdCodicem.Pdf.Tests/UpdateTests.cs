@@ -102,12 +102,13 @@ public sealed class UpdateTests
         var result = document.Save(output, Incremental);
         var tail = Text(output)[input.Length..];
 
+        // The catalog and the packet the edit of /Info brings in step (#647) are written too, the packet as object 6.
         added.Id.Should().Be(new PdfObjectId(5));
-        result.ObjectsWritten.Should().Be(3);
+        result.ObjectsWritten.Should().Be(5);
         result.BytesWritten.Should().Be(output.Length);
         tail.Should().StartWith("3 0 obj\n");
-        tail.Should().MatchRegex(@"xref\n3 3\n\d{10} 00000 n\r\n\d{10} 00000 n\r\n\d{10} 00000 n\r\ntrailer\n");
-        tail.Should().Contain("/Custom (kept)").And.Contain("/Size 6").And.Contain($"/Prev {StartXRef(input)}");
+        tail.Should().MatchRegex(@"xref\n1 1\n\d{10} 00000 n\r\n3 4\n(\d{10} 00000 n\r\n){4}trailer\n");
+        tail.Should().Contain("/Custom (kept)").And.Contain("/Size 7").And.Contain($"/Prev {StartXRef(input)}");
         tail.Should().EndWith("%%EOF\n");
 
         using var updated = PdfDocument.Open(output.ToArray());
@@ -354,9 +355,10 @@ public sealed class UpdateTests
         var result = document.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 });
 
         result.Version.Should().Be("2.0");
-        result.ObjectsWritten.Should().Be(1);
+        // The catalog, the packet /Title is carried into, and /Info left empty (#647).
+        result.ObjectsWritten.Should().Be(3);
         result.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().BeTrue();
-        Text(output)[input.Length..].Should().StartWith("1 0 obj\n").And.Contain("/Version /2.0>>");
+        Text(output)[input.Length..].Should().StartWith("1 0 obj\n").And.Contain("/Version /2.0 /Metadata 5 0 R>>");
         using (var updated = PdfDocument.Open(output.ToArray()))
         {
             updated.Version.Should().Be("2.0");
@@ -472,8 +474,9 @@ public sealed class UpdateTests
         FluentActions.Invoking(() => unedited.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Stream }))
             .Should().Throw<ArgumentException>("an empty change set is held to the same options");
 
-        table.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Table, ObjectStreams = PdfObjectStreamMode.Never }).ObjectsWritten.Should().Be(1);
-        stream.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Stream }).ObjectsWritten.Should().Be(2);
+        // /Info, and the catalog and packet it is brought in step with (#647); the stream's own section besides.
+        table.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Table, ObjectStreams = PdfObjectStreamMode.Never }).ObjectsWritten.Should().Be(3);
+        stream.Save(new MemoryStream(), Incremental with { CrossReference = PdfCrossReferenceFormat.Stream }).ObjectsWritten.Should().Be(4);
     }
 
     [Fact]
@@ -490,7 +493,7 @@ public sealed class UpdateTests
 
         var result = document.Save(output, Incremental);
 
-        result.Diagnostics.Should().BeEmpty();
+        result.Diagnostics.Should().OnlyContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataSynchronized, "the signature refuses nothing");
         output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue();
     }
 
@@ -628,7 +631,7 @@ public sealed class UpdateTests
 
         reports.Reports.Should().Equal(
             new PdfProgress(PdfProgressStage.Writing, 0, -1),
-            new PdfProgress(PdfProgressStage.Writing, 1, 1),
+            new PdfProgress(PdfProgressStage.Writing, 3, 3),
             new PdfProgress(PdfProgressStage.Copying, 0, input.Length),
             new PdfProgress(PdfProgressStage.Copying, DocumentRewriter.CopyBufferLength, input.Length),
             new PdfProgress(PdfProgressStage.Copying, 2L * DocumentRewriter.CopyBufferLength, input.Length),
