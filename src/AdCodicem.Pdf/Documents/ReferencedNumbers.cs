@@ -13,8 +13,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The file names a number by defining it — an entry of the index, free ones included —, by a trailer — a reference it holds,
-/// or its <c>/Size</c>, one above the numbers it claims —, by a compressed entry's object stream, or by a reference inside an
+/// The file names a number by defining it — an entry of the index, free ones included —, by a trailer — a reference it holds
+/// but where an offset belongs, <c>/Prev</c> and <c>/XRefStm</c>, in a trailer or a cross-reference stream's dictionary, or
+/// its <c>/Size</c>, one above the numbers it claims —, by a compressed entry's object stream, or by a reference inside an
 /// object the index defines, compressed ones included. qpdf's <c>fixDanglingReferences</c> takes the same view: a reference to a number the file lacks reads as
 /// null, and stays so only while nothing takes its number.
 /// </para>
@@ -141,7 +142,26 @@ internal static class ReferencedNumbers
     private static void Walk(PdfObject value, int owner, ref Count scan, ref PdfObject[] pending)
     {
         var count = 0;
-        pending[count++] = value;
+
+        // A trailer's /Prev and /XRefStm, and those of a cross-reference stream's dictionary — the section's trailer, walked
+        // again as the object the index defines —, hold offsets. A reference there is a producer's offset written as a
+        // reference, which the reader follows to an integer object's value; one that names a defined object is counted as
+        // defined, and one that dangles is not counted, as numbering past it would put the update's objects past what qpdf
+        // reads. The gap left — a new object taking its number would be read as the offset — is in the threat model.
+        if ((owner == Count.Trailer ? value as PdfDictionary : CrossReferenceStreamDictionary(value)) is { } sectionTrailer)
+        {
+            foreach (var (key, entry) in sectionTrailer)
+            {
+                if (key != PdfName.Prev && key != PdfName.XRefStm)
+                {
+                    Push(entry, owner, ref scan, ref pending, ref count);
+                }
+            }
+        }
+        else
+        {
+            pending[count++] = value;
+        }
 
         while (count > 0)
         {
@@ -182,6 +202,10 @@ internal static class ReferencedNumbers
             scan.Add(size.Value - 1, Count.Size);
         }
     }
+
+    /// <summary>Gives the dictionary of <paramref name="value"/> when it is a cross-reference stream, whose dictionary is its section's trailer; null otherwise.</summary>
+    private static PdfDictionary? CrossReferenceStreamDictionary(PdfObject value) =>
+        value is PdfStream stream && stream.Dictionary[PdfName.Type] is PdfName type && type == PdfName.XRef ? stream.Dictionary : null;
 
     /// <summary>
     /// Counts <paramref name="value"/> when it is a reference, and keeps it to walk when it is a container: a scalar holds no

@@ -61,6 +61,8 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
     public async Task Pikepdf_reads_the_edit_an_incremental_update_appended(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var unreadable = await _pikepdf.CannotReadAsync(file);
+        Assert.SkipWhen(unreadable is not null, $"pikepdf cannot read {file}: {unreadable}");
 
         var written = IncrementalOutput.Write(output, file, out var result);
         using var saved = PdfDocument.Open(written, CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken);

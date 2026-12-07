@@ -17,6 +17,14 @@ internal interface IPdfReferenceMap
     bool TryMap(PdfReference reference, out PdfObjectId mapped);
 
     /// <summary>
+    /// Gives <paramref name="reference"/>, which <see cref="TryMap"/> found names nothing, where it cannot be left out — an
+    /// array's element, an object's value — the identifier of an indirect object whose value is null, the reference to
+    /// which takes its place; default to write <c>null</c> there.
+    /// </summary>
+    /// <remarks>Why, the diagnostic <see cref="Diagnostics.PdfDiagnosticCodes.WriteDanglingReference"/> says.</remarks>
+    PdfObjectId MapNothing(PdfReference reference);
+
+    /// <summary>
     /// Gives a stream met as a direct value — which only an invalid file holds, an array's element or a dictionary's
     /// entry (#613) — the identifier of the indirect object it is written as, the reference to which takes its place.
     /// </summary>

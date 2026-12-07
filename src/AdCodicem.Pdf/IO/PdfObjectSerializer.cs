@@ -373,6 +373,10 @@ internal sealed class PdfObjectSerializer
                 {
                     WriteReference(ref sink, mapped);
                 }
+                else if (map.MapNothing(reference) is var nothing && nothing != default)
+                {
+                    WriteReference(ref sink, nothing);
+                }
                 else
                 {
                     sink.Write("null"u8);

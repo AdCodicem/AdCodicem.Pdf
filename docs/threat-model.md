@@ -762,8 +762,9 @@ names, below.
   never a trailer's claim; the previous identifier's second element only seeds a hash. A trailer's entries are written
   back as read, under the writer's nesting bound.
 - **A new number lands on no number the file names** (`ReferencedNumbers`, [#654]): the first number `AddObject` gives,
-  and an update's own objects, are numbered above the highest number the file defines, a trailer names — a reference, or
-  its `/Size` less one —, or a reference inside an object the index defines names, so that a dangling reference does not
+  and an update's own objects, are numbered above the highest number the file defines, a trailer names — a reference, but
+  none where an offset belongs, `/Prev` and `/XRefStm` in a trailer or a cross-reference stream's dictionary, where a
+  producer's offset written as a reference dangles, or its `/Size` less one —, or a reference inside an object the index defines names, so that a dangling reference does not
   come to read the caller's object. The scan reads each object once through the reader, under its guards, depth bounds and
   cache — one of its walks, so that `MaxObjectStreamDecodePasses` bounds the object streams it decodes again —, walks its
   values from one pooled array that holds at most the containers of the object being read, follows no reference, and keeps
@@ -792,6 +793,14 @@ names, below.
 
 `UpdateTests`, `RevisionWriterTests`, `DanglingNumberTests` and `CorpusIncrementalTests` hold it; integration: `IncrementalRefereeTests`, the
 pyHanko and `pdfsig` coverage of the signed documents after an update. Not fuzzed.
+
+Known gaps:
+
+- A trailer's `/Prev` or `/XRefStm` written as a reference to a number the file does not define is left out of the
+  numbers named, so a new object may take it. The reader follows such a reference to an integer object's value as the
+  section's offset (`ReadSectionOffset`, `StreamPrevious`): on reopening, a new integer object under that number would be
+  read as the offset — a section looked for there, found or reported missing as any stale `/Prev` is. Counting the number
+  instead would put the update's objects past what qpdf reads, as the tiff2pdf scans of the corpus show ([#662]).
 
 ## What holds the defenses
 

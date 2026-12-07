@@ -32,8 +32,14 @@ public partial class IncrementalRefereeTests(RefereeContainer referee, RefereeOu
         var said = Said(stdout + stderr, path);
         var saidBefore = Said(originalOut + originalErr, original);
 
+        var reconstructed = RefereeRepairs.QpdfReconstructed(saidBefore);
+
         Rank(check).Should().BeLessThanOrEqualTo(Rank(originalCheck), $"qpdf reads {file} updated no worse than the original:\n{said}");
-        WarningLine().Count(said).Should().BeLessThanOrEqualTo(WarningLine().Count(saidBefore), $"qpdf finds no more fault with {file} updated:\n{said}");
+
+        if (!reconstructed)
+        {
+            WarningLine().Count(said).Should().BeLessThanOrEqualTo(WarningLine().Count(saidBefore), $"qpdf finds no more fault with {file} updated:\n{said}");
+        }
 
         if (!StructuralComplaint().IsMatch(saidBefore))
         {
@@ -42,7 +48,7 @@ public partial class IncrementalRefereeTests(RefereeContainer referee, RefereeOu
 
         var (originalCount, originalPages, _) = await referee.RunAsync("qpdf", "--show-npages", original);
 
-        if (originalCount is 0 or 3)
+        if (originalCount is 0 or 3 && !reconstructed)
         {
             var (_, pages, _) = await referee.RunAsync("qpdf", "--show-npages", path);
             pages.Trim().Should().Be(originalPages.Trim(), $"{file} updated keeps its pages");

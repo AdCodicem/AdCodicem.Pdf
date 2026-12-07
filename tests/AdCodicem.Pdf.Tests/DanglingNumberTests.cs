@@ -323,6 +323,51 @@ public sealed class DanglingNumberTests
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
     }
 
+    [Theory]
+    [InlineData("/Prev 297298 0 R")]
+    [InlineData("/XRefStm 297298 0 R")]
+    public void A_reference_where_a_trailer_holds_an_offset_names_no_number(string entry)
+    {
+        // An offset written as a reference, as a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R: a number
+        // given above it would put the object past what qpdf reads.
+        using var document = PdfDocument.Open(Small(trailer: entry + " /Info 4 0 R"));
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(5);
+    }
+
+    [Theory]
+    [InlineData("/Prev 50 0 R")]
+    [InlineData("/XRefStm 50 0 R")]
+    public void A_reference_where_a_cross_reference_streams_dictionary_holds_an_offset_names_no_number(string entry)
+    {
+        // The stream's dictionary is its section's trailer, walked again as the object the index defines.
+        var file = new MemoryStream();
+        void Write(string text) => file.Write(Encoding.Latin1.GetBytes(text));
+        Write("%PDF-1.5\n");
+        var one = file.Position;
+        Write("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        var two = file.Position;
+        Write("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        var three = file.Position;
+        byte[] rows = [0, 0, 0, 255, 1, 0, (byte)one, 0, 1, 0, (byte)two, 0, 1, 0, (byte)three, 0];
+        Write($"3 0 obj\n<< /Type /XRef /Size 4 /W [1 2 1] /Root 1 0 R {entry} /Length {rows.Length} >>\nstream\n");
+        file.Write(rows);
+        Write($"\nendstream\nendobj\nstartxref\n{three}\n%%EOF\n");
+        three.Should().BeLessThan(256, "each offset fits the row's byte");
+        using var document = PdfDocument.Open(file.ToArray());
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(4);
+    }
+
+    [Fact]
+    public void An_outline_items_prev_is_named_as_any_reference_inside_an_object()
+    {
+        // Only a trailer's /Prev is an offset: an outline item's names its previous sibling, an object.
+        using var document = PdfDocument.Open(Small(extra: "<< /Title (Item) /Prev 20 0 R >>"));
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(21);
+    }
+
     [Fact]
     public void A_reference_in_an_older_trailer_is_named()
     {
