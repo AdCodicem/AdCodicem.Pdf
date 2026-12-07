@@ -43,7 +43,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   the 2.0 metadata left out of pikepdf's isomorphism as of the unit comparer, and a `/Producer` of a space, which
   pikepdf's XML parser reads empty. Once #661 merged, a tiff2pdf scan's first trailer, `/Prev 297298 0 R`, made the
   update number its packet 297,299, past what qpdf reads: a trailer's `/Prev` and `/XRefStm` are offsets, and no longer
-  count; five mutants over the condition killed, one by a test added.
+  count; five mutants over the condition killed, one by a test added. `Remote corpus` run 223 green at `1ee54b9`, all 242
+  remote documents: 20,744 acceptance tests passed and 3 skipped; 7,093 referee checks passed and 137 skipped.
 ## 2026-12-07 — New numbers above every number the file names ([#654])
 
 - **Delivered.** The first number `AddObject` gives, and an update's own objects — a direct stream, the cross-reference

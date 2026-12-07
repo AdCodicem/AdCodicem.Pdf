@@ -110,7 +110,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   one can do: both failed over the remote corpus once slices 6 and 8 merged. It filed [#654] under M03: a new object can take a number a dangling reference
   already names. The referees met the remote corpus for the first time: a rewrite now writes a reference to nothing in
   an array as a reference to an object whose value is null, which qpdf reads as it reads the original's reference, and a
-  referee judges an output only against an original it read without rebuilding its table.
+  referee judges an output only against an original it read without rebuilding its table. Slice 10's proof: `Remote
+  corpus` run 223, green on 2026-12-07 at `1ee54b9`, the branch's head, with all 242 remote documents: 20,747 acceptance
+  tests, 20,744 passed and 3 skipped, and 7,230 referee checks, 7,093 passed and 137 skipped where the referee cannot
+  judge the original.
   [#654] is done, reviewed, in its pull request: the first number `AddObject` gives, and an update's own objects, start
   above every number the file names — defined, named by a trailer or its `/Size`, or by a reference inside any object the
   index defines —, scanned once per document (`ReferencedNumbers`), so that a dangling reference — the Kodak scan's
