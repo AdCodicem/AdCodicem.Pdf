@@ -722,11 +722,51 @@ public static class PdfDiagnosticCodes
     public const string WriteSignatureInvalidated = "write.signature-invalidated";
 
     /// <summary>
-    /// A save wrote what a conformance level the document claims forbids, as the caller asked: a document whose XMP metadata
-    /// claims PDF/A-1 (<c>pdfaid:part</c> 1), written with a cross-reference stream, and object streams with it or not, which ISO 19005-1,
-    /// built on PDF 1.4, does not admit, and which a save writes for such a document only when
+    /// A save in PDF 2.0, which deprecates every entry of the document information dictionary but <c>/CreationDate</c> and
+    /// <c>/ModDate</c> (ISO 32000-2, 14.3.3), carried the others that have an XMP equivalent — <c>/Title</c>,
+    /// <c>/Author</c>, <c>/Subject</c>, <c>/Keywords</c>, <c>/Creator</c>, <c>/Producer</c>, <c>/Trapped</c> — into the
+    /// catalog's XMP metadata, giving the packet those it lacked, and removed them from <c>/Info</c>; a dictionary left with
+    /// nothing is not written. The two dates stay, the packet given those it lacked. Custom keys stay. The message names the
+    /// entries moved. Information, reported once a save.
+    /// </summary>
+    public const string WriteMetadataMovedToXmp = "write.metadata-moved-to-xmp";
+
+    /// <summary>
+    /// The XMP metadata holds, for one of the nine entries of the document information dictionary with an equivalent, a
+    /// value that differs from the dictionary's — a date naming another moment, a value in a form the library does not
+    /// read —: XMP is authoritative (ADR 40), so its value was kept; in 1.7 output, and for a date in 2.0, the dictionary
+    /// was given it. Not reported where the caller changed the entry in one form alone, which the other then follows
+    /// (<see cref="WriteMetadataSynchronized"/>). Warning, reported once for each entry.
+    /// </summary>
+    public const string WriteMetadataConflict = "write.metadata-conflict";
+
+    /// <summary>
+    /// Metadata a save would have carried from one form to the other stayed where it was, rather than be lost: the packet of
+    /// the catalog's <c>/Metadata</c> cannot be added to — it is not well-formed XML, declares a document type, which the
+    /// library refuses, is not text in the encoding it announces, or holds no <c>rdf:RDF</c> element with an end tag —, so
+    /// <c>/Info</c> keeps its entries; or an entry holds no value of its kind — a title that is no string, a date that is
+    /// none —, or text XML cannot hold, and stays where it is. Warning, reported once a save.
+    /// </summary>
+    public const string WriteMetadataNotMoved = "write.metadata-not-moved";
+
+    /// <summary>
+    /// The change set touched one of the document's two forms of metadata — the document information dictionary, or the
+    /// metadata stream of the catalog's <c>/Metadata</c> — and the save brought the other in step for the nine entries the
+    /// dictionary has an XMP equivalent for (ADR 40): a packet the caller changed leads; an entry of the dictionary they gave
+    /// another value than the file's leads a packet they left alone; where they changed both, XMP
+    /// does. An entry one form lacks is given to it, none removed. In 2.0 output, also the dates the packet was given. The
+    /// message names each entry and its direction. Information, reported once a save.
+    /// </summary>
+    public const string WriteMetadataSynchronized = "write.metadata-synchronized";
+
+    /// <summary>
+    /// A save broke a conformance claim the document makes, as the caller asked: a document whose XMP metadata claims
+    /// PDF/A-1 (<c>pdfaid:part</c> 1), written with a cross-reference stream, and object streams with it or not, which
+    /// ISO 19005-1, built on PDF 1.4, does not admit, and which a save writes for such a document only when
     /// <see cref="Documents.PdfSaveOptions.CrossReference"/> or <see cref="Documents.PdfSaveOptions.ObjectStreams"/> asks for
-    /// them. The message names the claim and what broke it. A conformance loss, reported once a save.
+    /// them; or a document claiming PDF/A-1, 2 or 3, whose files are PDF 1.n, written in PDF 2.0
+    /// (<see cref="Documents.PdfSaveOptions.Version"/>), its metadata still making the claim. The message names the claim and
+    /// what broke it. A conformance loss, reported once for each cause.
     /// </summary>
     public const string WriteConformanceLost = "write.conformance-lost";
 }
