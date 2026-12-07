@@ -30,11 +30,10 @@ public sealed class DanglingNumberTests
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
             .WithObject(4, "<< /Type /Outlines /First 10 0 R /Last 4 0 R /Count 1 >>");
 
-        builder = padding == 0 ? builder.WithObject(5, "<< /N 5 >>") : builder.Stream(5, "", new string('x', padding));
-
-        for (var number = 6; number <= 9; number++)
+        // Padded, objects 5 to 9 are streams of that many bytes each: each read in a window of its own.
+        for (var number = 5; number <= 9; number++)
         {
-            builder = builder.WithObject(number, $"<< /N {number} >>");
+            builder = padding == 0 ? builder.WithObject(number, $"<< /N {number} >>") : builder.Stream(number, $"/N {number}", new string('x', padding));
         }
 
         return builder.BuildClassic(1);
@@ -273,6 +272,50 @@ public sealed class DanglingNumberTests
     }
 
     [Fact]
+    public void The_object_stream_a_compressed_entry_names_is_named_though_nothing_defines_it()
+    {
+        // Object 4's entry places it in object stream 9, which no entry defines and /Size leaves out.
+        var file = new MemoryStream();
+        void Write(string text) => file.Write(Encoding.Latin1.GetBytes(text));
+        var offsets = new long[4];
+        Write("%PDF-1.5\n");
+        offsets[1] = file.Position;
+        Write("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        offsets[2] = file.Position;
+        Write("2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n");
+        offsets[3] = file.Position;
+        var rows = new MemoryStream();
+
+        void Row(byte type, long second, int third)
+        {
+            rows.WriteByte(type);
+            rows.Write([(byte)(second >> 24), (byte)(second >> 16), (byte)(second >> 8), (byte)second, (byte)(third >> 8), (byte)third]);
+        }
+
+        Row(0, 0, 65_535);
+        Row(1, offsets[1], 0);
+        Row(1, offsets[2], 0);
+        Row(1, offsets[3], 0);
+        Row(2, 9, 0);
+        Write($"3 0 obj\n<< /Type /XRef /Size 5 /W [1 4 2] /Root 1 0 R /Length {rows.Length} >>\nstream\n");
+        file.Write(rows.ToArray());
+        Write($"\nendstream\nendobj\nstartxref\n{offsets[3]}\n%%EOF\n");
+        using var document = PdfDocument.Open(file.ToArray());
+        document.ObjectNumbers.Should().NotContain(9);
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(10);
+    }
+
+    [Fact]
+    public void An_objects_size_entry_claims_no_number()
+    {
+        // A /Size an object holds — a function's, or a writer's own key — is no trailer's.
+        using var document = PdfDocument.Open(Small(trailer: null, extra: "<< /Size 50 >>"));
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(6);
+    }
+
+    [Fact]
     public void A_reference_in_the_trailer_is_named()
     {
         using var document = PdfDocument.Open(Small(trailer: "/Info 20 0 R"));
@@ -359,7 +402,7 @@ public sealed class DanglingNumberTests
     [Fact]
     public void A_canceled_save_stops_the_scan_and_the_next_save_scans_again()
     {
-        using var source = new CallbackSource(KodakTwin(padding: 2 * 1024 * 1024));
+        using var source = new CallbackSource(KodakTwin(padding: 512 * 1024));
         using var document = PdfDocument.Open(source, null, ownsSource: false);
         document.SetObject(new PdfObjectId(5), new PdfDictionary { });
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
@@ -367,10 +410,19 @@ public sealed class DanglingNumberTests
         document.SetObject(new PdfObjectId(1), catalog);
         var stages = new List<PdfProgressStage>();
         using var cancellation = new CancellationTokenSource();
-        source.OnNextRead = cancellation.Cancel;
+
+        var readsAfter = -1;
+        source.OnNextRead = () =>
+        {
+            cancellation.Cancel();
+            readsAfter = 0;
+            source.OnEveryRead = () => readsAfter++;
+        };
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Incremental, new Progress(stages), cancellation.Token)).Should().Throw<OperationCanceledException>();
         stages.Should().BeEmpty("the scan stopped before the update wrote anything");
+        readsAfter.Should().BeGreaterThanOrEqualTo(0).And.BeLessThan(ReadsOfAScan(), "the scan reads no further object once canceled");
+        source.OnEveryRead = null;
 
         var output = new MemoryStream();
         document.Save(output, Incremental);
@@ -378,14 +430,30 @@ public sealed class DanglingNumberTests
         ((PdfReference)updated.Catalog![PdfName.Get("Extra")]!).Id.Should().Be(new PdfObjectId(11));
     }
 
-    private static byte[] Small(string? trailer = null) => new TestPdfBuilder()
-        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-        .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-        .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
-        .WithObject(4, "<< /Title (Original) >>")
-        .BuildClassic(1, trailerEntries: trailer);
+    private static byte[] Small(string? trailer = null, string? extra = null)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .WithObject(4, "<< /Title (Original) >>");
+        return (extra is null ? builder : builder.WithObject(5, extra)).BuildClassic(1, trailerEntries: trailer);
+    }
 
     private static string Text(byte[] bytes) => Encoding.Latin1.GetString(bytes);
+
+    /// <summary>How many reads the padded Kodak twin's scan makes after its first, as the first number given makes it.</summary>
+    private static int ReadsOfAScan()
+    {
+        using var source = new CallbackSource(KodakTwin(padding: 512 * 1024));
+        using var document = PdfDocument.Open(source, null, ownsSource: false);
+        document.SetObject(new PdfObjectId(5), new PdfDictionary());
+        _ = ((PdfDictionary)document.GetObject(1)).Clone();
+        var reads = 0;
+        source.OnNextRead = () => source.OnEveryRead = () => reads++;
+        _ = document.AddObject(PdfNull.Instance);
+        return reads;
+    }
 
     /// <summary>Records each stage a progress report names, synchronously.</summary>
     private sealed class Progress(List<PdfProgressStage> stages) : IProgress<PdfProgress>

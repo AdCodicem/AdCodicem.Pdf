@@ -37,13 +37,15 @@ internal static class ReferencedNumbers
     /// Gives the highest object number <paramref name="reader"/>'s file names — defined, named by a trailer or by a
     /// reference inside an object it defines —, or 0 for none. The index is read as it stands: the caller settles it first.
     /// </summary>
-    /// <param name="reader">The file's reader.</param>
-    /// <param name="cancellationToken">Checked before each object is read.</param>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <param name="reader">
+    /// The file's reader, whose monitor — a save's token, when a save scans; none for <see cref="PdfDocument.AddObject"/> — is
+    /// checked before each object is read.
+    /// </param>
+    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// A read reached one of the reader's guards, and the document was opened to throw on one.
     /// </exception>
-    public static long Highest(PdfFileReader reader, CancellationToken cancellationToken)
+    public static long Highest(PdfFileReader reader)
     {
         var pending = ArrayPool<PdfObject>.Shared.Rent(InitialRoom);
         reader.BeginWalk("scan for the numbers the file names");
@@ -75,7 +77,7 @@ internal static class ReferencedNumbers
                         highest = Math.Max(highest, entry.ObjectStreamNumber);
                     }
 
-                    cancellationToken.ThrowIfCancellationRequested();
+                    reader.Monitor.Check();
                     highest = Math.Max(highest, Walk(reader.GetIndexedObject(number), trailer: false, ref pending));
                 }
             }

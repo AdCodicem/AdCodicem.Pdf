@@ -111,7 +111,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         // Where a revision may be written — a change to append, or a version the caller asks for —, the numbers the file names
         // are scanned first, in a walk of their own, as AddObject scans them: what the revision numbers its own objects above.
-        var named = document.Changes is { IsEmpty: false } || options.Version is not null ? document.HighestNamedNumber(cancellationToken) : 0;
+        var named = document.Changes is { IsEmpty: false } || options.Version is not null ? document.HighestNamedNumber() : 0;
 
         // One of the library's walks, as a full rewrite is: an object read again — the catalog, a stream's data — decodes the
         // object streams the reader let go under the same bound.

@@ -754,7 +754,7 @@ public sealed partial class PdfDocument : IDisposable
 
         if (_nextNumber == 0)
         {
-            _nextNumber = Math.Max(changes.HighestNumber, HighestNamedNumber(CancellationToken.None)) + 1L;
+            _nextNumber = Math.Max(changes.HighestNumber, HighestNamedNumber()) + 1L;
         }
 
         if (_nextNumber > int.MaxValue)
@@ -1082,11 +1082,11 @@ public sealed partial class PdfDocument : IDisposable
     /// The scan is a read of the file alone, refusing a change made from a callback meanwhile. Canceled, or thrown out of by a
     /// guard, it keeps nothing, and the next call scans again.
     /// </remarks>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <exception cref="OperationCanceledException">The operation the scan runs in — a save — was canceled.</exception>
     /// <exception cref="PdfLimitExceededException">
     /// Settling the index, or a read, reached one of the reader's guards, and the document was opened to throw on one.
     /// </exception>
-    internal long HighestNamedNumber(CancellationToken cancellationToken)
+    internal long HighestNamedNumber()
     {
         if (_highestNamed >= 0)
         {
@@ -1098,7 +1098,7 @@ public sealed partial class PdfDocument : IDisposable
         try
         {
             _reader.SettleIndex();
-            return _highestNamed = ReferencedNumbers.Highest(_reader, cancellationToken);
+            return _highestNamed = ReferencedNumbers.Highest(_reader);
         }
         finally
         {

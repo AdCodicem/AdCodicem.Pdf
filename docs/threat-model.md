@@ -771,7 +771,7 @@ names, below.
   memory follows the heaviest object, not the file. A compressed entry's object stream counts as named. A damaged object is read as far as the reader reads
   it, with its diagnostics; what a guard cut is not seen. A hostile number near 2,147,483,647, or a `/Size` past it, leaves
   no number to give: `AddObject`, or an update that needs one, throws `InvalidOperationException`, never wraps. The scan
-  runs once per document, after the index is settled, and a save's token is checked before each object. `/Size` stays
+  runs once per document, after the index is settled, and a save's monitor checks its token before each object. `/Size` stays
   one above the highest number defined. `DanglingNumberTests` holds it.
 - **No reference is renumbered, and none is written that names another object**: a reference built with no source, which
   reads null, is written null and reported; one of another document is refused (`PdfWriteException`), as a full rewrite
