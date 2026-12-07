@@ -293,6 +293,43 @@ public sealed class UpdateTests
         head.Kind.Should().Be(XRefEntryKind.Free);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rows_a_cut_chain_carries_into_a_rebuilt_index_are_listed_or_refused_as_their_offsets_allow(bool beforeHeader)
+    {
+        // The newest table gives row 0 in use and the catalog at an offset past the file, and, when asked, object 3 at -1:
+        // under a guard of one section, loading the catalog rebuilds the index, which carries the chain's rows over.
+        var text = new StringBuilder("%PDF-1.4\n");
+        var catalog = text.Length;
+        text.Append("1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n");
+        var pages = text.Length;
+        text.Append("2 0 obj\n<</Type/Pages/Kids[]/Count 0>>\nendobj\n");
+        var first = text.Length;
+        text.Append(CultureInfo.InvariantCulture, $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<</Size 3/Root 1 0 R>>\nstartxref\n{first}\n%%EOF\n");
+        var second = text.Length;
+        text.Append("xref\n").Append(beforeHeader ? "3 1\n-000000001 00000 n \n" : string.Empty);
+        text.Append(CultureInfo.InvariantCulture, $"0 2\n{catalog:D10} 00000 n \n0000099999 00000 n \n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<</Size 4/Root 1 0 R/Prev {first}>>\nstartxref\n{second}\n%%EOF\n");
+        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(text.ToString()), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 1 } });
+        _ = document.Catalog;
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.Index.TryGet(0, out var zero).Should().BeTrue();
+        zero.Kind.Should().Be(XRefEntryKind.Regular, "the chain's row 0 in use is carried over");
+
+        var save = () => document.Save(new MemoryStream(), Incremental with { Version = PdfOutputVersion.Pdf20 });
+
+        if (beforeHeader)
+        {
+            save.Should().Throw<PdfWriteException>().WithMessage("*Object 3 lies before the file's header*");
+        }
+        else
+        {
+            save().Version.Should().Be("2.0", "row 0 heads the free list, which the section lists itself");
+        }
+    }
+
     [Fact]
     public void A_rebuilt_index_that_places_an_object_before_the_header_is_refused()
     {
@@ -525,6 +562,8 @@ public sealed class UpdateTests
         source.CutAt(input.Length - 10);
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Incremental)).Should().Throw<IOException>().WithMessage("*10 bytes short*");
+        source.CutAt(input.Length - 1);
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Incremental)).Should().Throw<IOException>().WithMessage("*1 bytes short*");
     }
 
     [Theory]

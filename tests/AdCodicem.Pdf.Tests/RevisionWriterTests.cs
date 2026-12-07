@@ -128,7 +128,7 @@ public sealed class RevisionWriterTests
         FluentActions.Invoking(() => writer.ListCompressed(6, 2, 0)).Should().Throw<InvalidOperationException>().WithMessage("*classic table*");
 
         FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(4), PdfInteger.Create(1))).Should().Throw<InvalidOperationException>("declared under generation 1");
-        FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(5), PdfInteger.Create(1))).Should().Throw<InvalidOperationException>("listed where the file holds it");
+        FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(5), PdfInteger.Create(1))).Should().Throw<InvalidOperationException>("listed where the file holds it").WithMessage("*not declared or reserved*");
         FluentActions.Invoking(() => writer.WriteObject(new PdfObjectId(7), PdfInteger.Create(1))).Should().Throw<InvalidOperationException>("never declared");
         FluentActions.Invoking(() => writer.FinishRevision(new PdfDictionary(), 0)).Should().Throw<InvalidOperationException>().WithMessage("*Object 4*never written*");
 
@@ -162,6 +162,7 @@ public sealed class RevisionWriterTests
         output.Patch(4, "ef"u8);
         output.Flush();
         FluentActions.Invoking(() => output.Patch(0, "a"u8)).Should().Throw<ArgumentOutOfRangeException>("the bytes were given to the stream");
+        FluentActions.Invoking(() => output.Patch(5, "f"u8)).Should().Throw<ArgumentOutOfRangeException>("the last byte given to the stream is no longer held").WithParameterName("position");
         output.Held.Should().BeTrue();
     }
 }
