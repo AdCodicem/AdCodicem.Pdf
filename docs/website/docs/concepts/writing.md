@@ -21,7 +21,8 @@ that failed to decode in the input fails alike in the output, and a stream comes
 
 What a rewrite cannot carry over, it says. An object nothing refers to is left out; a reference to an object the
 document does not hold is written null; a linearized file is not linearized any more; a version the document needs
-raises the one asked. Each is a diagnostic of the result (`write.*`), never a silence: a caller who saves a document they
+raises the one asked; in PDF 2.0 output, the document information dictionary's entries but its two dates move into the
+XMP packet, which 2.0 makes their authoritative form ([PDF versions](pdf-versions.md)). Each is a diagnostic of the result (`write.*`), never a silence: a caller who saves a document they
 did not write can see what the save changed. Three things a rewrite refuses outright rather than write: a document with
 no catalog, since the file would open in no reader; an encrypted document, whose strings and streams it cannot write back
 without the file key; and a signed one, whose signatures a new file breaks — unless the caller insists, and then each
