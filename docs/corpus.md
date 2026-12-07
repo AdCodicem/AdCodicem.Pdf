@@ -274,9 +274,33 @@ originals M03's round trips start from are pinned by `PikepdfRefereeTests`, `PyH
 isomorphism is itself held to qpdf's own rewrite of each document, and to small files that differ where it must look.
 A comparison of a writer's output with its input compares veraPDF's verdicts, claim included, rather than asking only
 whether a claim is upheld; one held to poppler's or MuPDF's answer holds it to their repairs too, none where they read
-the input as written, while a repair of a committed original is recorded in the test's output, not failed on. Each
+the input as written, while a repair of a committed original is recorded in the test's output, not failed on. A referee
+judges what was written from an original only where it read that original: a document pikepdf cannot open at all is
+skipped (`PikepdfReferee.CannotReadAsync`), and the pages, the text and the warnings of one qpdf or poppler read only by
+rebuilding its cross-reference table are their recovery's, not the file's, so an output is not held to them
+(`RefereeRepairs.QpdfReconstructed`, `PopplerReconstructed`). Each
 command run in a container is bounded at three minutes. veraPDF's image is written in `VeraPdfContainer` and in each
 job's `docker pull`, kept equal by `RefereeImagesTests`, and Renovate proposes its tag and digest in the three at once.
+
+## What the round trip leaves out
+
+M03's round trips — the full rewrite read back, its determinism, the referees' verdicts on what it wrote — run over every
+document of the corpus, committed and remote, but three kinds, which the manifest names:
+
+- **Encrypted documents** (`expect.encrypted`): a save needs the file key to write their strings and streams back, which
+  the library cannot use until M16. They are not skipped: `CorpusRoundTripTests.Encrypted_documents_are_refused_until_m16`
+  asserts every save of them refused, a full rewrite or an update, `PdfEncryptedException`, nothing written.
+- **Unsupported documents** (`expect.unsupported`), which the reader cannot open yet, each naming the milestone that will.
+- **Documents whose catalog no reader recovers** (`expect.catalogRecoverable: false`): a full rewrite refuses a document
+  with no catalog, since the file it would write opens in no reader, and
+  `CorpusRoundTripTests.Documents_whose_catalog_no_reader_recovers_are_refused` asserts that refusal instead. An update
+  of one is not refused, but writes no packet and cannot raise the version, which a catalog would carry:
+  `CorpusIncrementalTests` holds it to that.
+
+A signed document is rewritten with `AllowInvalidatingSignatures`, its broken signatures asserted reported; its default
+save is asserted refused. The remote documents join every round trip in the nightly `Remote corpus` job, which also
+holds the rewrite of a stream larger than the 1 MB copy buffer — the USGS map's image, the 1902 scan's JPEG 2000 plates —
+to one buffer's memory (`CorpusRoundTripTests.Budgets`).
 
 ## How a milestone is accepted
 

@@ -95,6 +95,25 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   edits that disagree reported, a value the packet superseded said so, the file reads' guards and refusals as the save's.
   [#619] is done, reviewed, in [#645]: poppler's and MuPDF's answers carry what they repaired to give them
   (`RefereeAnswer`), a rewrite held to no more repair than its original; Renovate proposes veraPDF's tag and digest.
+  Slice 10 ([#608]), with [#632], is done, reviewed, in its pull request. Async methods are compiled for the runtime's own
+  suspension (ADR 56), which ignores `PoolingAsyncValueTaskMethodBuilder`: a wait a stream imposes costs a continuation
+  per frame on the stack, so `DocumentRewriter.WriteOne` is no longer asynchronous — about 63 bytes a wait instead of
+  107, as `WriterBenchmarks.RewriteAsync` measures over a stream that completes none of its writes at once.
+  `WriterBenchmarks.Rewrite` and `Update` over the journal are M03's `RewriteTheJournal` and `UpdateTheJournal`.
+  `CorpusRoundTripTests.Budgets` holds the journal's full rewrite flat, the retained heap measured inside the save at
+  10, 50 and 100 % of its output: 181 KB over the open document beside the pooled 1 MB copy buffer, under a ceiling of
+  512 KB, growing by 80 bytes at most against a budget of 1 MB; the fastest of five saves took 10 to 17 ms of the
+  thread's time against a guard of 60 ms, three times 20. The update of the journal holds 2 KB under the same ceiling;
+  over the remote corpus, the USGS map and the 1902 scan are copied within 31 KB and 253 KB, under 1 MB. The encrypted
+  documents and the one whose catalog no reader recovers are asserted refused. The round trip's graph leaves out the
+  metadata a 2.0 save rewrites, and the update's theories hold a document with no catalog object to what an update of
+  one can do: both failed over the remote corpus once slices 6 and 8 merged. It filed [#654] under M03: a new object can take a number a dangling reference
+  already names. The referees met the remote corpus for the first time: a rewrite now writes a reference to nothing in
+  an array as a reference to an object whose value is null, which qpdf reads as it reads the original's reference, and a
+  referee judges an output only against an original it read without rebuilding its table. Slice 10's proof: `Remote
+  corpus` run 223, green on 2026-12-07 at `1ee54b9`, the branch's head, with all 242 remote documents: 20,747 acceptance
+  tests, 20,744 passed and 3 skipped, and 7,230 referee checks, 7,093 passed and 137 skipped where the referee cannot
+  judge the original.
   [#654] is done, reviewed, in its pull request: the first number `AddObject` gives, and an update's own objects, start
   above every number the file names — defined, named by a trailer or its `/Size`, or by a reference inside any object the
   index defines —, scanned once per document (`ReferencedNumbers`), so that a dangling reference — the Kodak scan's
@@ -629,6 +648,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 | Walking the object streams' dependencies through nests of streams by `/Length` | generated, 1000 object streams leading through 16,128 | 360 to 364 ms | 16.9 MB |
 | Rebuilding an index past 12,000 `trailer` keywords that two comment lines hold, which hide them | generated, two comment lines | 0.22 to 0.31 ms | 6.2 KB |
 | Indexing, then reading every member of one object stream, a medium job | generated, 100,000 members | 136 ms | 64.2 MB |
+| Rewriting in full, the document open and read (`WriterBenchmarks.Rewrite`, M03's `RewriteTheJournal`) | real ReportLab document, 1000 pages, 1.5 MB | 2.7 to 3.1 ms | 596 KB |
+| Rewriting in full, under a live token and a reporter | the same | 3.1 to 3.8 ms | 596 KB |
+| Rewriting in full through `SaveAsync`, every write of the stream completed later (`RewriteAsync`, [#632]) | the same, 24 waits | 3.1 to 3.4 ms | 598 KB, 599 KB before [#632] |
+| Rewriting in full, the same three ways | Word's invoice, one page | 141 to 199 µs | 9.9 KB; 11.0 KB through `SaveAsync` |
+| Appending an incremental update, `/Info` edited (`WriterBenchmarks.Update`, M03's `UpdateTheJournal`) | real ReportLab document, 1000 pages, 1.5 MB | 107 µs | 4.1 KB; 4.8 KB through `SaveAsync` |
 | Decoding a whole Flate content stream | 4 MB decoded, about 330 KB encoded | 8.3 ms | 13.1 MB |
 | Decoding the same stream without its checksum, or without its last five bytes | 4 MB decoded | 11.7 ms | 13.1 MB |
 | Decoding the same stream under a wrong checksum, kept whole | 4 MB decoded | 12.1 ms | 13.1 MB |
@@ -843,8 +867,9 @@ serialization ([#599]), done, reviewed, in [#614]; the referees the round trips 
 the writer ([#600]), done, reviewed, in [#624]; slice 3, the full rewrite ([#601]), with the change set's application
 ([#603]), done, reviewed, in [#636]; slice 7, the output version ([#605]), in [#637]; the save half of slice 9 ([#607]),
 in [#633]; slice 4, cross-reference streams and object streams ([#602]), in [#641]; [#634], operations started from
-inside another refused, in [#644]. Next, slice 6, the incremental update, and slice 8, PDF 2.0 output, then slice
-10 and the review.
+inside another refused, in [#644]; slice 6, the incremental update ([#604]), in [#646]; slice 8, PDF 2.0 output
+([#606]), in [#642]; slice 10, budgets, remote corpus and documentation ([#608], [#632]), in its pull request. Next, the
+milestone's adversarial review ([#609]), once every other issue filed under M03 is closed.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1722,8 +1747,11 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#641]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/641
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
-[#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
+[#608]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/608
+[#646]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/646
+[#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
 [#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
 [#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660

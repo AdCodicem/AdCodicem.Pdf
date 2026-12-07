@@ -21,9 +21,18 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     /// that does not exist (ISO 32000-2, 7.3.7 and 7.3.10). The graphs compared are the ones qpdf recovers: what it had to
     /// repair in each is in the answer, and a sound output is one with no warning (<see cref="PikepdfIsomorphism"/>).
     /// </remarks>
-    public async Task<PikepdfIsomorphism> AreIsomorphicAsync(string first, string second)
+    /// <param name="first">The first document.</param>
+    /// <param name="second">The second document.</param>
+    /// <param name="withoutMetadata">
+    /// Whether the trailer's <c>/Info</c> and the catalog's <c>/Metadata</c> are left out: a save that carried <c>/Info</c>
+    /// into XMP rewrote them, which the metadata tests hold instead.
+    /// </param>
+    public async Task<PikepdfIsomorphism> AreIsomorphicAsync(string first, string second, bool withoutMetadata = false)
     {
-        using var answer = await RunAsync("isomorphic", container.Map(first), container.Map(second)).ConfigureAwait(false);
+        string[] arguments = withoutMetadata
+            ? ["isomorphic", container.Map(first), container.Map(second), "without-metadata"]
+            : ["isomorphic", container.Map(first), container.Map(second)];
+        using var answer = await RunAsync(arguments).ConfigureAwait(false);
         var root = answer.RootElement;
         return new PikepdfIsomorphism(
             root.GetProperty("isomorphic").GetBoolean(),
@@ -31,6 +40,18 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
             root.GetProperty("difference").GetString(),
             Strings(root.GetProperty("warningsA")),
             Strings(root.GetProperty("warningsB")));
+    }
+
+    /// <summary>
+    /// What keeps pikepdf from opening a document at all — a page tree or a catalog it cannot find, which qpdf's repair does
+    /// not supply —, or null when it opens it. A test about a document pikepdf cannot open skips it: the referee cannot
+    /// judge it, nor anything written from it that keeps what it could not read.
+    /// </summary>
+    public async Task<string?> CannotReadAsync(string path)
+    {
+        using var answer = await RunAsync("readable", container.Map(path)).ConfigureAwait(false);
+        var root = answer.RootElement;
+        return root.GetProperty("readable").GetBoolean() ? null : root.GetProperty("reason").GetString();
     }
 
     /// <summary>Reads a document's header version, its developer extension level and its XMP packet's properties.</summary>

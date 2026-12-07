@@ -7,6 +7,44 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-07 — M03 slice 10: budgets, remote corpus, documentation ([#608], [#632])
+
+- **#632, measured first.** `[AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]` changed nothing: the
+  build compiles async methods for the runtime's own suspension (ADR 56), and reflection shows the attribute ignored.
+  Measured on one thread, with a stream that completes its writes on the caller, a wait cost about 107 bytes — one
+  continuation per async frame on the stack. `WriteOne` is no longer asynchronous and the flush moved to
+  `WritePending`: about 63 bytes a wait, 3.6 → 2.5 KB over the journal's 24 waits. `WriterBenchmarks.RewriteAsync`
+  holds it, over `YieldingStream`, which allocates nothing and runs without the thread pool's noise.
+- **Benchmarks.** `Rewrite` and `Update` over the journal are the milestone's `RewriteTheJournal` and `UpdateTheJournal`:
+  3 ms and 596 KB, 0.1 ms and 4.1 KB.
+- **Budgets.** `CorpusRoundTripTests.Budgets`, nested so that it runs in the timing collection, measures the retained heap
+  inside the save at 10, 50 and 100 % of the output — the progress reports, a thousand objects apart without a total,
+  are too coarse for 2,006 objects: 181 KB over the open document, flat within 80 bytes; the update 2 KB; the fastest
+  of five saves 10 to 17 ms against a 60 ms guard; the remote map and scan within 31 and 253 KB.
+- **Acceptance rows found missing.** `Encrypted_documents_are_refused_until_m16` and
+  `Documents_whose_catalog_no_reader_recovers_are_refused`, the refusal asserted on every save and nothing written.
+- **The remote corpus, run here.** 235 of 242 documents fetched. Once slices 8 and 6 merged, two theories failed over
+  it: the graph comparison on the two remote 2.0 documents, whose `/Info` the save moves into XMP — the comparer now
+  leaves `/Info` and `/Metadata` out when a `write.metadata-*` diagnostic says so —, and the update theory on the IPRES
+  file with no catalog, now filtered as the rewrite's are.
+- **Documentation.** `concepts/writing.md`, the introduction, `pdf-versions.md`'s update section, architecture §3.2 as
+  built and §5's memory and asynchronous waits, `docs/corpus.md`'s round-trip exclusions; M03's last three exit criteria
+  ticked.
+- **Review (ADR 54).** Round 1 on the rewrite half: no blocker, no major; its nine nits paid. Round 2 on the whole: one
+  major, on main before this PR — a new object takes a number a dangling reference names, which is why the IPRES file's
+  update failed —, filed as [#654] under M03, blocking the review; the comparer's trigger narrowed to the codes of a
+  rewritten metadata; the docs' details corrected. Round 3: no blocker, no major. No defense added in `src/`: no mutation
+  step (ADR 53).
+- **The referees over the remote corpus.** Main's nightly stopped at the acceptance failures this PR fixes, so slices 3 to
+  8's referee tests had never met the remote documents: 51 failed. qpdf ranked a rewrite's direct `null` where a kid or a
+  content stream belongs as an error, where the original's dangling reference drew a warning: a reference to nothing in
+  an array now names an object whose value is null, one for each object named. The rest were originals the referee
+  cannot judge — pikepdf cannot open them, or qpdf or poppler rebuilt their table — under one rule in the shared helpers,
+  the 2.0 metadata left out of pikepdf's isomorphism as of the unit comparer, and a `/Producer` of a space, which
+  pikepdf's XML parser reads empty. Once #661 merged, a tiff2pdf scan's first trailer, `/Prev 297298 0 R`, made the
+  update number its packet 297,299, past what qpdf reads: a trailer's `/Prev` and `/XRefStm` are offsets, and no longer
+  count; five mutants over the condition killed, one by a test added. `Remote corpus` run 223 green at `1ee54b9`, all 242
+  remote documents: 20,744 acceptance tests passed and 3 skipped; 7,093 referee checks passed and 137 skipped.
 ## 2026-12-07 — New numbers above every number the file names ([#654])
 
 - **Delivered.** The first number `AddObject` gives, and an update's own objects — a direct stream, the cross-reference
@@ -3384,9 +3422,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/606
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#648]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/648
+[#608]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/608
+[#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
 [#653]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/653
-[#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
 [#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
 [#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660

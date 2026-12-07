@@ -100,6 +100,13 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <summary>The identifier the added packet was given, once the serializer met <see cref="_packetReference"/>.</summary>
     private PdfObjectId _packetId;
 
+    /// <summary>
+    /// The objects whose value is null that references to nothing become where they cannot be left out
+    /// (<see cref="MapNothing"/>), by the identifier they name: one for each, as the file held one missing object for each,
+    /// reserved where the first reference to it is met.
+    /// </summary>
+    private readonly Dictionary<PdfObjectId, PdfObjectId> _nulls = [];
+
     /// <summary>The number of the object the trailer's <c>/Info</c> named when the plan replaces it, not counted dropped; -1 for none.</summary>
     private int _droppedInfo = -1;
 
@@ -384,6 +391,19 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <inheritdoc/>
+    public PdfObjectId MapNothing(PdfReference reference)
+    {
+        if (!_nulls.TryGetValue(reference.Id, out var mapped))
+        {
+            mapped = _writer.Reserve();
+            _nulls.Add(reference.Id, mapped);
+            _pending.Add(new Pending(mapped, default, PdfNull.Instance));
+        }
+
+        return mapped;
+    }
+
+    /// <inheritdoc/>
     public PdfObjectId MapStream(PdfStream stream)
     {
         if (_streams.TryGetValue(stream, out var mapped))
@@ -496,6 +516,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         {
             var (id, source, direct) = _pending[i];
             await WriteOne(id, source, direct, rootId, version, buffer).ConfigureAwait(false);
+            await Flush().ConfigureAwait(false);
 
             if (direct is not null)
             {
@@ -508,6 +529,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             {
                 var (streamId, _, stream) = _held[k];
                 await WriteOne(streamId, default, stream, rootId, version, buffer).ConfigureAwait(false);
+                await Flush().ConfigureAwait(false);
             }
 
             _held.Clear();
@@ -518,10 +540,11 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
     /// <summary>Writes object <paramref name="id"/>: <paramref name="direct"/>, or else what <paramref name="source"/> names.</summary>
     /// <remarks>
-    /// The token is checked first, and the progress reported; the bytes the buffer holds once it is full go to the stream
-    /// after, asynchronously when the save is.
+    /// The token is checked first, and the progress reported; the caller gives the stream the bytes the buffer holds once it
+    /// is full (<see cref="Flush"/>). Not an asynchronous method itself: only a stream's copy awaits anything, and a frame
+    /// that is on the stack when a write the stream completes later suspends the save costs a continuation each time (#632).
     /// </remarks>
-    private async ValueTask WriteOne(PdfObjectId id, PdfObjectId source, PdfObject? direct, PdfObjectId rootId, string version, byte[] buffer)
+    private ValueTask WriteOne(PdfObjectId id, PdfObjectId source, PdfObject? direct, PdfObjectId rootId, string version, byte[] buffer)
     {
         _reader.Monitor.Advance(_written++);
         var value = direct ?? Substitute(source) ?? Read(source);
@@ -536,21 +559,18 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         switch (value)
         {
             case PdfStream stream:
-                await WriteStream(id, stream, buffer).ConfigureAwait(false);
-                break;
+                return WriteStream(id, stream, buffer);
             case PdfDictionary catalog when id == rootId:
                 WriteCatalog(id, catalog, version);
-                break;
+                return ValueTask.CompletedTask;
             default:
                 _writer.WriteObject(id, value, this, _objectStreams && !IsSignature(value));
-                break;
-        }
-
-        if (_async)
-        {
-            await _writer.FlushAsync(_cancellationToken).ConfigureAwait(false);
+                return ValueTask.CompletedTask;
         }
     }
+
+    /// <summary>Gives the stream the bytes the buffer holds once it is full, asynchronously when the save is.</summary>
+    private ValueTask Flush() => _async ? _writer.FlushAsync(_cancellationToken) : ValueTask.CompletedTask;
 
     /// <summary>
     /// What the metadata plan writes in place of object <paramref name="source"/>: its packet; null for an object written as
@@ -674,7 +694,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 PdfDiagnosticCodes.WriteDanglingReference,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{_dangling} {(_dangling == 1 ? "reference names" : "references name")} an object the document does not hold, or one the reader could not produce — the first {_firstDangling.Number} {_firstDangling.Generation} R —, left out of the dictionaries that held them and written null elsewhere."));
+                    $"{_dangling} {(_dangling == 1 ? "reference names" : "references name")} an object the document does not hold, or one the reader could not produce — the first {_firstDangling.Number} {_firstDangling.Generation} R —, left out of the dictionaries that held them and written elsewhere as a reference to an object whose value is null, one for each object named."));
         }
 
         var (dropped, linearization) = CountDropped();

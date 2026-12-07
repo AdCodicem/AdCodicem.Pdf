@@ -18,6 +18,14 @@ public sealed class CorpusIncrementalTests
     private static readonly PdfName Title = PdfName.Get("Title");
     private static readonly PdfName ByteRange = PdfName.Get("ByteRange");
 
+    /// <summary>
+    /// Whether the trailer's <c>/Root</c> names a catalog object. An update of a document with none writes the edit of
+    /// <c>/Info</c> but no packet, which a catalog would have to name, and refuses to raise the version, which only the
+    /// catalog's <c>/Version</c> can carry (<see cref="PdfWriteException"/>); the reader rebuilds the index of what it wrote,
+    /// as of the original, looking for a catalog.
+    /// </summary>
+    private static bool HasCatalogObject(PdfDocument document) => document.Catalog is not null;
+
     public static TheoryData<string> UpdatableDocuments =>
         [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null)];
 
@@ -67,7 +75,7 @@ public sealed class CorpusIncrementalTests
 
         using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
         // The edit of /Info is brought into the packet, where there is one the library edits — and, in 2.0, only there.
-        var edited = !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);
+        var edited = HasCatalogObject(document) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);
 
         if (result.Version != "2.0" || !edited)
         {
@@ -78,9 +86,19 @@ public sealed class CorpusIncrementalTests
         {
             Pdf20MetadataTests.PacketOf(updated).ValueOf(XmpProperty.Title).Should().Be("Updated", $"{entry.Name} updated keeps its packet in step");
         }
-        updated.WasRepaired.Should().BeFalse($"{entry.Name} updated opens without repair");
+        if (HasCatalogObject(document))
+        {
+            updated.WasRepaired.Should().BeFalse($"{entry.Name} updated opens without repair");
+        }
+        else
+        {
+            // The appended section is read as written; the reader rebuilds all the same, looking for the catalog the file
+            // does not have.
+            updated.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefSectionMissing, $"{entry.Name} updated has a section where its startxref says");
+        }
+
         PageTreeWalk.Run(updated).PageCount.Should().Be(PageTreeWalk.Run(document).PageCount, $"{entry.Name} updated keeps its pages");
-        updated.WasRepaired.Should().BeFalse($"{entry.Name} updated reads its pages without repair");
+        updated.WasRepaired.Should().Be(!HasCatalogObject(document), $"{entry.Name} updated reads its pages without repair");
     }
 
     [Theory]
@@ -135,9 +153,25 @@ public sealed class CorpusIncrementalTests
         using var original = PdfDocument.Open(Corpus.Read(file), options);
         var output = new MemoryStream();
 
+        if (!HasCatalogObject(original))
+        {
+            FluentActions.Invoking(() => original.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 })).Should().Throw<PdfWriteException>($"{entry.Name} has no catalog to carry /Version");
+            output.Length.Should().Be(0, $"nothing of {entry.Name} is written");
+            return;
+        }
+
         var result = original.Save(output, Incremental with { Version = PdfOutputVersion.Pdf20 });
 
         result.Version.Should().Be("2.0");
+
+        if (original.Version == "2.0")
+        {
+            // A file that declares 2.0 already, with no edit, is written as it is, byte for byte: nothing the update writes
+            // could carry its /Info, which a full rewrite in 2.0 carries (CorpusVersionTests).
+            output.ToArray().Should().Equal(Corpus.Read(file), $"{entry.Name}, in 2.0 already and not edited, is written as it is");
+            return;
+        }
+
         using var updated = PdfDocument.Open(output.ToArray(), options);
         updated.WasRepaired.Should().BeFalse($"{entry.Name} updated in 2.0 needs no repair");
         CorpusVersionTests.CarriesMetadataInXmp(entry.Name, original, result, updated);

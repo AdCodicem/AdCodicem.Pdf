@@ -762,8 +762,9 @@ names, below.
   never a trailer's claim; the previous identifier's second element only seeds a hash. A trailer's entries are written
   back as read, under the writer's nesting bound.
 - **A new number lands on no number the file names** (`ReferencedNumbers`, [#654]): the first number `AddObject` gives,
-  and an update's own objects, are numbered above the highest number the file defines, a trailer names — a reference, or
-  its `/Size` less one —, or a reference inside an object the index defines names, so that a dangling reference does not
+  and an update's own objects, are numbered above the highest number the file defines, a trailer names — a reference, but
+  none where an offset belongs, `/Prev` and `/XRefStm`, which a hostile file can set past any plausible number, or its
+  `/Size` less one —, or a reference inside an object the index defines names, so that a dangling reference does not
   come to read the caller's object. The scan reads each object once through the reader, under its guards, depth bounds and
   cache — one of its walks, so that `MaxObjectStreamDecodePasses` bounds the object streams it decodes again —, walks its
   values from one pooled array that holds at most the containers of the object being read, follows no reference, and keeps

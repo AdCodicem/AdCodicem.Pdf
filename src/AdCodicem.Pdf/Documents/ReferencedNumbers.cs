@@ -11,8 +11,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The file names a number by defining it — an entry of the index, free ones included —, by a trailer — a reference it holds,
-/// or its <c>/Size</c>, one above the numbers it claims —, by a compressed entry's object stream, or by a reference inside an
+/// The file names a number by defining it — an entry of the index, free ones included —, by a trailer — a reference it holds
+/// but where an offset belongs, <c>/Prev</c> and <c>/XRefStm</c>, or its <c>/Size</c>, one above the numbers it claims —, by a compressed entry's object stream, or by a reference inside an
 /// object the index defines, compressed ones included. qpdf's <c>fixDanglingReferences</c> takes the same view: a reference to a number the file lacks reads as
 /// null, and stays so only while nothing takes its number.
 /// </para>
@@ -100,7 +100,24 @@ internal static class ReferencedNumbers
     {
         long highest = 0;
         var count = 0;
-        pending[count++] = value;
+
+        if (trailer && value is PdfDictionary top)
+        {
+            // A trailer's /Prev and /XRefStm are offsets, not objects: a reference an invalid file writes there names no
+            // number — a linearized tiff2pdf scan's first trailer holds /Prev 297298 0 R, which a number given above would
+            // put past what qpdf reads (jhove-hul-157).
+            foreach (var (key, entry) in top)
+            {
+                if (key != PdfName.Prev && key != PdfName.XRefStm)
+                {
+                    Push(entry, ref pending, ref count, ref highest);
+                }
+            }
+        }
+        else
+        {
+            pending[count++] = value;
+        }
 
         while (count > 0)
         {

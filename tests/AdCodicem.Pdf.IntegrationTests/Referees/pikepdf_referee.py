@@ -3,8 +3,11 @@
 Run inside the Python referee container (PythonRefereeContainer.cs); every answer is one JSON document on standard
 output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpdf's reading, through pikepdf.
 
-    isomorphic A B     whether the object graphs of A and B, walked from their trailers, are isomorphic, with what qpdf
-                       repaired in each to read it
+    isomorphic A B [without-metadata]
+                       whether the object graphs of A and B, walked from their trailers, are isomorphic, with what qpdf
+                       repaired in each to read it; without-metadata leaves out the trailer's /Info and the catalog's
+                       /Metadata, which a save that carried /Info into XMP rewrote
+    readable PATH      whether qpdf can open PATH at all, and what it said if not
     describe PATH      the header version, the extension level and the XMP packet's properties
     object PATH N G    object N G's value, in qpdf's JSON (version 2), dereferenced one level
     rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
@@ -12,7 +15,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
 """
 
 import json
+import os
 import sys
+import tempfile
 
 import pikepdf
 
@@ -30,11 +35,31 @@ def is_null(value):
     return value is None or value._type_code == pikepdf.ObjectType.null
 
 
+def open_saying(path):
+    """Opens a document, with what qpdf printed on standard error while it opened it.
+
+    qpdf says some things about a file through its warnings, which get_warnings() returns, and some on standard error
+    alone: a page tree's kid that names no object is said there, the same kid naming an object whose value is null as a
+    warning. Both are what qpdf found wrong, and both count.
+    """
+    with tempfile.TemporaryFile() as captured:
+        saved = os.dup(2)
+        os.dup2(captured.fileno(), 2)
+        try:
+            pdf = pikepdf.open(path)
+        finally:
+            os.dup2(saved, 2)
+            os.close(saved)
+        captured.seek(0)
+        said = [line.strip() for line in captured.read().decode(errors="replace").splitlines() if line.strip()]
+    return pdf, said
+
+
 def kind(value):
     return value._type_code
 
 
-def isomorphic(path_a, path_b):
+def isomorphic(path_a, path_b, without_metadata=False):
     """Walks both graphs in step, pairing each indirect object of A with one of B, one to one.
 
     Two graphs are isomorphic when such a pairing exists under which every pair of objects has the same type and the
@@ -43,8 +68,10 @@ def isomorphic(path_a, path_b):
     difference; a null is a null however it is reached. The walk keeps its own stack: a chain 100,000 objects long
     needs no recursion.
     """
-    with pikepdf.open(path_a) as a, pikepdf.open(path_b) as b:
-        answer = walk(a, b)
+    a, said_a = open_saying(path_a)
+    b, said_b = open_saying(path_b)
+    with a, b:
+        answer = walk(a, b, without_metadata)
         # qpdf repairs what it can without failing — a table whose offsets are wrong is rebuilt, a stream's length
         # recovered —, and the graph it then serves may be the right one: what it had to repair is part of the answer,
         # gathered once every object the table lists is read, the ones outside the graph included — an older
@@ -52,17 +79,19 @@ def isomorphic(path_a, path_b):
         for pdf in (a, b):
             for _ in pdf.objects:
                 pass
-        answer["warningsA"] = a.get_warnings()
-        answer["warningsB"] = b.get_warnings()
+        answer["warningsA"] = said_a + a.get_warnings()
+        answer["warningsB"] = said_b + b.get_warnings()
         return answer
 
 
-def walk(a, b):
+def walk(a, b, without_metadata=False):
     """The isomorphism's walk over two open documents."""
     forward = {}
     backward = {}
     stack = []
     for key in GRAPH_ROOTS:
+        if without_metadata and key == "/Info":
+            continue
         # A root that is a dangling reference is a root that does not exist, as any other entry (below).
         in_a = key in a.trailer and not is_null(a.trailer.get(key))
         in_b = key in b.trailer and not is_null(b.trailer.get(key))
@@ -88,14 +117,16 @@ def walk(a, b):
                 continue
             forward[gx] = gy
             backward[gy] = gx
-        reason = compare(x, y, where, stack)
+        # The catalog is the object the trailer's /Root names, reached first along that path.
+        skipped = ("/Metadata",) if without_metadata and where == "trailer/Root" else ()
+        reason = compare(x, y, where, stack, skipped)
         if reason is not None:
             return difference(forward, where, reason)
 
     return {"isomorphic": True, "objects": len(forward), "difference": None}
 
 
-def compare(x, y, where, stack):
+def compare(x, y, where, stack, skipped=()):
     """Compares one pair's own value, pushing the pairs it contains; returns the difference, or None."""
     tx = kind(x)
     if tx != kind(y):
@@ -122,8 +153,8 @@ def compare(x, y, where, stack):
     if tx in (pikepdf.ObjectType.dictionary, pikepdf.ObjectType.stream):
         # Through items(), not get(): a key whose bytes are not UTF-8 comes back as text that get() cannot take back.
         # An entry whose value is null is an entry that does not exist (ISO 32000-2, 7.3.7), which a writer may drop.
-        entries_x = {key: value for key, value in x.items() if not is_null(value)}
-        entries_y = {key: value for key, value in y.items() if not is_null(value)}
+        entries_x = {key: value for key, value in x.items() if not is_null(value) and key not in skipped}
+        entries_y = {key: value for key, value in y.items() if not is_null(value) and key not in skipped}
         if tx == pikepdf.ObjectType.stream:
             entries_x.pop("/Length", None)
             entries_y.pop("/Length", None)
@@ -144,7 +175,8 @@ def difference(forward, where, reason):
 
 
 def describe(path):
-    with pikepdf.open(path) as pdf:
+    pdf, said = open_saying(path)
+    with pdf:
         properties = {}
         with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as metadata:
             for key in metadata:
@@ -154,8 +186,17 @@ def describe(path):
             "version": pdf.pdf_version,
             "extensionLevel": pdf.extension_level,
             "xmp": properties,
-            "warnings": pdf.get_warnings(),
+            "warnings": said + pdf.get_warnings(),
         }
+
+
+def readable(path):
+    """Whether qpdf opens the file at all: a file it cannot open is one a referee cannot judge, never a failure."""
+    try:
+        with pikepdf.open(path):
+            return {"readable": True, "reason": None}
+    except pikepdf.PdfError as error:
+        return {"readable": False, "reason": str(error)}
 
 
 def object_value(path, number, generation):
@@ -179,7 +220,9 @@ def rewrite(source, destination):
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
-        answer = isomorphic(arguments[1], arguments[2])
+        answer = isomorphic(arguments[1], arguments[2], len(arguments) > 3 and arguments[3] == "without-metadata")
+    elif command == "readable":
+        answer = readable(arguments[1])
     elif command == "describe":
         answer = describe(arguments[1])
     elif command == "object":
