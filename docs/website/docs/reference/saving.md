@@ -14,7 +14,7 @@ to do with the result, is in [Save a document](../guides/save-a-document.md).
 |---|---|
 | `Save(Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)` | The document into `output`, forward only, from its position, through the stream's synchronous `Write`, 64 KB at a time; the stream is the caller's, left open |
 | `Save(string path, …)`, the same parameters | The document into a temporary file beside `path`, moved over `path` once written whole: a failed or canceled save deletes it and leaves `path` as it was. A `path` naming the file the document reads is refused, `ArgumentException` |
-| `SaveAsync(Stream output, …)`, `SaveAsync(string path, …)` | What `Save` writes, returned as a `ValueTask<PdfSaveResult>`, the stream given its bytes through `WriteAsync` alone, never `Write`; the file opened for asynchronous writes. The arguments, a disposed document and a path naming the file the document reads are refused at the call |
+| `SaveAsync(Stream output, …)`, `SaveAsync(string path, …)` | What `Save` writes, returned as a `ValueTask<PdfSaveResult>`, the stream given its bytes through `WriteAsync` alone, never `Write`; the file opened for asynchronous writes. The arguments, a disposed document, a path naming the file the document reads and a save started while another operation runs on the document are refused at the call |
 
 Each returns a `PdfSaveResult`. The progress and the token follow
 [the library's convention](../concepts/cancellation-and-progress.md): the token is checked before each object written and
@@ -116,7 +116,13 @@ written.
 | `IOException` | The source ended before a stream's data: the file changed after the document was opened |
 | `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads; or the options ask for object streams with a classic table. Nothing is written |
 | `ObjectDisposedException` | The document is disposed of |
+| `InvalidOperationException` | Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started before the task of a `SaveAsync` completed, or from a callback — a progress reporter, the output stream, the caller's source —, and is refused at the call, before a file is made |
 | `OperationCanceledException` | The token was canceled |
 
 An exception thrown once writing began, a cancellation included, leaves the output unfinished: a stream given to `Save`
 holds a partial file, to be discarded; a save to a path leaves the target as it was.
+
+While a save runs — until `Save` returns, or the task `SaveAsync` returned completes —, the document does not change:
+`SetObject`, `AddObject`, `RemoveObject` and `SetInfo` throw `InvalidOperationException`, and the save writes what the
+change set held when it began. An object given to `SetObject` is kept as given, though: changed meanwhile, it is written
+as it stands when its turn comes. The four throw as well while a validation runs, and from inside a read of the document.

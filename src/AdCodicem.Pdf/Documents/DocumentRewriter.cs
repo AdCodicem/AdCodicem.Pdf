@@ -149,33 +149,53 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// </exception>
     /// <exception cref="IOException">The source ended before a stream's data: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
-    public static async ValueTask<PdfSaveResult> Rewrite(
+    /// <exception cref="InvalidOperationException">
+    /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index — refused at the call.
+    /// </exception>
+    public static ValueTask<PdfSaveResult> Rewrite(
         PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
-        CrossReferencePlan.Check(options);
+        // Started before the task exists, so that a save begun from inside another operation is refused at the call; the task
+        // ends it, however it ends.
+        document.BeginOperation(PdfDocument.SaveOperation);
+        return RewriteStarted(document, output, options, monitor, async, cancellationToken);
+    }
 
-        if (document.IsEncrypted)
-        {
-            throw new PdfEncryptedException("The document is encrypted: saving it needs the file key to write its strings and streams back, which the library cannot use yet.");
-        }
-
-        // The save is one operation under the caller's token and reporter, the rebuild that settles the index included; what
-        // the caller reads after checks and reports nothing (ADR 61).
-        var reader = document.Reader;
-        reader.BeginOperation(monitor);
-
+    /// <summary>Writes the document, its save started, as <see cref="Rewrite"/> says, and ends the save.</summary>
+    private static async ValueTask<PdfSaveResult> RewriteStarted(
+        PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
+    {
         try
         {
-            reader.Monitor.Check();
+            CrossReferencePlan.Check(options);
 
-            // The index is settled first, as a validation settles it: no read the rewrite makes rebuilds it midway, and two
-            // saves of one document, whatever was read between them, see the same index.
-            reader.SettleIndex();
-            return await RewriteSettled(document, output, options, async, cancellationToken).ConfigureAwait(false);
+            if (document.IsEncrypted)
+            {
+                throw new PdfEncryptedException("The document is encrypted: saving it needs the file key to write its strings and streams back, which the library cannot use yet.");
+            }
+
+            // The save is one operation under the caller's token and reporter, the rebuild that settles the index included; what
+            // the caller reads after checks and reports nothing (ADR 61).
+            var reader = document.Reader;
+            reader.BeginOperation(monitor);
+
+            try
+            {
+                reader.Monitor.Check();
+
+                // The index is settled first, as a validation settles it: no read the rewrite makes rebuilds it midway, and two
+                // saves of one document, whatever was read between them, see the same index.
+                reader.SettleIndex();
+                return await RewriteSettled(document, output, options, async, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                reader.EndOperation();
+            }
         }
         finally
         {
-            reader.EndOperation();
+            document.EndOperation();
         }
     }
 

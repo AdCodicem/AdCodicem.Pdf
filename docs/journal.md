@@ -34,6 +34,32 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Mutation** (ADR 53): see the pull request.
 - **Filed.** [#643] under M03: the packet side's per-entry rule, a removal given back in 1.7 (a question for the
   maintainer), dates compared as text, one decode of the packet.
+## 2026-12-07 — Operations started from inside another refused ([#634])
+
+- **Delivered.** A document knows which operation runs on it: `DocumentRewriter.Rewrite` and `PdfValidator` mark a
+  save or a validation from its first check to its `finally`, and `PdfFileReader` counts the finishes of an unfinished
+  rebuild beside its loads. A save or a validation started while one runs, while the document reads its file alone
+  (the settle of a first change) or while a load or such a finish is under way throws `InvalidOperationException` at
+  the call — a `SaveAsync` before its task is returned, a save to a path before its temporary file is made —, naming
+  what runs and where the call came from. `SetObject`, `AddObject`, `RemoveObject` and `SetInfo` throw the same, so a
+  save writes what the change set held when it began and a validation judges the file it began on.
+- **Why refuse rather than serialize.** A document belongs to one thread at a time (invariant 8); what reaches it
+  mid-operation is the caller's own callback — a progress reporter, the output stream, the caller's source or a
+  `SaveAsync` not awaited. Such a call would read the document half settled, its change set set aside (ADR 59), and
+  take the running operation's token and reporter. No lock is taken: the check reads the document's own fields, on
+  whichever thread calls, and allocates nothing.
+- **Review (ADR 54).** Round 1 found one major: a change made from a validation's reporter was recorded and judged
+  by nothing; edits are now refused under every operation and every read, and the `??=` tolerance in `StartEdit`
+  went. Round 2 found two tests of `ChangeSetTests` that asserted the old tolerance, removed, and a rebuild counter
+  kept in two places, now one around the finish of an unfinished rebuild — the one rebuild that runs outside any load
+  and any operation (`IsFinishingRebuild`). Round 3 found nothing above a nit: the loop stopped there.
+- **Mutation (ADR 53).** 22 mutants over the defenses — each term of `IsBusy`, the operation's begin and end in the
+  rewriter and the validator, the check in `StartEdit` and before a temporary file, the finish counter —: all killed.
+- **Tests.** `ReentryTests`: each source of re-entry — reporter, output stream, source read, a pending `SaveAsync` —
+  and each flag the refusal reads — an operation, a file read, a load, a rebuild run outside any operation — held by
+  a test only it makes pass; a document whose save failed saves and changes again.
+- **Docs.** `reference/saving.md` and `reference/validation.md` list the refusal; `concepts/cancellation-and-progress.md`
+  says it is no lock and links them.
 
 ## 2026-12-07 — M03 slice 4: cross-reference streams and object streams ([#602])
 
