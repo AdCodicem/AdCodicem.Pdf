@@ -299,7 +299,8 @@
               "write.unreferenced-dropped",
               "write.dangling-reference",
               "write.linearization-dropped",
-              "write.signature-invalidated"
+              "write.signature-invalidated",
+              "write.conformance-lost"
             ]
           },
           "uniqueItems": true
