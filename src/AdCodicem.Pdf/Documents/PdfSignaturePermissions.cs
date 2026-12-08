@@ -10,8 +10,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// <para>
 /// <see cref="DocMdp"/> is read from the <c>/Reference</c> entry whose <c>/TransformMethod</c> is <c>/DocMDP</c>, in the
-/// signature <c>/Perms /DocMDP</c> names (ISO 32000-2, 12.8.2.2): its <c>/TransformParams /P</c>, 2 when absent. A value
-/// outside 1 to 3, or not an integer, is read as 1, the most restrictive: rejecting by default is the only safe reading.
+/// signature <c>/Perms /DocMDP</c> names (ISO 32000-2, 12.8.2.2): its <c>/TransformParams /P</c>, 2 when absent or null. A value
+/// outside 1 to 3, or not an integer, is read as 1, the most restrictive, and so is a certification with no DocMDP transform:
+/// rejecting by default is the only safe reading.
 /// </para>
 /// <para>
 /// A field lock is declared in two places: the signature field's <c>/Lock</c>, and the <c>/Reference</c> entry whose
@@ -34,6 +35,7 @@ public sealed class PdfSignaturePermissions
         FieldLock = fieldLock;
         UsageRights = usageRights;
         LegacyDigestMethod = legacyDigestMethod;
+        LockDisagrees = @lock is not null && referenceLock is not null && !SameFields(@lock, referenceLock);
     }
 
     /// <summary>Gets permissions that restrict nothing: an approval signature with no lock.</summary>
@@ -57,8 +59,9 @@ public sealed class PdfSignaturePermissions
 
     /// <summary>
     /// Gets the lock in force once the signature is applied: <see cref="Lock"/> or <see cref="ReferenceLock"/>, whichever is
-    /// declared, or the union of what both lock — all fields when either locks all; the fields either includes; the fields
-    /// both exclude; the fields one excludes and the other does not include —; null when neither is declared.
+    /// declared, or the union of what both lock — all fields when either locks all; when both include, the fields either
+    /// includes; otherwise every field but those both leave out, or those one leaves out and the other does not include —;
+    /// null when neither is declared.
     /// </summary>
     public PdfFieldLock? FieldLock { get; }
 
@@ -66,12 +69,12 @@ public sealed class PdfSignaturePermissions
     /// Gets a value indicating whether the signature field's <c>/Lock</c> and its <c>/Reference</c>'s <c>/FieldMDP</c> are
     /// both declared and lock different fields.
     /// </summary>
-    public bool LockDisagrees => Lock is not null && ReferenceLock is not null && !SameFields(Lock, ReferenceLock);
+    public bool LockDisagrees { get; }
 
     /// <summary>
     /// Gets the transform parameters of the usage rights the signature grants — its <c>/Reference</c> entry whose transform is
-    /// <c>/UR3</c>, or <c>/UR</c> in a file written for PDF 1.5 — as the file writes them, for M16 to read; null when it grants
-    /// none.
+    /// <c>/UR3</c>, or the legacy <c>/UR</c> — as the file writes them, for M16 to read, empty when the transform writes none;
+    /// null for a signature <c>/Perms</c> does not name for usage rights.
     /// </summary>
     public PdfDictionary? UsageRights { get; }
 

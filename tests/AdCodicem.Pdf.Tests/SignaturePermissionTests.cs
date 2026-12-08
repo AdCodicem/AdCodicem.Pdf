@@ -61,6 +61,8 @@ public sealed class SignaturePermissionTests
     [InlineData("/P /Two", 1)]
     [InlineData("/P 2.0", 1)]
     [InlineData("/P 9 0 R", 3)]
+    [InlineData("/P null", 2)]
+    [InlineData("/P 12 0 R", 2)]
     public void A_certifications_access_permission_is_2_when_absent_and_1_when_unreadable(string parameters, int expected)
     {
         var permissions = Read($"/Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams {parameters} /V /1.2 >> >>]", "/Perms << /DocMDP 5 0 R >>");
@@ -69,9 +71,9 @@ public sealed class SignaturePermissionTests
     }
 
     [Fact]
-    public void A_certification_without_a_docmdp_transform_grants_the_default_permission()
+    public void A_certification_whose_docmdp_transform_is_missing_grants_the_least()
     {
-        Read(string.Empty, "/Perms << /DocMDP 5 0 R >>").DocMdp.Should().Be(2);
+        Read(string.Empty, "/Perms << /DocMDP 5 0 R >>").DocMdp.Should().Be(1);
     }
 
     [Fact]
@@ -97,7 +99,10 @@ public sealed class SignaturePermissionTests
     [InlineData("/Action /Exclude /Fields [(a) 7 /b (c)]", PdfFieldLockAction.Exclude, "a,c")]
     [InlineData("/Action /Lock /Fields [(a)]", PdfFieldLockAction.All, "")]
     [InlineData("/Fields [(a)]", PdfFieldLockAction.All, "")]
-    [InlineData("/Action /Include", PdfFieldLockAction.Include, "")]
+    [InlineData("/Action /Include", PdfFieldLockAction.All, "")]
+    [InlineData("/Action /Exclude /Fields 7", PdfFieldLockAction.All, "")]
+    [InlineData("/Action /Include /Fields []", PdfFieldLockAction.Include, "")]
+    [InlineData("/Action /Include /Fields [8 0 R 10 0 R 10 0 R 9 0 R]", PdfFieldLockAction.Include, "y")]
     [InlineData("/Action /Include /Fields 8 0 R", PdfFieldLockAction.Include, "x")]
     public void A_lock_is_read_with_an_unreadable_action_taken_as_all(string entries, PdfFieldLockAction action, string fields)
     {
@@ -115,9 +120,16 @@ public sealed class SignaturePermissionTests
     [InlineData("", null)]
     [InlineData("/P 3", 3)]
     [InlineData("/P 7", 1)]
+    [InlineData("/P null", null)]
     public void A_pdf_2_lock_carries_its_access_permission(string entries, int? expected)
     {
         Read(string.Empty, field: $"/Lock << /Action /All {entries} >>").Lock!.Permission.Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_fieldmdp_transform_carries_no_access_permission()
+    {
+        Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /All /P 1 >> >>]").ReferenceLock!.Permission.Should().BeNull();
     }
 
     [Theory]
@@ -149,10 +161,73 @@ public sealed class SignaturePermissionTests
     [Fact]
     public void A_reference_array_with_entries_of_other_shapes_is_read_past_them()
     {
-        var permissions = Read("/Reference [(text) 9 0 R << /TransformMethod /UR3 /TransformParams << /Form [/Add] >> >> << /DigestMethod /MD5 >>]");
+        var permissions = Read("/Reference [(text) 9 0 R << /TransformMethod /UR3 /TransformParams << /Form [/Add] >> >> << /DigestMethod /MD5 >>]", "/Perms << /UR3 5 0 R >>");
 
         permissions.UsageRights.Should().NotBeNull();
         permissions.LegacyDigestMethod.Should().Be("MD5");
+    }
+
+    [Theory]
+    [InlineData("/UR3", "/UR3", true)]
+    [InlineData("/UR", "/UR", true)]
+    [InlineData("/UR3", "", false)]
+    public void Usage_rights_are_those_of_the_signature_perms_names_for_them(string method, string permsKey, bool granted)
+    {
+        var perms = permsKey.Length == 0 ? string.Empty : $"/Perms << {permsKey} 5 0 R >>";
+
+        var rights = Read($"/Reference [<< /TransformMethod {method} >>]", perms).UsageRights;
+
+        if (granted)
+        {
+            rights.Should().NotBeNull("a usage-rights transform that writes no parameters still grants them").And.BeEmpty();
+        }
+        else
+        {
+            rights.Should().BeNull("an approval signature grants no usage rights, whatever transform it writes");
+        }
+    }
+
+    [Fact]
+    public void A_lock_many_fields_share_is_read_once()
+    {
+        // Every signature field names the same lock, and the lock the same long list: it is decoded once, not once a field.
+        var fields = string.Join(' ', Enumerable.Range(20, 4).Select(number => $"{number} 0 R"));
+        var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
+            .WithObject(10, "(y)")
+            .WithObject(11, "<< /Action /Include /Fields 12 0 R >>")
+            .WithObject(12, $"[{string.Join(' ', Enumerable.Repeat("10 0 R", 1000))}]");
+
+        foreach (var number in Enumerable.Range(20, 4))
+        {
+            builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V {number + 10} 0 R /Lock 11 0 R >>")
+                .WithObject(number + 10, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        var locks = document.GetSignatures().Select(signature => signature.Permissions.Lock).ToList();
+
+        locks.Should().HaveCount(4).And.AllSatisfy(read => read.Should().BeSameAs(locks[0]));
+        locks[0]!.Fields.Should().Equal("y");
+    }
+
+    [Fact]
+    public void A_direct_lock_whose_fields_array_is_shared_is_read_once()
+    {
+        var builder = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(12, "[(a) (b)]");
+
+        foreach (var number in new[] { 20, 21 })
+        {
+            builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V {number + 10} 0 R /Lock << /Action /Exclude /Fields 12 0 R >> >>")
+                .WithObject(number + 10, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        var locks = document.GetSignatures().Select(signature => signature.Permissions.Lock).ToList();
+
+        locks.Should().HaveCount(2);
+        locks[1].Should().BeSameAs(locks[0]);
+        locks[0]!.Fields.Should().Equal("a", "b");
     }
 
     [Fact]
@@ -177,6 +252,7 @@ public sealed class SignaturePermissionTests
             .WithObject(5, $"<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> {entries} >>")
             .WithObject(8, "[(x)]")
             .WithObject(9, "3")
+            .WithObject(10, "(y)")
             .BuildClassic(1);
         using var document = PdfDocument.Open(bytes);
         return document.GetSignatures().Should().ContainSingle().Subject.Permissions;

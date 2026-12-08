@@ -36,7 +36,8 @@ internal static class SignatureDescriber
     /// <inheritdoc cref="Describe(PdfDocument, RevisionBoundaries, out long)"/>
     public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions) => Describe(document, revisions, out _);
 
-    private static PdfSignatureInfo DescribeOne(PdfFileReader reader, FoundSignature signature, PdfDictionary dictionary, RevisionBoundaries revisions)
+    private static PdfSignatureInfo DescribeOne(
+        PdfFileReader reader, FoundSignature signature, PdfDictionary dictionary, RevisionBoundaries revisions, SignaturePermissionReader permissions)
     {
         var encrypted = reader.IsEncrypted;
         var filter = dictionary.GetName(PdfName.Filter)?.Value;
@@ -63,7 +64,7 @@ internal static class SignatureDescriber
             bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null,
             coverage,
             revision,
-            SignaturePermissionReader.Read(signature, dictionary, encrypted),
+            permissions.Read(signature, dictionary),
             id);
     }
 
@@ -194,6 +195,8 @@ internal static class SignatureDescriber
     /// <summary>The sink that describes each signature as it is found.</summary>
     private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink
     {
+        private readonly SignaturePermissionReader _permissions = new(reader.IsEncrypted);
+
         public List<PdfSignatureInfo> Described { get; } = [];
 
         public override void Take(FoundSignature signature, PdfDictionary dictionary)
@@ -201,7 +204,7 @@ internal static class SignatureDescriber
             if (signature.InField || signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights)
             {
                 reader.Monitor.Check();
-                Described.Add(DescribeOne(reader, signature, dictionary, revisions));
+                Described.Add(DescribeOne(reader, signature, dictionary, revisions, _permissions));
             }
         }
     }

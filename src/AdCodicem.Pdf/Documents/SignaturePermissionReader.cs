@@ -8,9 +8,12 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// <c>/Reference</c> and <c>/Fields</c> are arrays as long as the parser admitted them; each element is read once, an
-/// indirect one resolved, nothing recursed into. The names of the fields a lock names are kept each once.
+/// indirect one resolved, nothing recursed into. One reader serves a whole listing: an indirect lock, an indirect
+/// <c>/Fields</c> array and an indirect name are each decoded once whatever the number of signatures or elements that name
+/// them, so that a file sharing one large lock among many fields, or one long string among many elements, costs what its
+/// bytes do, not their product. The names a lock names are kept each once.
 /// </remarks>
-internal static class SignaturePermissionReader
+internal sealed class SignaturePermissionReader(bool encrypted)
 {
     private static readonly PdfName Reference = PdfName.Get("Reference");
     private static readonly PdfName TransformMethod = PdfName.Get("TransformMethod");
@@ -32,11 +35,16 @@ internal static class SignaturePermissionReader
     /// <summary>The most restrictive access permission, which a value that cannot be read is taken as.</summary>
     private const int MostRestrictive = 1;
 
+    /// <summary>The locks read, by the identifier of their dictionary or, for a direct one, of their <c>/Fields</c> array.</summary>
+    private readonly Dictionary<(PdfObjectId Id, bool Written), PdfFieldLock> _locks = [];
+
+    /// <summary>The indirect names read, null for one that is no string.</summary>
+    private readonly Dictionary<PdfObjectId, string?> _texts = [];
+
     /// <summary>Reads the permissions of <paramref name="signature"/>, whose dictionary is <paramref name="dictionary"/>.</summary>
     /// <param name="signature">What the walk found of the signature.</param>
     /// <param name="dictionary">The signature dictionary.</param>
-    /// <param name="encrypted">Whether the document is encrypted, its text strings ciphertext.</param>
-    public static PdfSignaturePermissions Read(FoundSignature signature, PdfDictionary dictionary, bool encrypted)
+    public PdfSignaturePermissions Read(FoundSignature signature, PdfDictionary dictionary)
     {
         PdfDictionary? docMdp = null;
         PdfDictionary? fieldMdp = null;
@@ -55,56 +63,118 @@ internal static class SignaturePermissionReader
                 var method = reference.GetName(TransformMethod);
                 docMdp ??= DocMdp.Equals(method) ? reference : null;
                 fieldMdp ??= FieldMdp.Equals(method) ? reference : null;
-                usageRights ??= UsageRights.Equals(method) || LegacyUsageRights.Equals(method) ? reference.GetDictionary(TransformParams) : null;
+                usageRights ??= UsageRights.Equals(method) || LegacyUsageRights.Equals(method) ? reference : null;
                 digest ??= reference.GetName(DigestMethod)?.Value;
             }
         }
 
-        int? level = signature.IsDocMdp ? ReadLevel(docMdp?.GetDictionary(TransformParams)?.Get(Permission), DefaultDocMdp) : null;
-        var fieldLock = signature.FieldLock.AsDictionary() is { } written ? ReadLock(written, encrypted) : null;
-        var referenceLock = fieldMdp?.GetDictionary(TransformParams) is { } parameters ? ReadLock(parameters, encrypted) : null;
+        // A certification whose terms are not in the file — no DocMDP transform — grants the least.
+        int? level = !signature.IsDocMdp ? null
+            : docMdp is null ? MostRestrictive
+            : ReadLevel(docMdp.GetDictionary(TransformParams)?.Get(Permission), DefaultDocMdp);
+        var fieldLock = ReadLock(signature.FieldLock, written: true);
+        var referenceLock = fieldMdp is null ? null : ReadLock(fieldMdp.GetRaw(TransformParams), written: false);
         var union = Union(fieldLock, referenceLock);
 
-        return level is null && union is null && usageRights is null && digest is null
+        // Usage rights are only those of the signature /Perms names for them; one whose transform writes no parameters
+        // still grants them, an empty dictionary standing for what it does not say.
+        var rights = signature.IsUsageRights || signature.IsLegacyUsageRights
+            ? usageRights is null ? null : usageRights.GetDictionary(TransformParams) ?? EmptyParameters
+            : null;
+
+        return level is null && union is null && rights is null && digest is null
             ? PdfSignaturePermissions.None
-            : new PdfSignaturePermissions(level, fieldLock, referenceLock, union, usageRights, digest);
+            : new PdfSignaturePermissions(level, fieldLock, referenceLock, union, rights, digest);
     }
 
-    /// <summary>An access permission as written: 1 to 3, <paramref name="absent"/> when absent, 1 when anything else.</summary>
+    /// <summary>The transform parameters of usage rights whose transform writes none.</summary>
+    private static readonly PdfDictionary EmptyParameters = PdfDictionary.CreateReadOnly();
+
+    /// <summary>
+    /// An access permission as written: 1 to 3; <paramref name="absent"/> when absent or null, a null object being an absent
+    /// entry (ISO 32000-2, 7.3.9); 1 when anything else.
+    /// </summary>
     private static int? ReadLevel(PdfObject? value, int? absent) => value switch
     {
-        null => absent,
+        null or PdfNull => absent,
         PdfInteger { Value: >= 1 and <= 3 } integer => (int)integer.Value,
         _ => MostRestrictive,
     };
 
     /// <summary>
-    /// Reads a lock — a <c>/Lock</c> dictionary or a <c>/FieldMDP</c> transform's parameters: its action, an unreadable one
-    /// taken as <c>/All</c>; the text strings of its <c>/Fields</c>, each once, for an action that names fields; its
-    /// <c>/P</c>, which a PDF 2.0 <c>/Lock</c> writes.
+    /// Reads a lock — a <c>/Lock</c> dictionary (<paramref name="written"/>) or a <c>/FieldMDP</c> transform's parameters —,
+    /// once for an indirect one: see <see cref="Decode"/>. Null when <paramref name="value"/> is no dictionary.
     /// </summary>
-    private static PdfFieldLock ReadLock(PdfDictionary written, bool encrypted)
+    private PdfFieldLock? ReadLock(PdfObject? value, bool written)
     {
-        var name = written.GetName(Action);
+        if (value.AsDictionary() is not { } dictionary)
+        {
+            return null;
+        }
+
+        var key = value as PdfReference ?? dictionary.GetRaw(Fields) as PdfReference;
+
+        if (key is null)
+        {
+            return Decode(dictionary, written);
+        }
+
+        if (!_locks.TryGetValue((key.Id, written), out var read))
+        {
+            read = Decode(dictionary, written);
+            _locks.Add((key.Id, written), read);
+        }
+
+        return read;
+    }
+
+    /// <summary>
+    /// Decodes a lock: its action, an unreadable one taken as <c>/All</c>; the text strings of its <c>/Fields</c>, each once,
+    /// for an action that names fields — <c>/All</c> as well when <c>/Fields</c> is no array, the fields a lock names being
+    /// unknown; the <c>/P</c> of a PDF 2.0 <c>/Lock</c>, which a <c>/FieldMDP</c> transform does not define.
+    /// </summary>
+    private PdfFieldLock Decode(PdfDictionary dictionary, bool written)
+    {
+        var name = dictionary.GetName(Action);
         var action = Include.Equals(name) ? PdfFieldLockAction.Include
             : Exclude.Equals(name) ? PdfFieldLockAction.Exclude
             : PdfFieldLockAction.All;
+        var names = action == PdfFieldLockAction.All ? null : dictionary.GetArray(Fields);
+        action = names is null ? PdfFieldLockAction.All : action;
         var fields = new List<string>();
 
-        if (action != PdfFieldLockAction.All && !encrypted && written.GetArray(Fields) is { } names)
+        if (names is not null && !encrypted)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
 
             for (var i = 0; i < names.Count; i++)
             {
-                if (names[i].AsText() is { } text && seen.Add(text))
+                if (TextOf(names[i]) is { } text && seen.Add(text))
                 {
                     fields.Add(text);
                 }
             }
         }
 
-        return new PdfFieldLock(action, fields.AsReadOnly(), ReadLevel(written.Get(Permission), absent: null));
+        var permission = written ? ReadLevel(dictionary.Get(Permission), absent: null) : null;
+        return new PdfFieldLock(action, fields.AsReadOnly(), permission);
+    }
+
+    /// <summary>The text of an element of <c>/Fields</c>, an indirect one decoded once.</summary>
+    private string? TextOf(PdfObject element)
+    {
+        if (element is not PdfReference reference)
+        {
+            return element.AsText();
+        }
+
+        if (!_texts.TryGetValue(reference.Id, out var text))
+        {
+            text = reference.AsText();
+            _texts.Add(reference.Id, text);
+        }
+
+        return text;
     }
 
     /// <summary>The union of what two locks lock, either of which may be absent.</summary>
