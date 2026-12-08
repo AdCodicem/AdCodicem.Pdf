@@ -1528,11 +1528,23 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     }
 
     /// <summary>
+    /// Gets or sets the offset, counted from the header, the chain is read from in place of the one <c>startxref</c> gives;
+    /// −1, as by default, for that one. A revision whose tail holds no <c>startxref</c> — its end where the next save's
+    /// bytes start — is opened from its newest section so (<see cref="PdfRevision.Open"/>). Set before <see cref="Open"/>.
+    /// </summary>
+    internal long StartXRefOverride { get; set; } = -1;
+
+    /// <summary>
     /// Opens the reader: indexes the file from its cross-reference sections, or rebuilds the index, and reads the catalog
     /// and the version it declares. Called once, by the constructor that opens or by the document that built the reader.
     /// </summary>
     internal void Open()
     {
+        if (StartXRefOverride >= 0)
+        {
+            _structure.StartXRef = StartXRefOverride;
+        }
+
         Initialize();
         Version = DeclaredVersion();
         _opened = true;
