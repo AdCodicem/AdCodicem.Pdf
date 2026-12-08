@@ -17,6 +17,31 @@ public sealed class CorpusVersionTests
     public static TheoryData<string> RewritableDocuments => CorpusRoundTripTests.RewritableDocuments;
 
     [Theory]
+    [InlineData(null, null, 17)]
+    [InlineData(null, "1.6", 16)]
+    [InlineData(null, "1.x", 17)]
+    [InlineData("1.4", "1.6", 16)]
+    [InlineData("1.6", "1.4", 16)]
+    [InlineData("1.8", null, 17)]
+    [InlineData("2.0", "1.7", 20)]
+    public void The_version_expected_is_the_later_of_the_header_and_the_catalog_and_the_catalogs_alone_without_a_header(string? header, string? catalog, int expected)
+    {
+        Declared(header, catalog).Should().Be(expected);
+
+        // The rule the corpus tests expect, held to what a save writes for a document whose header names no version.
+        if (header is null && catalog is not null)
+        {
+            var bytes = new TestPdfBuilder()
+                .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Version /{catalog} >>")
+                .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+                .BuildClassic(1, version: string.Empty);
+            using var document = PdfDocument.Open(bytes);
+            document.Version.Should().BeNull();
+            document.Save(Stream.Null).Version.Should().Be(Expected(document));
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(RewritableDocuments))]
     public void No_document_is_written_below_the_version_it_needs(string file)
     {
@@ -144,9 +169,23 @@ public sealed class CorpusVersionTests
     internal static string Expected(PdfDocument document, bool streams = false) =>
         PdfVersionRequirements.Format(Math.Max(Math.Max(Declared(document), Needed(document)), streams ? 15 : 0));
 
-    /// <summary>The version a document declares, read as ISO 32000 defines one: 1.8 as 1.7, none as 1.7.</summary>
-    private static int Declared(PdfDocument document) =>
-        PdfVersionRequirements.TryParse(document.Version, out var version) ? PdfVersionRequirements.Normalize(version) : 17;
+    /// <summary>
+    /// The version a document declares, read as ISO 32000 defines one — 1.8 as 1.7, none as 1.7 —: its header's, or its
+    /// catalog's <c>/Version</c> when that is later, and the catalog's alone when the header names none (ADR 40).
+    /// </summary>
+    internal static int Declared(PdfDocument document) => Declared(document.Version, document.Catalog.GetName(PdfName.Version)?.Value);
+
+    /// <summary>
+    /// The version a header that says <paramref name="header"/> — null for none — and a catalog whose <c>/Version</c> says
+    /// <paramref name="catalog"/> declare together, ten times its value.
+    /// </summary>
+    internal static int Declared(string? header, string? catalog)
+    {
+        var fromHeader = PdfVersionRequirements.TryParse(header, out var headerVersion) ? headerVersion : 0;
+        var fromCatalog = catalog is [>= '0' and <= '9', '.', >= '0' and <= '9'] && PdfVersionRequirements.TryParse(catalog, out var catalogVersion) ? catalogVersion : 0;
+        var declared = Math.Max(fromHeader, fromCatalog);
+        return declared == 0 ? 17 : PdfVersionRequirements.Normalize(declared);
+    }
 
     /// <summary>The minimum a document needs: the version it declares, and the base version of each developer extension, 2.0 for ISO's.</summary>
     private static int Needed(PdfDocument document)

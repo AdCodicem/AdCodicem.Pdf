@@ -238,7 +238,11 @@ public sealed record PdfReaderLimits
     /// the scan's word there — one near an entry's offset that finds a header of the object there, or one near an offset
     /// the chain names that tries a place there — takes what it finds as the bytes give it, and reports the code once
     /// more, apart from the index's report, where raising the bound would let it tell
-    /// (<see cref="Diagnostics.PdfDiagnosticCodes.LimitIndexEntries"/>).
+    /// (<see cref="Diagnostics.PdfDiagnosticCodes.LimitIndexEntries"/>). It also bounds the object numbers a file names far
+    /// above those it defines that the first <see cref="PdfDocument.AddObject"/>, or an incremental update, keeps one by one
+    /// to skip them: 4 bytes a number, held for the document's life, about 32 MB at the default, and up to twice that
+    /// allocated while they are gathered; past it, the numbers above the last kept are skipped whole
+    /// (<see cref="Diagnostics.PdfDiagnosticCodes.ObjectNumberPastIndex"/>).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxIndexEntries

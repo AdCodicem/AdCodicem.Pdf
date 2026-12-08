@@ -30,6 +30,25 @@ public sealed class OutputBufferTests
         stream.Writes.Should().Be(2, "a full buffer, then the rest on flush; a flush with nothing pending writes nothing");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_held_or_deferred_output_refuses_to_hold_more_than_an_array_as_a_write_refusal(bool held)
+    {
+        // An incremental update's revision is held whole (ADR 18): past what an array holds it is refused as a value no output
+        // holds is, PdfWriteException, as the object-stream group refuses an object no array holds — before renting anything.
+        var stream = new MemoryStream();
+        using var output = new PdfOutputBuffer(stream, hash: false, deferred: !held, held: held);
+        output.Write("abc"u8);
+
+        var refusal = FluentActions.Invoking(() => output.GetSpan(int.MaxValue)).Should().Throw<Diagnostics.PdfWriteException>().Which;
+        refusal.Message.Should().Contain("more than an array holds").And.Contain("Save the document in full");
+        output.Position.Should().Be(3, "what it held is kept");
+
+        FluentActions.Invoking(() => PdfOutputBuffer.ThrowIfPastArray(Array.MaxLength)).Should().NotThrow("an array holds that many");
+        FluentActions.Invoking(() => PdfOutputBuffer.ThrowIfPastArray(Array.MaxLength + 1L)).Should().Throw<Diagnostics.PdfWriteException>();
+    }
+
     [Fact]
     public void Room_asked_for_is_given_and_advanced_over()
     {

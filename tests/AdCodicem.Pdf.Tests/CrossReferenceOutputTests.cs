@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -231,6 +232,36 @@ public sealed class CrossReferenceOutputTests
 
         var started = ThreadCpuTime.Used;
         PdfAClaim.Part(packet).Should().Be(0);
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData(" {0}:part = \"0000\"", "{0}:part=\"3\"")]
+    [InlineData(" <{0}:part> 0000 <", "<{0}:part>3<")]
+    public void A_packet_whose_every_match_reaches_the_value_is_scanned_in_linear_time(string record, string claim)
+    {
+        // Sixteen prefixes of the longest length followed, alike but for their last letter, then 64 MB of properties under
+        // the last one: each match is read back over the whole prefix, compared with all sixteen, and its value read to its
+        // end, a part numbered 0 that claims nothing — the deepest path a property takes short of a claim. The claim at
+        // the end shows the scan went through every one of them.
+        var prefixes = Enumerable.Range(0, 16).Select(i => new string('p', 63) + (char)('a' + i)).ToArray();
+        var bindings = string.Concat(prefixes.Select(prefix => $"<d xmlns:{prefix}=\"http://www.aiim.org/pdfa/ns/id/\"/>"));
+        var one = Encoding.ASCII.GetBytes(string.Format(CultureInfo.InvariantCulture, record, prefixes[^1]));
+        var last = Encoding.ASCII.GetBytes(" " + string.Format(CultureInfo.InvariantCulture, claim, prefixes[^1]));
+        var count = ((64 * 1024 * 1024) - bindings.Length - last.Length) / one.Length;
+        var packet = new byte[bindings.Length + (count * one.Length) + last.Length];
+        Encoding.ASCII.GetBytes(bindings).CopyTo(packet, 0);
+
+        for (var i = 0; i < count; i++)
+        {
+            one.CopyTo(packet, bindings.Length + (i * one.Length));
+        }
+
+        last.CopyTo(packet, packet.Length - last.Length);
+        PdfAClaim.Part(Encoding.ASCII.GetBytes(bindings + Encoding.ASCII.GetString(one))).Should().Be(0, "a property numbered 0 claims nothing");
+
+        var started = ThreadCpuTime.Used;
+        PdfAClaim.Part(packet).Should().Be(3);
         (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 

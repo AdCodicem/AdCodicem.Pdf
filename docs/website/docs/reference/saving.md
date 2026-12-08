@@ -96,13 +96,14 @@ built and equal by value.
 
 - The file the document was read from, byte for byte — a line feed after it when it does not end on a line end —, then a
   revision: each object the change set changed under its own number and generation, each one `AddObject` added under the
-  number it gave, each one `RemoveObject` removed as a free entry whose generation is raised, in a free list object 0
-  heads. Nothing is renumbered; a reference built with no source, which reads as null, is left out of the dictionary that
+  number it gave, each one `RemoveObject` removed as a free entry whose generation is one above the later of the one
+  named and the one the file gives the object in use, 65,535 at most, in a free list object 0 heads. Nothing is renumbered; a reference built with no source, which reads as null, is left out of the dictionary that
   holds it and written `null` elsewhere, `write.dangling-reference`. A stream an object holds directly becomes an object
   of its own, numbered above every number the file names, as `AddObject` numbers one. No object stream is written.
 - A cross-reference section of the kind the file's newest is: a classic table after a table or a hybrid file — without
   `/XRefStm` —, a stream after a stream. Its trailer repeats the previous one's entries, but for `/Prev`, `/XRefStm` and a
-  stream's own; `/Prev` names the newest section where the reader read it; `/Size` is one above the highest number any
+  stream's own — a stream an invalid file holds directly in its trailer written as an object of its own, as a full
+  rewrite writes it —; `/Prev` names the newest section where the reader read it; `/Size` is one above the highest number any
   section defines or the change set holds, whatever the trailer claimed — the numbers below a new object that a dangling
   reference took stay undefined —; `/ID` keeps the permanent identifier, and
   computes the changing one from the previous one and the bytes appended, unless `DocumentId` gives both. Offsets count
@@ -112,11 +113,13 @@ built and equal by value.
   repair the input needed. A rebuilt index that places an object before the header is refused, `PdfWriteException`.
 - Nothing the file holds moves, so its signatures still cover the bytes they signed: a signed document is not refused,
   and each signature then covers its own revision, not the whole file.
-- An empty change set writes the file as it is. A version later than the one the file declares — asked by `Version`, or
+- An empty change set writes the file as it is, reporting a declared version ISO 32000 does not define, or
+  none declared, `write.version-unknown`, whether `Version` is null or names the version it is read as. A version later than the one the file declares — asked by `Version`, or
   needed by what the change set holds — is raised through the catalog's `/Version`, the catalog written in the revision
   (the change set's, where the caller changed it), `write.version-raised`; a trailer naming no catalog object to carry
   it refuses the update, `PdfWriteException`.
-- The revision is built whole before a byte is written: a refusal leaves the output as it was. It is then given to the
+- The revision is built whole before a byte is written: a refusal leaves the output as it was. One past what an array
+  holds, about 2 GB of stream data the caller set, is refused, `PdfWriteException`: save in full, which writes forward. It is then given to the
   output after the file's bytes, copied a megabyte at a time.
 
 ## What it drops, and reports
@@ -140,7 +143,7 @@ written.
 | Exception | When |
 |---|---|
 | `PdfEncryptedException` | The document is encrypted: saving it needs the file key, which the library cannot use yet |
-| `PdfSignatureInvalidationException` | A full rewrite, and the document holds a signature — a signature field, or a `/Perms` entry, whose value gives a `/ByteRange` of four integers; a placeholder giving none signs nothing —, read in the file whatever the change set holds, and `AllowInvalidatingSignatures` is not set. Nothing is written |
+| `PdfSignatureInvalidationException` | A full rewrite, and the document holds a signature — a signature field, or a `/Perms` entry, whose value gives a `/ByteRange` of pairs of integers, two pairs or more; a placeholder giving none signs nothing —, read in the file whatever the change set holds, and `AllowInvalidatingSignatures` is not set. Nothing is written |
 | `PdfWriteException` | The document has no catalog — `Catalog` is null: its trailer's `/Root` names none, an object it does not hold, or one that is no dictionary, as a file cut before its catalog has it —, since a file written without one opens in no reader; or an object holds a value no PDF file holds, as its [reference](api/AdCodicem.Pdf.Diagnostics.PdfWriteException.md) lists them — a reference read from another document, stream data of the caller's whose bytes and length disagree —, or starts past the ten digits of a classic table's offsets, which a cross-reference stream does not have; or, for an update, as [What an incremental update writes](#what-an-incremental-update-writes) says |
 | `PdfLimitExceededException` | A guard of the reader's limits was reached while the save read the document, which was opened with `ThrowOnLimit`; or, whatever it was opened with, the save decoded again the object streams the reader let go past `MaxObjectStreamDecodePasses`, past which an object reads as null, which the file written cannot hold in its place (`limit.object-stream-decodes`) |
 | `IOException` | The source ended before a stream's data, or, for an update, before its length: the file changed after the document was opened |

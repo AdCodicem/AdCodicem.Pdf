@@ -704,7 +704,7 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   file cut before its catalog, which the reader opens all the same —, whose output no reader would open; an encrypted
   document (`PdfEncryptedException`); and a
   signed one unless the caller allows it (ADR 60, `SignatureFinder`, reading the file's form whatever the change set
-  holds, which walks the field tree with stacks, entering each field and each array of kids twice at most — the corpus
+  holds — a signature being a value whose `/ByteRange` is integers, an even count of four or more ([#667]) —, which walks the field tree with stacks, entering each field and each array of kids twice at most — the corpus
   holds a widget that is its own `/Parent` —, an indirect one known by its number before it is read, so that a field
   named again and again past the reader's cache is read twice at most, a direct one by its identity within the object
   that holds it, forgotten once the walk moves on to another, and each indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements —
@@ -727,7 +727,7 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   and `CorpusVersionTests` hold it; not fuzzed.
 - **The XMP packet a save reads is XML from the file** (`XmpPacketReader`), the first the library parses: the metadata
   stream of the catalog's `/Metadata`, decoded under `PdfReaderLimits.MaxDecodedStreamLength` (a guard,
-  `limit.decoded-stream`), which bounds its text, read whenever a save writes PDF 2.0 or the change set touches either
+  `limit.decoded-stream`, its report moved into the save's diagnostics, as is a filter chain's), which bounds its text, read whenever a save writes PDF 2.0 or the change set touches either
   form of metadata (`MetadataPlanner`). `XmlReader` reads it with a document type declaration refused
   (`DtdProcessing.Prohibit`), no resolver and no more characters than the text holds, so no entity is declared, none
   expanded and nothing fetched: a billion-laughs packet and one naming an external entity are malformed before their
@@ -764,11 +764,17 @@ names, below.
   (`PdfOutputBuffer.Held`), so that a refusal writes nothing and a region stays patchable until it is given to the stream
   (ADR 18): the change set's objects, one row a number they use, and, only where the reader rebuilt the index, one row for
   each entry the index holds — which `MaxIndexEntries` bounds. An entry the rebuild placed before the header, which no
-  offset of the file's frame names, refuses the save (`PdfWriteException`) rather than being listed wrong.
+  offset of the file's frame names, refuses the save (`PdfWriteException`) rather than being listed wrong. A revision
+  past what an array holds, which only about 2 GB of the caller's stream data reaches, is refused as `PdfWriteException`
+  before the buffer is rented again (`PdfOutputBuffer.ThrowIfPastArray`, [#666]).
 - **What the file says is taken as the reader took it**: `/Prev` is where the reader read the newest section, not the
   offset the file wrote; offsets count from the header the reader found; `/Size` from the highest number the index holds,
   never a trailer's claim; the previous identifier's second element only seeds a hash. A trailer's entries are written
-  back as read, under the writer's nesting bound.
+  back as read, under the writer's nesting bound; a stream an invalid file holds directly in its trailer is written as an
+  object of its own before the section (`UpdateWriter.WriteTrailerStreams`, [#666]), found by a walk from one list that
+  visits each of the trailer's values once — the file's own tree, which the reader's nesting bound limits —, never under
+  a key the writer gives itself. A removal's free row takes a generation one above the later of the caller's and the one
+  the index gives the object in use, which the reader bounds to 65,535, the row staying at 65,535 at most.
 - **A new number lands on no number the file names** (`ReferencedNumbers`, [#654]): the first number `AddObject` gives,
   and an update's own objects, are numbered above the highest number the file defines, a trailer names — a reference, but
   none where an offset belongs, `/Prev` and `/XRefStm` in a trailer or a cross-reference stream's dictionary, where a
@@ -776,18 +782,28 @@ names, below.
   come to read the caller's object. The scan reads each object once through the reader, under its guards, depth bounds and
   cache — one of its walks, so that `MaxObjectStreamDecodePasses` bounds the object streams it decodes again —, walks its
   values from one pooled array that holds at most the containers of the object being read, follows no reference, and keeps
-  a number beside what any read keeps — the reader's bounded cache, a generation per object read, which the index bounds —:
-  memory follows the heaviest object, not the file. A compressed entry's object stream counts as named. A damaged object is read as far as the reader reads
-  it, with its diagnostics; what a guard cut is not seen. A named number raises where new numbers start only within the tighter of `MaxIndexEntries` above the
+  beside what any read keeps — the reader's bounded cache, a generation per object read, which the index bounds — the
+  highest number and the numbers left out below (bounded by `MaxIndexEntries`): past those, memory follows the heaviest
+  object, not the file. A compressed entry's object stream counts as named. A damaged object is read as far as the reader reads
+  it, with its diagnostics. An object `MaxObjectStreamDecodePasses` read as null for the scan's walk names numbers the scan
+  cannot see: a scan so cut gives no number, whatever `ThrowOnLimit` says — `AddObject`, or an update that needs one,
+  throws `PdfLimitExceededException` naming the limit, as a save refuses at a cut —, keeps nothing and reports nothing,
+  and the next call scans again ([#667]). A named number raises where new numbers start only within the tighter of `MaxIndexEntries` above the
   highest number the index defines and a third of the file's length, past which qpdf ignores an object ([#662]): a
   hostile `/Size 2147483647`, a `/Size` past it, a stray `2147483647 0 R`, or a dangling reference past a third of the
-  length is left out and reported once (`object.number-past-index`), so that the update's objects stay readable by qpdf
-  and the edit API stays usable — though a hostile file naming a number just past the window and one near
-  `int.MaxValue` leaves about the window's width of new numbers, after which `AddObject` refuses, typed
-  (`InvalidOperationException`), never a wrong output. What is left out is kept as a range, two numbers whatever the file names: new numbers
-  skip from its least to past its highest, so none lands on a number the file names. A number defined in the file, or
+  length is left out and reported once (`object.number-past-index`), so that the edit API stays usable and the update's
+  objects stay readable by qpdf. What is left out is kept number by number, sorted, 4 bytes each, up to `MaxIndexEntries`
+  of them, the least, about 32 MB at the default, held for the document's life — gathered in a pooled array of twice that
+  at most, which the shared pool keeps once returned, sorted and rid of repeats whenever full —: new
+  numbers skip each, and the numbers between are given, so none lands on a number the file names and a hostile name does
+  not spend the numbers above it ([#667]). Past `MaxIndexEntries` numbers left out — a file naming more numbers than its
+  index may hold, which a valid file can do, dangling references being valid —, new numbers skip from above the last kept
+  to above the highest left out, which may leave none to give, the warning saying so: an internal bound drawn from the
+  `MaxIndexEntries` guard (ADR 34), which refuses no read and which raising the guard lifts. A free entry the index
+  defines at a huge number still raises where new numbers start ([#677]).
+  A number defined in the file, or
   set by the caller, at 2,147,483,647 leaves none to give: `AddObject`, or an update that needs one, throws
-  `InvalidOperationException`, never wraps. The scan runs once per document, after the index is settled, and a save's
+  `InvalidOperationException`, never wraps. The scan runs once per document, unless cut, after the index is settled, and a save's
   monitor checks its token before each object. `/Size` stays one above the highest number defined. `DanglingNumberTests`,
   `NamedNumberBoundTests` and `DanglingNumberRefereeTests` hold it.
 - **No reference is renumbered, and none is written that names another object**: a reference built with no source, which
@@ -1220,5 +1236,8 @@ before it writes code.
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
 [#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
+[#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
+[#677]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/677
 [#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
+[#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666

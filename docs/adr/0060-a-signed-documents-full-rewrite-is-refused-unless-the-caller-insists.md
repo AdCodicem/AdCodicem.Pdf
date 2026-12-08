@@ -9,7 +9,8 @@ settled with the API sketch of `docs/milestones/M03.md`, *The public API settled
 `PdfSignatureInvalidationException`, `PdfSaveOptions.AllowInvalidatingSignatures`, the diagnostic code
 `write.signature-invalidated` and the internal `SignatureFinder`, and documented in
 `docs/website/docs/reference/saving.md`. Amended on 2026-12-07 by slice 6 ([#604]), which adds the incremental update:
-*Updates*, below.
+*Updates*, below; and on 2026-12-08 by [#667], M03's review (R-23), which counts a `/ByteRange` of more than two pairs:
+*Ranges of more pairs*, below.
 
 ## Context
 
@@ -28,12 +29,14 @@ whose signatures were broken already.
 - A full rewrite looks for signatures before it writes a byte, in the file as it was read, whatever the change set
   holds: a rewrite invalidates what signs the file's bytes, whether an edit took its field out of the form or not, and a
   value of the caller's signs none of them. It looks at the fields of `/AcroForm /Fields` whose type, their own
-  or the nearest ancestor's, is `/Sig` and whose `/V` is a dictionary giving a `/ByteRange` of four integers, walked with
+  or the nearest ancestor's, is `/Sig` and whose `/V` is a dictionary giving a `/ByteRange` of four integers (more pairs
+  count too since [#667]: *Ranges of more pairs*), walked with
   a stack of their own, each field and each array of kids entered twice at most — the corpus holds a widget that is its
   own `/Parent` —, then the dictionaries
   of the catalog's `/Perms`, signed alike, that no field holds already, the document's MDP and usage rights; a signature
   dictionary named twice is counted once. A field
-  with no value, or a value whose `/ByteRange` is not four integers — a signing tool's placeholder —, signs nothing.
+  with no value, or a value whose `/ByteRange` is not four integers (since [#667], not an even count of four or more:
+  *Ranges of more pairs*) — a signing tool's placeholder —, signs nothing.
 - Where it finds one, it throws `PdfSignatureInvalidationException`, a `PdfException`, whose message counts them, names
   the first, and names `PdfSaveOptions.AllowInvalidatingSignatures`; nothing is written.
 - With `AllowInvalidatingSignatures`, false by default, the rewrite proceeds and reports each signature it breaks as
@@ -54,6 +57,20 @@ Amended on 2026-12-07 with `PdfSaveMode.Incremental` ([#604]):
 - Whether the revision's changes are ones a signature's `DocMDP` or `FieldMDP` permissions allow is not judged: M04
   classifies them, and adds that guard to the update. Until then an update may make a change a certification forbids,
   which a validator reports, never a signed byte it moves.
+
+## Ranges of more pairs
+
+Amended on 2026-12-08 with [#667], from M03's review (`docs/reviews/M03.md`, R-23). The maintainer's standing instruction
+for M03 — take the recommended option where several are open — chose it; it was not answered live.
+
+- A signature dictionary signs bytes when its `/ByteRange` is integers, an even count of four or more: ISO 32000-1,
+  Table 252, defines an array of pairs, each a byte offset and a length, and a signature over three ranges or more
+  signs bytes a full rewrite moves as surely as one over two. Four integers, the rule of the decision above, missed it:
+  such a signature was not found, and a default full rewrite broke it without the refusal.
+- An odd count, fewer than four, or an element that is not an integer — a name, a real, an indirect object that holds no
+  integer — still signs nothing: a placeholder, or a range no validator could check.
+- No known file holds a range of more pairs; the rule follows the specification, not the corpus. Each element is read
+  once, an indirect one kept by its number, as before: the count the parser read bounds the reads.
 
 ## Rejected alternatives
 
@@ -84,3 +101,4 @@ Amended on 2026-12-07 with `PdfSaveMode.Incremental` ([#604]):
 
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
+[#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667

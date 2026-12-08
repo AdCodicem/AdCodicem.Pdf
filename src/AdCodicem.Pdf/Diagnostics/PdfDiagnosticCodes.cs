@@ -439,10 +439,12 @@ public static class PdfDiagnosticCodes
     /// or inside an object, or the object stream a compressed entry names, as a damaged or hostile file does with a
     /// <c>/Size 2147483647</c> or a stray <c>2147483647 0 R</c>. The numbers <see cref="Documents.PdfDocument.AddObject"/>
     /// and an incremental update give new objects start from below it, where they would start above every number the file
-    /// names (#654), and skip from the least number left out to past the highest when they reach it, so that no number the
-    /// file names is given (#662). Raised as a warning, with no position, once a document, when the numbers the file names are first scanned — by the
+    /// names (#654), and skip each number left out when they reach it, the numbers between given, so that no number the
+    /// file names is given (#662, #667); past <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/> numbers left out, the
+    /// least kept, they skip from above the last kept to above the highest. Raised as a warning, with no position, once a document, when the numbers the file names are first scanned — by the
     /// first <see cref="Documents.PdfDocument.AddObject"/>, or an incremental update that writes a revision —:
-    /// the message names the least number left out, where the file names it, and the highest left out when it is another.
+    /// the message names the least number left out, where the file names it, the highest left out when it is another, and
+    /// the last kept past the bound. A scan the walks' guard cut reports nothing: it keeps nothing, and the next one reports.
     /// </summary>
     public const string ObjectNumberPastIndex = "object.number-past-index";
 
@@ -744,8 +746,9 @@ public static class PdfDiagnosticCodes
     /// <c>/Author</c>, <c>/Subject</c>, <c>/Keywords</c>, <c>/Creator</c>, <c>/Producer</c>, <c>/Trapped</c> — into the
     /// catalog's XMP metadata, giving the packet those it lacked, and removed them from <c>/Info</c>; a dictionary left with
     /// nothing is not written. The two dates stay, the packet given those it lacked. Custom keys stay. The message names the
-    /// entries moved; apart, those that held an empty text, which carries nothing, and those whose value a packet property
-    /// the caller changed superseded. Information, reported once a save for each kind.
+    /// entries moved; apart, those that held an empty text, which carries nothing, and those whose value the packet's,
+    /// another, superseded — a value the caller changed in the packet, or one the packet held that wins. Information,
+    /// reported once a save for each kind.
     /// </summary>
     public const string WriteMetadataMovedToXmp = "write.metadata-moved-to-xmp";
 
@@ -767,7 +770,9 @@ public static class PdfDiagnosticCodes
     /// <c>/Info</c> keeps its entries; or an entry holds no value of its kind — a title that is no string, a date that is
     /// none —, or text XML cannot hold, and stays where it is; or an incremental update would add a packet that the catalog
     /// must be written again to name, and the trailer's <c>/Root</c> names no catalog object, so neither form is brought in
-    /// step. Warning, reported once a save.
+    /// step. Warning, reported once a save. A guard the packet's decoding reaches is reported beside it, under its own
+    /// <c>limit.*</c> code, which names the <see cref="Documents.PdfReaderLimits"/> property that lifts it; one reached by the
+    /// file's own packet, which the caller replaced, is reported alone, the caller's packet edited all the same.
     /// </summary>
     public const string WriteMetadataNotMoved = "write.metadata-not-moved";
 

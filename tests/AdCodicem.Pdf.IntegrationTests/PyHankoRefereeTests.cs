@@ -35,6 +35,31 @@ public class PyHankoRefereeTests(PythonRefereeContainer referee, RefereeOutput o
             SignedDocuments.Expected[file].Select(signature => (signature.Field, string.Join(' ', signature.ByteRange), PyHankoCoverage.EntireRevision)));
     }
 
+    public static TheoryData<string> UpdatableFiles => SignedDocuments.Updatable();
+
+    [Theory]
+    [MemberData(nameof(UpdatableFiles))]
+    public async Task Each_signature_covers_after_an_update_what_it_covered_before(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var before = await CoverageOrNullAsync(file);
+        // A remote document whose signatures the referee cannot read, or does not see — pyHanko ignores /adbe.pkcs7.sha1 and
+        // /adbe.x509.rsa_sha1, pdfsig a field that is its own parent —, is one it cannot judge; a committed one it reads, as
+        // its pinned answers say.
+        Assert.SkipWhen(before is null or [] && Corpus.Get(file).Origin == "remote", $"pyHanko cannot evaluate the signatures of {file}");
+        before.Should().NotBeNull($"pyHanko reads the signatures of {file}");
+
+        var written = IncrementalOutput.Write(output, file, "pyhanko-update", out _);
+        var after = await _pyHanko.CoverageAsync(written);
+
+        // The same signatures over the same ranges; one that covered the file covers its revision once the update follows it.
+        before.Should().NotBeEmpty($"{file} is signed");
+        after.Select(signature => (signature.Field, string.Join(' ', signature.ByteRange), signature.Coverage)).Should().Equal(
+            before!.Select(signature => (signature.Field, string.Join(' ', signature.ByteRange), signature.Coverage == PyHankoCoverage.EntireFile ? PyHankoCoverage.EntireRevision : signature.Coverage)),
+            $"each signature of {file} covers after the update what it covered before");
+    }
+
     [Fact]
     public async Task Usage_rights_are_no_embedded_signature()
     {
@@ -52,5 +77,18 @@ public class PyHankoRefereeTests(PythonRefereeContainer referee, RefereeOutput o
         var reading = () => _pyHanko.CoverageAsync(SignedDocuments.Placeholder);
 
         (await reading.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*asn1crypto*");
+    }
+
+    /// <summary>pyHanko's coverage of the signatures of <paramref name="file"/>, or null where it cannot evaluate them.</summary>
+    private async Task<IReadOnlyList<PyHankoSignature>?> CoverageOrNullAsync(string file)
+    {
+        try
+        {
+            return await _pyHanko.CoverageAsync(file);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

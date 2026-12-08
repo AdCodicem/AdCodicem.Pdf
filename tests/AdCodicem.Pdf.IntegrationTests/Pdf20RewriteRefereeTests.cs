@@ -3,8 +3,10 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// Puts every committed document rewritten in PDF 2.0, its metadata carried into XMP, to <c>qpdf --check</c>, running in a
-/// container: it reads the file written no worse than the original and finds no fault in its structure (M03, slice 8).
+/// Puts every committed document rewritten in PDF 2.0, its metadata carried into XMP, to <c>qpdf --check</c> and to poppler,
+/// running in a container: qpdf reads the file written no worse than the original and finds no fault in its structure
+/// (M03, slice 8), and poppler counts the same pages and extracts the same text with no more repair (#669). pikepdf's
+/// isomorphism over the same output is <see cref="PikepdfRoundTripTests"/>'s.
 /// </summary>
 [Collection(RefereeCollection.Name)]
 public class Pdf20RewriteRefereeTests(RefereeContainer referee, RefereeOutput output)
@@ -13,7 +15,7 @@ public class Pdf20RewriteRefereeTests(RefereeContainer referee, RefereeOutput ou
 
     [Theory]
     [MemberData(nameof(RewritableDocuments))]
-    public async Task Qpdf_checks_a_document_rewritten_in_pdf_2_0_as_it_checks_the_original(string file)
+    public async Task Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
@@ -33,5 +35,7 @@ public class Pdf20RewriteRefereeTests(RefereeContainer referee, RefereeOutput ou
         RewriteRefereeTests.Warnings(said).Should().BeLessThanOrEqualTo(RewriteRefereeTests.Warnings(originalOut + originalErr), $"qpdf finds no more fault with {file} rewritten in 2.0:\n{said}");
         RewriteRefereeTests.StructuralComplaint().IsMatch(said).Should().BeFalse($"qpdf reads the table and trailer of {file} rewritten in 2.0 as written:\n{said}");
         said.Should().Contain("PDF Version: 2.0");
+
+        await RewriteRefereeTests.PopplerReadsAsItReadsTheOriginalAsync(referee, file, written, "rewritten in 2.0");
     }
 }
