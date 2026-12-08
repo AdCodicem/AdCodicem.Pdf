@@ -125,6 +125,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   (`object.number-past-index`) and kept as a range that `AddObject` and an update's own objects skip, so that no number
   the file names is ever given and a huge one no longer refuses every new object. With [#653] merged, a cross-reference
   stream's dictionary skips its `/Prev` and `/XRefStm` as a trailer does, the gap that leaves listed in the threat model.
+  [#666], filed by M03's review, is done, reviewed, in its pull request: an update's revision past what an array holds is
+  refused as `PdfWriteException`, documented on `Save`; a stream an invalid file holds directly in its trailer is written
+  as an object of its own, as a full rewrite writes it, but under a key the writer gives itself; a removal's free row
+  takes a generation above the one the file gives the object in use, whatever the caller named; both copy paths report
+  `write.version-unknown`. It filed [#681] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1756,3 +1761,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
 [#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660
+[#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
+[#681]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/681
