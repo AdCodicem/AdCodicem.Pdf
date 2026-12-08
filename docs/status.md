@@ -8,9 +8,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M04 — Revisions and signature coverage (`docs/milestones/M04.md`), next by the roadmap's
-  order, not started: its slices open as issues when it starts, beside the debts already filed under the
-  [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5).
+- **Current milestone**: M04 — Revisions and signature coverage (`docs/milestones/M04.md`), opened on 2026-12-08. Its
+  slices are issues [#695] to [#706], the adversarial review last; the corpus work is [#694] (pyHanko's expectations
+  in the manifest) and [#701] (the signed twin and the crafted fixtures); [#625] is paid by slice 5. The maintainer's
+  four public API decisions are in `M04.md` (*The maintainer's decisions of 2026-12-08*): `GetRevisions`,
+  `GetSignatures` and `ClassifyChanges` are methods under ADR 61; a revision opens as a read-only `PdfDocument`
+  (`IsReadOnly`); `PdfSignatureInvalidationException` gains `FieldName` and `Permission`. T25 was fixed by M02, so
+  slice 1 records the sections only. [#65] moved to M05, the first milestone it unblocks that has not started. Nothing
+  of M04's code is merged yet.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
@@ -936,9 +941,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M04 — revisions and signature coverage (`docs/milestones/M04.md`), the next milestone by the roadmap's order, not
-started. Its slices open as issues labeled `slice` when it starts, beside the debts already filed under the
-[M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5).
+M04 — revisions and signature coverage (`docs/milestones/M04.md`), opened on 2026-12-08: slice 1 ([#695]) and the
+corpus's pyHanko expectations ([#694]) first, in parallel; then slices 2 ([#696]), 3 and 4 ([#697], [#698]) beside 5
+and 6 ([#699], [#700]); the crafted fixtures ([#701]) before slice 7 ([#702]); slices 8 and 9 ([#703], [#704]) in
+parallel, then 10 ([#705]) and the review ([#706]).
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), closed on 2026-12-08: the five issues its review filed
 under it, [#666] to [#670], each paid in its pull request, and [#689], which the closing's review filed, paid in [#690];
@@ -1856,3 +1862,17 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#692]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/692
 [#693]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/693
 [#674]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/674
+[#694]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/694
+[#695]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/695
+[#696]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/696
+[#697]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/697
+[#698]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/698
+[#699]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/699
+[#700]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/700
+[#701]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/701
+[#702]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/702
+[#703]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/703
+[#704]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/704
+[#705]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/705
+[#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
+[#65]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/65
