@@ -226,6 +226,22 @@ public sealed class SaveTests
     }
 
     [Fact]
+    public void A_signature_field_whose_value_its_parent_writes_is_signed_and_its_rewrite_refused()
+    {
+        // #625: /V is inheritable as /FT is; the kid writes the type, its parent the value.
+        var bytes = Minimal("/AcroForm << /Fields [4 0 R] >>")
+            .WithObject(4, "<< /V 6 0 R /Kids [5 0 R] >>")
+            .WithObject(5, "<< /Parent 4 0 R /FT /Sig >>")
+            .WithObject(6, "<< /Type /Sig /ByteRange [0 1 2 3] >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 5 0 R");
+        FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>()
+            .WithMessage("The document holds a signature, the signature field 5 0 R,*");
+    }
+
+    [Fact]
     public void A_signature_field_inheriting_its_type_is_found_whichever_parent_the_walk_reaches_it_through_first()
     {
         var bytes = Minimal("/AcroForm << /Fields [5 0 R 4 0 R] >>")

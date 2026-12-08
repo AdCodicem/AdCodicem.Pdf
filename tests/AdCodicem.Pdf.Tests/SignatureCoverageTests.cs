@@ -1,0 +1,344 @@
+using System.Text;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.TestSupport;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// A signature's coverage (M04, slice 5): a row of <see cref="PdfSignatureCoverage"/> for each shape of byte range, placed
+/// against the revisions' ends, and every hostile range and <c>/Contents</c> the milestone names read as malformed, never
+/// trusted.
+/// </summary>
+public sealed class SignatureCoverageTests
+{
+    [Fact]
+    public void A_range_that_leaves_out_its_own_contents_up_to_the_end_of_the_only_revision_covers_the_whole_file()
+    {
+        var bytes = SignedFiles.WholeFile();
+
+        var signature = Single(bytes, bytes.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeFile);
+        signature.Revision.Should().Be(0);
+        var (start, end) = SignedFiles.ContentsOf(bytes);
+        signature.Contents.Should().Be(new PdfFileRange(start, end - start));
+        signature.ByteRange.Should().Equal(0, start, end, bytes.Length - end);
+    }
+
+    [Theory]
+    [InlineData("\n", 1)]
+    [InlineData("\r", 1)]
+    [InlineData("\r\n", 2)]
+    [InlineData("", 0)]
+    public void A_range_that_ends_right_after_the_eof_marker_or_after_its_line_end_covers_the_revision(string lineEnd, int length)
+    {
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildClassic(1);
+        byte[] bytes = [.. built.AsSpan(0, built.Length - 1), .. Encoding.ASCII.GetBytes(lineEnd)];
+        var marker = bytes.Length - length;
+
+        Single(SignedFiles.Cover(bytes, marker), bytes.Length).Coverage.Should().Be(PdfSignatureCoverage.WholeFile, "a range may end before the line end");
+        Single(SignedFiles.Cover(bytes, bytes.Length), bytes.Length).Coverage.Should().Be(PdfSignatureCoverage.WholeFile, "or after it");
+    }
+
+    [Fact]
+    public void A_range_that_ends_two_bytes_short_of_a_revision_but_not_at_a_line_end_is_partial()
+    {
+        var bytes = SignedFiles.WholeFile();
+        var cut = SignedFiles.Cover(bytes, bytes.Length - 2);
+
+        var signature = Single(cut, cut.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Partial);
+        signature.Revision.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_signature_over_a_revision_that_later_revisions_follow_covers_that_revision_alone()
+    {
+        var first = SignedFiles.WholeFile();
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>")]);
+
+        var signature = Single(updated, first.Length, updated.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
+        signature.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_signature_over_the_last_revision_that_trailing_bytes_follow_covers_the_revision_not_the_file()
+    {
+        var signed = SignedFiles.WholeFile();
+        byte[] bytes = [.. signed, .. "junk after the marker\n"u8];
+
+        var signature = Single(bytes, signed.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
+        signature.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_range_that_ends_inside_a_revision_is_partial()
+    {
+        var bytes = SignedFiles.WholeFile();
+        var cut = SignedFiles.Cover(bytes, bytes.Length - 20);
+
+        Single(cut, cut.Length).Coverage.Should().Be(PdfSignatureCoverage.Partial);
+    }
+
+    [Fact]
+    public void A_range_that_ends_inside_its_own_dictionary_is_partial()
+    {
+        var bytes = SignedFiles.WholeFile();
+        var (_, end) = SignedFiles.ContentsOf(bytes);
+        var cut = SignedFiles.Cover(bytes, end + 1);
+
+        Single(cut, cut.Length).Coverage.Should().Be(PdfSignatureCoverage.Partial);
+    }
+
+    [Fact]
+    public void A_range_that_leaves_out_other_bytes_beside_its_own_contents_is_partial()
+    {
+        var bytes = SignedFiles.Builder()
+            .WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0000000000 0000000000 0000000000 0000000000 0000000000 0000000000] /Contents <3082ABCD> >>")
+            .BuildClassic(1);
+        var (start, end) = SignedFiles.ContentsOf(bytes);
+        var text = Encoding.Latin1.GetString(bytes);
+        var slot = text.IndexOf("[0000000000", StringComparison.Ordinal);
+        var values = $"[{0:D10} {10:D10} {20:D10} {start - 20:D10} {end:D10} {bytes.Length - end:D10}]";
+        Encoding.ASCII.GetBytes(values).CopyTo(bytes, slot);
+
+        Single(bytes, bytes.Length).Coverage.Should().Be(PdfSignatureCoverage.Partial);
+    }
+
+    [Theory]
+    [InlineData("[0 /********** /********** /**********]")]
+    [InlineData("[0 0 0 0]")]
+    [InlineData("[0000000000 0000000000 0000000000 0000000000]")]
+    public void A_range_of_names_or_zeros_is_a_placeholder(string range)
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange {range} /Contents <3082ABCD> >>").BuildClassic(1);
+
+        Single(bytes, bytes.Length).Coverage.Should().Be(PdfSignatureCoverage.Placeholder);
+    }
+
+    [Fact]
+    public void Contents_of_zeros_is_a_placeholder_whatever_the_range_says()
+    {
+        var bytes = SignedFiles.Builder()
+            .WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 1000000000 1000000000 1000000000] /Contents <0000000000> >>")
+            .BuildClassic(1);
+
+        Single(bytes, bytes.Length).Coverage.Should().Be(PdfSignatureCoverage.Placeholder);
+    }
+
+    [Theory]
+    [InlineData("[0 10 20]", "an odd count")]
+    [InlineData("[0 10]", "a single pair, which leaves out nothing")]
+    [InlineData("[0 -10 20 30]", "a negative length")]
+    [InlineData("[-5 10 20 30]", "a negative offset")]
+    [InlineData("[5 10 20 30]", "a range that does not start at 0")]
+    [InlineData("[0 30 20 30]", "overlapping pairs")]
+    [InlineData("[0 10 40 5 20 5]", "descending pairs")]
+    [InlineData("[0 10 20 99999999]", "a length past the file")]
+    [InlineData("[0 10 99999999 1]", "an offset past the file")]
+    [InlineData("[0 10 20 9223372036854775807]", "a length a sum would overflow")]
+    [InlineData("[0 10.5 20 30]", "a real")]
+    [InlineData("[0 10 4 0 R 30]", "a reference")]
+    [InlineData("[0 10 (20) 30]", "a string")]
+    [InlineData("7 0 R", "an indirect range")]
+    [InlineData("<< >>", "no array")]
+    public void A_range_that_is_not_what_the_specification_requires_is_malformed(string range, string because)
+    {
+        var bytes = SignedFiles.Builder()
+            .WithObject(5, $"<< {SignedFiles.Head} /ByteRange {range} /Contents <3082ABCD> >>")
+            .WithObject(7, "[0 10 20 30]")
+            .BuildClassic(1);
+
+        Single(bytes, bytes.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed, because);
+    }
+
+    [Fact]
+    public void Ten_thousand_pairs_are_read_in_one_pass_and_placed()
+    {
+        var builder = new StringBuilder("[0 1");
+
+        for (var i = 1; i < 10_000; i++)
+        {
+            builder.Append(' ').Append(2 * i).Append(" 1");
+        }
+
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange {builder}] /Contents <3082ABCD> >>").BuildClassic(1);
+
+        var signature = Single(bytes, bytes.Length);
+
+        signature.ByteRange.Should().HaveCount(20_000);
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed, "none of its gaps is the signature's /Contents");
+    }
+
+    [Theory]
+    [InlineData("/Name", "a name")]
+    [InlineData("6 0 R", "a reference")]
+    [InlineData("(3082ABCD)", "a literal string")]
+    [InlineData("<3082ABC>", "odd hexadecimal")]
+    [InlineData("<3082 ABCD>", "white space between the digits")]
+    [InlineData("<3082ABCG>", "a letter that is no digit")]
+    [InlineData("<>", "an empty string")]
+    [InlineData("null", "null")]
+    [InlineData("[<3082ABCD>]", "an array")]
+    public void A_contents_that_is_not_a_string_of_hexadecimal_digits_is_malformed(string contents, string because)
+    {
+        var bytes = SignedFiles.Builder()
+            .WithObject(5, $"<< {SignedFiles.Head} /ByteRange {SignedFiles.RangeSlot} /Contents {contents} >>")
+            .WithObject(6, "<3082ABCD>")
+            .BuildClassic(1);
+        var text = Encoding.Latin1.GetString(bytes);
+        var slot = text.IndexOf(SignedFiles.RangeSlot, StringComparison.Ordinal) + SignedFiles.RangeSlot.Length;
+        var start = slot + " /Contents ".Length;
+        var end = start + contents.Length;
+        var patched = SignedFiles.Patch(bytes, 0, start, end, bytes.Length - end);
+
+        var signature = Single(patched, patched.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed, because);
+    }
+
+    [Fact]
+    public void A_dictionary_without_contents_or_with_two_is_malformed()
+    {
+        var none = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 10 20 30] >>").BuildClassic(1);
+        var twice = SignedFiles.WholeFile(entries: "/Contents <3082ABCD> ");
+
+        Single(none, none.Length).Contents.Should().BeNull();
+        Single(none, none.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        Single(twice, twice.Length).Contents.Should().BeNull();
+        Single(twice, twice.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+    }
+
+    [Fact]
+    public void A_dictionary_without_a_range_is_malformed_unless_it_is_the_usage_rights_of_pdf_1_5()
+    {
+        var approval = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /Contents <3082ABCD> >>").BuildClassic(1);
+        var legacy = SignedFiles.Builder("/Perms << /UR 6 0 R >>", "<< >>")
+            .WithObject(6, "<< /Type /Sig /Filter /Adobe.PPKLite /Contents <3082ABCD> >>")
+            .BuildClassic(1);
+
+        Single(approval, approval.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        var rights = Single(legacy, legacy.Length);
+        rights.Kind.Should().Be(PdfSignatureKind.UsageRights);
+        rights.Coverage.Should().Be(PdfSignatureCoverage.NotApplicable);
+        rights.ByteRange.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_gap_that_holds_more_than_the_contents_is_malformed()
+    {
+        // Signature wrapping: the gap reaches past the string, over bytes no validator digests.
+        var bytes = SignedFiles.WholeFile();
+        var (start, end) = SignedFiles.ContentsOf(bytes);
+        var wrapped = SignedFiles.Patch(bytes, 0, start, end + 3, bytes.Length - end - 3);
+
+        Single(wrapped, wrapped.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+    }
+
+    [Fact]
+    public void A_gap_that_is_exactly_another_signatures_contents_is_malformed()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 8 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(8, "<< /FT /Sig /T (Signature2) /V 9 0 R >>")
+            .WithObject(9, "<< /Type /Sig /Contents <3082EEEE> >>")
+            .BuildClassic(1);
+        var text = Encoding.Latin1.GetString(bytes);
+        var other = text.IndexOf("<3082EEEE>", StringComparison.Ordinal);
+        var patched = SignedFiles.Patch(bytes, 0, other, other + 10, bytes.Length - other - 10);
+
+        using var document = PdfDocument.Open(patched);
+        var signatures = SignatureDescriber.Describe(document, new RevisionBoundaries([patched.Length], isReliable: true));
+
+        signatures[0].Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+    }
+
+    [Fact]
+    public void A_dictionary_in_an_object_stream_is_malformed()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, "<< /Type /Sig /ByteRange [0 10 20 30] /Contents <3082ABCD> >>")
+            .BuildWithXRefStream(1, compressedObjects: [5]);
+
+        var signature = Single(bytes, bytes.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        signature.Contents.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_dictionary_written_direct_in_its_field_is_malformed()
+    {
+        var bytes = SignedFiles.Builder(field: "<< /FT /Sig /T (Signature1) /V << /Type /Sig /ByteRange [0 10 20 30] /Contents <3082ABCD> >> >>").BuildClassic(1);
+
+        var signature = Single(bytes, bytes.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        signature.Contents.Should().BeNull();
+    }
+
+    [Fact]
+    public void An_unreliable_history_or_an_unknown_end_leaves_the_coverage_undecidable()
+    {
+        var bytes = SignedFiles.WholeFile();
+        using var document = PdfDocument.Open(bytes);
+
+        Coverage(document, new RevisionBoundaries([bytes.Length], isReliable: false)).Should().Be(PdfSignatureCoverage.Undecidable);
+        Coverage(document, new RevisionBoundaries([-1], isReliable: true)).Should().Be(PdfSignatureCoverage.Undecidable);
+        Coverage(document, new RevisionBoundaries([], isReliable: true)).Should().Be(PdfSignatureCoverage.Undecidable);
+        Coverage(document, RevisionBoundaries.Unknown).Should().Be(PdfSignatureCoverage.Undecidable);
+        Coverage(document, new RevisionBoundaries([-1, bytes.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.WholeFile, "the end it matches is known");
+        Coverage(document, new RevisionBoundaries([100, 200], isReliable: true)).Should().Be(PdfSignatureCoverage.Partial, "every end is known and none matches");
+    }
+
+    [Fact]
+    public void A_dictionary_longer_than_what_the_reader_reads_of_one_object_leaves_the_coverage_undecidable()
+    {
+        var digits = new string('A', 2 * SignatureBytes.InitialWindow);
+        var bytes = SignedFiles.WholeFile($"<{digits}>");
+        using var whole = PdfDocument.Open(bytes);
+        using var bounded = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } });
+        var boundaries = new RevisionBoundaries([bytes.Length], isReliable: true);
+
+        Coverage(whole, boundaries).Should().Be(PdfSignatureCoverage.WholeFile, "the window grows to the object's end");
+        SignatureBytes.Locate(bounded.Source, SignedFiles.ContentsOf(bytes).Start - 200, new Objects.PdfObjectId(5, 0), SignatureBytes.InitialWindow)
+            .Status.Should().Be(SignatureBytesStatus.NotFound, "what lies there is not the object's header");
+        var position = Encoding.Latin1.GetString(bytes).IndexOf("5 0 obj", StringComparison.Ordinal);
+        SignatureBytes.Locate(bounded.Source, position, new Objects.PdfObjectId(5, 0), SignatureBytes.InitialWindow)
+            .Status.Should().Be(SignatureBytesStatus.Cut);
+    }
+
+    [Theory]
+    [InlineData("/Reference [<< /Type /SigRef /Contents <00> >>]", "a dictionary nested in a value")]
+    [InlineData("/Reason (a >> b /Contents <00>)", "a literal string holding a dictionary's end and a key")]
+    [InlineData("/Prop_Build << /App << /Name /Contents >> >>", "a name in a nested dictionary")]
+    [InlineData("/Reason (trailer startxref %%EOF)", "keywords in a string")]
+    [InlineData("/Cert 6 0 R", "a reference before the key")]
+    [InlineData("% a comment /Contents <00>\n", "a comment")]
+    public void Contents_is_found_among_the_dictionarys_own_keys_alone(string before, string because)
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} {before} /ByteRange {SignedFiles.RangeSlot} /Contents <3082ABCD> >>")
+            .WithObject(6, "<< >>")
+            .BuildClassic(1);
+        var patched = SignedFiles.Cover(bytes, bytes.Length);
+
+        var signature = Single(patched, patched.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeFile, because);
+        signature.Contents!.Value.Offset.Should().Be(SignedFiles.ContentsOf(patched).Start, because);
+    }
+
+    private static PdfSignatureInfo Single(byte[] bytes, params long[] ends)
+    {
+        using var document = PdfDocument.Open(bytes);
+        var signatures = SignatureDescriber.Describe(document, new RevisionBoundaries(ends, isReliable: true));
+        return signatures.Should().ContainSingle().Subject;
+    }
+
+    private static PdfSignatureCoverage Coverage(PdfDocument document, RevisionBoundaries boundaries) =>
+        SignatureDescriber.Describe(document, boundaries).Should().ContainSingle().Subject.Coverage;
+}

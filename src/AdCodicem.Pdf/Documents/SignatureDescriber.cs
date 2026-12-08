@@ -1,0 +1,173 @@
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Describes each signature <see cref="SignatureFinder"/> finds in a document's file: its kind, the names and text its
+/// dictionary writes, its byte range as read, where its <c>/Contents</c> lies, and its coverage.
+/// </summary>
+internal static class SignatureDescriber
+{
+    private static readonly PdfName ByteRange = PdfName.Get("ByteRange");
+    private static readonly PdfName SubFilter = PdfName.Get("SubFilter");
+    private static readonly PdfName SigningTime = PdfName.Get("M");
+    private static readonly PdfName DocTimeStamp = PdfName.Get("DocTimeStamp");
+    private static readonly PdfName Rfc3161 = PdfName.Get("ETSI.RFC3161");
+
+    /// <summary>
+    /// Describes the signatures of <paramref name="document"/>'s file — read as the file holds it, the change set aside —,
+    /// in the order <see cref="SignatureFinder.Search"/> finds them: a unit of the reader's monitor a node of the field tree,
+    /// then a check a signature. An entry of <c>/Perms</c> under another key than <c>/DocMDP</c>, <c>/UR3</c> or <c>/UR</c>
+    /// names no signature the specification defines, and is not described.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="revisions">Where each revision of its file ends.</param>
+    public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions)
+    {
+        var reader = document.Reader;
+        var found = SignatureFinder.Search(document.Catalog, reader);
+        var described = new List<PdfSignatureInfo>(found.Count);
+
+        foreach (var signature in found)
+        {
+            if (signature.InField || signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights)
+            {
+                reader.Monitor.Check();
+                described.Add(DescribeOne(reader, signature, revisions));
+            }
+        }
+
+        return described;
+    }
+
+    private static PdfSignatureInfo DescribeOne(PdfFileReader reader, FoundSignature signature, RevisionBoundaries revisions)
+    {
+        var dictionary = (PdfDictionary)signature.Value.Resolve();
+        var encrypted = reader.IsEncrypted;
+        var filter = dictionary.GetName(PdfName.Filter)?.Value;
+        var subFilter = dictionary.GetName(SubFilter);
+        var kind = KindOf(signature, dictionary, subFilter);
+        var signingTime = encrypted ? null : dictionary.GetText(SigningTime);
+        var form = ReadRange(dictionary.GetRaw(ByteRange), out var ranges);
+        var place = PlaceOf(reader, signature.Value, out var position);
+        var id = (signature.Value as PdfReference)?.Id;
+        var bytes = place == SignaturePlace.InFile
+            ? SignatureBytes.Locate(reader.Source, position, id!.Value, reader.Guard.Bound(PdfLimit.Object))
+            : default;
+        var coverage = SignatureCoverage.Decide(
+            form, ranges, place, bytes, signature.IsLegacyUsageRights && kind == PdfSignatureKind.UsageRights, reader.Source, revisions, out var revision);
+
+        return new PdfSignatureInfo(
+            encrypted ? null : signature.Name,
+            kind,
+            filter,
+            subFilter?.Value,
+            signingTime,
+            Array.AsReadOnly(ranges),
+            bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null,
+            coverage,
+            revision,
+            id);
+    }
+
+    /// <summary>
+    /// The kind of a signature: a certification when <c>/Perms /DocMDP</c> names it, usage rights when <c>/Perms /UR3</c> or
+    /// <c>/UR</c> does, a document time stamp when its dictionary says so by its type or its subfilter, an approval otherwise.
+    /// </summary>
+    private static PdfSignatureKind KindOf(FoundSignature signature, PdfDictionary dictionary, PdfName? subFilter)
+    {
+        if (signature.IsDocMdp)
+        {
+            return PdfSignatureKind.Certification;
+        }
+
+        if (signature.IsUsageRights || signature.IsLegacyUsageRights)
+        {
+            return PdfSignatureKind.UsageRights;
+        }
+
+        return DocTimeStamp.Equals(dictionary.GetName(PdfName.Type)) || Rfc3161.Equals(subFilter)
+            ? PdfSignatureKind.DocumentTimestamp
+            : PdfSignatureKind.Approval;
+    }
+
+    /// <summary>
+    /// Reads a <c>/ByteRange</c> in one pass: its integers when it is a direct array of direct integers, nothing otherwise. Its
+    /// count is what the parser admitted, under <see cref="PdfReaderLimits.MaxObjectLength"/>; no value read sizes anything.
+    /// </summary>
+    private static SignatureRangeForm ReadRange(PdfObject? value, out long[] ranges)
+    {
+        ranges = [];
+
+        if (value is null or PdfNull)
+        {
+            return SignatureRangeForm.Absent;
+        }
+
+        if (value is not PdfArray array)
+        {
+            return SignatureRangeForm.Other;
+        }
+
+        var integers = new long[array.Count];
+        var names = false;
+        var others = false;
+
+        for (var i = 0; i < array.Count; i++)
+        {
+            switch (array[i])
+            {
+                case PdfInteger integer:
+                    integers[i] = integer.Value;
+                    break;
+                case PdfName:
+                    names = true;
+                    break;
+                default:
+                    others = true;
+                    break;
+            }
+        }
+
+        if (names)
+        {
+            return SignatureRangeForm.HoldsName;
+        }
+
+        if (others)
+        {
+            return SignatureRangeForm.Other;
+        }
+
+        ranges = integers;
+        return SignatureRangeForm.Integers;
+    }
+
+    /// <summary>
+    /// Where the signature dictionary is written: in the file at <paramref name="position"/>, the header's offset added, when
+    /// the index places it there; in an object stream; or direct — which a dictionary the index does not place at all is
+    /// taken as, having no bytes of its own to lex.
+    /// </summary>
+    private static SignaturePlace PlaceOf(PdfFileReader reader, PdfObject value, out long position)
+    {
+        position = -1;
+
+        if (value is not PdfReference reference || !reader.Index.TryGet(reference.Id.Number, out var entry))
+        {
+            return SignaturePlace.Direct;
+        }
+
+        switch (entry.Kind)
+        {
+            case XRefEntryKind.Regular:
+                position = entry.Offset + reader.HeaderOffset;
+                return SignaturePlace.InFile;
+            case XRefEntryKind.Compressed:
+                return SignaturePlace.InObjectStream;
+            default:
+                return SignaturePlace.Direct;
+        }
+    }
+}
