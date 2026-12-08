@@ -1,3 +1,7 @@
 reportlab==5.0.1
 pikepdf==10.13.0.post1
 Pillow==13.0.0
+# The signature referee (M04) and the CMS parser whose refusals it records, as the integration referee pins them.
+pyHanko==0.38.2
+pyhanko-certvalidator==0.33.0
+asn1crypto==1.5.1

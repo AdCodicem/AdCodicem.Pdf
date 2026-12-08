@@ -115,6 +115,62 @@ public class CorpusManifestSchemaTests
         Properties("expectation").Should().BeEquivalentTo(ModelProperties(typeof(CorpusExpectation)));
     }
 
+    [Theory]
+    [InlineData("signature", typeof(CorpusSignature))]
+    [InlineData("fieldLock", typeof(CorpusFieldLock))]
+    [InlineData("signatureDisagreement", typeof(CorpusSignatureDisagreement))]
+    [InlineData("revisionsDisagreement", typeof(CorpusRevisionsDisagreement))]
+    [InlineData("derivation", typeof(CorpusDerivation))]
+    public void The_schema_describes_what_the_model_reads_of_pyhanko_s_verdicts_and_derivations(string definition, Type model)
+    {
+        Properties(definition).Should().BeEquivalentTo(ModelProperties(model));
+    }
+
+    [Fact]
+    public void Every_committed_document_carries_pyhanko_s_revisions_and_each_signature_closes_one_of_them()
+    {
+        // build_corpus.py --committed-only writes one or the other for every committed entry (M04): a document left
+        // without either would be held to nothing by the revision tests.
+        foreach (var document in Corpus.Documents.Where(document =>
+            document.Origin != "remote" && !document.File.StartsWith("private/", StringComparison.Ordinal)))
+        {
+            (document.Expect.Revisions is not null || document.Expect.RevisionsNotCounted is not null).Should().BeTrue(
+                $"{document.File} needs pyHanko's revisions, or the reason pyHanko counts none");
+        }
+
+        // What the schema cannot compare across fields: a disagreement differs from pyHanko's value, and a signature closes
+        // one of the document's revisions.
+        foreach (var document in Corpus.Documents.Where(document => document.Expect.Revisions is not null))
+        {
+            var expect = document.Expect;
+            expect.RevisionsDisagreement?.Revisions.Should().NotBe(expect.Revisions!.Value, $"{document.File} disagrees with pyHanko");
+
+            foreach (var signature in expect.Signatures ?? [])
+            {
+                signature.Revision?.Should().BeLessThan(expect.Revisions!.Value, $"{document.File}: {signature.Field} closes a revision pyHanko counts");
+                signature.ExpectedRevision?.Should().BeLessThan(expect.ExpectedRevisions!.Value, $"{document.File}: {signature.Field} closes a revision of the library's");
+                signature.Disagreement?.Revision.Should().NotBe(signature.Revision!.Value, $"{document.File}: {signature.Field} disagrees with pyHanko");
+            }
+        }
+    }
+
+    [Fact]
+    public void Every_derived_document_names_a_source_of_the_corpus_and_a_transformation_build_corpus_defines()
+    {
+        // What the schema cannot see across entries and files: the source is an entry, and the transformation a
+        // function of the script that writes the variant.
+        var script = File.ReadAllText(Path.Combine(Corpus.Root, "build", "build_corpus.py"));
+        var files = Corpus.Documents.Select(document => document.File).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var document in Corpus.Documents.Where(document => document.DerivedFrom is not null))
+        {
+            var derivation = document.DerivedFrom!;
+            files.Should().Contain(derivation.File, $"{document.File} is derived from a document of the corpus");
+            derivation.File.Should().NotBe(document.File, $"{document.File} is derived from another document");
+            script.Should().Contain($"\ndef {derivation.Transformation}(", $"{document.File} names a function of build_corpus.py");
+        }
+    }
+
     [Fact]
     public void The_schema_describes_every_reader_limit_and_each_must_raise_its_default()
     {
@@ -225,6 +281,66 @@ public class CorpusManifestSchemaTests
             entry["expect"]!["catalogRecoverable"] = false;
             entry["expect"]!["pages"] = null;
         }),
+        ["a derived document and its source"] = Derived,
+        ["a derived document whose source is not in the corpus, which another script writes"] = () => Derived().With(entry =>
+        {
+            entry["builtBy"] = "build_word.ps1";
+            entry.Remove("derivedFrom");
+        }),
+        ["pyHanko's revisions and signatures"] = Signed,
+        ["a revision count the library takes otherwise, and why"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["revisionsDisagreement"] = new JsonObject { ["revisions"] = 1, ["reason"] = "A linearized pair." };
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." };
+        }),
+        ["a file pyHanko cannot read"] = () => Committed().With(entry =>
+        {
+            entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file: PdfReadError: startxref not found";
+            entry["expect"]!["signaturesNotListed"] = "pyHanko cannot read the file: PdfReadError: startxref not found";
+        }),
+        ["a signature whose value is no dictionary"] = () => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(new JsonObject
+            {
+                ["field"] = "Signature1",
+                ["kind"] = "approval",
+                ["referee"] = "pyhanko",
+                ["notEvaluated"] = "its /V is no dictionary: NullObject",
+            })),
+        ["a catalog pyHanko cannot read"] = () => Committed().With(entry =>
+        {
+            entry["expect"]!["revisions"] = 2;
+            entry["expect"]!["signaturesNotListed"] = "pyHanko cannot read the catalog: PdfKeyNotAvailableError: Authentication failed";
+        }),
+        ["a certification with its permissions"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!["kind"] = "certification";
+            entry["expect"]!["signatures"]![0]!["docMdp"] = 1;
+            entry["expect"]!["signatures"]![0]!["fieldMdp"] = new JsonObject { ["action"] = "INCLUDE", ["fields"] = new JsonArray("Signature1") };
+        }),
+        ["a suspicious modification and pyHanko's message"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!["modificationLevel"] = "SUSPICIOUS";
+            entry["expect"]!["signatures"]![0]!["modificationNote"] = "Update clobbers or reuses Reference(idnum=48, generation=0) in an unexpected way.";
+        }),
+        ["a signature pyHanko cannot read"] = () => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(new JsonObject
+            {
+                ["field"] = "Signature1",
+                ["kind"] = "approval",
+                ["referee"] = "pyhanko",
+                ["revision"] = 0,
+                ["notEvaluated"] = "pyHanko cannot read the signature: ValueError: …",
+            })),
+        ["usage rights, covered as the file's %%EOF markers say"] = () => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(UsageRights())),
+        ["usage rights with no byte range"] = () => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(UsageRights().With(signature =>
+            {
+                signature.Remove("byteRange");
+                signature.Remove("coverage");
+                signature.Remove("modificationLevel");
+                signature["notEvaluated"] = "no /ByteRange of integers: nothing to cover";
+            }))),
     };
 
     /// <summary>
@@ -292,6 +408,88 @@ public class CorpusManifestSchemaTests
             entry["expect"]!["unsupported"] = "#47: why, and what will.";
             entry["expect"]!["unsupportedTests"] = new JsonArray("CorpusReadingTests.Opening_does_not_read_the_content_of");
         }), "pattern"),
+
+        // Derivations.
+        ["a derivation on a document that is not derived"] = (() => Derived().With(entry => entry["origin"] = "generated"), "const"),
+        ["a derivation another script writes"] = (() => Derived().With(entry => entry["builtBy"] = "build_word.ps1"), "const"),
+        ["a derived document without its source"] = (() => Derived().With(entry => entry.Remove("derivedFrom")), "required"),
+        ["a derivation without its transformation"] = (() => Derived().With(entry =>
+            entry["derivedFrom"]!.AsObject().Remove("transformation")), "required"),
+        ["a transformation that names no function"] = (() => Derived().With(entry =>
+            entry["derivedFrom"]!["transformation"] = "cut the tail"), "pattern"),
+        ["a derivation from a remote document"] = (() => Derived().With(entry =>
+            entry["derivedFrom"]!["file"] = "remote/somewhere/a-document.pdf"), "pattern"),
+        ["an unknown key in a derivation"] = (() => Derived().With(entry => entry["derivedFrom"]!["by"] = "hand"), "additionalProperties"),
+
+        // pyHanko's revisions and signatures.
+        ["no revision"] = (() => Signed().With(entry => entry["expect"]!["revisions"] = 0), "minimum"),
+        ["a revision count beside the reason there is none"] = (() => Signed().With(entry =>
+            entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file."), "not"),
+        ["signatures of a file pyHanko cannot read"] = (() => Signed().With(entry =>
+        {
+            entry["expect"]!.AsObject().Remove("revisions");
+            entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file.";
+        }), "required"),
+        ["a file pyHanko cannot read, and no word on its signatures"] = (() => Committed().With(entry =>
+            entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file."), "required"),
+        ["signatures beside the reason they are not listed"] = (() => Signed().With(entry =>
+            entry["expect"]!["signaturesNotListed"] = "pyHanko cannot read the catalog."), "not"),
+        ["a revision disagreement without pyHanko's count"] = (() => Committed().With(entry =>
+            entry["expect"]!["revisionsDisagreement"] = new JsonObject { ["revisions"] = 1, ["reason"] = "A linearized pair." }), "dependentRequired"),
+        ["a revision disagreement without its reason"] = (() => Signed().With(entry =>
+            entry["expect"]!["revisionsDisagreement"] = new JsonObject { ["revisions"] = 1 }), "required"),
+        ["an empty list of signatures"] = (() => Signed().With(entry => entry["expect"]!["signatures"] = new JsonArray()), "minItems"),
+        ["an unknown key in a signature"] = (() => Signed().With(entry => entry["expect"]!["signatures"]![0]!["valid"] = true), "additionalProperties"),
+        ["a signature without its kind"] = (() => Signed().With(entry => entry["expect"]!["signatures"]![0]!.AsObject().Remove("kind")), "required"),
+        ["a kind outside the four"] = (() => Signed().With(entry => entry["expect"]!["signatures"]![0]!["kind"] = "seal"), "enum"),
+        ["a coverage pyHanko does not name"] = (() => Signed().With(entry => entry["expect"]!["signatures"]![0]!["coverage"] = "WHOLE_FILE"), "enum"),
+        ["a modification level pyHanko does not name"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["modificationLevel"] = "FORM_FILL"), "enum"),
+        ["a DocMDP permission of 4"] = (() => Signed().With(entry => entry["expect"]!["signatures"]![0]!["docMdp"] = 4), "enum"),
+        ["a field lock without its action"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["fieldMdp"] = new JsonObject { ["fields"] = new JsonArray("Signature1") }), "required"),
+        ["an approval signature without its field"] = (() => Signed().With(entry => entry["expect"]!["signatures"]![0]!["field"] = null), "type"),
+        ["an evaluated signature without its revision"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!.AsObject().Remove("revision")), "required"),
+        ["an approval signature judged by the file's markers"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["referee"] = "eof-positions"), "const"),
+        ["usage rights in a field"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(UsageRights().With(signature => signature["field"] = "UR3"))), "type"),
+        ["usage rights judged by pyHanko"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(UsageRights().With(signature => signature["referee"] = "pyhanko"))), "const"),
+        ["usage rights without their /Perms key"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(UsageRights().With(signature => signature.Remove("permsKey")))), "required"),
+        ["a coverage beside the reason there is none"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["notEvaluated"] = "pyHanko cannot read the signature."), "oneOf"),
+        ["neither a coverage nor the reason there is none"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!.AsObject().Remove("coverage")), "oneOf"),
+        ["a coverage with neither a modification level nor the reason there is none"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!.AsObject().Remove("modificationLevel")), "oneOf"),
+        ["a modification level beside the reason there is none"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["notAnalyzed"] = "pyHanko's difference analysis fails."), "not"),
+        ["a modification note on a level that is not suspicious"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["modificationNote"] = "Something."), "const"),
+        ["a modification note without a level"] = (() => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!.AsObject().Remove("modificationLevel");
+            entry["expect"]!["signatures"]![0]!["notAnalyzed"] = "pyHanko's difference analysis fails.";
+            entry["expect"]!["signatures"]![0]!["modificationNote"] = "Something.";
+        }), "dependentRequired"),
+        ["permissions of a signature pyHanko cannot read"] = (() => Signed().With(entry =>
+        {
+            var signature = entry["expect"]!["signatures"]![0]!.AsObject();
+            signature.Remove("coverage");
+            signature.Remove("modificationLevel");
+            signature["notEvaluated"] = "pyHanko cannot read the signature.";
+            signature["docMdp"] = 2;
+        }), "not"),
+        ["a signature disagreement without pyHanko's revision"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(UsageRights().With(signature =>
+                signature["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." }))), "dependentRequired"),
+        ["a signature disagreement without its reason"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0 }), "required"),
+        ["a byte range holding a real"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["byteRange"] = new JsonArray(0, 10.5, 20, 30)), "type"),
 
         // Reader limits.
         ["a reader limit that does not raise its default"] = (() => Committed().With(entry =>
@@ -394,6 +592,41 @@ public class CorpusManifestSchemaTests
             ["requiredDiagnostics"] = new JsonArray(),
             ["refereeCheckSucceeds"] = true,
         },
+    };
+
+    private static JsonObject Derived() => Committed().With(entry =>
+    {
+        entry["file"] = "documents/damaged/an-invoice-truncated.pdf";
+        entry["builtBy"] = "build_corpus.py";
+        entry["origin"] = "derived";
+        entry["license"] = "MIT (derived from our own document)";
+        entry["derivedFrom"] = new JsonObject { ["file"] = "documents/invoice/an-invoice.pdf", ["transformation"] = "damage_truncate" };
+    });
+
+    private static JsonObject Signed() => Committed().With(entry =>
+    {
+        entry["expect"]!["revisions"] = 2;
+        entry["expect"]!["signatures"] = new JsonArray(new JsonObject
+        {
+            ["field"] = "Signature1",
+            ["kind"] = "approval",
+            ["referee"] = "pyhanko",
+            ["revision"] = 1,
+            ["byteRange"] = new JsonArray(0, 100, 200, 50),
+            ["coverage"] = "ENTIRE_FILE",
+            ["modificationLevel"] = "NONE",
+        });
+    });
+
+    private static JsonObject UsageRights() => new()
+    {
+        ["field"] = null,
+        ["kind"] = "usage-rights",
+        ["permsKey"] = "UR3",
+        ["referee"] = "eof-positions",
+        ["byteRange"] = new JsonArray(0, 100, 200, 50),
+        ["coverage"] = "ENTIRE_FILE",
+        ["modificationLevel"] = "NONE",
     };
 
     private static JsonObject Remote() => Committed().With(entry =>

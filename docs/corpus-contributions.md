@@ -169,7 +169,7 @@ Names are lower case with hyphens, and name the producer first: `word-print-driv
 
 Then describe it in `tests/corpus/manifest.json` — by hand: the build script replaces only the entries it
 writes itself, marked `builtBy` — and run `build_corpus.py --committed-only` to record the referee's
-verdict (`tests/corpus/README.md` has the one-line container command). Or tell me the two lines about the file and
+verdict (`tests/corpus/README.md` has the container command). Or tell me the two lines about the file and
 I will write the entry, establish the expectations with an independent tool, and add it to the acceptance
 tests.
 

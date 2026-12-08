@@ -22,10 +22,14 @@ may use but not redistribute (origin "remote", ADR 32), which fetch_remote.py do
 by git - and which the tests use when they are present.
 
     python3 build_corpus.py                    regenerate everything this script produces
-    python3 build_corpus.py --committed-only   only refresh the referee's verdict on the committed documents
-                                               this script does not build: needs qpdf, nothing else
-    python3 build_corpus.py --remote           record the referee's verdict on each fetched remote document:
-                                               run fetch_remote.py first; needs qpdf
+    python3 build_corpus.py --committed-only   only refresh the referees' verdicts on the committed documents,
+                                               rebuilding none: needs qpdf and requirements.txt, nothing else
+    python3 build_corpus.py --remote           record the referees' verdicts on each fetched remote document:
+                                               run fetch_remote.py first; needs qpdf and requirements.txt
+
+The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to, and, from
+M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
+coverage and the modification level of what follows (referee_signatures). No expectation comes from our own reader.
 """
 
 from __future__ import annotations
@@ -439,12 +443,292 @@ def referee_check_succeeds(path: Path) -> bool:
     return completed.returncode == 0
 
 
+# What pyHanko's revisions and signatures are called in the manifest, and why the library's differ where they do. The
+# disagreements are computed from pyHanko's own sections and the file's %%EOF markers, never from our reader.
+LINEARIZED_PAIR = (
+    "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and"
+    " the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one"
+    " revision")
+# A linearization dictionary is the first object of the file (ISO 32000-1, F.2): within its first kilobyte.
+LINEARIZED = re.compile(rb"/Linearized" + NAME_END)
+
+
+def library_revisions(data: bytes, starts: list[int]) -> tuple[list[int], list[str]]:
+    """
+    The library's revision for each of pyHanko's, oldest first, and the reasons the two numberings differ (M04, The
+    revision history): a linearized file's first-page section and its main section are one revision. pyHanko's first
+    revision is the main section, whose first-page section, written before it in the file, comes second.
+    """
+    linearized = (len(starts) > 1 and starts[1] < starts[0] and LINEARIZED.search(data[:1024]) is not None)
+    if not linearized:
+        return list(range(len(starts))), []
+    return [0] + list(range(len(starts) - 1)), [LINEARIZED_PAIR]
+
+
+def eof_coverage(reader, data: bytes, byte_range: list[int], contents: bytes | None,
+                 revision: int | None) -> tuple[str, int | None]:
+    """
+    The coverage of a signature pyHanko does not read — usage rights, in /Perms —, decided as
+    evaluate_signature_coverage() decides it, from the file's own %%EOF and startxref: the gap exactly the hexadecimal
+    /Contents; the startxref read back from the end of the range, as pyHanko's process_data_at_eof() reads it, naming the
+    revision the range closes — the signature's own, where pyHanko's index defines it —; and the cross-reference sections
+    of that revision and every earlier one inside the range. Returns the coverage and the revision (pyHanko's index).
+    """
+    import io
+
+    from pyhanko.pdf_utils.reader import process_data_at_eof
+
+    if len(byte_range) != 4 or byte_range[0] != 0 or any(value < 0 for value in byte_range):
+        return "UNCLEAR", None
+    _, first_length, second_start, second_length = byte_range
+    gap = data[first_length:second_start]
+    if (contents is None or len(gap) != 2 * len(contents) + 2 or gap[:1] != b"<" or gap[-1:] != b">"
+            or re.fullmatch(rb"[0-9A-Fa-f]*", gap[1:-1]) is None or bytes.fromhex(gap[1:-1].decode()) != contents):
+        return "UNCLEAR", None
+    covered = second_start + second_length
+
+    reached = None
+    try:
+        stream = io.BytesIO(data)
+        stream.seek(covered)
+        startxref = process_data_at_eof(stream)
+        for index in range(reader.xrefs.total_revisions):
+            if reader.xrefs.get_startxref_for_revision(index) == startxref:
+                reached = index
+    except Exception:  # no %%EOF and startxref where the range ends: pyHanko reads no revision there either
+        reached = None
+    if covered == len(data):
+        # A range over the whole file closes its last revision, whether or not pyHanko can read a startxref there.
+        return "ENTIRE_FILE", revision if revision is not None else reader.xrefs.total_revisions - 1
+    if reached is None or (revision is not None and reached != revision):
+        return "CONTIGUOUS_BLOCK_FROM_START", None
+    for index in range(reached + 1):
+        if reader.xrefs.get_xref_container_info(index).end_location > covered:
+            return "CONTIGUOUS_BLOCK_FROM_START", None
+    return "ENTIRE_REVISION", reached
+
+
+def text(value) -> str:
+    """A string pyHanko read, decrypted where the file is encrypted: a proxy's text is its object's, never its repr."""
+    while hasattr(value, "get_object"):
+        resolved = value.get_object()
+        if resolved is value:
+            break
+        value = resolved
+    return str(value)
+
+
+def integers(value) -> list[int] | None:
+    """A /ByteRange as integers, or None when it holds anything else — names, reals, references."""
+    from pyhanko.pdf_utils import generic
+
+    if not isinstance(value, generic.ArrayObject):
+        return None
+    if not all(isinstance(item, generic.NumberObject) and not isinstance(item, generic.FloatObject)
+               for item in value):
+        return None
+    return [int(item) for item in value]
+
+
+def modification_level(result) -> dict:
+    """pyHanko's difference analysis, in its words: a level, or SUSPICIOUS and its message."""
+    from pyhanko.sign.diff_analysis.policy_api import SuspiciousModification
+
+    if isinstance(result, SuspiciousModification):
+        return {"modificationLevel": "SUSPICIOUS", "modificationNote": str(result) or type(result).__name__}
+    return {"modificationLevel": result.modification_level.name}
+
+
+def referee_signature(reader, fq_name: str, field, groups: list[int], reasons: list[str], certification) -> dict:
+    """One signature field's value, as pyHanko evaluates it — coverage, revision, what changed after it."""
+    from pyhanko.sign.diff_analysis import DEFAULT_DIFF_POLICY
+    from pyhanko.sign.validation.pdf_embedded import EmbeddedPdfSignature
+
+    from pyhanko.pdf_utils import generic
+
+    field = field.get_object()
+    item: dict = {"field": text(fq_name), "kind": "approval", "referee": "pyhanko"}
+    reference = field.raw_get("/V")
+    if isinstance(reference, generic.IndirectObject):
+        item["revision"] = reader.xrefs.get_last_change(reference.reference)
+    value = reference.get_object()
+    if not isinstance(value, generic.DictionaryObject):
+        item["notEvaluated"] = f"its /V is no dictionary: {type(value).__name__}"
+        return item
+    if value.get("/Type") == "/DocTimeStamp":
+        item["kind"] = "document-timestamp"
+    elif (certification is not None and isinstance(reference, generic.IndirectObject)
+          and certification == reference.reference):
+        item["kind"] = "certification"
+    byte_range = integers(value.raw_get("/ByteRange")) if "/ByteRange" in value else None
+    if byte_range is not None:
+        item["byteRange"] = byte_range
+
+    try:
+        signature = EmbeddedPdfSignature(reader, field, fq_name)
+        coverage = signature.evaluate_signature_coverage()
+        docmdp = signature.docmdp_level
+        fieldmdp = signature.fieldmdp
+    except Exception as error:  # pyHanko refuses what it cannot parse: that refusal is its verdict
+        item["notEvaluated"] = f"pyHanko cannot read the signature: {type(error).__name__}: {error}"
+        add_disagreement(item, groups, reasons)
+        return item
+
+    signature.coverage = coverage
+    item["coverage"] = coverage.name
+    if docmdp is not None:
+        item["docMdp"] = docmdp.value
+    if fieldmdp is not None:
+        lock = {"action": fieldmdp.action.name}
+        if fieldmdp.fields is not None:
+            lock["fields"] = [text(name) for name in fieldmdp.fields]
+        item["fieldMdp"] = lock
+    try:
+        item.update(modification_level(signature.evaluate_modifications(DEFAULT_DIFF_POLICY)))
+    except Exception as error:
+        item["notAnalyzed"] = f"pyHanko's difference analysis fails: {type(error).__name__}: {error}"
+    add_disagreement(item, groups, reasons)
+    return item
+
+
+def referee_usage_rights(reader, data: bytes, key: str, groups: list[int], reasons: list[str]) -> dict:
+    """
+    A usage-rights signature, which pyHanko does not enumerate: its coverage decided from the file's own %%EOF and
+    startxref as pyHanko decides a signature's (eof_coverage), its revision by pyHanko's rule or, held directly, by its
+    byte range, and pyHanko's difference analysis run from that revision when later ones follow.
+    """
+    from pyhanko.pdf_utils import generic
+    from pyhanko.sign.diff_analysis import DEFAULT_DIFF_POLICY
+    from pyhanko.sign.validation.pdf_embedded import extract_contents
+
+    raw = reader.root["/Perms"].get_object().raw_get(key)
+    item: dict = {"field": None, "kind": "usage-rights", "permsKey": key[1:], "referee": "eof-positions"}
+    # An indirect dictionary closes the revision pyHanko's signed_revision rule gives it. One held directly, as
+    # LiveCycle and Acrobat write usage rights, closes the revision its byte range ends: an object that holds it, the
+    # catalog first, is rewritten by many a later update.
+    if isinstance(raw, generic.IndirectObject):
+        item["revision"] = reader.xrefs.get_last_change(raw.reference)
+    value = raw.get_object()
+    byte_range = integers(value.raw_get("/ByteRange")) if "/ByteRange" in value else None
+    if byte_range is None:
+        item["notEvaluated"] = "no /ByteRange of integers: nothing to cover"
+        add_disagreement(item, groups, reasons)
+        return item
+    item["byteRange"] = byte_range
+    try:
+        contents = extract_contents(value)  # as pyHanko reads a signature's /Contents, never decrypted
+    except Exception:
+        contents = None
+    item["coverage"], reached = eof_coverage(reader, data, byte_range, contents, item.get("revision"))
+    if "revision" not in item and reached is not None:
+        item["revision"] = reached
+    if item["coverage"] == "ENTIRE_FILE":
+        item["modificationLevel"] = "NONE"
+    elif item["coverage"] == "ENTIRE_REVISION" and "revision" in item:
+        try:
+            item.update(modification_level(DEFAULT_DIFF_POLICY.review_file(reader, item["revision"])))
+        except Exception as error:
+            item["notAnalyzed"] = f"pyHanko's difference analysis fails: {type(error).__name__}: {error}"
+    else:
+        item["notAnalyzed"] = "pyHanko analyzes what follows a signature that covers a whole revision only"
+    add_disagreement(item, groups, reasons)
+    return item
+
+
+def add_disagreement(item: dict, groups: list[int], reasons: list[str]) -> None:
+    revision = item.get("revision")
+    if revision is not None and 0 <= revision < len(groups) and groups[revision] != revision:
+        item["disagreement"] = {"revision": groups[revision], "reason": "; ".join(reasons)}
+
+
+# What referee_signatures writes into an expectation: it replaces every one of them, so a refresh never keeps a stale one.
+SIGNATURE_EXPECTATIONS = ("revisions", "revisionsDisagreement", "revisionsNotCounted", "signatures",
+                          "signaturesNotListed")
+
+
+def referee_signatures(path: Path, password: str | None) -> dict:
+    """
+    pyHanko's revisions and signatures (M04): its count of revisions (XRefCache.total_revisions), and for each signature
+    its field, the revision it closes (signed_revision), its coverage (evaluate_signature_coverage()) and the
+    modification level of what follows (evaluate_modifications() under the default policy) — none of which needs a trust
+    anchor or our reader. Usage rights, which pyHanko does not enumerate, are added from /Perms with their coverage taken
+    from the file's own %%EOF and startxref. Where the library's revisions differ from pyHanko's, the disagreement and its reason
+    are recorded beside pyHanko's value.
+    """
+    import logging
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign.fields import enumerate_sig_fields
+
+    # pyHanko logs every suspicious difference with its traceback: its verdict is what the manifest records.
+    logging.getLogger("pyhanko").setLevel(logging.CRITICAL)
+
+    data = path.read_bytes()
+    found: dict = {}
+    with open(path, "rb") as stream:
+        try:
+            reader = PdfFileReader(stream, strict=False)
+            total = reader.xrefs.total_revisions
+            starts = [reader.xrefs.get_startxref_for_revision(index) for index in range(total)]
+        except Exception as error:
+            # Neither revisions nor signatures: saying none were found would read as a document that holds none.
+            reason = f"pyHanko cannot read the file: {type(error).__name__}: {error}"
+            return {"revisionsNotCounted": reason, "signaturesNotListed": reason}
+
+        found["revisions"] = total
+        groups, reasons = library_revisions(data, starts)
+        if groups[-1] + 1 != total:
+            found["revisionsDisagreement"] = {"revisions": groups[-1] + 1, "reason": "; ".join(reasons)}
+
+        try:
+            if reader.encrypted:
+                if password is None:
+                    raise ValueError("the manifest records no password")
+                reader.decrypt(password.encode("utf-8"))
+            root = reader.root
+            perms = root.get("/Perms")
+            perms = None if perms is None else perms.get_object()
+            certification = None
+            if perms is not None and "/DocMDP" in perms:
+                docmdp = perms.raw_get("/DocMDP")
+                certification = getattr(docmdp, "reference", None)
+            fields = list(enumerate_sig_fields(reader, filled_status=True))
+        except Exception as error:
+            found["signaturesNotListed"] = f"pyHanko cannot read the catalog: {type(error).__name__}: {error}"
+            return found
+
+        signatures = [referee_signature(reader, name, field, groups, reasons, certification)
+                      for name, _, field in fields]
+        # In signing order, as pyHanko lists them: by the revision each closes, the file's order between equals.
+        # One whose revision pyHanko cannot tell comes last.
+        signatures.sort(key=lambda item: item.get("revision", float("inf")))
+        for key in ("/UR3", "/UR"):
+            if perms is not None and key in perms:
+                signatures.append(referee_usage_rights(reader, data, key, groups, reasons))
+        if signatures:
+            found["signatures"] = signatures
+    return found
+
+
+def record_signatures(entry: dict, path: Path) -> None:
+    """Writes pyHanko's revisions and signatures into the entry's expectation, replacing what an earlier run wrote."""
+    expect = entry.setdefault("expect", {})
+    for key in SIGNATURE_EXPECTATIONS:
+        expect.pop(key, None)
+    expect.update(referee_signatures(path, expect.get("password")))
+
+
 def read_manifest() -> dict:
     """
     The manifest as committed. It is the only record of the entries this script does not build, so a missing
     one is an error, never an empty corpus to start again from.
     """
     return json.loads(MANIFEST.read_text(encoding="utf-8"))
+
+
+def derivation(source: Path, transformation) -> dict:
+    """Where a derived variant comes from: its source document and the function of this script that makes it."""
+    return {"file": str(source.relative_to(ROOT)).replace(os.sep, "/"), "transformation": transformation.__name__}
 
 
 def is_ours(entry: dict) -> bool:
@@ -456,12 +740,16 @@ def is_remote(entry: dict) -> bool:
 
 
 def refresh_verdicts(entries: list[dict]) -> None:
-    """Gives each document the referee's verdict, recorded by the same command the integration tests run."""
+    """
+    Gives each document the referees' verdicts: qpdf's, recorded by the same command the integration tests run, and
+    pyHanko's revisions and signatures.
+    """
     for entry in entries:
         path = ROOT / entry["file"]
         if not path.exists():
             raise FileNotFoundError(f"{entry['file']} is in the manifest, but not in tests/corpus")
         entry.setdefault("expect", {})["refereeCheckSucceeds"] = referee_check_succeeds(path)
+        record_signatures(entry, path)
 
 
 def clear_generated_documents(kept: list[dict]) -> None:
@@ -495,9 +783,12 @@ def write_manifest(versions: dict[str, str], entries: list[dict]) -> None:
 
 
 def refresh_committed() -> int:
-    """Refreshes the referee's verdict on the committed documents this script does not build, and nothing else."""
+    """
+    Refreshes the referees' verdicts on every committed document, those this script builds included, and nothing else:
+    a referee pinned at a new version is heard without rebuilding what Chromium or LibreOffice would write differently.
+    """
     manifest = read_manifest()
-    refresh_verdicts([entry for entry in manifest["documents"] if not is_ours(entry) and not is_remote(entry)])
+    refresh_verdicts([entry for entry in manifest["documents"] if not is_remote(entry)])
     write_manifest(manifest.get("producers", {}), manifest["documents"])
     return 0
 
@@ -546,10 +837,11 @@ def main() -> int:
             raise ValueError(f"{entry['file']}: {sorted(written)} are read from the file, not written by hand")
         entry["features"] = structure_features(path, table) + entry["features"]
 
-        # Every document, sound or damaged, carries the referee's own verdict on it.
+        # Every document, sound or damaged, carries the referees' own verdicts on it.
         expect = entry.get("expect")
         if isinstance(expect, dict) and "refereeCheckSucceeds" not in expect:
             expect["refereeCheckSucceeds"] = referee_check_succeeds(path)
+        record_signatures(entry, path)
 
         entries.append(entry)
 
@@ -609,6 +901,7 @@ def main() -> int:
 """)
     record(attached, title="Invoice carrying an embedded Factur-X XML attachment", useCase="invoice",
            producer=versions["qpdf"], origin="derived", license="MIT (derived from our own document)",
+           derivedFrom=derivation(invoice, derive_with_attachment),
            table=True, features=["embedded-file"],
            expect={"pages": page_count(attached), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
                    "attachments": ["factur-x.xml"]})
@@ -642,6 +935,7 @@ def main() -> int:
     derive_linearized(report, linearized)
     record(linearized, title="Linearized report, laid out for fast web viewing", useCase="report",
            producer=versions["qpdf"], origin="derived", license="MIT (derived from our own document)",
+           derivedFrom=derivation(report, derive_linearized),
            features=["linearized", "hint-stream"],
            expect={"pages": page_count(linearized), "clean": True, "indexRebuilt": False, "requiredDiagnostics": []})
 
@@ -649,6 +943,7 @@ def main() -> int:
     derive_object_streams(report, objstm)
     record(objstm, title="Report rewritten with every object packed into object streams", useCase="report",
            producer=versions["qpdf"], origin="derived", license="MIT (derived from our own document)",
+           derivedFrom=derivation(report, derive_object_streams),
            features=[],
            expect={"pages": page_count(objstm), "clean": True, "indexRebuilt": False, "requiredDiagnostics": []})
 
@@ -656,6 +951,7 @@ def main() -> int:
     derive_encrypted(invoice, encrypted, "corpus")
     record(encrypted, title="Invoice encrypted with AES-256", useCase="invoice",
            producer=versions["qpdf"], origin="derived", license="MIT (derived from our own document)",
+           derivedFrom=derivation(invoice, derive_encrypted),
            features=["encryption-aes256"],
            expect={"pages": page_count(encrypted, "corpus"), "encrypted": True, "password": "corpus",
                    "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
@@ -687,8 +983,9 @@ def main() -> int:
         expect["refereeCheckSucceeds"] = accepted
 
         record(damaged, title=f"Invoice damaged on purpose: {name.replace('-', ' ')}", useCase="invoice",
-               producer=f"derived from {invoice.name}", origin="derived",
-               license="MIT (derived from our own document)", features=[f"damage-{name}"], expect=expect)
+               producer=versions.get("chromium", "chromium"), origin="derived",
+               license="MIT (derived from our own document)", derivedFrom=derivation(invoice, damage),
+               features=[f"damage-{name}"], expect=expect)
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

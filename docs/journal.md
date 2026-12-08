@@ -7,6 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+<<<<<<< HEAD
 ## 2026-12-08 — M04 slices 1 and 2: the revision history
 
 - **Slice 1** ([#695]): the chain already recorded each section's place, kind and trailer; opening now keeps where a
@@ -26,6 +27,30 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   scan met, and a chain other guards ended still called reliable —, 1 major — a rebuilt table's offset, now documented
   as its trailer keyword's —, and minors and nits, all fixed. Round 2 reviewed the fixes.
 - **Mutation** and the corpus test against `expect.revisions` are in the pull request's body.
+=======
+## 2026-12-08 — pyHanko's expectations in the manifest ([#694])
+
+- **Schema** (`tests/corpus/manifest.schema.json`): `expect.revisions` (pyHanko's `total_revisions`) or
+  `revisionsNotCounted` (its error); `expect.signatures` — field, kind, `signed_revision`, byte range, coverage,
+  DocMDP and FieldMDP, the modification level under the default diff policy (`SUSPICIOUS` with pyHanko's message) —
+  or `signaturesNotListed`; `revisionsDisagreement` and a signature's `disagreement` where the library numbers
+  otherwise; `derivedFrom` (source and the function of `build_corpus.py`), replacing "derived from …" producers.
+- **Script**: `build_corpus.py --committed-only` (now every committed entry, its own included) and `--remote` run
+  pyHanko 0.38.2, pinned as the integration referee pins it, never our reader. Two runs give the same bytes.
+- **One disagreement only**: pyHanko counts a linearized file's first-page section as a revision (59 committed files,
+  +1 each, as slice 2's session measured). A "one save, one revision" rule for sections no `%%EOF` separates was
+  written, then dropped: the milestone counts each section ("six updates" over Russian Publication 1's hybrid index),
+  and so does slice 2.
+- **Usage rights**: coverage from the file's `%%EOF` positions, decided as pyHanko decides it; the revision, for a
+  `/UR3` held directly, the one its range reaches; pyHanko's diff analysis from there. pyHanko calls the Canadian
+  forms' `/UR3` added after their certification a suspicious modification, recorded as such.
+- **Model**: `CorpusSignature`, `CorpusRevisionsDisagreement`, `CorpusDerivation`, with `ExpectedRevisions` and
+  `ExpectedRevision` for slices 2 and 5; schema tests for each new rule, and cross-entry checks.
+- **Review** (ADR 54): round 1 found one blocker (a file pyHanko cannot read read as holding no signature) and three
+  majors (usage rights held directly, a direct `/V` crashing the run, the `--remote` docker command), fixed.
+- **Debt**: [#708] (seven remote files unreachable here: web.archive.org reset, GitHub attachments 403), [#710] (the
+  schema tests' refused cases match a keyword anywhere).
+>>>>>>> origin/main
 
 ## 2026-12-08 — M04 opened
 
@@ -3775,3 +3800,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#704]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/704
 [#705]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/705
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
+[#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
+[#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710

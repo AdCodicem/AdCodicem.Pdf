@@ -21,7 +21,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   after its last-written section — or where the next save's bytes start —, counts the bytes past the newest
   (`revision.trailing-bytes`), reports an end not found (`revision.end-not-found`), and marks unreliable the history of
   a chain a loop, a missing section or a guard cut, or of an index rebuilt at opening; it reports under the new stage
-  `Enumerating`. pyHanko counts 59 linearized committed files one revision more, the disagreement [#694] records.
+  `Enumerating`. pyHanko counts 59 linearized committed files one revision more, the disagreement [#694] records. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
+  `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
+  the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
+  `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'
+  keyword matching [#710].
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
@@ -1881,4 +1885,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#704]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/704
 [#705]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/705
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
+[#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
+[#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
 [#65]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/65
