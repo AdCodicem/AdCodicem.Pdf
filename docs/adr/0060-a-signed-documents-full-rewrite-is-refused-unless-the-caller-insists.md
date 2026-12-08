@@ -31,7 +31,8 @@ whose signatures were broken already.
 - A full rewrite looks for signatures before it writes a byte, in the file as it was read, whatever the change set
   holds: a rewrite invalidates what signs the file's bytes, whether an edit took its field out of the form or not, and a
   value of the caller's signs none of them. It looks at the fields of `/AcroForm /Fields` whose type, their own
-  or the nearest ancestor's, is `/Sig` and whose `/V`, their own or the nearest ancestor's since [#625], is a dictionary giving a `/ByteRange` of four integers (more pairs
+  or the nearest ancestor's, is `/Sig` and whose `/V`, their own or the nearest ancestor's since [#625] — an indirect one,
+  a value written direct being handed down to no kid —, is a dictionary giving a `/ByteRange` of four integers (more pairs
   count too since [#667]: *Ranges of more pairs*), walked with
   a stack of their own, each field and each array of kids entered twice at most — three times since [#699] — the corpus holds a widget that is its
   own `/Parent` —, then the dictionaries
@@ -93,7 +94,8 @@ for M03 — take the recommended option where several are open — chose it; it 
   exception, or sets the option knowingly.
 - The look costs a walk of the field tree before the first byte is written, bounded by the fields the file holds, each
   entered once, or twice where it was first entered not inheriting `/Sig` and later inheriting it, so that the order of
-  the walk decides nothing — since [#699], a third time where it is later reached inheriting a value it had not; arrays of kids alike, so that fields sharing one push its entries twice at most. An indirect
+  the walk decides nothing — since [#699], a third time where it is later reached inheriting a value it had not, and a
+  signature value is read twice at most, the walk keeping no dictionary; arrays of kids alike, so that fields sharing one push its entries twice at most. An indirect
   field is known by its number before it is read, so that one named again and again costs no read past its second, and
   an indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements — is read once, what it
   gave kept by its number: the walk's reads are bounded as its entries are, whatever the reader's cache holds. It runs

@@ -2,56 +2,63 @@ using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
-/// <summary>A signature dictionary <see cref="SignatureFinder"/> found, and where.</summary>
-/// <param name="value">The dictionary, or the reference that names it.</param>
+/// <summary>Where <see cref="SignatureFinder"/> found a signature dictionary, and what <c>/Perms</c> says of it.</summary>
+/// <param name="reference">The reference that names the dictionary, or null for a direct one.</param>
 /// <param name="holder">The field it was found at, when that field is indirect; null otherwise.</param>
 /// <param name="name">The partial names of that field and of those above it, the nearest first; null for none.</param>
 /// <param name="inField">Whether a signature field holds it, rather than <c>/Perms</c> alone.</param>
-internal sealed class FoundSignature(PdfObject value, PdfReference? holder, FieldNameLink? name, bool inField)
+/// <param name="fieldLock">The <c>/Lock</c> the field it was found at writes, as written; null for none.</param>
+/// <param name="firstPermission">The first entry of <c>/Perms</c> that names it, or null.</param>
+/// <param name="permissions">The entries of <c>/Perms</c> that name it.</param>
+/// <param name="container">For a direct dictionary, the indirect object it is written in, when the keys of <paramref name="path"/> lead to it there; null otherwise.</param>
+/// <param name="path">The keys that lead from <paramref name="container"/> to a direct dictionary.</param>
+internal sealed class FoundSignature(
+    PdfReference? reference,
+    PdfReference? holder,
+    FieldNameLink? name,
+    bool inField,
+    PdfObject? fieldLock,
+    PdfName? firstPermission,
+    PermissionKeys permissions,
+    PdfReference? container = null,
+    string[]? path = null)
 {
-    private static readonly PdfName DocMdp = PdfName.Get("DocMDP");
-    private static readonly PdfName UsageRights = PdfName.Get("UR3");
-    private static readonly PdfName LegacyUsageRights = PdfName.Get("UR");
+    /// <summary>
+    /// Gets, for a direct dictionary, the indirect object it is written in when keys alone lead to it there — a field's
+    /// <c>/V</c>, an entry of <c>/Perms</c> —; null otherwise.
+    /// </summary>
+    public PdfReference? Container => container;
 
-    /// <summary>Gets the dictionary, or the reference that names it.</summary>
-    public PdfObject Value => value;
+    /// <summary>Gets the keys that lead from <see cref="Container"/> to the direct dictionary; empty for none.</summary>
+    public string[] Path => path ?? [];
 
-    /// <summary>Gets the field it was found at, when that field is indirect; null otherwise.</summary>
-    public PdfReference? Field => holder;
+    /// <summary>Gets the reference that names the dictionary, or null for a direct one.</summary>
+    public PdfReference? Reference => reference;
 
-    /// <summary>Gets the partial names of that field and of those above it, the nearest first; null for none.</summary>
+    /// <summary>Gets the partial names of the field it was found at and of those above it, the nearest first; null for none.</summary>
     public FieldNameLink? Name => name;
 
     /// <summary>Gets a value indicating whether a signature field holds it, rather than <c>/Perms</c> alone.</summary>
     public bool InField => inField;
 
-    /// <summary>Gets the first entry of <c>/Perms</c> that names it, or null.</summary>
-    public PdfName? FirstPermission { get; private set; }
+    /// <summary>Gets the <c>/Lock</c> the field it was found at writes, as written — not inheritable —; null for none.</summary>
+    public PdfObject? FieldLock => fieldLock;
 
     /// <summary>Gets a value indicating whether <c>/Perms /DocMDP</c> names it: the document's certification.</summary>
-    public bool IsDocMdp { get; private set; }
+    public bool IsDocMdp => (permissions & PermissionKeys.DocMdp) != 0;
 
     /// <summary>Gets a value indicating whether <c>/Perms /UR3</c> names it.</summary>
-    public bool IsUsageRights { get; private set; }
+    public bool IsUsageRights => (permissions & PermissionKeys.UsageRights) != 0;
 
     /// <summary>Gets a value indicating whether <c>/Perms /UR</c>, the usage rights of PDF 1.5, names it.</summary>
-    public bool IsLegacyUsageRights { get; private set; }
-
-    /// <summary>Records that the entry <paramref name="key"/> of <c>/Perms</c> names it.</summary>
-    public void TakePermission(PdfName key)
-    {
-        FirstPermission ??= key;
-        IsDocMdp |= DocMdp.Equals(key);
-        IsUsageRights |= UsageRights.Equals(key);
-        IsLegacyUsageRights |= LegacyUsageRights.Equals(key);
-    }
+    public bool IsLegacyUsageRights => (permissions & PermissionKeys.LegacyUsageRights) != 0;
 
     /// <summary>Says where it stands, for a message: <c>the signature field 4 0 R</c>, <c>/Perms /UR3</c>.</summary>
     public string Describe()
     {
         if (!inField)
         {
-            return $"/Perms {FirstPermission}";
+            return $"/Perms {firstPermission}";
         }
 
         return holder is not null ? $"the signature field {holder.Id}" : "a signature field written direct";

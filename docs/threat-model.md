@@ -556,31 +556,35 @@ range and where its `/Contents` lies: values a signer, or an attacker, wrote. It
 under a token and a reporter (ADR 61), as one of the reader's walks; what it reads otherwise goes through the reader.
 
 - **The field tree is walked without recursion** (`SignatureFinder`): stacks of its own, `/FT` and `/V` handed down to
-  the kids — both inheritable ([#625]) —, each field and each array of kids entered again only when the walk brings it
-  an inherited `/Sig` or an inherited value it had neither of nor has of its own, with what every entry brought, so that
-  each is entered three times at most whatever cycles or shared kids the file holds — the corpus holds a widget that is its
-  own `/Parent`. An indirect node is known by its number before it is read, so that one named again and again past the
-  reader's cache is read three times at most; a direct one by its identity within the object that holds it, forgotten
-  once the walk moves on to another. A value written direct is taken at its own field and handed down to no kid, so that
-  no node holds its parent's content alive; an inherited value is a reference, held as such. Each indirect leaf — a
-  field's `/FT` and `/T`, a value — is read once, what it gave kept by its number; each dictionary found once, by number
-  or identity, however many fields or `/Perms` entries name it. A field's qualified name is kept as a chain of links, one
-  a field, and made only when `PdfSignatureInfo.FieldName` is asked: a tree as deep as the file allows costs a link per
-  field, never a string per field. Bounded by the fields the file holds, in reads as in entries.
+  the kids — both inheritable ([#625]), a `/V` that reads as null being none —, each field and each array of kids entered
+  again only when the walk brings it an inherited `/Sig` or an inherited value it had neither of nor has of its own, so
+  that each is entered three times at most whatever cycles or shared kids the file holds — the corpus holds a widget that
+  is its own `/Parent`. An indirect node is known by its number before it is read; a direct one by its identity within the
+  object that holds it, forgotten once the walk moves on to another. A value written direct is taken at its own field and
+  handed down to no kid; an inherited value is a reference. `/Perms` is read first, so that each dictionary found is handed
+  to a sink at once and nothing found is kept: what the walk keeps by number is a field's `/FT` name, its `/T` string and
+  what a value is — at most once read for each, a value twice —, and a direct value is known by its identity in a weak
+  table. A field's qualified name is a chain of links, made into a string each time `PdfSignatureInfo.FieldName` is asked,
+  never kept. Bounded by the fields the file holds, in reads as in entries. Known gap: a direct signature value met
+  again after the reader's cache let its object go is listed twice.
 - **A byte range is weighed against the file before it is used** (`SignatureCoverage`): read in one pass, as long as the
   parser admitted it under `MaxObjectLength`, an array of direct integers or nothing — an indirect range, a reference, a
   real or a name inside it are malformed or a placeholder, never followed —; each offset and length compared with the
   file's length before it is added, so that no sum overflows; no value sizes an allocation, the only allocation the
-  array of integers the parser's count sizes. The bytes it reads are the at most two of a line end before a revision's
-  end.
-- **`/Contents` is located by lexing the dictionary's own bytes** (`SignatureBytes`), at the offset the index gives,
-  with the M01 lexer, in a window of 64 KB growing eightfold up to `MaxObjectLength`: only the dictionary's own keys are
-  read, nested values passed over by depth and strings by the lexer, so that a `/Contents` nested in a `/Reference` or a
-  `>>` inside a `/Reason` is not taken for the dictionary's — never a search for a `<` near the gap, which a wrapped
-  signature puts there. A header that is not the object's, a dictionary that does not close, a key that is no name, a
-  `/Contents` named twice or that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an
-  object stream or written direct has no bytes of its own and is malformed; one past `MaxObjectLength` is undecidable,
-  the reader's guard having reported its object already.
+  array of integers the parser's count sizes, which the listing keeps. The bytes it reads are the at most two of a line
+  end before a revision's end.
+- **`/Contents` is located by lexing the dictionary's own bytes** (`SignatureBytes`), at the offset the index gives —
+  of the dictionary, or of the object a direct one is written in, the keys that lead to it followed (a field's `/V`; an
+  entry of `/Perms`, which LiveCycle writes direct) —, with the M01 lexer, in a window of 8 KB growing eightfold up to
+  `MaxObjectLength`, so that what is read stays within eight times the dictionary: only the dictionary's own keys are
+  read, nested values passed over by depth and strings by the lexer, names compared as the parser decodes them, so that a
+  `/Contents` nested in a `/Reference` or a `>>` inside a `/Reason` is not taken for the dictionary's — never a search for
+  a `<` near the gap, which a wrapped signature puts there. A token the window's edge reaches grows the window; `endobj`,
+  `obj`, `stream` or a section's keyword at any depth ends the search, so that a dictionary the parser closed at `endobj`
+  is never lexed past its object. A header that is not the object's, a key that is no name, a `/Contents` named twice or
+  that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
+  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
+  gap: a signature dictionary a later revision redefines is lexed where the newest index places it.
 - `SignatureTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
   `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
 

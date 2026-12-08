@@ -29,8 +29,10 @@ public sealed partial class PdfDocument
     /// </para>
     /// <para>
     /// The file is read as it is, the change set aside: an edit signs nothing. A call that completes keeps what it found, and
-    /// the next call returns it without reading anything. A call canceled keeps nothing, and leaves the document as usable as
-    /// before (ADR 61).
+    /// the next call returns it without reading anything, from anywhere — a callback of another operation included. A call
+    /// canceled keeps nothing, and leaves the document as usable as before (ADR 61); so does one during which a guard cut a
+    /// read (<see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>), whose list may lack the signatures the cut hid, and
+    /// whose report the document's diagnostics hold.
     /// </para>
     /// </remarks>
     /// <param name="progress">
@@ -42,8 +44,8 @@ public sealed partial class PdfDocument
     /// <returns>The signatures, in the order found; empty when the document holds none.</returns>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
-    /// A save, a validation or a read of the document is under way: the call came from one of their callbacks, or before a
-    /// save's task completed.
+    /// No listing has completed yet, and a save, a validation, another listing or a read of the document is under way: the
+    /// call came from one of their callbacks, or before a save's task completed.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
@@ -79,16 +81,23 @@ public sealed partial class PdfDocument
 
             // A rebuild a read could still set off runs now, under the token: the walk then reads the document as it stays.
             _reader.SettleIndex();
+            var cuts = _reader.WalkCuts;
             _reader.BeginWalk(SignaturesOperation);
 
             try
             {
                 var revisions = GetRevisionBoundaries();
                 _reader.Monitor.Start(PdfProgressStage.Enumerating, -1);
-                var found = SignatureDescriber.Describe(this, revisions);
-                _reader.Monitor.End(_reader.Monitor.Checks);
-                _signatures = found.AsReadOnly();
-                return _signatures;
+                var found = SignatureDescriber.Describe(this, revisions, out var nodes).AsReadOnly();
+                _reader.Monitor.End(nodes);
+
+                // A listing a guard cut read some objects as null, and may lack a signature: it is returned, not kept.
+                if (_reader.WalkCuts == cuts)
+                {
+                    _signatures = found;
+                }
+
+                return found;
             }
             finally
             {

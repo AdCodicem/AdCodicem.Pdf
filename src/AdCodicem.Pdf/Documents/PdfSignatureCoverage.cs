@@ -9,7 +9,8 @@ namespace AdCodicem.Pdf.Documents;
 /// A byte range is well formed when it is pairs of non-negative integers, ascending, not overlapping, starting at 0 and
 /// inside the file, leaving one gap that holds exactly the signature's own <c>/Contents</c> string, from its <c>&lt;</c>
 /// to its <c>&gt;</c>, hexadecimal digits alone between them, in a signature dictionary written in the file's own bytes —
-/// not in an object stream — that lies inside the bytes covered.
+/// not in an object stream. A well-formed range that leaves out more, its dictionary's end included, is
+/// <see cref="Partial"/>.
 /// </remarks>
 public enum PdfSignatureCoverage
 {
@@ -34,8 +35,8 @@ public enum PdfSignatureCoverage
     /// <summary>
     /// The byte range or the gap it leaves is not what the specification requires — not pairs of non-negative integers,
     /// overlapping or descending, not starting at 0, past the end of the file, a gap that is not exactly this signature's
-    /// <c>/Contents</c> —, or the signature dictionary cannot exclude its own <c>/Contents</c>: written direct in its field,
-    /// or held in an object stream.
+    /// <c>/Contents</c> —, or the signature dictionary cannot exclude its own <c>/Contents</c>: held in an object stream, or
+    /// written direct where no key leads to it from an object of the file's own — in a field itself written direct.
     /// </summary>
     Malformed,
 

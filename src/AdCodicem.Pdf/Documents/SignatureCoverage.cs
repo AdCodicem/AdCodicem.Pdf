@@ -9,8 +9,10 @@ namespace AdCodicem.Pdf.Documents;
 /// <remarks>
 /// Every value of the range is weighed against the file's length before it is used, and none sizes anything: the range is
 /// read once, as long as the parser admitted it. The checks run from what makes the range meaningless to what places it:
-/// a range that is absent, a placeholder, or not what the specification requires; a dictionary whose <c>/Contents</c> cannot
-/// be told apart; a gap that is not exactly that <c>/Contents</c>; then where the covered bytes end against the revisions.
+/// a range that is absent or a placeholder, a dictionary with no bytes of its own, a <c>/Contents</c> of zeros; a range
+/// that is not what the specification requires; a dictionary whose <c>/Contents</c> cannot be told apart, or that runs past
+/// what the reader reads of one object; a gap that is not exactly that <c>/Contents</c>; then where the covered bytes end
+/// against the revisions.
 /// </remarks>
 internal static class SignatureCoverage
 {
@@ -59,23 +61,25 @@ internal static class SignatureCoverage
             return PdfSignatureCoverage.Malformed;
         }
 
+        // A /Contents of zeros is a placeholder whatever its range says: a tool that reserves room may write any range.
+        if (bytes.Status == SignatureBytesStatus.Located && bytes.AllZero)
+        {
+            return PdfSignatureCoverage.Placeholder;
+        }
+
+        if (!IsWellFormed(ranges, source.Length))
+        {
+            return PdfSignatureCoverage.Malformed;
+        }
+
         switch (bytes.Status)
         {
             case SignatureBytesStatus.Cut:
                 return PdfSignatureCoverage.Undecidable;
-            case SignatureBytesStatus.Located when bytes.AllZero:
-                return PdfSignatureCoverage.Placeholder;
             case SignatureBytesStatus.Located when bytes.Digits > 0 && bytes.Digits % 2 == 0:
                 break;
             default:
                 return PdfSignatureCoverage.Malformed;
-        }
-
-        var length = source.Length;
-
-        if (!IsWellFormed(ranges, length))
-        {
-            return PdfSignatureCoverage.Malformed;
         }
 
         var (gaps, contentsGap) = CountGaps(ranges, bytes.Contents);
@@ -96,9 +100,17 @@ internal static class SignatureCoverage
         return Place(covered, source, revisions, out revision);
     }
 
-    /// <summary>Whether every integer of the range is 0, the placeholder pyHanko and others write before they sign.</summary>
+    /// <summary>
+    /// Whether the range is two pairs or more of zeros, the placeholder pyHanko and others write before they sign; an empty
+    /// range, or one of fewer integers, is no placeholder but malformed.
+    /// </summary>
     private static bool IsAllZero(ReadOnlySpan<long> ranges)
     {
+        if (ranges.Length < 4)
+        {
+            return false;
+        }
+
         foreach (var value in ranges)
         {
             if (value != 0)
@@ -225,10 +237,13 @@ internal static class SignatureCoverage
 /// <summary>Where a signature dictionary is written.</summary>
 internal enum SignaturePlace : byte
 {
-    /// <summary>In the file's own bytes, an indirect object of its own.</summary>
+    /// <summary>
+    /// In the file's own bytes: an indirect object of its own, or written direct in one — a field's <c>/V</c>, an entry of
+    /// <c>/Perms</c> — that keys lead to.
+    /// </summary>
     InFile,
 
-    /// <summary>Direct, inside the field or the <c>/Perms</c> that holds it.</summary>
+    /// <summary>Written direct where no key leads to it from an object of the file's own: no bytes of its own to lex.</summary>
     Direct,
 
     /// <summary>In an object stream, compressed with others.</summary>

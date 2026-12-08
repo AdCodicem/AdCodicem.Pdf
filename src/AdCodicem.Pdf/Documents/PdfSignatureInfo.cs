@@ -10,8 +10,7 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// A description, never a verdict: it says what a signature <em>covers</em>, never whether it is <em>valid</em>. Whether the
 /// covered bytes were signed by a key, and whether that key is trusted, is a matter of cryptography, which the core leaves to
-/// <c>AdCodicem.Pdf.Signing</c> (ADR 41). It is computed once, when the signatures are listed, and reads nothing afterward,
-/// but for <see cref="FieldName"/>, made from what was read when first asked.
+/// <c>AdCodicem.Pdf.Signing</c> (ADR 41). It is computed once, when the signatures are listed, and reads nothing afterward.
 /// </para>
 /// <para>
 /// An encrypted document's text strings are ciphertext until they are decrypted: its <see cref="FieldName"/> and
@@ -21,11 +20,7 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfSignatureInfo
 {
-    /// <summary>What <see cref="_fieldName"/> holds until the name is made: an instance no name made is.</summary>
-    private static readonly string Unmade = new('\uFFFF', 1);
-
     private readonly FieldNameLink? _name;
-    private string? _fieldName;
 
     internal PdfSignatureInfo(
         FieldNameLink? name,
@@ -40,7 +35,6 @@ public sealed class PdfSignatureInfo
         PdfObjectId? id)
     {
         _name = name;
-        _fieldName = name is null ? null : Unmade;
         Kind = kind;
         Filter = filter;
         SubFilter = subFilter;
@@ -57,22 +51,8 @@ public sealed class PdfSignatureInfo
     /// field tree down, joined by periods (ISO 32000-2, 12.7.4.2) —, or null: a signature <c>/Perms</c> alone names, a field
     /// with no name, or an encrypted document.
     /// </summary>
-    public string? FieldName
-    {
-        get
-        {
-            // Made from what was read when the signatures were listed; a race makes the same string twice.
-            var name = Volatile.Read(ref _fieldName);
-
-            if (ReferenceEquals(name, Unmade))
-            {
-                name = _name!.ToQualifiedName();
-                Volatile.Write(ref _fieldName, name);
-            }
-
-            return name;
-        }
-    }
+    /// <remarks>Made each time it is asked, from what was read when the signatures were listed: a name costs the depth of its field.</remarks>
+    public string? FieldName => _name?.ToQualifiedName();
 
     /// <summary>Gets what the signature is for.</summary>
     public PdfSignatureKind Kind { get; }
@@ -102,7 +82,8 @@ public sealed class PdfSignatureInfo
     /// <summary>
     /// Gets where the dictionary's <c>/Contents</c> string lies in the file, from its <c>&lt;</c> to its <c>&gt;</c>, found
     /// by lexing the dictionary's own bytes; null when it is not a hexadecimal string the dictionary holds once, or the
-    /// dictionary has no bytes of its own — written direct, or in an object stream.
+    /// dictionary has no bytes of its own to lex — in an object stream, or written direct in a field itself written direct. A
+    /// dictionary written direct in a field's <c>/V</c> or in an entry of <c>/Perms</c> is lexed in the object that holds it.
     /// </summary>
     public PdfFileRange? Contents { get; }
 

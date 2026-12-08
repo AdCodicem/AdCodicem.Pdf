@@ -1,5 +1,6 @@
 using System.Text;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.TestSupport;
 
 namespace AdCodicem.Pdf.Tests;
@@ -113,6 +114,7 @@ public sealed class SignatureCoverageTests
     [Theory]
     [InlineData("[0 /********** /********** /**********]")]
     [InlineData("[0 0 0 0]")]
+    [InlineData("[0 0 0 0 0 0]")]
     [InlineData("[0000000000 0000000000 0000000000 0000000000]")]
     public void A_range_of_names_or_zeros_is_a_placeholder(string range)
     {
@@ -147,6 +149,8 @@ public sealed class SignatureCoverageTests
     [InlineData("[0 10 (20) 30]", "a string")]
     [InlineData("7 0 R", "an indirect range")]
     [InlineData("<< >>", "no array")]
+    [InlineData("[]", "an empty array")]
+    [InlineData("[0 0]", "a single pair of zeros")]
     public void A_range_that_is_not_what_the_specification_requires_is_malformed(string range, string because)
     {
         var bytes = SignedFiles.Builder()
@@ -270,15 +274,48 @@ public sealed class SignatureCoverageTests
         signature.Contents.Should().BeNull();
     }
 
-    [Fact]
-    public void A_dictionary_written_direct_in_its_field_is_malformed()
+    [Theory]
+    [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (Signature1) /V DICT >>", PdfSignatureKind.Approval)]
+    [InlineData("/Perms << /UR3 DICT >>", "<< >>", PdfSignatureKind.UsageRights)]
+    [InlineData("/Perms 6 0 R", "<< >>", PdfSignatureKind.UsageRights)]
+    public void A_dictionary_written_direct_is_lexed_in_the_object_that_holds_it(string catalogEntries, string field, PdfSignatureKind kind)
     {
-        var bytes = SignedFiles.Builder(field: "<< /FT /Sig /T (Signature1) /V << /Type /Sig /ByteRange [0 10 20 30] /Contents <3082ABCD> >> >>").BuildClassic(1);
+        // A field's own /V, or an entry of /Perms in the catalog or in a /Perms of its own: LiveCycle writes a /UR3 so.
+        var dictionary = SignedFiles.Dictionary();
+        var bytes = SignedFiles.Builder(catalogEntries.Replace("DICT", dictionary, StringComparison.Ordinal), field.Replace("DICT", dictionary, StringComparison.Ordinal))
+            .WithObject(6, $"<< /UR3 {dictionary} >>")
+            .BuildClassic(1);
+        var patched = SignedFiles.Cover(bytes, bytes.Length);
 
-        var signature = Single(bytes, bytes.Length);
+        var signature = Single(patched, patched.Length);
+
+        signature.Kind.Should().Be(kind);
+        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeFile);
+        signature.Contents!.Value.Offset.Should().Be(SignedFiles.ContentsOf(patched).Start);
+    }
+
+    [Fact]
+    public void A_dictionary_written_direct_in_a_field_written_direct_has_no_bytes_to_lex_and_is_malformed()
+    {
+        var bytes = SignedFiles.Builder(field: $"<< /T (Parent) /Kids [<< /FT /Sig /T (Signature1) /V {SignedFiles.Dictionary()} >>] >>").BuildClassic(1);
+        var patched = SignedFiles.Cover(bytes, bytes.Length);
+
+        var signature = Single(patched, patched.Length);
 
         signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
         signature.Contents.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("/V 7 0 R", "a value that is no dictionary")]
+    [InlineData("/W << >>", "no such key")]
+    [InlineData("/V [<< >>]", "an array")]
+    public void A_key_path_that_leads_to_no_dictionary_is_not_found(string entries, string because)
+    {
+        var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n<< /T (x) /Kids [<< /V << >> >>] {entries} /U 3 0 R >>\nendobj\n");
+
+        SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue)
+            .Status.Should().Be(SignatureBytesStatus.NotFound, because);
     }
 
     [Fact]
@@ -330,6 +367,60 @@ public sealed class SignatureCoverageTests
 
         signature.Coverage.Should().Be(PdfSignatureCoverage.WholeFile, because);
         signature.Contents!.Value.Offset.Should().Be(SignedFiles.ContentsOf(patched).Start, because);
+    }
+
+    [Fact]
+    public void A_contents_key_written_with_escapes_is_the_key_the_parser_reads()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange {SignedFiles.RangeSlot} /Con#74ents <3082ABCD> >>").BuildClassic(1);
+        var text = Encoding.Latin1.GetString(bytes);
+        var start = text.IndexOf("<3082ABCD>", StringComparison.Ordinal);
+        var patched = SignedFiles.Patch(bytes, 0, start, start + 10, bytes.Length - start - 10);
+
+        Single(patched, patched.Length).Coverage.Should().Be(PdfSignatureCoverage.WholeFile);
+    }
+
+    [Theory]
+    [InlineData("/Con#7", "an escape cut short")]
+    [InlineData("/Contents#20", "a key one byte longer")]
+    [InlineData("/Cont", "a key shorter")]
+    [InlineData("/Contentz", "another letter")]
+    [InlineData("/Con#7Aents", "another escaped letter")]
+    public void A_key_that_decodes_to_another_name_is_not_contents(string key, string because)
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 10 20 30] {key} <3082ABCD> >>").BuildClassic(1);
+
+        Single(bytes, bytes.Length).Contents.Should().BeNull(because);
+    }
+
+    [Fact]
+    public void A_dictionary_the_parser_closes_at_endobj_is_not_lexed_past_its_object()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 10 20 30] /Contents <3082ABCD> /X [").BuildClassic(1);
+        var position = Encoding.Latin1.GetString(bytes).IndexOf("5 0 obj", StringComparison.Ordinal);
+        using var document = PdfDocument.Open(bytes);
+
+        SignatureBytes.Locate(document.Source, position, new Objects.PdfObjectId(5, 0), int.MaxValue).Status.Should().Be(SignatureBytesStatus.NotFound);
+    }
+
+    [Theory]
+    [InlineData(">>", 1)]
+    [InlineData("6 0 R", 1)]
+    [InlineData("6 0 R", 2)]
+    [InlineData("6 0 R", 3)]
+    [InlineData("6 0 R", 4)]
+    public void A_token_the_first_windows_edge_splits_grows_the_window(string target, int split)
+    {
+        // The dictionary's closing '>>', or a reference before it, straddles the first window's edge by split bytes.
+        static string Body(int padding) => $"5 0 obj\n<< /Type /Sig /Contents <3082ABCD> /Pad ({new string('x', padding)}) /Cert 6 0 R >>\nendobj\n";
+        var at = target == ">>" ? Body(0).LastIndexOf(">>", StringComparison.Ordinal) : Body(0).IndexOf("6 0 R", StringComparison.Ordinal);
+        var body = Body(SignatureBytes.InitialWindow - at - split);
+        byte[] bytes = [.. Encoding.ASCII.GetBytes(body), .. new byte[SignatureBytes.InitialWindow]];
+
+        var found = SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(5, 0), int.MaxValue);
+
+        found.Status.Should().Be(SignatureBytesStatus.Located);
+        found.Contents.Length.Should().Be(10);
     }
 
     private static PdfSignatureInfo Single(byte[] bytes, params long[] ends)

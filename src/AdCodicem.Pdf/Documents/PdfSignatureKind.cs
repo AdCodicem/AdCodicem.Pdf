@@ -21,7 +21,7 @@ public enum PdfSignatureKind
     DocumentTimestamp,
 
     /// <summary>
-    /// A usage-rights signature: the one <c>/Perms /UR3</c> names, or <c>/UR</c> in a file written for PDF 1.5
+    /// A usage-rights signature: the one <c>/Perms /UR3</c> names, or <c>/UR</c>, the key of PDF 1.5
     /// (ISO 32000-1, 12.8.2.3).
     /// </summary>
     UsageRights,

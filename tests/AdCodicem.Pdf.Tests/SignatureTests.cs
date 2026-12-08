@@ -27,7 +27,6 @@ public sealed class SignatureTests
         var signature = document.GetSignatures().Should().ContainSingle().Subject;
 
         signature.FieldName.Should().Be("Form.Signatures.Signature1", "/FT is inherited from three levels up, and the widget adds no name");
-        signature.FieldName.Should().BeSameAs(signature.FieldName, "the name is made once");
         signature.Kind.Should().Be(PdfSignatureKind.Approval);
         signature.Filter.Should().Be("Adobe.PPKLite");
         signature.SubFilter.Should().Be("adbe.pkcs7.detached");
@@ -141,11 +140,48 @@ public sealed class SignatureTests
         second.Set(PdfName.Get("FT"), PdfName.Get("Sig"));
         second.Set(PdfName.Get("V"), shared);
         catalog.GetDictionary(PdfName.Get("AcroForm"))!.GetArray(PdfName.Get("Fields"))!.Add(second);
+        var sink = new CollectingSink();
 
-        var found = SignatureFinder.Search(catalog, monitor: null);
+        SignatureFinder.Search(catalog, sink, monitor: null).Should().Be(3);
 
-        found.Should().ContainSingle().Which.Value.Should().BeSameAs(shared);
-        found[0].Describe().Should().Be("a signature field written direct");
+        sink.Found.Should().ContainSingle().Which.Dictionary.Should().BeSameAs(shared);
+        sink.Found[0].Signature.Describe().Should().Be("a signature field written direct");
+        sink.Found[0].Signature.Reference.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("<< /Parent 6 0 R /FT /Sig /T (Kid) /V null >>")]
+    [InlineData("<< /Parent 6 0 R /FT /Sig /T (Kid) /V 12 0 R >>")]
+    public void A_null_value_or_one_naming_nothing_is_no_value_and_leaves_the_parents_in_force(string kid)
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [6 0 R] >>", kid)
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /T (Parent) /V 5 0 R /Kids [4 0 R] >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Parent.Kid");
+        SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 4 0 R");
+    }
+
+    [Fact]
+    public void A_cycle_of_two_fields_is_walked_and_each_node_entered_three_times_at_most()
+    {
+        // Each field lists the other as its kid, and both are reached from /Fields: a cycle through indirect arrays of kids.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [6 0 R 7 0 R 6 0 R] >>", "<< >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /T (A) /Kids 8 0 R >>")
+            .WithObject(7, "<< /T (B) /FT /Sig /Kids 9 0 R >>")
+            .WithObject(8, "[7 0 R]")
+            .WithObject(9, "[6 0 R << /T (C) /V 5 0 R >>]")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+        var sink = new CollectingSink();
+
+        var entered = SignatureFinder.Search(document.Catalog, sink, monitor: null);
+
+        sink.Found.Should().ContainSingle();
+        entered.Should().BeLessThanOrEqualTo(3 * 6, "six nodes — /Fields, two fields, two arrays, a direct kid —, each entered three times at most");
     }
 
     [Fact]
@@ -197,7 +233,7 @@ public sealed class SignatureTests
         using var document = PdfDocument.Open(SignedFiles.Builder(catalogEntries: string.Empty).BuildClassic(1));
 
         document.GetSignatures().Should().BeEmpty();
-        SignatureFinder.Search(null, monitor: null).Should().BeEmpty();
+        SignatureFinder.Search(null, new CollectingSink(), monitor: null).Should().Be(0);
     }
 
     [Fact]
@@ -249,8 +285,7 @@ public sealed class SignatureTests
 
         reports.Should().HaveCountGreaterThanOrEqualTo(2);
         reports[0].Should().Be(new PdfProgress(PdfProgressStage.Enumerating, 0, -1));
-        reports[^1].Stage.Should().Be(PdfProgressStage.Enumerating);
-        reports[^1].Total.Should().Be(reports[^1].Completed);
+        reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Enumerating, 2, 2), "the stage ends with the nodes entered: /Fields and its field");
 
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
@@ -301,11 +336,27 @@ public sealed class SignatureTests
     }
 
     [Fact]
-    public void A_name_that_no_link_holds_as_text_is_null()
+    public void A_qualified_name_joins_every_partial_name_an_empty_one_included()
     {
-        new FieldNameLink(PdfName.Get("NotText"), new FieldNameLink(null, null)).ToQualifiedName().Should().BeNull();
-        new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("b")), new FieldNameLink(PdfInteger.Create(1), new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("a")), null)))
-            .ToQualifiedName().Should().Be("a.b");
+        static PdfString Text(string value) => new(Encoding.ASCII.GetBytes(value));
+
+        new FieldNameLink(null, new FieldNameLink(null, null)).ToQualifiedName().Should().BeNull();
+        new FieldNameLink(Text("b"), new FieldNameLink(null, new FieldNameLink(Text("a"), null))).ToQualifiedName().Should().Be("a.b");
+        new FieldNameLink(Text("sig"), new FieldNameLink(Text(string.Empty), null)).ToQualifiedName().Should().Be(".sig");
+        new FieldNameLink(Text("x"), new FieldNameLink(Text(string.Empty), new FieldNameLink(Text(string.Empty), null))).ToQualifiedName().Should().Be("..x");
+    }
+
+    [Fact]
+    public void A_partial_name_that_is_no_string_names_nothing()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [6 0 R] >>", "<< /Parent 6 0 R /FT /Sig /T 7 0 R /V 5 0 R >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /T /Name /Kids [4 0 R] >>")
+            .WithObject(7, "(Kid)")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Kid");
     }
 
     private static PdfDictionary Field(PdfDictionary value, string name)
@@ -323,6 +374,14 @@ public sealed class SignatureTests
 
     private static string Describe(IReadOnlyList<PdfSignatureInfo> signatures) =>
         string.Join("; ", signatures.Select(signature => $"{signature.FieldName} {signature.Kind} {signature.Coverage} {string.Join(',', signature.ByteRange)} {signature.Contents}"));
+
+    /// <summary>A sink that keeps what it is handed.</summary>
+    private sealed class CollectingSink : SignatureSink
+    {
+        public List<(FoundSignature Signature, PdfDictionary Dictionary)> Found { get; } = [];
+
+        public override void Take(FoundSignature signature, PdfDictionary dictionary) => Found.Add((signature, dictionary));
+    }
 
     /// <summary>A reporter that reports on the caller's thread, as <see cref="Progress{T}"/> does not.</summary>
     private sealed class SynchronousProgress(Action<PdfProgress> report) : IProgress<PdfProgress>

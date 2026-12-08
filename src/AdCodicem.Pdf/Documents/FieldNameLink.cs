@@ -1,4 +1,3 @@
-using System.Text;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -8,26 +7,26 @@ namespace AdCodicem.Pdf.Documents;
 /// met it, whose text is made only when asked.
 /// </summary>
 /// <remarks>
-/// A tree as deep as the file allows gives a link per field, never a string per field: each name made costs the depth it
-/// is at, and only the names asked for are made.
+/// A tree as deep as the file allows gives a link per entry of a field, never a string per field: each name made costs the
+/// depth it is at, and is made each time it is asked, never kept.
 /// </remarks>
-/// <param name="partial">The field's <c>/T</c>, resolved; anything but a string names nothing.</param>
+/// <param name="partial">The field's <c>/T</c>, when it is a string; null otherwise.</param>
 /// <param name="parent">The link of the nearest field above it with a <c>/T</c>, or null.</param>
-internal sealed class FieldNameLink(PdfObject? partial, FieldNameLink? parent)
+internal sealed class FieldNameLink(PdfString? partial, FieldNameLink? parent)
 {
     /// <summary>
-    /// Makes the fully qualified name: the partial names from the root down, joined by periods (ISO 32000-1, 12.7.3.2); null
-    /// when no link holds a string.
+    /// Makes the fully qualified name: the partial names from the root down, joined by periods, an empty one included
+    /// (ISO 32000-1, 12.7.3.2); null when no link holds a string.
     /// </summary>
     public string? ToQualifiedName()
     {
-        var parts = new Stack<string>();
+        var parts = new List<string>();
 
         for (var link = this; link is not null; link = link.Parent)
         {
-            if (link.Partial is PdfString text)
+            if (link.Partial is { } text)
             {
-                parts.Push(text.ToText());
+                parts.Add(text.ToText());
             }
         }
 
@@ -36,17 +35,11 @@ internal sealed class FieldNameLink(PdfObject? partial, FieldNameLink? parent)
             return null;
         }
 
-        var name = new StringBuilder();
-
-        while (parts.TryPop(out var part))
-        {
-            name.Append(name.Length == 0 ? string.Empty : ".").Append(part);
-        }
-
-        return name.ToString();
+        parts.Reverse();
+        return string.Join('.', parts);
     }
 
-    private PdfObject? Partial => partial;
+    private PdfString? Partial => partial;
 
     private FieldNameLink? Parent => parent;
 }

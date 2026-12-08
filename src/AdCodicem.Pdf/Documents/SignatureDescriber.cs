@@ -24,37 +24,30 @@ internal static class SignatureDescriber
     /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="revisions">Where each revision of its file ends.</param>
-    public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions)
+    /// <param name="nodes">The nodes of the field tree entered.</param>
+    public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions, out long nodes)
     {
-        var reader = document.Reader;
-        var found = SignatureFinder.Search(document.Catalog, reader);
-        var described = new List<PdfSignatureInfo>(found.Count);
-
-        foreach (var signature in found)
-        {
-            if (signature.InField || signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights)
-            {
-                reader.Monitor.Check();
-                described.Add(DescribeOne(reader, signature, revisions));
-            }
-        }
-
-        return described;
+        var sink = new DescribingSink(document.Reader, revisions);
+        nodes = SignatureFinder.Search(document.Catalog, sink, document.Reader, document.Trailer.GetRaw(PdfName.Root) as PdfReference);
+        return sink.Described;
     }
 
-    private static PdfSignatureInfo DescribeOne(PdfFileReader reader, FoundSignature signature, RevisionBoundaries revisions)
+    /// <inheritdoc cref="Describe(PdfDocument, RevisionBoundaries, out long)"/>
+    public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions) => Describe(document, revisions, out _);
+
+    private static PdfSignatureInfo DescribeOne(PdfFileReader reader, FoundSignature signature, PdfDictionary dictionary, RevisionBoundaries revisions)
     {
-        var dictionary = (PdfDictionary)signature.Value.Resolve();
         var encrypted = reader.IsEncrypted;
         var filter = dictionary.GetName(PdfName.Filter)?.Value;
         var subFilter = dictionary.GetName(SubFilter);
         var kind = KindOf(signature, dictionary, subFilter);
         var signingTime = encrypted ? null : dictionary.GetText(SigningTime);
         var form = ReadRange(dictionary.GetRaw(ByteRange), out var ranges);
-        var place = PlaceOf(reader, signature.Value, out var position);
-        var id = (signature.Value as PdfReference)?.Id;
+        var id = signature.Reference?.Id;
+        var written = signature.Reference ?? signature.Container;
+        var place = PlaceOf(reader, written, out var position);
         var bytes = place == SignaturePlace.InFile
-            ? SignatureBytes.Locate(reader.Source, position, id!.Value, reader.Guard.Bound(PdfLimit.Object))
+            ? SignatureBytes.Locate(reader.Source, position, written!.Id, signature.Path, reader.Guard.Bound(PdfLimit.Object))
             : default;
         var coverage = SignatureCoverage.Decide(
             form, ranges, place, bytes, signature.IsLegacyUsageRights && kind == PdfSignatureKind.UsageRights, reader.Source, revisions, out var revision);
@@ -71,6 +64,7 @@ internal static class SignatureDescriber
             revision,
             id);
     }
+
 
     /// <summary>
     /// The kind of a signature: a certification when <c>/Perms /DocMDP</c> names it, usage rights when <c>/Perms /UR3</c> or
@@ -146,15 +140,15 @@ internal static class SignatureDescriber
     }
 
     /// <summary>
-    /// Where the signature dictionary is written: in the file at <paramref name="position"/>, the header's offset added, when
-    /// the index places it there; in an object stream; or direct — which a dictionary the index does not place at all is
-    /// taken as, having no bytes of its own to lex.
+    /// Where the object that holds the signature dictionary — the dictionary itself, or the object it is written direct in —
+    /// is written: in the file at <paramref name="position"/>, the header's offset added, when the index places it there; in
+    /// an object stream; or nowhere to lex — no such object, or one the index does not place.
     /// </summary>
-    private static SignaturePlace PlaceOf(PdfFileReader reader, PdfObject value, out long position)
+    private static SignaturePlace PlaceOf(PdfFileReader reader, PdfReference? reference, out long position)
     {
         position = -1;
 
-        if (value is not PdfReference reference || !reader.Index.TryGet(reference.Id.Number, out var entry))
+        if (reference is null || !reader.Index.TryGet(reference.Id.Number, out var entry))
         {
             return SignaturePlace.Direct;
         }
@@ -168,6 +162,21 @@ internal static class SignatureDescriber
                 return SignaturePlace.InObjectStream;
             default:
                 return SignaturePlace.Direct;
+        }
+    }
+
+    /// <summary>The sink that describes each signature as it is found.</summary>
+    private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink
+    {
+        public List<PdfSignatureInfo> Described { get; } = [];
+
+        public override void Take(FoundSignature signature, PdfDictionary dictionary)
+        {
+            if (signature.InField || signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights)
+            {
+                reader.Monitor.Check();
+                Described.Add(DescribeOne(reader, signature, dictionary, revisions));
+            }
         }
     }
 }
