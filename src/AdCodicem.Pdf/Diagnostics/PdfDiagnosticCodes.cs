@@ -718,7 +718,8 @@ public static class PdfDiagnosticCodes
     /// no entry (7.3.7), and wrote a reference to an object whose value is null, one for each object named, where an array or an object's
     /// value held one. A direct <c>null</c> would mean the same, but some readers take one where a kid or a content stream
     /// belongs for an error, where the file's reference drew a warning. The message gives their count and the first object
-    /// named. Warning, reported once a save.
+    /// named. An incremental update reports it too, for a reference the caller built with no source, which it leaves out of a
+    /// dictionary alike but writes as a direct <c>null</c> elsewhere (#657). Warning, reported once a save.
     /// </summary>
     public const string WriteDanglingReference = "write.dangling-reference";
 

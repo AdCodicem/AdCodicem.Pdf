@@ -19,8 +19,8 @@ namespace AdCodicem.Pdf.Documents;
 /// when their turn comes, whatever its cache let go of. References are met depth first, in dictionary and array order,
 /// within each object. Nothing is changed that the caller did not change, but for what a rewrite must: a catalog
 /// <c>/Version</c> lower than the header written is removed (#240), and a reference to nothing is left out of the dictionary
-/// that holds it, as an entry whose value is null is no entry (ISO 32000-1, 7.3.7), or written <c>null</c> where an array
-/// or an object's value holds it.
+/// that holds it, as an entry whose value is null is no entry (ISO 32000-1, 7.3.7), or written as a reference to an object
+/// whose value is null where an array or an object's value holds it.
 /// </para>
 /// <para>
 /// A stream's data is copied through one pooled buffer of <see cref="CopyBufferLength"/> bytes, under the length the reader took
@@ -654,7 +654,10 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         return true;
     }
 
-    /// <summary>The input's permanent identifier, the first element of its <c>/ID</c>, or nothing.</summary>
+    /// <summary>
+    /// The input's permanent identifier, the first element of its <c>/ID</c>, or nothing — an empty element too, which counts
+    /// as none, as <see cref="PdfDocumentId"/> refuses one.
+    /// </summary>
     internal static ReadOnlyMemory<byte> FirstIdentifier(PdfDictionary trailer) =>
         trailer.Get(PdfName.ID) is PdfArray { Count: > 0 } id && id[0].Resolved() is PdfString { Bytes.Length: > 0 } first
             ? first.Bytes
