@@ -177,7 +177,7 @@ public sealed class ReentryTests
     [Fact]
     public async Task A_document_whose_asynchronous_save_has_not_completed_refuses_a_read_and_its_save_reads_on()
     {
-        using var document = PdfDocument.Open(Minimal());
+        using var document = PdfDocument.Open(ManyPages());
         var before = Saved(document);
         var page = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject.GetDictionary(PdfName.Pages)!.GetRaw(PdfName.Get("Kids"));
         using var numbers = document.ObjectNumbers.GetEnumerator();
@@ -211,19 +211,32 @@ public sealed class ReentryTests
     }
 
     [Fact]
-    public async Task A_document_disposed_while_its_asynchronous_save_has_not_completed_does_not_throw_and_the_save_fails()
+    public async Task An_asynchronous_save_reads_on_after_its_waits_whatever_flows_and_its_stream_reads_only_before_waiting()
     {
-        // Pages enough that the save reads on past the output's first write, where it waits.
-        var builder = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, 200).Select(number => $"{number} 0 R"))}] /Count 200 >>");
+        using var document = PdfDocument.Open(ManyPages());
+        var before = Saved(document);
+        var output = new ReadingStream(document);
+        Task saving;
 
-        for (var number = 3; number < 203; number++)
+        // The caller's execution context does not flow into the save's continuations: the save's own reads are its own all
+        // the same.
+        using (ExecutionContext.SuppressFlow())
         {
-            builder.WithObject(number, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate 90 /UserUnit 1.5 /Padding ({new string('x', 1000)}) >>");
+            saving = document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken).AsTask();
         }
 
-        var document = PdfDocument.Open(builder.BuildClassic(1));
+        await saving;
+
+        output.ToArray().Should().Equal(before);
+        output.Waits.Should().BeGreaterThan(1);
+        output.BeforeWaiting.Should().BeNull();
+        output.WhileWaiting.Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
+    }
+
+    [Fact]
+    public async Task A_document_disposed_while_its_asynchronous_save_has_not_completed_does_not_throw_and_the_save_fails()
+    {
+        var document = PdfDocument.Open(ManyPages());
         var output = new GatedStream();
 
         var saving = document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken);
@@ -329,6 +342,21 @@ public sealed class ReentryTests
         save.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a read of the document");
         change.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a read of the document");
         document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance, "the refused addition was not recorded");
+    }
+
+    /// <summary>Pages enough that a save reads on past the output's first write, where a gated stream makes it wait.</summary>
+    private static byte[] ManyPages()
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, 200).Select(number => $"{number} 0 R"))}] /Count 200 >>");
+
+        for (var number = 3; number < 203; number++)
+        {
+            builder.WithObject(number, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Padding ({new string('x', 1000)}) >>");
+        }
+
+        return builder.BuildClassic(1);
     }
 
     private static byte[] Minimal() => new TestPdfBuilder()
@@ -472,6 +500,28 @@ public sealed class ReentryTests
         {
             _ = _reached.TrySetResult();
             return _gate.Task;
+        }
+    }
+
+    /// <summary>
+    /// A stream whose every asynchronous write reads the document before it waits, and again once it waits, and completes
+    /// later.
+    /// </summary>
+    private sealed class ReadingStream(PdfDocument document) : MemoryStream
+    {
+        public int Waits { get; private set; }
+
+        public Exception? BeforeWaiting { get; private set; }
+
+        public Exception? WhileWaiting { get; private set; }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            BeforeWaiting ??= Catch(() => _ = document.GetObject(3));
+            Waits++;
+            await Task.Yield();
+            WhileWaiting ??= Catch(() => _ = document.GetObject(3));
+            await base.WriteAsync(buffer, cancellationToken);
         }
     }
 

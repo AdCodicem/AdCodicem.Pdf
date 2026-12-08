@@ -488,7 +488,7 @@ public sealed class SaveCancellationTests
     }
 
     [Fact]
-    public void Two_spellings_name_one_file_when_the_file_system_stores_one_name_for_both()
+    public void Two_spellings_name_two_files_where_a_directory_lists_both_or_only_one_finds_a_file()
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -499,24 +499,57 @@ public sealed class SaveCancellationTests
 
         try
         {
-            var stored = Path.Combine(directory.FullName, "A.pdf");
+            var upper = Path.Combine(directory.FullName, "A.pdf");
             var lower = Path.Combine(directory.FullName, "a.pdf");
-            File.WriteAllBytes(stored, []);
+            File.WriteAllBytes(upper, []);
 
-            PdfDocument.NamesSameFile(stored, stored).Should().BeTrue();
-            PdfDocument.NamesSameFile(stored, Path.Combine(directory.FullName, "B.pdf")).Should().BeFalse();
+            PdfDocument.NamesSameFile(upper, upper).Should().BeTrue();
+            PdfDocument.NamesSameFile(upper, Path.Combine(directory.FullName, "B.pdf")).Should().BeFalse();
 
-            // No file is stored as a.pdf: a volume that ignores case would have found A.pdf for it, as the walk does when
-            // A.pdf is the one name that differs by case alone; and no file under the other spelling is another file.
-            PdfDocument.NamesSameFile(lower, stored).Should().BeTrue();
-            PdfDocument.NamesSameFile(stored, lower).Should().BeFalse();
+            // One spelling finds no file: the target is not there, or the source went since it was opened.
+            PdfDocument.NamesSameFile(upper, lower).Should().BeFalse();
+            PdfDocument.NamesSameFile(lower, upper).Should().BeFalse();
 
-            // Two names differ from a.pdf by case alone, and neither is it: the walk cannot tell which a volume would find.
-            File.WriteAllBytes(Path.Combine(directory.FullName, "a.PDF"), []);
-            PdfDocument.NamesSameFile(lower, stored).Should().BeFalse();
+            // Both there, and the directory lists both: two files. A directory named otherwise by case alone, the same.
+            File.WriteAllBytes(lower, []);
+            PdfDocument.NamesSameFile(lower, upper).Should().BeFalse();
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "D"));
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "d"));
+            File.WriteAllBytes(Path.Combine(directory.FullName, "D", "x.pdf"), []);
+            File.WriteAllBytes(Path.Combine(directory.FullName, "d", "x.pdf"), []);
+            PdfDocument.NamesSameFile(Path.Combine(directory.FullName, "d", "x.pdf"), Path.Combine(directory.FullName, "D", "x.pdf")).Should().BeFalse();
         }
         finally
         {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Two_spellings_in_a_directory_that_cannot_be_listed_are_taken_for_one_file()
+    {
+        // Root lists any directory; a runner's user cannot list one it may only pass through.
+        if (!OperatingSystem.IsLinux() || Environment.UserName == "root")
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory();
+        var hidden = Path.Combine(directory.FullName, "hidden");
+
+        try
+        {
+            Directory.CreateDirectory(hidden);
+            File.WriteAllBytes(Path.Combine(hidden, "a.pdf"), []);
+            File.WriteAllBytes(Path.Combine(hidden, "A.pdf"), []);
+            File.SetUnixFileMode(hidden, UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+
+            // Not shown to be two files, the path is refused: a refusal costs another name, a wrong save the file read.
+            PdfDocument.NamesSameFile(Path.Combine(hidden, "a.pdf"), Path.Combine(hidden, "A.pdf")).Should().BeTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(hidden, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             directory.Delete(recursive: true);
         }
     }

@@ -123,8 +123,9 @@ public sealed partial class PdfDocument
     /// a time, then its revision whole. Reading the document stays synchronous, as
     /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are
     /// refused at the call, before the task is returned. Until the task completes, the document is neither changed nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
-    /// <see cref="InvalidOperationException"/>, the save's own callbacks excepted —, and disposing it closes what the save reads,
-    /// which then fails (<see cref="Dispose"/>): await the task first.
+    /// <see cref="InvalidOperationException"/> while the save waits on a write, the save's own reads and its callbacks' before
+    /// a write waits excepted —, and disposing it closes what the save reads, which then fails at its next read
+    /// (<see cref="Dispose"/>): await the task first.
     /// </remarks>
     /// <param name="output">The stream to write to.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
@@ -231,7 +232,7 @@ public sealed partial class PdfDocument
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
     /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open — spelled alike, or by case alone
-    /// otherwise where the file system resolves both spellings to the same file; a link is not seen —;
+    /// on a volume that ignores case, which the file system is asked, not guessed by OS; a link is not seen —;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
@@ -290,8 +291,9 @@ public sealed partial class PdfDocument
     /// a path that names the file the document reads and a save started while another operation runs on it are refused at the
     /// call, before the task is returned. Until the task completes, the document is neither changed
     /// nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
-    /// <see cref="InvalidOperationException"/>, the save's own callbacks excepted —, and disposing it closes what the save reads,
-    /// which then fails (<see cref="Dispose"/>): await the task first.
+    /// <see cref="InvalidOperationException"/> while the save waits on a write, the save's own reads and its callbacks' before
+    /// a write waits excepted —, and disposing it closes what the save reads, which then fails at its next read
+    /// (<see cref="Dispose"/>): await the task first.
     /// </remarks>
     /// <param name="path">The file to write.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
@@ -306,7 +308,7 @@ public sealed partial class PdfDocument
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
     /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open — spelled alike, or by case alone
-    /// otherwise where the file system resolves both spellings to the same file; a link is not seen —;
+    /// on a volume that ignores case, which the file system is asked, not guessed by OS; a link is not seen —;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
@@ -427,8 +429,9 @@ public sealed partial class PdfDocument
 
     /// <summary>
     /// Gets a value indicating whether <paramref name="target"/> names the file at <paramref name="source"/>, both full paths:
-    /// spelled alike, or by case alone otherwise where the file system resolves both spellings to the same stored names, as a
-    /// volume that ignores case does, whatever the OS. A link or another alias is not seen.
+    /// spelled alike, or, both there, by case alone otherwise — unless a directory lists both spellings of a name where they
+    /// first differ, as two entries, which a volume that tells case apart does: asked of the file system, not guessed by OS.
+    /// A link, a short name, another normalization of a name or another prefix of a path is not seen.
     /// </summary>
     internal static bool NamesSameFile(string source, string target)
     {
@@ -437,64 +440,68 @@ public sealed partial class PdfDocument
             return true;
         }
 
-        // Asked of the file system, not guessed by OS: a volume that tells case apart finds no file under the other spelling,
-        // or another file stored under it; one that ignores case finds the source, stored under one spelling.
-        return string.Equals(source, target, StringComparison.OrdinalIgnoreCase)
-            && File.Exists(target)
-            && StoredSpelling(source) is { } stored
-            && string.Equals(stored, StoredSpelling(target), StringComparison.Ordinal);
+        // A file only one spelling finds — the target not there, or the source gone since it was opened — is not the source.
+        if (!string.Equals(source, target, StringComparison.OrdinalIgnoreCase) || !File.Exists(source) || !File.Exists(target))
+        {
+            return false;
+        }
+
+        try
+        {
+            // The root is passed over: no volume or server name tells case apart. Each name that differs by case is looked for
+            // in the directory the names before it lead to, spelled as the target spells them, which is there.
+            var start = Path.GetPathRoot(target.AsSpan()).Length;
+
+            while (start < target.Length)
+            {
+                var length = target.AsSpan(start).IndexOf(Path.DirectorySeparatorChar);
+                length = length < 0 ? target.Length - start : length;
+
+                if (!target.AsSpan(start, length).SequenceEqual(source.AsSpan(start, length))
+                    && ListsBoth(target[..start], target.Substring(start, length), source.Substring(start, length)))
+                {
+                    return false;
+                }
+
+                start += length + 1;
+            }
+        }
+        catch (Exception unlisted) when (unlisted is IOException or UnauthorizedAccessException)
+        {
+            // A directory that cannot be listed, or changed meanwhile: not shown to hold two files, the path is refused, which
+            // costs the caller another name at worst.
+        }
+
+        return true;
     }
 
     /// <summary>
-    /// Gets <paramref name="path"/>, a full path, spelled as its directories store each of its names — the name spelled alike,
-    /// or the one name that differs by case alone —, or null where a name is not found.
+    /// Gets a value indicating whether <paramref name="directory"/> lists an entry spelled as <paramref name="one"/> and another
+    /// spelled as <paramref name="other"/>.
     /// </summary>
-    private static string? StoredSpelling(string path)
+    /// <remarks>
+    /// Every entry is listed and compared here, not matched by a pattern, whose syntax a name may hold. It runs only for two
+    /// paths that differ by case alone, each there, which a save rarely meets.
+    /// </remarks>
+    private static bool ListsBoth(string directory, string one, string other)
     {
-        var root = Path.GetPathRoot(path) ?? string.Empty;
-        var stored = root;
+        var foundOne = false;
+        var foundOther = false;
 
-        foreach (var name in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory, "*", EveryEntry))
         {
-            string? alike = null;
-            string? other = null;
-            var others = 0;
-
-            // The pattern only narrows the listing: a name that holds * or ? matches more, compared below.
-            foreach (var entry in Directory.EnumerateFileSystemEntries(stored, name, CaseInsensitively))
-            {
-                var found = Path.GetFileName(entry);
-
-                if (string.Equals(found, name, StringComparison.Ordinal))
-                {
-                    alike = found;
-                }
-                else if (string.Equals(found, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    other = found;
-                    others++;
-                }
-            }
-
-            var spelled = alike ?? (others == 1 ? other : null);
-
-            if (spelled is null)
-            {
-                return null;
-            }
-
-            stored = Path.Combine(stored, spelled);
+            var name = Path.GetFileName(entry.AsSpan());
+            foundOne |= name.SequenceEqual(one);
+            foundOther |= name.SequenceEqual(other);
         }
 
-        return stored;
+        return foundOne && foundOther;
     }
 
-    /// <summary>Lists a directory's entries whatever the case of their names, hidden and system ones included.</summary>
-    private static readonly EnumerationOptions CaseInsensitively = new()
+    /// <summary>Lists every entry of a directory, hidden and system ones included, and throws where it cannot be listed.</summary>
+    private static readonly EnumerationOptions EveryEntry = new()
     {
-        MatchCasing = MatchCasing.CaseInsensitive,
-        MatchType = MatchType.Simple,
         AttributesToSkip = 0,
-        IgnoreInaccessible = true,
+        IgnoreInaccessible = false,
     };
 }

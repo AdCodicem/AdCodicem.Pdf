@@ -101,11 +101,10 @@ public sealed partial class PdfDocument : IDisposable
     private string? _operation;
 
     /// <summary>
-    /// True in the execution context of the save under way — its own reads, and the callbacks it makes —, and not in the
-    /// caller's once a <c>SaveAsync</c> has returned a task that has not completed: a read made there is refused
-    /// (<see cref="ThrowIfSavePending"/>), and the save's own are not.
+    /// Whether an asynchronous save waits on its output stream, a write it gave not completed: the caller runs then, its
+    /// <c>SaveAsync</c> task pending, and a read it makes is refused (<see cref="ThrowIfSavePending"/>).
     /// </summary>
-    private readonly AsyncLocal<bool> _insideSave = new();
+    private bool _saveWaiting;
 
     /// <summary>
     /// The number <see cref="AddObject"/> gives next; 0 until it is first called, and past <see cref="int.MaxValue"/> once
@@ -1045,19 +1044,21 @@ public sealed partial class PdfDocument : IDisposable
         _ => "a read of the document is under way — the call came from the caller's source —",
     };
 
-    /// <summary>Marks the execution context the save runs in as the save's, whose reads <see cref="ThrowIfSavePending"/> lets through.</summary>
-    /// <remarks>Set from inside the save's asynchronous method, it holds until that method returns, and the caller's context never has it.</remarks>
-    internal void EnterSave() => _insideSave.Value = true;
+    /// <summary>Records that the save waits on its output stream, until <see cref="EndSaveWait"/>.</summary>
+    internal void BeginSaveWait() => _saveWaiting = true;
+
+    /// <summary>Records that the save no longer waits: it reads on.</summary>
+    internal void EndSaveWait() => _saveWaiting = false;
 
     /// <summary>
-    /// Refuses a read made while a save is under way from outside it — after a <c>SaveAsync</c> returned a task that has not
-    /// completed —, which would run under the save's token, reporter and walk; the save's own reads, and those of the callbacks
-    /// it makes, go on.
+    /// Refuses a read made while an asynchronous save waits on its output stream — by the caller, its <c>SaveAsync</c> task
+    /// pending, or by the stream once its write has begun to wait —, which would run under the save's token, reporter and walk.
+    /// The save's own reads, and its callbacks' before a write waits, go on.
     /// </summary>
-    /// <exception cref="InvalidOperationException">A save is under way, and the read is not the save's.</exception>
+    /// <exception cref="InvalidOperationException">A save waits on its output stream.</exception>
     private void ThrowIfSavePending()
     {
-        if (ReferenceEquals(_operation, SaveOperation) && !_insideSave.Value)
+        if (_saveWaiting)
         {
             throw new InvalidOperationException(
                 "The document cannot be read while a save is under way — the read came before its task completed —: read it once the task has completed.");
