@@ -172,6 +172,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   M03 theory with no defect and no new reason; pyHanko skips the signed one, whose `/adbe.x509.rsa_sha1` it ignores. Its
   proof: `Remote corpus` run 227, green on 2026-12-08 at `6b6cf37`. Acceptance: 20,985 tests, 20,982 passed, 3 skipped.
   Referee: 8,104 checks, 7,949 passed, 155 skipped. The referee step took 46 minutes.
+  [#691], CI's unit job near its timeout, is paid in [#692]. The job doubled at [#674], from about 11 to 21 to 30
+  minutes, and timed out twice on 2026-12-08, once on `main`. Two tests intern hundreds of thousands of numbered names,
+  which `PdfName` keeps for the process's life: the million-entry `SaveTests` test and `HostileInputTests`' null-keys
+  test. Every forced full collection in the `timing` collection, which runs last, walked them again. The tests now take
+  those names back out (`ForgottenNames`; [#37] owns the table itself). Locally the suite went from 2,172 to 1,099 s, and
+  the `timing` collection from 1,899 to 822 s. In CI the unit step went from 1,018–1,383 s to 751 s (run 1980, the first
+  fix) and 840 s (run 1983's re-run, the whole change). Its first attempt ran the step 36 minutes before the job's
+  timeout cancelled it, as main's had at 30, with nothing in the log to say why: the step now runs the test application
+  itself, whose log shows the tests still active, and its twenty slowest. The job's timeout is now 45 minutes. It filed [#693] under
+  M23: a processor-time guard that counts the collections the rest of the suite causes.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -536,7 +546,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: green on `main` at `ded6a7d`, [#595] merged (CI run 1793), where `Remote corpus` run 214 is green too. Before
+- **CI**: red on `main` at `950be49` (CI run 1976): `Build and unit tests` ran past its 30 minutes, which [#692]
+  pays. Before it, green on `main` at `ded6a7d`, [#595] merged (CI run 1793), where `Remote corpus` run 214 is green too. Before
   it, green on [#382]'s branch at `fed4109`, the integration suite against qpdf, the .NET 11 island and the site
   included; `Remote corpus` runs 119 and 120 green on it, the second at `f72cff6`, whose library code the branch keeps;
   the patch's coverage 100 % as Codecov counts it. Before it, green on [#380]'s branch at `c367676`, the integration suite against qpdf, the .NET 11 island and the site
@@ -1824,3 +1835,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687
 [#689]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/689
 [#690]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/690
+[#691]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/691
+[#692]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/692
+[#693]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/693
+[#674]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/674

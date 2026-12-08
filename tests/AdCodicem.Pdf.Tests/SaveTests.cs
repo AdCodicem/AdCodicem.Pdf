@@ -1154,6 +1154,7 @@ public sealed class SaveTests
         // A million distinct keys, some 11 MB: read from the file, under the 16 MB an object may weigh, or built by the
         // caller. Either is written whole, in either mode, and reads back whole.
         const int Entries = 1_000_000;
+        using var keyNames = new ForgottenNames("K", Entries);
         var big = PdfName.Get("Big");
         var keys = new StringBuilder(Entries * 12).Append("<< ");
 
@@ -1170,7 +1171,7 @@ public sealed class SaveTests
 
             for (var i = 0; i < Entries; i++)
             {
-                dictionary.Set(PdfName.Get(string.Create(CultureInfo.InvariantCulture, $"K{i}")), PdfInteger.Create(i % 10));
+                dictionary.Set(PdfName.Get(keyNames.Name(i)), PdfInteger.Create(i % 10));
             }
 
             var catalog = document.Catalog!.Clone();
