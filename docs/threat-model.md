@@ -744,7 +744,8 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
 - **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
   place once whole; a failure deletes it and leaves the target as it was, and a deletion the file system refuses leaves
   the temporary file and throws the save's own exception (`PdfDocument.SaveToFile`). A path naming the file the document
-  reads, which the move cannot replace while the document holds it, is refused (`PdfDocument.NamesSameFile`): spelled
+  reads is refused — Windows refuses to replace a file open for reading, and elsewhere the document would read on from a
+  file that no longer has a name — (`PdfDocument.NamesSameFile`): spelled
   alike, or by case alone where no directory lists both spellings, the file system asked rather than the OS guessed, a
   directory it cannot list taken for one file. A link, a short name or another normalization of a name is not seen.
   `SaveCancellationTests` holds each.

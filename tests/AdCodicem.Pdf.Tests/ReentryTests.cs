@@ -234,6 +234,47 @@ public sealed class ReentryTests
     }
 
     [Fact]
+    public async Task A_read_made_while_an_asynchronous_save_runs_on_another_thread_is_refused_and_the_saves_reporter_reads()
+    {
+        // A stream of four megabytes: its data is copied a megabyte at a time, each piece reported, then written through a write
+        // that resumes the save on the thread pool.
+        using var document = PdfDocument.Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>")
+            .Stream(4, "", new string('q', 4 << 20))
+            .BuildClassic(1));
+        var before = Saved(document);
+        var output = new PoolStream();
+        using var running = new ManualResetEventSlim();
+        using var gate = new ManualResetEventSlim();
+        Exception? reporterRead = null;
+        var resumed = false;
+
+        // Held at the first report after a write resumed the save elsewhere, until the caller has read.
+        var reporter = new Each(report =>
+        {
+            if (output.Resumed && !resumed)
+            {
+                resumed = true;
+                reporterRead = Catch(() => _ = document.GetObject(3));
+                running.Set();
+                gate.Wait(TestContext.Current.CancellationToken);
+            }
+        });
+
+        var saving = document.SaveAsync(output, progress: reporter, cancellationToken: TestContext.Current.CancellationToken).AsTask();
+        running.Wait(TestContext.Current.CancellationToken);
+
+        Catch(() => document.GetObject(3)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
+        gate.Set();
+        _ = await saving;
+
+        reporterRead.Should().BeNull();
+        output.ToArray().Should().Equal(before);
+    }
+
+    [Fact]
     public async Task A_document_disposed_while_its_asynchronous_save_has_not_completed_does_not_throw_and_the_save_fails()
     {
         var document = PdfDocument.Open(ManyPages());
@@ -523,6 +564,25 @@ public sealed class ReentryTests
             WhileWaiting ??= Catch(() => _ = document.GetObject(3));
             await base.WriteAsync(buffer, cancellationToken);
         }
+    }
+
+    /// <summary>A stream whose every asynchronous write completes on the thread pool.</summary>
+    private sealed class PoolStream : MemoryStream
+    {
+        public bool Resumed { get; private set; }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            await base.WriteAsync(buffer, cancellationToken);
+            Resumed = true;
+        }
+    }
+
+    /// <summary>A reporter that runs an action at each report.</summary>
+    private sealed class Each(Action<PdfProgress> action) : IProgress<PdfProgress>
+    {
+        public void Report(PdfProgress value) => action(value);
     }
 
     /// <summary>A stream whose every write fails.</summary>

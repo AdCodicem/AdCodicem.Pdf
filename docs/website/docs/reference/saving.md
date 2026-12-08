@@ -163,7 +163,7 @@ as it stands when its turn comes, but the version's rows and the metadata plan, 
 the change: a UTF-8 string can then be written under a 1.7 header, unreported. The four throw as well while a validation runs, and from inside a read of the document.
 
 Until the task `SaveAsync` returned completes, the document is not read either: `GetObject`, `Trailer`, `Catalog`, `Info`,
-`ObjectCount`, `ObjectNumbers` and every reference read from the document throw `InvalidOperationException` while the
-save waits on a write of its output stream, since such a read would run under the save's token, reporter and walk. The
-progress reporter, and the output stream until its write begins to wait, read as the save does. `Dispose` never throws: disposing the document before the task completes closes what the
+`ObjectCount`, `ObjectNumbers` and every reference read from the document throw `InvalidOperationException`, since such a
+read would run under the save's token, reporter and walk, or beside the save on another thread. The progress reporter,
+and the output stream until its write begins to wait, read as the save does, on its thread. `Dispose` never throws: disposing the document before the task completes closes what the
 save reads, and the save fails with `ObjectDisposedException` at its next read. Await the save first.

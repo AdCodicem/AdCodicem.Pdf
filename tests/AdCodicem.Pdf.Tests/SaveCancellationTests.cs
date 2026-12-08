@@ -528,8 +528,8 @@ public sealed class SaveCancellationTests
     [Fact]
     public void Two_spellings_in_a_directory_that_cannot_be_listed_are_taken_for_one_file()
     {
-        // Root lists any directory; a runner's user cannot list one it may only pass through.
-        if (!OperatingSystem.IsLinux() || Environment.UserName == "root")
+        // A privileged process lists any directory; a runner's user cannot list one it may only pass through.
+        if (!OperatingSystem.IsLinux() || Environment.IsPrivilegedProcess)
         {
             return;
         }

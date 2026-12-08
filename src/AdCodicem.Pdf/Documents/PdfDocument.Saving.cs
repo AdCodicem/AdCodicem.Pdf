@@ -123,8 +123,8 @@ public sealed partial class PdfDocument
     /// a time, then its revision whole. Reading the document stays synchronous, as
     /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are
     /// refused at the call, before the task is returned. Until the task completes, the document is neither changed nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
-    /// <see cref="InvalidOperationException"/> while the save waits on a write, the save's own reads and its callbacks' before
-    /// a write waits excepted —, and disposing it closes what the save reads, which then fails at its next read
+    /// <see cref="InvalidOperationException"/>, the save's own reads and those of the callbacks it makes on its thread
+    /// excepted —, and disposing it closes what the save reads, which then fails at its next read
     /// (<see cref="Dispose"/>): await the task first.
     /// </remarks>
     /// <param name="output">The stream to write to.</param>
@@ -291,8 +291,8 @@ public sealed partial class PdfDocument
     /// a path that names the file the document reads and a save started while another operation runs on it are refused at the
     /// call, before the task is returned. Until the task completes, the document is neither changed
     /// nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
-    /// <see cref="InvalidOperationException"/> while the save waits on a write, the save's own reads and its callbacks' before
-    /// a write waits excepted —, and disposing it closes what the save reads, which then fails at its next read
+    /// <see cref="InvalidOperationException"/>, the save's own reads and those of the callbacks it makes on its thread
+    /// excepted —, and disposing it closes what the save reads, which then fails at its next read
     /// (<see cref="Dispose"/>): await the task first.
     /// </remarks>
     /// <param name="path">The file to write.</param>
