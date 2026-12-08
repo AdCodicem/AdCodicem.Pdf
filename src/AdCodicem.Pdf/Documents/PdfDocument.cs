@@ -717,7 +717,9 @@ public sealed partial class PdfDocument : IDisposable
     /// guards, keeping no more of each than its cache keeps — under no token: the edits take none (ADR 61), the cost bounded
     /// by the reader's limits —; the numbers after it read nothing. The numbers between the
     /// highest the file defines and the first given stay undefined: a save's <c>/Size</c> is one above the highest number it
-    /// defines.
+    /// defines. A number the file names far above the numbers it defines — a damaged or hostile file's — does not raise the
+    /// first: it is reported (<see cref="PdfDiagnosticCodes.ObjectNumberPastIndex"/>), and skipped when the numbers given reach
+    /// it, the numbers around it given (#662, #667).
     /// </para>
     /// <para>
     /// A reference inside a value of the caller's — this one, or one <see cref="SetObject"/> recorded — is the caller's: one
@@ -740,7 +742,10 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// The first edit settled the index, rebuilding it, or the first number given read the file's objects, and reached one of
     /// <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and
-    /// the next call settles the index, or reads the objects, again.
+    /// the next call settles the index, or reads the objects, again. Or that read decoded again the object streams the reader
+    /// let go up to <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>, whatever
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> says: what an object read as null for it names could not be seen, and a
+    /// number it names could be given (#667): nothing is recorded, and the next call reads the objects again.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// No number is left above the highest the document names or holds; or a save or a validation runs on the document, or a read of
@@ -754,14 +759,11 @@ public sealed partial class PdfDocument : IDisposable
         var changes = StartEdit();
 
         var named = GetNamedNumbers();
+        var candidate = _nextNumber == 0 ? Math.Max(changes.HighestNumber, named.Highest) + 1L : _nextNumber;
 
-        if (_nextNumber == 0)
-        {
-            _nextNumber = Math.Max(changes.HighestNumber, named.Highest) + 1L;
-        }
-
-        // A number the file names past the window the scan counts in is skipped when it comes, never given (#662).
-        _nextNumber = named.Next(_nextNumber);
+        // A number the file names past the window the scan counts in is skipped when it comes, never given (#662, #667). Kept
+        // only once given: a scan the walks' guard cut refuses here, and the next call numbers from what it scans.
+        _nextNumber = named.Next(candidate);
 
         if (_nextNumber > int.MaxValue)
         {
@@ -809,11 +811,15 @@ public sealed partial class PdfDocument : IDisposable
     /// removes it for null.
     /// </summary>
     /// <remarks>
-    /// When the trailer <see cref="Trailer"/> gives refers to a dictionary through its <c>/Info</c>, and that object is not the
-    /// catalog <c>/Root</c> refers to, it takes <paramref name="info"/>, as <see cref="SetObject"/> would record it, and the
+    /// When the trailer <see cref="Trailer"/> gives refers to a dictionary through its <c>/Info</c> that is not the catalog
+    /// <c>/Root</c> refers to and does not have the shape of another object — a <c>/Type</c> that is a name, a <c>/Parent</c>
+    /// that is a dictionary, or <c>/Kids</c> that are an array, as a page, a page tree node, an annotation or a font gives and
+    /// ISO 32000-1, Table 317, defines for no information dictionary; a text <c>/Type</c>, the custom property Acrobat
+    /// writes, does not count —, it takes <paramref name="info"/>, as <see cref="SetObject"/> would record it, and the
     /// trailer is left as it is; otherwise — no <c>/Info</c>, a direct one, or one that refers to no dictionary, or to the
-    /// catalog, as only a damaged file does — <paramref name="info"/> is added as <see cref="AddObject"/> adds one, and the
-    /// trailer refers to it. Null
+    /// catalog or another object's shape, as only a damaged file does — <paramref name="info"/> is added as
+    /// <see cref="AddObject"/> adds one, the trailer refers to it, and the object the trailer named is left as it is (#667).
+    /// Null
     /// removes <c>/Info</c> from the trailer, and leaves the object it referred to, which a full rewrite then drops, nothing
     /// reachable referring to it.
     /// </remarks>
@@ -826,7 +832,10 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
-    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again.
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again. Or
+    /// <paramref name="info"/> is added as a new object, which <see cref="AddObject"/> refused for one of the reader's limits;
+    /// or, under <see cref="PdfReaderOptions.ThrowOnLimit"/>, reading the object <c>/Info</c> refers to, or the <c>/Type</c>,
+    /// <c>/Parent</c> or <c>/Kids</c> it gives, reached one of the limits.
     /// </exception>
     public void SetInfo(PdfDictionary? info)
     {
@@ -838,8 +847,9 @@ public sealed partial class PdfDocument : IDisposable
             SetTrailerInfo(null);
         }
         else if (trailer[PdfName.Info] is PdfReference reference
-            && GetObject(reference.Id) is PdfDictionary
-            && !(trailer[PdfName.Root] is PdfReference root && root.Id.Number == reference.Id.Number))
+            && GetObject(reference.Id) is PdfDictionary named
+            && !(trailer[PdfName.Root] is PdfReference root && root.Id.Number == reference.Id.Number)
+            && !IsOtherObject(named))
         {
             SetObject(reference.Id, info);
         }
@@ -848,6 +858,16 @@ public sealed partial class PdfDocument : IDisposable
             SetTrailerInfo(AddObject(info));
         }
     }
+
+    /// <summary>
+    /// Whether <paramref name="dictionary"/>, which the trailer's <c>/Info</c> names, has the shape of another object of the
+    /// document, which <see cref="SetInfo"/> leaves as it is: a <c>/Type</c> that is a name, a <c>/Parent</c> that is a
+    /// dictionary, or <c>/Kids</c> that are an array — a page, a page tree node, an annotation, a font. Each value is read
+    /// through its reference: an information dictionary's entries are text strings and dates, and a custom property may be
+    /// called <c>/Type</c> (Acrobat PDFMaker writes one), which a name alone tells apart.
+    /// </summary>
+    private static bool IsOtherObject(PdfDictionary dictionary) =>
+        dictionary.GetName(PdfName.Type) is not null || dictionary.GetDictionary(PdfName.Parent) is not null || dictionary.GetArray(PdfName.Kids) is not null;
 
     /// <summary>
     /// Gets the object numbers of the entries <see cref="ObjectCount"/> counts, those the file's sections mark free, or
@@ -1020,7 +1040,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>Gives <paramref name="trailer"/>'s copy, read-only, with <paramref name="info"/> as its <c>/Info</c>, or none.</summary>
     private static PdfDictionary WithInfo(PdfDictionary trailer, PdfReference? info)
     {
-        var edited = PdfDictionary.CreateReadOnly(trailer.Count + 1);
+        var edited = PdfDictionary.CreateReadOnlyTrailer(trailer.Count + 1);
 
         foreach (var (key, value) in trailer)
         {
@@ -1086,8 +1106,8 @@ public sealed partial class PdfDocument : IDisposable
     /// scan's window they skip (#662).
     /// </summary>
     /// <remarks>
-    /// The scan is a read of the file alone, refusing a change made from a callback meanwhile. Canceled, or thrown out of by a
-    /// guard, it keeps nothing, and the next call scans again.
+    /// The scan is a read of the file alone, refusing a change made from a callback meanwhile. Canceled, thrown out of by a
+    /// guard, or cut by the walks' guard (<see cref="NamedNumbers.CutBy"/>), it keeps nothing, and the next call scans again.
     /// </remarks>
     /// <exception cref="OperationCanceledException">The operation the scan runs in — a save — was canceled.</exception>
     /// <exception cref="PdfLimitExceededException">
@@ -1106,7 +1126,13 @@ public sealed partial class PdfDocument : IDisposable
         {
             _reader.SettleIndex();
             named = ReferencedNumbers.Scan(_reader, Diagnostics);
-            _named = named;
+
+            // A scan the walks' guard cut keeps nothing, as one it threw out of: the next scans again (#667).
+            if (named.CutBy is null)
+            {
+                _named = named;
+            }
+
             return named;
         }
         finally

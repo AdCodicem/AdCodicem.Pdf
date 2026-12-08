@@ -143,6 +143,23 @@ public sealed class SaveTests
     }
 
     [Fact]
+    public void A_signature_over_three_ranges_is_refused_as_one_over_two_is()
+    {
+        // ISO 32000-1, Table 252, gives /ByteRange as an array of pairs: a signature over three ranges signs bytes a full
+        // rewrite moves, as one over two does (ADR 60, amended for #667).
+        var bytes = Minimal("/AcroForm << /Fields [4 0 R] >>")
+            .WithObject(4, "<< /FT /Sig /T (Signature1) /V 5 0 R >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 10 20 30 60 5] /Contents <00> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+        var output = new MemoryStream();
+
+        FluentActions.Invoking(() => document.Save(output)).Should().Throw<PdfSignatureInvalidationException>()
+            .WithMessage("The document holds a signature, the signature field 4 0 R,*");
+        output.Length.Should().Be(0);
+    }
+
+    [Fact]
     public void Each_signature_a_rewrite_invalidates_is_reported_where_it_stands()
     {
         var bytes = Minimal("/AcroForm << /Fields [4 0 R << /FT /Sig /V << /ByteRange [0 1 2 3] >> >>] >> /Perms << /DocMDP 5 0 R /UR3 6 0 R >>")
@@ -166,6 +183,13 @@ public sealed class SaveTests
     [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 /********** /********** /**********] >>", 0)]
     [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1 2] >>", 0)]
     [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1 2 3.5] >>", 0)]
+    [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1] >>", 0)]
+    [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [] >>", 0)]
+    [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1 2 3 4] >>", 0)]
+    [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1 2 3 4 5] >>", 1)]
+    [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1 2 3 4 5 6 7] >>", 1)]
+    [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1 2 3 4 /Five] >>", 0)]
+    [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1 2 3 4 5 6] >>", 0)]
     [InlineData("<< /FT /Sig /V 5 0 R >>", "<< /Type /Sig /ByteRange 7 >>", 0)]
     [InlineData("<< /FT /Sig /V 9 0 R >>", "<< >>", 0)]
     [InlineData("<< /FT /Tx /V 5 0 R >>", "<< /Type /Sig /ByteRange [0 1 2 3] >>", 0)]
@@ -252,7 +276,8 @@ public sealed class SaveTests
         // Sixty-five objects of 7 KB, 10 to 74, through a cache of sixty-four objects, each named a hundred times as a field —
         // an array, which is no field — or as a field's kids — a dictionary, which is no array: every read past the first
         // would parse it again.
-        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 1000)) + "]";
+        // A thousand elements, the last a name: no range of pairs of integers, though each element is looked at.
+        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 999)) + " /N]";
         TestPdfBuilder builder;
 
         if (kids)
@@ -384,7 +409,8 @@ public sealed class SaveTests
     {
         // Sixty-five fields of 7 KB, each named a hundred times, through a cache of sixty-four objects: every read past the
         // first two of a field would parse it again.
-        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 1000)) + "]";
+        // A thousand elements, the last a name: no range of pairs of integers, though each element is looked at.
+        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 999)) + " /N]";
         var references = string.Join(' ', Enumerable.Repeat(string.Join(' ', Enumerable.Range(10, 65).Select(number => $"{number} 0 R")), 100));
         var builder = Minimal("/AcroForm << /Fields 4 0 R >>").WithObject(4, $"[{references}]");
 
@@ -405,7 +431,8 @@ public sealed class SaveTests
     public void A_reference_to_nothing_named_again_and_again_is_read_once()
     {
         // 10 1 R to 74 1 R name a generation the objects do not carry, each a hundred times, through a cache of sixty-four.
-        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 1000)) + "]";
+        // A thousand elements, the last a name: no range of pairs of integers, though each element is looked at.
+        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 999)) + " /N]";
         var references = string.Join(' ', Enumerable.Repeat(string.Join(' ', Enumerable.Range(10, 65).Select(number => $"{number} 1 R")), 100));
         var builder = Minimal("/X 4 0 R").WithObject(4, $"[{references}]");
 
@@ -433,7 +460,8 @@ public sealed class SaveTests
     {
         // Sixty-five leaves of 7 KB, objects 10 to 74, each named by a hundred fields, through a cache of sixty-four objects:
         // every read of a leaf past its first would parse it again. None is what the field needs, so no field is signed.
-        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 1000)) + "]";
+        // A thousand elements, the last a name: no range of pairs of integers, though each element is looked at.
+        var junk = "[" + string.Join(' ', Enumerable.Repeat("1234567", 999)) + " /N]";
         var fields = string.Join(' ', Enumerable.Range(100, 6500).Select(number => $"{number} 0 R"));
         var builder = Minimal("/AcroForm << /Fields 4 0 R >>").WithObject(4, $"[{fields}]");
 
@@ -1417,7 +1445,7 @@ public sealed class SaveTests
         .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>");
 
     /// <summary>A catalog over the empty page tree, object 2, with <paramref name="entries"/>.</summary>
-    private static string Catalog(string entries) => $"<< /Type /Catalog /Pages 2 0 R {entries} >>";
+    internal static string Catalog(string entries) => $"<< /Type /Catalog /Pages 2 0 R {entries} >>";
 
     /// <summary>Reader options under which a walk decodes again no more than what its first decodings weighed.</summary>
     private static PdfReaderOptions OnePass() => new() { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } };
@@ -1428,7 +1456,7 @@ public sealed class SaveTests
     /// object 2 an empty page tree, objects 100 and on <paramref name="regular"/> integers, and the trailer holds
     /// <paramref name="trailer"/>.
     /// </summary>
-    private static byte[] Alternating((int Number, string Body)[] members, string one, string trailer, int regular = 0)
+    internal static byte[] Alternating((int Number, string Body)[] members, string one, string trailer, int regular = 0)
     {
         const int Decoded = 17 * 1024 * 1024;
         var file = new HandWrittenFile(version: "1.5");
