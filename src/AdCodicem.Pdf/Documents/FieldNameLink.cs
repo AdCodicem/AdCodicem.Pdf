@@ -8,60 +8,63 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// A tree as deep as the file allows gives a link per entry of a field, never a string per field: each name made costs the
-/// depth it is at, and is made each time it is asked, never kept.
+/// depth it is at, and is made each time it is asked, never kept. What the name weighs is known as the link is made.
 /// </remarks>
-/// <param name="partial">The field's <c>/T</c>, when it is a string; null otherwise.</param>
-/// <param name="parent">The link of the nearest field above it with a <c>/T</c>, or null.</param>
-internal sealed class FieldNameLink(PdfString? partial, FieldNameLink? parent)
+internal sealed class FieldNameLink
 {
-    /// <summary>
-    /// Gets the bytes the name's strings and the periods between them take, which bound the characters it decodes to: a
-    /// string decodes to no more characters than it has bytes. Counted without decoding anything.
-    /// </summary>
-    public long Weight
+    private readonly PdfString? _partial;
+    private readonly FieldNameLink? _parent;
+
+    /// <summary>Initializes a link.</summary>
+    /// <param name="partial">The field's <c>/T</c>, when it is a string; null otherwise.</param>
+    /// <param name="parent">The link of the nearest field above it with a <c>/T</c>, or null.</param>
+    public FieldNameLink(PdfString? partial, FieldNameLink? parent)
     {
-        get
-        {
-            long bytes = -1;
-
-            for (var link = this; link is not null; link = link.Parent)
-            {
-                if (link.Partial is { } partial)
-                {
-                    bytes += partial.Length + 1;
-                }
-            }
-
-            return Math.Max(bytes, 0);
-        }
+        _partial = partial;
+        _parent = parent;
+        var above = parent?.Weight ?? 0;
+        Weight = partial is null ? above : above + partial.Length + (parent?.HasText == true ? 1 : 0);
+        HasText = partial is not null || parent?.HasText == true;
     }
 
     /// <summary>
+    /// Gets the bytes the name's strings and the periods between them take, which bound the characters it decodes to: a
+    /// string decodes to no more characters than it has bytes.
+    /// </summary>
+    public long Weight { get; }
+
+    /// <summary>Gets a value indicating whether a link of the chain holds a string.</summary>
+    private bool HasText { get; }
+
+    /// <summary>
     /// Makes the fully qualified name: the partial names from the root down, joined by periods, an empty one included
-    /// (ISO 32000-1, 12.7.3.2); null when no link holds a string.
+    /// (ISO 32000-1, 12.7.3.2); null when no link holds a string. A string several links share is decoded once.
     /// </summary>
     public string? ToQualifiedName()
     {
-        var parts = new List<string>();
-
-        for (var link = this; link is not null; link = link.Parent)
-        {
-            if (link.Partial is { } text)
-            {
-                parts.Add(text.ToText());
-            }
-        }
-
-        if (parts.Count == 0)
+        if (!HasText)
         {
             return null;
+        }
+
+        var parts = new List<string>();
+        var decoded = new Dictionary<PdfString, string>(ReferenceEqualityComparer.Instance);
+
+        for (var link = this; link is not null; link = link._parent)
+        {
+            if (link._partial is { } text)
+            {
+                if (!decoded.TryGetValue(text, out var part))
+                {
+                    part = text.ToText();
+                    decoded.Add(text, part);
+                }
+
+                parts.Add(part);
+            }
         }
 
         parts.Reverse();
         return string.Join('.', parts);
     }
-
-    private PdfString? Partial => partial;
-
-    private FieldNameLink? Parent => parent;
 }

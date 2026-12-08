@@ -49,8 +49,9 @@ public sealed class PdfSignatureInfo
     /// <summary>
     /// Gets the fully qualified name of the signature field that holds the signature — the partial names from the root of the
     /// field tree down, joined by periods (ISO 32000-2, 12.7.4.2) —, or null: a signature <c>/Perms</c> alone names, a field
-    /// with no name, an encrypted document, or a name whose strings take more bytes than
-    /// <see cref="PdfReaderLimits.MaxObjectLength"/>, which the listing reports under that guard's code.
+    /// with no name, an encrypted document, or a name whose partial names and the periods between them take more bytes than
+    /// <see cref="PdfReaderLimits.MaxObjectLength"/>, which the listing reports under that guard's code. Under limits lifted
+    /// past what a string can hold, a name that long cannot be made, and reading it throws <see cref="OutOfMemoryException"/>.
     /// </summary>
     /// <remarks>Made each time it is asked, from what was read when the signatures were listed: a name costs the depth of its field.</remarks>
     public string? FieldName => _name?.ToQualifiedName();
