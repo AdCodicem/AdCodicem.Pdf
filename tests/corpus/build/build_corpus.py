@@ -928,6 +928,20 @@ def signature_wrapping(source: Path, pki: dict) -> bytes:
                   lambda writer: add_clause(writer, b"Article 12 annule"))
 
 
+def carried_entries(trailer) -> str:
+    """The /Info and /ID an update's trailer carries over from the one before it, as every writer does."""
+    # pyHanko's trailer answers keys(), not `in`.
+    keys = set(trailer.keys())
+    carried = ""
+    if "/Info" in keys:
+        info = trailer.raw_get("/Info").reference
+        carried += f" /Info {info.idnum} {info.generation} R"
+    if "/ID" in keys:
+        parts = [part.original_bytes if hasattr(part, "original_bytes") else bytes(part) for part in trailer["/ID"]]
+        carried += " /ID [" + " ".join(f"<{part.hex()}>" for part in parts) + "]"
+    return carried
+
+
 def append_update(data: bytes, objects: dict) -> bytes:
     """
     Appends a classic incremental update by hand: each object number maps to a new body, or to the offset of an object
@@ -953,7 +967,7 @@ def append_update(data: bytes, objects: dict) -> bytes:
     for number in sorted(offsets):
         out += f"{number} 1\n{offsets[number]:010d} 00000 n \n".encode("ascii")
     root = trailer.raw_get("/Root").reference
-    out += (f"trailer\n<< /Size {size} /Root {root.idnum} {root.generation} R /Prev {previous} >>\n"
+    out += (f"trailer\n<< /Size {size} /Root {root.idnum} {root.generation} R{carried_entries(trailer)} /Prev {previous} >>\n"
             f"startxref\n{table}\n%%EOF\n").encode("ascii")
     return bytes(out)
 
@@ -994,7 +1008,8 @@ def signature_in_object_stream(source: Path, pki: dict) -> bytes:
             + bytes([1]) + holder_offset.to_bytes(4, "big") + (0).to_bytes(2, "big")
             + bytes([1]) + index_offset.to_bytes(4, "big") + (0).to_bytes(2, "big"))
     out += (f"{index} 0 obj\n<< /Type /XRef /Size {index + 1} /W [1 4 2] /Index [{number} 1 {holder} 2] "
-            f"/Root {root.idnum} {root.generation} R /Prev {previous} /Length {len(rows)} >>\nstream\n").encode("ascii")
+            f"/Root {root.idnum} {root.generation} R{carried_entries(reader.trailer)} /Prev {previous} "
+            f"/Length {len(rows)} >>\nstream\n").encode("ascii")
     out += rows + b"\nendstream\nendobj\n"
     out += f"startxref\n{index_offset}\n%%EOF\n".encode("ascii")
     return bytes(out)
