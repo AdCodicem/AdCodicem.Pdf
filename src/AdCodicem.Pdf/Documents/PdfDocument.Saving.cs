@@ -117,7 +117,7 @@ public sealed partial class PdfDocument
     /// and between the pieces of a stream's data, once the buffer holds 64 KB; an update gives the original bytes a megabyte at
     /// a time, then its revision whole. Reading the document stays synchronous, as
     /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are
-    /// refused at the call, before the task is returned. Until the task completes, the document is neither changed nor read — <see cref="GetObject(PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
+    /// refused at the call, before the task is returned. Until the task completes, the document is neither changed nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
     /// <see cref="InvalidOperationException"/>, the save's own callbacks excepted —, and disposing it closes what the save reads,
     /// which then fails (<see cref="Dispose"/>): await the task first.
     /// </remarks>
@@ -282,7 +282,7 @@ public sealed partial class PdfDocument
     /// created as the process creates files: the permissions of a file it replaces are not carried over. The arguments, a disposed document,
     /// a path that names the file the document reads and a save started while another operation runs on it are refused at the
     /// call, before the task is returned. Until the task completes, the document is neither changed
-    /// nor read — <see cref="GetObject(PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
+    /// nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
     /// <see cref="InvalidOperationException"/>, the save's own callbacks excepted —, and disposing it closes what the save reads,
     /// which then fails (<see cref="Dispose"/>): await the task first.
     /// </remarks>
