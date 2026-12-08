@@ -116,7 +116,10 @@ public sealed partial class PdfDocument
     /// bytes of each object are serialized synchronously into the save's buffer, and given to the stream between objects,
     /// and between the pieces of a stream's data, once the buffer holds 64 KB; an update gives the original bytes a megabyte at
     /// a time, then its revision whole. Reading the document stays synchronous, as
-    /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are refused at the call, before the task is returned.
+    /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are
+    /// refused at the call, before the task is returned. Until the task completes, the document is neither changed nor read — <see cref="GetObject(PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
+    /// <see cref="InvalidOperationException"/>, the save's own callbacks excepted —, and disposing it closes what the save reads,
+    /// which then fails (<see cref="Dispose"/>): await the task first.
     /// </remarks>
     /// <param name="output">The stream to write to.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
@@ -278,7 +281,10 @@ public sealed partial class PdfDocument
     /// refuses to delete stays, and the save's own exception is thrown, not the deletion's. The file written is a new one,
     /// created as the process creates files: the permissions of a file it replaces are not carried over. The arguments, a disposed document,
     /// a path that names the file the document reads and a save started while another operation runs on it are refused at the
-    /// call, before the task is returned.
+    /// call, before the task is returned. Until the task completes, the document is neither changed
+    /// nor read — <see cref="GetObject(PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
+    /// <see cref="InvalidOperationException"/>, the save's own callbacks excepted —, and disposing it closes what the save reads,
+    /// which then fails (<see cref="Dispose"/>): await the task first.
     /// </remarks>
     /// <param name="path">The file to write.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
