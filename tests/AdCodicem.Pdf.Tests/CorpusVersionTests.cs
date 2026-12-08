@@ -46,6 +46,7 @@ public sealed class CorpusVersionTests
     public void No_document_is_written_below_the_version_it_needs(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(No_document_is_written_below_the_version_it_needs)), $"{entry.Name}: {entry.Expect.Unsupported}");
         using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
         var extensions = Describe(original);
 
@@ -98,6 +99,7 @@ public sealed class CorpusVersionTests
     public void Pdf20_output_carries_the_metadata_in_xmp(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Pdf20_output_carries_the_metadata_in_xmp)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var options = CorpusReadingTests.OptionsFor(entry);
         using var original = PdfDocument.Open(Corpus.PathOf(file), options);
         var output = new MemoryStream();

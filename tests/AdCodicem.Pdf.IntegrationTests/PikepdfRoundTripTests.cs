@@ -36,12 +36,14 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
     private readonly PikepdfReferee _pikepdf = new(referee);
 
     public static TheoryData<string> RewritableDocuments =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.CatalogRecoverable)];
 
     [Theory]
     [MemberData(nameof(RewritableDocuments))]
     public async Task The_rewritten_graph_is_the_original_graph(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(The_rewritten_graph_is_the_original_graph)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var unreadable = await _pikepdf.CannotReadAsync(file);
         Assert.SkipWhen(unreadable is not null, $"pikepdf cannot read {file}: {unreadable}");
@@ -69,6 +71,8 @@ public class PikepdfRoundTripTests(PythonRefereeContainer referee, RefereeOutput
     [MemberData(nameof(RewritableDocuments))]
     public async Task The_graph_rewritten_in_pdf_2_0_is_the_original_graph(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(The_graph_rewritten_in_pdf_2_0_is_the_original_graph)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var unreadable = await _pikepdf.CannotReadAsync(file);
         Assert.SkipWhen(unreadable is not null, $"pikepdf cannot read {file}: {unreadable}");

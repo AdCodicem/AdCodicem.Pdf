@@ -17,11 +17,13 @@ public class Pdf20RewriteRefereeTests(RefereeContainer referee, RefereeOutput ou
     [MemberData(nameof(RewritableDocuments))]
     public async Task Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Qpdf_and_poppler_read_a_document_rewritten_in_pdf_2_0_as_they_read_the_original)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var written = output.PathOf($"pdf20-check-{file.Replace('/', '_')}");
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
         {
             _ = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
         }

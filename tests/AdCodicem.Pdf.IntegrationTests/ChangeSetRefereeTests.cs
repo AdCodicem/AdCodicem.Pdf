@@ -54,18 +54,20 @@ public class ChangeSetRefereeTests(PythonRefereeContainer referee, RefereeOutput
     }
 
     public static TheoryData<string> UpdatableDocuments =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted)];
 
     [Theory]
     [MemberData(nameof(UpdatableDocuments))]
     public async Task Pikepdf_reads_the_edit_an_incremental_update_appended(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Pikepdf_reads_the_edit_an_incremental_update_appended)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var unreadable = await _pikepdf.CannotReadAsync(file);
         Assert.SkipWhen(unreadable is not null, $"pikepdf cannot read {file}: {unreadable}");
 
         var written = IncrementalOutput.Write(output, file, out var result);
-        using var saved = PdfDocument.Open(written, CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken);
+        using var saved = PdfDocument.Open(written, CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken);
 
         // The title is brought into the packet, where there is one the library edits (#647) — and, in 2.0, only there.
         var edited = !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved) && !result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict);

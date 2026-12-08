@@ -15,15 +15,16 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
     private readonly VeraPdfReferee _veraPdf = new(referee);
 
     public static TheoryData<string> Upheld =>
-        [.. Corpus.PathsWhere(document => document.Origin != "remote" && document.Expect.ConformanceValid == true && document.Expect.Unsupported is null && !document.Expect.Encrypted)];
+        [.. Corpus.PathsWhere(document => document.Origin != "remote" && document.Expect.ConformanceValid == true && !document.Expect.Encrypted)];
 
     [Theory]
     [MemberData(nameof(Upheld))]
     public async Task Conformance_upheld_before_writing_is_upheld_after(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Conformance_upheld_before_writing_is_upheld_after)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var entry = Corpus.Get(file);
         var written = output.PathOf(string.Create(CultureInfo.InvariantCulture, $"verapdf-rewrite-{file.Replace('/', '_')}"));
         PdfSaveResult result;
 
@@ -56,9 +57,10 @@ public class VeraPdfRoundTripTests(VeraPdfContainer referee, RefereeOutput outpu
     [MemberData(nameof(Upheld))]
     public async Task Conformance_upheld_before_an_update_is_upheld_after(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Conformance_upheld_before_an_update_is_upheld_after)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var entry = Corpus.Get(file);
         var written = IncrementalOutput.Write(output, file, "verapdf-update", out var result);
 
         // In the version the document declares — 1.7 at most for parts 1 to 3, whose /Info and packet are kept in step;

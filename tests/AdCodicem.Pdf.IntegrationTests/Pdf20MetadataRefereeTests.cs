@@ -17,19 +17,21 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
     private readonly PikepdfReferee _pikepdf = new(referee);
 
     public static TheoryData<string> DocumentsWithInfo =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.CatalogRecoverable)];
 
     [Theory]
     [MemberData(nameof(DocumentsWithInfo))]
     public async Task Pikepdf_finds_in_xmp_every_value_info_held(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Pikepdf_finds_in_xmp_every_value_info_held)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var unreadable = await _pikepdf.CannotReadAsync(file);
 
         var written = output.PathOf($"pdf20-{file.Replace('/', '_')}");
         var expected = new List<(XmpPropertyInfo Property, string Value)>();
 
-        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)), cancellationToken: TestContext.Current.CancellationToken))
+        using (var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(entry), cancellationToken: TestContext.Current.CancellationToken))
         {
             var result = document.Save(written, new PdfSaveOptions { Version = PdfOutputVersion.Pdf20, AllowInvalidatingSignatures = true }, cancellationToken: TestContext.Current.CancellationToken);
             var named = result.Diagnostics.Where(diagnostic => diagnostic.Code is PdfDiagnosticCodes.WriteMetadataConflict or PdfDiagnosticCodes.WriteMetadataNotMoved).Select(diagnostic => diagnostic.Message).ToList();

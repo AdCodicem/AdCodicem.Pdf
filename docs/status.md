@@ -170,6 +170,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   with `ObjectDisposedException`. The same-file check of `Save(path)` asks the file system — two spellings that differ by
   case alone are one file unless a directory lists both — and a cleanup the file system refuses no longer masks the save's
   exception. It filed [#685], [#686] and [#687] under M23.
+  [#689], from the review of M03's closing, is done in [#690]. M03's corpus theories, unit and integration, and
+  `Corpus.RemoteSigned` used to leave out every document with an `unsupported` reason. They now take in a document whose
+  reason names other tests, and skip it only in the tests its reason covers. The two [#47] remote documents meet every
+  M03 theory with no defect and no new reason; pyHanko skips the signed one, whose `/adbe.x509.rsa_sha1` it ignores. Its
+  proof: `Remote corpus` run 227, green on 2026-12-08 at `6b6cf37`. Acceptance: 20,985 tests, 20,982 passed, 3 skipped.
+  Referee: 8,104 checks, 7,949 passed, 155 skipped. The referee step took 46 minutes.
 - **Closed before it**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1826,3 +1832,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687
 [#122]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/122
 [#515]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/515
+[#689]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/689
+[#690]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/690
