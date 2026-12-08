@@ -181,6 +181,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     private static async ValueTask<PdfSaveResult> RewriteStarted(
         PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
+        // The save's own reads, and its callbacks', from here on; the caller's, once the task is returned pending, are refused.
+        document.EnterSave();
+
         try
         {
             CrossReferencePlan.Check(options);

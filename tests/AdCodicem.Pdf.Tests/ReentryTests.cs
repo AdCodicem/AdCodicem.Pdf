@@ -160,7 +160,8 @@ public sealed class ReentryTests
 
         output.Reached.IsCompleted.Should().BeTrue("the save waits on the output's first write");
         saving.IsCompleted.Should().BeFalse();
-        Catch(() => Change(document, "set")).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a save is under way");
+        // Added, not set: setting the catalog reads it first, which is refused as a read (#670).
+        Catch(() => Change(document, "add")).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a save is under way");
         Catch(() => document.Save(new MemoryStream())).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("A save cannot start while a save is under way");
         Catch(() => new PdfValidator().Validate(document)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("A validation cannot start while a save is under way");
 
@@ -171,6 +172,68 @@ public sealed class ReentryTests
         _ = new PdfValidator().Validate(document);
         Change(document, "set");
         Text(Saved(document)).Should().Contain("/Marker 1");
+    }
+
+    [Fact]
+    public async Task A_document_whose_asynchronous_save_has_not_completed_refuses_a_read_and_its_save_reads_on()
+    {
+        using var document = PdfDocument.Open(Minimal());
+        var before = Saved(document);
+        var page = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject.GetDictionary(PdfName.Pages)!.GetRaw(PdfName.Get("Kids"));
+        using var numbers = document.ObjectNumbers.GetEnumerator();
+        numbers.MoveNext().Should().BeTrue();
+        var output = new GatedStream();
+        Exception? reporterRead = null;
+        var reporter = new Once(() => reporterRead = Catch(() => _ = document.GetObject(3)));
+
+        var saving = document.SaveAsync(output, progress: reporter, cancellationToken: TestContext.Current.CancellationToken);
+
+        saving.IsCompleted.Should().BeFalse();
+        const string Refusal = "The document cannot be read while a save is under way";
+        Catch(() => document.GetObject(1)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith(Refusal);
+        Catch(() => document.GetObject(new PdfObjectId(1, 0))).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith(Refusal);
+        Catch(() => _ = document.Trailer).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith(Refusal);
+        Catch(() => _ = document.Catalog).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = document.Info).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = document.ObjectCount).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = document.ObjectNumbers).Should().BeOfType<InvalidOperationException>();
+        Catch(() => numbers.MoveNext()).Should().BeOfType<InvalidOperationException>();
+        Catch(() => ((PdfArray)page!)[0].Resolve()).Should().BeOfType<InvalidOperationException>();
+
+        output.Release();
+        _ = await saving;
+
+        // The save's own reporter read as the save does; the save wrote what it began with, and the document reads again.
+        reporterRead.Should().BeNull();
+        output.ToArray().Should().Equal(before);
+        document.GetObject(3).Should().BeOfType<PdfDictionary>();
+        document.ObjectCount.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task A_document_disposed_while_its_asynchronous_save_has_not_completed_does_not_throw_and_the_save_fails()
+    {
+        // Pages enough that the save reads on past the output's first write, where it waits.
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, 200).Select(number => $"{number} 0 R"))}] /Count 200 >>");
+
+        for (var number = 3; number < 203; number++)
+        {
+            builder.WithObject(number, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate 90 /UserUnit 1.5 /Padding ({new string('x', 1000)}) >>");
+        }
+
+        var document = PdfDocument.Open(builder.BuildClassic(1));
+        var output = new GatedStream();
+
+        var saving = document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken);
+
+        saving.IsCompleted.Should().BeFalse();
+        FluentActions.Invoking(document.Dispose).Should().NotThrow();
+        FluentActions.Invoking(document.Dispose).Should().NotThrow();
+        output.Release();
+
+        await FluentActions.Awaiting(async () => await saving).Should().ThrowAsync<ObjectDisposedException>();
     }
 
     [Fact]
