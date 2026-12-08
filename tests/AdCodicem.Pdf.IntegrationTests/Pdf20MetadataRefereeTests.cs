@@ -99,7 +99,7 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
         var bytes = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>")
             .WithObject(4, "<< /Title (Old) /Author (A; B) >>")
             .Stream(5, "/Type /Metadata /Subtype /XML", Packet)
             .BuildClassic(1, trailerEntries: "/Info 4 0 R");
