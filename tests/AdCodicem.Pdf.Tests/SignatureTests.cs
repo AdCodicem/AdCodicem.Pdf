@@ -340,10 +340,30 @@ public sealed class SignatureTests
     {
         static PdfString Text(string value) => new(Encoding.ASCII.GetBytes(value));
 
-        new FieldNameLink(null, new FieldNameLink(null, null)).ToQualifiedName().Should().BeNull();
-        new FieldNameLink(Text("b"), new FieldNameLink(null, new FieldNameLink(Text("a"), null))).ToQualifiedName().Should().Be("a.b");
-        new FieldNameLink(Text("sig"), new FieldNameLink(Text(string.Empty), null)).ToQualifiedName().Should().Be(".sig");
-        new FieldNameLink(Text("x"), new FieldNameLink(Text(string.Empty), new FieldNameLink(Text(string.Empty), null))).ToQualifiedName().Should().Be("..x");
+        new FieldNameLink(null, new FieldNameLink(null, null)).ToQualifiedName(long.MaxValue).Should().BeNull();
+        new FieldNameLink(Text("b"), new FieldNameLink(null, new FieldNameLink(Text("a"), null))).ToQualifiedName(long.MaxValue).Should().Be("a.b");
+        new FieldNameLink(Text("sig"), new FieldNameLink(Text(string.Empty), null)).ToQualifiedName(long.MaxValue).Should().Be(".sig");
+        new FieldNameLink(Text("x"), new FieldNameLink(Text(string.Empty), new FieldNameLink(Text(string.Empty), null))).ToQualifiedName(long.MaxValue).Should().Be("..x");
+    }
+
+    [Fact]
+    public void A_name_longer_than_the_file_a_shared_partial_name_would_make_is_not_made()
+    {
+        // Three fields share one long /T: their qualified name would take three times what the file holds of it.
+        var text = new string('n', 4000);
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [6 0 R] >>", "<< /Parent 8 0 R /FT /Sig /T 7 0 R /V 5 0 R >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /T 7 0 R /Kids [8 0 R] >>")
+            .WithObject(7, $"({text})")
+            .WithObject(8, "<< /Parent 6 0 R /T 7 0 R /Kids [4 0 R] >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().BeNull();
+        new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("ab")), new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("c")), null))
+            .ToQualifiedName(4).Should().Be("c.ab", "four bytes hold it, the period included");
+        new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("ab")), new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("c")), null))
+            .ToQualifiedName(3).Should().BeNull();
     }
 
     [Fact]

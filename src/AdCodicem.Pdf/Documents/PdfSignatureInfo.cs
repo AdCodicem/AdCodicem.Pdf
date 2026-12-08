@@ -21,9 +21,11 @@ namespace AdCodicem.Pdf.Documents;
 public sealed class PdfSignatureInfo
 {
     private readonly FieldNameLink? _name;
+    private readonly long _fileLength;
 
     internal PdfSignatureInfo(
         FieldNameLink? name,
+        long fileLength,
         PdfSignatureKind kind,
         string? filter,
         string? subFilter,
@@ -35,6 +37,7 @@ public sealed class PdfSignatureInfo
         PdfObjectId? id)
     {
         _name = name;
+        _fileLength = fileLength;
         Kind = kind;
         Filter = filter;
         SubFilter = subFilter;
@@ -49,10 +52,11 @@ public sealed class PdfSignatureInfo
     /// <summary>
     /// Gets the fully qualified name of the signature field that holds the signature — the partial names from the root of the
     /// field tree down, joined by periods (ISO 32000-2, 12.7.4.2) —, or null: a signature <c>/Perms</c> alone names, a field
-    /// with no name, or an encrypted document.
+    /// with no name, an encrypted document, or a name longer than the file, which only a partial name several ancestors
+    /// share can make.
     /// </summary>
     /// <remarks>Made each time it is asked, from what was read when the signatures were listed: a name costs the depth of its field.</remarks>
-    public string? FieldName => _name?.ToQualifiedName();
+    public string? FieldName => _name?.ToQualifiedName(_fileLength);
 
     /// <summary>Gets what the signature is for.</summary>
     public PdfSignatureKind Kind { get; }

@@ -374,10 +374,13 @@ internal static class SignatureFinder
             }
 
             var own = TypeOf(field.GetRaw(FieldType));
-            var ownValue = ValueOf(field.GetRaw(Value));
+            var signature = own is not null ? SignatureType.Equals(own) : item.Typed;
+            var children = field.GetRaw(PdfName.Kids);
+
+            // A value is read only where it can matter: a signature field's, or one its kids may inherit.
+            var ownValue = signature || children is not null ? ValueOf(field.GetRaw(Value)) : null;
             Mark(at, value, Settle(state, own is not null || item.Typed, ownValue is not null || item.Value is not null), states);
 
-            var signature = own is not null ? SignatureType.Equals(own) : item.Typed;
             var inherited = ownValue ?? item.Value;
 
             // A value written direct is taken where it is written, and handed down to no kid: ISO 32000-1 wants a signature
@@ -391,7 +394,7 @@ internal static class SignatureFinder
                 Take(inherited, at, name, inField: true, field.GetRaw(Lock), directKey: null);
             }
 
-            if (field.GetRaw(PdfName.Kids) is { } children)
+            if (children is not null)
             {
                 Push(new Pending(children, IsField: false, signature, handedDown, name));
             }

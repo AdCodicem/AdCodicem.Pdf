@@ -54,6 +54,7 @@ internal static class SignatureDescriber
 
         return new PdfSignatureInfo(
             encrypted ? null : signature.Name,
+            reader.Source.Length,
             kind,
             filter,
             subFilter?.Value,
