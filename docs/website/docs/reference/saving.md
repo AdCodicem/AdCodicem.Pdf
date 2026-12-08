@@ -147,16 +147,23 @@ written.
 | `PdfWriteException` | The document has no catalog — `Catalog` is null: its trailer's `/Root` names none, an object it does not hold, or one that is no dictionary, as a file cut before its catalog has it —, since a file written without one opens in no reader; or an object holds a value no PDF file holds, as its [reference](api/AdCodicem.Pdf.Diagnostics.PdfWriteException.md) lists them — a reference read from another document, stream data of the caller's whose bytes and length disagree —, or starts past the ten digits of a classic table's offsets, which a cross-reference stream does not have; or, for an update, as [What an incremental update writes](#what-an-incremental-update-writes) says |
 | `PdfLimitExceededException` | A guard of the reader's limits was reached while the save read the document, which was opened with `ThrowOnLimit`; or, whatever it was opened with, the save decoded again the object streams the reader let go past `MaxObjectStreamDecodePasses`, past which an object reads as null, which the file written cannot hold in its place (`limit.object-stream-decodes`) |
 | `IOException` | The source ended before a stream's data, or, for an update, before its length: the file changed after the document was opened |
-| `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads; or the options ask for object streams with a classic table or an update, or an update for the kind of section it does not write. Nothing is written |
+| `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads — spelled alike, or by case alone where the file system resolves both spellings to it; a link is not seen —; or the options ask for object streams with a classic table or an update, or an update for the kind of section it does not write. Nothing is written |
 | `ObjectDisposedException` | The document is disposed of; or the change set holds a stream taken from another document, whose data is copied from that document's source, and that document is disposed of. Importing from another document is [M06](/project/roadmap)'s |
 | `InvalidOperationException` | Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started before the task of a `SaveAsync` completed, or from a callback — a progress reporter, the output stream, the caller's source —, and is refused at the call, before a file is made |
 | `OperationCanceledException` | The token was canceled |
 
 An exception thrown once writing began, a cancellation included, leaves the output unfinished: a stream given to `Save`
-holds a partial file, to be discarded; a save to a path leaves the target as it was.
+holds a partial file, to be discarded; a save to a path leaves the target as it was, and deletes its temporary file — one
+the file system refuses to delete stays, and the save throws its own exception, not the deletion's.
 
 While a save runs — until `Save` returns, or the task `SaveAsync` returned completes —, the document does not change:
 `SetObject`, `AddObject`, `RemoveObject` and `SetInfo` throw `InvalidOperationException`, and the save writes what the
 change set held when it began. An object given to `SetObject` is kept as given, though: changed meanwhile, it is written
 as it stands when its turn comes, but the version's rows and the metadata plan, read before the first byte, do not see
 the change: a UTF-8 string can then be written under a 1.7 header, unreported. The four throw as well while a validation runs, and from inside a read of the document.
+
+Until the task `SaveAsync` returned completes, the document is not read either: `GetObject`, `Trailer`, `Catalog`, `Info`,
+`ObjectCount`, `ObjectNumbers` and every reference read from the document throw `InvalidOperationException`, since such a
+read would run under the save's token, reporter and walk, or beside the save on another thread. The progress reporter,
+and the output stream until its write begins to wait, read as the save does, on its thread. `Dispose` never throws: disposing the document before the task completes closes what the
+save reads, and the save fails with `ObjectDisposedException` at its next read. Await the save first.

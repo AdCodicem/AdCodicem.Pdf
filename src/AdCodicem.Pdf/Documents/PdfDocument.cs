@@ -101,6 +101,28 @@ public sealed partial class PdfDocument : IDisposable
     private string? _operation;
 
     /// <summary>
+    /// Whether an asynchronous save waits on its output stream, a write it gave not completed: the caller runs then, its
+    /// <c>SaveAsync</c> task pending, and a read it makes is refused (<see cref="ThrowIfSavePending"/>).
+    /// </summary>
+    private volatile bool _saveWaiting;
+
+    /// <summary>
+    /// The managed thread the save under way runs on: the one that started it, then the one each wait on its output stream
+    /// resumes it on. A read from any other while it runs is refused (<see cref="ThrowIfSavePending"/>), unless the execution
+    /// context it runs in is the save's: the save's frames above the wait may resume on yet another thread.
+    /// </summary>
+    private volatile int _saveThread;
+
+    /// <summary>
+    /// The save under way, as <see cref="EnterSave"/> named it in the execution context it runs in: a continuation of the
+    /// save that resumes on another thread than <see cref="_saveThread"/>, where the context flows, is the save's.
+    /// </summary>
+    private readonly AsyncLocal<object?> _saveContext = new();
+
+    /// <summary>The identity of the save under way, which <see cref="_saveContext"/> holds where the save runs.</summary>
+    private volatile object? _save;
+
+    /// <summary>
     /// The number <see cref="AddObject"/> gives next; 0 until it is first called, and past <see cref="int.MaxValue"/> once
     /// every number is taken.
     /// </summary>
@@ -178,11 +200,15 @@ public sealed partial class PdfDocument : IDisposable
     /// It ran again a rebuild a canceled validation or save left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
     public PdfDictionary Trailer
     {
         get
         {
             ThrowIfDisposed();
+            ThrowIfSavePending();
             _reader.FinishCanceledRebuild();
             var trailer = _reader.Trailer;
 
@@ -219,6 +245,9 @@ public sealed partial class PdfDocument : IDisposable
     /// It ran again a rebuild a canceled validation or save left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
     public PdfDictionary? Catalog => Trailer.GetDictionary(PdfName.Root);
 
     /// <summary>
@@ -230,6 +259,9 @@ public sealed partial class PdfDocument : IDisposable
     /// or <see cref="SetObject"/> changed the object it refers to; null once <see cref="SetInfo"/> removed it.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
     public PdfDictionary? Info => Trailer.GetDictionary(PdfName.Info);
 
     /// <summary>
@@ -295,11 +327,15 @@ public sealed partial class PdfDocument : IDisposable
     /// It ran again a rebuild a canceled validation or save left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
     public int ObjectCount
     {
         get
         {
             ThrowIfDisposed();
+            ThrowIfSavePending();
             _reader.FinishCanceledRebuild();
             return _reader.ObjectCount;
         }
@@ -611,9 +647,13 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Reading it reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
     public PdfObject GetObject(PdfObjectId id)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfSavePending();
 
         if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(id.Number, out var change))
         {
@@ -639,9 +679,13 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// Reading it reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/> is set.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
     public PdfObject GetObject(int number)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ThrowIfSavePending();
 
         if (_changes is not null && _fileReads == 0 && !_reader.IsLoading && _changes.TryGet(number, out var change))
         {
@@ -890,11 +934,15 @@ public sealed partial class PdfDocument : IDisposable
     /// It ran again a rebuild a canceled validation or save left, which reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; the index is then whole.
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A save is under way, and the read came before its <c>SaveAsync</c>'s task completed (<see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </exception>
     public IEnumerable<int> ObjectNumbers
     {
         get
         {
             ThrowIfDisposed();
+            ThrowIfSavePending();
             _reader.FinishCanceledRebuild();
             return Numbers();
 
@@ -908,6 +956,7 @@ public sealed partial class PdfDocument : IDisposable
                 while (true)
                 {
                     ThrowIfDisposed();
+                    ThrowIfSavePending();
 
                     if (!numbers.MoveNext())
                     {
@@ -976,6 +1025,7 @@ public sealed partial class PdfDocument : IDisposable
     internal void BeginOperation(string operation)
     {
         ThrowIfBusy(operation);
+        _saveThread = Environment.CurrentManagedThreadId;
         _operation = operation;
     }
 
@@ -1010,6 +1060,45 @@ public sealed partial class PdfDocument : IDisposable
         ValidationOperation => "a validation is under way — the call came from its progress reporter or the caller's source —",
         _ => "a read of the document is under way — the call came from the caller's source —",
     };
+
+    /// <summary>
+    /// Names the save under way, <paramref name="save"/> — one object for each save —, in the execution context it runs in,
+    /// from inside its asynchronous method: the context it flows into is the save's, and the caller's, which the method gives
+    /// back on its first wait, never is.
+    /// </summary>
+    internal void EnterSave(object save)
+    {
+        _save = save;
+        _saveContext.Value = save;
+    }
+
+    /// <summary>Records that the save waits on its output stream, until <see cref="EndSaveWait"/>.</summary>
+    internal void BeginSaveWait() => _saveWaiting = true;
+
+    /// <summary>Records that the save no longer waits: it reads on, on the thread the wait resumed it on.</summary>
+    internal void EndSaveWait()
+    {
+        _saveThread = Environment.CurrentManagedThreadId;
+        _saveWaiting = false;
+    }
+
+    /// <summary>
+    /// Refuses a read made while a save is under way and not by it — by the caller, its <c>SaveAsync</c> task pending, whether
+    /// the save waits on its output stream or runs on another thread once a wait resumed it —, which would run under the save's
+    /// token, reporter and walk, or beside it. The save's own reads go on, and those of the callbacks it makes: on its thread, or
+    /// on any thread in the execution context the save runs in.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A save is under way, and the read is not the save's.</exception>
+    private void ThrowIfSavePending()
+    {
+        if (_saveWaiting
+            || (ReferenceEquals(_operation, SaveOperation) && _saveThread != Environment.CurrentManagedThreadId
+                && !ReferenceEquals(_saveContext.Value, _save)))
+        {
+            throw new InvalidOperationException(
+                "The document cannot be read while a save is under way — the read came before its task completed —: read it once the task has completed.");
+        }
+    }
 
     /// <summary>Throws if the document was disposed, for an operation that would otherwise fail later.</summary>
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
@@ -1160,7 +1249,12 @@ public sealed partial class PdfDocument : IDisposable
         _editedTrailerBase = null;
     }
 
-    /// <inheritdoc/>
+    /// <summary>Closes the file or the stream the document reads, and lets go of what it holds.</summary>
+    /// <remarks>
+    /// It never throws, and a second call does nothing. Disposing a document whose <c>SaveAsync</c> has not completed closes
+    /// what the save reads from under it, and the save then fails with the <see cref="ObjectDisposedException"/> its next read
+    /// throws: await the save before disposing the document, which is the caller's to do.
+    /// </remarks>
     public void Dispose()
     {
         if (_disposed)

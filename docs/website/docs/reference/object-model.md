@@ -125,6 +125,8 @@ encoding its first bytes select, and never throws:
 `PdfString.FromText` writes a text the other way: in PDFDocEncoding, a byte per character, when every character has a
 code there; otherwise in UTF-16BE behind `FE FF`, in hexadecimal notation. It never writes UTF-8. A text whose first
 characters would read as a byte order mark — `þÿ`, `ÿþ`, `ï»¿` — is written in UTF-16, so that it reads back as written.
+A text holding half of a surrogate pair alone is refused with `ArgumentException`, by `PdfString.FromText` as by
+`PdfName.FromText`: no text changes on its way to a string or a name.
 
 | Built with | `Bytes` |
 |---|---|

@@ -7,6 +7,32 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — The edges of a save ([#670])
+
+[#670] gathered four findings of M03's review (R-50, R-56, R-57, R-58), paid in [#684]. [#683] carried the same tree
+first; commit messages too long for commitlint closed it, its history rewritten on a new branch rather than force-pushed.
+
+- **R-57.** The same-file check of `Save(path)` no longer guesses case by OS: two spellings that differ by case alone,
+  both there, are one file unless the directory where they first differ lists both, every entry compared, the root
+  passed over; a directory it cannot list refuses the path. The message says what the refusal protects.
+- **R-58.** A temporary file the file system refuses to delete no longer replaces the save's exception.
+- **R-50** and **R-56** settle a public API, put to the maintainer, who took the recommended options on 2026-12-08:
+  `PdfString.FromText` refuses a lone surrogate as `PdfName.FromText` does (a preview's behavior changed, ADR 30); a read
+  during a pending save throws `InvalidOperationException`, and `Dispose` is documented as the caller's to avoid.
+
+R-56 took four review rounds to shape. An execution-context flag alone failed a save whose caller suppressed flow
+(round 1); a flag on the output stream's waits alone let a read race the save once a wait resumed it on the thread pool,
+and a probe saw the save fail (round 2); the save's thread alone missed frames that resume elsewhere under a context that
+posts (round 3). The check now refuses a read while the save waits on a write (`SaveOutputStream`), or from a thread
+other than the save's outside the execution context the save named, one identity per save. Round 4 found no blocker and
+no major. Its minor, a read on the thread that completes a write inline, is [#686]; stream data read during a save, [#685].
+
+Mutation, once, over the defenses the pull request adds or changes: 40 mutants. Six survived the first pass. Two of them,
+a read from another thread once a save ended and a directory that cannot be listed above one that can, were holes in the
+tests. A second agent refuted the equivalence or debt class of three more, and each got a killing test. The last survivor,
+`ListsBoth`'s `&&`, which only a volume that ignores case tells apart, is [#687]. The unlistable-directory test runs only
+as an unprivileged user, as CI's runner is; it was run so here.
+
 ## 2026-12-08 — M03's acceptance rows held as the table says ([#669])
 
 - **Delivered.** The ten findings of the review's acceptance debt, each with its test, named in M03's acceptance table:
@@ -3595,3 +3621,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#672]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/672
 [#678]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/678
 [#681]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/681
+[#683]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/683
+[#684]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/684
+[#685]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/685
+[#686]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/686
+[#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687

@@ -226,6 +226,23 @@ public sealed class Pdf20MetadataTests
             </rdf:RDF></x:xmpmeta>
             """
         },
+        {
+            // A lone surrogate, which PdfString.FromText would refuse, reaches no value: XML holds none.
+            "a reference to a lone surrogate",
+            """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:Producer>&#xD800;</pdf:Producer></rdf:Description>
+            </rdf:RDF></x:xmpmeta>
+            """
+        },
+        {
+            "UTF-16 holding a lone surrogate",
+            """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:Producer>LONE</pdf:Producer></rdf:Description>
+            </rdf:RDF></x:xmpmeta>
+            """
+        },
         { "no rdf:RDF", "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>" },
         { "an empty rdf:RDF", "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"/>" },
         { "not text", "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">ÿ</x:xmpmeta>" },
@@ -235,8 +252,21 @@ public sealed class Pdf20MetadataTests
     [MemberData(nameof(UnreadablePackets))]
     public void A_packet_that_does_not_parse_leaves_info_as_it_is(string shape, string packet)
     {
-        // "not text" is Latin-1 bytes that are no UTF-8; every other shape is ASCII.
-        var bytes = shape == "not text" ? Encoding.Latin1.GetBytes(packet) : Encoding.ASCII.GetBytes(packet);
+        // "not text" is Latin-1 bytes that are no UTF-8; "UTF-16 holding a lone surrogate" the packet in UTF-16BE behind its
+        // mark, its Producer's value a lone U+D800 the strict decoder refuses; every other shape is ASCII.
+        var bytes = shape switch
+        {
+            "not text" => Encoding.Latin1.GetBytes(packet),
+            // Spliced as bytes: an encoder would write U+FFFD in its place.
+            "UTF-16 holding a lone surrogate" =>
+            [
+                0xFE, 0xFF,
+                .. Encoding.BigEndianUnicode.GetBytes(packet[..packet.IndexOf("LONE", StringComparison.Ordinal)]),
+                0xD8, 0x00,
+                .. Encoding.BigEndianUnicode.GetBytes(packet[(packet.IndexOf("LONE", StringComparison.Ordinal) + 4)..]),
+            ],
+            _ => Encoding.ASCII.GetBytes(packet),
+        };
         using var document = PdfDocument.Open(WithInfo("/Producer (P) /CreationDate (D:2020)", bytes));
         var output = new MemoryStream();
 

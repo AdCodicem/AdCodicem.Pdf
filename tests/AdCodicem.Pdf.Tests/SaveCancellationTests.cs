@@ -452,6 +452,223 @@ public sealed class SaveCancellationTests
         }
     }
 
+    [Fact]
+    public void A_path_that_differs_by_case_alone_from_another_existing_file_replaces_that_file_where_names_are_case_sensitive()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            // The file and its directory each spelled otherwise by case, and each there: two files, not one.
+            var path = Path.Combine(directory.FullName, "dir", "doc.pdf");
+            var other = Path.Combine(directory.FullName, "DIR", "doc.pdf");
+            var sibling = Path.Combine(directory.FullName, "dir", "DOC.pdf");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+            File.WriteAllBytes(path, CancellationTests.File("sound"));
+            File.WriteAllBytes(other, "before"u8.ToArray());
+            File.WriteAllBytes(sibling, "before"u8.ToArray());
+            using var document = PdfDocument.Open(path);
+
+            document.Save(other, cancellationToken: TestContext.Current.CancellationToken).ObjectsWritten.Should().Be(3);
+            document.Save(sibling, cancellationToken: TestContext.Current.CancellationToken).ObjectsWritten.Should().Be(3);
+            File.ReadAllBytes(other).Should().StartWith("%PDF-"u8.ToArray());
+            File.ReadAllBytes(sibling).Should().Equal(File.ReadAllBytes(other));
+            File.ReadAllBytes(path).Should().Equal(CancellationTests.File("sound"));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Two_spellings_name_two_files_where_a_directory_lists_both_or_only_one_finds_a_file()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var upper = Path.Combine(directory.FullName, "A.pdf");
+            var lower = Path.Combine(directory.FullName, "a.pdf");
+            File.WriteAllBytes(upper, []);
+
+            PdfDocument.NamesSameFile(upper, upper).Should().BeTrue();
+            PdfDocument.NamesSameFile(upper, Path.Combine(directory.FullName, "B.pdf")).Should().BeFalse();
+            File.WriteAllBytes(Path.Combine(directory.FullName, "Bb.pdf"), []);
+            PdfDocument.NamesSameFile(upper, Path.Combine(directory.FullName, "Bb.pdf")).Should().BeFalse();
+
+            // One spelling finds no file: the target is not there, or the source went since it was opened.
+            PdfDocument.NamesSameFile(upper, lower).Should().BeFalse();
+            PdfDocument.NamesSameFile(lower, upper).Should().BeFalse();
+
+            // Both there, and the directory lists both: two files. A directory named otherwise by case alone, the same.
+            File.WriteAllBytes(lower, []);
+            PdfDocument.NamesSameFile(lower, upper).Should().BeFalse();
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "D"));
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "d"));
+            File.WriteAllBytes(Path.Combine(directory.FullName, "D", "x.pdf"), []);
+            File.WriteAllBytes(Path.Combine(directory.FullName, "d", "x.pdf"), []);
+            PdfDocument.NamesSameFile(Path.Combine(directory.FullName, "d", "x.pdf"), Path.Combine(directory.FullName, "D", "x.pdf")).Should().BeFalse();
+
+            // A hidden name is listed as any other.
+            File.WriteAllBytes(Path.Combine(directory.FullName, ".h.pdf"), []);
+            File.WriteAllBytes(Path.Combine(directory.FullName, ".H.pdf"), []);
+            PdfDocument.NamesSameFile(Path.Combine(directory.FullName, ".h.pdf"), Path.Combine(directory.FullName, ".H.pdf")).Should().BeFalse();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Two_spellings_in_a_directory_that_cannot_be_listed_are_taken_for_one_file()
+    {
+        // A privileged process lists any directory; a runner's user cannot list one it may only pass through.
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "A privileged process lists any directory: CI's runner user runs this.");
+
+        var directory = Directory.CreateTempSubdirectory();
+        var hidden = Path.Combine(directory.FullName, "hidden");
+
+        try
+        {
+            Directory.CreateDirectory(hidden);
+            File.WriteAllBytes(Path.Combine(hidden, "a.pdf"), []);
+            File.WriteAllBytes(Path.Combine(hidden, "A.pdf"), []);
+            File.SetUnixFileMode(hidden, UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+
+            // Not shown to be two files, the path is refused: a refusal costs another name, a wrong save the file read.
+            PdfDocument.NamesSameFile(Path.Combine(hidden, "a.pdf"), Path.Combine(hidden, "A.pdf")).Should().BeTrue();
+
+            // The first name that differs lies in a directory that can be listed, below one that cannot: refused all the same,
+            // the walk stopping at the directory it cannot list rather than reading it as empty.
+            File.SetUnixFileMode(hidden, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.CreateDirectory(Path.Combine(hidden, "Abc"));
+            Directory.CreateDirectory(Path.Combine(hidden, "abc"));
+            File.WriteAllBytes(Path.Combine(hidden, "Abc", "FILE.pdf"), []);
+            File.WriteAllBytes(Path.Combine(hidden, "Abc", "file.pdf"), []);
+            File.WriteAllBytes(Path.Combine(hidden, "abc", "file.pdf"), []);
+            File.SetUnixFileMode(hidden, UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+            PdfDocument.NamesSameFile(Path.Combine(hidden, "abc", "file.pdf"), Path.Combine(hidden, "Abc", "FILE.pdf")).Should().BeTrue();
+        }
+        finally
+        {
+            File.SetUnixFileMode(hidden, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_canceled_save_whose_temporary_file_cannot_be_deleted_throws_its_cancellation(bool async)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var target = Path.Combine(directory.FullName, "out.pdf");
+            using var document = PdfDocument.Open(Pieces());
+            using var cancellation = new CancellationTokenSource();
+
+            // As the copy reports its first piece, the temporary file is unlinked under the open stream and a directory takes
+            // its name, which File.Delete refuses whoever runs the test, as a Windows file an indexer holds is refused.
+            var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) =>
+            {
+                if (report.Stage != PdfProgressStage.Copying)
+                {
+                    return false;
+                }
+
+                var temporary = directory.GetFiles(".*.tmp").Should().ContainSingle().Subject.FullName;
+                File.Delete(temporary);
+                Directory.CreateDirectory(temporary);
+                return true;
+            });
+
+            if (async)
+            {
+                await FluentActions.Awaiting(async () => await document.SaveAsync(target, progress: canceling, cancellationToken: cancellation.Token))
+                    .Should().ThrowAsync<OperationCanceledException>();
+            }
+            else
+            {
+                FluentActions.Invoking(() => document.Save(target, progress: canceling, cancellationToken: cancellation.Token))
+                    .Should().Throw<OperationCanceledException>();
+            }
+
+            // What the save could not delete stays; the target was never made.
+            directory.GetDirectories().Should().ContainSingle().Which.Name.Should().EndWith(".tmp");
+            File.Exists(target).Should().BeFalse();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_canceled_save_whose_temporary_files_directory_became_a_file_throws_its_cancellation()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var parent = Directory.CreateTempSubdirectory();
+        var directory = Path.Combine(parent.FullName, "out");
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            using var document = PdfDocument.Open(Pieces());
+            using var cancellation = new CancellationTokenSource();
+
+            // The directory moves away under the open temporary file and a file takes its name: deleting the temporary file
+            // then throws an IOException, as a Windows file another process holds does.
+            var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) =>
+            {
+                if (report.Stage != PdfProgressStage.Copying)
+                {
+                    return false;
+                }
+
+                Directory.Move(directory, directory + "-gone");
+                File.WriteAllBytes(directory, []);
+                return true;
+            });
+
+            FluentActions.Invoking(() => document.Save(Path.Combine(directory, "out.pdf"), progress: canceling, cancellationToken: cancellation.Token))
+                .Should().Throw<OperationCanceledException>();
+            Directory.GetFiles(directory + "-gone").Should().ContainSingle().Which.Should().EndWith(".tmp");
+        }
+        finally
+        {
+            parent.Delete(recursive: true);
+        }
+    }
+
     private static PdfDocument WithStream(PdfStreamData data)
     {
         var document = PdfDocument.Open(CancellationTests.File("sound"));

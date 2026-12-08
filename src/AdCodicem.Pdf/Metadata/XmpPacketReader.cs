@@ -69,6 +69,9 @@ internal static class XmpPacketReader
         // references do not count —, and kept as defense in depth: an internal constant no valid packet reaches (ADR 34).
         MaxCharactersFromEntities = 1024,
         MaxCharactersInDocument = Math.Max(1, length),
+        // The default, set so that no tolerance drops it: a reference to a lone surrogate is refused, so no value reaches
+        // PdfString.FromText, which refuses one (MetadataPlanner).
+        CheckCharacters = true,
         CloseInput = true,
     };
 

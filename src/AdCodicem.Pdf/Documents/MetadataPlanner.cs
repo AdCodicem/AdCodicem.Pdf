@@ -341,6 +341,8 @@ internal static class MetadataPlanner
     {
         XmpProperty.Trapped => text.Trim() is "True" or "False" or "Unknown" ? PdfName.Get(text.Trim()) : null,
         _ when property.Form == XmpValueForm.Date => MetadataDate.TryParseXmp(text.Trim(), out var date) ? PdfString.FromText(date.ToPdf()) : null,
+        // XML holds no lone surrogate — the packet's decoder throws on one, the reader refuses a reference to one —, which
+        // FromText would refuse.
         _ => PdfString.FromText(text),
     };
 

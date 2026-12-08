@@ -1,3 +1,4 @@
+using System.Threading.Tasks.Sources;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -160,7 +161,8 @@ public sealed class ReentryTests
 
         output.Reached.IsCompleted.Should().BeTrue("the save waits on the output's first write");
         saving.IsCompleted.Should().BeFalse();
-        Catch(() => Change(document, "set")).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a save is under way");
+        // Added, not set: setting the catalog reads it first, which is refused as a read (#670).
+        Catch(() => Change(document, "add")).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("The document cannot change while a save is under way");
         Catch(() => document.Save(new MemoryStream())).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("A save cannot start while a save is under way");
         Catch(() => new PdfValidator().Validate(document)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("A validation cannot start while a save is under way");
 
@@ -171,6 +173,175 @@ public sealed class ReentryTests
         _ = new PdfValidator().Validate(document);
         Change(document, "set");
         Text(Saved(document)).Should().Contain("/Marker 1");
+    }
+
+    [Fact]
+    public async Task A_document_whose_asynchronous_save_has_not_completed_refuses_a_read_and_its_save_reads_on()
+    {
+        using var document = PdfDocument.Open(ManyPages());
+        var before = Saved(document);
+        var page = document.GetObject(1).Should().BeOfType<PdfDictionary>().Subject.GetDictionary(PdfName.Pages)!.GetRaw(PdfName.Get("Kids"));
+        using var numbers = document.ObjectNumbers.GetEnumerator();
+        numbers.MoveNext().Should().BeTrue();
+        var output = new GatedStream();
+        Exception? reporterRead = null;
+        var reporter = new Once(() => reporterRead = Catch(() => _ = document.GetObject(3)));
+
+        var saving = document.SaveAsync(output, progress: reporter, cancellationToken: TestContext.Current.CancellationToken);
+
+        saving.IsCompleted.Should().BeFalse();
+        const string Refusal = "The document cannot be read while a save is under way";
+        Catch(() => document.GetObject(1)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith(Refusal);
+        Catch(() => document.GetObject(new PdfObjectId(1, 0))).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith(Refusal);
+        Catch(() => _ = document.Trailer).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith(Refusal);
+        Catch(() => _ = document.Catalog).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = document.Info).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = document.ObjectCount).Should().BeOfType<InvalidOperationException>();
+        Catch(() => _ = document.ObjectNumbers).Should().BeOfType<InvalidOperationException>();
+        Catch(() => numbers.MoveNext()).Should().BeOfType<InvalidOperationException>();
+        Catch(() => ((PdfArray)page!)[0].Resolve()).Should().BeOfType<InvalidOperationException>();
+
+        output.Release();
+        _ = await saving;
+
+        // The save's own reporter read as the save does; the save wrote what it began with, and the document reads again,
+        // from this thread or from another, outside any save's execution context.
+        reporterRead.Should().BeNull();
+        output.ToArray().Should().Equal(before);
+        document.GetObject(3).Should().BeOfType<PdfDictionary>();
+        document.ObjectCount.Should().BeGreaterThan(0);
+        PdfObject? elsewhere = null;
+        Thread other;
+
+        using (ExecutionContext.SuppressFlow())
+        {
+            other = new Thread(() => elsewhere = document.GetObject(3));
+            other.Start();
+        }
+
+        other.Join();
+        elsewhere.Should().BeOfType<PdfDictionary>();
+    }
+
+    [Fact]
+    public async Task An_asynchronous_save_reads_on_after_its_waits_whatever_flows_and_its_stream_reads_only_before_waiting()
+    {
+        using var document = PdfDocument.Open(ManyPages());
+        var before = Saved(document);
+        var output = new ReadingStream(document);
+        Task saving;
+
+        // The caller's execution context does not flow into the save's continuations: the save's own reads are its own all
+        // the same.
+        using (ExecutionContext.SuppressFlow())
+        {
+            saving = document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken).AsTask();
+        }
+
+        await saving;
+
+        output.ToArray().Should().Equal(before);
+        output.Waits.Should().BeGreaterThan(1);
+        output.BeforeWaiting.Should().BeNull();
+        output.WhileWaiting.Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
+    }
+
+    [Fact]
+    public async Task A_read_made_while_an_asynchronous_save_runs_on_another_thread_is_refused_and_the_saves_reporter_reads()
+    {
+        // A stream of four megabytes: its data is copied a megabyte at a time, each piece reported, then written through a write
+        // that resumes the save on the thread pool.
+        using var document = PdfDocument.Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>")
+            .Stream(4, "", new string('q', 4 << 20))
+            .BuildClassic(1));
+        var before = Saved(document);
+        var output = new PoolStream();
+        using var running = new ManualResetEventSlim();
+        using var gate = new ManualResetEventSlim();
+        Exception? reporterRead = null;
+        var resumed = false;
+
+        // Held at the first report after a write resumed the save elsewhere, until the caller has read.
+        var reporter = new Each(report =>
+        {
+            if (output.Resumed && !resumed)
+            {
+                resumed = true;
+                reporterRead = Catch(() => _ = document.GetObject(3));
+                running.Set();
+                gate.Wait(TestContext.Current.CancellationToken);
+            }
+        });
+
+        var saving = document.SaveAsync(output, progress: reporter, cancellationToken: TestContext.Current.CancellationToken).AsTask();
+
+        try
+        {
+            // A save that ends without holding the reporter fails here rather than hanging.
+            WaitHandle.WaitAny([running.WaitHandle, ((IAsyncResult)saving).AsyncWaitHandle]);
+            running.IsSet.Should().BeTrue(saving.Exception?.ToString());
+            Catch(() => document.GetObject(3)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        _ = await saving;
+
+        reporterRead.Should().BeNull();
+        output.ToArray().Should().Equal(before);
+    }
+
+    [Fact]
+    public async Task An_asynchronous_save_reads_on_whatever_thread_its_frames_resume_on()
+    {
+        // Each write completes from a thread of its own that has a synchronization context: the save's frame that awaited it
+        // runs there, and the frames above it, which cannot run inline under that context, on the thread pool.
+        using var document = PdfDocument.Open(ManyPages());
+        var before = Saved(document);
+        var output = new ContextCompletedStream();
+
+        _ = await document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken);
+
+        output.ToArray().Should().Equal(before);
+        output.Completed.Should().BeGreaterThan(1);
+
+        // The save wrote on, and so read on, from threads none of the writes completed from.
+        output.WritingThreads.Keys.Should().NotBeEmpty().And.NotIntersectWith(output.CompletingThreads.Keys);
+    }
+
+    [Fact]
+    public void A_saves_reporter_reads_on_the_saves_thread_under_another_execution_context()
+    {
+        // The reporter runs the read in a context captured before the save, which does not name it: the save's thread does.
+        using var document = PdfDocument.Open(Minimal());
+        var captured = ExecutionContext.Capture()!;
+        Exception? read = null;
+        var reporter = new Once(() => ExecutionContext.Run(captured, _ => read = Catch(() => _ = document.ObjectCount), null));
+
+        _ = document.Save(new MemoryStream(), progress: reporter);
+
+        read.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_document_disposed_while_its_asynchronous_save_has_not_completed_does_not_throw_and_the_save_fails()
+    {
+        var document = PdfDocument.Open(ManyPages());
+        var output = new GatedStream();
+
+        var saving = document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken);
+
+        saving.IsCompleted.Should().BeFalse();
+        FluentActions.Invoking(document.Dispose).Should().NotThrow();
+        FluentActions.Invoking(document.Dispose).Should().NotThrow();
+        output.Release();
+
+        await FluentActions.Awaiting(async () => await saving).Should().ThrowAsync<ObjectDisposedException>();
     }
 
     [Fact]
@@ -266,6 +437,21 @@ public sealed class ReentryTests
         save.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a read of the document");
         change.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("a read of the document");
         document.GetObject(new PdfObjectId(5)).Should().BeSameAs(PdfNull.Instance, "the refused addition was not recorded");
+    }
+
+    /// <summary>Pages enough that a save reads on past the output's first write, where a gated stream makes it wait.</summary>
+    private static byte[] ManyPages()
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, 200).Select(number => $"{number} 0 R"))}] /Count 200 >>");
+
+        for (var number = 3; number < 203; number++)
+        {
+            builder.WithObject(number, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Padding ({new string('x', 1000)}) >>");
+        }
+
+        return builder.BuildClassic(1);
     }
 
     private static byte[] Minimal() => new TestPdfBuilder()
@@ -410,6 +596,102 @@ public sealed class ReentryTests
             _ = _reached.TrySetResult();
             return _gate.Task;
         }
+    }
+
+    /// <summary>
+    /// A stream whose every asynchronous write reads the document before it waits, and again once it waits, and completes
+    /// later.
+    /// </summary>
+    private sealed class ReadingStream(PdfDocument document) : MemoryStream
+    {
+        public int Waits { get; private set; }
+
+        public Exception? BeforeWaiting { get; private set; }
+
+        public Exception? WhileWaiting { get; private set; }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            BeforeWaiting ??= Catch(() => _ = document.GetObject(3));
+            Waits++;
+            await Task.Yield();
+            WhileWaiting ??= Catch(() => _ = document.GetObject(3));
+            await base.WriteAsync(buffer, cancellationToken);
+        }
+    }
+
+    /// <summary>A stream whose every asynchronous write completes on the thread pool.</summary>
+    private sealed class PoolStream : MemoryStream
+    {
+        public bool Resumed { get; private set; }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            await base.WriteAsync(buffer, cancellationToken);
+            Resumed = true;
+        }
+    }
+
+    /// <summary>
+    /// A stream whose asynchronous writes complete, once awaited, from a new thread whose synchronization context posts to
+    /// the thread pool, the awaiting continuation run inline there.
+    /// </summary>
+    private sealed class ContextCompletedStream : MemoryStream, IValueTaskSource
+    {
+        private ManualResetValueTaskSourceCore<bool> _core;
+        private int _completed;
+
+        public int Completed => Volatile.Read(ref _completed);
+
+        public System.Collections.Concurrent.ConcurrentDictionary<int, bool> CompletingThreads { get; } = new();
+
+        /// <summary>Gets the threads the writes after the first were given from, the save's frames having resumed there.</summary>
+        public System.Collections.Concurrent.ConcurrentDictionary<int, bool> WritingThreads { get; } = new();
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Completed > 0)
+            {
+                WritingThreads[Environment.CurrentManagedThreadId] = true;
+            }
+
+            Write(buffer.Span);
+            _core.Reset();
+            return new ValueTask(this, _core.Version);
+        }
+
+        public void GetResult(short token) => _core.GetResult(token);
+
+        public ValueTaskSourceStatus GetStatus(short token) => _core.GetStatus(token);
+
+        public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
+        {
+            _core.OnCompleted(continuation, state, token, flags);
+            var completing = new Thread(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(new PoolContext());
+                CompletingThreads[Environment.CurrentManagedThreadId] = true;
+                Interlocked.Increment(ref _completed);
+                _core.SetResult(true);
+            })
+            {
+                IsBackground = true,
+            };
+            completing.Start();
+        }
+    }
+
+    /// <summary>A synchronization context of its own type, which posts to the thread pool.</summary>
+    private sealed class PoolContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => ThreadPool.QueueUserWorkItem(_ => d(state));
+    }
+
+    /// <summary>A reporter that runs an action at each report.</summary>
+    private sealed class Each(Action<PdfProgress> action) : IProgress<PdfProgress>
+    {
+        public void Report(PdfProgress value) => action(value);
     }
 
     /// <summary>A stream whose every write fails.</summary>

@@ -19,6 +19,9 @@ public sealed class PdfString : PdfObject
     /// </summary>
     private const int ShownCharacters = IO.FileQuote.MaxBytes;
 
+    /// <summary>UTF-16BE that refuses a lone surrogate rather than replacing it, so that no text changes on its way to a string.</summary>
+    private static readonly UnicodeEncoding StrictUtf16BigEndian = new(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
+
     /// <summary>Initializes a string from its raw bytes.</summary>
     /// <param name="bytes">The bytes, already unescaped.</param>
     /// <param name="hexadecimal">Whether the string was written in hexadecimal notation.</param>
@@ -54,7 +57,13 @@ public sealed class PdfString : PdfObject
     /// A U+001B in the text may open a language escape, which <see cref="ToText"/> removes: a text written
     /// <c>"\u001Bfr\u001BBonjour"</c> carries its language, and reads back as <c>Bonjour</c>.
     /// </para>
+    /// <para>
+    /// A lone surrogate — half of a pair, without the other — is refused rather than replaced, as
+    /// <see cref="PdfName.FromText"/> refuses one, so that no text changes on its way to a string.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> holds a lone surrogate, which UTF-16 does not encode.</exception>
     public static PdfString FromText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -76,7 +85,20 @@ public sealed class PdfString : PdfObject
         var buffer = new byte[2 + (2 * text.Length)];
         buffer[0] = 0xFE;
         buffer[1] = 0xFF;
-        _ = Encoding.BigEndianUnicode.GetBytes(text, buffer.AsSpan(2));
+        try
+        {
+            _ = StrictUtf16BigEndian.GetBytes(text, buffer.AsSpan(2));
+        }
+        catch (EncoderFallbackException lone)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The text holds a lone surrogate, U+{(int)lone.CharUnknown:X4} at character {lone.Index}, which UTF-16 does not encode."),
+                nameof(text),
+                lone);
+        }
+
         return new PdfString(buffer, hexadecimal: true);
     }
 

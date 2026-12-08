@@ -158,6 +158,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   header names none. No defect in `src/`. Its proof: `Remote corpus` run 225, green on 2026-12-08 at `a88424f`, its tests'
   head: 20,874 acceptance tests, 20,871 passed and 3 skipped, and 8,085 referee checks, 7,931 passed and 154 skipped where
   the referee cannot judge the original; the referee step took 36 minutes, under the 50 it now has.
+  [#670], the edges of a save from M03's review, is done, reviewed, in [#684]: as the maintainer chose on 2026-12-08,
+  `PdfString.FromText` refuses a lone surrogate as `PdfName.FromText` does, and while a save is under way a read not the
+  save's — `GetObject`, `Trailer`, `Catalog`, `Info`, `ObjectCount`, `ObjectNumbers`, a reference — throws
+  `InvalidOperationException`: while it waits on a write of its output stream (`SaveOutputStream`), or from a thread other
+  than the save's outside its execution context; `Dispose` is documented as the caller's to avoid, the save then failing
+  with `ObjectDisposedException`. The same-file check of `Save(path)` asks the file system — two spellings that differ by
+  case alone are one file unless a directory lists both — and a cleanup the file system refuses no longer masks the save's
+  exception. It filed [#685], [#686] and [#687] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -901,9 +909,9 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 ## Next concrete step
 
 The five issues M03's review filed under M03, [#666] to [#670] — the incremental update's refusals, the change set and
-the signature search, the metadata planner, the acceptance tests and referees, the edges of a save —, then M03's closing:
-its exit criteria ticked, a `Remote corpus` run green at the head of `main` recorded here, `features.json` set available.
-[#670]'s lone surrogate in `PdfString.FromText` touches a public API: the maintainer's to settle.
+the signature search, the metadata planner, the acceptance tests and referees, the edges of a save —, each in its pull
+request, then M03's closing: its exit criteria ticked, a `Remote corpus` run green at the head of `main` recorded here,
+`features.json` set available.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1804,3 +1812,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#671]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/671
 [#672]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/672
 [#681]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/681
+[#684]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/684
+[#685]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/685
+[#686]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/686
+[#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687

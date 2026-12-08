@@ -738,12 +738,17 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   it records — offsets from the reader's lines and columns — are bounded by the text, and an edited packet is the text
   with those places cut out and one description inserted, in the packet's own encoding. Text from `/Info` goes in
   escaped, a value XML cannot hold left in `/Info` (`XmpPacketWriter.IsRepresentable`); a value from XMP goes into
-  `/Info` through `PdfString.FromText`, a date through a parser of fixed fields. `Pdf20MetadataTests` holds each, the
+  `/Info` through `PdfString.FromText`, which refuses a lone surrogate none reaches it with — the strict decoder and
+  `XmlReader`'s character check refuse one —, a date through a parser of fixed fields. `Pdf20MetadataTests` holds each, the
   hostile packets among them, and `CorpusVersionTests` every corpus document written in 2.0; not fuzzed.
 - **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
-  place once whole; a failure deletes it and leaves the target as it was. A path naming the file the document reads is
-  refused; another spelling of it — a link — is not seen, and the move replaces the name, not the file the reader holds
-  open, on Linux, where Windows refuses to replace a file open for reading.
+  place once whole; a failure deletes it and leaves the target as it was, and a deletion the file system refuses leaves
+  the temporary file and throws the save's own exception (`PdfDocument.SaveToFile`). A path naming the file the document
+  reads is refused — Windows refuses to replace a file open for reading, and elsewhere the document would read on from a
+  file that no longer has a name — (`PdfDocument.NamesSameFile`): spelled
+  alike, or by case alone where no directory lists both spellings, the file system asked rather than the OS guessed, a
+  directory it cannot list taken for one file. A link, a short name or another normalization of a name is not seen.
+  `SaveCancellationTests` holds each.
 - `SaveTests`, `HostileInputMemoryTests` (the direct streams a save holds, the direct fields the signature walk holds)
   and `CorpusRoundTripTests` hold each, every corpus document rewritten and read back with the same graph,
   and `RewriteRefereeTests` puts each rewrite to qpdf and poppler beside its original; not fuzzed.

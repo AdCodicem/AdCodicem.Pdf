@@ -174,13 +174,18 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         // Started before the task exists, so that a save begun from inside another operation is refused at the call; the task
         // ends it, however it ends.
         document.BeginOperation(PdfDocument.SaveOperation);
-        return RewriteStarted(document, output, options, monitor, async, cancellationToken);
+
+        // Asynchronous, the save hands the caller its pending task only while a write waits: the document is not read then.
+        return RewriteStarted(document, async ? new SaveOutputStream(output, document) : output, options, monitor, async, cancellationToken);
     }
 
     /// <summary>Writes the document, its save started, as <see cref="Rewrite"/> says, and ends the save.</summary>
     private static async ValueTask<PdfSaveResult> RewriteStarted(
         PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
+        // The save's own reads, wherever its frames resume; the monitor is this save's alone.
+        document.EnterSave(monitor);
+
         try
         {
             CrossReferencePlan.Check(options);

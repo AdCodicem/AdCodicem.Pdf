@@ -121,7 +121,11 @@ public sealed partial class PdfDocument
     /// bytes of each object are serialized synchronously into the save's buffer, and given to the stream between objects,
     /// and between the pieces of a stream's data, once the buffer holds 64 KB; an update gives the original bytes a megabyte at
     /// a time, then its revision whole. Reading the document stays synchronous, as
-    /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are refused at the call, before the task is returned.
+    /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are
+    /// refused at the call, before the task is returned. Until the task completes, the document is neither changed nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
+    /// <see cref="InvalidOperationException"/>, the save's own reads and those of the callbacks it makes on its thread
+    /// excepted —, and disposing it closes what the save reads, which then fails at its next read
+    /// (<see cref="Dispose"/>): await the task first.
     /// </remarks>
     /// <param name="output">The stream to write to.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
@@ -211,7 +215,8 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <remarks>
     /// The file is written beside its place under a temporary name, and moved into place once whole, replacing a file there:
-    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was. The file written is a new one,
+    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was — a temporary file the file system
+    /// refuses to delete stays, and the save's own exception is thrown, not the deletion's. The file written is a new one,
     /// created as the process creates files: the permissions of a file it replaces are not carried over.
     /// </remarks>
     /// <param name="path">The file to write.</param>
@@ -226,7 +231,8 @@ public sealed partial class PdfDocument
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it;
+    /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open — spelled alike, or by case alone
+    /// on a volume that ignores case, which the file system is asked, not guessed by OS; a link is not seen —;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
@@ -279,10 +285,15 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <remarks>
     /// The file is written beside its place under a temporary name, and moved into place once whole, replacing a file there:
-    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was. The file written is a new one,
+    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was — a temporary file the file system
+    /// refuses to delete stays, and the save's own exception is thrown, not the deletion's. The file written is a new one,
     /// created as the process creates files: the permissions of a file it replaces are not carried over. The arguments, a disposed document,
     /// a path that names the file the document reads and a save started while another operation runs on it are refused at the
-    /// call, before the task is returned.
+    /// call, before the task is returned. Until the task completes, the document is neither changed
+    /// nor read — <see cref="GetObject(Objects.PdfObjectId)"/>, <see cref="Trailer"/> and the other reads throw
+    /// <see cref="InvalidOperationException"/>, the save's own reads and those of the callbacks it makes on its thread
+    /// excepted —, and disposing it closes what the save reads, which then fails at its next read
+    /// (<see cref="Dispose"/>): await the task first.
     /// </remarks>
     /// <param name="path">The file to write.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
@@ -296,7 +307,8 @@ public sealed partial class PdfDocument
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it;
+    /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open — spelled alike, or by case alone
+    /// on a volume that ignores case, which the file system is asked, not guessed by OS; a link is not seen —;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
@@ -353,9 +365,9 @@ public sealed partial class PdfDocument
 
         target = Path.GetFullPath(path);
 
-        if (Source.FilePath is { } source && string.Equals(source, target, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+        if (Source.FilePath is { } source && NamesSameFile(source, target))
         {
-            throw new ArgumentException("The path names the file the document reads: a save cannot write over it while reading it. Save to another file, and move it into place once the document is disposed.", nameof(path));
+            throw new ArgumentException("The path names the file the document reads, which it holds open until it is disposed: Windows refuses to replace a file open for reading, once the whole save is written, and elsewhere the document would read on from a file that no longer has a name. Save to another file, and move it into place once the document is disposed.", nameof(path));
         }
 
         // A name of its own length, whatever the target's: a target whose name nears the file system's bound still saves.
@@ -401,8 +413,95 @@ public sealed partial class PdfDocument
         }
         catch
         {
-            File.Delete(temporary);
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // A file another process holds — an indexer, an antivirus — stays, under its temporary name: what the
+                // caller must see is why the save failed, or that it was canceled, not why the cleanup did.
+            }
+
             throw;
         }
     }
+
+    /// <summary>
+    /// Gets a value indicating whether <paramref name="target"/> names the file at <paramref name="source"/>, both full paths:
+    /// spelled alike, or, both there, by case alone otherwise — unless a directory lists both spellings of a name where they
+    /// first differ, as two entries, which a volume that tells case apart does: asked of the file system, not guessed by OS.
+    /// A link, a short name, another normalization of a name or another prefix of a path is not seen.
+    /// </summary>
+    internal static bool NamesSameFile(string source, string target)
+    {
+        if (string.Equals(source, target, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // A file only one spelling finds — the target not there, or the source gone since it was opened — is not the source.
+        if (!string.Equals(source, target, StringComparison.OrdinalIgnoreCase) || !File.Exists(source) || !File.Exists(target))
+        {
+            return false;
+        }
+
+        try
+        {
+            // The root is passed over: no volume or server name tells case apart. Each name that differs by case is looked for
+            // in the directory the names before it lead to, spelled as the target spells them, which is there.
+            var start = Path.GetPathRoot(target.AsSpan()).Length;
+
+            while (start < target.Length)
+            {
+                var length = target.AsSpan(start).IndexOf(Path.DirectorySeparatorChar);
+                length = length < 0 ? target.Length - start : length;
+
+                if (!target.AsSpan(start, length).SequenceEqual(source.AsSpan(start, length))
+                    && ListsBoth(target[..start], target.Substring(start, length), source.Substring(start, length)))
+                {
+                    return false;
+                }
+
+                start += length + 1;
+            }
+        }
+        catch (Exception unlisted) when (unlisted is IOException or UnauthorizedAccessException)
+        {
+            // A directory that cannot be listed, or changed meanwhile: not shown to hold two files, the path is refused, which
+            // costs the caller another name at worst.
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether <paramref name="directory"/> lists an entry spelled as <paramref name="one"/> and another
+    /// spelled as <paramref name="other"/>.
+    /// </summary>
+    /// <remarks>
+    /// Every entry is listed and compared here, not matched by a pattern, whose syntax a name may hold. It runs only for two
+    /// paths that differ by case alone, each there, which a save rarely meets.
+    /// </remarks>
+    private static bool ListsBoth(string directory, string one, string other)
+    {
+        var foundOne = false;
+        var foundOther = false;
+
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory, "*", EveryEntry))
+        {
+            var name = Path.GetFileName(entry.AsSpan());
+            foundOne |= name.SequenceEqual(one);
+            foundOther |= name.SequenceEqual(other);
+        }
+
+        return foundOne && foundOther;
+    }
+
+    /// <summary>Lists every entry of a directory, hidden and system ones included, and throws where it cannot be listed.</summary>
+    private static readonly EnumerationOptions EveryEntry = new()
+    {
+        AttributesToSkip = 0,
+        IgnoreInaccessible = false,
+    };
 }
