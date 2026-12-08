@@ -87,7 +87,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   documentation site.
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
-  tests' referees, Docker Hub (the `alpine` and `verapdf/cli` images), Alpine's package mirrors and PyPI.
+  tests' referees, Docker Hub (the `alpine` and `verapdf/cli` images), Alpine's package mirrors and PyPI; the remote
+  corpus's referee verdicts, recorded on demand by `remote-corpus.yml`, PyPI and the Ubuntu archive.
 
 ## Related repositories
 

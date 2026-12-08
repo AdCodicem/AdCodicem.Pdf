@@ -73,6 +73,29 @@ public class CorpusManifestSchemaTests
     }
 
     [Theory]
+    [InlineData("committed")]
+    [InlineData("remote")]
+    [InlineData("copied")]
+    [InlineData("derived")]
+    [InlineData("signed")]
+    public void A_refused_entry_reports_its_one_mistake_and_nothing_the_schema_only_evaluated(string shape)
+    {
+        // An empty title is the one mistake: a failed if, a not that holds and a oneOf branch that fails while another holds
+        // refuse nothing, and listing them would let a refused case pass on a rule it never broke (#710).
+        Func<JsonObject> sound = shape switch
+        {
+            "committed" => Committed,
+            "remote" => Remote,
+            "copied" => Copied,
+            "derived" => Derived,
+            _ => Signed,
+        };
+
+        Problems(Manifest(sound().With(entry => entry["title"] = ""))).Should().ContainSingle()
+            .Which.Should().StartWith("/documents/0/title: minLength: ");
+    }
+
+    [Theory]
     [MemberData(nameof(RefusedManifests))]
     public void The_schema_refuses_a_manifest_with(string manifest)
     {
@@ -713,18 +736,48 @@ public class CorpusManifestSchemaTests
     private static string Manifest(JsonObject entry) =>
         new JsonObject { ["$schema"] = "./manifest.schema.json", ["documents"] = new JsonArray(entry) }.ToJsonString();
 
-    /// <summary>What the schema finds wrong with a manifest, one line per failed keyword and instance location.</summary>
+    /// <summary>
+    /// What the schema finds wrong with a manifest, one line per failed keyword and instance location: only the failures
+    /// that make it invalid.
+    /// </summary>
+    /// <remarks>
+    /// The evaluation also reports a failed <c>if</c>, a subschema a <c>not</c> wants to fail, and a branch of an
+    /// <c>anyOf</c> or <c>oneOf</c> that holds anyway: none of those refuses anything, and a case that matched one of them
+    /// would pass whatever rule refused its entry (#710). So the walk goes down only through failing nodes, and never into
+    /// an <c>if</c> or a <c>not</c>, whose own failure is the keyword its parent reports; and the keywords that only gather
+    /// their subschemas' failures, <c>properties</c>, <c>items</c>, <c>allOf</c> and <c>$ref</c>, are left out.
+    /// </remarks>
     private static List<string> Problems(string manifest)
     {
         using var document = JsonDocument.Parse(manifest);
-        var results = Schema.Value.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        var results = Schema.Value.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.Hierarchical });
+        var problems = new List<string>();
+        Collect(results, problems);
+        return problems;
+    }
 
-        return results.IsValid
-            ? []
-            : [.. (results.Details ?? [])
-                .Where(detail => detail.Errors is { Count: > 0 })
-                .SelectMany(detail => detail.Errors!.Select(error => $"{detail.InstanceLocation}: {error.Key}: {error.Value}"))
-                .Take(50)];
+    private static void Collect(EvaluationResults node, List<string> problems)
+    {
+        var path = node.EvaluationPath.ToString();
+        var keyword = path[(path.LastIndexOf('/') + 1)..];
+        if (node.IsValid || keyword is "if" or "not")
+        {
+            return;
+        }
+
+        // A keyword that only gathers its subschemas' failures adds nothing they do not say.
+        foreach (var error in node.Errors ?? new Dictionary<string, string>())
+        {
+            if (error.Key is not ("properties" or "items" or "allOf" or "$ref"))
+            {
+                problems.Add($"{node.InstanceLocation}: {error.Key}: {error.Value}");
+            }
+        }
+
+        foreach (var child in node.Details ?? [])
+        {
+            Collect(child, problems);
+        }
     }
 
     private static JsonObject Definition(string name) => SchemaDocument.Value["$defs"]![name]!.AsObject();

@@ -188,6 +188,12 @@ docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
     && python3 /corpus/build/build_corpus.py --remote"
 ```
 
+Where this machine cannot reach a document's host, GitHub's runners can: a dispatch of the `Remote corpus` workflow
+with *record-referee-verdicts* runs `build_corpus.py --remote` there, in a job that holds no secret, and keeps the
+manifest it wrote as the artifact `remote-referee-verdicts`, to review and commit
+(`gh api -X POST repos/AdCodicem/AdCodicem.Pdf/actions/workflows/remote-corpus.yml/dispatches -f ref=<branch>
+-f "inputs[record-referee-verdicts]=true"`).
+
 Nothing under `remote/` is committed, nor anything derived from it — a damaged or repaired variant, a
 rendering. Moving the directory aside to test without it? Move it out of the repository: a renamed
 directory is no longer ignored.

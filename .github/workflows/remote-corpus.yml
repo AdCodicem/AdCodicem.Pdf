@@ -10,6 +10,11 @@ on:
     # Every night, after the fuzzing campaign.
     - cron: "41 3 * * *"
   workflow_dispatch:
+    inputs:
+      record-referee-verdicts:
+        description: "Also record the referees' verdicts on every remote document, as an artifact to commit"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -132,3 +137,46 @@ jobs:
         run: |
           echo "::error title=Remote corpus::Some remote documents are unavailable or no longer match their pinned SHA-256. The tests above ran without them; the fetch step and the job summary name them. A changed file is a new document: review it, never update its hash to make this pass."
           exit 1
+
+  # build_corpus.py --remote writes the referees' verdicts on the remote documents into the manifest: qpdf's, and
+  # pyHanko's revisions and signatures (M04). A machine that cannot reach a document's host cannot write its verdict;
+  # GitHub's runners reach them all. On demand only, from a dispatch that asks for it, and in a job of its own, which
+  # holds no secret: the packages it installs from PyPI and the Ubuntu archive never share a process with the cache key.
+  # It fetches the documents afresh rather than decrypt the cache, and hands back the manifest it wrote as an artifact,
+  # for a pull request to commit after review.
+  referee-verdicts:
+    name: Referees' verdicts on the remote corpus
+    if: github.event_name == 'workflow_dispatch' && inputs.record-referee-verdicts
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Each package at the version build/requirements.txt pins, as built wheels only.
+      - name: Install the referees
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qpdf
+          python3 -m venv "$RUNNER_TEMP/referees"
+          "$RUNNER_TEMP/referees/bin/pip" install --quiet --only-binary=:all: -r tests/corpus/build/requirements.txt
+
+      # A document that cannot be had keeps the verdict it had: the script says which, and the step goes on.
+      - name: Fetch the remote corpus
+        continue-on-error: true
+        run: python3 tests/corpus/build/fetch_remote.py
+
+      - name: Record the referees' verdicts
+        continue-on-error: true
+        run: '"$RUNNER_TEMP/referees/bin/python" tests/corpus/build/build_corpus.py --remote'
+
+      - name: Keep the manifest written
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remote-referee-verdicts
+          path: tests/corpus/manifest.json
+          if-no-files-found: error
