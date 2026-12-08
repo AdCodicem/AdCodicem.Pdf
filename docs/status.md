@@ -131,6 +131,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   touching a public API: ADR 34 and ADR 61 amended, ADR 60's amendment carried by [#667]. The last `Remote corpus` run
   recorded, 223, predates [#653], [#662] and [#665]; the eight remote failures #662's entry names were fixed by [#665], and
   the closing records a run at the head of `main`.
+  [#668], from M03's review, is done, reviewed, in its pull request: a guard a packet's decoding reaches is reported in the
+  save's diagnostics under its `limit.*` code; an empty XMP value carries nothing and never displaces a value of `/Info`;
+  a value the packet held that wins in 2.0 is reported superseded; a value `/Info` gives a language alternative replaces
+  its `x-default` item and any language's copy of the old value, the other languages kept, and `dc:creator` held as more
+  than one item is written item by item. It filed [#678] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1758,6 +1763,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#646]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/646
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#678]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/678
 [#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
 [#653]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/653
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
