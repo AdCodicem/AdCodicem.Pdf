@@ -93,6 +93,29 @@ internal sealed class PdfWriter : IDisposable
     private static readonly PdfName W = PdfName.Get("W");
     private static readonly PdfName IndexKey = PdfName.Get("Index");
 
+    /// <summary>
+    /// Whether <see cref="FinishRevision"/> writes its own value for the trailer's entry <paramref name="key"/>, or leaves it
+    /// out, whatever the trailer holds there: <c>/Size</c>, <c>/Prev</c>, <c>/XRefStm</c>, <c>/ID</c> and the entries of a
+    /// cross-reference stream's dictionary, for either kind of section.
+    /// </summary>
+    internal static bool ReplacesInRevision(PdfName key)
+    {
+        if (key == Size || key == Prev || key == XRefStm || key == Id)
+        {
+            return true;
+        }
+
+        foreach (var (entry, _) in StreamTrailerEntries)
+        {
+            if (key == entry)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A dictionary with no entry, which the writer completes with the entries of a stream it builds itself.</summary>
     private static readonly PdfDictionary NoEntries = new(0);
 
@@ -808,6 +831,10 @@ internal sealed class PdfWriter : IDisposable
     /// The identifier's second element; empty to compute it from the file's previous one and the bytes written before the
     /// trailer — before the cross-reference stream, which holds it.
     /// </param>
+    /// <param name="map">
+    /// What gives the trailer's references and direct streams their numbers, or null to write each reference as it is. A
+    /// stream it maps must already be written: no number is reserved once the section is.
+    /// </param>
     /// <exception cref="InvalidOperationException">
     /// The writer writes a whole file; a number was declared or reserved and never written; a stream is open; the file is
     /// finished; or an earlier write failed.
@@ -816,7 +843,8 @@ internal sealed class PdfWriter : IDisposable
     /// <exception cref="Diagnostics.PdfWriteException">
     /// The trailer holds a value no file holds, or an object starts past the offset a classic table can give.
     /// </exception>
-    public void FinishRevision(PdfDictionary trailer, long previous, ReadOnlySpan<byte> first = default, ReadOnlySpan<byte> second = default)
+    public void FinishRevision(
+        PdfDictionary trailer, long previous, ReadOnlySpan<byte> first = default, ReadOnlySpan<byte> second = default, IPdfReferenceMap? map = null)
     {
         ArgumentNullException.ThrowIfNull(trailer);
         ArgumentOutOfRangeException.ThrowIfLessThan(previous, -1);
@@ -869,7 +897,8 @@ internal sealed class PdfWriter : IDisposable
                     new(Filter, FlateDecode),
                     new(PdfName.Length, PdfInteger.Create(compressed.Length)),
                     new(Id, id),
-                ]);
+                ],
+                map);
             _output.Write("\nstream\n"u8);
             _output.Write(compressed.GetBuffer().AsSpan(0, (int)compressed.Length));
             _output.Write("\nendstream\nendobj\n"u8);
@@ -910,7 +939,8 @@ internal sealed class PdfWriter : IDisposable
                     new(XRefStm, null),
                     .. StreamTrailerEntries,
                     new(Id, id),
-                ]);
+                ],
+                map);
             WriteEnd(table);
         }
 

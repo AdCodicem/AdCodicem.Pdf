@@ -35,6 +35,31 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   equivalents were not: sorting at every number (time), growing past repeats (memory), and `>=` dropping 2147483647.
 - **Proved.** `NamedNumberBoundTests`, `ChangeSetTests`, `SaveTests`; the unit suite green, 15,377 tests.
 
+## 2026-12-08 — An update's edges, from M03's review ([#666])
+
+- **Delivered.** Four findings of the review (R-01, R-05, R-11, R-13). The held revision's ceiling, `Array.MaxLength`,
+  is refused as `PdfWriteException` before the buffer is rented again (`PdfOutputBuffer.ThrowIfPastArray`), as the
+  object-stream group refuses an object no array holds; `Save`, `SaveAsync` and `PdfWriteException` say so. A stream an
+  invalid file holds directly in its trailer — an entry's, or inside a direct array or dictionary — is written as an
+  object of its own before the section, as a full rewrite writes it (`UpdateWriter.WriteTrailerStreams`, the trailer
+  then written through a map), never under a key the writer gives itself (`PdfWriter.ReplacesInRevision`). A removal's
+  free row takes one above the later of the caller's generation and the one the index gives the object in use, 65,535
+  at most. An empty change set copied with `Version` null now reports `write.version-unknown` as the copy under a
+  version does, and no raise it does not write.
+- **Decided.** The trailer walk keeps no visited set: the trailer's values are the file's parsed tree, the change set's
+  `/Info` a reference. A free number's own generation is not known to the index, whose free entries carry 0.
+- **Review** (ADR 54): round 1, two reviewers (correctness; hostile input and documentation): no blocker, no major. One
+  minor, the copy path's message saying an undeclared version was "written as a new document is", filed as [#681]; the
+  nits fixed — the Writing stage ended after the trailer's streams, the cap documented, a trailer stream holding another
+  and every key the writer gives itself tested.
+- **Mutation** (ADR 53): 26 mutants over the ceiling, the trailer walk and its key filter, the map in both sections,
+  the free generation and the version report; 25 killed, five of them by the test written for each skipped key; one
+  equivalent — the free generation's check of an in-use entry, every other entry carrying generation 0 —, checked by a
+  second agent.
+- **Proved.** `UpdateTests`, `OutputBufferTests`; the full unit suite green. No integration test: the inputs are an
+  invalid file's trailer and a 2 GB revision, which no referee is needed to judge.
+- **Left.** [#681] under M23.
+
 ## 2026-12-08 — The metadata planner's review findings ([#668])
 
 - **Delivered.** R-41: a packet decoding's `limit.*` reports move into the save's diagnostics (`KeepGuardReports`), the
@@ -3545,3 +3570,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#671]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/671
 [#672]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/672
 [#678]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/678
+[#681]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/681
