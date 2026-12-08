@@ -87,7 +87,7 @@ public sealed record CorpusExpectation
     /// </summary>
     public CorpusSignature[]? Signatures { get; init; }
 
-    /// <summary>Why pyHanko cannot list the signatures: the error it gives reading the catalog.</summary>
+    /// <summary>Why pyHanko cannot list the signatures: the error it gives reading the catalog, or the file.</summary>
     public string? SignaturesNotListed { get; init; }
 
     /// <summary>The number of revisions the library must report: pyHanko's, unless a disagreement says otherwise.</summary>

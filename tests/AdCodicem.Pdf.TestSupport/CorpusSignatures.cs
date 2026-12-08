@@ -26,7 +26,11 @@ public sealed record CorpusSignature
     /// <summary>The <c>/Perms</c> key of a usage-rights signature: <c>UR3</c> or <c>UR</c>.</summary>
     public string? PermsKey { get; init; }
 
-    /// <summary>The revision the signature closes, counted from 0 as pyHanko counts them (<c>signed_revision</c>).</summary>
+    /// <summary>
+    /// The revision the signature closes, counted from 0 as pyHanko counts them (<c>signed_revision</c>): for usage
+    /// rights held directly, the last revision that defines <c>/Perms</c> or the catalog holding them; null where
+    /// pyHanko's index tells nothing.
+    /// </summary>
     public int? Revision { get; init; }
 
     /// <summary>The <c>/ByteRange</c> as written, when every item is an integer.</summary>

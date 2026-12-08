@@ -298,7 +298,7 @@ public class CorpusManifestSchemaTests
             entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file: PdfReadError: startxref not found";
             entry["expect"]!["signaturesNotListed"] = "pyHanko cannot read the file: PdfReadError: startxref not found";
         }),
-        ["a signature whose value pyHanko cannot find in its index"] = () => Signed().With(entry =>
+        ["a signature whose value is no dictionary"] = () => Signed().With(entry =>
             entry["expect"]!["signatures"] = new JsonArray(new JsonObject
             {
                 ["field"] = "Signature1",

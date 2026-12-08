@@ -518,7 +518,7 @@
         "signaturesNotListed": {
           "type": "string",
           "minLength": 1,
-          "description": "Why pyHanko cannot list the signatures: the error it gives reading the catalog, written by build_corpus.py in place of signatures."
+          "description": "Why pyHanko cannot list the signatures: the error it gives reading the catalog, or the file, written by build_corpus.py in place of signatures."
         },
         "unsupported": {
           "type": "string",
@@ -883,7 +883,7 @@
         "revision": {
           "type": "integer",
           "minimum": 0,
-          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value; for usage rights held directly, the revision whose %%EOF its byte range reaches. Left out where neither tells."
+          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value — for usage rights held directly, that defines /Perms or the catalog holding them. Left out where pyHanko's index tells nothing."
         },
         "byteRange": {
           "type": "array",
