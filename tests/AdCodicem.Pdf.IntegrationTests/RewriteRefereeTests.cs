@@ -127,7 +127,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// Whether the output keeps the original's bytes, as an update does: a fault poppler finds in them — a table or a trailer
     /// it repaired, a stream's lying length — it finds again in the output, as often as its reading of the revision makes it
     /// meet them, which is no fault of what was appended. Each fault it names at an offset must lie in those bytes, and one
-    /// at none must be one it named in the original.
+    /// at none must be one it named in the original, unless it reconstructed the original.
     /// </param>
     internal static async Task PopplerReadsAsItReadsTheOriginalAsync(RefereeContainer referee, string file, string written, string how, bool keepsTheOriginalsBytes = false)
     {
@@ -198,8 +198,10 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
                 {
                     long.Parse(at.Groups[1].Value, CultureInfo.InvariantCulture).Should().BeLessThan(kept, $"{reads} with a fault only in the bytes it kept:\n{line}");
                 }
-                else
+                else if (!RefereeRepairs.PopplerReconstructed(original.Repairs))
                 {
+                    // Of an original poppler reconstructed, it reads the update's chain instead of its recovery: a reference
+                    // the recovery could not resolve, it may now call invalid.
                     original.Repairs.Should().Contain(line, $"{reads} with no fault the original did not have");
                 }
             }
