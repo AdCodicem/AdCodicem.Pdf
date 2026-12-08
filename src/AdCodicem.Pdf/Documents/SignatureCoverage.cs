@@ -199,7 +199,7 @@ internal static class SignatureCoverage
                 continue;
             }
 
-            if (EndsAt(covered, end, source))
+            if (EndsAt(covered, revisions.MarkerOf(i), end, source))
             {
                 revision = i;
                 return i == ends.Count - 1 && end == source.Length ? PdfSignatureCoverage.WholeFile : PdfSignatureCoverage.WholeRevision;
@@ -210,11 +210,17 @@ internal static class SignatureCoverage
     }
 
     /// <summary>
-    /// Whether covered bytes ending at <paramref name="covered"/> end at a revision ending at <paramref name="end"/>: exactly
-    /// there, or just before the line end that closes it — LF, CR or CR LF.
+    /// Whether covered bytes ending at <paramref name="covered"/> end at a revision ending at <paramref name="end"/>: anywhere
+    /// from the end of its marker, <paramref name="marker"/>, to its end; where the marker's end is unknown, exactly there, or
+    /// just before the line end that closes it — LF, CR or CR LF.
     /// </summary>
-    private static bool EndsAt(long covered, long end, PdfFileSource source)
+    private static bool EndsAt(long covered, long marker, long end, PdfFileSource source)
     {
+        if (marker >= 0)
+        {
+            return covered >= marker && covered <= end;
+        }
+
         if (covered == end)
         {
             return true;

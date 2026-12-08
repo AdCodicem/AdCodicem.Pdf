@@ -503,6 +503,25 @@ public sealed class SignatureCoverageTests
         Single(SignedFiles.Cover(bytes, bytes.Length - 2), bytes.Length).Coverage.Should().Be(PdfSignatureCoverage.Partial);
     }
 
+    [Theory]
+    [InlineData(0, PdfSignatureCoverage.WholeFile)]
+    [InlineData(1, PdfSignatureCoverage.WholeFile)]
+    [InlineData(3, PdfSignatureCoverage.WholeFile)]
+    [InlineData(-1, PdfSignatureCoverage.Partial)]
+    public void A_range_that_ends_anywhere_from_the_marker_to_the_revisions_end_covers_it(int pastMarker, PdfSignatureCoverage coverage)
+    {
+        // The revision ends past "%%EOF" and the white space after it, " \r\n" here: three bytes the range may stop short of.
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildClassic(1);
+        byte[] bytes = [.. built.AsSpan(0, built.Length - 1), .. " \r\n"u8];
+        var marker = bytes.Length - 3;
+        var patched = SignedFiles.Cover(bytes, marker + pastMarker);
+        using var document = PdfDocument.Open(patched);
+
+        var signature = SignatureDescriber.Describe(document, new RevisionBoundaries([patched.Length], isReliable: true, [marker])).Should().ContainSingle().Subject;
+
+        signature.Coverage.Should().Be(coverage);
+    }
+
     private static PdfSignatureInfo Single(byte[] bytes, params long[] ends)
     {
         using var document = PdfDocument.Open(bytes);
