@@ -7,6 +7,44 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — M03 closed ([#688])
+
+- **Closed.** Every issue filed under the [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) is
+  closed, 39 of 39:
+  - the five that M03's review filed, [#666] to [#670], each paid in its own pull request;
+  - [#689], which the closing's own review filed and [#690] paid. M03's corpus theories left out any document with an
+    `unsupported` reason, even one limited to other tests, so the two [#47] remote documents never met them.
+- **Exit criteria** (`docs/milestones/M03.md`): the four left unticked are now ticked, each with its evidence:
+  - no signature and no conformance claim broken in silence: ADR 60 as amended, the refusal and the insisted path, and
+    veraPDF after a rewrite and after an update;
+  - the acceptance conditions pass on the corpus in CI and on `Remote corpus` run 228;
+  - the unit test classes for each behavior;
+  - the referees and their round trips ([#618], completed by [#669]).
+- **Evidence**: CI run 1976 and `Remote corpus` run 228, both green at `950be49`, the head of `main`.
+  - Run 228: 20,985 acceptance tests, 20,982 passed and 3 skipped (the [#47] laziness test twice, the private
+    manifest); 8,104 referee checks, 7,949 passed and 155 skipped where the referee cannot judge the original.
+  - CI run 1976's unit job first hit its 30-minute timeout, then passed on its one re-run. [#691], under M23, sets the
+    timeout from the suite's measured length.
+- **Roadmap and features**:
+  - M03 is `done`, in the roadmap and in its own file.
+  - `streaming-writer`, `output-version`, `determinism` and `cancellation` are `available`, and the tables are
+    regenerated.
+  - `output-version` is now worded "when what is written needs it": merging is M06's.
+- **Status**: M04 is the current milestone, not started. The introduction's package row now names saving, which preview
+  `0.2.0-preview.991` ships.
+- **Decisions**: the maintainer answered [#670]'s two public API questions on 2026-12-08, taking the recommended option
+  each time:
+  - `PdfString.FromText` refuses a lone surrogate;
+  - reads are refused during a pending save.
+
+  Every other M03 question was settled by the maintainer's standing instruction, with its recommended option.
+- **Review** (ADR 54): two rounds.
+  - Round 1, one reviewer, one major: [#689], filed under M03 and paid before the closing. It also raised nits, which
+    were fixed.
+  - Round 2 found no blocker and no major. Its four nits were fixed: the evidence named and the signed remote document
+    that pyHanko cannot judge.
+- **Mutation** (ADR 53): none to run, since the change is documentation only.
+
 ## 2026-12-08 — A corpus document skipped only where its reason says, in M03's theories ([#689])
 
 - **Delivered.** M03's corpus theories selected documents with `Expect.Unsupported is null`, in the unit round-trip,
@@ -3644,3 +3682,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687
 [#688]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/688
 [#689]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/689
+[#690]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/690
+[#691]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/691
