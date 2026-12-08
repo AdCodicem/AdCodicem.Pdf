@@ -124,8 +124,10 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// <param name="written">The output, a file of the output directory.</param>
     /// <param name="how">What the save did, for the messages: <c>rewritten</c>, <c>rewritten in 2.0</c>, <c>updated</c>.</param>
     /// <param name="keepsTheOriginalsBytes">
-    /// Whether the output keeps the original's bytes, as an update does: a table or a trailer poppler repaired in the original
-    /// it repairs again in the output, which is no fault of what was appended.
+    /// Whether the output keeps the original's bytes, as an update does: a fault poppler finds in them — a table or a trailer
+    /// it repaired, a stream's lying length — it finds again in the output, as often as its reading of the revision makes it
+    /// meet them, which is no fault of what was appended. Each fault it names at an offset must lie in those bytes, and one
+    /// at none must be one it named in the original.
     /// </param>
     internal static async Task PopplerReadsAsItReadsTheOriginalAsync(RefereeContainer referee, string file, string written, string how, bool keepsTheOriginalsBytes = false)
     {
@@ -149,8 +151,9 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
             text.Value.Should().Be(originalText.Value, $"poppler extracts the text of {file} {how} as it extracts the original's");
         }
 
-        RepairsNoMoreThan(pageCount, originalPageCount, path, $"pdfinfo reads {file} {how}", keepsTheOriginalsBytes);
-        RepairsNoMoreThan(text, originalText, path, $"pdftotext reads {file} {how}", keepsTheOriginalsBytes);
+        long? kept = keepsTheOriginalsBytes ? new FileInfo(Corpus.PathOf(file)).Length : null;
+        RepairsNoMoreThan(pageCount, originalPageCount, path, $"pdfinfo reads {file} {how}", kept);
+        RepairsNoMoreThan(text, originalText, path, $"pdftotext reads {file} {how}", kept);
     }
 
     private async Task<(string Written, PdfSaveResult Result)> RewriteAsync(string file)
@@ -177,15 +180,34 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// the same fault with in the rewrite, at another offset: the lines are counted, not compared. The file's name, which
     /// MuPDF repeats in a message, is no complaint: a corpus name may hold "xref" or "trailer".
     /// </remarks>
-    internal static void RepairsNoMoreThan<T>(RefereeAnswer<T> rewrite, RefereeAnswer<T> original, string path, string reads, bool keepsTheOriginalsBytes = false)
+    internal static void RepairsNoMoreThan<T>(RefereeAnswer<T> rewrite, RefereeAnswer<T> original, string path, string reads, long? originalLength = null)
     {
         var said = string.Join('\n', rewrite.Repairs);
 
-        rewrite.Repairs.Count.Should().BeLessThanOrEqualTo(original.Repairs.Count, $"{reads} with no more repair than the original:\n{said}");
-
-        if (keepsTheOriginalsBytes && original.Repairs.Any(line => StructuralRepair().IsMatch(line)))
+        if (originalLength is not { } kept)
         {
-            return;
+            rewrite.Repairs.Count.Should().BeLessThanOrEqualTo(original.Repairs.Count, $"{reads} with no more repair than the original:\n{said}");
+        }
+        else
+        {
+            foreach (var line in rewrite.Repairs)
+            {
+                var at = FaultOffset().Match(line);
+
+                if (at.Success)
+                {
+                    long.Parse(at.Groups[1].Value, CultureInfo.InvariantCulture).Should().BeLessThan(kept, $"{reads} with a fault only in the bytes it kept:\n{line}");
+                }
+                else
+                {
+                    original.Repairs.Should().Contain(line, $"{reads} with no fault the original did not have");
+                }
+            }
+
+            if (original.Repairs.Any(line => StructuralRepair().IsMatch(line)))
+            {
+                return;
+            }
         }
 
         rewrite.Repairs.Where(line => StructuralRepair().IsMatch(line.Replace(path, "the file", StringComparison.Ordinal))).Should().BeEmpty($"{reads} with nothing to repair in its table or trailer");
@@ -214,6 +236,10 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// content as it is.</summary>
     [GeneratedRegex("xref(?! entry)|reconstruct|repair|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex StructuralRepair();
+
+    /// <summary>The byte offset poppler gives a fault at, as in <c>Syntax Error (35961): ...</c>.</summary>
+    [GeneratedRegex(@"^Syntax (?:Error|Warning) \((\d+)\)", RegexOptions.CultureInvariant)]
+    private static partial Regex FaultOffset();
 
     [GeneratedRegex(@"PDF version:\s+(\S+)", RegexOptions.CultureInvariant)]
     private static partial Regex VersionLine();
