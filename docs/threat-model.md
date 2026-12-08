@@ -761,11 +761,17 @@ names, below.
   (`PdfOutputBuffer.Held`), so that a refusal writes nothing and a region stays patchable until it is given to the stream
   (ADR 18): the change set's objects, one row a number they use, and, only where the reader rebuilt the index, one row for
   each entry the index holds — which `MaxIndexEntries` bounds. An entry the rebuild placed before the header, which no
-  offset of the file's frame names, refuses the save (`PdfWriteException`) rather than being listed wrong.
+  offset of the file's frame names, refuses the save (`PdfWriteException`) rather than being listed wrong. A revision
+  past what an array holds, which only about 2 GB of the caller's stream data reaches, is refused as `PdfWriteException`
+  before the buffer is rented again (`PdfOutputBuffer.ThrowIfPastArray`, [#666]).
 - **What the file says is taken as the reader took it**: `/Prev` is where the reader read the newest section, not the
   offset the file wrote; offsets count from the header the reader found; `/Size` from the highest number the index holds,
   never a trailer's claim; the previous identifier's second element only seeds a hash. A trailer's entries are written
-  back as read, under the writer's nesting bound.
+  back as read, under the writer's nesting bound; a stream an invalid file holds directly in its trailer is written as an
+  object of its own before the section (`UpdateWriter.WriteTrailerStreams`, [#666]), found by a walk from one list that
+  visits each of the trailer's values once — the file's own tree, which the reader's nesting bound limits —, never under
+  a key the writer gives itself. A removal's free row takes a generation one above the later of the caller's and the one
+  the index gives the object in use, which the reader bounds to 65,535, the row staying at 65,535 at most.
 - **A new number lands on no number the file names** (`ReferencedNumbers`, [#654]): the first number `AddObject` gives,
   and an update's own objects, are numbered above the highest number the file defines, a trailer names — a reference, but
   none where an offset belongs, `/Prev` and `/XRefStm` in a trailer or a cross-reference stream's dictionary, where a
@@ -1219,3 +1225,4 @@ before it writes code.
 [#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
 [#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
+[#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666

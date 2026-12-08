@@ -97,8 +97,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// The version must be raised, or a metadata packet added, and the document has no catalog object to carry it; an object
-    /// of the change set holds a value no file holds; or an object the index places before the file's header must be listed
-    /// again.
+    /// of the change set holds a value no file holds; an object the index places before the file's header must be listed
+    /// again; or the revision holds more bytes than an array can.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>.
@@ -193,8 +193,20 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         // The file is written as it is, whatever version it declares: nothing the caller asked for needs another (#604).
         if (empty && options.Version is null)
         {
-            _ = PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, new PdfDiagnostics(), out var declared);
+            // What the version the file declares reports is kept, as a copy asked under a version reports it; a raise the
+            // document would need written anew is not, the file being written as it is.
+            var resolved = new PdfDiagnostics();
+            _ = PdfVersionRequirements.Resolve(document, null, crossReferenceStreams: false, resolved, out var declared);
             DocumentRewriter.ThrowIfCut(reader, cuts);
+
+            foreach (var report in resolved)
+            {
+                if (report.Code == PdfDiagnosticCodes.WriteVersionUnknown)
+                {
+                    diagnostics.Add(report.Severity, report.Code, report.Message, report.Position);
+                }
+            }
+
             await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
             return new PdfSaveResult(source.Length, PdfVersionRequirements.Format(declared), PdfSaveMode.Incremental, 0, diagnostics);
         }
@@ -280,9 +292,15 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         await update.WriteObjects(changes, catalogId, catalog, raise ? PdfVersionRequirements.Format(version) : null, addPacket, buffer, cancellationToken).ConfigureAwait(false);
         update.ReportDangling(diagnostics);
 
+        // A stream the trailer holds as a direct value, which only an invalid file writes there (#613), is written as an
+        // object of its own before the section, as a full rewrite writes one, the trailer naming it.
+        var revisionTrailer = update.RevisionTrailer(trailer);
+        var trailerStreams = await update.WriteTrailerStreams(revisionTrailer, buffer, cancellationToken).ConfigureAwait(false);
+        update.EndWriting();
+
         // What the update read besides the objects — the trailer's /ID — is read under the guard too.
         DocumentRewriter.ThrowIfCut(reader, cuts);
-        writer.FinishRevision(update.RevisionTrailer(trailer), newest is null ? -1 : newest.Offset - reader.HeaderOffset, first.Span, second.Span);
+        writer.FinishRevision(revisionTrailer, newest is null ? -1 : newest.Offset - reader.HeaderOffset, first.Span, second.Span, trailerStreams);
 
         await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
 
@@ -495,7 +513,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             }
 
             previous = change.Id.Number;
-            previousGeneration = Math.Min(change.Id.Generation + 1, 65_535);
+            previousGeneration = FreedGeneration(change.Id);
         }
 
         if (previous >= 0)
@@ -517,6 +535,23 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         {
             ListIndex(changes, catalogId);
         }
+    }
+
+    /// <summary>
+    /// The generation the free row of a removed number carries: one above the later of the generation the caller named and
+    /// the one the file's index gives the object of that number, so that a removal under a stale generation still frees the
+    /// object in use; 65,535 at most, which no object takes again (ISO 32000-1, 7.5.4).
+    /// </summary>
+    private int FreedGeneration(PdfObjectId id)
+    {
+        var generation = id.Generation;
+
+        if (_reader.Index.TryGet(id.Number, out var entry) && entry.Kind == XRefEntryKind.Regular)
+        {
+            generation = Math.Max(generation, entry.Generation);
+        }
+
+        return Math.Min(generation + 1, 65_535);
     }
 
     /// <summary>Lists every object the index holds that the revision does not write, where the reader found it.</summary>
@@ -550,7 +585,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
     /// <summary>
     /// Writes each object the revision declared, in the order of their numbers — the catalog with its raised <c>/Version</c>
-    /// —, each a unit of <see cref="PdfProgressStage.Writing"/>, and the direct streams each holds right after it.
+    /// —, each a unit of <see cref="PdfProgressStage.Writing"/>, which it starts, and the direct streams each holds right
+    /// after it.
     /// </summary>
     private async ValueTask WriteObjects(
         PdfChangeSet? changes, PdfObjectId catalogId, PdfDictionary? catalog, string? version, bool addPacket, byte[] buffer, CancellationToken cancellationToken)
@@ -588,7 +624,6 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             }
         }
 
-        _reader.Monitor.End(_written);
     }
 
     /// <summary>Writes object <paramref name="id"/>, then the direct streams it holds; a dictionary with <paramref name="replaced"/> in place of its entries of those keys.</summary>
@@ -696,6 +731,66 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         return written;
     }
 
+    /// <summary>
+    /// Writes each stream <paramref name="trailer"/> holds as a direct value — an entry's, or inside a direct array or
+    /// dictionary — but under a key the writer gives itself, as an object of its own, each a unit of
+    /// <see cref="PdfProgressStage.Writing"/>, and gives the map the trailer is then written through; null when it holds none.
+    /// </summary>
+    /// <remarks>
+    /// The trailer's values are the file's, as the reader parsed them — the change set's <c>/Info</c> is a reference —: a
+    /// tree of fresh instances, which the reader's nesting bound limits, each stream in one place. The walk so visits each
+    /// value once, and its list of values to visit holds no more than the trailer does. A stream's own dictionary is not
+    /// walked: a stream it holds is written after it, as an object's are.
+    /// </remarks>
+    private async ValueTask<TrailerStreams?> WriteTrailerStreams(PdfDictionary trailer, byte[] buffer, CancellationToken cancellationToken)
+    {
+        TrailerStreams? map = null;
+        var pending = new List<PdfObject>();
+
+        foreach (var (key, value) in trailer)
+        {
+            if (!PdfWriter.ReplacesInRevision(key))
+            {
+                pending.Add(value);
+            }
+        }
+
+        while (pending.Count > 0)
+        {
+            var value = pending[^1];
+            pending.RemoveAt(pending.Count - 1);
+
+            switch (value)
+            {
+                case PdfStream stream:
+                    var id = _writer.Reserve();
+                    map ??= new TrailerStreams();
+                    map.Ids[stream] = id;
+                    await WriteOne(id, stream, [], buffer, cancellationToken).ConfigureAwait(false);
+                    break;
+                case PdfDictionary dictionary:
+                    foreach (var (_, entry) in dictionary)
+                    {
+                        pending.Add(entry);
+                    }
+
+                    break;
+                case PdfArray array:
+                    for (var i = 0; i < array.Count; i++)
+                    {
+                        pending.Add(array[i]);
+                    }
+
+                    break;
+            }
+        }
+
+        return map;
+    }
+
+    /// <summary>Ends <see cref="PdfProgressStage.Writing"/>, once the objects and the trailer's streams are written.</summary>
+    private void EndWriting() => _reader.Monitor.End(_written);
+
     private void NoteDangling(PdfObjectId id)
     {
         if (_dangling++ == 0)
@@ -714,5 +809,29 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                     CultureInfo.InvariantCulture,
                     $"{_dangling} {(_dangling == 1 ? "reference names" : "references name")} nothing the document can read — the first {_firstDangling.Number} {_firstDangling.Generation} R, which resolves through no document —, left out of the dictionaries that held them and written null elsewhere."));
         }
+    }
+
+    /// <summary>
+    /// The map a revision's trailer is written through when it holds a direct stream: each reference written as it is, as
+    /// the trailer's are, and each stream as the object <see cref="WriteTrailerStreams"/> wrote it as.
+    /// </summary>
+    private sealed class TrailerStreams : IPdfReferenceMap
+    {
+        /// <summary>The object each stream of the trailer was written as, by identity, as the serializer meets it again.</summary>
+        public Dictionary<PdfStream, PdfObjectId> Ids { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <inheritdoc/>
+        public bool TryMap(PdfReference reference, out PdfObjectId mapped)
+        {
+            mapped = reference.Id;
+            return true;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>Never called: <see cref="TryMap"/> maps every reference.</remarks>
+        public PdfObjectId MapNothing(PdfReference reference) => default;
+
+        /// <inheritdoc/>
+        public PdfObjectId MapStream(PdfStream stream) => Ids[stream];
     }
 }
