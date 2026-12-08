@@ -414,7 +414,7 @@ internal static class XmpPacketReader
     {
         items.Add(text);
 
-        if (language == "x-default")
+        if (string.Equals(language, "x-default", StringComparison.OrdinalIgnoreCase))
         {
             // The first x-default item is the value; another is a repeat of it, which an edit of the value replaces too.
             defaultItem ??= text;

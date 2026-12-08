@@ -65,6 +65,13 @@ internal static class XmpPacketWriter
     /// Writes <paramref name="packet"/> again, the text at <paramref name="removed"/> taken out and a description holding
     /// <paramref name="values"/> inserted before its <c>rdf:RDF</c> end tag, in the packet's own encoding.
     /// </summary>
+    /// <remarks>
+    /// A value replaces only what <paramref name="packet"/> read of its property: a language alternative keeps the items in
+    /// other languages than <c>x-default</c> the packet held it with, the value written as its <c>x-default</c> item — an item
+    /// that held the value replaced, a language's copy of it or the item read as it, taking the new one —, and an ordered
+    /// array the packet held as more than one item is written item by item, the value split at each <c>"; "</c>, as the
+    /// reader joins them; one the packet held as one item, or did not hold as an array, is written as one.
+    /// </remarks>
     /// <param name="packet">The packet read from the file.</param>
     /// <param name="removed">Places in its text, none overlapping another, each before <see cref="XmpPacket.InsertAt"/>.</param>
     /// <param name="values">The properties of the description inserted; none inserts none.</param>
@@ -165,6 +172,10 @@ internal static class XmpPacketWriter
                     AppendEscaped(text, value, attribute: false);
                     _ = text.Append("</rdf:li>");
 
+                    // An item that held the value replaced — a language's copy of the x-default item, or the item read as
+                    // the value where there is no x-default item — takes the new one, as XMPCore's SetLocalizedText does.
+                    var replaced = source?.ValueOf(info.Property);
+
                     foreach (var (language, item) in source?.OtherLanguagesOf(info.Property) ?? [])
                     {
                         _ = text.Append("<rdf:li");
@@ -177,7 +188,7 @@ internal static class XmpPacketWriter
                         }
 
                         _ = text.Append('>');
-                        AppendEscaped(text, item, attribute: false);
+                        AppendEscaped(text, item == replaced ? value : item, attribute: false);
                         _ = text.Append("</rdf:li>");
                     }
 

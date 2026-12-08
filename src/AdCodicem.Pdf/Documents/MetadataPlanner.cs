@@ -39,7 +39,7 @@ namespace AdCodicem.Pdf.Documents;
 /// it never displaces a value of <c>/Info</c>, never conflicts with one and is never given to <c>/Info</c>; where
 /// <c>/Info</c> holds a value, it takes the empty one's place. A value <c>/Info</c> gives the packet replaces only what the
 /// packet read of the property: a language alternative keeps its items in other languages, the value written as its
-/// <c>x-default</c> item, and <c>dc:creator</c>, held as more than one item, is written item by item, <c>/Author</c>'s value
+/// <c>x-default</c> item and in any item that held the value replaced, and <c>dc:creator</c>, held as more than one item, is written item by item, <c>/Author</c>'s value
 /// split at each <c>"; "</c>, as the reader joins them (<see cref="XmpPacketWriter.Edit"/>). An entry cleared or removed
 /// takes the whole property out, its other languages with it, which would otherwise read as its value.
 /// </para>

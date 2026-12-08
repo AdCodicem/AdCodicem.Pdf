@@ -1665,7 +1665,7 @@ public sealed class Pdf20MetadataTests
     }
 
     [Fact]
-    public void An_info_value_filling_an_alternative_without_an_x_default_item_keeps_every_item()
+    public void An_info_value_filling_an_alternative_without_an_x_default_item_replaces_the_item_read_as_its_value()
     {
         var packet = Packet($"""
             <rdf:Description rdf:about="" {Namespaces}><dc:description xml:lang="en"><rdf:Alt><rdf:li>Old</rdf:li><rdf:li xml:lang="fr">Ancien</rdf:li></rdf:Alt></dc:description></rdf:Description>
@@ -1681,7 +1681,27 @@ public sealed class Pdf20MetadataTests
         using var rewritten = PdfDocument.Open(output.ToArray());
         var read = PacketOf(rewritten);
         read.ValueOf(XmpProperty.Subject).Should().Be("New");
-        read.OtherLanguagesOf(XmpProperty.Subject).Should().Equal(new XmpLanguageItem("en", "Old"), new XmpLanguageItem("fr", "Ancien"));
+        read.OtherLanguagesOf(XmpProperty.Subject).Should().Equal(new XmpLanguageItem("en", "New"), new XmpLanguageItem("fr", "Ancien"));
+    }
+
+    [Theory]
+    [InlineData("x-default")]
+    [InlineData("X-Default")]
+    public void An_info_edit_replaces_a_language_s_copy_of_the_default_value(string defaultTag)
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="{defaultTag}">Old</rdf:li><rdf:li xml:lang="en-US">Old</rdf:li><rdf:li xml:lang="fr">Ancien</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Title (Old)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("New"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output, Pdf20);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var read = PacketOf(rewritten);
+        read.ValueOf(XmpProperty.Title).Should().Be("New");
+        read.OtherLanguagesOf(XmpProperty.Title).Should().Equal(new XmpLanguageItem("en-US", "New"), new XmpLanguageItem("fr", "Ancien"));
     }
 
     [Theory]
