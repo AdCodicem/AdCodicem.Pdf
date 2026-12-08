@@ -482,7 +482,7 @@ public class ChangeSetTests
         using var document = PdfDocument.Open(Corpus.Read(path));
         var number = ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number;
         document.Info!.Get(PdfName.Type).Should().BeOfType<PdfString>();
-        var info = document.Info.Clone();
+        var info = document.Info!.Clone();
         info.Set(PdfName.Get("Title"), PdfString.FromText("Edited"));
 
         document.SetInfo(info);
