@@ -1154,7 +1154,7 @@ public sealed class SaveTests
         // A million distinct keys, some 11 MB: read from the file, under the 16 MB an object may weigh, or built by the
         // caller. Either is written whole, in either mode, and reads back whole.
         const int Entries = 1_000_000;
-        using var forgotten = new ForgottenKeys(Entries);
+        using var keyNames = new ForgottenNames("K", Entries);
         var big = PdfName.Get("Big");
         var keys = new StringBuilder(Entries * 12).Append("<< ");
 
@@ -1171,7 +1171,7 @@ public sealed class SaveTests
 
             for (var i = 0; i < Entries; i++)
             {
-                dictionary.Set(PdfName.Get(ForgottenKeys.Key(i)), PdfInteger.Create(i % 10));
+                dictionary.Set(PdfName.Get(keyNames.Name(i)), PdfInteger.Create(i % 10));
             }
 
             var catalog = document.Catalog!.Clone();
@@ -1194,52 +1194,6 @@ public sealed class SaveTests
         var read = reopened.Catalog!.GetDictionary(big)!;
         read.Count.Should().Be(Entries + (mode == PdfSaveMode.Incremental && !built ? 1 : 0));
         read.GetInteger(PdfName.Get("K999999")).Should().Be(9);
-    }
-
-    /// <summary>
-    /// Takes the keys <c>/K0</c> to <c>/K999999</c> back out of the names <see cref="PdfName"/> interns for the process's
-    /// life, those it did not hold before, once the million-entry test is done with them (#691).
-    /// </summary>
-    /// <remarks>
-    /// Three million small objects that stay live are walked by every full collection after them, and the tests of the
-    /// <see cref="TimingCollection"/>, which run last, force thousands: a walk of the object streams' dependencies that
-    /// samples memory every sixteen reads went from 84 to 367 seconds behind this test, and the unit suite from 11 to 21
-    /// minutes in CI. Taking a name out changes no answer: names compare by value, and <see cref="PdfName.Get"/> interns
-    /// a new one for whoever asks again. Until #37 settles what the table keeps, the test reaches it by reflection, and
-    /// fails loudly once it is gone, when this class goes with it.
-    /// </remarks>
-    private sealed class ForgottenKeys : IDisposable
-    {
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, PdfName> _interned =
-            typeof(PdfName).GetField("Interned", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null)
-                as System.Collections.Concurrent.ConcurrentDictionary<string, PdfName>
-            ?? throw new InvalidOperationException("PdfName no longer interns its names in a table named Interned: drop ForgottenKeys (#37).");
-
-        private readonly bool[] _absent;
-
-        public ForgottenKeys(int count)
-        {
-            _absent = new bool[count];
-
-            for (var i = 0; i < count; i++)
-            {
-                _absent[i] = !_interned.ContainsKey(Key(i));
-            }
-        }
-
-        /// <summary>The key numbered <paramref name="number"/>, without its solidus.</summary>
-        public static string Key(int number) => string.Create(CultureInfo.InvariantCulture, $"K{number}");
-
-        public void Dispose()
-        {
-            for (var i = 0; i < _absent.Length; i++)
-            {
-                if (_absent[i])
-                {
-                    _ = _interned.TryRemove(Key(i), out _);
-                }
-            }
-        }
     }
 
     [Fact]

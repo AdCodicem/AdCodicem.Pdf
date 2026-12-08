@@ -146,6 +146,7 @@ public class HostileInputTests
     {
         // A key given null makes no entry, and is remembered in case it is given again: two hundred thousand of them read in
         // a time that grows with their number, not with its square.
+        using var keyNames = new ForgottenNames("K", 200_000);
         var bytes = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
