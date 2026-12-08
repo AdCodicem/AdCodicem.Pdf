@@ -210,6 +210,25 @@ public sealed class TextStringTests
         info.GetText(PdfName.Get("Title")).Should().Be("Audit de la cha\u00EEne documentaire \u2014 rapport de synth\u00E8se");
     }
 
+    [Theory]
+    [InlineData("a", 0xD800, "b", "U+D800 at character 1")]
+    [InlineData("", 0xDE00, "", "U+DE00 at character 0")]
+    [InlineData("caf\u00E9", 0xD83D, "", "U+D83D at character 4")]
+    [InlineData("", 0xDE00, "\uD83D\uDE00", "U+DE00 at character 0")]
+    public void A_text_string_is_not_built_from_text_holding_a_lone_surrogate_as_a_name_is_not(string before, int lone, string after, string where)
+    {
+        // Built here: an attribute's string loses a lone surrogate when it is compiled.
+        var text = before + (char)lone + after;
+
+        // Refused, not replaced by U+FFFD: no text changes on its way to a string, as none does on its way to a name.
+        FluentActions.Invoking(() => PdfString.FromText(text)).Should().Throw<ArgumentException>()
+            .WithMessage($"The text holds a lone surrogate, {where}, which UTF-16 does not encode.*").And.ParamName.Should().Be("text");
+        FluentActions.Invoking(() => PdfName.FromText(text)).Should().Throw<ArgumentException>();
+
+        // A pair is text.
+        PdfString.FromText("\uD83D\uDE00").ToText().Should().Be("\uD83D\uDE00");
+    }
+
     [Fact]
     public void A_corpus_document_s_info_reads_its_registered_sign()
     {
