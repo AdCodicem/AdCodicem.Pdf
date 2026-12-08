@@ -23,7 +23,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   file whose index the library rebuilt, which poppler recovers in silence, to its pages and text. pyHanko ignores two
   legacy subfilters and `pdfsig` a self-parented field: such a remote document is skipped, a committed one fails. DSS's
   damaged file names a byte range past its own end (`byterange-past-eof`), excepted from lying in the bytes copied. The
-  nightly referee step gets 50 minutes, the job 80.
+  nightly referee step gets 50 minutes, the job 80; CI's integration step 15, its job 25.
 - **Review** (ADR 54): round 1, two reviewers, no blocker or major by the scale but three nightly failures, fixed; round
   2 found a theory with no data failing the PR job and nine remote documents poppler recovers silently, fixed; round 3
   no blocker, no major, one minor (the rebuilt-file skip wider than its failures), answered in the comment.
