@@ -1,0 +1,142 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.IO;
+
+/// <summary>
+/// Sets the objects a later revision defines against their definitions in an earlier one (M04 slice 4,
+/// <see cref="PdfRevisionHistory.Compare"/>).
+/// </summary>
+/// <remarks>
+/// Each revision is opened as its read-only view, which reads its own index from its own sections: an object number whose
+/// entry is the same in both — the same place in the file, or the same place in an object stream no later revision
+/// rewrote — is one no revision between them defined, and is not read. Every other number the newer index holds is read
+/// in both views and compared (<see cref="PdfObjectComparer"/>), one unit of the stage each, the token checked before each;
+/// what the views read is let go once the comparison returns.
+/// </remarks>
+internal static class RevisionComparer
+{
+    private static readonly PdfName ObjectStreamType = PdfName.Get("ObjStm");
+
+    /// <summary>Compares <paramref name="older"/> with <paramref name="newer"/> under <paramref name="monitor"/>.</summary>
+    public static PdfRevisionDiff Compare(PdfRevision older, PdfRevision newer, ref OperationMonitor monitor)
+    {
+        using var olderView = older.Open();
+        using var newerView = newer.Open();
+        var olderIndex = olderView.Reader.Index;
+        var newerIndex = newerView.Reader.Index;
+        var redefined = new List<int>();
+        var freed = new List<PdfObjectId>();
+
+        foreach (var (number, entry) in newerIndex)
+        {
+            if (number <= 0)
+            {
+                continue;
+            }
+
+            var had = olderIndex.TryGet(number, out var before) && before.Kind != XRefEntryKind.Free;
+
+            if (entry.Kind == XRefEntryKind.Free)
+            {
+                if (had)
+                {
+                    freed.Add(new PdfObjectId(number, before.Generation));
+                }
+
+                continue;
+            }
+
+            // An object the older view does not index but whose bytes lie inside the older revision was written by a save no
+            // later than it: Word writes a revision's cross-reference stream, then its tables, the stream named only by the
+            // next revision's /XRefStm, so that the older revision read alone does not see what it wrote.
+            if (!had && PlaceOf(newerView.Reader, newerIndex, entry) is >= 0 and var place && place < older.End)
+            {
+                continue;
+            }
+
+            if (!had || !SamePlace(olderView.Reader, olderIndex, before, newerView.Reader, newerIndex, entry))
+            {
+                redefined.Add(number);
+            }
+        }
+
+        redefined.Sort();
+        monitor.Start(PdfProgressStage.Comparing, redefined.Count);
+        var added = new List<PdfObjectId>();
+        var changed = new List<PdfObjectId>();
+        var unchanged = new List<PdfObjectId>();
+
+        for (var done = 0; done < redefined.Count; done++)
+        {
+            monitor.Advance(done);
+            var number = redefined[done];
+            _ = newerIndex.TryGet(number, out var entry);
+            var id = new PdfObjectId(number, entry.Generation);
+            var value = newerView.GetObject(number);
+
+            if (IsContainer(value))
+            {
+                continue;
+            }
+
+            if (!olderIndex.TryGet(number, out var before) || before.Kind == XRefEntryKind.Free)
+            {
+                added.Add(id);
+                continue;
+            }
+
+            var previous = olderView.GetObject(number);
+
+            if (IsContainer(previous))
+            {
+                added.Add(id);
+                continue;
+            }
+
+            var comparison = before.Generation != entry.Generation ? PdfObjectComparison.Different : PdfObjectComparer.Compare(previous, value);
+            (comparison == PdfObjectComparison.Different ? changed : unchanged).Add(id);
+        }
+
+        monitor.End(redefined.Count);
+        freed.Sort(static (a, b) => a.Number.CompareTo(b.Number));
+        return new PdfRevisionDiff(added.AsReadOnly(), changed.AsReadOnly(), unchanged.AsReadOnly(), freed.AsReadOnly());
+    }
+
+    /// <summary>
+    /// Tells whether two entries place an object at the same place: the same byte of the file, or the same index of an object
+    /// stream that is itself at the same place in both.
+    /// </summary>
+    private static bool SamePlace(
+        PdfFileReader olderReader, PdfXRefTable olderIndex, XRefEntry before, PdfFileReader newerReader, PdfXRefTable newerIndex, XRefEntry entry)
+    {
+        if (before.Kind != entry.Kind || before.Generation != entry.Generation)
+        {
+            return false;
+        }
+
+        if (entry.Kind == XRefEntryKind.Regular)
+        {
+            return olderReader.PositionOf(before) == newerReader.PositionOf(entry);
+        }
+
+        // An object stream is never inside another: its own entry is a regular one, compared once.
+        return before.ObjectStreamNumber == entry.ObjectStreamNumber && before.IndexInObjectStream == entry.IndexInObjectStream &&
+            olderIndex.TryGet(before.ObjectStreamNumber, out var olderStream) && newerIndex.TryGet(entry.ObjectStreamNumber, out var newerStream) &&
+            olderStream.Kind == XRefEntryKind.Regular && newerStream.Kind == XRefEntryKind.Regular &&
+            olderReader.PositionOf(olderStream) == newerReader.PositionOf(newerStream);
+    }
+
+    /// <summary>
+    /// Gives where an in-use entry places its object in the file: its own offset, or that of the object stream holding it;
+    /// −1 where the stream's own entry places it nowhere.
+    /// </summary>
+    private static long PlaceOf(PdfFileReader reader, PdfXRefTable index, XRefEntry entry) =>
+        entry.Kind == XRefEntryKind.Regular ? reader.PositionOf(entry)
+        : index.TryGet(entry.ObjectStreamNumber, out var stream) && stream.Kind == XRefEntryKind.Regular ? reader.PositionOf(stream) : -1;
+
+    /// <summary>Tells whether <paramref name="value"/> is an object stream or a cross-reference stream, a container compared by its objects.</summary>
+    private static bool IsContainer(PdfObject value) =>
+        value is PdfStream stream && (stream.Dictionary.IsOfType(ObjectStreamType) || stream.Dictionary.IsOfType(PdfName.XRef));
+}
