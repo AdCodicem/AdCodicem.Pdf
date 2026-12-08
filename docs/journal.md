@@ -45,6 +45,37 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
     that pyHanko cannot judge.
 - **Mutation** (ADR 53): none to run, since the change is documentation only.
 
+## 2026-12-08 — CI's unit job sized from measurement ([#691])
+
+- **Symptom.** `Build and unit tests` went from about 11 to 21–30 minutes and timed out twice on 2026-12-08, once on
+  `main` (CI run 1976). The unit step jumped from 709 to 1,215 s at a single commit, [#674]'s `ce11c2b`.
+- **Cause.** `PdfName` interns every name for the life of the process ([#37]). [#674]'s
+  `A_dictionary_of_a_million_entries_is_written_whole` interned a million keys, about three million live objects. Every
+  full collection after it walks them, and the `timing` collection runs last, alone, and forces thousands. Its heaviest
+  test took 84 s alone and 367 s behind the million keys. A heap dump at the start of `timing` then found 200,000 more
+  names: `HostileInputTests`' null-keys test interns `K0` to `K199999`. It runs beside the million-entry test, which
+  therefore found those names already there and left them.
+- **Fix, tests only.** A helper, `ForgottenNames`, takes a test's numbered range back out of the intern table, by
+  reflection, whoever interned it. The library compares names by value. The two test comparers that compare names by
+  reference meet no name of the range. No test was skipped or loosened.
+- **Measured.** Locally (4 cores, with coverage) the suite went from 2,172 to 1,099 s, and `timing` from 1,899 to 822 s.
+  In CI the unit step took 751 s on run 1980 (the first fix) and 840 s on run 1983's re-run (the whole change), the job
+  18 to 21 minutes. The timeout is now 45 minutes, more than twice that. The slowest tests that remain take minutes each:
+  the memory walks that sample every sixteen reads. Fewer samples would test less, so they stay.
+- **An overrun left unexplained.** Run 1983's first attempt, on the same code, ran its unit tests 36 minutes before
+  the job's timeout cancelled it, as main's had at 30. Nothing in the log said why: `dotnet test` does not relay the
+  test application's progress. The step now runs the application itself, with the same arguments, so the next
+  overrun shows the tests still active. The step's log also lists its twenty slowest tests.
+- **Filed.** [#693] under M23: a processor-time guard in `HostileInputTests` counts the collections the rest of the
+  suite triggers on its thread. It fails on a 4-core container (28–39 s against 20 s) and passes in CI. Evidence went
+  on [#37].
+- **Review** (ADR 54): round 1, one fresh reviewer, found no blocker and no major. Its minor is fixed: the helper's
+  remarks now name the two comparers that compare names by reference. Round 2 found no blocker and no major either, so
+  the loop stopped there. Its minor is fixed too: the CI figures had been measured before the whole change. Round 3,
+  on the later commit that runs the test application itself, found no blocker and no major. Its minors were in the
+  wording, now fixed, and the timeout went from 40 to 45 minutes so that it stays more than twice the slowest run.
+- **Mutation** (ADR 53): none, since no defense in `src/` changed.
+
 ## 2026-12-08 — A corpus document skipped only where its reason says, in M03's theories ([#689])
 
 - **Delivered.** M03's corpus theories selected documents with `Expect.Unsupported is null`, in the unit round-trip,
@@ -3684,3 +3715,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#689]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/689
 [#690]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/690
 [#691]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/691
+[#693]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/693
+[#674]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/674

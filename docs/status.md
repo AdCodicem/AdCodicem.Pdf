@@ -12,7 +12,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   order, not started: its slices open as issues when it starts, beside the debts already filed under the
   [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5).
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
-  exit criteria ticked, `Remote corpus` run 228 green at `950be49`, the head of `main`, and every issue filed under the
+  exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
   were issues [#598] to [#609], the adversarial review last. Slice 0 is done, reviewed, in [#610]: [#191]'s
   decisions — every reference read from a document resolves through the document's own source, which cannot dispose of
@@ -134,7 +134,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#672]). The maintainer's standing instruction for M03 settled its four questions with their recommended options, none
   touching a public API: ADR 34 and ADR 61 amended, ADR 60's amendment carried by [#667]. The `Remote corpus` run 223
   predates [#653], [#662] and [#665]; the eight remote failures #662's entry names were fixed by [#665], and the closing's
-  run, 228, is green at the head of `main`, once [#689] was paid.
+  run, 229, is green at the head of `main`, once [#689] was paid and [#692] had made CI green there again.
   [#667] is done, reviewed, in [#675]: `SetInfo` leaves an object of another shape that a damaged `/Info` names — a name
   `/Type`, a dictionary `/Parent`, array `/Kids`, or the catalog — and adds a new information dictionary, a text `/Type`
   (Acrobat's custom property) not counting; a named-number scan the `MaxObjectStreamDecodePasses` guard cut gives no
@@ -176,6 +176,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   M03 theory with no defect and no new reason; pyHanko skips the signed one, whose `/adbe.x509.rsa_sha1` it ignores. Its
   proof: `Remote corpus` run 227, green on 2026-12-08 at `6b6cf37`. Acceptance: 20,985 tests, 20,982 passed, 3 skipped.
   Referee: 8,104 checks, 7,949 passed, 155 skipped. The referee step took 46 minutes.
+  [#691], CI's unit job near its timeout, is paid in [#692]. The job doubled at [#674], from about 11 to 21 to 30
+  minutes, and timed out twice on 2026-12-08, once on `main`. Two tests intern hundreds of thousands of numbered names,
+  which `PdfName` keeps for the process's life: the million-entry `SaveTests` test and `HostileInputTests`' null-keys
+  test. Every forced full collection in the `timing` collection, which runs last, walked them again. The tests now take
+  those names back out (`ForgottenNames`; [#37] owns the table itself). Locally the suite went from 2,172 to 1,099 s, and
+  the `timing` collection from 1,899 to 822 s. In CI the unit step went from 1,018–1,383 s to 751 s (run 1980, the first
+  fix) and 840 s (run 1983's re-run, the whole change). Its first attempt ran the step 36 minutes before the job's
+  timeout cancelled it, as main's had at 30, with nothing in the log to say why: the step now runs the test application
+  itself, whose log shows the tests still active, and its twenty slowest. The job's timeout is now 45 minutes. It filed [#693] under
+  M23: a processor-time guard that counts the collections the rest of the suite causes.
 - **Closed before it**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -544,9 +554,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: green on `main` at `950be49`, [#690] merged (CI run 1976), where `Remote corpus` run 228 is green too. Before
-  it, green on `main` at `c9c8628`, [#684] merged (CI run 1970), where `Remote corpus` run 226 is green too. Before
-  it, green on `main` at `ded6a7d`, [#595] merged (CI run 1793), where `Remote corpus` run 214 is green too. Before
+- **CI**: green on `main` at `b4213f4`, [#692] merged (CI run 1986), where `Remote corpus` run 229 is green too.
+  Before it, red on `main` at `950be49`, [#690] merged (CI run 1976): `Build and unit tests` ran past its 30 minutes
+  twice, which [#692] paid; `Remote corpus` run 228 was green there. Before it, green on `main` at `c9c8628`, [#684]
+  merged (CI run 1970), where `Remote corpus` run 226 is green too. Before it, green on `main` at `ded6a7d`, [#595]
+  merged (CI run 1793), where `Remote corpus` run 214 is green too. Before
   it, green on [#382]'s branch at `fed4109`, the integration suite against qpdf, the .NET 11 island and the site
   included; `Remote corpus` runs 119 and 120 green on it, the second at `f72cff6`, whose library code the branch keeps;
   the patch's coverage 100 % as Codecov counts it. Before it, green on [#380]'s branch at `c367676`, the integration suite against qpdf, the .NET 11 island and the site
@@ -626,7 +638,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   third-party files under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 242 documents we may use but not redistribute, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
-  corpus`, last green in run 228 on 2026-12-08, dispatched at `950be49`, the head of `main`, for M03's closing. Since
+  corpus`, last green in run 229 on 2026-12-08, dispatched at `b4213f4`, the head of `main`, for M03's closing. Since
   [#204] and [#291], 104 of them — the iPRES archive and two Government of Canada forms among them — come from the
   project's own copy in [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus)
   (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 410 are described in `tests/corpus/manifest.json`.
@@ -930,8 +942,8 @@ started. Its slices open as issues labeled `slice` when it starts, beside the de
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), closed on 2026-12-08: the five issues its review filed
 under it, [#666] to [#670], each paid in its pull request, and [#689], which the closing's review filed, paid in [#690];
-its exit criteria ticked, `Remote corpus` run 228 green at the head of `main`, and `features.json`'s four writing features
-available.
+its exit criteria ticked, `Remote corpus` run 229 and CI run 1986 green at the head of `main`, once [#692] had paid CI's
+unit job running past its timeout ([#691]), and `features.json`'s four writing features available.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1840,3 +1852,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#515]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/515
 [#689]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/689
 [#690]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/690
+[#691]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/691
+[#692]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/692
+[#693]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/693
+[#674]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/674
