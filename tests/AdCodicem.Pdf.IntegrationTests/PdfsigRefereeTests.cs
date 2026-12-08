@@ -1,3 +1,6 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.TestSupport;
+
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>Pins <c>pdfsig</c>'s verdict and signed ranges for each signature of the signed committed documents, the
@@ -61,6 +64,34 @@ public class PdfsigRefereeTests(RefereeContainer referee, RefereeOutput output)
         after.Select(Describe).Should().Equal(
             before!.Select(signature => Describe(signature with { CoversWholeDocument = signature.CoversWholeDocument == true ? false : signature.CoversWholeDocument })),
             $"each signature of {file} keeps its verdict and ranges through the update");
+    }
+
+    [Theory]
+    [MemberData(nameof(SignedFiles))]
+    public async Task Signed_ranges_are_the_ones_pdfsig_reads(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var signatures = await _pdfsig.VerifyAsync(file);
+        using var document = PdfDocument.Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+
+        // pdfsig reads the fields' signatures, not /Perms's usage rights; each range as its first byte and the byte past it.
+        var ours = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).Where(signature => signature.Kind != PdfSignatureKind.UsageRights).ToList();
+        ours.Select(signature => signature.FieldName).Should().Equal(signatures.Select(signature => signature.Field));
+        ours.Select(Ranges).Should().Equal(signatures.Select(signature => string.Join(", ", signature.SignedRanges)), $"the ranges of {file} are pdfsig's");
+    }
+
+    /// <summary>A signature's byte range as pdfsig prints it: each pair as its first byte and the byte past its last.</summary>
+    private static string Ranges(PdfSignatureInfo signature)
+    {
+        var pairs = new List<(long Start, long End)>();
+
+        for (var i = 0; i + 1 < signature.ByteRange.Count; i += 2)
+        {
+            pairs.Add((signature.ByteRange[i], signature.ByteRange[i] + signature.ByteRange[i + 1]));
+        }
+
+        return string.Join(", ", pairs);
     }
 
     [Fact]
