@@ -65,6 +65,23 @@ internal static class SignedDocuments
         return data;
     }
 
+    /// <summary>
+    /// The signed documents an update is put to the referees with, each held to what they said of its own original rather
+    /// than to a pinned answer: the committed ones above and, on the nightly job, the remote ones — the United States Code,
+    /// EU DSS's seals and its 25 signatures, the Word 2019 DIIA files — fetched for the run (<see cref="Corpus.RemoteSigned"/>).
+    /// </summary>
+    public static TheoryData<string> Updatable()
+    {
+        var data = Files();
+
+        foreach (var file in Corpus.RemoteSigned)
+        {
+            data.Add(file);
+        }
+
+        return data;
+    }
+
     /// <summary>One signature as the referees report it on the committed original.</summary>
     public sealed record Signature(string Field, long[] ByteRange, PyHankoCoverage Coverage, string Validation, bool CoversWholeDocument)
     {

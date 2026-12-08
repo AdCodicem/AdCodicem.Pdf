@@ -126,6 +126,47 @@ public sealed partial class CorpusRoundTripTests
         }
     }
 
+    /// <summary>
+    /// The signed committed documents and the forms whose usage rights are a signature, with the signatures each holds as
+    /// pyHanko and pdfsig count them in its fields (<c>SignedDocuments</c>, among the referee tests), and each usage rights
+    /// signature in <c>/Perms</c>; the unsigned placeholder signs nothing.
+    /// </summary>
+    public static TheoryData<string, int> SignatureCounts => new()
+    {
+        { "vendor/us-federal/itext-govinfo-us-code-certified.pdf", 1 },
+        { "vendor/fr-licence-ouverte/fop-dictao-dila-signed-joafe-notice.pdf", 1 },
+        { "vendor/pyhanko/acrobat-reader-signed-twice.pdf", 2 },
+        { "vendor/node-signpdf/skia-chrome74-node-signpdf-reason-contains-trailer.pdf", 1 },
+        { "vendor/lu-legilux/antenna-house-legilux-memorial-pades-lta.pdf", 2 },
+        { "vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf", 3 },
+        { "vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf", 1 },
+        { "vendor/us-federal/livecycle-irs-1040-2022-xfa-ur3.pdf", 1 },
+        { "vendor/fr-licence-ouverte/livecycle-es9-cerfa-14880-xfa-form.pdf", 1 },
+        { "vendor/uk-ogl/indesign-acrobat-hmcts-n208-form.pdf", 1 },
+        { "vendor/node-signpdf/pdfkit-node-signpdf-unsigned-placeholder.pdf", 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(SignatureCounts))]
+    public void A_full_rewrite_never_breaks_a_signature_in_silence(string file, int signatures)
+    {
+        var entry = Corpus.Get(file);
+        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        var output = new MemoryStream();
+
+        if (signatures > 0)
+        {
+            FluentActions.Invoking(() => original.Save(output)).Should().Throw<PdfSignatureInvalidationException>($"{entry.Name} is signed");
+            output.Length.Should().Be(0, $"nothing of {entry.Name} is written before the refusal");
+        }
+
+        var result = original.Save(output, new PdfSaveOptions { AllowInvalidatingSignatures = signatures > 0 });
+        var reported = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated).Select(diagnostic => diagnostic.Message).ToList();
+
+        reported.Should().HaveCount(signatures, $"each signature of {entry.Name} is reported once").And.OnlyHaveUniqueItems();
+        output.Length.Should().Be(result.BytesWritten);
+    }
+
     public static TheoryData<string> ClaimingPdfA =>
         [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable && document.Expect.ClaimsConformance?.StartsWith("PDF/A-", StringComparison.Ordinal) == true)];
 

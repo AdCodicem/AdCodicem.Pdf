@@ -1116,6 +1116,57 @@ public sealed class SaveTests
         rewritten.Diagnostics.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(PdfSaveMode.FullRewrite, false)]
+    [InlineData(PdfSaveMode.FullRewrite, true)]
+    [InlineData(PdfSaveMode.Incremental, false)]
+    [InlineData(PdfSaveMode.Incremental, true)]
+    public void A_dictionary_of_a_million_entries_is_written_whole(PdfSaveMode mode, bool built)
+    {
+        // A million distinct keys, some 11 MB: read from the file, under the 16 MB an object may weigh, or built by the
+        // caller. Either is written whole, in either mode, and reads back whole.
+        const int Entries = 1_000_000;
+        var big = PdfName.Get("Big");
+        var keys = new StringBuilder(Entries * 12).Append("<< ");
+
+        for (var i = 0; i < Entries; i++)
+        {
+            keys.Append(CultureInfo.InvariantCulture, $"/K{i} {i % 10} ");
+        }
+
+        using var document = PdfDocument.Open(Minimal(built ? string.Empty : "/Big 4 0 R").WithObject(4, keys.Append(">>").ToString()).BuildClassic(1));
+
+        if (built)
+        {
+            var dictionary = new PdfDictionary();
+
+            for (var i = 0; i < Entries; i++)
+            {
+                dictionary.Set(PdfName.Get(string.Create(CultureInfo.InvariantCulture, $"K{i}")), PdfInteger.Create(i % 10));
+            }
+
+            var catalog = document.Catalog!.Clone();
+            catalog.Set(big, document.AddObject(dictionary));
+            document.SetObject(new PdfObjectId(1), catalog);
+        }
+        else if (mode == PdfSaveMode.Incremental)
+        {
+            var edited = ((PdfDictionary)document.GetObject(4)!).Clone();
+            edited.Set(PdfName.Get("Edited"), PdfBoolean.True);
+            document.SetObject(new PdfObjectId(4), edited);
+        }
+
+        var output = new MemoryStream();
+        var result = document.Save(output, new PdfSaveOptions { Mode = mode });
+
+        result.Mode.Should().Be(mode);
+        using var reopened = PdfDocument.Open(output.ToArray());
+        reopened.WasRepaired.Should().BeFalse();
+        var read = reopened.Catalog!.GetDictionary(big)!;
+        read.Count.Should().Be(Entries + (mode == PdfSaveMode.Incremental && !built ? 1 : 0));
+        read.GetInteger(PdfName.Get("K999999")).Should().Be(9);
+    }
+
     [Fact]
     public void The_identifier_keeps_the_permanent_element_and_takes_a_new_changing_one()
     {

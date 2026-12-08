@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// Puts every corpus document the library updates incrementally to qpdf, running in a container, beside the document it was
-/// updated from: qpdf reports nothing on the update it did not report on the original, and counts the same pages (M03,
-/// slice 6).
+/// Puts every corpus document the library updates incrementally to qpdf and poppler, running in a container, beside the
+/// document it was updated from: qpdf reports nothing on the update it did not report on the original, and counts the same
+/// pages (M03, slice 6); poppler counts the same pages and extracts the same text, with no more repair (#669).
 /// </summary>
 /// <remarks>
 /// An update leaves the original's bytes as they are, faults and all: qpdf's verdict on it is held to its verdict on the
@@ -53,6 +53,17 @@ public partial class IncrementalRefereeTests(RefereeContainer referee, RefereeOu
             var (_, pages, _) = await referee.RunAsync("qpdf", "--show-npages", path);
             pages.Trim().Should().Be(originalPages.Trim(), $"{file} updated keeps its pages");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(UpdatableDocuments))]
+    public async Task Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var written = IncrementalOutput.Write(output, file, "poppler-update", out _);
+
+        await RewriteRefereeTests.PopplerReadsAsItReadsTheOriginalAsync(referee, file, written, "updated", keepsTheOriginalsBytes: true);
     }
 
     /// <summary>What qpdf said, its file names — which a corpus name may make look like a complaint — and its progress lines left out.</summary>

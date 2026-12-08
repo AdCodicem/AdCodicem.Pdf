@@ -125,6 +125,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   (`object.number-past-index`) and kept as a range that `AddObject` and an update's own objects skip, so that no number
   the file names is ever given and a huge one no longer refuses every new object. With [#653] merged, a cross-reference
   stream's dictionary skips its `/Prev` and `/XRefStm` as a trailer does, the gap that leaves listed in the threat model.
+  [#669], the review's acceptance debt, is done in its pull request: poppler and pikepdf read the 2.0 rewrite (pikepdf
+  leaving out `/Info` and `/Metadata`, which 2.0 rewrites), veraPDF the 1.7 update, poppler every update; pyHanko and
+  `pdfsig` hold each signature of an update to their own answer on its original, which the remote signed documents run
+  too, as the update's byte ranges do (`Corpus.RemoteSigned`); one `write.signature-invalidated` per signature; and the
+  unit tests *Tests required* asked for — the update's `/ID` hashed exactly, after a table and a stream, a million-entry
+  dictionary saved, the PDF/A claim's scan linear on its deepest path, equal allocation under a token for the four saves —,
+  the update shapes' newest section read from `startxref`, and the corpus's declared version taking the catalog's when the
+  header names none. No defect in `src/`.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1756,3 +1764,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
 [#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660
+[#669]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/669
