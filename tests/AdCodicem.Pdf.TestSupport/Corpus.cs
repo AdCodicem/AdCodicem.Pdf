@@ -209,6 +209,15 @@ public static class Corpus
     public static IReadOnlyList<string> PathsWhere(Func<CorpusDocument, bool> predicate) =>
         [.. Documents.Where(predicate).Select(document => document.File)];
 
+    /// <summary>
+    /// Gets the paths of the remote documents fetched for this run that hold a signature over a byte range — a feature
+    /// <c>signed-*</c> —, neither encrypted nor recorded as unsupported: what an incremental update must leave covered, on
+    /// the nightly job alone (ADR 32).
+    /// </summary>
+    public static IReadOnlyList<string> RemoteSigned =>
+        PathsWhere(document => document.Origin == "remote" && !document.Expect.Encrypted && document.Expect.Unsupported is null
+            && document.Features.Any(feature => feature.StartsWith("signed-", StringComparison.Ordinal)));
+
     /// <summary>Returns the manifest entry for a relative path.</summary>
     public static CorpusDocument Get(string file) =>
         Documents.FirstOrDefault(document => document.File == file)

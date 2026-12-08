@@ -22,7 +22,7 @@ jobs:
   remote:
     name: Acceptance over the remote corpus
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     permissions:
       contents: read
     env:
@@ -119,8 +119,9 @@ jobs:
           docker pull alpine:3.21
           docker pull verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
 
+      # About 29 minutes before #669 put every update and every 2.0 rewrite to poppler and pikepdf as well.
       - name: Referee checks
-        timeout-minutes: 30
+        timeout-minutes: 50
         # Docker is on the runner: a referee that fails to start fails the run (ADR 27).
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"

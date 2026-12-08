@@ -30,15 +30,18 @@ public sealed partial class PdfDocument
     /// <para>
     /// <see cref="PdfSaveMode.Incremental"/> writes the file the document was read from byte for byte, then appends the change
     /// set as a revision: each object changed or added under its own number and generation, each one removed as a free entry
-    /// whose generation is raised, a stream an object holds directly as an object of its own, and a cross-reference section
+    /// whose generation is one above the later of the one named and the one the file gives the object in use, 65,535 at
+    /// most, a stream an
+    /// object or the trailer holds directly as an object of its own, and a cross-reference section
     /// of the kind the file's newest is — a classic table after a table or a hybrid file, a stream after a stream —, whose
     /// trailer keeps the previous one's entries, names that section in <c>/Prev</c>, counts <c>/Size</c> from the numbers the
     /// sections define, and keeps the permanent identifier. A file whose index the reader rebuilt has no section to name: the
     /// revision's section then lists every object where the reader found it. Nothing the file holds moves, so its signatures
     /// still cover the bytes they signed, and a signed document is not refused. An empty change set writes the file as it is,
     /// unless <see cref="PdfSaveOptions.Version"/> asks a later version than it declares, which an update raises through the
-    /// catalog's <c>/Version</c>, the header being among the bytes it copies. The revision is built whole before a byte is
-    /// written, so that a refusal leaves the output as it was; then the file's bytes are copied, a megabyte at a time, and the
+    /// catalog's <c>/Version</c>, the header being among the bytes it copies; either way it reports a declared version ISO
+    /// 32000 does not define, or none declared (<see cref="PdfDiagnosticCodes.WriteVersionUnknown"/>). The revision is built whole before a
+    /// byte is written, so that a refusal leaves the output as it was; then the file's bytes are copied, a megabyte at a time, and the
     /// revision follows.
     /// </para>
     /// <para>
@@ -90,7 +93,9 @@ public sealed partial class PdfDocument
     /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
     /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
     /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
-    /// past the ten digits of a classic table's offsets.
+    /// past the ten digits of a classic table's offsets; or an update's revision, held whole until it is written, holds more
+    /// bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
+    /// rewrite, written forward, does not hold.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
@@ -250,7 +255,9 @@ public sealed partial class PdfDocument
     /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
     /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
     /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
-    /// past the ten digits of a classic table's offsets.
+    /// past the ten digits of a classic table's offsets; or an update's revision, held whole until it is written, holds more
+    /// bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
+    /// rewrite, written forward, does not hold.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>
@@ -323,7 +330,9 @@ public sealed partial class PdfDocument
     /// raised, and whose trailer names no catalog object to carry it, or of a file whose rebuilt index places an object
     /// before its header; or an object holds a value no file holds — a reference that resolves through another document, or
     /// data of the caller's whose bytes and length disagree, among those <see cref="PdfWriteException"/> lists —, or starts
-    /// past the ten digits of a classic table's offsets.
+    /// past the ten digits of a classic table's offsets; or an update's revision, held whole until it is written, holds more
+    /// bytes than an array can, <see cref="Array.MaxLength"/> — about 2 GB of stream data the caller set —, which a full
+    /// rewrite, written forward, does not hold.
     /// </exception>
     /// <exception cref="PdfLimitExceededException">
     /// Reading an object reached one of <see cref="PdfReaderOptions.Limits"/>, and <see cref="PdfReaderOptions.ThrowOnLimit"/>

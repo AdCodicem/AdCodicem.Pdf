@@ -18,17 +18,24 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
 {
     private readonly Dictionary<PdfName, PdfObject> _entries;
 
+    /// <summary>Whether the dictionary is a document's trailer, which no object holds: its refusal names <see cref="Documents.PdfDocument.SetInfo"/>.</summary>
+    private readonly bool _isTrailer;
+
     /// <summary>Initializes an empty dictionary.</summary>
     public PdfDictionary() => _entries = [];
 
     /// <summary>Initializes an empty dictionary with room for <paramref name="capacity"/> entries.</summary>
     public PdfDictionary(int capacity) => _entries = new Dictionary<PdfName, PdfObject>(capacity);
 
-    /// <summary>Initializes an empty dictionary, read-only to callers when <paramref name="readOnly"/> is set.</summary>
-    private PdfDictionary(int capacity, bool readOnly)
+    /// <summary>
+    /// Initializes an empty dictionary, read-only to callers when <paramref name="readOnly"/> is set, and a trailer when
+    /// <paramref name="isTrailer"/> is.
+    /// </summary>
+    private PdfDictionary(int capacity, bool readOnly, bool isTrailer = false)
     {
         _entries = new Dictionary<PdfName, PdfObject>(capacity);
         IsReadOnly = readOnly;
+        _isTrailer = isTrailer;
     }
 
     /// <summary>
@@ -95,6 +102,13 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     /// <see cref="SetEntry"/>, <see cref="TryAdd"/> and <see cref="RemoveEntry"/>.</summary>
     internal static PdfDictionary CreateReadOnly(int capacity = 0) => new(capacity, readOnly: true);
 
+    /// <summary>
+    /// Creates an empty trailer that refuses a caller's change, as <see cref="CreateReadOnly"/> does, with a refusal that names
+    /// <see cref="Documents.PdfDocument.SetInfo"/>: a trailer belongs to no object <see cref="Documents.PdfDocument.SetObject"/>
+    /// could record (#667).
+    /// </summary>
+    internal static PdfDictionary CreateReadOnlyTrailer(int capacity = 0) => new(capacity, readOnly: true, isTrailer: true);
+
     /// <summary>Sets an entry whether or not the dictionary is read-only: the reader's own, as it builds what it reads.</summary>
     internal void SetEntry(PdfName key, PdfObject value) => _entries[key] = value;
 
@@ -120,7 +134,7 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     {
         if (IsReadOnly)
         {
-            throw new InvalidOperationException(PdfContainerCopier.ReadOnlyMessage("dictionary"));
+            throw new InvalidOperationException(_isTrailer ? PdfContainerCopier.TrailerReadOnlyMessage : PdfContainerCopier.ReadOnlyMessage("dictionary"));
         }
     }
 

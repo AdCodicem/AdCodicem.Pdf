@@ -48,26 +48,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
             pages.Trim().Should().Be(originalPages.Trim(), $"{file} rewritten keeps its pages");
         }
 
-        var poppler = new PopplerReferee(referee);
-
-        var originalPageCount = await poppler.PageCountAsync(file);
-
-        if (originalPageCount.Value is not null)
-        {
-            var pageCount = await poppler.PageCountAsync(written);
-            var originalText = await poppler.TextAsync(file);
-            var text = await poppler.TextAsync(written);
-
-            // The pages and the text of an original poppler reconstructed are its recovery's, not the file's.
-            if (!RefereeRepairs.PopplerReconstructed(originalPageCount.Repairs) && !RefereeRepairs.PopplerReconstructed(originalText.Repairs))
-            {
-                pageCount.Value.Should().Be(originalPageCount.Value, $"poppler counts the pages of {file} rewritten as it counts the original's");
-                text.Value.Should().Be(originalText.Value, $"poppler extracts the text of {file} rewritten as it extracts the original's");
-            }
-
-            RepairsNoMoreThan(pageCount, originalPageCount, path, $"pdfinfo reads {file} rewritten");
-            RepairsNoMoreThan(text, originalText, path, $"pdftotext reads {file} rewritten");
-        }
+        await PopplerReadsAsItReadsTheOriginalAsync(referee, file, written, "rewritten");
 
         var (info, infoOut, infoErr) = await referee.RunAsync("pdfinfo", path);
         var (originalInfo, _, _) = await referee.RunAsync("pdfinfo", original);
@@ -134,6 +115,57 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
         popplerVersion.Repairs.Should().BeEmpty("poppler reads the rewrite as written");
     }
 
+    /// <summary>
+    /// Holds poppler's reading of <paramref name="written"/>, made from <paramref name="file"/>, to its reading of the
+    /// original: the same pages and the same text, where it read the original without reconstructing it, and no more repair.
+    /// </summary>
+    /// <param name="referee">The container poppler runs in.</param>
+    /// <param name="file">The corpus document written from.</param>
+    /// <param name="written">The output, a file of the output directory.</param>
+    /// <param name="how">What the save did, for the messages: <c>rewritten</c>, <c>rewritten in 2.0</c>, <c>updated</c>.</param>
+    /// <param name="keepsTheOriginalsBytes">
+    /// Whether the output keeps the original's bytes, as an update does: a fault poppler finds in them — a stream's lying
+    /// length, an entry it cannot parse — it finds again in the output, as often and in the words its reading of the
+    /// revision makes it, and a stream that runs to the end of the file runs into the bytes appended. So an original
+    /// poppler read with no repair is held to an update read with none; one it repaired, to no structural repair where it
+    /// made none; one whose index the library rebuilt, to its pages and its text alone.
+    /// </param>
+    internal static async Task PopplerReadsAsItReadsTheOriginalAsync(RefereeContainer referee, string file, string written, string how, bool keepsTheOriginalsBytes = false)
+    {
+        var poppler = new PopplerReferee(referee);
+        var path = referee.Map(written);
+        var originalPageCount = await poppler.PageCountAsync(file);
+
+        if (originalPageCount.Value is null)
+        {
+            return;
+        }
+
+        var pageCount = await poppler.PageCountAsync(written);
+        var originalText = await poppler.TextAsync(file);
+        var text = await poppler.TextAsync(written);
+
+        // The pages and the text of an original poppler reconstructed are its recovery's, not the file's.
+        if (!RefereeRepairs.PopplerReconstructed(originalPageCount.Repairs) && !RefereeRepairs.PopplerReconstructed(originalText.Repairs))
+        {
+            pageCount.Value.Should().Be(originalPageCount.Value, $"poppler counts the pages of {file} {how} as it counts the original's");
+            text.Value.Should().Be(originalText.Value, $"poppler extracts the text of {file} {how} as it extracts the original's");
+        }
+
+        // An update of a file whose index the library rebuilt appends a table of its recovery, whole: poppler, which
+        // recovered the original in silence, then trusts the lying lengths it had scanned past, and reads the original's
+        // streams into the appended bytes. Its pages and its text, above, are what the update is held to: of a rebuilt file,
+        // poppler either repaired the original's structure, which leaves its repairs unchecked anyway, or recovered it in
+        // silence, which gives no baseline to hold the update's to — so every rebuilt file is left out, on purpose.
+        if (keepsTheOriginalsBytes && Corpus.Get(file).Expect.IndexRebuilt)
+        {
+            return;
+        }
+
+        RepairsNoMoreThan(pageCount, originalPageCount, path, $"pdfinfo reads {file} {how}", keepsTheOriginalsBytes);
+        RepairsNoMoreThan(text, originalText, path, $"pdftotext reads {file} {how}", keepsTheOriginalsBytes);
+    }
+
     private async Task<(string Written, PdfSaveResult Result)> RewriteAsync(string file)
     {
         var entry = Corpus.Get(file);
@@ -152,17 +184,31 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// <summary>
     /// Holds what a referee repaired in a rewrite to what it repaired in the original: nothing where it read the original
     /// as written, and otherwise no more lines, none of them about the table, the trailer or the offsets the rewrite owns.
+    /// An update, which keeps the original's faults, is held to nothing where the referee read the original with no repair,
+    /// and otherwise to no structural repair where the original drew none.
     /// </summary>
     /// <remarks>
     /// The rewrite copies content streams as they are, so a content stream poppler finds fault with in the original it finds
     /// the same fault with in the rewrite, at another offset: the lines are counted, not compared. The file's name, which
     /// MuPDF repeats in a message, is no complaint: a corpus name may hold "xref" or "trailer".
     /// </remarks>
-    private static void RepairsNoMoreThan<T>(RefereeAnswer<T> rewrite, RefereeAnswer<T> original, string path, string reads)
+    internal static void RepairsNoMoreThan<T>(RefereeAnswer<T> rewrite, RefereeAnswer<T> original, string path, string reads, bool keepsTheOriginalsBytes = false)
     {
         var said = string.Join('\n', rewrite.Repairs);
 
-        rewrite.Repairs.Count.Should().BeLessThanOrEqualTo(original.Repairs.Count, $"{reads} with no more repair than the original:\n{said}");
+        if (!keepsTheOriginalsBytes)
+        {
+            rewrite.Repairs.Count.Should().BeLessThanOrEqualTo(original.Repairs.Count, $"{reads} with no more repair than the original:\n{said}");
+        }
+        else if (original.Repairs.Count == 0)
+        {
+            rewrite.Repairs.Should().BeEmpty($"{reads} with nothing to repair, as in the original:\n{said}");
+        }
+        else if (original.Repairs.Any(line => StructuralRepair().IsMatch(line)))
+        {
+            return;
+        }
+
         rewrite.Repairs.Where(line => StructuralRepair().IsMatch(line.Replace(path, "the file", StringComparison.Ordinal))).Should().BeEmpty($"{reads} with nothing to repair in its table or trailer");
     }
 

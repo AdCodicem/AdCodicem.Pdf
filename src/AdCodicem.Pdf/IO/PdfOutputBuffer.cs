@@ -246,6 +246,22 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         }
     }
 
+    /// <summary>
+    /// Refuses to hold <paramref name="needed"/> bytes past what one array holds, <see cref="Array.MaxLength"/>: what an
+    /// incremental update's revision reaches only when the caller gives it about 2 GB of stream data, held whole until it is
+    /// committed, as the object-stream group refuses an object no array holds.
+    /// </summary>
+    /// <exception cref="Diagnostics.PdfWriteException"><paramref name="needed"/> is past <see cref="Array.MaxLength"/>.</exception>
+    internal static void ThrowIfPastArray(long needed)
+    {
+        if (needed > Array.MaxLength)
+        {
+            throw new Diagnostics.PdfWriteException(string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"The output must hold {needed} bytes before it gives them to the stream, more than an array holds ({Array.MaxLength}): an incremental update builds its revision whole, so that a refusal writes nothing. Save the document in full, which writes forward, or in several updates."));
+        }
+    }
+
     /// <summary>Makes room for at least <paramref name="sizeHint"/> bytes, and returns where it starts.</summary>
     private int Reserve(int sizeHint)
     {
@@ -262,14 +278,8 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
                 // holds, the writer giving the stream a buffer's worth between them — or, held, by the revision it builds.
                 ThrowIfFaulted();
                 var needed = (long)_pending + size;
+                ThrowIfPastArray(needed);
                 var larger = ArrayPool<byte>.Shared.Rent((int)Math.Min(Math.Max(needed, 2L * buffer.Length), Array.MaxLength));
-
-                if (larger.Length < needed)
-                {
-                    ArrayPool<byte>.Shared.Return(larger);
-                    throw new InvalidOperationException("The output holds more bytes than one array can before it gives them to the stream.");
-                }
-
                 buffer.AsSpan(0, _pending).CopyTo(larger);
                 ArrayPool<byte>.Shared.Return(buffer);
                 _buffer = larger;

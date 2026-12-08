@@ -7,6 +7,104 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — M03's acceptance rows held as the table says ([#669])
+
+- **Delivered.** The ten findings of the review's acceptance debt, each with its test, named in M03's acceptance table:
+  poppler and pikepdf over the 2.0 rewrite (pikepdf without `/Info` and `/Metadata`), veraPDF over a 1.7 update, poppler
+  over every update; pyHanko's and `pdfsig`'s answers on each update held to their answers on its own original, which
+  `Corpus.RemoteSigned` brings to the US Code, EU DSS and the DIIA files, as the update's byte ranges do; one
+  `write.signature-invalidated` per signature, pinned on the committed files, counted on the remote ones; the update's
+  `/ID` hashed exactly; a million-entry dictionary saved; `PdfAClaim`'s deepest path in linear time; equal allocation
+  under a token for `SaveAsync`, `Update` and `UpdateAsync`, with three benchmarks; the update shapes' newest section read
+  from `startxref`; the expected version taking the catalog's when the header names none.
+- **No defect in `src/`.** Nothing in `src/` changed; the allocation, hash and million-entry tests passed first time.
+- **Referees and real files.** Poppler meets the faults an update keeps as often as its reading makes it: an update is
+  held to no repair where poppler read the original with none, to no structural repair where it made none, and, for a
+  file whose index the library rebuilt, which poppler recovers in silence, to its pages and text. pyHanko ignores two
+  legacy subfilters and `pdfsig` a self-parented field: such a remote document is skipped, a committed one fails. DSS's
+  damaged file names a byte range past its own end (`byterange-past-eof`), excepted from lying in the bytes copied. The
+  nightly referee step gets 50 minutes, the job 80; CI's integration step 15, its job 25.
+- **Review** (ADR 54): round 1, two reviewers, no blocker or major by the scale but three nightly failures, fixed; round
+  2 found a theory with no data failing the PR job and nine remote documents poppler recovers silently, fixed; round 3
+  no blocker, no major, one minor (the rebuilt-file skip wider than its failures), answered in the comment.
+- **Mutation** (ADR 53): none to run — no defense in `src/` and no test that reads the library's code.
+- **Proved.** The unit suite over committed and remote corpus, 20,711 tests, 0 failed; CI's integration job; the
+  `Remote corpus` run on the branch (recorded in `docs/status.md`).
+
+## 2026-12-08 — The change set and the signature search after M03's review ([#667])
+
+- **Delivered.** Five review findings, one pull request ([#675]):
+  - R-24: `SetInfo` replaces the object `/Info` names only when it has no other object's shape — a name `/Type`, a
+    dictionary `/Parent`, array `/Kids`, or the catalog —, and otherwise adds a new information dictionary, the object
+    left as it is.
+  - R-26: a named-number scan that `MaxObjectStreamDecodePasses` cut gives no number, whatever `ThrowOnLimit` says
+    (`NamedNumbers.CutBy`), keeps nothing and reports nothing, as a save refuses at a cut. `AddObject` keeps its next
+    number only once one is given, which the test for it found.
+  - R-33: the numbers left out past the window are kept one by one, sorted, up to `MaxIndexEntries`, the least: new
+    numbers skip each and give the numbers between. Past the bound they skip whole, said in the warning: an internal
+    bound drawn from the guard (ADR 34).
+  - R-37: the trailer's read-only refusal names `SetInfo`.
+  - R-23: a `/ByteRange` of integers, an even count of four or more, is a signature; ADR 60 amended under the
+    maintainer's standing instruction.
+- **Decided.** Keeping each number left out, the issue's preference, over a rescan per window: rescans cost a file
+  read each, and a dense hostile file would cost one per thousand names. A cut scan is not cached, as one a guard threw
+  out of is not.
+- **Review** (ADR 54): round 1, three reviewers. One major from the real-damage lens: ten Acrobat PDFMaker and
+  Distiller files of the corpus write a custom `/Type (…)` text into `/Info`, which the first rule treated as another
+  object; fixed by counting a name only, held on two of them. Round 2 over the fix: no blocker, no major. Minors that
+  would change behavior filed under M23: [#676] (the shape rule, not reachability) and [#677] (a free entry defined at a
+  huge number still exhausts `AddObject`). Texts fixed in the final pass.
+- **Mutation** (ADR 53): 59 mutants over the defenses; 39 killed, 2 stillborn, 18 survivors. Nine are killed by seven
+  tests added for them, and nine are equivalent. The second agent found that three of the first agent's twelve
+  equivalents were not: sorting at every number (time), growing past repeats (memory), and `>=` dropping 2147483647.
+- **Proved.** `NamedNumberBoundTests`, `ChangeSetTests`, `SaveTests`; the unit suite green, 15,377 tests.
+
+## 2026-12-08 — An update's edges, from M03's review ([#666])
+
+- **Delivered.** Four findings of the review (R-01, R-05, R-11, R-13). The held revision's ceiling, `Array.MaxLength`,
+  is refused as `PdfWriteException` before the buffer is rented again (`PdfOutputBuffer.ThrowIfPastArray`), as the
+  object-stream group refuses an object no array holds; `Save`, `SaveAsync` and `PdfWriteException` say so. A stream an
+  invalid file holds directly in its trailer — an entry's, or inside a direct array or dictionary — is written as an
+  object of its own before the section, as a full rewrite writes it (`UpdateWriter.WriteTrailerStreams`, the trailer
+  then written through a map), never under a key the writer gives itself (`PdfWriter.ReplacesInRevision`). A removal's
+  free row takes one above the later of the caller's generation and the one the index gives the object in use, 65,535
+  at most. An empty change set copied with `Version` null now reports `write.version-unknown` as the copy under a
+  version does, and no raise it does not write.
+- **Decided.** The trailer walk keeps no visited set: the trailer's values are the file's parsed tree, the change set's
+  `/Info` a reference. A free number's own generation is not known to the index, whose free entries carry 0.
+- **Review** (ADR 54): round 1, two reviewers (correctness; hostile input and documentation): no blocker, no major. One
+  minor, the copy path's message saying an undeclared version was "written as a new document is", filed as [#681]; the
+  nits fixed — the Writing stage ended after the trailer's streams, the cap documented, a trailer stream holding another
+  and every key the writer gives itself tested.
+- **Mutation** (ADR 53): 26 mutants over the ceiling, the trailer walk and its key filter, the map in both sections,
+  the free generation and the version report; 25 killed, five of them by the test written for each skipped key; one
+  equivalent — the free generation's check of an in-use entry, every other entry carrying generation 0 —, checked by a
+  second agent.
+- **Proved.** `UpdateTests`, `OutputBufferTests`; the full unit suite green. No integration test: the inputs are an
+  invalid file's trailer and a 2 GB revision, which no referee is needed to judge.
+- **Left.** [#681] under M23.
+
+## 2026-12-08 — The metadata planner's review findings ([#668])
+
+- **Delivered.** R-41: a packet decoding's `limit.*` reports move into the save's diagnostics (`KeepGuardReports`), the
+  file's own replaced packet's too. R-42: an empty XMP value — empty `rdf:li`, array or element — reads as no value: it
+  never conflicts with, displaces or is given to `/Info`, whose value takes its place. R-43: the untouched conflict in 2.0
+  reports the `/Info` value superseded, the wording no longer naming the caller. R-44: a value `/Info` gives a language
+  alternative keeps the other languages (`XmpPacket.OtherLanguagesOf`), and `dc:creator` held as more than one item is
+  written item by item, split at `"; "` as the reader joins them (`ItemCountOf`); one item stays one, so a PDF/A-1
+  single-item creator is not split.
+- **Decided without asking.** Keeping `dc:creator`'s items, as the coordinator preferred; an entry cleared or removed
+  still takes the whole property out, its other languages with it, which would otherwise read as its value.
+- **Review** (ADR 54): round 1, two reviewers. One major: the old title survived in a language's copy of `x-default`
+  (what Adobe's toolkit and exiftool write) or in the item read as the value; fixed as XMPCore's `SetLocalizedText` does,
+  an item holding the replaced value taking the new one, `x-default` compared without case. Minors and nits on the texts
+  fixed. Round 2: no blocker, no major; one nit, fixed. Over the 83 corpus packets: every edited packet well-formed, the
+  empty items replaced, no false conflict.
+- **Mutation** (ADR 53): ten mutants over the forwarding and the file packet's refusal; eight killed, two — the
+  dropped-code predicate — told apart only past the decoding's 1,000-entry capacity, filed as [#678].
+- **Proved.** `Pdf20MetadataTests` (guards, empty values in 2.0 and 1.7, superseded wording, multilingual title, creator
+  items); `Pdf20MetadataRefereeTests` asks pikepdf to read the edited title and creator.
+
 ## 2026-12-07 — M03's adversarial review ([#609])
 
 A session that worked on none of M03 reviewed it under `docs/milestone-review.md`, over `4e07bd8^`..`c4bc77f` (23 commits,
@@ -3487,8 +3585,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#665]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/665
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
 [#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
+[#675]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/675
+[#676]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/676
+[#677]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/677
 [#668]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/668
 [#669]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/669
 [#670]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/670
 [#671]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/671
 [#672]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/672
+[#678]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/678
+[#681]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/681

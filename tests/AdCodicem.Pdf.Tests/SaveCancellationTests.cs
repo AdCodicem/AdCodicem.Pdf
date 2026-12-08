@@ -304,29 +304,51 @@ public sealed class SaveCancellationTests
     }
 
     [Theory]
-    [InlineData("updated")]
-    [InlineData("pieces")]
-    [InlineData("journal")]
-    public void A_save_allocates_the_same_with_a_live_token_and_a_reporter(string name)
+    [InlineData("updated", PdfSaveMode.FullRewrite, false)]
+    [InlineData("pieces", PdfSaveMode.FullRewrite, false)]
+    [InlineData("journal", PdfSaveMode.FullRewrite, false)]
+    [InlineData("updated", PdfSaveMode.FullRewrite, true)]
+    [InlineData("journal", PdfSaveMode.FullRewrite, true)]
+    [InlineData("updated", PdfSaveMode.Incremental, false)]
+    [InlineData("journal", PdfSaveMode.Incremental, false)]
+    [InlineData("updated", PdfSaveMode.Incremental, true)]
+    [InlineData("journal", PdfSaveMode.Incremental, true)]
+    public void A_save_allocates_the_same_with_a_live_token_and_a_reporter(string name, PdfSaveMode mode, bool async)
     {
         using var document = Open(name);
         using var cancellation = new CancellationTokenSource();
         var reports = new ProgressRecorder();
         var output = new MemoryStream(4 * 1024 * 1024);
+        var options = new PdfSaveOptions { Mode = mode };
 
-        // Saved once first, so that both measures read a document whose reads are made.
-        _ = Save(document, output, null, default);
-        var without = Allocations.Least(() => Save(document, output, null, default), out _);
-        var with = Allocations.Least(() => Save(document, output, reports, cancellation.Token), out _);
+        if (mode == PdfSaveMode.Incremental)
+        {
+            // An update with something to append: /Info edited, its packet brought in step where there is one.
+            var info = document.Info?.Clone() ?? new PdfDictionary();
+            info.Set(PdfName.Get("Title"), PdfString.FromText("Updated"));
+            document.SetInfo(info);
+        }
+
+        // Saved once first, so that both measures read a document whose reads are made. A memory stream completes every
+        // write at once, so an asynchronous save runs to its end on this thread, where the measure counts.
+        _ = Save(document, output, options, async, null, default);
+        var without = Allocations.Least(() => Save(document, output, options, async, null, default), out _);
+        var with = Allocations.Least(() => Save(document, output, options, async, reports, cancellation.Token), out _);
 
         with.Should().Be(without);
         reports.Count.Should().BeGreaterThan(0);
 
-        static long Save(PdfDocument document, MemoryStream output, ProgressRecorder? reports, CancellationToken token)
+        static long Save(PdfDocument document, MemoryStream output, PdfSaveOptions options, bool async, ProgressRecorder? reports, CancellationToken token)
         {
             reports?.Clear();
             output.Position = 0;
-            return document.Save(output, progress: reports, cancellationToken: token).BytesWritten;
+            if (!async)
+            {
+                return document.Save(output, options, reports, token).BytesWritten;
+            }
+
+            var saving = document.SaveAsync(output, options, reports, token);
+            return saving.IsCompleted ? saving.Result.BytesWritten : throw new InvalidOperationException("A memory stream completes the save on this thread.");
         }
     }
 

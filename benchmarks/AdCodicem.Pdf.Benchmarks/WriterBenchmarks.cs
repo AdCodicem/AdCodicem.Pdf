@@ -25,7 +25,9 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// <c>stress/reportlab-journal-1000-pages</c>, they are the rewrite of the journal M03 holds to its budgets.
 /// <see cref="Update"/> and <see cref="UpdateAsync"/> append an incremental update to the same document, its <c>/Info</c>
 /// edited through the change set: the file copied a megabyte at a time, then the revision — M03's
-/// <c>UpdateTheJournal</c>.
+/// <c>UpdateTheJournal</c>. <see cref="RewriteAsyncWithTokenAndReporter"/>, <see cref="UpdateWithTokenAndReporter"/> and
+/// <see cref="UpdateAsyncWithTokenAndReporter"/> are the three other saves under a live token and a reporter, each to
+/// allocate what its form without them allocates.
 /// </para>
 /// </remarks>
 [MemoryDiagnoser]
@@ -111,6 +113,18 @@ public class WriterBenchmarks
     [Benchmark(Description = "Rewrite the document under a token and a reporter")]
     public long RewriteWithTokenAndReporter() =>
         _document!.Save(Stream.Null, progress: _progress, cancellationToken: Cancellation.Token).BytesWritten;
+
+    [Benchmark(Description = "Rewrite the document asynchronously under a token and a reporter")]
+    public long RewriteAsyncWithTokenAndReporter() =>
+        Yielding.Run(_document!.SaveAsync(Yielding, progress: _progress, cancellationToken: Cancellation.Token)).BytesWritten;
+
+    [Benchmark(Description = "Update the document under a token and a reporter")]
+    public long UpdateWithTokenAndReporter() =>
+        _edited!.Save(Stream.Null, Incremental, _progress, Cancellation.Token).BytesWritten;
+
+    [Benchmark(Description = "Update the document asynchronously under a token and a reporter")]
+    public long UpdateAsyncWithTokenAndReporter() =>
+        Yielding.Run(_edited!.SaveAsync(Yielding, Incremental, _progress, Cancellation.Token)).BytesWritten;
 
     [Benchmark(Description = "Serialize objects", OperationsPerInvoke = ObjectsPerInvoke)]
     public long SerializeObjects()

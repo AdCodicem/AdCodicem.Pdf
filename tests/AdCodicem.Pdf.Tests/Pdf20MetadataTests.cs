@@ -156,6 +156,8 @@ public sealed class Pdf20MetadataTests
         var conflict = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataConflict).Subject;
         conflict.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         conflict.Message.Should().Be($"{message}: the XMP metadata, which is authoritative, was kept.");
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp)
+            .Which.Message.Should().Be($"PDF 2.0 deprecates {infoEntry.Split(' ')[0]} in /Info: the packet's value superseded it, and it was removed from /Info.");
         using var rewritten = PdfDocument.Open(output.ToArray());
         rewritten.Trailer.ContainsKey(PdfName.Info).Should().BeFalse();
         rewritten.Catalog.GetStream(PdfName.Metadata)!.Decode().ToArray().Should().Equal(Encoding.ASCII.GetBytes(packet), "the packet wins, unchanged");
@@ -1342,7 +1344,7 @@ public sealed class Pdf20MetadataTests
         var result = document.Save(new MemoryStream(), Pdf20);
 
         result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp).Select(diagnostic => diagnostic.Message).Should().BeEquivalentTo(
-            "PDF 2.0 deprecates /Producer in /Info: the packet's value, which the caller changed, superseded it, and it was removed from /Info.",
+            "PDF 2.0 deprecates /Producer in /Info: the packet's value superseded it, and it was removed from /Info.",
             "PDF 2.0 deprecates /Keywords in /Info: it was carried into the XMP metadata, and removed from /Info.");
     }
 
@@ -1356,7 +1358,7 @@ public sealed class Pdf20MetadataTests
         var result = document.Save(new MemoryStream(), Pdf20);
 
         result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteMetadataMovedToXmp)
-            .Which.Message.Should().Contain("the packet's values, which the caller changed, superseded them, and they were removed from /Info.");
+            .Which.Message.Should().Contain("the packet's values superseded them, and they were removed from /Info.");
     }
 
     [Fact]
@@ -1537,6 +1539,200 @@ public sealed class Pdf20MetadataTests
         using var rewritten = PdfDocument.Open(output.ToArray());
         PacketOf(rewritten).ValueOf(XmpProperty.Producer).Should().Be("Q", "the caller's packet value is kept");
         (rewritten.Info?.ContainsKey(PdfName.Get("Producer")) ?? false).Should().BeFalse("2.0 removes the deprecated entry");
+    }
+
+    public static TheoryData<string, string, string, string> GuardsUnderThePacket
+    {
+        get
+        {
+            var hex = Convert.ToHexString(Encoding.ASCII.GetBytes(Packet(string.Empty)));
+            return new()
+            {
+                { "/Filter /ASCIIHexDecode", hex, PdfDiagnosticCodes.LimitDecodedStream, "PdfReaderLimits.MaxDecodedStreamLength" },
+                { "/Filter [/ASCIIHexDecode /ASCIIHexDecode]", Convert.ToHexString(Encoding.ASCII.GetBytes(hex)), PdfDiagnosticCodes.LimitFilterChain, "PdfReaderLimits.MaxFilterChainLength" },
+            };
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(GuardsUnderThePacket))]
+    public void A_guard_the_packet_s_decoding_reaches_is_reported_with_the_property_that_lifts_it(string filter, string data, string code, string property)
+    {
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Title (T) >>")
+            .Stream(5, $"/Type /Metadata /Subtype /XML {filter}", data).BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        var limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 100, MaxFilterChainLength = code == PdfDiagnosticCodes.LimitFilterChain ? 1 : 8 };
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = limits });
+
+        var result = document.Save(new MemoryStream(), Pdf20);
+
+        var reached = result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == code).Subject;
+        reached.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+        reached.Message.Should().Contain(property);
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataNotMoved).Should().BeTrue("the packet is not edited");
+    }
+
+    [Fact]
+    public void A_guard_the_file_s_replaced_packet_reaches_is_reported_with_the_property_that_lifts_it()
+    {
+        var hex = Convert.ToHexString(Encoding.ASCII.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="P"/>""")));
+        var bytes = OutputVersionTests.Minimal("/Metadata 5 0 R").WithObject(4, "<< /Producer (P) >>")
+            .Stream(5, "/Type /Metadata /Subtype /XML /Filter /ASCIIHexDecode", hex).BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 100 } });
+        SetPacket(document, Packet($"""<rdf:Description rdf:about="" {Namespaces} pdf:Producer="Q"/>"""));
+
+        var result = document.Save(new MemoryStream());
+
+        result.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitDecodedStream)
+            .Which.Message.Should().Contain("PdfReaderLimits.MaxDecodedStreamLength");
+    }
+
+    public static TheoryData<string, string, int, string> EmptyXmpValues => new()
+    {
+        { "/Title (T)", """<dc:title><rdf:Alt><rdf:li xml:lang="x-default"/></rdf:Alt></dc:title>""", (int)XmpProperty.Title, "T" },
+        { "/Title (T)", """<dc:title><rdf:Alt><rdf:li xml:lang="x-default"></rdf:li></rdf:Alt></dc:title>""", (int)XmpProperty.Title, "T" },
+        { "/Author (A)", "<dc:creator><rdf:Seq/></dc:creator>", (int)XmpProperty.Author, "A" },
+        { "/Producer (P)", "<pdf:Producer></pdf:Producer>", (int)XmpProperty.Producer, "P" },
+        { "/Keywords (K)", "<pdf:Keywords/>", (int)XmpProperty.Keywords, "K" },
+        { "/ModDate (D:20210101)", "<xmp:ModifyDate></xmp:ModifyDate>", (int)XmpProperty.ModDate, "2021-01-01" },
+    };
+
+    [Theory]
+    [MemberData(nameof(EmptyXmpValues))]
+    public void An_empty_xmp_value_never_displaces_a_real_info_value_in_2_0(string infoEntry, string property, int index, string expected)
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}>{property}</rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo(infoEntry, packet));
+        var output = new MemoryStream();
+
+        var result = document.Save(output, Pdf20);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("an empty value carries nothing");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var read = PacketOf(rewritten);
+        read.ValueOf((XmpProperty)index).Should().Be(expected, "/Info's value takes the empty one's place");
+        read.SpansOf((XmpProperty)index).Should().ContainSingle("the empty value is taken out");
+    }
+
+    [Theory]
+    [MemberData(nameof(EmptyXmpValues))]
+    public void An_empty_xmp_value_never_displaces_a_real_info_value_in_1_7(string infoEntry, string property, int index, string expected)
+    {
+        // An edit of another entry makes the save bring the two forms in step.
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}>{property}</rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo($"{infoEntry} /Custom (1)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Custom"), PdfString.FromText("2"));
+        document.SetInfo(info);
+        var key = XmpPropertyInfo.All[index].Key;
+        var before = document.Info!.Get(key)!.ToString();
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Diagnostics.Contains(PdfDiagnosticCodes.WriteMetadataConflict).Should().BeFalse("an empty value carries nothing");
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Info!.Get(key)!.ToString().Should().Be(before, "/Info keeps its value");
+        PacketOf(rewritten).ValueOf((XmpProperty)index).Should().Be(expected);
+    }
+
+    [Fact]
+    public void An_empty_xmp_value_is_never_given_to_info_in_1_7()
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default"/></rdf:Alt></dc:title></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Custom (1)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Custom"), PdfString.FromText("2"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Diagnostics.Should().BeEmpty();
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        rewritten.Info!.ContainsKey(PdfName.Get("Title")).Should().BeFalse("an empty value carries nothing to give");
+    }
+
+    [Fact]
+    public void An_info_edit_replaces_only_the_x_default_item_of_a_multilingual_title()
+    {
+        var packet = Packet($"""
+            <rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old</rdf:li><rdf:li xml:lang="fr-FR">Rapport &amp; annexes</rdf:li><rdf:li xml:lang="de">Bericht</rdf:li></rdf:Alt></dc:title></rdf:Description>
+            """);
+        using var document = PdfDocument.Open(WithInfo("/Title (Old)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("New"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteMetadataSynchronized);
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var read = PacketOf(rewritten);
+        read.ValueOf(XmpProperty.Title).Should().Be("New");
+        read.OtherLanguagesOf(XmpProperty.Title).Should().Equal(new XmpLanguageItem("fr-FR", "Rapport & annexes"), new XmpLanguageItem("de", "Bericht"));
+    }
+
+    [Fact]
+    public void An_info_value_filling_an_alternative_without_an_x_default_item_replaces_the_item_read_as_its_value()
+    {
+        var packet = Packet($"""
+            <rdf:Description rdf:about="" {Namespaces}><dc:description xml:lang="en"><rdf:Alt><rdf:li>Old</rdf:li><rdf:li xml:lang="fr">Ancien</rdf:li></rdf:Alt></dc:description></rdf:Description>
+            """);
+        using var document = PdfDocument.Open(WithInfo("/Subject (Old)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Subject"), PdfString.FromText("New"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output, Pdf20);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var read = PacketOf(rewritten);
+        read.ValueOf(XmpProperty.Subject).Should().Be("New");
+        read.OtherLanguagesOf(XmpProperty.Subject).Should().Equal(new XmpLanguageItem("en", "New"), new XmpLanguageItem("fr", "Ancien"));
+    }
+
+    [Theory]
+    [InlineData("x-default")]
+    [InlineData("X-Default")]
+    public void An_info_edit_replaces_a_language_s_copy_of_the_default_value(string defaultTag)
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:title><rdf:Alt><rdf:li xml:lang="{defaultTag}">Old</rdf:li><rdf:li xml:lang="en-US">Old</rdf:li><rdf:li xml:lang="fr">Ancien</rdf:li></rdf:Alt></dc:title></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Title (Old)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("New"));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        _ = document.Save(output, Pdf20);
+
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var read = PacketOf(rewritten);
+        read.ValueOf(XmpProperty.Title).Should().Be("New");
+        read.OtherLanguagesOf(XmpProperty.Title).Should().Equal(new XmpLanguageItem("en-US", "New"), new XmpLanguageItem("fr", "Ancien"));
+    }
+
+    [Theory]
+    [InlineData("<rdf:li>A</rdf:li><rdf:li>B</rdf:li>", "C; D", 2)]
+    [InlineData("<rdf:li>A</rdf:li><rdf:li>B</rdf:li>", "C", 1)]
+    [InlineData("<rdf:li>A; B</rdf:li>", "C; D", 1)]
+    public void An_author_edit_keeps_the_creator_s_items_as_the_packet_held_them(string items, string author, int count)
+    {
+        var packet = Packet($"""<rdf:Description rdf:about="" {Namespaces}><dc:creator><rdf:Seq>{items}</rdf:Seq></dc:creator></rdf:Description>""");
+        using var document = PdfDocument.Open(WithInfo("/Author (A; B)", packet));
+        var info = document.Info!.Clone();
+        info.Set(PdfName.Get("Author"), PdfString.FromText(author));
+        document.SetInfo(info);
+        var output = new MemoryStream();
+
+        var result = document.Save(output);
+
+        result.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(PdfDiagnosticCodes.WriteMetadataSynchronized);
+        using var rewritten = PdfDocument.Open(output.ToArray());
+        var read = PacketOf(rewritten);
+        read.ValueOf(XmpProperty.Author).Should().Be(author, "the items read back joined as /Author holds them");
+        read.ItemCountOf(XmpProperty.Author).Should().Be(count);
     }
 
     internal static void SetPacket(PdfDocument document, string packet)

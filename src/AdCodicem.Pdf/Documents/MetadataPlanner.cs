@@ -36,10 +36,24 @@ namespace AdCodicem.Pdf.Documents;
 /// disagree keeps its disagreement.
 /// </para>
 /// <para>
+/// An empty value carries nothing, in either form: an empty text of <c>/Info</c> is never added to the packet, and an empty
+/// value of the packet — an empty <c>rdf:li</c>, an empty array, an empty property element; not one of white space, which
+/// is text — is read as no value, so that
+/// it never displaces a value of <c>/Info</c>, never conflicts with one and is never given to <c>/Info</c>; where
+/// <c>/Info</c> holds a value, it takes the empty one's place. A value <c>/Info</c> gives the packet replaces only what the
+/// packet read of the property: a language alternative keeps its items in other languages, the value written as its
+/// <c>x-default</c> item and in any item that held the value replaced, and <c>dc:creator</c>, held as more than one item, is written item by item, <c>/Author</c>'s value
+/// split at each <c>"; "</c>, as the reader joins them (<see cref="XmpPacketWriter.Edit"/>). An entry cleared or removed
+/// takes the whole property out, its other languages with it, which would otherwise read as its value.
+/// </para>
+/// <para>
 /// A packet that does not parse — not well-formed, a document type declared, not text in its encoding, no <c>rdf:RDF</c>
 /// to add to — changes nothing: the dictionary keeps its entries, reported (<see cref="PdfDiagnosticCodes.WriteMetadataNotMoved"/>).
-/// So does an entry that holds no value of its kind, or text XML cannot hold. A document without a packet is given one when
-/// there is something to put in it, its stream uncompressed, as PDF/A asks.
+/// So does an entry that holds no value of its kind, or text XML cannot hold. A guard the packet's decoding reaches is
+/// reported under its own <c>limit.*</c> code, which names the <see cref="PdfReaderLimits"/> property that lifts it — and
+/// so is one the decoding of the file's own packet reaches, which the caller replaced: that packet then tells none of the
+/// caller's properties apart, and theirs is edited all the same. A
+/// document without a packet is given one when there is something to put in it, its stream uncompressed, as PDF/A asks.
 /// </para>
 /// </remarks>
 internal static class MetadataPlanner
@@ -89,6 +103,7 @@ internal static class MetadataPlanner
             // A packet whose data does not decode whole — a filter failed, left it encoded or a guard cut it — may read as
             // well-formed and lack its end: it is not edited.
             var decoding = new PdfDiagnostics();
+            var start = decoding.GetMark();
             var bytes = PdfFilterPipeline.Decode(stream, decoding, out var leftEncoded, out var cutByGuard);
             var reason = "its data does not decode whole";
 
@@ -103,6 +118,7 @@ internal static class MetadataPlanner
             }
 
             packet = leftEncoded || cutByGuard || Faulted(decoding) ? null : XmpPacketReader.Read(bytes.Span, out reason);
+            KeepGuardReports(decoding, start, diagnostics);
 
             if (packet is null)
             {
@@ -143,7 +159,7 @@ internal static class MetadataPlanner
 
             try
             {
-                ReadFilePacket(document.Catalog, filePacketValues);
+                ReadFilePacket(document.Catalog, filePacketValues, diagnostics);
             }
             finally
             {
@@ -203,9 +219,10 @@ internal static class MetadataPlanner
     /// <remarks>
     /// A guard the reading of the packet's object or its decoding reaches under <see cref="PdfReaderOptions.ThrowOnLimit"/> is
     /// not the save's to throw: the save no longer writes that packet, and every property of the caller's then reads as
-    /// changed. The catalog is read before, outside the catch, as every read of it is.
+    /// changed. The catalog is read before, outside the catch, as every read of it is. A guard reached otherwise is reported
+    /// into <paramref name="diagnostics"/>, the save's.
     /// </remarks>
-    private static void ReadFilePacket(PdfDictionary? catalog, string?[] values)
+    private static void ReadFilePacket(PdfDictionary? catalog, string?[] values, PdfDiagnostics diagnostics)
     {
         try
         {
@@ -215,9 +232,12 @@ internal static class MetadataPlanner
             }
 
             var decoding = new PdfDiagnostics();
+            var start = decoding.GetMark();
             var bytes = PdfFilterPipeline.Decode(stream, decoding, out var leftEncoded, out var cutByGuard);
+            var refused = leftEncoded || cutByGuard || Faulted(decoding);
+            KeepGuardReports(decoding, start, diagnostics);
 
-            if (leftEncoded || cutByGuard || Faulted(decoding) || XmpPacketReader.Read(bytes.Span, out _) is not { } packet)
+            if (refused || XmpPacketReader.Read(bytes.Span, out _) is not { } packet)
             {
                 return;
             }
@@ -232,6 +252,19 @@ internal static class MetadataPlanner
             // The packet reads as none.
         }
     }
+
+    /// <summary>
+    /// Moves into <paramref name="diagnostics"/>, the save's, the reports of the guards a decoding of a packet reached —
+    /// each under its <c>limit.*</c> code, naming the <see cref="PdfReaderLimits"/> property that lifts it (invariant 12) —,
+    /// and drops the rest of what it met: the save says what it does with a packet that does not decode whole.
+    /// </summary>
+    private static void KeepGuardReports(PdfDiagnostics decoding, PdfDiagnosticsMark start, PdfDiagnostics diagnostics) =>
+        decoding.MoveTo(
+            diagnostics,
+            start,
+            0,
+            static (diagnostic, _) => diagnostic.Code.StartsWith("limit.", StringComparison.Ordinal),
+            static (code, _) => code.StartsWith("limit.", StringComparison.Ordinal));
 
     /// <summary>
     /// Whether decoding reported a fault in the data — a warning or worse —, not a repair of data that decoded whole, such as
@@ -340,8 +373,10 @@ internal static class MetadataPlanner
                 return;
             }
 
-            var inXmp = packet?.Has(property.Property) == true;
+            // An empty value of the packet — an empty item, array or element — carries nothing, as an empty text of /Info does:
+            // the packet is read as lacking the property, which /Info's value fills, its place replaced.
             var xmpText = packet?.ValueOf(property.Property);
+            var inXmp = packet?.Has(property.Property) == true && xmpText is not "";
             var xmpDate = default(MetadataDate);
             var xmpReadable = xmpText is not null && (property.Form != XmpValueForm.Date || MetadataDate.TryParseXmp(xmpText.Trim(), out xmpDate));
             var equal = inInfo && xmpReadable && property.Form switch
@@ -427,7 +462,8 @@ internal static class MetadataPlanner
 
             if (inInfo)
             {
-                // The packet holds the property, and wins: an empty text, which holds no value, is no conflict.
+                // The packet holds the property, and wins: an empty text, which holds no value, is no conflict. In 2.0, the
+                // dictionary's value the packet's superseded is no value carried.
                 if (!equal)
                 {
                     if (!empty)
@@ -440,7 +476,7 @@ internal static class MetadataPlanner
                     SetInfoFromXmp(property, key, xmpReadable ? xmpText : null, drop);
                 }
 
-                Drop(property, key, drop, empty ? _emptied : _moved);
+                Drop(property, key, drop, empty ? _emptied : equal ? _moved : _superseded);
                 return;
             }
 
@@ -589,8 +625,8 @@ internal static class MetadataPlanner
                     PdfDiagnosticSeverity.Information,
                     PdfDiagnosticCodes.WriteMetadataMovedToXmp,
                     _superseded.Count == 1
-                        ? $"PDF 2.0 deprecates {List(_superseded)} in /Info: the packet's value, which the caller changed, superseded it, and it was removed from /Info."
-                        : $"PDF 2.0 deprecates {List(_superseded)} in /Info: the packet's values, which the caller changed, superseded them, and they were removed from /Info.");
+                        ? $"PDF 2.0 deprecates {List(_superseded)} in /Info: the packet's value superseded it, and it was removed from /Info."
+                        : $"PDF 2.0 deprecates {List(_superseded)} in /Info: the packet's values superseded them, and they were removed from /Info.");
             }
 
             if (_emptied.Count > 0)
