@@ -34,7 +34,7 @@ public class RevisionRefereeTests(PythonRefereeContainer referee)
 
     [Theory]
     [MemberData(nameof(CommittedFiles))]
-    public async Task Every_section_pyhanko_counts_as_a_revision_is_one_of_our_revisions_sections(string file)
+    public async Task Our_revisions_hold_as_many_sections_as_pyhanko_counts_revisions(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 

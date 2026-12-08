@@ -127,8 +127,10 @@ public sealed class RevisionHistoryTests
         var update = file.Table("/Size 4 /Root 1 0 R /Prev " + firstPage, rows: []);
 
         using var document = PdfDocument.Open(file.Bytes);
-        var history = document.GetRevisions();
+        var reports = new List<PdfProgress>();
+        var history = document.GetRevisions(new SynchronousProgress(reports.Add));
 
+        reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Enumerating, 3, 3), "a unit is a section, not a revision");
         history.Revisions.Should().HaveCount(2);
         history.Revisions[0].Sections.Should().Equal(
             new PdfXRefSection(firstPage, PdfXRefSectionKind.Table), new PdfXRefSection(main, PdfXRefSectionKind.Table));
@@ -207,6 +209,7 @@ public sealed class RevisionHistoryTests
         var history = document.GetRevisions();
 
         history.Revisions.Should().ContainSingle().Which.End.Should().BeNull();
+        history.Revisions[0].StartXRef.Should().BeNull("no end follows the startxref");
         history.TrailingBytes.Should().Be(0);
         var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound).Subject;
         report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
@@ -351,7 +354,8 @@ public sealed class RevisionHistoryTests
         document.WasRepaired.Should().BeTrue();
         history.IsReliable.Should().BeFalse();
         history.Revisions.Should().HaveCount(2);
-        history.Revisions[0].Sections.Should().ContainSingle().Which.Kind.Should().Be(PdfXRefSectionKind.Table);
+        var trailer = Encoding.Latin1.GetString(file.Bytes).IndexOf("trailer", StringComparison.Ordinal);
+        history.Revisions[0].Sections.Should().Equal([new PdfXRefSection(trailer, PdfXRefSectionKind.Table)], "the trailer keyword is all the scan records of a table");
         history.Revisions[0].End.Should().Be(end, "the stream's header is the next save's first bytes");
         history.Revisions[0].Trailer.Should().BeNull();
         history.Revisions[1].Sections.Should().Equal(new PdfXRefSection(stream, PdfXRefSectionKind.Stream));
@@ -374,6 +378,140 @@ public sealed class RevisionHistoryTests
 
         history.Revisions.Should().HaveCount(3);
         history.Revisions[^1].End.Should().Be(file.Bytes.Length);
+    }
+
+    [Fact]
+    public void A_rebuilt_history_builds_only_the_newest_sections_whatever_the_scan_met()
+    {
+        // A hundred thousand trailer keywords after a startxref that names nothing: the history holds the newest eight, and
+        // what reading it allocates follows them, not the file.
+        var text = new StringBuilder("%PDF-1.7\n").Append(Objects);
+
+        for (var keyword = 0; keyword < 100_000; keyword++)
+        {
+            text.Append("trailer\n");
+        }
+
+        text.Append("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n999999\n%%EOF\n");
+        var bytes = Encoding.Latin1.GetBytes(text.ToString());
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 8 } };
+
+        var allocated = Allocations.Least(
+            () => PdfDocument.Open(bytes, options),
+            document =>
+            {
+                using (document)
+                {
+                    return document!.GetRevisions();
+                }
+            },
+            out _,
+            out var history);
+
+        history.Should().NotBeNull();
+        history!.Revisions.Should().HaveCount(8);
+        history.Revisions[^1].End.Should().Be(bytes.Length);
+        allocated.Should().BeLessThan(64 * 1024);
+    }
+
+    [Fact]
+    public void An_offset_no_long_holds_after_startxref_still_stands_before_the_marker()
+    {
+        var file = new Revisions();
+        var table = file.Table("/Size 4 /Root 1 0 R /Prev 999999", tail: "startxref\n99999999999999999999999999\n%%EOF\n");
+        var previous = file.Table($"/Size 4 /Root 1 0 R /Prev {table}", rows: []);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        var revision = history.Revisions.Single(each => each.Sections[0].Offset == table);
+        revision.End.Should().Be(previous);
+        revision.StartXRef.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_stream_two_tables_name_written_past_the_older_table_ends_the_older_revision()
+    {
+        // The older table names a stream written past it, which the newer table names again: the stream is the older
+        // revision's, whose end then lies past it, where the newer table starts.
+        var file = new Revisions();
+        var first = file.Table("/Size 6 /Root 1 0 R /XRefStm STREAMOFFS");
+        var stream = file.Stream(5, "", tail: "");
+        file.Patch("STREAMOFFS", stream.ToString("D10", CultureInfo.InvariantCulture));
+        var second = file.Table($"/Size 6 /Root 1 0 R /Prev {first} /XRefStm {stream}", rows: []);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Select(revision => revision.End).Should().Equal(second, file.Bytes.Length);
+        history.Revisions[0].Sections.Should().Equal(new PdfXRefSection(first, PdfXRefSectionKind.HybridTable, stream));
+    }
+
+    [Fact]
+    public void A_hybrid_table_whose_stream_is_not_found_names_none()
+    {
+        var file = new Revisions();
+        var table = file.Table("/Size 4 /Root 1 0 R /XRefStm 99999");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().ContainSingle().Which.Sections.Should().Equal(new PdfXRefSection(table, PdfXRefSectionKind.HybridTable));
+        history.IsReliable.Should().BeTrue("the revisions the /Prev chain names are all there");
+    }
+
+    [Fact]
+    public void A_limit_that_ends_the_chain_makes_the_history_unreliable_and_its_cut_trailer_reports_no_missing_end()
+    {
+        var file = new Revisions();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        var middle = file.Table($"/Size 4 /Root 1 0 R /Prev {original} /Padding ({new string('x', 200)})", rows: []);
+        file.Table("/Size 4 /Root 1 0 R /Prev " + middle, rows: []);
+
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxTrailerLength = 128 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var history = document.GetRevisions();
+
+        history.IsReliable.Should().BeFalse();
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.LimitTrailer);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound, "the limit's report says why");
+    }
+
+    [Fact]
+    public void A_table_read_without_its_trailer_makes_the_history_unreliable()
+    {
+        var file = new Revisions();
+        var original = file.Table("/Size 4 /Root 1 0 R", tail: "");
+        var text = Encoding.Latin1.GetString(file.Bytes);
+        var cut = text[..text.LastIndexOf("<<", StringComparison.Ordinal)] + "startxref\n" + original + "\n%%EOF\n";
+        var update = Encoding.Latin1.GetByteCount(cut);
+        var bytes = Encoding.Latin1.GetBytes(cut + $"xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 4 /Root 1 0 R /Prev {original} >>\nstartxref\n{update}\n%%EOF\n");
+
+        using var document = PdfDocument.Open(bytes);
+        var history = document.GetRevisions();
+
+        history.IsReliable.Should().BeFalse();
+        history.Revisions[0].End.Should().BeNull();
+        history.Revisions[^1].End.Should().Be(bytes.Length);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void A_marker_at_the_windows_edge_ends_the_revision_with_its_line_end(int beyond)
+    {
+        // The marker starts at the window's last bytes, or at its very last one, and its line end past it.
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R", tail: "");
+        var trailerEnd = file.Position - 1;
+        var padding = RevisionHistoryReader.TailWindow - beyond - 2;
+        file.Raw(new string(' ', padding) + "%%EOF\r\n");
+
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions());
+        var revision = document.GetRevisions().Revisions[0];
+
+        revision.End.Should().Be(file.Bytes.Length, $"the trailer ends at {trailerEnd}");
     }
 
     [Fact]

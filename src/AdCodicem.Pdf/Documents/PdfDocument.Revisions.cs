@@ -28,7 +28,7 @@ public sealed partial class PdfDocument
     /// the tail of the file past the newest — no object, and no section again. A revision whose end is not found is reported
     /// (<see cref="PdfDiagnosticCodes.RevisionEndNotFound"/>), and so are bytes past the newest revision's end
     /// (<see cref="PdfDiagnosticCodes.RevisionTrailingBytes"/>), in <see cref="Diagnostics"/>, once, by the call that
-    /// completes. Where the index was rebuilt as the document opened, the history is reconstructed from the trailers the
+    /// completes. Where the index was rebuilt as the document opened, the chain not followed, the history is reconstructed from the trailers the
     /// rebuild's scan found, and is not reliable (<see cref="PdfRevisionHistory.IsReliable"/>).
     /// </para>
     /// <para>
@@ -38,8 +38,9 @@ public sealed partial class PdfDocument
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
-    /// A save or a validation runs on the document, or it is reading an object or rebuilding its index: the call came before a
-    /// <c>SaveAsync</c>'s task completed, or from a callback — a progress reporter, the output stream, the caller's source.
+    /// No call has completed yet, and a save or a validation runs on the document, or it is reading an object or rebuilding its
+    /// index: the call came before a <c>SaveAsync</c>'s task completed, or from a callback — a progress reporter, the output
+    /// stream, the caller's source. A history a call has kept is given whenever it is asked for.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public PdfRevisionHistory GetRevisions(IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>

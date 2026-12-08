@@ -45,6 +45,9 @@ internal static class RevisionHistoryReader
     /// <summary>The first window a table's trailer is read again in, doubled while the dictionary runs past it.</summary>
     private const int TrailerWindow = 4096;
 
+    /// <summary>The white space and comments allowed between a <c>trailer</c> keyword and its dictionary, past the trailer's bound.</summary>
+    private const int TrailerLead = 64;
+
     /// <summary>The most tokens read in a tail: the keywords and the offset a writer puts there, with room to spare.</summary>
     private const int TailTokens = 16;
 
@@ -62,7 +65,7 @@ internal static class RevisionHistoryReader
     public static PdfRevisionHistory Read(PdfFileReader reader, List<PdfDiagnostic> reports)
     {
         var structure = reader.Structure;
-        var groups = structure.ChainRead ? GroupChain(structure, out var reliable) : GroupScanned(reader, out reliable);
+        var groups = structure.ChainRead ? GroupChain(reader, out var reliable) : GroupScanned(reader, out reliable);
         ref var monitor = ref reader.Monitor;
         monitor.Start(PdfProgressStage.Enumerating, -1);
         var sections = 0L;
@@ -86,7 +89,7 @@ internal static class RevisionHistoryReader
                     searchedFrom));
             }
 
-            revisions[index] = new PdfRevision(index, end, startXRef, group.Sections, group.Trailer);
+            revisions[index] = new PdfRevision(index, end, startXRef, group.Sections.AsReadOnly(), group.Trailer);
         }
 
         monitor.End(sections);
@@ -104,18 +107,21 @@ internal static class RevisionHistoryReader
                 last));
         }
 
-        return new PdfRevisionHistory(revisions, reliable, trailing);
+        return new PdfRevisionHistory(Array.AsReadOnly(revisions), reliable, trailing);
     }
 
     /// <summary>
     /// Groups the sections the chain read into revisions, oldest first, and tells whether the chain was read whole: no loop, no
     /// section missing, nothing past <see cref="PdfReaderLimits.MaxXRefSectionCount"/>.
     /// </summary>
-    private static List<Group> GroupChain(FileStructure structure, out bool reliable)
+    private static List<Group> GroupChain(PdfFileReader reader, out bool reliable)
     {
+        var structure = reader.Structure;
         var newestFirst = new List<Group>();
         var owners = new Dictionary<XRefSectionRecord, Group>(ReferenceEqualityComparer.Instance);
-        reliable = structure.LoopOffset < 0 && structure.ChainCutAt < 0;
+        // Any guard that ended the chain — the section count, a trailer or a table it cut, the index it filled — hides the older
+        // revisions, as a loop does.
+        reliable = structure.LoopOffset < 0 && structure.ChainCutAt < 0 && !reader.ChainStoppedByGuard;
         Group? current = null;
         XRefSectionRecord? newer = null;
 
@@ -164,7 +170,8 @@ internal static class RevisionHistoryReader
 
             var found = record.State is XRefSectionState.Read or XRefSectionState.Relocated ||
                 (record.State == XRefSectionState.Malformed && record.Kind != XRefSectionKind.Unknown && record.Trailer is not null);
-            reliable &= found;
+            // A section read without its trailer lost its /Prev, and with it whatever older revisions it named.
+            reliable &= found && record.Trailer is not null;
 
             // A section written past the newer one whose /Prev names it was written by the same save.
             if (current is not null && found && newer is not null && record.Offset > newer.Offset)
@@ -195,16 +202,19 @@ internal static class RevisionHistoryReader
         reliable = false;
         var keywords = reader.ScannedTrailerKeywords;
         var streams = reader.ScannedCrossReferenceStreams;
-        var all = new List<Group>(keywords.Count + streams.Count);
-        var (k, s) = (0, 0);
 
-        while (k < keywords.Count || s < streams.Count)
+        // Taken from the end of the file, so that no more than the bound's groups are ever built, whatever the scan met.
+        var bound = reader.Guard.Bound(PdfLimit.XRefSectionCount);
+        var newestFirst = new List<Group>((int)Math.Min(bound, (long)keywords.Count + streams.Count));
+        var (k, s) = (keywords.Count - 1, streams.Count - 1);
+
+        while ((k >= 0 || s >= 0) && newestFirst.Count < bound)
         {
             var group = new Group();
 
-            if (s >= streams.Count || (k < keywords.Count && keywords[k] < streams[s]))
+            if (s < 0 || (k >= 0 && keywords[k] > streams[s]))
             {
-                var dictionary = keywords[k++];
+                var dictionary = keywords[k--];
                 group.AddScanned(new XRefSectionRecord("scan", dictionary - TrailerKeyword.Length, -1)
                 {
                     State = XRefSectionState.Read,
@@ -214,14 +224,14 @@ internal static class RevisionHistoryReader
             }
             else
             {
-                group.AddScanned(new XRefSectionRecord("scan", streams[s++], -1) { State = XRefSectionState.Read, Kind = XRefSectionKind.Stream });
+                group.AddScanned(new XRefSectionRecord("scan", streams[s--], -1) { State = XRefSectionState.Read, Kind = XRefSectionKind.Stream });
             }
 
-            all.Add(group);
+            newestFirst.Add(group);
         }
 
-        var bound = reader.Guard.Bound(PdfLimit.XRefSectionCount);
-        return all.Count > bound ? all.GetRange(all.Count - bound, bound) : all;
+        newestFirst.Reverse();
+        return newestFirst;
     }
 
     /// <summary>
@@ -244,7 +254,8 @@ internal static class RevisionHistoryReader
 
         if (last.Kind == XRefSectionKind.Table)
         {
-            if (last.TrailerPosition < 0 || last.Trailer is null && last.NamedBy != "scan")
+            // A trailer a guard cut is the guard's, whose report names the limit that lifts it: nothing is searched past it.
+            if (last.TrailerPosition < 0 || (last.Trailer is null && last.NamedBy != "scan") || last.TrailerCutByLimit)
             {
                 return null;
             }
@@ -272,7 +283,7 @@ internal static class RevisionHistoryReader
     /// </summary>
     private static long PastTrailer(PdfFileReader reader, long position)
     {
-        var bound = (long)reader.Guard.Bound(PdfLimit.Trailer) + TrailerKeyword.Length + 64;
+        var bound = Math.Min((long)reader.Guard.Bound(PdfLimit.Trailer) + TrailerKeyword.Length + TrailerLead, Array.MaxLength);
         var length = (long)TrailerWindow;
         var source = reader.Source;
 
@@ -300,7 +311,7 @@ internal static class RevisionHistoryReader
                 return -1;
             }
 
-            length *= 2;
+            length = Math.Min(length * 2, bound);
         }
     }
 
@@ -367,7 +378,8 @@ internal static class RevisionHistoryReader
     {
         startXRef = null;
         var source = reader.Source;
-        var asked = (int)Math.Min(TailWindow, source.Length - from);
+        // The window holds a marker and its line end that start at its last byte.
+        var asked = (int)Math.Min(TailWindow + EofMarker.Length + 2, source.Length - from);
 
         if (asked <= 0)
         {
@@ -379,8 +391,9 @@ internal static class RevisionHistoryReader
         var position = 0;
         var tokens = 0;
         var afterStartXRef = false;
+        long? written = null;
 
-        while (position < span.Length && tokens <= TailTokens)
+        while (position < Math.Min(span.Length, TailWindow) && tokens <= TailTokens)
         {
             var current = span[position];
 
@@ -397,6 +410,7 @@ internal static class RevisionHistoryReader
                     var end = position + EofMarker.Length;
                     end += end < span.Length && span[end] == (byte)'\r' ? 1 : 0;
                     end += end < span.Length && span[end] == (byte)'\n' ? 1 : 0;
+                    startXRef = written;
                     return from + end;
                 }
 
@@ -426,9 +440,10 @@ internal static class RevisionHistoryReader
                 return from + token.Start;
             }
 
-            if (token.Kind == PdfTokenKind.Integer && afterStartXRef)
+            if (afterStartXRef && token.Kind is PdfTokenKind.Integer or PdfTokenKind.Real)
             {
-                startXRef = token.Integer;
+                // An offset no long holds lexes as a real: it names nothing, but still stands where an offset does.
+                written = token.Kind == PdfTokenKind.Integer ? token.Integer : null;
             }
             else if (token.Kind != PdfTokenKind.Keyword ||
                 !(token.Text.SequenceEqual(StartXRefKeyword) || token.Text.SequenceEqual(EndStreamKeyword) || token.Text.SequenceEqual(EndObjKeyword)))

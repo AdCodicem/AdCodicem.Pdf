@@ -28,15 +28,18 @@ public sealed class PdfRevision
 
     /// <summary>
     /// Gets where the revision ends, a position in the file: just past the <c>%%EOF</c> marker that follows its last-written
-    /// section, with the line end after it when there is one — a line feed, a carriage return, or both —; null when no marker
-    /// follows that section closely enough, or when that section is missing, which
-    /// <see cref="Diagnostics.PdfDiagnosticCodes.RevisionEndNotFound"/> reports for one that was read.
+    /// section, with the line end after it when there is one — a line feed, a carriage return, or both —; or, where no marker
+    /// stands between, where another save's first bytes start — a section's <c>xref</c> keyword, an object's header —, as
+    /// Word writes an update's table and then an empty one. Null when neither follows that section closely enough, which
+    /// <see cref="Diagnostics.PdfDiagnosticCodes.RevisionEndNotFound"/> reports; and, unreported, when that section is
+    /// missing, was read without its trailer, or had its trailer cut by one of the reader's limits.
     /// </summary>
     public long? End { get; }
 
     /// <summary>
     /// Gets the offset the <c>startxref</c> keyword before the revision's end gives, as written — an offset counted from the
-    /// header, which may name its newest section a few bytes off —; null when none was read there.
+    /// header, which may name its newest section a few bytes off —; null when none was read there, when what follows it is
+    /// no integer a long holds, and when the end is not found.
     /// </summary>
     public long? StartXRef { get; }
 

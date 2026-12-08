@@ -28,7 +28,7 @@ The first call reads a small window after each revision's last cross-reference s
 calls return it at once. A long history can be followed and canceled:
 
 ```csharp
-var history = document.GetRevisions(new Progress<PdfProgress>(p => Console.WriteLine($"{p.Completed}/{p.Total}")), cancellationToken);
+var history = document.GetRevisions(new Progress<PdfProgress>(p => Console.WriteLine($"{p.Completed} sections read")), cancellationToken);
 ```
 
 ## Check that the history can be relied on
@@ -36,7 +36,8 @@ var history = document.GetRevisions(new Progress<PdfProgress>(p => Console.Write
 ```csharp
 if (!history.IsReliable)
 {
-    // The index was rebuilt, the chain loops, or a section is missing: the revisions are the reader's reconstruction.
+    // The index was rebuilt as the document opened, the chain loops, a section is missing, or a limit ended the chain:
+    // the revisions past that point are unknown, or the reader's reconstruction.
 }
 
 if (history.TrailingBytes > 0)
@@ -45,7 +46,8 @@ if (history.TrailingBytes > 0)
 }
 ```
 
-A revision whose `End` is null had no `%%EOF` where it should; the document's `Diagnostics` holds a
-`revision.end-not-found` entry for it, and one `revision.trailing-bytes` entry when bytes follow the newest revision.
+A revision whose `End` is null has no end the reader could find: a `revision.end-not-found` entry in the document's
+`Diagnostics` says so where its section was read and no `%%EOF` followed; a missing section has none. One
+`revision.trailing-bytes` entry is there when bytes follow the newest revision.
 [Diagnostics](../reference/diagnostics.md) lists both; `PdfRevisionHistory` and `PdfRevision` are in the
 [API reference](../reference/api/AdCodicem.Pdf.Documents.PdfRevisionHistory.md).
