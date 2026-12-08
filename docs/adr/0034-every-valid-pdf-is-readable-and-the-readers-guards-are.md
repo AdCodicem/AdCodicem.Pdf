@@ -315,6 +315,12 @@ the references met to objects it has yet to read, to tell the generation each na
 there and then. Lifting it would change only the memory the walk holds; the whole corpus validated alike with it at 0 and
 with no bound. Such a constant's declaration says so, in place of the reason no valid file reaches it.
 
+Amended on 2026-12-07, during M03's adversarial review (R-68), its recommended option taken under the maintainer's standing
+instruction for M03, not answered live: a save refuses at a walk cut —
+object streams decoded again past `MaxObjectStreamDecodePasses` — with `PdfLimitExceededException` whatever
+`ThrowOnLimit` says. The operation is impossible, which invariant 5's first clause gives an exception: the file written
+cannot hold `null` in place of an object the file holds (*Or it throws*, below).
+
 ## Context
 
 Invariant 4 treats everything read from a file as hostile: no allocation, loop or recursion is sized by a
@@ -409,7 +415,9 @@ guard: active by default, reported when it is reached, and lifted by an option.
   `PdfDocument.Open` when it is reached while opening, from `GetObject`, `GetRawBytes` or `Decode` when it is reached later.
   A rebuild of the index that reaches a guard finishes first and throws after, since a rebuild is never run
   twice; each later lookup of an object a full index left out throws again. `Open` releases a source it was given
-  to own when it throws.
+  to own when it throws. A save is the exception (amended on 2026-12-07): reaching a walk cut, it throws whatever
+  `ThrowOnLimit` says, since it cannot write `null` in place of an object the file holds — an impossible operation, not a
+  guard turned into an exception.
 - **A stream decodes under its document's settings.** A stream read from a document decodes under that
   document's limits and `ThrowOnLimit`, however long after opening; a stream built in memory decodes under
   the defaults.

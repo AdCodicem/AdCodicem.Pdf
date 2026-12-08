@@ -12,8 +12,9 @@ namespace AdCodicem.Pdf.Diagnostics;
 /// document with no catalog — its trailer's <c>/Root</c> naming none, an object it does not hold, or one that is no
 /// dictionary —, which would be written as a file no reader opens, and an incremental update whose revision, held whole
 /// until it is written, holds more bytes than an array can; it
-/// writes a reference to nothing, an invalid one included, as <c>null</c>, and a stream that holds itself as an object that
-/// refers to itself. Nothing else the reader reads is refused: a full rewrite and an update write a stream an invalid file holds
+/// leaves a reference to nothing, an invalid one included, out of the dictionary that holds it and writes it elsewhere as
+/// <see cref="PdfDiagnosticCodes.WriteDanglingReference"/> says, and a stream that holds itself as an object that refers to
+/// itself. Nothing else the reader reads is refused: a full rewrite and an update write a stream an invalid file holds
 /// inside an array, a dictionary or its trailer as an object of its own (#613). A refusal has no cause of its own to carry, which is why it takes
 /// no inner exception.
 /// </remarks>

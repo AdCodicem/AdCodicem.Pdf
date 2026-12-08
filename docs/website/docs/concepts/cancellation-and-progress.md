@@ -25,7 +25,7 @@ The library's loops that read a file allocate nothing, and cancellation keeps it
 scan that rebuilds a damaged index, a rule of a validation, and each object, page or stream its walks visit, each object
 a save writes and each megabyte of a stream's data it copies. Nothing
 registers on the token and nothing is captured: a check counts itself and reads the token's state. A few stretches between those units are not checked yet — a cancellation waits for them, bounded by the
-[reader limits](reader-limits.md) ([#620](https://github.com/AdCodicem/AdCodicem.Pdf/issues/620)).
+[reader limits](reader-limits.md), or, for a scan of the whole file, by its length ([#620](https://github.com/AdCodicem/AdCodicem.Pdf/issues/620)).
 
 Reports are rarer still: a stage reports when it starts and ends, and in between at a rate `PdfProgress` documents —
 about a hundred reports for a stage whose total is known, whatever its size, one every 1,000 units for one whose total is
@@ -47,10 +47,10 @@ benchmarks for each measure.
 | Stage | Reported by | A unit is | The total |
 |---|---|---|---|
 | `Indexing` | opening | a cross-reference section of the chain | unknown until the chain is read |
-| `Rebuilding` | opening, or a validation that settles the index first | a byte of the file scanned | the file's length |
+| `Rebuilding` | opening, or a validation or a save that settles the index first | a byte of the file scanned | the file's length |
 | `Validating` | a validation | a rule | the rules the profile runs |
 | `Writing` | saving | an object written | unknown until the last is written |
-| `Copying` | saving, within `Writing`, for each stream whose data runs past a megabyte | a byte of the stream's data | the data's length |
+| `Copying` | saving, within `Writing`, for each stream whose data runs past a megabyte; then, for an incremental update, its copy of the original bytes | a byte of the stream's data, or of the file | the data's length, or the file's |
 
 A caller that switches on the stage keeps a default arm: later milestones add theirs.
 

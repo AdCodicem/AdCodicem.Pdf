@@ -125,6 +125,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   (`object.number-past-index`) and kept as a range that `AddObject` and an update's own objects skip, so that no number
   the file names is ever given and a huge one no longer refuses every new object. With [#653] merged, a cross-reference
   stream's dictionary skips its `/Prev` and `/XRefStm` as a trailer does, the gap that leaves listed in the threat model.
+  M03's adversarial review ([#609]) is recorded in `docs/reviews/M03.md`: 82 candidates, 70 findings kept, 34 fixed in
+  its pull request, 27 filed under M03 in [#666] to [#670], which the milestone now waits on, 8 under M23 ([#671]) and M14
+  ([#672]). The maintainer's standing instruction for M03 settled its four questions with their recommended options, none
+  touching a public API: ADR 34 and ADR 61 amended, ADR 60's amendment carried by [#667]. The last `Remote corpus` run
+  recorded, 223, predates [#653], [#662] and [#665]; the eight remote failures #662's entry names were fixed by [#665], and
+  the closing records a run at the head of `main`.
   [#666], filed by M03's review, is done, reviewed, in its pull request: an update's revision past what an array holds is
   refused as `PdfWriteException`, documented on `Save`; a stream an invalid file holds directly in its trailer is written
   as an object of its own, as a full rewrite writes it, but under a key the writer gives itself; a removal's free row
@@ -872,8 +878,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M03's adversarial review ([#609]), started in a fresh session with `/milestone-review M03`: once [#662] merges, it is the
-only open issue filed under M03.
+The five issues M03's review filed under M03, [#666] to [#670] — the incremental update's refusals, the change set and
+the signature search, the metadata planner, the acceptance tests and referees, the edges of a save —, then M03's closing:
+its exit criteria ticked, a `Remote corpus` run green at the head of `main` recorded here, `features.json` set available.
+[#670]'s lone surrogate in `PdfString.FromText` touches a public API: the maintainer's to settle.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
@@ -1761,5 +1769,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#658]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/658
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
 [#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660
+[#665]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/665
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
+[#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
+[#668]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/668
+[#669]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/669
+[#670]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/670
+[#671]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/671
+[#672]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/672
 [#681]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/681

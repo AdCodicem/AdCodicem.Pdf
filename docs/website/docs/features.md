@@ -62,10 +62,10 @@ the next preview.
 
 | Feature | State |
 |---|---|
-| Forward-only streaming writer: full rewrite or incremental update, object and cross-reference streams | 📅 Planned — M03 |
-| PDF 1.7 or PDF 2.0 output, the caller's choice, the version raised and reported when a merge needs it | 📅 Planned — M03 |
-| Deterministic output: the same inputs give the same bytes | 📅 Planned — M03 |
-| Cancellation and progress for every long operation | 📅 Planned — M03 |
+| Forward-only streaming writer: full rewrite or incremental update, object and cross-reference streams | 🚧 In progress — M03 |
+| PDF 1.7 or PDF 2.0 output, the caller's choice, the version raised and reported when a merge needs it | 🚧 In progress — M03 |
+| Deterministic output: the same inputs give the same bytes | 🚧 In progress — M03 |
+| Cancellation and progress for every long operation | 🚧 In progress — M03 |
 
 ### Assembly and case files
 

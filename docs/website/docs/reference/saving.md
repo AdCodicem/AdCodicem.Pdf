@@ -12,7 +12,7 @@ to do with the result, is in [Save a document](../guides/save-a-document.md).
 
 | Member | Writes |
 |---|---|
-| `Save(Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)` | The document into `output`, forward only, from its position, through the stream's synchronous `Write`, 64 KB at a time; the stream is the caller's, left open |
+| `Save(Stream output, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)` | The document into `output`, forward only, from its position, through the stream's synchronous `Write`: a full rewrite in writes of up to 64 KB, an incremental update the file's bytes a megabyte at a time, then its revision whole; the stream is the caller's, left open |
 | `Save(string path, …)`, the same parameters | The document into a temporary file beside `path`, moved over `path` once written whole: a failed or canceled save deletes it and leaves `path` as it was. A `path` naming the file the document reads is refused, `ArgumentException` |
 | `SaveAsync(Stream output, …)`, `SaveAsync(string path, …)` | What `Save` writes, returned as a `ValueTask<PdfSaveResult>`, the stream given its bytes through `WriteAsync` alone, never `Write`; the file opened for asynchronous writes. The arguments, a disposed document, a path naming the file the document reads and a save started while another operation runs on the document are refused at the call |
 
@@ -46,7 +46,7 @@ built and equal by value.
 | Property | Value |
 |---|---|
 | `BytesWritten` | The bytes written to the output: for an update, the file's and its revision's |
-| `Version` | The version the file written declares, such as `1.7`: the header's; for an update, the version the file declared, or the catalog `/Version` it raised it to |
+| `Version` | The version the file written declares, such as `1.7`: the header's; for an update, the version the file read declares as ISO 32000 defines one — a 1.8 read as 1.7, none as 1.7 —, or the catalog `/Version` it raised it to |
 | `Mode` | The mode the file was written in |
 | `ObjectsWritten` | The objects the file holds, its free entry aside: its object streams and cross-reference stream included; for an update, the objects its revision holds |
 | `Diagnostics` | What the save changed as it wrote, under the [codes a save reports](diagnostics.md#codes-a-save-reports); the document's own diagnostics are not repeated there |
@@ -68,7 +68,8 @@ built and equal by value.
   the same entries. A hybrid file — a table naming a stream through `/XRefStm` — is never written.
 - With object streams, every object but a stream and a signature dictionary — typed `/Sig` or `/DocTimeStamp`, or giving
   a `/ByteRange` — goes into one, compressed with Flate, at most 100 objects and 64 KB decoded to a stream; an object
-  larger than that stands on its own. A stream's `/Length` is written direct, never in an object stream.
+  larger than that stands on its own. A stream's `/Length` is written outside any object stream: direct, or, for a stream
+  compressed as it is written, as an object of its own.
 - `CrossReference = Auto` follows the newest section the reader read: a table after a table, a stream after a stream or
   a hybrid file; after an index the reader rebuilt, a stream when the rebuild found a cross-reference stream or an object
   stream, a table otherwise. A document whose XMP metadata claims PDF/A-1 (`pdfaid:part` 1), whose part admits neither
@@ -147,7 +148,7 @@ written.
 | `PdfLimitExceededException` | A guard of the reader's limits was reached while the save read the document, which was opened with `ThrowOnLimit`; or, whatever it was opened with, the save decoded again the object streams the reader let go past `MaxObjectStreamDecodePasses`, past which an object reads as null, which the file written cannot hold in its place (`limit.object-stream-decodes`) |
 | `IOException` | The source ended before a stream's data, or, for an update, before its length: the file changed after the document was opened |
 | `ArgumentException` | `Save(string)`'s path is empty, or names the file the document reads; or the options ask for object streams with a classic table or an update, or an update for the kind of section it does not write. Nothing is written |
-| `ObjectDisposedException` | The document is disposed of |
+| `ObjectDisposedException` | The document is disposed of; or the change set holds a stream taken from another document, whose data is copied from that document's source, and that document is disposed of. Importing from another document is [M06](/project/roadmap)'s |
 | `InvalidOperationException` | Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started before the task of a `SaveAsync` completed, or from a callback — a progress reporter, the output stream, the caller's source —, and is refused at the call, before a file is made |
 | `OperationCanceledException` | The token was canceled |
 
@@ -157,4 +158,5 @@ holds a partial file, to be discarded; a save to a path leaves the target as it 
 While a save runs — until `Save` returns, or the task `SaveAsync` returned completes —, the document does not change:
 `SetObject`, `AddObject`, `RemoveObject` and `SetInfo` throw `InvalidOperationException`, and the save writes what the
 change set held when it began. An object given to `SetObject` is kept as given, though: changed meanwhile, it is written
-as it stands when its turn comes. The four throw as well while a validation runs, and from inside a read of the document.
+as it stands when its turn comes, but the version's rows and the metadata plan, read before the first byte, do not see
+the change: a UTF-8 string can then be written under a 1.7 header, unreported. The four throw as well while a validation runs, and from inside a read of the document.

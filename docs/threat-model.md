@@ -43,8 +43,9 @@ What a caller entrusts to the library when it opens a file it did not produce:
   `MaxObjectStreamDecodePasses`, decode again. One of
   the validator's walks still holds, of a hostile file, more than the reader's cache ([#311]).
 - **The process's time, and the calling thread.** The aim is that every call does work in proportion to the bytes
-  it reads, under the guards. No call can be
-  canceled yet ([M03] slice 9, [M23] slice 11). A .NET thread cannot be aborted, so a slow call holds its thread
+  it reads, under the guards. `Open`, `OpenAsync`, `Save`, `SaveAsync` and `Validate` take a cancellation token
+  ([ADR 61](adr/0061-long-operations-take-a-token-and-report-their-progress.md)); the stretches between its checks are
+  [#620]'s, and [M23] slice 11 bounds how long a cancellation waits. A .NET thread cannot be aborted, so a slow call holds its thread
   until it returns.
 - **The stack.** A `StackOverflowException` cannot be caught in .NET: it ends the process. Every recursion whose
   depth a file chooses is bounded, and the reader, and the validator's walks of the object streams, also ask the runtime
@@ -615,9 +616,13 @@ Known gaps:
 
 ## The writer
 
-M03 opens it a slice at a time; what it does not write yet is the table's row under *Surfaces still to come*. Every
-object a save writes goes through the serializer, those read from a file included, so a value a hostile file holds
-reaches it.
+M03 opened it. Every object a save writes goes through the serializer, those read from a file included, so a value a
+hostile file holds reaches it.
+
+No fuzz target reaches the writer, which the sections below say as *not fuzzed*: the campaign (`FuzzingTests`) drives
+`Open` and `Validate`, and the writer reads only what the reader parsed under its guards; the packet's parser,
+`XmpPacketReader`, is the BCL's `XmlReader` with document types prohibited, and a one-off fuzz of 200,000 mutations of
+the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'s ([#176]).
 
 ### Serializing an object
 
@@ -692,8 +697,8 @@ reaches it.
   written short or long.
 - **A reference to nothing is not written as one**: one whose number the index lacks, or whose generation the object
   read does not carry, or that the change set removed or holds under another generation (`DocumentRewriter.IsDefined`),
-  is left out of the dictionary that holds it, or written `null` where an array or an object's value
-  holds it, and reported (`write.dangling-reference`); objects nothing reaches are left out, and counted, as
+  is left out of the dictionary that holds it, or written as a reference to an object whose value is `null` where an
+  array or an object's value holds it, and reported (`write.dangling-reference`); objects nothing reaches are left out, and counted, as
   `PdfDiagnosticCodes.WriteUnreferencedDropped` says (`write.unreferenced-dropped`).
 - **What a rewrite cannot keep is refused before the first byte**: a document with no catalog (`PdfWriteException`) — a
   file cut before its catalog, which the reader opens all the same —, whose output no reader would open; an encrypted
@@ -779,8 +784,10 @@ names, below.
   it, with its diagnostics; what a guard cut is not seen. A named number raises where new numbers start only within the tighter of `MaxIndexEntries` above the
   highest number the index defines and a third of the file's length, past which qpdf ignores an object ([#662]): a
   hostile `/Size 2147483647`, a `/Size` past it, a stray `2147483647 0 R`, or a dangling reference past a third of the
-  length is left out and reported once (`object.number-past-index`), so that the edit API stays usable and the update's
-  objects stay readable by qpdf. What is left out is kept as a range, two numbers whatever the file names: new numbers
+  length is left out and reported once (`object.number-past-index`), so that the update's objects stay readable by qpdf
+  and the edit API stays usable — though a hostile file naming a number just past the window and one near
+  `int.MaxValue` leaves about the window's width of new numbers, after which `AddObject` refuses, typed
+  (`InvalidOperationException`), never a wrong output. What is left out is kept as a range, two numbers whatever the file names: new numbers
   skip from its least to past its highest, so none lands on a number the file names. A number defined in the file, or
   set by the caller, at 2,147,483,647 leaves none to give: `AddObject`, or an update that needs one, throws
   `InvalidOperationException`, never wraps. The scan runs once per document, after the index is settled, and a save's
@@ -790,7 +797,7 @@ names, below.
   reads null, is written null and reported; one of another document is refused (`PdfWriteException`), as a full rewrite
   refuses it.
 - **The metadata is planned as a full rewrite plans it** (`MetadataPlanner`, [#647]), its packet read under the defenses of
-  *Writing a document*; what the plan writes is listed once: the packet under the number of the stream it replaces —
+  *Rewriting a document*; what the plan writes is listed once: the packet under the number of the stream it replaces —
   declared unless the change set holds it, skipped in a rebuilt index's listing —, or under a new number with the catalog
   written again to name it, and `/Info` under the number of the object the change set holds for it — not one it removed,
   nor the catalog, which a damaged trailer's `/Info` may name —, or a new one, never the file's, which another value may
@@ -916,7 +923,6 @@ before it writes code.
 | Surface | Opens in | Decided by | What the specifications decide, and what they leave open |
 |---|---|---|---|
 | XMP packets: M14's model | [M14] | ADR 34 | M03's parser and its settings (*Rewriting a document*: no document type, no resolver, iterative, the stream's guard) are the ones the model adopts; a save's PDF/A claim is scanned as bytes (M03 slice 4). |
-| The writer: the incremental copy | [M03] | ADR 6, 13, 18 | Nesting, offsets, recovered values, object streams, cross-reference streams and the files a save writes are *The writer*'s (slices 1 to 4). An update copies the original's bytes as they are, under the source's guards. `OpenAsync(Stream)` buffers a non-seekable stream whole, with no bound stated. |
 | Revisions and signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Byte ranges checked against the file before use, none sizing an allocation; a revision opened on a slice that ends at its end; iterative walks. |
 | Repair | [M05] | ADR 22 | Hostile documents end in a report or a typed exception within time and allocation budgets. No bounds table yet. |
 | Copying objects between documents, catalog structures, embedded files, portfolios | [M06], [M07] | ADR 17, 37 | Copies never follow `/Parent`, `/P` or outline links, with an explicit stack; attachments streamed under the source's guards. Open: how a file name from the PDF becomes an output path in the tool's `attachments … extract`, and the depth bound on nested portfolios, whose value is not given. |
@@ -1217,4 +1223,6 @@ before it writes code.
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
 [#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
+[#620]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/620
+[#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
