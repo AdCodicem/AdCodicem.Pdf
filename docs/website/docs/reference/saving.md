@@ -96,7 +96,7 @@ built and equal by value.
 - The file the document was read from, byte for byte — a line feed after it when it does not end on a line end —, then a
   revision: each object the change set changed under its own number and generation, each one `AddObject` added under the
   number it gave, each one `RemoveObject` removed as a free entry whose generation is one above the later of the one
-  named and the one the file gives the object in use, in a free list object 0 heads. Nothing is renumbered; a reference built with no source, which reads as null, is left out of the dictionary that
+  named and the one the file gives the object in use, 65,535 at most, in a free list object 0 heads. Nothing is renumbered; a reference built with no source, which reads as null, is left out of the dictionary that
   holds it and written `null` elsewhere, `write.dangling-reference`. A stream an object holds directly becomes an object
   of its own, numbered above every number the file names, as `AddObject` numbers one. No object stream is written.
 - A cross-reference section of the kind the file's newest is: a classic table after a table or a hybrid file — without
@@ -112,8 +112,8 @@ built and equal by value.
   repair the input needed. A rebuilt index that places an object before the header is refused, `PdfWriteException`.
 - Nothing the file holds moves, so its signatures still cover the bytes they signed: a signed document is not refused,
   and each signature then covers its own revision, not the whole file.
-- An empty change set writes the file as it is, reporting a declared version ISO 32000 does not define,
-  `write.version-unknown`, whether `Version` is null or names the version it is read as. A version later than the one the file declares — asked by `Version`, or
+- An empty change set writes the file as it is, reporting a declared version ISO 32000 does not define, or
+  none declared, `write.version-unknown`, whether `Version` is null or names the version it is read as. A version later than the one the file declares — asked by `Version`, or
   needed by what the change set holds — is raised through the catalog's `/Version`, the catalog written in the revision
   (the change set's, where the caller changed it), `write.version-raised`; a trailer naming no catalog object to carry
   it refuses the update, `PdfWriteException`.

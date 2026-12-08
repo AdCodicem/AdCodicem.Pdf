@@ -30,7 +30,8 @@ public sealed partial class PdfDocument
     /// <para>
     /// <see cref="PdfSaveMode.Incremental"/> writes the file the document was read from byte for byte, then appends the change
     /// set as a revision: each object changed or added under its own number and generation, each one removed as a free entry
-    /// whose generation is one above the later of the one named and the one the file gives the object in use, a stream an
+    /// whose generation is one above the later of the one named and the one the file gives the object in use, 65,535 at
+    /// most, a stream an
     /// object or the trailer holds directly as an object of its own, and a cross-reference section
     /// of the kind the file's newest is — a classic table after a table or a hybrid file, a stream after a stream —, whose
     /// trailer keeps the previous one's entries, names that section in <c>/Prev</c>, counts <c>/Size</c> from the numbers the
@@ -39,7 +40,7 @@ public sealed partial class PdfDocument
     /// still cover the bytes they signed, and a signed document is not refused. An empty change set writes the file as it is,
     /// unless <see cref="PdfSaveOptions.Version"/> asks a later version than it declares, which an update raises through the
     /// catalog's <c>/Version</c>, the header being among the bytes it copies; either way it reports a declared version ISO
-    /// 32000 does not define (<see cref="PdfDiagnosticCodes.WriteVersionUnknown"/>). The revision is built whole before a
+    /// 32000 does not define, or none declared (<see cref="PdfDiagnosticCodes.WriteVersionUnknown"/>). The revision is built whole before a
     /// byte is written, so that a refusal leaves the output as it was; then the file's bytes are copied, a megabyte at a time, and the
     /// revision follows.
     /// </para>

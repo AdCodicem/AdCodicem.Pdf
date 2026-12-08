@@ -296,6 +296,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         // object of its own before the section, as a full rewrite writes one, the trailer naming it.
         var revisionTrailer = update.RevisionTrailer(trailer);
         var trailerStreams = await update.WriteTrailerStreams(revisionTrailer, buffer, cancellationToken).ConfigureAwait(false);
+        update.EndWriting();
 
         // What the update read besides the objects — the trailer's /ID — is read under the guard too.
         DocumentRewriter.ThrowIfCut(reader, cuts);
@@ -584,7 +585,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
     /// <summary>
     /// Writes each object the revision declared, in the order of their numbers — the catalog with its raised <c>/Version</c>
-    /// —, each a unit of <see cref="PdfProgressStage.Writing"/>, and the direct streams each holds right after it.
+    /// —, each a unit of <see cref="PdfProgressStage.Writing"/>, which it starts, and the direct streams each holds right
+    /// after it.
     /// </summary>
     private async ValueTask WriteObjects(
         PdfChangeSet? changes, PdfObjectId catalogId, PdfDictionary? catalog, string? version, bool addPacket, byte[] buffer, CancellationToken cancellationToken)
@@ -622,7 +624,6 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             }
         }
 
-        _reader.Monitor.End(_written);
     }
 
     /// <summary>Writes object <paramref name="id"/>, then the direct streams it holds; a dictionary with <paramref name="replaced"/> in place of its entries of those keys.</summary>
@@ -786,6 +787,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         return map;
     }
+
+    /// <summary>Ends <see cref="PdfProgressStage.Writing"/>, once the objects and the trailer's streams are written.</summary>
+    private void EndWriting() => _reader.Monitor.End(_written);
 
     private void NoteDangling(PdfObjectId id)
     {

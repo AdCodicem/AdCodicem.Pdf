@@ -253,6 +253,7 @@ public sealed class UpdateTests
     [InlineData(false, "/Extra [1 <</Length 3>>stream\nabc\nendstream]")]
     [InlineData(false, "/Extra << /Inner <</Length 3>>stream\nabc\nendstream >>")]
     [InlineData(true, "/Extra <</Length 3>>stream\nabc\nendstream")]
+    [InlineData(false, "/Extra <</Length 3 /Inner <</Length 2>>stream\nxy\nendstream>>stream\nabc\nendstream")]
     public void A_stream_the_trailer_holds_direct_is_written_as_an_object_of_its_own_in_an_update(bool stream, string entry)
     {
         // Only an invalid file writes a stream in its trailer (#613); the update writes it before its section, as a full
@@ -279,16 +280,34 @@ public sealed class UpdateTests
             PdfDictionary dictionary => dictionary.GetRaw(PdfName.Get("Inner")),
             _ => extra,
         };
-        written.Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>()
-            .Which.GetRawBytes().ToArray().Should().Equal("abc"u8.ToArray());
+        var own = written.Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>().Subject;
+        own.GetRawBytes().ToArray().Should().Equal("abc"u8.ToArray());
+
+        if (entry.Contains("xy", StringComparison.Ordinal))
+        {
+            // The stream its own dictionary holds directly is written after it, as an object's are.
+            own.Dictionary.GetRaw(PdfName.Get("Inner")).Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>()
+                .Which.GetRawBytes().ToArray().Should().Equal("xy"u8.ToArray());
+        }
     }
 
-    [Fact]
-    public void A_stream_under_a_trailer_key_the_update_writes_itself_is_not_written()
+    [Theory]
+    [InlineData("/DL")]
+    [InlineData("/Size")]
+    [InlineData("/Prev")]
+    [InlineData("/XRefStm")]
+    [InlineData("/ID")]
+    public void A_stream_under_a_trailer_key_the_update_writes_itself_is_not_written(string key)
     {
-        // /DL, an entry of a cross-reference stream's dictionary, is left out of the revision's trailer: its stream with it.
-        var input = Encoding.Latin1.GetBytes(Text(Classic()).Replace("/Root 1 0 R", "/Root 1 0 R /DL <</Length 3>>stream\nabc\nendstream", StringComparison.Ordinal));
+        // The writer gives /Size, /Prev and /ID itself, and leaves out /XRefStm and the entries of a cross-reference stream's
+        // dictionary, /DL among them: a stream the file wrote under one goes with the entry.
+        const string Stream = "<</Length 3>>stream\nabc\nendstream";
+        var text = Text(Classic());
+        var input = Encoding.Latin1.GetBytes(key == "/Size"
+            ? text.Replace("/Size 5", $"/Size {Stream}", StringComparison.Ordinal)
+            : text.Replace("/Root 1 0 R", $"/Root 1 0 R {key} {Stream}", StringComparison.Ordinal));
         using var document = PdfDocument.Open(input);
+        document.Trailer.GetRaw(PdfName.Get(key[1..])).Should().BeOfType<PdfStream>();
         document.SetInfo(Info("Updated"));
 
         using var control = PdfDocument.Open(Classic());
@@ -298,7 +317,7 @@ public sealed class UpdateTests
         var result = document.Save(output, Incremental);
 
         result.ObjectsWritten.Should().Be(control.Save(new MemoryStream(), Incremental).ObjectsWritten, "the stream under /DL adds none");
-        Text(output)[input.Length..].Should().NotContain("abc").And.NotContain("/DL");
+        Text(output)[input.Length..].Should().NotContain("abc");
     }
 
     [Fact]
@@ -753,6 +772,20 @@ public sealed class UpdateTests
             new PdfProgress(PdfProgressStage.Copying, DocumentRewriter.CopyBufferLength, input.Length),
             new PdfProgress(PdfProgressStage.Copying, 2L * DocumentRewriter.CopyBufferLength, input.Length),
             new PdfProgress(PdfProgressStage.Copying, input.Length, input.Length));
+    }
+
+    [Fact]
+    public void A_stream_the_trailer_holds_direct_is_counted_among_the_objects_the_update_reports_writing()
+    {
+        var input = Encoding.Latin1.GetBytes(Text(Classic()).Replace("/Root 1 0 R", "/Root 1 0 R /Extra <</Length 3>>stream\nabc\nendstream", StringComparison.Ordinal));
+        using var document = PdfDocument.Open(input);
+        document.SetInfo(Info("Updated"));
+        var reports = new ProgressRecorder();
+
+        var result = document.Save(new MemoryStream(), Incremental, reports);
+
+        reports.Reports.Where(report => report.Stage == PdfProgressStage.Writing).Last()
+            .Should().Be(new PdfProgress(PdfProgressStage.Writing, result.ObjectsWritten, result.ObjectsWritten));
     }
 
     [Fact]
