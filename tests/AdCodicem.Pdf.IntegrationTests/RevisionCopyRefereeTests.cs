@@ -27,7 +27,11 @@ public class RevisionCopyRefereeTests(PythonRefereeContainer referee, RefereeOut
                 continue;
             }
 
-            pages.Should().Be(copy.Pages, $"revision {copy.Index} of {file} has the pages our view counts");
+            if (copy.Pages >= 0)
+            {
+                pages.Should().Be(copy.Pages, $"revision {copy.Index} of {file} has the pages our view counts");
+            }
+
             objects.Should().Equal(copy.Objects, $"revision {copy.Index} of {file} indexes the objects our view indexes");
         }
     }

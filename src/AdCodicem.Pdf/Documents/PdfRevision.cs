@@ -89,7 +89,8 @@ public sealed class PdfRevision
     /// </para>
     /// <para>
     /// The view shares the document's source and does not own it: disposing of the view leaves the document as it was, and
-    /// once the document is disposed of, every read of the view throws <see cref="ObjectDisposedException"/>. Its own
+    /// once the document is disposed of, every read of the view that reaches the file throws
+    /// <see cref="ObjectDisposedException"/>; what the view had already read stays readable. Its own
     /// <see cref="PdfDocument.Diagnostics"/> record its reading.
     /// </para>
     /// </remarks>

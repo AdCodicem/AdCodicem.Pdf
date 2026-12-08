@@ -23,6 +23,12 @@ internal sealed class RevisionSource(PdfDocument document, PdfFileSource inner, 
         return count == 0 ? 0 : inner.Read(offset, buffer[..count]);
     }
 
+    /// <summary>
+    /// Gets the path of the file the document reads, if any: a view of a revision reads that file too, and a save refuses to
+    /// replace it, as the document's own save does.
+    /// </summary>
+    internal override string? FilePath => inner.FilePath;
+
     /// <inheritdoc/>
     private protected override bool TryGetMemory(long offset, int length, out ReadOnlyMemory<byte> memory)
     {
