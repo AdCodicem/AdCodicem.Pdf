@@ -71,6 +71,29 @@ public sealed record CorpusExpectation
     /// <summary>Whether an independent validator (veraPDF) upholds the claimed conformance level (M20).</summary>
     public bool? ConformanceValid { get; init; }
 
+    /// <summary>The number of revisions pyHanko counts (<c>XRefCache.total_revisions</c>), from M04.</summary>
+    /// <remarks>Where the library counts otherwise, <see cref="RevisionsDisagreement"/> says what and why.</remarks>
+    public int? Revisions { get; init; }
+
+    /// <summary>Where the library's count of revisions differs from pyHanko's, and why.</summary>
+    public CorpusRevisionsDisagreement? RevisionsDisagreement { get; init; }
+
+    /// <summary>Why pyHanko counts no revision: the error it gives on the file.</summary>
+    public string? RevisionsNotCounted { get; init; }
+
+    /// <summary>
+    /// Every signature pyHanko finds, in signing order, then the usage-rights signatures it does not enumerate; null
+    /// when there is none, or when pyHanko cannot list them (<see cref="SignaturesNotListed"/>).
+    /// </summary>
+    public CorpusSignature[]? Signatures { get; init; }
+
+    /// <summary>Why pyHanko cannot list the signatures: the error it gives reading the catalog, or the file.</summary>
+    public string? SignaturesNotListed { get; init; }
+
+    /// <summary>The number of revisions the library must report: pyHanko's, unless a disagreement says otherwise.</summary>
+    [JsonIgnore]
+    public int? ExpectedRevisions => RevisionsDisagreement?.Revisions ?? Revisions;
+
     /// <summary>
     /// Why the library cannot yet meet this document's expectations, and the milestone that will: the
     /// acceptance tests skip the document with this reason instead of failing.
@@ -164,6 +187,9 @@ public sealed record CorpusDocument
     public string Origin { get; init; } = "generated";
 
     public string License { get; init; } = "unknown";
+
+    /// <summary>The document a derived variant comes from, and the transformation that makes it; null for any other.</summary>
+    public CorpusDerivation? DerivedFrom { get; init; }
 
     public string[] Features { get; init; } = [];
 

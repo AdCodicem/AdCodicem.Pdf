@@ -105,9 +105,9 @@ manifest describes — an XML invoice of KoSIT's suite, an image of PngSuite —
 
 One manifest describes every document, so each is described exactly once. `build/build_corpus.py` writes
 the entries of the documents it generates, marks them `"builtBy": "build_corpus.py"`, and replaces only
-those; every other entry is written by hand, and the script adds nothing to it but the referee's verdict.
-`build_corpus.py --committed-only` refreshes that verdict on the committed documents without regenerating
-anything, and `build_corpus.py --remote` on each fetched remote document. `tests/corpus/README.md` gives the
+those; every other entry is written by hand, and the script adds nothing to it but the referees' verdicts.
+`build_corpus.py --committed-only` refreshes those verdicts on every committed document, its own included, without
+regenerating anything, and `build_corpus.py --remote` on each fetched remote document. `tests/corpus/README.md` gives the
 container commands that make those verdicts the integration tests' own.
 
 ## Manifest
@@ -209,6 +209,42 @@ Five fields serve that rule:
   `bytes` still pin the document: provenance is then checked by hashing the download against the archive's
   pin, then the member against the document's. `landingPage` gives the persistent identifier when there is
   one, such as a DOI.
+
+**Revisions and signatures: pyHanko's verdicts (M04).** `build_corpus.py` writes them for every committed entry
+(`--committed-only`, which rebuilds nothing) and every fetched remote one (`--remote`) by running pyHanko, pinned in
+`build/requirements.txt` at the version the integration referee pins — never our reader. None of it needs a trust
+anchor or any cryptography:
+
+- `revisions` — pyHanko's count (`XRefCache.total_revisions`), or `revisionsNotCounted`, the error pyHanko gives on a
+  file it cannot read.
+- `signatures` — every filled signature field pyHanko finds, in signing order: its `field`, its `kind` (approval,
+  certification, document time stamp — from the file), the `revision` it closes (`signed_revision`, counted from 0),
+  its `byteRange` as written, its `coverage` (`evaluate_signature_coverage()`), the `docMdp` and `fieldMdp` pyHanko
+  reads, and the `modificationLevel` of what follows (`evaluate_modifications()` under its default policy) —
+  `SUSPICIOUS`, with pyHanko's `modificationNote`, where it finds a change it cannot explain. A signature pyHanko cannot
+  parse keeps its field and revision with the reason it gives (`notEvaluated`); a level pyHanko cannot reach, its reason
+  (`notAnalyzed`). `signaturesNotListed` replaces the list where pyHanko cannot read the catalog — an encrypted file
+  whose password nobody recorded — or the file at all. Left out otherwise, the document holds none. Coverage and levels
+  keep pyHanko's own names (`ENTIRE_REVISION`, `FORM_FILLING`), so that what is asserted is what the referee said;
+  `docMdp` is its permission's number, 1 to 3.
+- **The one exception: usage rights.** Neither pyHanko nor `pdfsig` reads `/Perms /UR3` or the legacy `/UR`, so their
+  entries say `"referee": "eof-positions"` and follow the signature fields. The coverage is decided as pyHanko decides
+  it, from the file's own markers — the gap exactly the `/Contents`, the `startxref` read back from the range's end
+  naming the signature's revision —, as `file.eof-missing`'s expectation comes from the file's last bytes. The revision
+  is pyHanko's `signed_revision` rule applied to the dictionary, or, for one held directly in `/Perms` as LiveCycle and
+  Acrobat write it, the revision whose `startxref` ends its byte range — the last one, for a range over the whole file.
+  The level comes from pyHanko's difference analysis run from that revision when later ones follow.
+- **A disagreement is recorded with its reason**, beside pyHanko's value, as `conformanceValid` records veraPDF's
+  verdict: `revisionsDisagreement` on the document, `disagreement` on a signature, each giving the library's number and
+  why. Both are computed by the script from pyHanko's sections and the file's linearization dictionary, for one reason
+  only: pyHanko counts a linearized file's first-page section as a revision of its own, where the library, after
+  ISO 32000-1 Annex F, counts it with the main section it names. `ExpectedRevisions` and `ExpectedRevision` in the test-side model give the library's
+  number either way.
+
+`derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
+the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
+"derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,
+scrubbed of its author by `build_word.ps1` from an output the corpus does not hold, is derived without one.
 
 ## Use-case categories
 
