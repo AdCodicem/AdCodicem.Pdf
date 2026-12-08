@@ -148,6 +148,16 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   as an object of its own, as a full rewrite writes it, but under a key the writer gives itself; a removal's free row
   takes a generation above the one the file gives the object in use, whatever the caller named; both copy paths report
   `write.version-unknown`. It filed [#681] under M23.
+  [#669], the review's acceptance debt, is done in its pull request: poppler and pikepdf read the 2.0 rewrite (pikepdf
+  leaving out `/Info` and `/Metadata`, which 2.0 rewrites), veraPDF the 1.7 update, poppler every update; pyHanko and
+  `pdfsig` hold each signature of an update to their own answer on its original, which the remote signed documents run
+  too, as the update's byte ranges do (`Corpus.RemoteSigned`); one `write.signature-invalidated` per signature; and the
+  unit tests *Tests required* asked for — the update's `/ID` hashed exactly, after a table and a stream, a million-entry
+  dictionary saved, the PDF/A claim's scan linear on its deepest path, equal allocation under a token for the four saves —,
+  the update shapes' newest section read from `startxref`, and the corpus's declared version taking the catalog's when the
+  header names none. No defect in `src/`. Its proof: `Remote corpus` run 225, green on 2026-12-08 at `a88424f`, its tests'
+  head: 20,874 acceptance tests, 20,871 passed and 3 skipped, and 8,085 referee checks, 7,931 passed and 154 skipped where
+  the referee cannot judge the original; the referee step took 36 minutes, under the 50 it now has.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the

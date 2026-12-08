@@ -185,6 +185,41 @@ public sealed class UpdateTests
         }
     }
 
+    [Theory]
+    [InlineData("table", true)]
+    [InlineData("table", false)]
+    [InlineData("stream", true)]
+    [InlineData("stream", false)]
+    public void The_changing_identifier_hashes_the_previous_one_then_every_byte_appended_before_the_trailer(string shape, bool endsOnLineEnd)
+    {
+        var input = shape == "table"
+            ? Classic(trailer: "/Info 4 0 R /ID [<0102> <0304>]")
+            : Encoding.Latin1.GetBytes(Text(Shape("stream")).Replace("/Type /XRef", "/Type /XRef /ID [<0102> <0304>]", StringComparison.Ordinal));
+
+        if (!endsOnLineEnd)
+        {
+            Text(input).Should().EndWith("%%EOF\n");
+            input = input[..^1];
+        }
+
+        using var document = PdfDocument.Open(input);
+        var output = SetTitle(document, "Updated", out var result);
+        result.CrossReference.Stream.Should().Be(shape == "stream");
+        var text = Text(output);
+
+        // The bytes appended start with the line feed a file that does not end on one is given, and end where the trailer
+        // starts: at the keyword after a table, at the cross-reference stream's object, which holds the trailer, otherwise.
+        (text[input.Length] == '\n').Should().Be(!endsOnLineEnd);
+        var end = shape == "table" ? text.LastIndexOf("trailer\n", StringComparison.Ordinal) : (int)StartXRef(output);
+        end.Should().BeGreaterThan(input.Length);
+        var hashed = System.Security.Cryptography.SHA256.HashData([3, 4, .. output.AsSpan(input.Length, end - input.Length)]);
+
+        using var updated = PdfDocument.Open(output);
+        var id = updated.Trailer.GetArray(PdfName.ID)!;
+        ((PdfString)id[0]).Bytes.ToArray().Should().Equal([1, 2]);
+        ((PdfString)id[1]).Bytes.ToArray().Should().Equal(hashed[..16], "the changing identifier is the first 16 bytes of the hash");
+    }
+
     [Fact]
     public void Size_counts_the_numbers_the_sections_define_not_the_trailers_claim()
     {

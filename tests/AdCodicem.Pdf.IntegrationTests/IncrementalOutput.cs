@@ -16,9 +16,16 @@ internal static class IncrementalOutput
     /// Saves <paramref name="file"/> with its <c>/Title</c> set as an incremental update, and gives the path written and what
     /// the save reported.
     /// </summary>
-    public static string Write(RefereeOutput output, string file, out PdfSaveResult result)
+    public static string Write(RefereeOutput output, string file, out PdfSaveResult result) => Write(output, file, "update", out result);
+
+    /// <summary>
+    /// Saves <paramref name="file"/> with its <c>/Title</c> set as an incremental update, under a name that starts with
+    /// <paramref name="prefix"/> — one of its own for a test whose collection runs beside another that writes the same
+    /// update —, and gives the path written and what the save reported.
+    /// </summary>
+    public static string Write(RefereeOutput output, string file, string prefix, out PdfSaveResult result)
     {
-        var written = output.PathOf($"update-{file.Replace('/', '_')}");
+        var written = output.PathOf($"{prefix}-{file.Replace('/', '_')}");
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)));
         var info = document.Info?.Clone() ?? new PdfDictionary();
         info.Set(PdfName.Get("Title"), PdfString.FromText(Title));

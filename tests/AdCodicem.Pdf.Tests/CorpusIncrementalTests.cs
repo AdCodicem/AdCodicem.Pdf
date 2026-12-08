@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO.XRef;
@@ -38,6 +41,7 @@ public sealed class CorpusIncrementalTests
         "vendor/lu-legilux/antenna-house-legilux-memorial-pades-lta.pdf",
         "vendor/lu-legilux/fop22-legilux-memorial-seal-renewed-timestamps.pdf",
         "vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf",
+        .. Corpus.RemoteSigned,
     ];
 
     public static TheoryData<string> UpdateShapes =>
@@ -115,7 +119,10 @@ public sealed class CorpusIncrementalTests
         using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
 
         ByteRanges(updated).Should().BeEquivalentTo(before, options => options.WithStrictOrdering(), $"each signature of {entry.Name} names the range it named");
-        before.Should().OnlyContain(range => range[2] + range[3] <= input.Length, $"each range of {entry.Name} lies in the bytes the update copied");
+
+        // A range that already ran past the original's end — DSS's damaged file, its manifest says byterange-past-eof — named
+        // bytes no file held: it covers the update's bytes now, but signed nothing whole before.
+        before.Should().OnlyContain(range => range[2] + range[3] <= input.Length || entry.Features.Contains("byterange-past-eof"), $"each range of {entry.Name} lies in the bytes the update copied");
     }
 
     [Theory]
@@ -125,20 +132,20 @@ public sealed class CorpusIncrementalTests
         var entry = Corpus.Get(file);
         var input = Corpus.Read(file);
         using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
-        var newest = document.Reader.Structure.Sections.First(section => section.State is XRefSectionState.Read or XRefSectionState.Relocated && !section.IsHybridStream);
-        var header = document.Reader.HeaderOffset;
+        var (newestOffset, newestKind) = NewestSection(input);
+        var header = Encoding.Latin1.GetString(input).IndexOf("%PDF-", StringComparison.Ordinal);
 
         var output = Edit(document, out var result);
         using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
         var appended = updated.Reader.Structure.Sections[0];
 
-        appended.Kind.Should().Be(newest.Kind, $"the section appended to {entry.Name} is of the kind its newest is");
-        result.CrossReference.Stream.Should().Be(newest.Kind == XRefSectionKind.Stream);
+        appended.Kind.Should().Be(newestKind, $"the section appended to {entry.Name} is of the kind its newest is");
+        result.CrossReference.Stream.Should().Be(newestKind == XRefSectionKind.Stream);
         appended.WasRelocated.Should().BeFalse($"the startxref appended to {entry.Name} names its section");
         appended.Offset.Should().BeGreaterThanOrEqualTo(input.Length, $"the section appended to {entry.Name} follows its bytes");
-        appended.Trailer!.GetInteger(PdfName.Get("Prev")).Should().Be(newest.Offset - header, $"the /Prev appended to {entry.Name} names its newest section in its frame");
+        appended.Trailer!.GetInteger(PdfName.Get("Prev")).Should().Be(newestOffset - header, $"the /Prev appended to {entry.Name} names its newest section in its frame");
         appended.Trailer!.ContainsKey(PdfName.Get("XRefStm")).Should().BeFalse();
-        updated.Reader.Structure.Sections[1].Offset.Should().Be(newest.Offset, $"the chain of {entry.Name} updated goes on at its newest section");
+        updated.Reader.Structure.Sections[1].Offset.Should().Be(newestOffset, $"the chain of {entry.Name} updated goes on at its newest section");
         updated.Reader.Structure.Sections[1].WasRelocated.Should().BeFalse($"the /Prev appended to {entry.Name} names its newest section where it is");
         updated.WasRepaired.Should().BeFalse();
         PageTreeWalk.Run(updated).PageCount.Should().Be(PageTreeWalk.Run(document).PageCount, $"{entry.Name} updated keeps its pages");
@@ -189,6 +196,34 @@ public sealed class CorpusIncrementalTests
         var output = new MemoryStream();
         result = document.Save(output, Incremental);
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// The newest section as the file's bytes say, not as the reader found it: where the last <c>startxref</c> points, in
+    /// the header's frame, and its kind from what stands there past the white space a writer may leave before it
+    /// (node-signpdf's points a line early) — the <c>xref</c> keyword of a table, or the object that holds a stream.
+    /// </summary>
+    private static (long Offset, XRefSectionKind Kind) NewestSection(byte[] input)
+    {
+        var text = Encoding.Latin1.GetString(input);
+        var header = text.IndexOf("%PDF-", StringComparison.Ordinal);
+        var named = Regex.Match(text[text.LastIndexOf("startxref", StringComparison.Ordinal)..], @"^startxref\s+(\d+)");
+        named.Success.Should().BeTrue();
+        var offset = header + long.Parse(named.Groups[1].Value, CultureInfo.InvariantCulture);
+        var at = (int)offset;
+
+        while (text[at] is ' ' or '\t' or '\r' or '\n' or '\f' or '\0')
+        {
+            at++;
+        }
+
+        if (text.AsSpan(at).StartsWith("xref", StringComparison.Ordinal))
+        {
+            return (offset, XRefSectionKind.Table);
+        }
+
+        Regex.IsMatch(text.AsSpan(at, 32), @"^\d+\s+\d+\s+obj").Should().BeTrue("a startxref names a table or the object of a stream");
+        return (offset, XRefSectionKind.Stream);
     }
 
     /// <summary>The <c>/ByteRange</c> of each signature dictionary the document holds, in the order of their numbers.</summary>

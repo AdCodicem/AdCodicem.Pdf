@@ -148,7 +148,7 @@ jobs:
   integration:
     name: Integration tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -172,8 +172,9 @@ jobs:
       # the same versions answer here and on a developer's machine (docs/corpus.md, The referees). Docker is present on
       # GitHub runners, so a referee that fails to start fails the run here (ADR 27); where Docker is absent, as in a
       # sandbox, the tests skip rather than fail.
+      # Some 7 to 10 minutes once #669 put every update and 2.0 rewrite to poppler and pikepdf as well.
       - name: Integration tests
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"
         run: dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release

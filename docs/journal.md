@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — M03's acceptance rows held as the table says ([#669])
+
+- **Delivered.** The ten findings of the review's acceptance debt, each with its test, named in M03's acceptance table:
+  poppler and pikepdf over the 2.0 rewrite (pikepdf without `/Info` and `/Metadata`), veraPDF over a 1.7 update, poppler
+  over every update; pyHanko's and `pdfsig`'s answers on each update held to their answers on its own original, which
+  `Corpus.RemoteSigned` brings to the US Code, EU DSS and the DIIA files, as the update's byte ranges do; one
+  `write.signature-invalidated` per signature, pinned on the committed files, counted on the remote ones; the update's
+  `/ID` hashed exactly; a million-entry dictionary saved; `PdfAClaim`'s deepest path in linear time; equal allocation
+  under a token for `SaveAsync`, `Update` and `UpdateAsync`, with three benchmarks; the update shapes' newest section read
+  from `startxref`; the expected version taking the catalog's when the header names none.
+- **No defect in `src/`.** Nothing in `src/` changed; the allocation, hash and million-entry tests passed first time.
+- **Referees and real files.** Poppler meets the faults an update keeps as often as its reading makes it: an update is
+  held to no repair where poppler read the original with none, to no structural repair where it made none, and, for a
+  file whose index the library rebuilt, which poppler recovers in silence, to its pages and text. pyHanko ignores two
+  legacy subfilters and `pdfsig` a self-parented field: such a remote document is skipped, a committed one fails. DSS's
+  damaged file names a byte range past its own end (`byterange-past-eof`), excepted from lying in the bytes copied. The
+  nightly referee step gets 50 minutes, the job 80; CI's integration step 15, its job 25.
+- **Review** (ADR 54): round 1, two reviewers, no blocker or major by the scale but three nightly failures, fixed; round
+  2 found a theory with no data failing the PR job and nine remote documents poppler recovers silently, fixed; round 3
+  no blocker, no major, one minor (the rebuilt-file skip wider than its failures), answered in the comment.
+- **Mutation** (ADR 53): none to run — no defense in `src/` and no test that reads the library's code.
+- **Proved.** The unit suite over committed and remote corpus, 20,711 tests, 0 failed; CI's integration job; the
+  `Remote corpus` run on the branch (recorded in `docs/status.md`).
+
 ## 2026-12-08 — The change set and the signature search after M03's review ([#667])
 
 - **Delivered.** Five review findings, one pull request ([#675]):
