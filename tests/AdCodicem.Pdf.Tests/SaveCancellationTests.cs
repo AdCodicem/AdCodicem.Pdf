@@ -505,6 +505,8 @@ public sealed class SaveCancellationTests
 
             PdfDocument.NamesSameFile(upper, upper).Should().BeTrue();
             PdfDocument.NamesSameFile(upper, Path.Combine(directory.FullName, "B.pdf")).Should().BeFalse();
+            File.WriteAllBytes(Path.Combine(directory.FullName, "Bb.pdf"), []);
+            PdfDocument.NamesSameFile(upper, Path.Combine(directory.FullName, "Bb.pdf")).Should().BeFalse();
 
             // One spelling finds no file: the target is not there, or the source went since it was opened.
             PdfDocument.NamesSameFile(upper, lower).Should().BeFalse();
@@ -518,6 +520,11 @@ public sealed class SaveCancellationTests
             File.WriteAllBytes(Path.Combine(directory.FullName, "D", "x.pdf"), []);
             File.WriteAllBytes(Path.Combine(directory.FullName, "d", "x.pdf"), []);
             PdfDocument.NamesSameFile(Path.Combine(directory.FullName, "d", "x.pdf"), Path.Combine(directory.FullName, "D", "x.pdf")).Should().BeFalse();
+
+            // A hidden name is listed as any other.
+            File.WriteAllBytes(Path.Combine(directory.FullName, ".h.pdf"), []);
+            File.WriteAllBytes(Path.Combine(directory.FullName, ".H.pdf"), []);
+            PdfDocument.NamesSameFile(Path.Combine(directory.FullName, ".h.pdf"), Path.Combine(directory.FullName, ".H.pdf")).Should().BeFalse();
         }
         finally
         {
