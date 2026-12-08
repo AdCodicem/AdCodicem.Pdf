@@ -32,6 +32,27 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   invalid file's trailer and a 2 GB revision, which no referee is needed to judge.
 - **Left.** [#681] under M23.
 
+## 2026-12-08 — The metadata planner's review findings ([#668])
+
+- **Delivered.** R-41: a packet decoding's `limit.*` reports move into the save's diagnostics (`KeepGuardReports`), the
+  file's own replaced packet's too. R-42: an empty XMP value — empty `rdf:li`, array or element — reads as no value: it
+  never conflicts with, displaces or is given to `/Info`, whose value takes its place. R-43: the untouched conflict in 2.0
+  reports the `/Info` value superseded, the wording no longer naming the caller. R-44: a value `/Info` gives a language
+  alternative keeps the other languages (`XmpPacket.OtherLanguagesOf`), and `dc:creator` held as more than one item is
+  written item by item, split at `"; "` as the reader joins them (`ItemCountOf`); one item stays one, so a PDF/A-1
+  single-item creator is not split.
+- **Decided without asking.** Keeping `dc:creator`'s items, as the coordinator preferred; an entry cleared or removed
+  still takes the whole property out, its other languages with it, which would otherwise read as its value.
+- **Review** (ADR 54): round 1, two reviewers. One major: the old title survived in a language's copy of `x-default`
+  (what Adobe's toolkit and exiftool write) or in the item read as the value; fixed as XMPCore's `SetLocalizedText` does,
+  an item holding the replaced value taking the new one, `x-default` compared without case. Minors and nits on the texts
+  fixed. Round 2: no blocker, no major; one nit, fixed. Over the 83 corpus packets: every edited packet well-formed, the
+  empty items replaced, no false conflict.
+- **Mutation** (ADR 53): ten mutants over the forwarding and the file packet's refusal; eight killed, two — the
+  dropped-code predicate — told apart only past the decoding's 1,000-entry capacity, filed as [#678].
+- **Proved.** `Pdf20MetadataTests` (guards, empty values in 2.0 and 1.7, superseded wording, multilingual title, creator
+  items); `Pdf20MetadataRefereeTests` asks pikepdf to read the edited title and creator.
+
 ## 2026-12-07 — M03's adversarial review ([#609])
 
 A session that worked on none of M03 reviewed it under `docs/milestone-review.md`, over `4e07bd8^`..`c4bc77f` (23 commits,
@@ -3517,4 +3538,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#670]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/670
 [#671]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/671
 [#672]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/672
+[#678]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/678
 [#681]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/681
