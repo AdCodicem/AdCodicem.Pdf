@@ -40,4 +40,21 @@ public sealed class PyHankoReferee(PythonRefereeContainer container)
 
         return signatures;
     }
+
+    /// <summary>
+    /// Gives how many revisions pyHanko's cross-reference reader counts (<c>XRefCache.total_revisions</c>); null for a file
+    /// it cannot read.
+    /// </summary>
+    public async Task<int?> RevisionsAsync(string path)
+    {
+        var (exitCode, stdout, _) = await container.RunScriptAsync("pyhanko_referee.py", "revisions", container.Map(path)).ConfigureAwait(false);
+
+        if (exitCode != 0)
+        {
+            return null;
+        }
+
+        using var answer = JsonDocument.Parse(stdout);
+        return answer.RootElement.GetProperty("revisions").GetInt32();
+    }
 }

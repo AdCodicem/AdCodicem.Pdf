@@ -32,6 +32,7 @@ const sidebars = {
         'guides/handle-reader-limits',
         'guides/tune-reader-memory',
         'guides/save-a-document',
+        'guides/revisions',
       ],
     },
     {
