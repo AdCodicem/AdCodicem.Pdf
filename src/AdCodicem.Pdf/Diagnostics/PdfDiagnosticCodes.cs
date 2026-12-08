@@ -439,10 +439,12 @@ public static class PdfDiagnosticCodes
     /// or inside an object, or the object stream a compressed entry names, as a damaged or hostile file does with a
     /// <c>/Size 2147483647</c> or a stray <c>2147483647 0 R</c>. The numbers <see cref="Documents.PdfDocument.AddObject"/>
     /// and an incremental update give new objects start from below it, where they would start above every number the file
-    /// names (#654), and skip from the least number left out to past the highest when they reach it, so that no number the
-    /// file names is given (#662). Raised as a warning, with no position, once a document, when the numbers the file names are first scanned — by the
+    /// names (#654), and skip each number left out when they reach it, the numbers between given, so that no number the
+    /// file names is given (#662, #667); past <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/> numbers left out, the
+    /// least kept, they skip from above the last kept to above the highest. Raised as a warning, with no position, once a document, when the numbers the file names are first scanned — by the
     /// first <see cref="Documents.PdfDocument.AddObject"/>, or an incremental update that writes a revision —:
-    /// the message names the least number left out, where the file names it, and the highest left out when it is another.
+    /// the message names the least number left out, where the file names it, the highest left out when it is another, and
+    /// the last kept past the bound. A scan the walks' guard cut reports nothing: it keeps nothing, and the next one reports.
     /// </summary>
     public const string ObjectNumberPastIndex = "object.number-past-index";
 

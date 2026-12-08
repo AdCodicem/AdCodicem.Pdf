@@ -88,7 +88,7 @@ internal sealed class PdfXRefTable : IEnumerable<KeyValuePair<int, XRefEntry>>
     /// therefore never changed by the reader (#167); one a caller's own <see cref="PdfFileSource"/> takes from inside the
     /// rebuilding read is that copy, and may still gain the trailers and the <c>/Root</c> the rebuild merges and sets after.
     /// </remarks>
-    public PdfDictionary Trailer { get; private set; } = PdfDictionary.CreateReadOnly();
+    public PdfDictionary Trailer { get; private set; } = PdfDictionary.CreateReadOnlyTrailer();
 
     /// <summary>Gets the number of indexed objects.</summary>
     public int Count => _count;
@@ -554,7 +554,7 @@ internal sealed class PdfXRefTable : IEnumerable<KeyValuePair<int, XRefEntry>>
     /// </remarks>
     public void RenewTrailer()
     {
-        var renewed = PdfDictionary.CreateReadOnly(Trailer.Count);
+        var renewed = PdfDictionary.CreateReadOnlyTrailer(Trailer.Count);
 
         foreach (var (key, value) in Trailer)
         {
