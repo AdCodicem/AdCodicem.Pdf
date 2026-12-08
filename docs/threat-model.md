@@ -741,9 +741,12 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   `/Info` through `PdfString.FromText`, a date through a parser of fixed fields. `Pdf20MetadataTests` holds each, the
   hostile packets among them, and `CorpusVersionTests` every corpus document written in 2.0; not fuzzed.
 - **The file a save writes**: `Save(path)` writes a temporary file beside the target, created new, and moves it into
-  place once whole; a failure deletes it and leaves the target as it was. A path naming the file the document reads is
-  refused; another spelling of it — a link — is not seen, and the move replaces the name, not the file the reader holds
-  open, on Linux, where Windows refuses to replace a file open for reading.
+  place once whole; a failure deletes it and leaves the target as it was, and a deletion the file system refuses leaves
+  the temporary file and throws the save's own exception, never the deletion's. A path naming the file the document reads
+  is refused (`PdfDocument.NamesSameFile`): spelled alike, or by case alone where the file system, asked name by name,
+  stores one spelling for both — not guessed by OS. Windows refuses to replace a file open for reading, once the whole
+  save is written; on Linux and macOS the move replaces the name, and the document reads on from a file that no longer
+  has one. Another spelling — a link — is not seen. `SaveCancellationTests` holds each.
 - `SaveTests`, `HostileInputMemoryTests` (the direct streams a save holds, the direct fields the signature walk holds)
   and `CorpusRoundTripTests` hold each, every corpus document rewritten and read back with the same graph,
   and `RewriteRefereeTests` puts each rewrite to qpdf and poppler beside its original; not fuzzed.
