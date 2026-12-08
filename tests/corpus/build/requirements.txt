@@ -1,6 +1,7 @@
 # The corpus build's producers and referees and everything they depend on, each at an exact version, so that a rebuild
 # and a refresh of the referees' verdicts install exactly this: `pip install --no-deps --only-binary=:all: -r` (the
-# Remote corpus workflow's referee-verdicts job does). The shared packages are at the integration referees' versions.
+# Remote corpus workflow's referee-verdicts job does). The shared packages are at the integration referees' versions,
+# but pikepdf, which the committed documents were derived with and which judges no verdict.
 reportlab==5.0.1
 charset-normalizer==3.5.3
 pikepdf==10.13.0.post1

@@ -72,9 +72,9 @@ in the container the integration tests use, so the recorded verdict is that exac
 
 ```bash
 docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
-  sh -c "apk add --no-cache qpdf python3 py3-pip >/dev/null \
-    && pip install --quiet --break-system-packages --no-deps --only-binary=:all: -r /corpus/build/requirements.txt \
-    && python3 /corpus/build/build_corpus.py --committed-only"
+  sh -c "apk add --no-cache qpdf python3 tzdata >/dev/null && python3 -m venv /venv \
+    && /venv/bin/pip install --quiet --no-cache-dir --no-deps --only-binary=:all: -r /corpus/build/requirements.txt \
+    && /venv/bin/python /corpus/build/build_corpus.py --committed-only"
 ```
 
 ## Adding a document
@@ -183,9 +183,9 @@ verdict, in the container the integration tests use:
 ```bash
 python3 tests/corpus/build/fetch_remote.py
 docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
-  sh -c "apk add --no-cache qpdf python3 py3-pip >/dev/null \
-    && pip install --quiet --break-system-packages --no-deps --only-binary=:all: -r /corpus/build/requirements.txt \
-    && python3 /corpus/build/build_corpus.py --remote"
+  sh -c "apk add --no-cache qpdf python3 tzdata >/dev/null && python3 -m venv /venv \
+    && /venv/bin/pip install --quiet --no-cache-dir --no-deps --only-binary=:all: -r /corpus/build/requirements.txt \
+    && /venv/bin/python /corpus/build/build_corpus.py --remote"
 ```
 
 Where this machine cannot reach a document's host, GitHub's runners can: a dispatch of the `Remote corpus` workflow

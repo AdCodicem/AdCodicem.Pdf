@@ -162,16 +162,16 @@ jobs:
         continue-on-error: true
         run: python3 tests/corpus/build/fetch_remote.py
 
-      # Exit status 3 says that some document was not fetched, which the step above already reported; any other
-      # failure stops the job before its artifact.
+      # Exit status 3 says that some document was not fetched, which the step above already reported; a setup that fails
+      # exits 1 whatever apk counts, and any failure stops the job before its artifact.
       - name: Record the referees' verdicts
         timeout-minutes: 30
         run: |
           status=0
           docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 sh -c \
-            "apk add --no-cache qpdf python3 tzdata >/dev/null && python3 -m venv /venv \
-              && /venv/bin/pip install --quiet --no-cache-dir --no-deps --only-binary=:all: -r /corpus/build/requirements.txt \
-              && /venv/bin/python /corpus/build/build_corpus.py --remote" || status=$?
+            "(apk add --no-cache qpdf python3 tzdata >/dev/null && python3 -m venv /venv \
+              && /venv/bin/pip install --quiet --no-cache-dir --no-deps --only-binary=:all: -r /corpus/build/requirements.txt) \
+              || exit 1; /venv/bin/python /corpus/build/build_corpus.py --remote" || status=$?
           [ "$status" -eq 0 ] || [ "$status" -eq 3 ]
 
       # The whole manifest of the ref dispatched: a pull request takes from it only the remote entries' verdicts.

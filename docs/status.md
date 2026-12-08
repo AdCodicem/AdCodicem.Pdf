@@ -22,7 +22,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   keyword matching [#710]. [#701] is done in its pull request: fourteen signed variants of the contract under `documents/signed/` — the signed
   twin, certifications followed by allowed and forbidden changes, the shadow, incremental saving, wrapping and forgery
   attacks, a signature dictionary in an object stream — rebuilt byte for byte by `build_corpus.py --signed` over a test
-  PKI derived from a fixed seed, each with pyHanko's verdicts and its `derivedFrom`.
+  PKI derived from a fixed seed, each with pyHanko's verdicts and its `derivedFrom`. [#708] and [#710] are done in their pull request: the seven remote verdicts recorded by a
+  dispatch of `Remote corpus` whose new `referee-verdicts` job runs the referees, fully pinned, in `alpine:3.21` without
+  any secret; the schema tests see only the failures that refuse an entry.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
