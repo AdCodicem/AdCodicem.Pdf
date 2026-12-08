@@ -228,13 +228,12 @@ anchor or any cryptography:
   keep pyHanko's own names (`ENTIRE_REVISION`, `FORM_FILLING`), so that what is asserted is what the referee said;
   `docMdp` is its permission's number, 1 to 3.
 - **The one exception: usage rights.** Neither pyHanko nor `pdfsig` reads `/Perms /UR3` or the legacy `/UR`, so their
-  entries say `"referee": "eof-positions"` and follow the signature fields: the coverage is decided as pyHanko decides
-  it — the gap exactly the `/Contents`, the `startxref` read back from the range's end naming the signature's revision —,
-  from the file's own markers — as
-  `file.eof-missing`'s expectation comes from the file's last bytes —; the revision is pyHanko's `signed_revision` rule
-  applied to the dictionary, or, for one held directly in `/Perms` as LiveCycle and Acrobat write it, the revision whose
-  `startxref` ends its byte range — the last one, for a range over the whole file; and the level comes from pyHanko's difference analysis run from that revision when later ones
-  follow.
+  entries say `"referee": "eof-positions"` and follow the signature fields. The coverage is decided as pyHanko decides
+  it, from the file's own markers — the gap exactly the `/Contents`, the `startxref` read back from the range's end
+  naming the signature's revision —, as `file.eof-missing`'s expectation comes from the file's last bytes. The revision
+  is pyHanko's `signed_revision` rule applied to the dictionary, or, for one held directly in `/Perms` as LiveCycle and
+  Acrobat write it, the revision whose `startxref` ends its byte range — the last one, for a range over the whole file.
+  The level comes from pyHanko's difference analysis run from that revision when later ones follow.
 - **A disagreement is recorded with its reason**, beside pyHanko's value, as `conformanceValid` records veraPDF's
   verdict: `revisionsDisagreement` on the document, `disagreement` on a signature, each giving the library's number and
   why. Both are computed by the script from pyHanko's sections and the file's linearization dictionary, for one reason
