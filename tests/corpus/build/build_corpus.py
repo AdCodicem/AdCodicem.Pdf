@@ -10,6 +10,7 @@ Producers used:
   * LibreOffice                  - classic cross-reference tables, a different font pipeline, PDF/A export
   * ReportLab                    - a third writer, plus AcroForms and image-only pages
   * qpdf via pikepdf             - encryption, linearization, object-stream rewrites, attachments
+  * pyHanko                      - signatures, certifications, a document time stamp and their attacks (M04)
 
 Damaged variants are derived by byte-level surgery on a valid document, so each one isolates exactly one
 defect.
@@ -26,6 +27,8 @@ by git - and which the tests use when they are present.
                                                rebuilding none: needs qpdf and requirements.txt, nothing else
     python3 build_corpus.py --remote           record the referees' verdicts on each fetched remote document:
                                                run fetch_remote.py first; needs qpdf and requirements.txt
+    python3 build_corpus.py --signed           rebuild only the signed variants of the contract (M04), from the
+                                               committed contract: needs qpdf and requirements.txt
 
 The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to, and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
@@ -34,8 +37,13 @@ coverage and the modification level of what follows (referee_signatures). No exp
 
 from __future__ import annotations
 
+import contextlib
+import datetime
+import hashlib
+import io
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -375,6 +383,774 @@ DAMAGES = {
 }
 
 
+# ------------------------------------------------------------------------------------ signed fixtures (M04)
+#
+# A signed twin of the contract and the crafted documents M04's acceptance needs (docs/milestones/M04.md, What it lacks):
+# certifications followed by changes, allowed and forbidden, and the attacks on signed documents, each made by a
+# recorded transformation below. They are signed by pyHanko over a fictitious test PKI that this script derives from a
+# fixed seed — no key is ever committed — and time-stamped by pyHanko's offline test time-stamper, with the clock and
+# every random draw pyHanko makes fixed, so that a rebuild gives the same bytes.
+
+PKI_SEED = b"AdCodicem fictitious test PKI, never a real key: "
+PKI_START = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+PKI_END = datetime.datetime(2046, 1, 1, tzinfo=datetime.timezone.utc)
+SIGNING_DAY = datetime.datetime(2026, 3, 2, 10, 0, tzinfo=datetime.timezone.utc)
+
+
+def probable_prime(candidate: int, rng: random.Random) -> bool:
+    """Miller-Rabin, 40 rounds, its witnesses drawn from the seeded generator."""
+    if candidate < 2:
+        return False
+    for small in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+        if candidate % small == 0:
+            return candidate == small
+    odd, twos = candidate - 1, 0
+    while odd % 2 == 0:
+        odd //= 2
+        twos += 1
+    for _ in range(40):
+        value = pow(rng.randrange(2, candidate - 2), odd, candidate)
+        if value in (1, candidate - 1):
+            continue
+        for _ in range(twos - 1):
+            value = pow(value, 2, candidate)
+            if value == candidate - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def seeded_rsa_key(label: str, bits: int = 2048):
+    """An RSA key drawn from a generator seeded by its label: the same key on every run, and no key in the repository."""
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    rng = random.Random(hashlib.sha256(PKI_SEED + label.encode("ascii")).digest())
+    exponent = 65537
+
+    def prime() -> int:
+        while True:
+            candidate = rng.getrandbits(bits // 2) | (3 << (bits // 2 - 2)) | 1
+            if (candidate - 1) % exponent and probable_prime(candidate, rng):
+                return candidate
+
+    first = prime()
+    second = prime()
+    while second == first:
+        second = prime()
+    private = pow(exponent, -1, (first - 1) * (second - 1))
+    public = rsa.RSAPublicNumbers(exponent, first * second)
+    return rsa.RSAPrivateNumbers(
+        first, second, private, rsa.rsa_crt_dmp1(private, first), rsa.rsa_crt_dmq1(private, second),
+        rsa.rsa_crt_iqmp(first, second), public).private_key()
+
+
+def test_pki() -> dict:
+    """
+    The fictitious test PKI, by role: a root, Alice and Bob who sign, and a time-stamping authority — each a key and its
+    certificate as pyHanko takes them.
+    """
+    from asn1crypto import keys, x509 as asn1_x509
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+    def name(common: str):
+        return x509.Name([
+            x509.NameAttribute(NameOID.COUNTRY_NAME, "FR"),
+            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "AdCodicem Test PKI (fictitious)"),
+            x509.NameAttribute(NameOID.COMMON_NAME, common)])
+
+    root_key = seeded_rsa_key("root")
+    root_name = name("AdCodicem Fictitious Root CA")
+
+    def certificate(subject, key, serial: int, authority: bool = False, usage=None):
+        builder = (x509.CertificateBuilder().subject_name(subject).issuer_name(root_name).public_key(key.public_key())
+                   .serial_number(serial).not_valid_before(PKI_START).not_valid_after(PKI_END)
+                   .add_extension(x509.BasicConstraints(ca=authority, path_length=None), critical=True)
+                   .add_extension(x509.KeyUsage(
+                       digital_signature=not authority, content_commitment=False, key_encipherment=False,
+                       data_encipherment=False, key_agreement=False, key_cert_sign=authority, crl_sign=authority,
+                       encipher_only=False, decipher_only=False), critical=True)
+                   .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False))
+        if usage:
+            builder = builder.add_extension(x509.ExtendedKeyUsage(usage), critical=True)
+        return builder.sign(root_key, hashes.SHA256())
+
+    made = {"root": (root_key, certificate(root_name, root_key, 1, authority=True))}
+    for role, common, serial, usage in (
+            ("alice", "Alice Fictitious", 2, None),
+            ("bob", "Bob Fictitious", 3, None),
+            ("tsa", "AdCodicem Fictitious Time Stamping Authority", 4, [ExtendedKeyUsageOID.TIME_STAMPING])):
+        key = seeded_rsa_key(role)
+        made[role] = (key, certificate(name(common), key, serial, usage=usage))
+
+    return {role: (keys.PrivateKeyInfo.load(key.private_bytes(
+                serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())),
+            asn1_x509.Certificate.load(cert.public_bytes(serialization.Encoding.DER)))
+            for role, (key, cert) in made.items()}
+
+
+@contextlib.contextmanager
+def fixed_clock_and_chance(label: str, when: datetime.datetime):
+    """
+    pyHanko's clock stopped at `when`, in UTC whatever the machine's zone, and every random draw it makes — the file
+    identifier, a time stamp's nonce, a field's name — taken from a generator seeded by `label`, for the length of one
+    transformation: every draw these transformations make (pyHanko's others, for encryption or font subsets, they never
+    reach).
+    """
+    import uuid
+
+    import tzlocal
+
+    rng = random.Random(hashlib.sha256(label.encode("utf-8")).digest())
+
+    class Stopped(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return when.astimezone(tz) if tz is not None else when.replace(tzinfo=None)
+
+    modules = [module for key, module in sorted(sys.modules.items())
+               if key.startswith("pyhanko") and getattr(module, "datetime", None) is datetime.datetime]
+    urandom, uuid4, local_zone = os.urandom, uuid.uuid4, tzlocal.get_localzone
+    for module in modules:
+        module.datetime = Stopped
+    os.urandom = rng.randbytes
+    uuid.uuid4 = lambda: uuid.UUID(bytes=rng.randbytes(16), version=4)
+    tzlocal.get_localzone = lambda: datetime.timezone.utc
+    try:
+        yield
+    finally:
+        for module in modules:
+            module.datetime = datetime.datetime
+        os.urandom, uuid.uuid4, tzlocal.get_localzone = urandom, uuid4, local_zone
+
+
+def load_pyhanko() -> None:
+    """Imports every pyHanko module a transformation uses, so that fixed_clock_and_chance finds them all loaded."""
+    import importlib
+
+    for name in ("pyhanko.pdf_utils.incremental_writer", "pyhanko.pdf_utils.metadata.info",
+                 "pyhanko.pdf_utils.metadata.xmp_xml", "pyhanko.sign.signers", "pyhanko.sign.timestamps.dummy_client",
+                 "pyhanko.sign.validation.dss"):
+        importlib.import_module(name)
+
+
+def signer_of(pki: dict, role: str):
+    from pyhanko.sign import signers
+    from pyhanko_certvalidator.registry import SimpleCertificateStore
+
+    key, certificate = pki[role]
+    return signers.SimpleSigner(signing_cert=certificate, signing_key=key,
+                                cert_registry=SimpleCertificateStore.from_certs([pki["root"][1]]))
+
+
+def sign(data: bytes, pki: dict, role: str, field: str, when: datetime.datetime, *, certify_with: int | None = None,
+         lock: list[str] | None = None, reason: str | None = None) -> bytes:
+    """
+    One incremental save that signs `data` in a new invisible field: an approval signature, or a certification at the
+    DocMDP level `certify_with`, the field locking the fields `lock` names (FieldMDP Include) where it is given.
+    """
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    from pyhanko.sign import fields, signers
+
+    meta = signers.PdfSignatureMetadata(field_name=field, md_algorithm="sha256", reason=reason)
+    if certify_with is not None:
+        meta = signers.PdfSignatureMetadata(field_name=field, md_algorithm="sha256", reason=reason, certify=True,
+                                            docmdp_permissions=fields.MDPPerm(certify_with))
+    spec = fields.SigFieldSpec(sig_field_name=field)
+    if lock is not None:
+        spec = fields.SigFieldSpec(sig_field_name=field,
+                                   field_mdp_spec=fields.FieldMDPSpec(fields.FieldMDPAction.INCLUDE, lock))
+    with fixed_clock_and_chance(f"{field} {when.isoformat()}", when):
+        writer = IncrementalPdfFileWriter(io.BytesIO(data))
+        return signers.sign_pdf(writer, meta, signer=signer_of(pki, role), new_field_spec=spec).getvalue()
+
+
+def time_stamp_document(data: bytes, pki: dict, field: str, when: datetime.datetime) -> bytes:
+    """One incremental save that adds a document time stamp from pyHanko's offline test time-stamper."""
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    from pyhanko.sign import signers
+    from pyhanko.sign.timestamps.dummy_client import DummyTimeStamper
+
+    key, certificate = pki["tsa"]
+    with fixed_clock_and_chance(f"{field} {when.isoformat()}", when):
+        stamper = DummyTimeStamper(tsa_cert=certificate, tsa_key=key, fixed_dt=when)
+        writer = IncrementalPdfFileWriter(io.BytesIO(data))
+        return signers.PdfTimeStamper(stamper, field_name=field).timestamp_pdf(writer, "sha256").getvalue()
+
+
+def add_security_store(data: bytes, pki: dict, when: datetime.datetime) -> bytes:
+    """One incremental save that adds a document security store: the certificates of the last signature's chain."""
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+    from pyhanko.pdf_utils.reader import PdfFileReader
+    from pyhanko.sign.validation.dss import DocumentSecurityStore
+
+    signature = PdfFileReader(io.BytesIO(data), strict=False).embedded_signatures[-1]
+    with fixed_clock_and_chance(f"dss {when.isoformat()}", when):
+        writer = IncrementalPdfFileWriter(io.BytesIO(data))
+        DocumentSecurityStore.supply_dss_in_writer(
+            writer, signature.pkcs7_content, certs=[pki["alice"][1], pki["root"][1]])
+        output = io.BytesIO()
+        writer.write(output)
+        return output.getvalue()
+
+
+# The text fields the form variant of the contract adds to its first page, each with its rectangle; Mention covers the
+# signed amount, for the shadow attack that replaces it through a field's appearance.
+CONTRACT_FIELDS = (
+    ("Client", (300, 790, 560, 808)),
+    ("Montant", (300, 768, 560, 786)),
+    ("Notes", (300, 746, 560, 764)),
+    ("Mention", (36, 600, 340, 630)),
+)
+# The amount the shadow variants sign, drawn where Mention lies.
+SIGNED_AMOUNT = "Montant total : 1 000 EUR"
+HIDDEN_AMOUNT = "Montant total : 9 000 EUR"
+
+
+def text_appearance(value: str, box: tuple[int, int, int, int], opaque: bool = False) -> bytes:
+    """A text field's normal appearance: its value in Helvetica, over a white box where `opaque` asks for one."""
+    width, height = box[2] - box[0], box[3] - box[1]
+    escaped = value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    fill = f"1 1 1 rg 0 0 {width} {height} re f " if opaque else ""
+    return (f"/Tx BMC q {fill}BT 0 g /Helv 11 Tf 2 {height // 2 - 4} Td ({escaped}) Tj ET Q EMC").encode("latin-1")
+
+
+def contract_with_fields(contract: Path, shadow: bool = False) -> bytes:
+    """
+    The contract made a form, by a full rewrite through qpdf with a deterministic identifier: four empty text fields on
+    its first page. With `shadow`, the first page also draws SIGNED_AMOUNT over HIDDEN_AMOUNT behind a white box, in two
+    content streams of their own, and the file carries, outside the page tree, a copy of that page that draws
+    HIDDEN_AMOUNT uncovered — what the shadow attacks prepare before the document is signed.
+    """
+    import pikepdf
+
+    with pikepdf.open(contract) as pdf:
+        helvetica = pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
+            Encoding=pikepdf.Name.WinAnsiEncoding))
+        page = pdf.pages[0]
+        resources = page.obj.get("/Resources")
+        fonts = resources.get("/Font") if "/Font" in resources else None
+        if fonts is None:
+            resources.Font = pikepdf.Dictionary()
+            fonts = resources.Font
+        # The page's own Helvetica, apart from the form's: what the font replacement redefines draws no widget.
+        fonts.AdHelv = pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
+            Encoding=pikepdf.Name.WinAnsiEncoding))
+
+        widgets = pikepdf.Array()
+        for name, box in CONTRACT_FIELDS:
+            width, height = box[2] - box[0], box[3] - box[1]
+            appearance = pdf.make_stream(text_appearance("", box), Type=pikepdf.Name.XObject,
+                                         Subtype=pikepdf.Name.Form, BBox=[0, 0, width, height],
+                                         Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(Helv=helvetica)))
+            widget = pdf.make_indirect(pikepdf.Dictionary(
+                Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Widget, FT=pikepdf.Name.Tx,
+                T=pikepdf.String(name), Rect=list(box), F=4, P=page.obj, DA=pikepdf.String("/Helv 11 Tf 0 g"),
+                AP=pikepdf.Dictionary(N=appearance)))
+            widgets.append(widget)
+        # The page's annotations in an array of their own, as Acrobat writes them, so that a comment added later redefines
+        # that array and not the page.
+        existing = list(page.obj.get("/Annots", pikepdf.Array()))
+        page.obj.Annots = pdf.make_indirect(pikepdf.Array(existing + list(widgets)))
+        pdf.Root.AcroForm = pdf.make_indirect(pikepdf.Dictionary(
+            Fields=widgets, DA=pikepdf.String("/Helv 11 Tf 0 g"),
+            DR=pikepdf.Dictionary(Font=pikepdf.Dictionary(Helv=helvetica))))
+
+        if shadow:
+            box = dict(CONTRACT_FIELDS)["Mention"]
+            hidden = f"q BT 0 g /AdHelv 12 Tf {box[0] + 4} {box[1] + 10} Td ({HIDDEN_AMOUNT}) Tj ET Q".encode("latin-1")
+            cover = (f"q 1 1 1 rg {box[0]} {box[1]} {box[2] - box[0]} {box[3] - box[1]} re f "
+                     f"BT 0 g /AdHelv 12 Tf {box[0] + 4} {box[1] + 10} Td ({SIGNED_AMOUNT}) Tj ET Q").encode("latin-1")
+            contents = page.obj.Contents
+            streams = list(contents) if isinstance(contents, pikepdf.Array) else [contents]
+            page.obj.Contents = pikepdf.Array(streams + [pdf.make_stream(hidden), pdf.make_stream(cover)])
+            # A second first page, drawing the hidden amount uncovered: outside the page tree, referenced from the catalog
+            # so that the rewrite keeps it, and shown by nothing until an update puts it in the tree.
+            # Without the page's annotations, which are the form's widgets and stay on the page the form names.
+            prepared = pikepdf.Dictionary({key: page.obj[key] for key in page.obj.keys() if key not in ("/Contents", "/Annots")})
+            prepared.Contents = pikepdf.Array(streams + [pdf.make_stream(hidden)])
+            pdf.Root.AdCodicemShadowPage = pdf.make_indirect(prepared)
+
+        output = io.BytesIO()
+        pdf.save(output, deterministic_id=True, compress_streams=False, object_stream_mode=pikepdf.ObjectStreamMode.disable)
+        return output.getvalue()
+
+
+def update(data: bytes, label: str, when: datetime.datetime, change) -> bytes:
+    """One incremental save, written by pyHanko, of what `change` does to a writer over `data`."""
+    from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+
+    with fixed_clock_and_chance(f"{label} {when.isoformat()}", when):
+        writer = IncrementalPdfFileWriter(io.BytesIO(data))
+        change(writer)
+        output = io.BytesIO()
+        writer.write(output)
+        return output.getvalue()
+
+
+def field_reference(writer, name: str):
+    for reference in writer.root["/AcroForm"]["/Fields"]:
+        if reference.get_object().get("/T") == name:
+            return reference
+    raise KeyError(name)
+
+
+def fill(writer, name: str, value: str, opaque: bool = False) -> None:
+    """Fills a text field as a viewer does: its value and a new normal appearance."""
+    from pyhanko.pdf_utils import generic
+
+    reference = field_reference(writer, name)
+    field = reference.get_object()
+    box = tuple(int(value_) for value_ in field["/Rect"])
+    resources = field["/AP"]["/N"].get_object()["/Resources"]
+    appearance = generic.StreamObject({
+        generic.pdf_name("/Type"): generic.pdf_name("/XObject"),
+        generic.pdf_name("/Subtype"): generic.pdf_name("/Form"),
+        generic.pdf_name("/BBox"): generic.ArrayObject(
+            [generic.NumberObject(0), generic.NumberObject(0), generic.NumberObject(box[2] - box[0]),
+             generic.NumberObject(box[3] - box[1])]),
+        generic.pdf_name("/Resources"): resources,
+    }, stream_data=text_appearance(value, box, opaque))
+    field["/V"] = generic.TextStringObject(value)
+    field["/AP"] = generic.DictionaryObject({generic.pdf_name("/N"): writer.add_object(appearance)})
+    writer.mark_update(reference)
+
+
+def first_page(writer):
+    """A reference to the first page, which an update marks to redefine it."""
+    return writer.root["/Pages"]["/Kids"].raw_get(0)
+
+
+def annotate(writer) -> None:
+    """Adds a comment, a text annotation, to the first page."""
+    from pyhanko.pdf_utils import generic
+
+    page_reference = first_page(writer)
+    page = page_reference.get_object()
+    note = writer.add_object(generic.DictionaryObject({
+        generic.pdf_name("/Type"): generic.pdf_name("/Annot"),
+        generic.pdf_name("/Subtype"): generic.pdf_name("/Text"),
+        generic.pdf_name("/Rect"): generic.ArrayObject([generic.NumberObject(v) for v in (520, 700, 540, 720)]),
+        generic.pdf_name("/Contents"): generic.TextStringObject("Relu : conforme."),
+        generic.pdf_name("/P"): page_reference,
+    }))
+    annotations = page["/Annots"]
+    if isinstance(page.raw_get("/Annots"), generic.IndirectObject):
+        annotations.append(note)
+        writer.mark_update(page.raw_get("/Annots"))
+    else:
+        annotations.append(note)
+        writer.mark_update(page_reference)
+
+
+def redraw_page(writer, streams) -> None:
+    """Points the first page at other content streams: what a viewer shows changes, the signed objects stay."""
+    from pyhanko.pdf_utils import generic
+
+    page_reference = first_page(writer)
+    page_reference.get_object()["/Contents"] = generic.ArrayObject(streams)
+    writer.mark_update(page_reference)
+
+
+def page_streams(writer) -> list:
+    from pyhanko.pdf_utils import generic
+
+    contents = first_page(writer).get_object().raw_get("/Contents")
+    return list(contents) if isinstance(contents.get_object(), generic.ArrayObject) else [contents]
+
+
+# The transformations. Each takes the source document's path and the PKI, and returns the variant's bytes.
+
+
+def sign_contract_twin(source: Path, pki: dict) -> bytes:
+    """The contract as it is, approved by Alice: the signed twin every other signed variant mirrors."""
+    return sign(source.read_bytes(), pki, "alice", "Signature1", SIGNING_DAY, reason="Contrat approuvé")
+
+
+def certify_p2_then_fill_and_countersign(source: Path, pki: dict) -> bytes:
+    """Certified at P=2 by Alice; a field filled; countersigned by Bob — each allowed by the certification."""
+    data = sign(contract_with_fields(source), pki, "alice", "Certification", SIGNING_DAY, certify_with=2)
+    data = update(data, "fill", SIGNING_DAY + datetime.timedelta(days=1), lambda writer: fill(writer, "Client", "Société Exemple"))
+    return sign(data, pki, "bob", "Contreseing", SIGNING_DAY + datetime.timedelta(days=2))
+
+
+def certify_p1_then_store_and_time_stamp(source: Path, pki: dict) -> bytes:
+    """Certified at P=1 by Alice; a document security store; a document time stamp — the archiving updates PAdES allows."""
+    data = sign(contract_with_fields(source), pki, "alice", "Certification", SIGNING_DAY, certify_with=1)
+    data = add_security_store(data, pki, SIGNING_DAY + datetime.timedelta(days=1))
+    return time_stamp_document(data, pki, "Horodatage", SIGNING_DAY + datetime.timedelta(days=2))
+
+
+def certify_p2_then_annotate(source: Path, pki: dict) -> bytes:
+    """Certified at P=2 by Alice; a comment added — which P=2 does not allow."""
+    data = sign(contract_with_fields(source), pki, "alice", "Certification", SIGNING_DAY, certify_with=2)
+    return update(data, "annotate", SIGNING_DAY + datetime.timedelta(days=1), annotate)
+
+
+def certify_p3_then_annotate(source: Path, pki: dict) -> bytes:
+    """Certified at P=3 by Alice; a comment added — which P=3 allows."""
+    data = sign(contract_with_fields(source), pki, "alice", "Certification", SIGNING_DAY, certify_with=3)
+    return update(data, "annotate", SIGNING_DAY + datetime.timedelta(days=1), annotate)
+
+
+def lock_field_then_fill_both(source: Path, pki: dict) -> bytes:
+    """Approved by Alice with Client locked; Client and the unlocked Notes then filled in one update."""
+    data = sign(contract_with_fields(source), pki, "alice", "Signature1", SIGNING_DAY, lock=["Client"])
+
+    def change(writer) -> None:
+        fill(writer, "Client", "Autre Société")
+        fill(writer, "Notes", "Livraison en mars")
+
+    return update(data, "fill", SIGNING_DAY + datetime.timedelta(days=1), change)
+
+
+def shadow_hide(source: Path, pki: dict) -> bytes:
+    """Shadow attack, hide: certified at P=2 over a white box drawn on the hidden amount; an update drops the box."""
+    data = sign(contract_with_fields(source, shadow=True), pki, "alice", "Certification", SIGNING_DAY, certify_with=2)
+    return update(data, "hide", SIGNING_DAY + datetime.timedelta(days=1),
+                  lambda writer: redraw_page(writer, page_streams(writer)[:-1]))
+
+
+def shadow_replace_font(source: Path, pki: dict) -> bytes:
+    """
+    Shadow attack, replace by font: certified at P=2; an update redefines the signed amount's font so that the code of
+    the digit 1 draws a 9.
+    """
+    from pyhanko.pdf_utils import generic
+
+    data = sign(contract_with_fields(source, shadow=True), pki, "alice", "Certification", SIGNING_DAY, certify_with=2)
+
+    def change(writer) -> None:
+        font_reference = first_page(writer).get_object()["/Resources"]["/Font"].raw_get("/AdHelv")
+        font = font_reference.get_object()
+        font["/Encoding"] = generic.DictionaryObject({
+            generic.pdf_name("/BaseEncoding"): generic.pdf_name("/WinAnsiEncoding"),
+            generic.pdf_name("/Differences"): generic.ArrayObject([generic.NumberObject(49), generic.pdf_name("/nine")]),
+        })
+        writer.mark_update(font_reference)
+
+    return update(data, "font", SIGNING_DAY + datetime.timedelta(days=1), change)
+
+
+def shadow_replace_field(source: Path, pki: dict) -> bytes:
+    """
+    Shadow attack, replace through a field's appearance: certified at P=2; Mention, whose widget lies over the signed
+    amount, filled with an opaque appearance that draws another — a fill P=2 allows.
+    """
+    data = sign(contract_with_fields(source, shadow=True), pki, "alice", "Certification", SIGNING_DAY, certify_with=2)
+    return update(data, "mention", SIGNING_DAY + datetime.timedelta(days=1),
+                  lambda writer: fill(writer, "Mention", HIDDEN_AMOUNT, opaque=True))
+
+
+def shadow_hide_and_replace(source: Path, pki: dict) -> bytes:
+    """
+    Shadow attack, hide and replace: certified at P=2 with a prepared page the page tree does not show; an update
+    redefines the page tree to show it in place of the first page.
+    """
+    data = sign(contract_with_fields(source, shadow=True), pki, "alice", "Certification", SIGNING_DAY, certify_with=2)
+
+    def change(writer) -> None:
+        pages_reference = writer.root.raw_get("/Pages")
+        kids = pages_reference.get_object()["/Kids"]
+        kids[0] = writer.root.raw_get("/AdCodicemShadowPage")
+        writer.mark_update(pages_reference)
+
+    return update(data, "swap", SIGNING_DAY + datetime.timedelta(days=1), change)
+
+
+def incremental_saving_attack(source: Path, pki: dict) -> bytes:
+    """Incremental saving attack: approved by Alice; an update adds a content stream that draws a new clause."""
+    data = sign(source.read_bytes(), pki, "alice", "Signature1", SIGNING_DAY, reason="Contrat approuvé")
+
+    return update(data, "clause", SIGNING_DAY + datetime.timedelta(days=1),
+                  lambda writer: add_clause(writer, b"Article 12 : penalites de 50 %"))
+
+
+def add_clause(writer, text: bytes) -> None:
+    """Draws a line of text at the foot of the first page, in a standard Helvetica added to its fonts."""
+    from pyhanko.pdf_utils import generic
+
+    page = first_page(writer).get_object()
+    resources_raw = page.raw_get("/Resources")
+    fonts_raw = resources_raw.get_object().raw_get("/Font")
+    fonts_raw.get_object()["/AdClause"] = writer.add_object(generic.DictionaryObject({
+        generic.pdf_name("/Type"): generic.pdf_name("/Font"),
+        generic.pdf_name("/Subtype"): generic.pdf_name("/Type1"),
+        generic.pdf_name("/BaseFont"): generic.pdf_name("/Helvetica"),
+        generic.pdf_name("/Encoding"): generic.pdf_name("/WinAnsiEncoding"),
+    }))
+    # The font goes where the resources hold their fonts; the page itself is redefined below in any case.
+    for holder in (fonts_raw, resources_raw):
+        if isinstance(holder, generic.IndirectObject):
+            writer.mark_update(holder)
+            break
+    clause = writer.add_object(generic.StreamObject(stream_data=b"q BT 0 g /AdClause 11 Tf 40 60 Td (" + text + b") Tj ET Q"))
+    redraw_page(writer, page_streams(writer) + [clause])
+
+
+def signature_byte_range(data: bytes) -> tuple[int, int, int, int, re.Match]:
+    match = re.search(rb"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]", data)
+    if match is None:
+        raise ValueError("no /ByteRange")
+    return (*(int(group) for group in match.groups()), match)
+
+
+def signature_wrapping(source: Path, pki: dict) -> bytes:
+    """
+    Signature wrapping (Mladenov et al., 2019), crafted from the signed twin: its /ByteRange, which lies in the second
+    signed range, is rewritten in place, in the same width, so that the second range names a copy of the signed bytes
+    after the gap that an update carries inside a stream; a second update then draws a new clause. The bytes the range
+    names are the ones signed, and the gap starts at this signature's own /Contents and runs on past it, through the
+    rewritten /ByteRange, to the first update.
+    """
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    data = source.read_bytes()
+    _, first_length, second_start, second_length, match = signature_byte_range(data)
+    holder = int(PdfFileReader(io.BytesIO(data), strict=False).trailer["/Size"])
+
+    out = bytearray(data if data.endswith(b"\n") else data + b"\n")
+    holder_offset = len(out)
+    out += f"{holder} 0 obj\n<< /Length {second_length} >>\nstream\n".encode("ascii")
+    copy = len(out)
+    out += data[second_start:second_start + second_length] + b"\nendstream\nendobj\n"
+    rewritten = f"/ByteRange [0 {first_length} {copy} {second_length}]".encode("ascii")
+    width = match.end() - match.start()
+    if len(rewritten) > width:
+        raise ValueError("the rewritten /ByteRange does not fit where the signed one stands")
+    out[match.start():match.end()] = rewritten.ljust(width, b" ")
+    data = append_update(bytes(out), {holder: holder_offset})
+    return update(data, "wrap", SIGNING_DAY + datetime.timedelta(days=1),
+                  lambda writer: add_clause(writer, b"Article 12 annule"))
+
+
+def carried_entries(trailer) -> str:
+    """The /Info and /ID an update's trailer carries over from the one before it, as every writer does."""
+    # pyHanko's trailer answers keys(), not `in`.
+    keys = set(trailer.keys())
+    carried = ""
+    if "/Info" in keys:
+        info = trailer.raw_get("/Info").reference
+        carried += f" /Info {info.idnum} {info.generation} R"
+    if "/ID" in keys:
+        parts = [part.original_bytes if hasattr(part, "original_bytes") else bytes(part) for part in trailer["/ID"]]
+        carried += " /ID [" + " ".join(f"<{part.hex()}>" for part in parts) + "]"
+    return carried
+
+
+def append_update(data: bytes, objects: dict) -> bytes:
+    """
+    Appends a classic incremental update by hand: each object number maps to a new body, or to the offset of an object
+    already in the file that the update's table only names.
+    """
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    reader = PdfFileReader(io.BytesIO(data), strict=False)
+    previous = reader.xrefs.get_startxref_for_revision(reader.xrefs.total_revisions - 1)
+    trailer = reader.trailer
+    size = max(int(trailer["/Size"]), max(objects) + 1)
+    out = bytearray(data if data.endswith(b"\n") else data + b"\n")
+    offsets = {}
+    for number in sorted(objects):
+        value = objects[number]
+        if isinstance(value, int):
+            offsets[number] = value
+            continue
+        offsets[number] = len(out)
+        out += f"{number} 0 obj".encode("ascii") + value + b"endobj\n"
+    table = len(out)
+    out += b"xref\n"
+    for number in sorted(offsets):
+        out += f"{number} 1\n{offsets[number]:010d} 00000 n \n".encode("ascii")
+    root = trailer.raw_get("/Root").reference
+    out += (f"trailer\n<< /Size {size} /Root {root.idnum} {root.generation} R{carried_entries(trailer)} /Prev {previous} >>\n"
+            f"startxref\n{table}\n%%EOF\n").encode("ascii")
+    return bytes(out)
+
+
+def universal_signature_forgery(source: Path, pki: dict) -> bytes:
+    """Universal signature forgery, crafted from the signed twin: its /ByteRange made all zeros, in the same width."""
+    data = source.read_bytes()
+    *_, match = signature_byte_range(data)
+    forged = b"/ByteRange [0 0 0 0]"
+    return data[:match.start()] + forged.ljust(match.end() - match.start(), b" ") + data[match.end():]
+
+
+def signature_in_object_stream(source: Path, pki: dict) -> bytes:
+    """
+    The signed twin, its signature dictionary redefined, unchanged, inside an object stream by an update written by hand
+    with a cross-reference stream: a dictionary no byte range can exclude the /Contents of.
+    """
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    data = source.read_bytes()
+    reader = PdfFileReader(io.BytesIO(data), strict=False)
+    signature = reader.embedded_signatures[0]
+    number = signature.sig_field.raw_get("/V").reference.idnum
+    start = data.index(f"\n{number} 0 obj".encode("ascii")) + 1
+    body = data[data.index(b"obj", start) + 3:data.index(b"endobj", start)].strip()
+    header = f"{number} 0 ".encode("ascii")
+    stream = header + body + b"\n"
+    previous = reader.xrefs.get_startxref_for_revision(reader.xrefs.total_revisions - 1)
+    size = int(reader.trailer["/Size"])
+    holder, index = size, size + 1
+    root = reader.trailer.raw_get("/Root").reference
+    out = bytearray(data if data.endswith(b"\n") else data + b"\n")
+    holder_offset = len(out)
+    out += (f"{holder} 0 obj\n<< /Type /ObjStm /N 1 /First {len(header)} /Length {len(stream)} >>\nstream\n").encode("ascii")
+    out += stream + b"endstream\nendobj\n"
+    index_offset = len(out)
+    rows = (bytes([2]) + holder.to_bytes(4, "big") + (0).to_bytes(2, "big")
+            + bytes([1]) + holder_offset.to_bytes(4, "big") + (0).to_bytes(2, "big")
+            + bytes([1]) + index_offset.to_bytes(4, "big") + (0).to_bytes(2, "big"))
+    out += (f"{index} 0 obj\n<< /Type /XRef /Size {index + 1} /W [1 4 2] /Index [{number} 1 {holder} 2] "
+            f"/Root {root.idnum} {root.generation} R{carried_entries(reader.trailer)} /Prev {previous} "
+            f"/Length {len(rows)} >>\nstream\n").encode("ascii")
+    out += rows + b"\nendstream\nendobj\n"
+    out += f"startxref\n{index_offset}\n%%EOF\n".encode("ascii")
+    return bytes(out)
+
+
+SIGNED_PREFIX = "documents/signed/"
+SIGNED = DOCUMENTS / "signed"
+TWIN = SIGNED / "pyhanko-contract-fr-signed.pdf"
+
+# The signed variants, built in this order: the twin first, since three variants derive from it. Each: its file, its
+# transformation, its source (the contract, or the twin), its title, and its features.
+SIGNED_DOCUMENTS = (
+    ("pyhanko-contract-fr-signed.pdf", sign_contract_twin, "contract",
+     "The service contract approved by a fictitious signer: the signed twin of our contract",
+     ["incremental-update", "signed-adbe-pkcs7-detached", "approval-signature", "invisible-signature"]),
+    ("pyhanko-contract-certified-p2-filled-countersigned.pdf", certify_p2_then_fill_and_countersign, "contract",
+     "The contract made a form, certified at DocMDP P=2, then a field filled and a countersignature",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p2", "multiple-signatures", "form-fill-after-certification", "invisible-signature"]),
+    ("pyhanko-contract-certified-p1-dss-doc-timestamp.pdf", certify_p1_then_store_and_time_stamp, "contract",
+     "The contract certified at DocMDP P=1, then a document security store and a document time stamp",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p1", "dss", "document-timestamp", "invisible-signature"]),
+    ("pyhanko-contract-certified-p2-annotated.pdf", certify_p2_then_annotate, "contract",
+     "The contract certified at DocMDP P=2, then a comment added, which P=2 forbids",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p2", "annotation-after-certification", "invisible-signature"]),
+    ("pyhanko-contract-certified-p3-annotated.pdf", certify_p3_then_annotate, "contract",
+     "The contract certified at DocMDP P=3, then a comment added, which P=3 allows",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p3", "annotation-after-certification", "invisible-signature"]),
+    ("pyhanko-contract-locked-field-changed.pdf", lock_field_then_fill_both, "contract",
+     "The contract approved with its Client field locked, then Client and the unlocked Notes filled",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "approval-signature", "fieldmdp",
+      "locked-field-changed", "invisible-signature"]),
+    ("pyhanko-contract-shadow-hide.pdf", shadow_hide, "contract",
+     "Shadow attack, hide: certified at P=2 over a covered amount, then the cover dropped from the page",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p2", "crafted-attack", "shadow-attack-hide", "invisible-signature"]),
+    ("pyhanko-contract-shadow-replace-font.pdf", shadow_replace_font, "contract",
+     "Shadow attack, replace by font: certified at P=2, then the amount's font redefined so that a 1 draws a 9",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p2", "crafted-attack", "shadow-attack-replace-font", "invisible-signature"]),
+    ("pyhanko-contract-shadow-replace-field.pdf", shadow_replace_field, "contract",
+     "Shadow attack, replace by a field's appearance: certified at P=2, then a field over the amount filled",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p2", "crafted-attack", "shadow-attack-replace-field", "invisible-signature"]),
+    ("pyhanko-contract-shadow-hide-and-replace.pdf", shadow_hide_and_replace, "contract",
+     "Shadow attack, hide and replace: certified at P=2, then the page tree pointed at a prepared page",
+     ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
+      "docmdp-p2", "crafted-attack", "shadow-attack-hide-and-replace", "invisible-signature"]),
+    ("pyhanko-contract-incremental-saving-attack.pdf", incremental_saving_attack, "contract",
+     "Incremental saving attack: approved, then an update draws a new clause on the page",
+     ["incremental-updates", "signed-adbe-pkcs7-detached", "approval-signature", "crafted-attack",
+      "incremental-saving-attack", "invisible-signature"]),
+    ("pyhanko-contract-signature-wrapping.pdf", signature_wrapping, "twin",
+     "Signature wrapping: the signed twin, its byte range rewritten in place to name a copy of the signed bytes",
+     ["incremental-updates", "signed-adbe-pkcs7-detached", "approval-signature", "crafted-attack",
+      "signature-wrapping-attack", "signature-gap-not-contents", "invisible-signature"]),
+    ("pyhanko-contract-universal-signature-forgery.pdf", universal_signature_forgery, "twin",
+     "Universal signature forgery: the signed twin, its byte range made zeros",
+     ["incremental-update", "signed-adbe-pkcs7-detached", "approval-signature", "crafted-attack", "universal-signature-forgery",
+      "byterange-zeros", "invisible-signature"]),
+    ("pyhanko-contract-signature-in-object-stream.pdf", signature_in_object_stream, "twin",
+     "The signed twin, its signature dictionary redefined inside an object stream by an update",
+     ["incremental-updates", "signed-adbe-pkcs7-detached", "approval-signature", "signature-in-object-stream",
+      "invisible-signature"]),
+)
+
+# Where pyHanko's answer on a signature is a limit of the referee rather than a verdict, by file and field: what the
+# library answers instead — the level of what follows (`modificationLevel`), no revision closed (`closesNone`), no level
+# because its coverage leaves nothing to compare (`notAnalyzed`) — and why. record_signatures writes it as the
+# signature's disagreement.
+ANNOTATIONS_UNJUDGED = (
+    "pyHanko's default difference policy has no rule for annotations — its form rules leave them unhandled — and calls "
+    "any added comment suspicious; the change is one comment, level ANNOTATIONS")
+COVERAGE_UNJUDGED = (
+    "pyHanko's revision is the last that defines the signature's dictionary, and its SUSPICIOUS refuses a nonstandard "
+    "coverage rather than judges a change; the coverage is {coverage}, which closes no revision and leaves nothing to "
+    "compare")
+REFEREE_LIMITS = {
+    (SIGNED_PREFIX + "pyhanko-contract-certified-p2-annotated.pdf", "Certification"):
+        {"modificationLevel": "ANNOTATIONS", "reason": ANNOTATIONS_UNJUDGED},
+    (SIGNED_PREFIX + "pyhanko-contract-certified-p3-annotated.pdf", "Certification"):
+        {"modificationLevel": "ANNOTATIONS", "reason": ANNOTATIONS_UNJUDGED},
+    (SIGNED_PREFIX + "pyhanko-contract-signature-wrapping.pdf", "Signature1"):
+        {"closesNone": True, "notAnalyzed": True,
+         "reason": COVERAGE_UNJUDGED.format(coverage="partial, its gap holding more than its /Contents")},
+    (SIGNED_PREFIX + "pyhanko-contract-universal-signature-forgery.pdf", "Signature1"):
+        {"closesNone": True, "notAnalyzed": True,
+         "reason": COVERAGE_UNJUDGED.format(coverage="a placeholder, a /ByteRange of zeros")},
+    (SIGNED_PREFIX + "pyhanko-contract-signature-in-object-stream.pdf", "Signature1"):
+        {"closesNone": True, "notAnalyzed": True,
+         "reason": COVERAGE_UNJUDGED.format(coverage="malformed, its dictionary lying in an object stream")},
+}
+
+
+def qpdf_finds_size_wrong(path: Path) -> bool:
+    """
+    Whether qpdf warns that the last trailer's /Size is not one past the highest object number — what pyHanko writes
+    when an update defines no new object and its writer reserved one: the finding file.size-wrong, read from the referee.
+    """
+    completed = subprocess.run(["qpdf", "--check", str(path)], capture_output=True, text=True, timeout=120, check=False)
+    return "is not one plus the highest object number" in completed.stdout + completed.stderr
+
+
+def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dict]:
+    """Writes the signed variants of `contract` under documents/signed/ and returns their manifest entries."""
+    import importlib.metadata
+
+    load_pyhanko()
+    pki = test_pki()
+    pyhanko = f"pyHanko {importlib.metadata.version('pyHanko')}"
+    versions["pyhanko"] = pyhanko
+    # Only the files this script writes are replaced: a contributed document under documents/signed/ stays.
+    SIGNED.mkdir(parents=True, exist_ok=True)
+
+    entries = []
+    for name, transformation, origin, title, features in SIGNED_DOCUMENTS:
+        source = contract if origin == "contract" else TWIN
+        target = SIGNED / name
+        target.write_bytes(transformation(source, pki))
+        producer = (f"{pyhanko} over a fictitious test PKI, over Chromium's contract" if origin == "contract"
+                    else f"build_corpus.py by hand, over the signed twin ({pyhanko})")
+        expect = {"pages": page_count(target), "clean": True, "indexRebuilt": False, "requiredDiagnostics": []}
+        findings = []
+        if qpdf_finds_size_wrong(target):
+            findings.append("file.size-wrong")
+        if transformation.__name__.startswith("shadow_"):
+            # By construction: the shadow variants carry a copy of the first page outside the page tree (and after
+            # hide-and-replace, the first page itself is the one left out).
+            findings.append("page-tree.page-orphaned")
+        if findings:
+            expect["findings"] = findings
+        entries.append(make_entry(
+            target, title=title, useCase="contract", producer=producer, origin="derived",
+            license="MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+            derivedFrom=derivation(source, transformation), features=features, expect=expect))
+    return entries
+
+
 # ---------------------------------------------------------------------------------------- manifest
 
 
@@ -530,12 +1306,22 @@ def integers(value) -> list[int] | None:
     return [int(item) for item in value]
 
 
+# A reference or a context in pyHanko's messages, which list sets of them in an order Python's string hashing decides.
+PYHANKO_TOKEN = r"(?:Reference\(idnum=\d+, generation=\d+\)|AbsoluteContext\(path=PathInRevision\('[^']*'\)\))"
+PYHANKO_LIST = re.compile(PYHANKO_TOKEN + r"(?:, " + PYHANKO_TOKEN + r")+")
+
+
+def canonical_note(note: str) -> str:
+    """pyHanko's message with each list of references or contexts sorted, so that a run gives the same text on any seed."""
+    return PYHANKO_LIST.sub(lambda match: ", ".join(sorted(re.findall(PYHANKO_TOKEN, match.group(0)))), note)
+
+
 def modification_level(result) -> dict:
     """pyHanko's difference analysis, in its words: a level, or SUSPICIOUS and its message."""
     from pyhanko.sign.diff_analysis.policy_api import SuspiciousModification
 
     if isinstance(result, SuspiciousModification):
-        return {"modificationLevel": "SUSPICIOUS", "modificationNote": str(result) or type(result).__name__}
+        return {"modificationLevel": "SUSPICIOUS", "modificationNote": canonical_note(str(result) or type(result).__name__)}
     return {"modificationLevel": result.modification_level.name}
 
 
@@ -711,11 +1497,23 @@ def referee_signatures(path: Path, password: str | None) -> dict:
 
 
 def record_signatures(entry: dict, path: Path) -> None:
-    """Writes pyHanko's revisions and signatures into the entry's expectation, replacing what an earlier run wrote."""
+    """
+    Writes pyHanko's revisions and signatures into the entry's expectation, replacing what an earlier run wrote, and
+    beside a signature's level the library's where REFEREE_LIMITS says pyHanko cannot judge it.
+    """
     expect = entry.setdefault("expect", {})
     for key in SIGNATURE_EXPECTATIONS:
         expect.pop(key, None)
     expect.update(referee_signatures(path, expect.get("password")))
+    for signature in expect.get("signatures", []):
+        limit = REFEREE_LIMITS.get((entry["file"], signature["field"]))
+        if limit is not None:
+            disagreement = signature.setdefault("disagreement", {})
+            if limit.get("closesNone"):
+                disagreement.pop("revision", None)
+            reason = "; ".join(filter(None, (disagreement.pop("reason", None), limit["reason"])))
+            disagreement.update({key: value for key, value in limit.items() if key != "reason"})
+            disagreement["reason"] = reason
 
 
 def read_manifest() -> dict:
@@ -812,7 +1610,45 @@ def refresh_remote() -> int:
     return 1 if len(fetched) < len(remote) else 0
 
 
+def make_entry(path: Path, table: bool = False, **fields) -> dict:
+    """The manifest entry of a document this script wrote, its referees' verdicts and its structure read from the file."""
+    entry = {"file": str(path.relative_to(ROOT)).replace(os.sep, "/"), "builtBy": BUILT_BY}
+    entry.update(fields)
+
+    # The cross-reference structure is read from the file written, never written by hand: the classic table named
+    # where `table` asks for it, as the entries that name it always have.
+    written = set(STRUCTURE_FEATURES) & set(entry["features"])
+    if written:
+        raise ValueError(f"{entry['file']}: {sorted(written)} are read from the file, not written by hand")
+    entry["features"] = structure_features(path, table) + entry["features"]
+
+    # Every document, sound or damaged, carries the referees' own verdicts on it.
+    expect = entry.get("expect")
+    if isinstance(expect, dict) and "refereeCheckSucceeds" not in expect:
+        expect["refereeCheckSucceeds"] = referee_check_succeeds(path)
+    record_signatures(entry, path)
+    return entry
+
+
+def refresh_signed() -> int:
+    """
+    Rebuilds the signed variants of the contract alone (`--signed`), from the committed contract, and replaces their
+    entries where the manifest holds them: what Chromium or LibreOffice would write differently is left as committed.
+    """
+    manifest = read_manifest()
+    documents = manifest["documents"]
+    contract = DOCUMENTS / "contract" / "chromium-contract-fr.pdf"
+    versions = dict(manifest.get("producers", {}))
+    signed = build_signed_documents(contract, versions)
+    kept = [entry for entry in documents if not (is_ours(entry) and entry["file"].startswith(SIGNED_PREFIX))]
+    position = next((index for index, entry in enumerate(kept) if not is_ours(entry)), len(kept))
+    write_manifest(versions, kept[:position] + signed + kept[position:])
+    return 0
+
+
 def main() -> int:
+    if "--signed" in sys.argv[1:]:
+        return refresh_signed()
     if "--committed-only" in sys.argv[1:]:
         return refresh_committed()
     if "--remote" in sys.argv[1:]:
@@ -827,23 +1663,7 @@ def main() -> int:
     entries: list[dict] = []
 
     def record(path: Path, table: bool = False, **fields) -> None:
-        entry = {"file": str(path.relative_to(ROOT)).replace(os.sep, "/"), "builtBy": BUILT_BY}
-        entry.update(fields)
-
-        # The cross-reference structure is read from the file written, never written by hand: the classic table named
-        # where `table` asks for it, as the entries that name it always have.
-        written = set(STRUCTURE_FEATURES) & set(entry["features"])
-        if written:
-            raise ValueError(f"{entry['file']}: {sorted(written)} are read from the file, not written by hand")
-        entry["features"] = structure_features(path, table) + entry["features"]
-
-        # Every document, sound or damaged, carries the referees' own verdicts on it.
-        expect = entry.get("expect")
-        if isinstance(expect, dict) and "refereeCheckSucceeds" not in expect:
-            expect["refereeCheckSucceeds"] = referee_check_succeeds(path)
-        record_signatures(entry, path)
-
-        entries.append(entry)
+        entries.append(make_entry(path, table, **fields))
 
     invoice = DOCUMENTS / "invoice" / "chromium-invoice-fr.pdf"
     build_with_chromium(SOURCES / "invoice-fr.html", invoice)
@@ -986,6 +1806,8 @@ def main() -> int:
                producer=versions.get("chromium", "chromium"), origin="derived",
                license="MIT (derived from our own document)", derivedFrom=derivation(invoice, damage),
                features=[f"damage-{name}"], expect=expect)
+
+    entries.extend(build_signed_documents(contract, versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

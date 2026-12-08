@@ -7,6 +7,31 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — The signed twin and the crafted fixtures ([#701])
+
+- **Fourteen files** under `documents/signed/`, each a function of `build_corpus.py` named by its `derivedFrom`: the
+  signed twin; P=2 then a fill and a countersignature; P=1 then a DSS and a document time stamp; a comment under P=2 and
+  under P=3; a locked field changed beside an unlocked one; shadow *hide*, *replace* by font (a `/Differences` that
+  draws 9 for 1) and by a field's appearance, *hide-and-replace*; an incremental saving attack; signature wrapping (the
+  second range moved to a copy of the signed bytes); universal signature forgery (a zero `/ByteRange`); the signature
+  dictionary redefined in an object stream.
+- **No key committed**: the test PKI's RSA keys come from primes drawn from a seeded generator, since the pre-commit
+  hooks (`detect-private-key`, `gitleaks`) rightly refuse private keys.
+- **Reproducible**: pyHanko's clock, `tzlocal`, `os.urandom` and `uuid4` are fixed per transformation; pyHanko's
+  messages list sets in hash order, so the script sorts those lists (the review of #694 had foreseen it). `--signed`
+  rebuilds the same bytes under other seeds, zones and locales.
+- **pyHanko's verdicts**: the allowed changes are `FORM_FILLING` and `LTA_UPDATES`; the attacks `SUSPICIOUS` or
+  `UNCLEAR`; the appearance *replace* a `FORM_FILLING`, as the milestone's trap says. pyHanko has no rule for
+  annotations and calls both comments suspicious: `REFEREE_LIMITS` records `ANNOTATIONS` as the library's level, a
+  signature `disagreement` that may now carry a level.
+- **Findings**: three fixtures carry `file.size-wrong` — pyHanko's writer leaves `/Size` one high when an update defines
+  no new object — read from qpdf's own warning; the shadow variants `page-tree.page-orphaned`, by construction.
+- **Review** (ADR 54): round 1 found two majors — the crafted signatures' revision and level read as the library's
+  answer, and a wrapping unlike the published one — fixed: `REFEREE_LIMITS` records `closesNone` and `notAnalyzed`
+  beside pyHanko's answer, and the `/ByteRange` is rewritten in place (Mladenov et al. 2019). Round 2 found none.
+- **Debt**: [#720] — `NotAnalyzed` for a coverage that closes no revision, which the fixtures expect and the milestone
+  does not list yet (slice 7).
+
 ## 2026-12-08 — pyHanko's expectations in the manifest ([#694])
 
 - **Schema** (`tests/corpus/manifest.schema.json`): `expect.revisions` (pyHanko's `total_revisions`) or
@@ -3780,3 +3805,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
 [#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
 [#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
+[#720]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/720

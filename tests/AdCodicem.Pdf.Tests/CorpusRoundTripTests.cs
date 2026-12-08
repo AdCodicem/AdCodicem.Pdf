@@ -150,6 +150,20 @@ public sealed partial class CorpusRoundTripTests
         { "vendor/fr-licence-ouverte/livecycle-es9-cerfa-14880-xfa-form.pdf", 1 },
         { "vendor/uk-ogl/indesign-acrobat-hmcts-n208-form.pdf", 1 },
         { "vendor/node-signpdf/pdfkit-node-signpdf-unsigned-placeholder.pdf", 0 },
+        { "documents/signed/pyhanko-contract-fr-signed.pdf", 1 },
+        { "documents/signed/pyhanko-contract-certified-p2-filled-countersigned.pdf", 2 },
+        { "documents/signed/pyhanko-contract-certified-p1-dss-doc-timestamp.pdf", 2 },
+        { "documents/signed/pyhanko-contract-certified-p2-annotated.pdf", 1 },
+        { "documents/signed/pyhanko-contract-certified-p3-annotated.pdf", 1 },
+        { "documents/signed/pyhanko-contract-locked-field-changed.pdf", 1 },
+        { "documents/signed/pyhanko-contract-shadow-hide.pdf", 1 },
+        { "documents/signed/pyhanko-contract-shadow-replace-font.pdf", 1 },
+        { "documents/signed/pyhanko-contract-shadow-replace-field.pdf", 1 },
+        { "documents/signed/pyhanko-contract-shadow-hide-and-replace.pdf", 1 },
+        { "documents/signed/pyhanko-contract-incremental-saving-attack.pdf", 1 },
+        { "documents/signed/pyhanko-contract-signature-wrapping.pdf", 1 },
+        { "documents/signed/pyhanko-contract-universal-signature-forgery.pdf", 1 },
+        { "documents/signed/pyhanko-contract-signature-in-object-stream.pdf", 1 },
     };
 
     [Theory]
