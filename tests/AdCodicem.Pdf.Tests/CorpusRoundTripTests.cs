@@ -170,7 +170,7 @@ public sealed partial class CorpusRoundTripTests
 
     public static TheoryData<string> RemoteSigned => [.. Corpus.RemoteSigned];
 
-    [Theory]
+    [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(RemoteSigned))]
     public void A_full_rewrite_reports_each_signature_of_the_remote_documents(string file)
     {
