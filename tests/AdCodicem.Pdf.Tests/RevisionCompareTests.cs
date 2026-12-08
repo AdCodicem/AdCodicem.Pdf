@@ -31,13 +31,23 @@ public sealed class RevisionCompareTests
 
         using var document = PdfDocument.Open(bytes);
         var history = document.GetRevisions();
-        var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
+        var reports = new List<PdfProgress>();
+        var diff = history.Compare(history.Revisions[0], history.Revisions[1], new SynchronousProgress(reports.Add));
 
         diff.Added.Should().Equal(new PdfObjectId(7, 0));
         diff.Changed.Should().Equal(new PdfObjectId(5, 0));
         diff.RewrittenUnchanged.Should().Equal(new PdfObjectId(4, 0));
         diff.Freed.Should().Equal(new PdfObjectId(6, 0));
         diff.IsEmpty.Should().BeFalse();
+
+        // Each view's opening starts its indexing; the three redefined objects and the one freed are a unit each.
+        reports.Count(report => report.Stage == PdfProgressStage.Indexing && report.Completed == 0).Should().Be(2);
+        reports.Where(report => report.Stage == PdfProgressStage.Comparing).Should().Equal(
+            new PdfProgress(PdfProgressStage.Comparing, 0, 4),
+            new PdfProgress(PdfProgressStage.Comparing, 1, 4),
+            new PdfProgress(PdfProgressStage.Comparing, 2, 4),
+            new PdfProgress(PdfProgressStage.Comparing, 3, 4),
+            new PdfProgress(PdfProgressStage.Comparing, 4, 4));
     }
 
     [Theory]
@@ -93,6 +103,10 @@ public sealed class RevisionCompareTests
     [InlineData("true", "false")]
     [InlineData("1.5", "1.25")]
     [InlineData("<< /A [<< /B (x) >>] >>", "<< /A [<< /B (y) >>] >>")]
+    [InlineData("<< /Length 1 >>", "<< /Length 2 >>")]
+    [InlineData("<< /A 1 >>", "<< /A 1 /Length 2 >>")]
+    [InlineData("<< /A 1 /B null >>", "<< /A 1 /B 2 >>")]
+    [InlineData("/a", "/b")]
     public void Direct_content_that_differs_anywhere_is_changed(string before, string after)
     {
         var file = new RevisionFile();
@@ -107,6 +121,16 @@ public sealed class RevisionCompareTests
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
         diff.Changed.Should().Equal(new PdfObjectId(4, 0));
+    }
+
+    [Theory]
+    [InlineData("<< /A 123456789 >>", "<< /A 123456789 >>")]
+    [InlineData("<< /A 1 /Gone null >>", "<< /A 1 >>")]
+    [InlineData("<< /A 1 >>", "<< /A 1 /Gone null >>")]
+    [InlineData("[true null /N 1.5 (s) 3 0 R]", "[true null /N 1.5 <73> 3 0 R]")]
+    public void Direct_content_equal_in_depth_is_rewritten_unchanged(string before, string after)
+    {
+        CompareObjectFour(before, after).RewrittenUnchanged.Should().Equal(new PdfObjectId(4, 0));
     }
 
     [Fact]
@@ -153,6 +177,9 @@ public sealed class RevisionCompareTests
         diff.Added.Should().Equal(new PdfObjectId(5, 0));
         diff.RewrittenUnchanged.Should().BeEmpty();
         diff.Changed.Should().BeEmpty();
+
+        // What the views repaired of their reading is their own.
+        document.Diagnostics.Should().NotContain(d => d.Code == Diagnostics.PdfDiagnosticCodes.XRefOffsetAdjusted);
     }
 
     [Fact]
@@ -205,25 +232,70 @@ public sealed class RevisionCompareTests
         var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
 
         diff.Changed.Should().Equal(new PdfObjectId(4, 0));
-        document.Diagnostics.Should().Contain(d => d.Code == Diagnostics.PdfDiagnosticCodes.LimitStreamLength);
+
+        // Each view's guard is reported where it cut, once however often the comparison runs.
+        document.Diagnostics.Where(d => d.Code == Diagnostics.PdfDiagnosticCodes.LimitStreamLength).Select(d => d.Position).Distinct().Should().HaveCount(2);
+        history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
+        document.Diagnostics.Count(d => d.Code == Diagnostics.PdfDiagnosticCodes.LimitStreamLength).Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("AAAAAAAA", "AAAAAAAAyy")]
+    [InlineData("AAAAAAAAxx", "AAAAAAAA")]
+    public void A_stream_a_guard_cut_in_one_revision_alone_is_changed(string before, string after)
+    {
+        // What the guard lets through of the one is the whole of the other.
+        var file = new RevisionFile();
+        file.Raw(StreamWith(4, "<< /Length {length} >>", before));
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var four = file.Position;
+        file.Raw(StreamWith(4, "<< /Length {length} >>", after));
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
+
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 8 } });
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
     }
 
     [Fact]
-    public void Streams_whose_damaged_encodings_decode_alike_are_not_vouched_the_same()
+    public void A_stream_whose_length_only_the_newer_revision_writes_is_the_same_stream()
     {
-        // The same Flate data, its checksum cut short by one byte and by two: decoding reports each, so neither is vouched.
-        var data = Deflate(Encoding.Latin1.GetBytes("stream data stream data"), CompressionLevel.Fastest);
         var file = new RevisionFile();
-        file.Raw(StreamWith(4, "<< /Length {length} /Filter /FlateDecode >>", Encoding.Latin1.GetString(data[..^1])));
+        file.Raw("4 0 obj\n<< >>\nstream\ndata\nendstream\nendobj\n");
         var original = file.Table("/Size 5 /Root 1 0 R");
         var four = file.Position;
-        file.Raw(StreamWith(4, "<< /Length {length} /Filter /FlateDecode >>", Encoding.Latin1.GetString(data[..^2])));
+        file.Raw(StreamWith(4, "<< /Length {length} >>", "data"));
         file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
 
         using var document = PdfDocument.Open(file.Bytes);
         var history = document.GetRevisions();
 
-        history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
+        history.Compare(history.Revisions[0], history.Revisions[1]).RewrittenUnchanged.Should().Equal(new PdfObjectId(4, 0));
+    }
+
+    [Theory]
+    [InlineData(1, 2, "changed")]
+    [InlineData(0, 1, "changed")]
+    [InlineData(1, 0, "changed")]
+    [InlineData(1, 1, "unchanged")]
+    public void Streams_whose_damaged_encodings_decode_alike_are_not_vouched_the_same(int olderCut, int newerCut, string outcome)
+    {
+        // The same Flate data, its checksum cut short in one revision or both: decoding reports each, so none is vouched but
+        // the same encoded bytes, which are not decoded.
+        var data = Deflate(Encoding.Latin1.GetBytes("stream data stream data"), CompressionLevel.Fastest);
+        var file = new RevisionFile();
+        file.Raw(StreamWith(4, "<< /Length {length} /Filter /FlateDecode >>", Encoding.Latin1.GetString(data[..^olderCut])));
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var four = file.Position;
+        file.Raw(StreamWith(4, "<< /Length {length} /Filter /FlateDecode >>", Encoding.Latin1.GetString(data[..^newerCut])));
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
+        (outcome == "changed" ? diff.Changed : diff.RewrittenUnchanged).Should().Equal(new PdfObjectId(4, 0));
     }
 
     [Fact]
@@ -366,6 +438,170 @@ public sealed class RevisionCompareTests
         cancellation.Cancel();
         FluentActions.Invoking(() => history.Compare(history.Revisions[0], history.Revisions[1], cancellationToken: cancellation.Token))
             .Should().Throw<OperationCanceledException>();
+    }
+
+    [Fact]
+    public void An_update_that_points_an_object_back_to_an_earlier_definition_changes_it()
+    {
+        var file = new RevisionFile();
+        var one = file.Position;
+        file.Raw("4 0 obj\n(one)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var two = file.Position;
+        file.Raw("4 0 obj\n(two)\nendobj\n");
+        var second = file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, two)]);
+        file.Table($"/Size 5 /Root 1 0 R /Prev {second}", rows: [(4, one)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[1], history.Revisions[2]).Changed.Should().Equal(new PdfObjectId(4, 0));
+        history.Compare(history.Revisions[0], history.Revisions[2]).IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_object_written_inside_the_older_revision_that_only_the_newer_table_names_is_not_added()
+    {
+        var file = new RevisionFile();
+        file.Raw("6 0 obj\n(six)\nendobj\n");
+        var original = file.Table("/Size 7 /Root 1 0 R", rows: [(1, -1), (2, -1), (3, -1)]);
+        file.Table($"/Size 7 /Root 1 0 R /Prev {original}", rows: [(6, -1)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_object_added_in_an_object_stream_the_newer_index_frees_is_added()
+    {
+        // The newer cross-reference stream places object 7 in object stream 20, which its own row 20 says is free.
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        file.CompressedStream(25, $"/Root 1 0 R /Prev {original}", 20, [7]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+        var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
+
+        diff.Added.Should().Equal(new PdfObjectId(7, 0));
+        diff.Changed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_number_freed_then_reused_is_added()
+    {
+        var file = new RevisionFile();
+        file.Raw("6 0 obj\n(six)\nendobj\n");
+        var original = file.Table("/Size 7 /Root 1 0 R");
+        var freed = file.Table($"/Size 7 /Root 1 0 R /Prev {original}", subsections: "0 1\n0000000006 65535 f \n6 1\n0000000000 00001 f \n");
+        var six = file.Position;
+        file.Raw("6 1 obj\n(again)\nendobj\n");
+        file.Table($"/Size 7 /Root 1 0 R /Prev {freed}", subsections: $"0 1\n0000000000 65535 f \n6 1\n{six:D10} 00001 n \n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+        var diff = history.Compare(history.Revisions[1], history.Revisions[2]);
+
+        diff.Added.Should().Equal(new PdfObjectId(6, 1));
+        diff.Changed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_object_stream_rewritten_under_its_own_number_frees_nothing()
+    {
+        var file = new RevisionFile();
+        file.Raw(ObjectStream(10, [(20, "(member)")]));
+        var original = file.Table("/Size 21 /Root 1 0 R");
+        var ten = file.Position;
+        file.Raw(ObjectStream(10, [(20, "(changed)")]));
+        file.Table($"/Size 21 /Root 1 0 R /Prev {original}", rows: [(10, ten)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Objects_an_update_leaves_in_the_same_object_stream_are_not_redefined()
+    {
+        var file = new RevisionFile(objects: false);
+        file.Raw(ObjectStream(10, [(1, "<< /Type /Catalog /Pages 2 0 R >>"), (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"), (3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")]));
+        var original = file.CompressedStream(11, "/Root 1 0 R", 10, [1, 2, 3]);
+        file.Raw("5 0 obj\n(five)\nendobj\n");
+        file.CompressedStream(13, $"/Root 1 0 R /Prev {original}", 10, [1, 2, 3]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+        var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
+
+        diff.Added.Should().Equal(new PdfObjectId(5, 0));
+        diff.RewrittenUnchanged.Should().BeEmpty();
+        diff.Changed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_update_that_points_an_object_to_another_index_of_the_same_object_stream_changes_it()
+    {
+        // Object stream 10 holds two definitions of object 4; the update's cross-reference stream names the second.
+        var file = new RevisionFile(objects: false);
+        file.Raw(ObjectStream(10, [(1, "<< /Type /Catalog /Pages 2 0 R >>"), (2, "<< /Type /Pages /Kids [] /Count 0 >>"), (4, "(first)"), (4, "(second)")]));
+        var original = file.CompressedStream(11, "/Root 1 0 R", 10, [1, 2, 4]);
+        file.CompressedStream(13, $"/Root 1 0 R /Prev {original}", 10, [1, 2, 99, 4]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
+    }
+
+    [Fact]
+    public void An_update_that_names_an_object_at_its_place_under_another_generation_lists_it()
+    {
+        var file = new RevisionFile();
+        var four = file.Position;
+        file.Raw("4 0 obj\n(four)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", subsections: $"0 1\n0000000000 65535 f \n4 1\n{four:D10} 00001 n \n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Object_zero_is_never_listed()
+    {
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        var zero = file.Position;
+        file.Raw("0 0 obj\n(zero)\nendobj\n");
+        file.Table($"/Size 4 /Root 1 0 R /Prev {original}", subsections: $"0 1\n{zero:D10} 00000 n \n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[0], history.Revisions[1]).IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_revision_of_a_longer_history_is_refused_by_name()
+    {
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        var second = file.Table($"/Size 4 /Root 1 0 R /Prev {original}", rows: []);
+        using var document = PdfDocument.Open(file.Bytes);
+        file.Table($"/Size 4 /Root 1 0 R /Prev {second}", rows: []);
+        using var other = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+        var foreign = other.GetRevisions().Revisions;
+
+        FluentActions.Invoking(() => history.Compare(foreign[2], history.Revisions[1])).Should().Throw<ArgumentException>().WithParameterName("older");
+        FluentActions.Invoking(() => history.Compare(foreign[0], history.Revisions[1])).Should().Throw<ArgumentException>().WithParameterName("older");
+        FluentActions.Invoking(() => history.Compare(history.Revisions[0], foreign[2])).Should().Throw<ArgumentException>().WithParameterName("newer");
     }
 
     private static PdfRevisionDiff CompareObjectFour(string before, string after)
