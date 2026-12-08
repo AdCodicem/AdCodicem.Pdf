@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
@@ -94,6 +95,34 @@ public sealed class SignatureCoverageTests
         var cut = SignedFiles.Cover(bytes, end + 1);
 
         Single(cut, cut.Length).Coverage.Should().Be(PdfSignatureCoverage.Partial);
+        Single(cut, end + 1, cut.Length).Coverage.Should().Be(PdfSignatureCoverage.Partial, "a revision ending where the range does leaves the dictionary's end out all the same");
+    }
+
+    [Fact]
+    public void A_range_that_ends_with_its_own_dictionary_where_a_revision_ends_covers_that_revision()
+    {
+        var bytes = SignedFiles.WholeFile();
+        var (_, end) = SignedFiles.ContentsOf(bytes);
+        var dictionaryEnd = end + " >>".Length;
+        var cut = SignedFiles.Cover(bytes, dictionaryEnd);
+
+        var signature = Single(cut, dictionaryEnd, cut.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
+        signature.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_range_that_ends_far_before_a_revisions_end_reads_none_of_the_bytes_between()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, $"({new string('x', 1_000_000)})").BuildClassic(1);
+        var (_, end) = SignedFiles.ContentsOf(bytes);
+        var cut = SignedFiles.Cover(bytes, end + " >>".Length);
+        using var source = new CountingSource(cut);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        Coverage(document, new RevisionBoundaries([cut.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.Partial);
+        source.BytesRead.Should().BeLessThan(500_000, "the million bytes between the range's end and the revision's are not read");
     }
 
     [Fact]
@@ -151,6 +180,8 @@ public sealed class SignatureCoverageTests
     [InlineData("<< >>", "no array")]
     [InlineData("[]", "an empty array")]
     [InlineData("[0 0]", "a single pair of zeros")]
+    [InlineData("[0 0 0]", "three zeros, an odd count")]
+    [InlineData("[0 10 20 30 40]", "an odd count past two pairs")]
     public void A_range_that_is_not_what_the_specification_requires_is_malformed(string range, string because)
     {
         var bytes = SignedFiles.Builder()
@@ -240,8 +271,35 @@ public sealed class SignatureCoverageTests
         var bytes = SignedFiles.WholeFile();
         var (start, end) = SignedFiles.ContentsOf(bytes);
         var wrapped = SignedFiles.Patch(bytes, 0, start, end + 3, bytes.Length - end - 3);
+        var before = SignedFiles.Patch(bytes, 0, start - 3, end, bytes.Length - end);
 
         Single(wrapped, wrapped.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        Single(before, before.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed, "a gap that starts before the string is no more its /Contents");
+    }
+
+    [Theory]
+    [InlineData("an empty pair at the file's end", PdfSignatureCoverage.WholeFile)]
+    [InlineData("an empty pair before the contents", PdfSignatureCoverage.WholeFile)]
+    [InlineData("a pair repeated", PdfSignatureCoverage.Malformed)]
+    [InlineData("a negative length the next pair steps back over", PdfSignatureCoverage.Malformed)]
+    [InlineData("a range that starts past 0 and leaves out only the contents", PdfSignatureCoverage.Malformed)]
+    [InlineData("a last length one byte past the file", PdfSignatureCoverage.Malformed)]
+    public void A_range_whose_only_gap_is_its_contents_is_still_weighed_pair_by_pair(string shape, PdfSignatureCoverage coverage)
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange {SixSlot} /Contents <3082ABCD> >>").BuildClassic(1);
+        var (start, end) = SignedFiles.ContentsOf(bytes);
+        long length = bytes.Length;
+        long[] values = shape switch
+        {
+            "an empty pair at the file's end" => [0, start, end, length - end, length, 0],
+            "an empty pair before the contents" => [0, start, start, 0, end, length - end],
+            "a pair repeated" => [0, start, end, length - end, end, length - end],
+            "a negative length the next pair steps back over" => [0, start, end, -1, end - 1, length - end + 1],
+            "a range that starts past 0 and leaves out only the contents" => [1, start - 1, start, 0, end, length - end],
+            _ => [0, start, start, 0, end, length - end + 1],
+        };
+
+        Single(WriteRange(bytes, values), length).Coverage.Should().Be(coverage, shape);
     }
 
     [Fact]
@@ -430,6 +488,13 @@ public sealed class SignatureCoverageTests
     [InlineData("5 0 obj\n<< /Contents <3082", "a string the file's end cuts")]
     [InlineData("5 0 obj\n<< /N 5 6 /Contents <3082> >>\nendobj\n", "two integers that are no reference")]
     [InlineData("6 0 obj\n<< /Contents <3082> >>\nendobj\n", "another object's header")]
+    [InlineData("5 0 obj\n<< /Contents <3082> /X [\nendobj\n] >>\n", "an object's end inside the dictionary, bytes after it closing it")]
+    [InlineData("5 0 obj\n<< /Contents <3082> /X [\n6 0 obj\n] >>\n", "an object's header inside the dictionary")]
+    [InlineData("5 0 obj\n<< /Contents <3082> /X [\nstream\n] >>\n", "a stream's start inside the dictionary")]
+    [InlineData("5 0 obj\n<< /Contents <3082> /X [\nendstream\n] >>\n", "a stream's end inside the dictionary")]
+    [InlineData("5 0 obj\n<< /Contents <3082> /X [\nxref\n] >>\n", "a cross-reference table inside the dictionary")]
+    [InlineData("5 0 obj\n<< /Contents <3082> /X [\ntrailer\n] >>\n", "a trailer inside the dictionary")]
+    [InlineData("5 0 obj\n<< /Contents <3082> /X [\nstartxref\n] >>\n", "a startxref inside the dictionary")]
     public void What_is_not_this_objects_dictionary_gives_no_location(string text, string because)
     {
         var found = SignatureBytes.Locate(PdfFileSource.FromMemory(Encoding.ASCII.GetBytes(text)), 0, new Objects.PdfObjectId(5, 0), int.MaxValue);
@@ -458,6 +523,7 @@ public sealed class SignatureCoverageTests
     [InlineData("<< /A [ endobj", false, "an object's end inside a value")]
     [InlineData("<< /A 1", false, "the file's end")]
     [InlineData("<< 5 /V << >> >>", false, "a key that is no name")]
+    [InlineData("<< /A [ endobj ] /V << /Contents <3082> >> >>", false, "an object's end inside a value, bytes after it going on")]
     public void A_key_path_is_followed_among_the_holders_own_keys(string body, bool located, string because)
     {
         var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n{body}");
@@ -480,6 +546,38 @@ public sealed class SignatureCoverageTests
 
         found.Status.Should().Be(SignatureBytesStatus.Located);
         found.Contents.Length.Should().Be(10);
+    }
+
+    [Fact]
+    public void A_keyword_the_windows_edge_ends_on_the_way_to_a_direct_dictionary_is_read_whole_before_it_is_judged()
+    {
+        // The first window's edge falls right after the "endobj" of "endobjX", a keyword that ends no object.
+        static string Body(int padding) => $"4 0 obj\n<< /Pad ({new string('x', padding)}) /A endobjX /V << /Contents <3082ABCD> >> >>\nendobj\n";
+        var at = Body(0).IndexOf("endobjX", StringComparison.Ordinal) + "endobj".Length;
+        byte[] bytes = [.. Encoding.ASCII.GetBytes(Body(SignatureBytes.InitialWindow - at)), .. new byte[SignatureBytes.InitialWindow]];
+
+        var found = SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue);
+
+        found.Status.Should().Be(SignatureBytesStatus.Located);
+    }
+
+    [Fact]
+    public void A_dictionary_the_first_window_holds_whole_is_read_in_that_window_alone()
+    {
+        byte[] bytes = [.. "5 0 obj\n<< /Contents <3082> >>\nendobj\n"u8, .. new byte[8 * SignatureBytes.InitialWindow]];
+        using var source = new CountingSource(bytes);
+
+        SignatureBytes.Locate(source, 0, new Objects.PdfObjectId(5, 0), int.MaxValue).Status.Should().Be(SignatureBytesStatus.Located);
+        source.BytesRead.Should().Be(SignatureBytes.InitialWindow);
+    }
+
+    [Fact]
+    public void A_dictionary_the_files_end_cuts_within_the_bound_is_not_found_rather_than_cut()
+    {
+        var bytes = "5 0 obj\n<< /Contents <3082"u8.ToArray();
+
+        SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(5, 0), bytes.Length).Status
+            .Should().Be(SignatureBytesStatus.NotFound, "the window that reaches the bound reaches the file's end too");
     }
 
     [Fact]
@@ -531,4 +629,20 @@ public sealed class SignatureCoverageTests
 
     private static PdfSignatureCoverage Coverage(PdfDocument document, RevisionBoundaries boundaries) =>
         SignatureDescriber.Describe(document, boundaries).Should().ContainSingle().Subject.Coverage;
+
+    /// <summary>The room a range of six values takes, each ten digits wide.</summary>
+    private const string SixSlot = "[0000000000 0000000000 0000000000 0000000000 0000000000 0000000000]";
+
+    /// <summary>Writes <paramref name="values"/> into the first range slot of <paramref name="bytes"/>, padded with spaces so that every offset stays in place.</summary>
+    private static byte[] WriteRange(byte[] bytes, long[] values)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var slot = text.IndexOf("/ByteRange [", StringComparison.Ordinal) + "/ByteRange ".Length;
+        var width = text.IndexOf(']', slot) + 1 - slot;
+        var written = $"[{string.Join(' ', values.Select(value => value.ToString(CultureInfo.InvariantCulture)))}]".PadRight(width);
+        written.Length.Should().Be(width, "a written range keeps every offset in place");
+        var patched = (byte[])bytes.Clone();
+        Encoding.ASCII.GetBytes(written).CopyTo(patched, slot);
+        return patched;
+    }
 }

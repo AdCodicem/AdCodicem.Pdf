@@ -239,6 +239,15 @@ public sealed class SignatureTests
         SignatureFinder.Find(document.Catalog).Should().BeEmpty();
     }
 
+    [Fact]
+    public void A_perms_entry_no_field_names_and_that_names_no_dictionary_lists_nothing()
+    {
+        var bytes = SignedFiles.Builder("/Perms << /UR3 9 0 R >>").WithObject(9, "(text)").BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("<< /FT /Sig /T (Unsigned) >>")]
     [InlineData("<< /FT /Sig /V (text) >>")]
@@ -392,6 +401,50 @@ public sealed class SignatureTests
         new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("ab")), new FieldNameLink(new PdfString(Encoding.ASCII.GetBytes("c")), null))
             .Weight.Should().Be(4, "two strings and the period between them");
         new FieldNameLink(null, null).Weight.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void A_name_whose_strings_take_exactly_what_one_object_may_is_kept(int under, bool kept)
+    {
+        var text = new string('n', 4000);
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [6 0 R] >>", "<< /Parent 8 0 R /FT /Sig /T 7 0 R /V 5 0 R >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /T 7 0 R /Kids [8 0 R] >>")
+            .WithObject(7, $"({text})")
+            .WithObject(8, "<< /Parent 6 0 R /T 7 0 R /Kids [4 0 R] >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 12_002 - under } });
+
+        var name = document.GetSignatures().Should().ContainSingle().Which.FieldName;
+
+        if (kept)
+        {
+            name.Should().Be($"{text}.{text}.{text}", "three strings of 4,000 bytes and two periods take 12,002 bytes, what one object may");
+        }
+        else
+        {
+            name.Should().BeNull("the name takes one byte more than one object may");
+        }
+    }
+
+    [Fact]
+    public void A_listing_a_walks_guard_cut_is_returned_but_not_kept()
+    {
+        // Fields 20 to 27 lie in turn in object streams 10 and 11, which a walk decodes again past a guard of one pass: the
+        // first listing reads some of them as null, and lacks their signatures. It is not kept: the next one reads them all.
+        (int, string)[] members = [.. Enumerable.Range(20, 8).Select(number => (number, $"<< /FT /Sig /T (f{number}) /V << /Type /Sig >> >>"))];
+        var fields = string.Join(' ', Enumerable.Range(20, 8).Select(number => $"{number} 0 R"));
+        var file = SaveTests.Alternating(members, SaveTests.Catalog($"/AcroForm << /Fields [{fields}] >>"), "/Root 1 0 R");
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+
+        var first = document.GetSignatures();
+        var second = document.GetSignatures();
+
+        first.Count.Should().BeLessThan(8);
+        second.Should().NotBeSameAs(first);
+        second.Select(signature => signature.FieldName).Should().Equal(Enumerable.Range(20, 8).Select(number => $"f{number}"));
     }
 
     [Fact]
