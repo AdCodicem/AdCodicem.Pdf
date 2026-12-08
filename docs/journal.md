@@ -7,6 +7,33 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — The change set and the signature search after M03's review ([#667])
+
+- **Delivered.** Five review findings, one pull request ([#675]):
+  - R-24: `SetInfo` replaces the object `/Info` names only when it has no other object's shape — a name `/Type`, a
+    dictionary `/Parent`, array `/Kids`, or the catalog —, and otherwise adds a new information dictionary, the object
+    left as it is.
+  - R-26: a named-number scan that `MaxObjectStreamDecodePasses` cut gives no number, whatever `ThrowOnLimit` says
+    (`NamedNumbers.CutBy`), keeps nothing and reports nothing, as a save refuses at a cut. `AddObject` keeps its next
+    number only once one is given, which the test for it found.
+  - R-33: the numbers left out past the window are kept one by one, sorted, up to `MaxIndexEntries`, the least: new
+    numbers skip each and give the numbers between. Past the bound they skip whole, said in the warning: an internal
+    bound drawn from the guard (ADR 34).
+  - R-37: the trailer's read-only refusal names `SetInfo`.
+  - R-23: a `/ByteRange` of integers, an even count of four or more, is a signature; ADR 60 amended under the
+    maintainer's standing instruction.
+- **Decided.** Keeping each number left out, the issue's preference, over a rescan per window: rescans cost a file
+  read each, and a dense hostile file would cost one per thousand names. A cut scan is not cached, as one a guard threw
+  out of is not.
+- **Review** (ADR 54): round 1, three reviewers. One major from the real-damage lens: ten Acrobat PDFMaker and
+  Distiller files of the corpus write a custom `/Type (…)` text into `/Info`, which the first rule treated as another
+  object; fixed by counting a name only, held on two of them. Round 2 over the fix: no blocker, no major. Minors that
+  would change behavior filed under M23: [#676] (the shape rule, not reachability) and [#677] (a free entry defined at a
+  huge number still exhausts `AddObject`). Texts fixed in the final pass.
+- **Mutation** (ADR 53): 59 mutants over the defenses; 39 killed, 2 stillborn, 6 killed by four tests added for them, 12
+  equivalent, each checked by a second agent.
+- **Proved.** `NamedNumberBoundTests`, `ChangeSetTests`, `SaveTests`; the unit suite green, 15,377 tests.
+
 ## 2026-12-07 — M03's adversarial review ([#609])
 
 A session that worked on none of M03 reviewed it under `docs/milestone-review.md`, over `4e07bd8^`..`c4bc77f` (23 commits,
@@ -3487,6 +3514,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#665]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/665
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
 [#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
+[#675]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/675
+[#676]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/676
+[#677]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/677
 [#668]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/668
 [#669]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/669
 [#670]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/670

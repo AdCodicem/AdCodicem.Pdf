@@ -364,6 +364,50 @@ public sealed class NamedNumberBoundTests
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(51);
     }
 
+    [Fact]
+    public void The_highest_int_the_file_names_is_never_given_when_new_numbers_reach_it()
+    {
+        // The last number a new object can take is kept among the numbers left out and skipped, which leaves none to give.
+        using var document = PdfDocument.Open(Huge("object"));
+        document.SetObject(new PdfObjectId(int.MaxValue - 1), PdfNull.Instance);
+
+        FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void Past_the_limit_on_the_numbers_kept_a_single_number_beyond_the_last_kept_is_skipped()
+    {
+        // Twenty-one numbers left out, 26 to 46: the twenty least are kept, and 46, the last and highest, is skipped alone.
+        var names = string.Join(' ', Enumerable.Range(26, 21).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        using var document = PdfDocument.Open(Small(extra: $"[{names}]"), Limited(20));
+
+        Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 47, 48]);
+    }
+
+    [Fact]
+    public void A_number_left_out_past_the_highest_int_takes_no_room_among_the_numbers_kept()
+    {
+        // /Size 2147483649 names 2147483648, which no new object can take: the twenty numbers below it, 26 to 45, are all kept
+        // one by one, and no number past them is skipped.
+        var names = string.Join(' ', Enumerable.Range(26, 20).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        var text = Text(Small(extra: $"[{names}]")).Replace("/Size 6", "/Size 2147483649", StringComparison.Ordinal);
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text), Limited(20));
+
+        Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 46, 47]);
+        Report(document.Diagnostics).Message.Should().NotContain("past the last kept");
+    }
+
+    [Fact]
+    public void A_number_left_out_that_comes_once_the_room_is_full_of_as_many_as_the_limit_is_still_kept()
+    {
+        // Seventeen numbers left out under a limit of sixteen, the least last: the room fills with the sixteen first, and 26 still
+        // takes the place of 42, which is skipped past the last kept, 41.
+        var names = string.Join(' ', Enumerable.Range(26, 17).Reverse().Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        using var document = PdfDocument.Open(Small(extra: $"[{names}]"), Limited(16));
+
+        Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 43, 44]);
+    }
+
     [Theory]
     [InlineData(5, 100, 600, 105)]
     [InlineData(5, 100, 300, 100)]

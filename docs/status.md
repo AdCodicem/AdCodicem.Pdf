@@ -131,6 +131,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   touching a public API: ADR 34 and ADR 61 amended, ADR 60's amendment carried by [#667]. The last `Remote corpus` run
   recorded, 223, predates [#653], [#662] and [#665]; the eight remote failures #662's entry names were fixed by [#665], and
   the closing records a run at the head of `main`.
+  [#667] is done, reviewed, in [#675]: `SetInfo` leaves an object of another shape that a damaged `/Info` names — a name
+  `/Type`, a dictionary `/Parent`, array `/Kids`, or the catalog — and adds a new information dictionary, a text `/Type`
+  (Acrobat's custom property) not counting; a named-number scan the `MaxObjectStreamDecodePasses` guard cut gives no
+  number, whatever `ThrowOnLimit` says, keeps nothing and reports nothing; numbers named past the window are kept one by
+  one, up to `MaxIndexEntries`, so that new numbers skip each and give the numbers between; the trailer's read-only
+  refusal names `SetInfo`; a `/ByteRange` of any even count of four integers or more is a signature (ADR 60 amended). It
+  filed [#676] and [#677] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1767,6 +1774,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#665]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/665
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
 [#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
+[#675]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/675
+[#676]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/676
+[#677]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/677
 [#668]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/668
 [#669]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/669
 [#670]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/670
