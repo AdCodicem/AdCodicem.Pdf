@@ -6,7 +6,7 @@ using AdCodicem.Pdf.Validation;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// Every document not encrypted, rewritten in full and read back: sound, the same pages, the
+/// Every document not encrypted whose catalog a reader recovers, rewritten in full and read back: sound, the same pages, the
 /// same object graph, and the same bytes from one save to the next (M03, slice 3) — with the cross-reference section
 /// <see cref="PdfCrossReferenceFormat.Auto"/> chooses and with the other, a stream with object streams or a table without
 /// (slice 4).

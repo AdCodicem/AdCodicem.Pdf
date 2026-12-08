@@ -11,10 +11,10 @@ using AdCodicem.Pdf.Validation;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// Every document not encrypted, saved as an incremental update (M03, slice 6): an empty change
-/// set writes the file as it is, an edit leaves the file a byte-identical prefix of the output, which reopens without repair
-/// and reads the edit; the signed documents keep every signature over the bytes it covered; and the update shapes the
-/// acceptance conditions name get a section of their newest's kind, whose <c>/Prev</c> lands on it.
+/// Every document not encrypted, saved as an incremental update (M03, slice 6): an empty change set writes the file as it
+/// is, an edit leaves the file a byte-identical prefix of the output, which reopens without repair and reads the edit; the
+/// signed documents keep every signature over the bytes it covered; and the update shapes the acceptance conditions name get
+/// a section of their newest's kind, whose <c>/Prev</c> lands on it.
 /// </summary>
 public sealed class CorpusIncrementalTests
 {
