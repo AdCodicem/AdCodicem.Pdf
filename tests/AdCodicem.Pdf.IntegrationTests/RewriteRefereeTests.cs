@@ -124,10 +124,11 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// <param name="written">The output, a file of the output directory.</param>
     /// <param name="how">What the save did, for the messages: <c>rewritten</c>, <c>rewritten in 2.0</c>, <c>updated</c>.</param>
     /// <param name="keepsTheOriginalsBytes">
-    /// Whether the output keeps the original's bytes, as an update does: a fault poppler finds in them — a table or a trailer
-    /// it repaired, a stream's lying length — it finds again in the output, as often as its reading of the revision makes it
-    /// meet them, which is no fault of what was appended. Each fault it names at an offset must lie in those bytes, and one
-    /// at none must be one it named in the original, unless it reconstructed the original.
+    /// Whether the output keeps the original's bytes, as an update does: a fault poppler finds in them — a stream's lying
+    /// length, an entry it cannot parse — it finds again in the output, as often and in the words its reading of the
+    /// revision makes it, and a stream that runs to the end of the file runs into the bytes appended. So an original
+    /// poppler read with no repair is held to an update read with none; one it repaired, to no structural repair where it
+    /// made none.
     /// </param>
     internal static async Task PopplerReadsAsItReadsTheOriginalAsync(RefereeContainer referee, string file, string written, string how, bool keepsTheOriginalsBytes = false)
     {
@@ -184,32 +185,17 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     {
         var said = string.Join('\n', rewrite.Repairs);
 
-        if (originalLength is not { } kept)
+        if (originalLength is null)
         {
             rewrite.Repairs.Count.Should().BeLessThanOrEqualTo(original.Repairs.Count, $"{reads} with no more repair than the original:\n{said}");
         }
-        else
+        else if (original.Repairs.Count == 0)
         {
-            foreach (var line in rewrite.Repairs)
-            {
-                var at = FaultOffset().Match(line);
-
-                if (at.Success)
-                {
-                    long.Parse(at.Groups[1].Value, CultureInfo.InvariantCulture).Should().BeLessThan(kept, $"{reads} with a fault only in the bytes it kept:\n{line}");
-                }
-                else if (!RefereeRepairs.PopplerReconstructed(original.Repairs))
-                {
-                    // Of an original poppler reconstructed, it reads the update's chain instead of its recovery: a reference
-                    // the recovery could not resolve, it may now call invalid.
-                    original.Repairs.Should().Contain(line, $"{reads} with no fault the original did not have");
-                }
-            }
-
-            if (original.Repairs.Any(line => StructuralRepair().IsMatch(line)))
-            {
-                return;
-            }
+            rewrite.Repairs.Should().BeEmpty($"{reads} with nothing to repair, as in the original:\n{said}");
+        }
+        else if (original.Repairs.Any(line => StructuralRepair().IsMatch(line)))
+        {
+            return;
         }
 
         rewrite.Repairs.Where(line => StructuralRepair().IsMatch(line.Replace(path, "the file", StringComparison.Ordinal))).Should().BeEmpty($"{reads} with nothing to repair in its table or trailer");
@@ -238,10 +224,6 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// content as it is.</summary>
     [GeneratedRegex("xref(?! entry)|reconstruct|repair|startxref|trailer", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex StructuralRepair();
-
-    /// <summary>The byte offset poppler gives a fault at, as in <c>Syntax Error (35961): ...</c>.</summary>
-    [GeneratedRegex(@"^Syntax (?:Error|Warning) \((\d+)\)", RegexOptions.CultureInvariant)]
-    private static partial Regex FaultOffset();
 
     [GeneratedRegex(@"PDF version:\s+(\S+)", RegexOptions.CultureInvariant)]
     private static partial Regex VersionLine();
