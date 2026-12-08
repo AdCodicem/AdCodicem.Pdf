@@ -239,8 +239,9 @@ anchor or any cryptography:
   why. A difference in revision numbers is computed by the script from pyHanko's sections and the file's linearization
   dictionary, for one reason only: pyHanko counts a linearized file's first-page section as a revision of its own, where
   the library, after ISO 32000-1 Annex F, counts it with the main section it names. A signature's disagreement can also
-  record where pyHanko's answer is a limit of the referee rather than a verdict — the signed variants below. `ExpectedRevisions` and `ExpectedRevision` in the test-side model give the library's
-  number either way.
+  record where pyHanko's answer is a limit of the referee rather than a verdict — the signed variants below. `ExpectedRevisions`, `ExpectedRevision` and `ExpectedModificationLevel` in the
+  test-side model give the library's answer either way — null where a disagreement says the signature closes no revision
+  or leaves nothing to compare.
 
 **The signed variants (M04)** live under `documents/signed/`, each a recorded transformation of `build_corpus.py` that its
 `derivedFrom` names: the signed twin of our contract, approved; certifications followed by changes — at P=2 a field

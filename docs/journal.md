@@ -25,7 +25,12 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   annotations and calls both comments suspicious: `REFEREE_LIMITS` records `ANNOTATIONS` as the library's level, a
   signature `disagreement` that may now carry a level.
 - **Findings**: three fixtures carry `file.size-wrong` — pyHanko's writer leaves `/Size` one high when an update defines
-  no new object — read from qpdf's own warning.
+  no new object — read from qpdf's own warning; the shadow variants `page-tree.page-orphaned`, by construction.
+- **Review** (ADR 54): round 1 found two majors — the crafted signatures' revision and level read as the library's
+  answer, and a wrapping unlike the published one — fixed: `REFEREE_LIMITS` records `closesNone` and `notAnalyzed`
+  beside pyHanko's answer, and the `/ByteRange` is rewritten in place (Mladenov et al. 2019). Round 2 found none.
+- **Debt**: [#720] — `NotAnalyzed` for a coverage that closes no revision, which the fixtures expect and the milestone
+  does not list yet (slice 7).
 
 ## 2026-12-08 — pyHanko's expectations in the manifest ([#694])
 
@@ -3800,3 +3805,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
 [#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
 [#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
+[#720]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/720

@@ -1206,7 +1206,7 @@
             "disagreement": {
               "closesNone": true,
               "notAnalyzed": true,
-              "reason": "pyHanko's revision is the last that defines the signature's dictionary, and its SUSPICIOUS refuses a nonstandard coverage rather than judges a change; the coverage is malformed, a /ByteRange of zeros, which closes no revision and leaves nothing to compare"
+              "reason": "pyHanko's revision is the last that defines the signature's dictionary, and its SUSPICIOUS refuses a nonstandard coverage rather than judges a change; the coverage is a placeholder, a /ByteRange of zeros, which closes no revision and leaves nothing to compare"
             }
           }
         ]

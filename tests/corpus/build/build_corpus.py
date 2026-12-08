@@ -636,7 +636,7 @@ def contract_with_fields(contract: Path, shadow: bool = False) -> bytes:
         if fonts is None:
             resources.Font = pikepdf.Dictionary()
             fonts = resources.Font
-        # The page's own Helvetica, apart from the form's: what the font replacement redefines draws the page alone.
+        # The page's own Helvetica, apart from the form's: what the font replacement redefines draws no widget.
         fonts.AdHelv = pdf.make_indirect(pikepdf.Dictionary(
             Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
             Encoding=pikepdf.Name.WinAnsiEncoding))
@@ -1085,7 +1085,7 @@ REFEREE_LIMITS = {
          "reason": COVERAGE_UNJUDGED.format(coverage="partial, its gap holding more than its /Contents")},
     (SIGNED_PREFIX + "pyhanko-contract-universal-signature-forgery.pdf", "Signature1"):
         {"closesNone": True, "notAnalyzed": True,
-         "reason": COVERAGE_UNJUDGED.format(coverage="malformed, a /ByteRange of zeros")},
+         "reason": COVERAGE_UNJUDGED.format(coverage="a placeholder, a /ByteRange of zeros")},
     (SIGNED_PREFIX + "pyhanko-contract-signature-in-object-stream.pdf", "Signature1"):
         {"closesNone": True, "notAnalyzed": True,
          "reason": COVERAGE_UNJUDGED.format(coverage="malformed, its dictionary lying in an object stream")},
