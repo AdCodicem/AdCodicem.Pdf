@@ -22,12 +22,13 @@ internal static class RevisionComparer
     /// <summary>Compares <paramref name="older"/> with <paramref name="newer"/> under <paramref name="monitor"/>.</summary>
     public static PdfRevisionDiff Compare(PdfRevision older, PdfRevision newer, ref OperationMonitor monitor)
     {
+        var document = older.Document;
         using var olderView = older.Open();
         using var newerView = newer.Open();
         var olderIndex = olderView.Reader.Index;
         var newerIndex = newerView.Reader.Index;
         var redefined = new List<int>();
-        var freed = new List<PdfObjectId>();
+        var released = new List<int>();
 
         foreach (var (number, entry) in newerIndex)
         {
@@ -42,7 +43,7 @@ internal static class RevisionComparer
             {
                 if (had)
                 {
-                    freed.Add(new PdfObjectId(number, before.Generation));
+                    released.Add(number);
                 }
 
                 continue;
@@ -63,7 +64,10 @@ internal static class RevisionComparer
         }
 
         redefined.Sort();
-        monitor.Start(PdfProgressStage.Comparing, redefined.Count);
+        released.Sort();
+        var total = redefined.Count + released.Count;
+        monitor.Start(PdfProgressStage.Comparing, total);
+        var freed = new List<PdfObjectId>();
         var added = new List<PdfObjectId>();
         var changed = new List<PdfObjectId>();
         var unchanged = new List<PdfObjectId>();
@@ -75,21 +79,22 @@ internal static class RevisionComparer
             _ = newerIndex.TryGet(number, out var entry);
             var id = new PdfObjectId(number, entry.Generation);
             var value = newerView.GetObject(number);
+            var had = olderIndex.TryGet(number, out var before) && before.Kind != XRefEntryKind.Free;
+            var previous = had ? olderView.GetObject(number) : null;
 
+            // A container is compared by what it holds: one the newer revision puts in an object's place frees that object,
+            // and an object put in a container's place is added.
             if (IsContainer(value))
             {
+                if (previous is not null && !IsContainer(previous))
+                {
+                    freed.Add(new PdfObjectId(number, before.Generation));
+                }
+
                 continue;
             }
 
-            if (!olderIndex.TryGet(number, out var before) || before.Kind == XRefEntryKind.Free)
-            {
-                added.Add(id);
-                continue;
-            }
-
-            var previous = olderView.GetObject(number);
-
-            if (IsContainer(previous))
+            if (previous is null || IsContainer(previous))
             {
                 added.Add(id);
                 continue;
@@ -99,8 +104,25 @@ internal static class RevisionComparer
             (comparison == PdfObjectComparison.Different ? changed : unchanged).Add(id);
         }
 
-        monitor.End(redefined.Count);
+        for (var done = 0; done < released.Count; done++)
+        {
+            monitor.Advance(redefined.Count + done);
+            var number = released[done];
+            _ = olderIndex.TryGet(number, out var before);
+
+            if (!IsContainer(olderView.GetObject(number)))
+            {
+                freed.Add(new PdfObjectId(number, before.Generation));
+            }
+        }
+
+        monitor.End(total);
         freed.Sort(static (a, b) => a.Number.CompareTo(b.Number));
+
+        // A guard the views reached is reported where the document records its reading, under its own code: a comparison
+        // it cut is the guard's, whose report names the limit that lifts it.
+        ReportLimits(olderView, document);
+        ReportLimits(newerView, document);
         return new PdfRevisionDiff(added.AsReadOnly(), changed.AsReadOnly(), unchanged.AsReadOnly(), freed.AsReadOnly());
     }
 
@@ -126,6 +148,18 @@ internal static class RevisionComparer
             olderIndex.TryGet(before.ObjectStreamNumber, out var olderStream) && newerIndex.TryGet(entry.ObjectStreamNumber, out var newerStream) &&
             olderStream.Kind == XRefEntryKind.Regular && newerStream.Kind == XRefEntryKind.Regular &&
             olderReader.PositionOf(olderStream) == newerReader.PositionOf(newerStream);
+    }
+
+    /// <summary>Records in <paramref name="document"/>'s diagnostics the guards <paramref name="view"/> reached that it does not hold already.</summary>
+    private static void ReportLimits(PdfDocument view, PdfDocument document)
+    {
+        foreach (var report in view.Diagnostics)
+        {
+            if (report.Code.StartsWith("limit.", StringComparison.Ordinal) && !document.Diagnostics.Contains(report))
+            {
+                document.Diagnostics.Record(report.Severity, report.Code, report.Message, report.Position);
+            }
+        }
     }
 
     /// <summary>

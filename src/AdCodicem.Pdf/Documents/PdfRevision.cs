@@ -37,6 +37,9 @@ public sealed class PdfRevision
         Trailer = trailer;
     }
 
+    /// <summary>Gets the document the revision is one of.</summary>
+    internal PdfDocument Document => _document;
+
     /// <summary>Gets the revision's place in the history, counted from 0, the original file's.</summary>
     public int Index { get; }
 

@@ -21,7 +21,12 @@ public sealed class PdfRevisionDiff
         Freed = freed;
     }
 
-    /// <summary>Gets the objects the newer revision defines and the older does not, under the newer one's identifiers.</summary>
+    /// <summary>
+    /// Gets the objects a revision after the older one defines where the older revision defines none — or a container, an
+    /// object stream or a cross-reference stream —, under the newer one's identifiers. An object the older revision's own
+    /// index does not name but whose bytes lie inside it — Word's revision whose cross-reference stream only the next
+    /// revision names — was written by the older revision, and is not added.
+    /// </summary>
     public IReadOnlyList<PdfObjectId> Added { get; }
 
     /// <summary>
@@ -36,7 +41,10 @@ public sealed class PdfRevisionDiff
     /// </summary>
     public IReadOnlyList<PdfObjectId> RewrittenUnchanged { get; }
 
-    /// <summary>Gets the objects the older revision defines and the newer one frees, under the older one's identifiers.</summary>
+    /// <summary>
+    /// Gets the objects the older revision defines and the newer one frees, or replaces with a container, under the older
+    /// one's identifiers.
+    /// </summary>
     public IReadOnlyList<PdfObjectId> Freed { get; }
 
     /// <summary>Gets a value indicating whether nothing differs: no object added, changed or freed.</summary>

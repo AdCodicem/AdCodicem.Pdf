@@ -41,8 +41,8 @@ public sealed class PdfRevisionHistory
     /// <param name="older">The earlier revision.</param>
     /// <param name="newer">A later revision of the same history.</param>
     /// <param name="progress">
-    /// Where the comparison reports its progress, under <see cref="PdfProgressStage.Comparing"/>, one unit an object a
-    /// revision after <paramref name="older"/> up to <paramref name="newer"/> defined; null for nowhere.
+    /// Where the comparison reports its progress, under <see cref="PdfProgressStage.Comparing"/>, one unit an object number
+    /// whose entry differs between the two revisions' indexes; null for nowhere.
     /// </param>
     /// <param name="cancellationToken">Cancels the comparison, checked before each object.</param>
     /// <returns>The objects added, changed, rewritten unchanged and freed, computed anew by each call.</returns>
@@ -50,7 +50,9 @@ public sealed class PdfRevisionHistory
     /// Both revisions are opened as their views (<see cref="PdfRevision.Open"/>), and only the objects whose entries differ
     /// between their indexes are read and compared: memory follows those objects and the two indexes. A redefined object
     /// is compared in depth, references by identifier, a stream by its dictionary and encoded bytes, and, where only those
-    /// bytes differ, by its decoded bytes under the document's limits.
+    /// bytes differ, by its decoded bytes under the document's limits; a stream whose data one of those limits cut is changed.
+    /// What the views report of their reading is their own and is not kept, but for a guard they reached, recorded in the
+    /// document's <see cref="PdfDocument.Diagnostics"/> under its own code.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="older"/> or <paramref name="newer"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -63,6 +65,7 @@ public sealed class PdfRevisionHistory
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// Reading or decoding an object reached one of the document's reader limits, and the document was opened to throw on one.
     /// </exception>
+    /// <exception cref="Diagnostics.PdfFormatException">No PDF object could be found in either revision's bytes.</exception>
     public PdfRevisionDiff Compare(
         PdfRevision older, PdfRevision newer, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
     {

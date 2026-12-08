@@ -54,7 +54,17 @@ internal static class PdfObjectComparer
             return PdfObjectComparison.Different;
         }
 
-        if (older.GetRawBytes().Span.SequenceEqual(newer.GetRawBytes().Span))
+        var olderRaw = older.GetRawBytes();
+        var newerRaw = newer.GetRawBytes();
+
+        // Data a guard cut — which reading it tells — is known in part: the bytes past the cut may differ, so the two are not
+        // vouched the same.
+        if (older.Data.CutByGuard || newer.Data.CutByGuard)
+        {
+            return PdfObjectComparison.Different;
+        }
+
+        if (olderRaw.Span.SequenceEqual(newerRaw.Span))
         {
             return PdfObjectComparison.Identical;
         }

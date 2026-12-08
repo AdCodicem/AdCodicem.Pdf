@@ -32,6 +32,6 @@ public enum PdfProgressStage
     /// </summary>
     Enumerating,
 
-    /// <summary>Comparing two revisions of a document, one unit an object a revision between them defined, out of those.</summary>
+    /// <summary>Comparing two revisions of a document, one unit an object number whose entry differs between them, out of those.</summary>
     Comparing,
 }
