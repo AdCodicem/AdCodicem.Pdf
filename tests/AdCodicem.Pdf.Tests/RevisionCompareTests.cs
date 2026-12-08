@@ -133,6 +133,29 @@ public sealed class RevisionCompareTests
     }
 
     [Fact]
+    public void An_object_two_views_place_apart_until_they_read_it_is_no_redefinition()
+    {
+        // The original's rows place each object a byte past its header: the older view, opening, reads and finds the catalog,
+        // which the newer view, whose /Root names a new catalog, never reads. One object at one place is not rewritten.
+        var file = new RevisionFile();
+        var text = Encoding.Latin1.GetString(file.Bytes);
+        var original = file.Table(
+            "/Size 4 /Root 1 0 R",
+            rows: [(1, text.IndexOf("1 0 obj", StringComparison.Ordinal) + 1), (2, text.IndexOf("2 0 obj", StringComparison.Ordinal) + 1), (3, text.IndexOf("3 0 obj", StringComparison.Ordinal) + 1)]);
+        var five = file.Position;
+        file.Raw("5 0 obj\n<< /Type /Catalog /Pages 2 0 R /Lang (fr) >>\nendobj\n");
+        file.Table($"/Size 6 /Root 5 0 R /Prev {original}", rows: [(5, five)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+        var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
+
+        diff.Added.Should().Equal(new PdfObjectId(5, 0));
+        diff.RewrittenUnchanged.Should().BeEmpty();
+        diff.Changed.Should().BeEmpty();
+    }
+
+    [Fact]
     public void A_literal_and_a_hexadecimal_string_of_the_same_bytes_are_the_same_string()
     {
         var diff = CompareObjectFour("(a)", "<61>");
@@ -327,7 +350,9 @@ public sealed class RevisionCompareTests
         var reports = new List<PdfProgress>();
         history.Compare(history.Revisions[0], history.Revisions[1], new SynchronousProgress(reports.Add));
 
-        reports[0].Should().Be(new PdfProgress(PdfProgressStage.Comparing, 0, 2));
+        // Opening the two views reports their indexing, under the comparison's token and reporter, before the comparison.
+        reports.Should().Contain(report => report.Stage == PdfProgressStage.Indexing);
+        reports.First(report => report.Stage == PdfProgressStage.Comparing).Should().Be(new PdfProgress(PdfProgressStage.Comparing, 0, 2));
         reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Comparing, 2, 2));
 
         for (var cancelAt = 1L; cancelAt <= 3; cancelAt++)

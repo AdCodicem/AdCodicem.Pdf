@@ -23,8 +23,8 @@ internal static class RevisionComparer
     public static PdfRevisionDiff Compare(PdfRevision older, PdfRevision newer, ref OperationMonitor monitor)
     {
         var document = older.Document;
-        using var olderView = older.Open();
-        using var newerView = newer.Open();
+        using var olderView = older.OpenUnder(monitor);
+        using var newerView = newer.OpenUnder(monitor);
         var olderIndex = olderView.Reader.Index;
         var newerIndex = newerView.Reader.Index;
         var redefined = new List<int>();
@@ -97,6 +97,15 @@ internal static class RevisionComparer
             if (previous is null || IsContainer(previous))
             {
                 added.Add(id);
+                continue;
+            }
+
+            // Each view recovers its own index: a row off by a few bytes in one, found where the object is in the other, or a
+            // rebuild in one alone, places one object at two offsets until it is read. Read, each entry gives where its header
+            // was found: the same place is no redefinition.
+            if (olderIndex.TryGet(number, out var olderRead) && newerIndex.TryGet(number, out var newerRead) &&
+                SamePlace(olderView.Reader, olderIndex, olderRead, newerView.Reader, newerIndex, newerRead))
+            {
                 continue;
             }
 
