@@ -217,6 +217,16 @@ def rewrite(source, destination):
     return {"written": destination}
 
 
+def revision(path):
+    """A revision's copy as qpdf opens it on its own: its pages, the numbers its index holds in use, what qpdf repaired."""
+    pdf, said = open_saying(path)
+    with pdf:
+        numbers = sorted(
+            {number for (number, _), entry in pdf.get_xref_table().items() if entry.type in (1, 2) and number > 0}
+        )
+        return {"pages": len(pdf.pages), "objects": numbers, "warnings": said + pdf.get_warnings()}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
@@ -227,6 +237,8 @@ def main(arguments):
         answer = describe(arguments[1])
     elif command == "object":
         answer = object_value(arguments[1], int(arguments[2]), int(arguments[3]))
+    elif command == "revision":
+        answer = revision(arguments[1])
     elif command == "rewrite":
         answer = rewrite(arguments[1], arguments[2])
     else:
