@@ -486,8 +486,6 @@ def eof_coverage(reader, data: bytes, byte_range: list[int], contents: bytes | N
             or re.fullmatch(rb"[0-9A-Fa-f]*", gap[1:-1]) is None or bytes.fromhex(gap[1:-1].decode()) != contents):
         return "UNCLEAR", None
     covered = second_start + second_length
-    if covered > len(data):
-        return "UNCLEAR", None
 
     reached = None
     try:
@@ -500,7 +498,8 @@ def eof_coverage(reader, data: bytes, byte_range: list[int], contents: bytes | N
     except Exception:  # no %%EOF and startxref where the range ends: pyHanko reads no revision there either
         reached = None
     if covered == len(data):
-        return "ENTIRE_FILE", revision if revision is not None else reached
+        # A range over the whole file closes its last revision, whether or not pyHanko can read a startxref there.
+        return "ENTIRE_FILE", revision if revision is not None else reader.xrefs.total_revisions - 1
     if reached is None or (revision is not None and reached != revision):
         return "CONTIGUOUS_BLOCK_FROM_START", None
     for index in range(reached + 1):
@@ -594,22 +593,21 @@ def referee_signature(reader, fq_name: str, field, groups: list[int], reasons: l
 
 def referee_usage_rights(reader, data: bytes, key: str, groups: list[int], reasons: list[str]) -> dict:
     """
-    A usage-rights signature, which pyHanko does not enumerate: its coverage taken from the file's %%EOF positions, its
-    revision from pyHanko's index, and pyHanko's difference analysis run from that revision when later ones follow.
+    A usage-rights signature, which pyHanko does not enumerate: its coverage decided from the file's own %%EOF and
+    startxref as pyHanko decides a signature's (eof_coverage), its revision by pyHanko's rule or, held directly, by its
+    byte range, and pyHanko's difference analysis run from that revision when later ones follow.
     """
     from pyhanko.pdf_utils import generic
     from pyhanko.sign.diff_analysis import DEFAULT_DIFF_POLICY
     from pyhanko.sign.validation.pdf_embedded import extract_contents
 
-    # The revision is pyHanko's signed_revision rule applied to the nearest object of its own: the signature
-    # dictionary, or, where LiveCycle and Acrobat hold it directly, /Perms, or else the catalog that holds them.
-    perms = reader.root.raw_get("/Perms")
-    raw = perms.get_object().raw_get(key)
-    holder = next((candidate for candidate in (raw, perms, reader.trailer.raw_get("/Root"))
-                   if isinstance(candidate, generic.IndirectObject)), None)
+    raw = reader.root["/Perms"].get_object().raw_get(key)
     item: dict = {"field": None, "kind": "usage-rights", "permsKey": key[1:], "referee": "eof-positions"}
-    if holder is not None:
-        item["revision"] = reader.xrefs.get_last_change(holder.reference)
+    # An indirect dictionary closes the revision pyHanko's signed_revision rule gives it. One held directly, as
+    # LiveCycle and Acrobat write usage rights, closes the revision its byte range ends: an object that holds it, the
+    # catalog first, is rewritten by many a later update.
+    if isinstance(raw, generic.IndirectObject):
+        item["revision"] = reader.xrefs.get_last_change(raw.reference)
     value = raw.get_object()
     byte_range = integers(value.raw_get("/ByteRange")) if "/ByteRange" in value else None
     if byte_range is None:
@@ -621,7 +619,9 @@ def referee_usage_rights(reader, data: bytes, key: str, groups: list[int], reaso
         contents = extract_contents(value)  # as pyHanko reads a signature's /Contents, never decrypted
     except Exception:
         contents = None
-    item["coverage"], _ = eof_coverage(reader, data, byte_range, contents, item.get("revision"))
+    item["coverage"], reached = eof_coverage(reader, data, byte_range, contents, item.get("revision"))
+    if "revision" not in item and reached is not None:
+        item["revision"] = reached
     if item["coverage"] == "ENTIRE_FILE":
         item["modificationLevel"] = "NONE"
     elif item["coverage"] == "ENTIRE_REVISION" and "revision" in item:
@@ -652,7 +652,7 @@ def referee_signatures(path: Path, password: str | None) -> dict:
     its field, the revision it closes (signed_revision), its coverage (evaluate_signature_coverage()) and the
     modification level of what follows (evaluate_modifications() under the default policy) — none of which needs a trust
     anchor or our reader. Usage rights, which pyHanko does not enumerate, are added from /Perms with their coverage taken
-    from the file's %%EOF positions. Where the library's revisions differ from pyHanko's, the disagreement and its reason
+    from the file's own %%EOF and startxref. Where the library's revisions differ from pyHanko's, the disagreement and its reason
     are recorded beside pyHanko's value.
     """
     import logging

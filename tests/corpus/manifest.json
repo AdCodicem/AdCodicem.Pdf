@@ -1133,7 +1133,6 @@
             "kind": "usage-rights",
             "permsKey": "UR3",
             "referee": "eof-positions",
-            "revision": 1,
             "byteRange": [
               0,
               1465,
@@ -1141,6 +1140,7 @@
               278384
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 1,
             "modificationLevel": "NONE",
             "disagreement": {
               "revision": 0,
@@ -1384,7 +1384,6 @@
             "kind": "usage-rights",
             "permsKey": "UR3",
             "referee": "eof-positions",
-            "revision": 1,
             "byteRange": [
               0,
               1285,
@@ -1392,6 +1391,7 @@
               57695
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 1,
             "modificationLevel": "NONE",
             "disagreement": {
               "revision": 0,
@@ -3339,7 +3339,6 @@
             "kind": "usage-rights",
             "permsKey": "UR3",
             "referee": "eof-positions",
-            "revision": 1,
             "byteRange": [
               0,
               1354,
@@ -3347,6 +3346,7 @@
               139863
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 1,
             "modificationLevel": "NONE",
             "disagreement": {
               "revision": 0,
@@ -4217,7 +4217,6 @@
             "kind": "usage-rights",
             "permsKey": "UR3",
             "referee": "eof-positions",
-            "revision": 3,
             "byteRange": [
               0,
               210975,
@@ -4225,6 +4224,7 @@
               5341
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 3,
             "modificationLevel": "NONE",
             "disagreement": {
               "revision": 2,
@@ -8823,7 +8823,6 @@
             "kind": "usage-rights",
             "permsKey": "UR3",
             "referee": "eof-positions",
-            "revision": 0,
             "byteRange": [
               0,
               4001,
@@ -8831,6 +8830,7 @@
               100484
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 0,
             "modificationLevel": "NONE"
           },
           {
@@ -8838,7 +8838,6 @@
             "kind": "usage-rights",
             "permsKey": "UR",
             "referee": "eof-positions",
-            "revision": 0,
             "notEvaluated": "no /ByteRange of integers: nothing to cover"
           }
         ]

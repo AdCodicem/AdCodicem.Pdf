@@ -871,7 +871,7 @@
             "pyhanko",
             "eof-positions"
           ],
-          "description": "Who says what it covers: pyHanko, or, for usage rights, which pyHanko does not read, the file's own %%EOF positions."
+          "description": "Who says what it covers: pyHanko, or, for usage rights, which pyHanko does not read, the file's own %%EOF and startxref, read as pyHanko reads a signature's."
         },
         "permsKey": {
           "enum": [
@@ -883,7 +883,7 @@
         "revision": {
           "type": "integer",
           "minimum": 0,
-          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value — for usage rights held directly, that defines /Perms or the catalog holding them. Left out where pyHanko's index tells nothing."
+          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value — for usage rights held directly, the revision whose startxref ends its byte range, the last one for a range over the whole file. Left out where neither tells."
         },
         "byteRange": {
           "type": "array",
@@ -899,7 +899,7 @@
             "ENTIRE_REVISION",
             "ENTIRE_FILE"
           ],
-          "description": "pyHanko's evaluate_signature_coverage(); for usage rights, the same decision taken from the file's %%EOF positions."
+          "description": "pyHanko's evaluate_signature_coverage(); for usage rights, the same decision taken from the file's own %%EOF and startxref."
         },
         "docMdp": {
           "enum": [

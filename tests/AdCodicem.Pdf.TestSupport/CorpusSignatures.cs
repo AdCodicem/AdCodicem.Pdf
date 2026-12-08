@@ -28,8 +28,8 @@ public sealed record CorpusSignature
 
     /// <summary>
     /// The revision the signature closes, counted from 0 as pyHanko counts them (<c>signed_revision</c>): for usage
-    /// rights held directly, the last revision that defines <c>/Perms</c> or the catalog holding them; null where
-    /// pyHanko's index tells nothing.
+    /// rights held directly, the revision whose <c>startxref</c> ends its byte range, the last one for a range over the
+    /// whole file; null where neither tells.
     /// </summary>
     public int? Revision { get; init; }
 

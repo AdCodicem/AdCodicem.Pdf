@@ -232,8 +232,8 @@ anchor or any cryptography:
   it — the gap exactly the `/Contents`, the `startxref` read back from the range's end naming the signature's revision —,
   from the file's own markers — as
   `file.eof-missing`'s expectation comes from the file's last bytes —; the revision is pyHanko's `signed_revision` rule
-  applied to the dictionary, or, for one held directly in `/Perms` as LiveCycle and Acrobat write it, to `/Perms` or the
-  catalog holding it; and the level comes from pyHanko's difference analysis run from that revision when later ones
+  applied to the dictionary, or, for one held directly in `/Perms` as LiveCycle and Acrobat write it, the revision whose
+  `startxref` ends its byte range — the last one, for a range over the whole file; and the level comes from pyHanko's difference analysis run from that revision when later ones
   follow.
 - **A disagreement is recorded with its reason**, beside pyHanko's value, as `conformanceValid` records veraPDF's
   verdict: `revisionsDisagreement` on the document, `disagreement` on a signature, each giving the library's number and
