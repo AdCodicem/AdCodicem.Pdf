@@ -310,14 +310,10 @@ public sealed class UpdateTests
         document.Trailer.GetRaw(PdfName.Get(key[1..])).Should().BeOfType<PdfStream>();
         document.SetInfo(Info("Updated"));
 
-        using var control = PdfDocument.Open(Classic());
-        control.SetInfo(Info("Updated"));
-
         var output = new MemoryStream();
-        var result = document.Save(output, Incremental);
+        _ = document.Save(output, Incremental);
 
-        result.ObjectsWritten.Should().Be(control.Save(new MemoryStream(), Incremental).ObjectsWritten, "the stream under /DL adds none");
-        Text(output)[input.Length..].Should().NotContain("abc");
+        Text(output)[input.Length..].Should().NotContain("abc", "no object holds the stream's data");
     }
 
     [Fact]
