@@ -61,6 +61,42 @@ public sealed class UpdateTests
         lower.Diagnostics.Contains(PdfDiagnosticCodes.WriteVersionRaised).Should().BeTrue();
     }
 
+    [Fact]
+    public void An_empty_change_set_copied_with_or_without_a_version_reports_the_same_unknown_version()
+    {
+        // 1.9, which ISO 32000 does not define, is read as 1.7: asking 1.7 or nothing copies the same bytes, and both report it.
+        var input = Classic(version: "1.9");
+        using var document = PdfDocument.Open(input);
+        var plain = new MemoryStream();
+        var versioned = new MemoryStream();
+
+        var withoutVersion = document.Save(plain, Incremental);
+        var withVersion = document.Save(versioned, Incremental with { Version = PdfOutputVersion.Pdf17 });
+
+        plain.ToArray().Should().Equal(input);
+        versioned.ToArray().Should().Equal(input);
+        var unknown = withoutVersion.Diagnostics.Should().ContainSingle().Subject;
+        unknown.Code.Should().Be(PdfDiagnosticCodes.WriteVersionUnknown);
+        unknown.Message.Should().Be("The document declares the version 1.9, which ISO 32000 does not define: it was read as 1.7.");
+        withVersion.Diagnostics.Should().ContainSingle().Which.Should().Be(unknown);
+        withoutVersion.Version.Should().Be(withVersion.Version);
+    }
+
+    [Fact]
+    public void An_empty_change_set_copied_without_a_version_reports_no_raise_it_does_not_write()
+    {
+        // A developer extension of base 2.0 would raise a document written anew; the copy keeps the file's 1.7, and says
+        // nothing of a raise.
+        var input = Minimal("/Extensions << /ADBE << /BaseVersion /2.0 /ExtensionLevel 3 >> >> ").WithObject(4, "<< /Title (Original) >>").BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var result = document.Save(output, Incremental);
+
+        output.ToArray().Should().Equal(input);
+        result.Diagnostics.Should().BeEmpty();
+    }
+
     [Theory]
     [MemberData(nameof(Shapes))]
     public void An_update_appends_a_section_of_the_newest_sections_kind_whose_prev_names_it(string shape)
@@ -224,6 +260,95 @@ public sealed class UpdateTests
         updated.GetObject(5).Should().Be(PdfNull.Instance);
         updated.GetObject(6).Should().Be(PdfNull.Instance);
         updated.WasRepaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_removal_under_a_stale_generation_frees_the_number_above_the_generation_the_file_gives_it()
+    {
+        // The file defines 5 at generation 2 and 6 at 0; the caller names 5 at 0, below it, and 6 at 3, above it: each free row
+        // is raised past the later of the two, so that no reader takes the object in use for the free entry's next one.
+        var input = WithGeneration(Minimal().WithObject(5, "(five)").WithObject(6, "(six)").BuildClassic(1), 5, 2);
+        using var document = PdfDocument.Open(input);
+        document.Reader.Index.TryGet(5, out var entry).Should().BeTrue();
+        entry.Generation.Should().Be(2);
+        document.RemoveObject(new PdfObjectId(5));
+        document.RemoveObject(new PdfObjectId(6, 3));
+
+        var output = new MemoryStream();
+        _ = document.Save(output, Incremental);
+
+        Text(output)[input.Length..].Should().Contain("5 2\n0000000006 00003 f\r\n0000000000 00004 f\r\n");
+        using var updated = PdfDocument.Open(output.ToArray());
+        updated.GetObject(5).Should().Be(PdfNull.Instance);
+        updated.WasRepaired.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, "/Extra <</Length 3>>stream\nabc\nendstream")]
+    [InlineData(false, "/Extra [1 <</Length 3>>stream\nabc\nendstream]")]
+    [InlineData(false, "/Extra << /Inner <</Length 3>>stream\nabc\nendstream >>")]
+    [InlineData(true, "/Extra <</Length 3>>stream\nabc\nendstream")]
+    [InlineData(false, "/Extra <</Length 3 /Inner <</Length 2>>stream\nxy\nendstream>>stream\nabc\nendstream")]
+    public void A_stream_the_trailer_holds_direct_is_written_as_an_object_of_its_own_in_an_update(bool stream, string entry)
+    {
+        // Only an invalid file writes a stream in its trailer (#613); the update writes it before its section, as a full
+        // rewrite does, and its trailer names it.
+        var file = stream
+            ? Text(Minimal().WithObject(4, "<< /Title (Original) >>").BuildWithXRefStream(1, compressedObjects: [2, 3])).Replace("/Type /XRef", $"/Type /XRef {entry}", StringComparison.Ordinal)
+            : Text(Classic()).Replace("/Root 1 0 R", $"/Root 1 0 R {entry}", StringComparison.Ordinal);
+        var input = Encoding.Latin1.GetBytes(file);
+        using var document = PdfDocument.Open(input);
+        document.WasRepaired.Should().BeFalse();
+        document.SetInfo(Info("Updated"));
+
+        var output = new MemoryStream();
+        var result = document.Save(output, Incremental);
+
+        result.CrossReference.Stream.Should().Be(stream);
+        using var updated = PdfDocument.Open(output.ToArray());
+        updated.WasRepaired.Should().BeFalse();
+        updated.Info.GetText(Title).Should().Be("Updated");
+        var extra = updated.Trailer.GetRaw(PdfName.Get("Extra"));
+        var written = extra switch
+        {
+            PdfArray array => array[1],
+            PdfDictionary dictionary => dictionary.GetRaw(PdfName.Get("Inner")),
+            _ => extra,
+        };
+        var own = written.Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>().Subject;
+        own.GetRawBytes().ToArray().Should().Equal("abc"u8.ToArray());
+
+        if (entry.Contains("xy", StringComparison.Ordinal))
+        {
+            // The stream its own dictionary holds directly is written after it, as an object's are.
+            own.Dictionary.GetRaw(PdfName.Get("Inner")).Should().BeOfType<PdfReference>().Which.Resolve().Should().BeOfType<PdfStream>()
+                .Which.GetRawBytes().ToArray().Should().Equal("xy"u8.ToArray());
+        }
+    }
+
+    [Theory]
+    [InlineData("/DL")]
+    [InlineData("/Size")]
+    [InlineData("/Prev")]
+    [InlineData("/XRefStm")]
+    [InlineData("/ID")]
+    public void A_stream_under_a_trailer_key_the_update_writes_itself_is_not_written(string key)
+    {
+        // The writer gives /Size, /Prev and /ID itself, and leaves out /XRefStm and the entries of a cross-reference stream's
+        // dictionary, /DL among them: a stream the file wrote under one goes with the entry.
+        const string Stream = "<</Length 3>>stream\nabc\nendstream";
+        var text = Text(Classic());
+        var input = Encoding.Latin1.GetBytes(key == "/Size"
+            ? text.Replace("/Size 5", $"/Size {Stream}", StringComparison.Ordinal)
+            : text.Replace("/Root 1 0 R", $"/Root 1 0 R {key} {Stream}", StringComparison.Ordinal));
+        using var document = PdfDocument.Open(input);
+        document.Trailer.GetRaw(PdfName.Get(key[1..])).Should().BeOfType<PdfStream>();
+        document.SetInfo(Info("Updated"));
+
+        var output = new MemoryStream();
+        _ = document.Save(output, Incremental);
+
+        Text(output)[input.Length..].Should().NotContain("abc", "no object holds the stream's data");
     }
 
     [Fact]
@@ -681,6 +806,20 @@ public sealed class UpdateTests
     }
 
     [Fact]
+    public void A_stream_the_trailer_holds_direct_is_counted_among_the_objects_the_update_reports_writing()
+    {
+        var input = Encoding.Latin1.GetBytes(Text(Classic()).Replace("/Root 1 0 R", "/Root 1 0 R /Extra <</Length 3>>stream\nabc\nendstream", StringComparison.Ordinal));
+        using var document = PdfDocument.Open(input);
+        document.SetInfo(Info("Updated"));
+        var reports = new ProgressRecorder();
+
+        var result = document.Save(new MemoryStream(), Incremental, reports);
+
+        reports.Reports.Where(report => report.Stage == PdfProgressStage.Writing).Last()
+            .Should().Be(new PdfProgress(PdfProgressStage.Writing, result.ObjectsWritten, result.ObjectsWritten));
+    }
+
+    [Fact]
     public void An_update_to_a_path_writes_the_file_and_its_revision()
     {
         var directory = Directory.CreateTempSubdirectory();
@@ -767,6 +906,15 @@ public sealed class UpdateTests
         var text = Text(file);
         var rest = text[(text.LastIndexOf("startxref", StringComparison.Ordinal) + 10)..];
         return long.Parse(rest[..rest.IndexOf('\n', StringComparison.Ordinal)], CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Gives object <paramref name="number"/> of a classic file the generation <paramref name="generation"/>, in its header and its row.</summary>
+    private static byte[] WithGeneration(byte[] file, int number, int generation)
+    {
+        var text = Text(file).Replace($"\n{number} 0 obj", $"\n{number} {generation} obj", StringComparison.Ordinal);
+        var at = text.IndexOf($"\n{number} {generation} obj", StringComparison.Ordinal) + 1;
+        var row = at.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n";
+        return Encoding.Latin1.GetBytes(text.Replace(row, at.ToString("D10", CultureInfo.InvariantCulture) + $" {generation:D5} n", StringComparison.Ordinal));
     }
 
     private static string Text(byte[] bytes) => Encoding.Latin1.GetString(bytes);

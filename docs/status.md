@@ -136,6 +136,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   a value the packet held that wins in 2.0 is reported superseded; a value `/Info` gives a language alternative replaces
   its `x-default` item and any language's copy of the old value, the other languages kept, and `dc:creator` held as more
   than one item is written item by item. It filed [#678] under M23.
+  [#666], filed by M03's review, is done, reviewed, in its pull request: an update's revision past what an array holds is
+  refused as `PdfWriteException`, documented on `Save`; a stream an invalid file holds directly in its trailer is written
+  as an object of its own, as a full rewrite writes it, but under a key the writer gives itself; a removal's free row
+  takes a generation above the one the file gives the object in use, whatever the caller named; both copy paths report
+  `write.version-unknown`. It filed [#681] under M23.
   [#669], the review's acceptance debt, is done in its pull request: poppler and pikepdf read the 2.0 rewrite (pikepdf
   leaving out `/Info` and `/Metadata`, which 2.0 rewrites), veraPDF the 1.7 update, poppler every update; pyHanko and
   `pdfsig` hold each signature of an update to their own answer on its original, which the remote signed documents run
@@ -1786,3 +1791,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#670]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/670
 [#671]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/671
 [#672]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/672
+[#681]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/681
