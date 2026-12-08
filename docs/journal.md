@@ -7,6 +7,29 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — M04 opened
+
+- **Opened.** M04's slices are issues [#695] to [#706], the adversarial review last, each with the `Blocked by` lines
+  the `Tracking` workflow mirrors. The corpus work has two issues of its own, so that it runs beside the reader's
+  slices: [#694], pyHanko's expectations in the manifest (`expect.revisions`, `expect.signatures`, `derivedFrom`),
+  which slices 2 and 5 are proved against, and [#701], the signed twin of our contract and the crafted fixtures, which
+  slice 7 is proved against. [#625] names slice 5, which pays it. [#65] (`help wanted`) moved to M05, the first
+  milestone it unblocks that has not started. The roadmap marks M04 in progress.
+- **The maintainer's decisions**, put through questions at the session's start and recorded in `M04.md`, each the
+  recommended option:
+  - revisions and signatures through `GetRevisions` and `GetSignatures`, methods taking a reporter and a token
+    (ADR 61), cached once a call completes;
+  - `ClassifyChanges(signature, progress, token)`, a call of its own, so that `PdfSignatureInfo` costs no comparison;
+  - a revision opened as a read-only `PdfDocument`, with a public `IsReadOnly`;
+  - `PdfSignatureInvalidationException` gains `FieldName` and `Permission`.
+
+  Every other question of M04 is settled by the maintainer's standing instruction of 2026-12-08: the recommended option.
+- **T25** was fixed by M02 (`3efb5e6`, #31) and the QMF manual is supported: the first exit criterion is ticked, and
+  slice 1 records the sections only.
+- **Order.** Slice 1 and [#694] first, in parallel sessions; slices 3 and 4 beside 5 and 6 once slice 2 is merged;
+  [#701] before slice 7; slices 8 and 9 in parallel; then slice 10 and the review.
+- **Review and mutation**: none to run, since the change is documentation and tracking only.
+
 ## 2026-12-08 — M03 closed ([#688])
 
 - **Closed.** Every issue filed under the [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) is
@@ -3719,3 +3742,16 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#692]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/692
 [#693]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/693
 [#674]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/674
+[#694]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/694
+[#695]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/695
+[#696]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/696
+[#697]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/697
+[#698]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/698
+[#699]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/699
+[#700]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/700
+[#701]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/701
+[#702]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/702
+[#703]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/703
+[#704]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/704
+[#705]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/705
+[#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
