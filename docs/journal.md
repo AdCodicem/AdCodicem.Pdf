@@ -27,7 +27,11 @@ posts (round 3). The check now refuses a read while the save waits on a write (`
 other than the save's outside the execution context the save named, one identity per save. Round 4 found no blocker and
 no major. Its minor, a read on the thread that completes a write inline, is [#686]; stream data read during a save, [#685].
 
-Mutation over the defenses the pull request adds or changes: run once the review loop stopped, recorded in [#684].
+Mutation, once, over the defenses the pull request adds or changes: 40 mutants. Six survived the first pass. Two of them,
+a read from another thread once a save ended and a directory that cannot be listed above one that can, were holes in the
+tests. A second agent refuted the equivalence or debt class of three more, and each got a killing test. The last survivor,
+`ListsBoth`'s `&&`, which only a volume that ignores case tells apart, is [#687]. The unlistable-directory test runs only
+as an unprivileged user, as CI's runner is; it was run so here.
 
 ## 2026-12-08 — M03's acceptance rows held as the table says ([#669])
 
@@ -3621,3 +3625,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#684]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/684
 [#685]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/685
 [#686]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/686
+[#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687

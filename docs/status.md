@@ -165,7 +165,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   than the save's outside its execution context; `Dispose` is documented as the caller's to avoid, the save then failing
   with `ObjectDisposedException`. The same-file check of `Save(path)` asks the file system — two spellings that differ by
   case alone are one file unless a directory lists both — and a cleanup the file system refuses no longer masks the save's
-  exception. It filed [#685] and [#686] under M23.
+  exception. It filed [#685], [#686] and [#687] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1815,3 +1815,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#684]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/684
 [#685]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/685
 [#686]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/686
+[#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687
