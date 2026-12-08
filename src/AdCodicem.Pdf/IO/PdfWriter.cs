@@ -37,8 +37,9 @@ namespace AdCodicem.Pdf.IO;
 /// identifier*). Same objects, same calls, same bytes (invariant 6); compression is deterministic per runtime.
 /// </para>
 /// <para>
-/// Its memory is the buffer and one offset of 8 bytes per object reserved: 8 MB for a file of a million objects, which the
-/// cross-reference table needs whatever writes it. Object streams add the group's buffer and the buffer an object stream or
+/// Its memory is the buffer and one offset of 8 bytes per object reserved, in an array that doubles as it fills: up to
+/// about 16 bytes per object, 24 while it grows — 16 MB for a file of a million objects —, which the cross-reference table
+/// needs whatever writes it. Object streams add the group's buffer and the buffer an object stream or
 /// the cross-reference stream is compressed into, the second as large as the compressed rows. An exception thrown once an object's first byte is written, or one the
 /// stream throws as it is given bytes, leaves the output unfinished: every later call but <see cref="Dispose"/> refuses,
 /// and what was written is to be discarded.

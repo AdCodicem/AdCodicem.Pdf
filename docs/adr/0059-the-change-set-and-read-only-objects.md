@@ -10,6 +10,10 @@ was specified; the public surface — `PdfDocument.SetObject`, `AddObject`, `Rem
 2026-12-06. Implemented by M03's slice 5 ([#603], [#310], [#615]) in `PdfDocument`, `PdfChangeSet`, `PdfDictionary`,
 `PdfArray`, `PdfContainerCopier` and `PdfDiagnostics`; documented in `docs/website/docs/concepts/the-change-set.md`.
 
+Amended on 2026-12-07, during M03's adversarial review (R-38), to record what [#654] and [#662] decided: `AddObject`
+numbers above every number the file names, not only above those the index and the change set hold, within the window
+[#662] sets (*Edits go into the document's change set*, below).
+
 ## Context
 
 Until M03 a document's objects were the reader's own instances, and every one of them could be changed in place: the
@@ -42,8 +46,9 @@ to be reshaped.
   copies each container once, remembered by identity: one held twice is held twice by the copy, and one a caller made
   hold itself gives a copy that holds itself rather than a copy that never ends.
 - **Edits go into the document's change set.** `SetObject(id, value)` records a value under a number and generation,
-  `AddObject(value)` records a new object numbered from the highest number the index or the change set holds, plus one,
-  under generation 0, and gives a reference to it that resolves through the document; `RemoveObject(id)` records a
+  `AddObject(value)` records a new object numbered above every number the file names — defined, named by a trailer or by a
+  reference inside an object, so that no dangling reference resolves to it ([#654]) — and the change set holds, within the
+  window [#662] sets, under generation 0, and gives a reference to it that resolves through the document; `RemoveObject(id)` records a
   removal; `SetInfo(info)` makes the trailer's `/Info` refer to `info` — the object it refers to takes the value, or a new
   one is added — or removes it for null. A value is kept as given, not copied, and may not be a reference (ISO 32000-1,
   7.3.10). A number once given by `AddObject` is never given again. The first edit of any kind settles the index as a
@@ -110,3 +115,5 @@ to be reshaped.
 [#310]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/310
 [#603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/603
 [#615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/615
+[#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662

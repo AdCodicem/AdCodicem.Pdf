@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Documents;
 /// the file was first written, and the changing identifier, which changes with each version written.
 /// </summary>
 /// <remarks>
-/// Without one, a save keeps the input's permanent identifier — its own changing one when it has no other — and takes as
+/// Without one, a save keeps the input's permanent identifier — its own changing one when it has no other, an empty first
+/// element counting as none, as an identifier never is empty — and takes as
 /// the changing identifier the first 16 bytes of a SHA-256 of the bytes it wrote. Given one, a save writes it as it is: what
 /// a caller needs to reproduce a file byte for byte, or to keep an identifier a system of its own assigned. The bytes are
 /// copied when the identifier is built, and never change.
