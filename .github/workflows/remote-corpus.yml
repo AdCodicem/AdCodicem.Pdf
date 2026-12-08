@@ -10,6 +10,11 @@ on:
     # Every night, after the fuzzing campaign.
     - cron: "41 3 * * *"
   workflow_dispatch:
+    inputs:
+      record-referee-verdicts:
+        description: "Also record the referees' verdicts on every remote document, as an artifact to commit"
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -132,3 +137,47 @@ jobs:
         run: |
           echo "::error title=Remote corpus::Some remote documents are unavailable or no longer match their pinned SHA-256. The tests above ran without them; the fetch step and the job summary name them. A changed file is a new document: review it, never update its hash to make this pass."
           exit 1
+
+  # build_corpus.py --remote writes the referees' verdicts on the remote documents into the manifest: qpdf's, and
+  # pyHanko's revisions and signatures (M04). A machine that cannot reach a document's host cannot write its verdict;
+  # GitHub's runners reach them all. On demand only, from a dispatch that asks for it, and in a job of its own that holds
+  # no secret, so that what it installs never shares a process with the cache key (docs/security-assessment.md). The
+  # referees run in the container the integration tests run them in, alpine:3.21, with every Python package at the
+  # version tests/corpus/build/requirements.txt pins, so the verdict recorded is the one the referee checks assert.
+  referee-verdicts:
+    name: Referees' verdicts on the remote corpus
+    if: github.event_name == 'workflow_dispatch' && inputs.record-referee-verdicts
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A document that cannot be had keeps the verdict it had: the fetcher names it, and the job goes on.
+      - name: Fetch the remote corpus
+        continue-on-error: true
+        run: python3 tests/corpus/build/fetch_remote.py
+
+      # Exit status 3 says that some document was not fetched, which the step above already reported; a setup that fails
+      # exits 1 whatever apk counts, and any failure stops the job before its artifact.
+      - name: Record the referees' verdicts
+        timeout-minutes: 30
+        run: |
+          status=0
+          docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 sh -c \
+            "(apk add --no-cache qpdf python3 tzdata >/dev/null && python3 -m venv /venv \
+              && /venv/bin/pip install --quiet --no-cache-dir --no-deps --only-binary=:all: -r /corpus/build/requirements.txt) \
+              || exit 1; /venv/bin/python /corpus/build/build_corpus.py --remote" || status=$?
+          [ "$status" -eq 0 ] || [ "$status" -eq 3 ]
+
+      # The whole manifest of the ref dispatched: a pull request takes from it only the remote entries' verdicts.
+      - name: Keep the manifest written
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remote-referee-verdicts
+          path: tests/corpus/manifest.json
+          if-no-files-found: error

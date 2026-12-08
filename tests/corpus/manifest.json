@@ -7997,7 +7997,24 @@
         "textContains": [
           "DocuSign Envelope ID: 2A20417B-0920-4762-910D-F285C010C207"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "ENVELOPEID_2A20417B09204762910DF285C010C207",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              1171036,
+              1236572,
+              4748
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "LTA_UPDATES"
+          }
+        ]
       }
     },
     {
@@ -8047,7 +8064,25 @@
         "textContains": [
           "Testing Adobe Sign"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": "SignatureField1",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              37380,
+              63072,
+              1287
+            ],
+            "coverage": "ENTIRE_FILE",
+            "docMdp": 1,
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -8094,7 +8129,24 @@
         "textContains": [
           "ATTENTION: Fichier de simulation GED PDF"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              31928,
+              47070,
+              220972
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -8908,7 +8960,12 @@
           "דע את זכויותיך תחת כותרת",
           "משרד עוזר המזכיר לזכויות האזרח"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8959,7 +9016,12 @@
           "Declaration for Federal Employment",
           "OMB No. 3206-0182"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -9634,7 +9696,12 @@
           "Dashboard of Public Health Indicators",
           "COVID Patient Census by Hospital"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 11,
+        "revisionsDisagreement": {
+          "revisions": 10,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10923,7 +10990,8 @@
         "findings": [
           "font.metrics-missing",
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
