@@ -132,7 +132,8 @@ public sealed class PdfDiagnostics : IReadOnlyList<PdfDiagnostic>
 
     /// <summary>
     /// Gets a value indicating whether the record refuses a caller's entry: a document's own <see cref="Documents.PdfDocument.Diagnostics"/>,
-    /// which only its reader writes into (#310).
+    /// which only its reader writes into, and a caller passing it to <see cref="Objects.PdfStreamDecodingExtensions.Decode"/>,
+    /// which writes what the decoding reports (#310).
     /// </summary>
     internal bool IsReaderRecord { get; init; }
 

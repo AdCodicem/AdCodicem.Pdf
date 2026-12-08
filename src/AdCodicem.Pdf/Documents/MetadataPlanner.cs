@@ -22,7 +22,9 @@ namespace AdCodicem.Pdf.Documents;
 /// it in step: an entry of the dictionary given a value other than the file's leads the packet, where the caller did not
 /// change that property of the packet; one the file held and the caller removed takes the packet's value out — so a
 /// dictionary removed whole takes the nine values it held out of the packet too. A dictionary left with nothing is not
-/// written. A document claiming PDF/A-1, 2 or 3, which those parts write in a 1.n file, loses its claim.
+/// written. A document claiming PDF/A-1, 2 or 3, which those parts write in a 1.n file, no longer conforms, reported
+/// <see cref="PdfDiagnosticCodes.WriteConformanceLost"/>: the packet's <c>pdfaid</c> properties are kept as written, and are
+/// now false.
 /// </para>
 /// <para>
 /// In <b>1.7 output</b> — any version below 2.0 — nothing changes unless the change set touches one of the two forms: then

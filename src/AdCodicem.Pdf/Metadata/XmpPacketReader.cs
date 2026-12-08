@@ -65,6 +65,8 @@ internal static class XmpPacketReader
     {
         DtdProcessing = DtdProcessing.Prohibit,
         XmlResolver = null,
+        // Unreachable under DtdProcessing.Prohibit, which lets no entity be declared — the predefined ones and character
+        // references do not count —, and kept as defense in depth: an internal constant no valid packet reaches (ADR 34).
         MaxCharactersFromEntities = 1024,
         MaxCharactersInDocument = Math.Max(1, length),
         CloseInput = true,
