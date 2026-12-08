@@ -216,6 +216,7 @@ namespace AdCodicem.Pdf.Documents
         Validating = 2,
         Writing = 3,
         Copying = 4,
+        Enumerating = 5,
     }
     public sealed record PdfReaderLimits : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderLimits>
     {

@@ -56,7 +56,7 @@ internal static class RevisionHistoryReader
     private static readonly byte[] XRefKeyword = "xref"u8.ToArray();
     private static readonly byte[] ObjKeyword = "obj"u8.ToArray();
 
-    /// <summary>Reads the history of the document <paramref name="reader"/> reads, its token checked once a revision.</summary>
+    /// <summary>Reads the history of the document <paramref name="reader"/> reads, its token checked before each revision, its progress counted a section a unit.</summary>
     /// <param name="reader">The reader, under the operation's monitor.</param>
     /// <param name="reports">Where the history's reports are collected, recorded by the caller once the call completes.</param>
     public static PdfRevisionHistory Read(PdfFileReader reader, List<PdfDiagnostic> reports)
@@ -64,13 +64,15 @@ internal static class RevisionHistoryReader
         var structure = reader.Structure;
         var groups = structure.ChainRead ? GroupChain(structure, out var reliable) : GroupScanned(reader, out reliable);
         ref var monitor = ref reader.Monitor;
-        monitor.Start(PdfProgressStage.Indexing, groups.Count);
+        monitor.Start(PdfProgressStage.Enumerating, -1);
+        var sections = 0L;
         var revisions = new PdfRevision[groups.Count];
 
         for (var index = 0; index < groups.Count; index++)
         {
-            monitor.Advance(index);
             var group = groups[index];
+            monitor.Advance(sections);
+            sections += group.Sections.Count;
             var end = FindEnd(reader, group.Last, out var startXRef, out var searchedFrom);
 
             if (end is null && searchedFrom >= 0)
@@ -87,7 +89,7 @@ internal static class RevisionHistoryReader
             revisions[index] = new PdfRevision(index, end, startXRef, group.Sections, group.Trailer);
         }
 
-        monitor.End(groups.Count);
+        monitor.End(sections);
         var trailing = 0L;
 
         if (revisions.Length > 0 && revisions[^1].End is { } last && last < reader.Source.Length)
@@ -458,7 +460,7 @@ internal static class RevisionHistoryReader
         public List<XRefSectionRecord> Streams { get; } = [];
 
         /// <summary>Gets the revision's sections, newest first.</summary>
-        public IReadOnlyList<PdfXRefSection> Sections => _sections;
+        public List<PdfXRefSection> Sections => _sections;
 
         /// <summary>Gets the trailer of the revision's newest section.</summary>
         public PdfDictionary? Trailer => _newest?.Trailer;

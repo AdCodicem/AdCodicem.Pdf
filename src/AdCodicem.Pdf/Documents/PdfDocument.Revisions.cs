@@ -16,8 +16,8 @@ public sealed partial class PdfDocument
     /// where each ends and what lies past the newest.
     /// </summary>
     /// <param name="progress">
-    /// Where the reading reports its progress, under <see cref="PdfProgressStage.Indexing"/>, one unit a revision; null for
-    /// nowhere.
+    /// Where the reading reports its progress, under <see cref="PdfProgressStage.Enumerating"/>, one unit a cross-reference
+    /// section, their number unknown until the last; null for nowhere.
     /// </param>
     /// <param name="cancellationToken">Cancels the reading, checked before each revision.</param>
     /// <returns>The history, the same instance for every call once one has completed.</returns>

@@ -420,7 +420,7 @@ public sealed class RevisionHistoryTests
     }
 
     [Fact]
-    public void Progress_is_reported_a_revision_a_unit_under_indexing()
+    public void Progress_is_reported_a_section_a_unit_under_enumerating()
     {
         var file = new Revisions();
         var previous = file.Table("/Size 4 /Root 1 0 R");
@@ -430,10 +430,7 @@ public sealed class RevisionHistoryTests
         using var document = PdfDocument.Open(file.Bytes);
         document.GetRevisions(new SynchronousProgress(reports.Add));
 
-        reports.Should().Equal(
-            new PdfProgress(PdfProgressStage.Indexing, 0, 2),
-            new PdfProgress(PdfProgressStage.Indexing, 1, 2),
-            new PdfProgress(PdfProgressStage.Indexing, 2, 2));
+        reports.Should().Equal(new PdfProgress(PdfProgressStage.Enumerating, 0, -1), new PdfProgress(PdfProgressStage.Enumerating, 2, 2));
     }
 
     [Fact]

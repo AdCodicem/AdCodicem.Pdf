@@ -25,4 +25,10 @@ public enum PdfProgressStage
 
     /// <summary>Copying the bytes of a document, or of its streams, as it is saved.</summary>
     Copying,
+
+    /// <summary>
+    /// Enumerating what a document holds of its history — its revisions, one unit a cross-reference section, or its
+    /// signatures, one unit a field walked —, their number unknown until the last.
+    /// </summary>
+    Enumerating,
 }
