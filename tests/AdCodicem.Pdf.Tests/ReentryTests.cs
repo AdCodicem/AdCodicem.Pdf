@@ -204,11 +204,23 @@ public sealed class ReentryTests
         output.Release();
         _ = await saving;
 
-        // The save's own reporter read as the save does; the save wrote what it began with, and the document reads again.
+        // The save's own reporter read as the save does; the save wrote what it began with, and the document reads again,
+        // from this thread or from another, outside any save's execution context.
         reporterRead.Should().BeNull();
         output.ToArray().Should().Equal(before);
         document.GetObject(3).Should().BeOfType<PdfDictionary>();
         document.ObjectCount.Should().BeGreaterThan(0);
+        PdfObject? elsewhere = null;
+        Thread other;
+
+        using (ExecutionContext.SuppressFlow())
+        {
+            other = new Thread(() => elsewhere = document.GetObject(3));
+            other.Start();
+        }
+
+        other.Join();
+        elsewhere.Should().BeOfType<PdfDictionary>();
     }
 
     [Fact]

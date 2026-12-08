@@ -536,10 +536,12 @@ public sealed class SaveCancellationTests
     public void Two_spellings_in_a_directory_that_cannot_be_listed_are_taken_for_one_file()
     {
         // A privileged process lists any directory; a runner's user cannot list one it may only pass through.
-        if (!OperatingSystem.IsLinux() || Environment.IsPrivilegedProcess)
+        if (!OperatingSystem.IsLinux())
         {
             return;
         }
+
+        Assert.SkipWhen(Environment.IsPrivilegedProcess, "A privileged process lists any directory: CI's runner user runs this.");
 
         var directory = Directory.CreateTempSubdirectory();
         var hidden = Path.Combine(directory.FullName, "hidden");
