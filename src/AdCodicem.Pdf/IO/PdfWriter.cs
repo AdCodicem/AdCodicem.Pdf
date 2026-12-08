@@ -358,6 +358,9 @@ internal sealed class PdfWriter : IDisposable
     /// </remarks>
     /// <exception cref="InvalidOperationException">The file is finished, or every object number is taken.</exception>
     /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// A revision's scan of the numbers the file names was cut by a guard, and could not see them all (<see cref="NamedNumbers.Next"/>).
+    /// </exception>
     public PdfObjectId Reserve()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

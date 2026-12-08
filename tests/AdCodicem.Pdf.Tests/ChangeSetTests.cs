@@ -84,8 +84,6 @@ public class ChangeSetTests
         [
             () => catalog.Set(Edited, value),
             () => catalog.Remove(PdfName.Type),
-            () => document.Trailer.Set(Edited, value),
-            () => document.Trailer.Remove(PdfName.Root),
             () => stream.Dictionary.Set(PdfName.Length, value),
             () => array.Add(value),
             () => array.Insert(0, value),
@@ -103,6 +101,56 @@ public class ChangeSetTests
         catalog.ContainsKey(PdfName.Type).Should().BeTrue();
         catalog.ContainsKey(Edited).Should().BeFalse();
         document.Catalog!.ContainsKey(Edited).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("read")]
+    [InlineData("edited")]
+    [InlineData("rebuilt")]
+    public void A_change_to_the_trailer_is_refused_naming_SetInfo_not_SetObject(string shape)
+    {
+        // No object holds the trailer, so SetObject cannot record it: SetInfo changes its /Info, and the save the rest (#667).
+        using var document = PdfDocument.Open(shape == "rebuilt"
+            ? new TestPdfBuilder()
+                .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+                .WithObject(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+                .BuildClassic(rootNumber: 1, offsetError: 100_000)
+            : SmallDocument());
+
+        if (shape == "edited")
+        {
+            document.SetInfo(new PdfDictionary());
+        }
+        else if (shape == "rebuilt")
+        {
+            document.RemoveObject(new PdfObjectId(2));
+            document.WasRepaired.Should().BeTrue();
+        }
+
+        var trailer = document.Trailer;
+        var value = PdfInteger.Create(1);
+
+        foreach (var change in new Action[] { () => trailer.Set(Edited, value), () => trailer.Remove(PdfName.Root) })
+        {
+            var refusal = FluentActions.Invoking(change).Should().Throw<InvalidOperationException>().Which;
+            refusal.Message.Should().Be(
+                "This trailer was read from a document and is read-only, and no object holds it: change its /Info with PdfDocument.SetInfo; a save writes its other entries.");
+        }
+
+        trailer.ContainsKey(Edited).Should().BeFalse();
+        trailer.ContainsKey(PdfName.Root).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_clone_of_the_trailer_is_writable_and_refuses_nothing()
+    {
+        using var document = PdfDocument.Open(SmallDocument());
+
+        var clone = document.Trailer.Clone();
+        clone.Set(Edited, PdfBoolean.True);
+
+        clone.IsReadOnly.Should().BeFalse();
+        document.Trailer.ContainsKey(Edited).Should().BeFalse();
     }
 
     [Fact]
@@ -384,6 +432,42 @@ public class ChangeSetTests
         document.Catalog.Should().BeSameAs(catalog);
         document.Info.Should().BeSameAs(info);
         ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number.Should().Be(4);
+    }
+
+    [Theory]
+    [InlineData("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Title (T) >>", true)]
+    [InlineData("<< /Parent 2 0 R /MediaBox [0 0 612 792] /Title (T) >>", true)]
+    [InlineData("<< /Kids [] /Count 0 /Title (T) >>", true)]
+    [InlineData("<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Title (T) >>", true)]
+    [InlineData("<< /Title (T) /Author (A) >>", false)]
+    public void Setting_the_info_of_a_document_whose_info_names_another_object_adds_a_dictionary_and_leaves_that_object(string body, bool other)
+    {
+        // A damaged file's /Info can name a page, or another object of the document: SetInfo replaces only a dictionary an
+        // information dictionary could be, one with no /Type, /Parent or /Kids (#667).
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, body)
+            .BuildClassic(1, trailerEntries: "/Info 3 0 R");
+        using var document = PdfDocument.Open(bytes);
+        var named = document.GetObject(new PdfObjectId(3));
+        var info = new PdfDictionary();
+
+        document.SetInfo(info);
+
+        document.Info.Should().BeSameAs(info);
+        ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number.Should().Be(other ? 4 : 3);
+        document.Changes!.InfoChanged.Should().Be(other);
+
+        if (other)
+        {
+            document.GetObject(new PdfObjectId(3)).Should().BeSameAs(named, "the object the trailer named is left as it is");
+            var output = new MemoryStream();
+            document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+            using var updated = PdfDocument.Open(output.ToArray());
+            updated.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfDictionary>().Which.ContainsKey(PdfName.Get("Title")).Should().BeTrue();
+            ((PdfReference)updated.Trailer[PdfName.Info]!).Id.Number.Should().Be(4);
+        }
     }
 
     [Fact]

@@ -699,7 +699,7 @@ reaches it.
   file cut before its catalog, which the reader opens all the same —, whose output no reader would open; an encrypted
   document (`PdfEncryptedException`); and a
   signed one unless the caller allows it (ADR 60, `SignatureFinder`, reading the file's form whatever the change set
-  holds, which walks the field tree with stacks, entering each field and each array of kids twice at most — the corpus
+  holds — a signature being a value whose `/ByteRange` is integers, an even count of four or more ([#667]) —, which walks the field tree with stacks, entering each field and each array of kids twice at most — the corpus
   holds a widget that is its own `/Parent` —, an indirect one known by its number before it is read, so that a field
   named again and again past the reader's cache is read twice at most, a direct one by its identity within the object
   that holds it, forgotten once the walk moves on to another, and each indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements —
@@ -770,12 +770,19 @@ names, below.
   values from one pooled array that holds at most the containers of the object being read, follows no reference, and keeps
   a number beside what any read keeps — the reader's bounded cache, a generation per object read, which the index bounds —:
   memory follows the heaviest object, not the file. A compressed entry's object stream counts as named. A damaged object is read as far as the reader reads
-  it, with its diagnostics; what a guard cut is not seen. A named number raises where new numbers start only within the tighter of `MaxIndexEntries` above the
+  it, with its diagnostics. An object `MaxObjectStreamDecodePasses` read as null for the scan's walk names numbers the scan
+  cannot see: a scan so cut gives no number, whatever `ThrowOnLimit` says — `AddObject`, or an update that needs one,
+  throws `PdfLimitExceededException` naming the limit, as a save refuses at a cut —, keeps nothing and reports nothing,
+  and the next call scans again ([#667]). A named number raises where new numbers start only within the tighter of `MaxIndexEntries` above the
   highest number the index defines and a third of the file's length, past which qpdf ignores an object ([#662]): a
   hostile `/Size 2147483647`, a `/Size` past it, a stray `2147483647 0 R`, or a dangling reference past a third of the
   length is left out and reported once (`object.number-past-index`), so that the edit API stays usable and the update's
-  objects stay readable by qpdf. What is left out is kept as a range, two numbers whatever the file names: new numbers
-  skip from its least to past its highest, so none lands on a number the file names. A number defined in the file, or
+  objects stay readable by qpdf. What is left out is kept number by number, sorted, 4 bytes each, up to `MaxIndexEntries`
+  of them, the least — gathered in a pooled array of twice that at most, sorted and rid of repeats whenever full —: new
+  numbers skip each, and the numbers between are given, so none lands on a number the file names and a hostile name does
+  not spend the numbers above it ([#667]). Past `MaxIndexEntries` numbers left out — a file naming more numbers than its
+  index may hold —, new numbers skip from above the last kept to above the highest left out, which may leave none to give.
+  A number defined in the file, or
   set by the caller, at 2,147,483,647 leaves none to give: `AddObject`, or an update that needs one, throws
   `InvalidOperationException`, never wraps. The scan runs once per document, after the index is settled, and a save's
   monitor checks its token before each object. `/Size` stays one above the highest number defined. `DanglingNumberTests`,
@@ -1211,3 +1218,4 @@ before it writes code.
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
 [#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
+[#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667

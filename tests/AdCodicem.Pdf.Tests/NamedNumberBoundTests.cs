@@ -10,7 +10,8 @@ namespace AdCodicem.Pdf.Tests;
 /// <summary>
 /// A number the file names counts toward what new objects are numbered above only within the document's
 /// <see cref="PdfReaderLimits.MaxIndexEntries"/> above the highest number its index defines: a huge one — a damaged or hostile
-/// file's <c>/Size</c>, or a stray reference — is left out and reported once, so that numbers are left to give (#662).
+/// file's <c>/Size</c>, or a stray reference — is left out and reported once, so that numbers are left to give (#662), and
+/// new numbers skip each number left out, the numbers between given (#667).
 /// </summary>
 public sealed class NamedNumberBoundTests
 {
@@ -112,7 +113,7 @@ public sealed class NamedNumberBoundTests
     [InlineData("[26 0 R]", 6, 1)]
     [InlineData("[26 0 R 27 0 R 15 0 R]", 16, 1)]
     [InlineData("[25 0 R 26 0 R]", 27, 1)]
-    [InlineData("[25 0 R 26 0 R 30 0 R 1 0 R]", 31, 1)]
+    [InlineData("[25 0 R 26 0 R 30 0 R 1 0 R]", 27, 1)]
     public void A_reference_inside_an_object_counts_up_to_the_limit_above_the_highest_defined(string body, int expected, int reports)
     {
         // A number counted at the window's top and one left out just past it: the first number given skips the one left out.
@@ -135,19 +136,118 @@ public sealed class NamedNumberBoundTests
     }
 
     [Fact]
-    public void New_numbers_skip_every_number_left_out_when_they_reach_the_least()
+    public void New_numbers_skip_each_number_left_out_and_give_the_numbers_between()
     {
-        using var document = PdfDocument.Open(Small(extra: "[26 0 R 40 0 R]"), Limited(20));
-        var given = new List<int>();
+        using var document = PdfDocument.Open(Small(extra: "[26 0 R 40 0 R 26 0 R 41 0 R]"), Limited(20));
 
-        for (var i = 0; i < 21; i++)
-        {
-            given.Add(document.AddObject(PdfNull.Instance).Id.Number);
-        }
+        var given = Add(document, 36);
 
-        given.Should().Equal([.. Enumerable.Range(6, 20), 41]);
+        given.Should().Equal([.. Enumerable.Range(6, 39).Where(number => number is not (26 or 40 or 41))]);
         document.GetObject(26).Should().BeOfType<PdfNull>();
         document.GetObject(40).Should().BeOfType<PdfNull>();
+    }
+
+    [Fact]
+    public void A_hostile_file_naming_a_number_past_the_window_and_a_huge_size_leaves_every_other_number_to_give()
+    {
+        // #667: a small file naming 1001 0 R, past a third of its length, and /Size 2147483647 skips those two numbers alone,
+        // not the whole range between them.
+        var text = Text(Small(extra: "[1001 0 R]")).Replace("/Size 6", "/Size 2147483647", StringComparison.Ordinal);
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+
+        var given = Add(document, 1100);
+
+        given.Should().Equal([.. Enumerable.Range(6, 1101).Where(number => number != 1001)]);
+        Reports(document.Diagnostics).Should().Be(1);
+        Report(document.Diagnostics).Message.Should().Contain("Object number 1001,").And.Contain("(the highest left out is 2147483646)")
+            .And.Contain("skip each number left out when they reach it.");
+    }
+
+    [Fact]
+    public void Numbers_left_out_repeated_many_times_are_kept_once_each()
+    {
+        var names = string.Join(' ', Enumerable.Repeat("27 0 R 26 0 R", 40));
+        using var document = PdfDocument.Open(Small(extra: $"[{names} 29 0 R]"), Limited(20));
+
+        Add(document, 23).Should().Equal([.. Enumerable.Range(6, 20), 28, 30, 31]);
+    }
+
+    [Fact]
+    public void Past_the_limit_on_the_numbers_kept_new_numbers_skip_from_the_last_kept_to_above_the_highest()
+    {
+        // Seventy numbers left out, 95 down to 26, and 200: the twenty least, 26 to 45, are kept one by one, and past them
+        // new numbers skip to 201.
+        var names = string.Join(' ', Enumerable.Range(26, 70).Reverse().Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        using var document = PdfDocument.Open(Small(extra: $"[{names} 200 0 R]"), Limited(20));
+
+        Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 201, 202]);
+        Report(document.Diagnostics).Message.Should().Contain("Object number 26,").And.Contain("(the highest left out is 200)")
+            .And.EndWith("; more than 20 numbers are left out, and past the last kept, 45, new objects skip to above the highest.");
+    }
+
+    [Fact]
+    public void An_update_numbers_its_own_objects_between_the_numbers_left_out_once_the_numbers_below_are_spent()
+    {
+        using var document = PdfDocument.Open(Small(extra: "[26 0 R 28 0 R]"), Limited(20));
+        Add(document, 20);
+        var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
+        catalog.Set(PdfName.Get("A"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("a"u8.ToArray())));
+        catalog.Set(PdfName.Get("B"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("b"u8.ToArray())));
+        document.SetObject(new PdfObjectId(1), catalog);
+
+        var output = new MemoryStream();
+        document.Save(output, Incremental);
+
+        using var updated = PdfDocument.Open(output.ToArray(), Limited(40));
+        int[] numbers = [((PdfReference)updated.Catalog![PdfName.Get("A")]!).Id.Number, ((PdfReference)updated.Catalog[PdfName.Get("B")]!).Id.Number];
+        numbers.Should().BeEquivalentTo([27, 29]);
+        updated.GetObject(26).Should().BeOfType<PdfNull>();
+        updated.GetObject(28).Should().BeOfType<PdfNull>();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_scan_the_guard_cuts_gives_no_number_whatever_throw_on_limit_says(bool throwOnLimit)
+    {
+        // Objects 20 to 27 lie in turn in object streams 10 and 11, which the scan decodes again past a guard of one pass: it
+        // reads 24 and 26 as null, and cannot see the 150 they name. A number given could be 150, which their reference would
+        // then read: none is given (#667), and nothing is kept, as when the guard throws. An update scans as AddObject does,
+        // and numbers its own objects alike. Within the default guard, 150 is seen, and new numbers start above it.
+        (int, string)[] members = [.. Enumerable.Range(20, 8).Select(number => (number, number is 24 or 26 ? "[150 0 R]" : "(x)"))];
+        var file = SaveTests.Alternating(members, SaveTests.Catalog(string.Empty), "/Root 1 0 R /Info 2147483647 0 R");
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 }, ThrowOnLimit = throwOnLimit };
+
+        using (var document = PdfDocument.Open(file, options))
+        {
+            var refusal = FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<PdfLimitExceededException>().Which;
+
+            refusal.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes);
+            refusal.LimitName.Should().Be(nameof(PdfReaderLimits.MaxObjectStreamDecodePasses));
+            refusal.Message.Should().EndWith("Raise PdfReaderLimits.MaxObjectStreamDecodePasses to read past it.");
+            document.Changes!.IsEmpty.Should().BeTrue("nothing is recorded");
+            Reports(document.Diagnostics).Should().Be(0, "a scan the guard cut reports nothing, as one it stopped");
+
+            // The next call scans again, and numbers from what it sees: the objects the first read are cached, and the streams
+            // decoded once each suffice.
+            document.AddObject(PdfNull.Instance).Id.Number.Should().Be(151);
+            Reports(document.Diagnostics).Should().Be(1);
+        }
+
+        using (var document = PdfDocument.Open(file, options))
+        {
+            var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
+            catalog.Set(PdfName.Get("S"), new PdfStream(new PdfDictionary(), PdfStreamData.FromMemory("s"u8.ToArray())));
+            document.SetObject(new PdfObjectId(1), catalog);
+            var output = new MemoryStream();
+
+            FluentActions.Invoking(() => document.Save(output, Incremental)).Should().Throw<PdfLimitExceededException>()
+                .Which.Code.Should().Be(PdfDiagnosticCodes.LimitObjectStreamDecodes, "the update numbers the stream as AddObject would");
+        }
+
+        using var whole = PdfDocument.Open(file);
+        whole.AddObject(PdfNull.Instance).Id.Number.Should().Be(151);
+        Reports(whole.Diagnostics).Should().Be(1);
     }
 
     [Fact]
@@ -272,6 +372,18 @@ public sealed class NamedNumberBoundTests
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();
         catalog.Set(Note, document.AddObject(PdfString.FromText("note")));
         document.SetObject(new PdfObjectId(1), catalog);
+    }
+
+    private static List<int> Add(PdfDocument document, int count)
+    {
+        var given = new List<int>(count);
+
+        for (var i = 0; i < count; i++)
+        {
+            given.Add(document.AddObject(PdfNull.Instance).Id.Number);
+        }
+
+        return given;
     }
 
     private static int Reports(PdfDiagnostics diagnostics)

@@ -8,7 +8,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </summary>
 /// <remarks>
 /// A signature field is a field whose <c>/FT</c>, its own or the nearest ancestor's (ISO 32000-1, 12.7.3.1), is
-/// <c>/Sig</c>, and it is signed when its <c>/V</c> is a signature dictionary whose <c>/ByteRange</c> is four integers
+/// <c>/Sig</c>, and it is signed when its <c>/V</c> is a signature dictionary whose <c>/ByteRange</c> is pairs of integers,
+/// two pairs or more — an array of pairs, ISO 32000-1 Table 252, which a signature over two ranges or more gives —
 /// (12.8.1): a field without a value, or one whose value says no range yet — the placeholder a signing tool fills —, signs
 /// nothing a rewrite could invalidate. <c>/Perms</c> names the signatures of the document's MDP and usage rights (12.8.4),
 /// which are fields' values too in a conforming file: a signature dictionary already counted — through a field, or named
@@ -259,7 +260,10 @@ internal static class SignatureFinder
             return name;
         }
 
-        /// <summary>Whether <paramref name="value"/> is a signature dictionary that signed bytes: its <c>/ByteRange</c> is four integers.</summary>
+        /// <summary>
+        /// Whether <paramref name="value"/> is a signature dictionary that signed bytes: its <c>/ByteRange</c> is integers, an
+        /// even count of four or more.
+        /// </summary>
         private bool IsSignature(PdfObject? value)
         {
             if (value is not PdfDictionary signature)
@@ -271,21 +275,25 @@ internal static class SignatureFinder
 
             if (range is not PdfReference reference)
             {
-                return IsFourIntegers(range);
+                return IsPairsOfIntegers(range);
             }
 
-            if (!_ranges.TryGetValue(reference.Id, out var four))
+            if (!_ranges.TryGetValue(reference.Id, out var pairs))
             {
-                four = IsFourIntegers(reference.Resolve());
-                _ranges.Add(reference.Id, four);
+                pairs = IsPairsOfIntegers(reference.Resolve());
+                _ranges.Add(reference.Id, pairs);
             }
 
-            return four;
+            return pairs;
         }
 
-        private bool IsFourIntegers(PdfObject? value)
+        /// <summary>
+        /// Whether <paramref name="value"/> is a range of two pairs or more, each an offset and a length: an even count of
+        /// four integers or more (ADR 60). A count the parser read bounds the elements read, each indirect one once.
+        /// </summary>
+        private bool IsPairsOfIntegers(PdfObject? value)
         {
-            if (value is not PdfArray { Count: 4 } range)
+            if (value is not PdfArray range || range.Count < 4 || range.Count % 2 != 0)
             {
                 return false;
             }
