@@ -1,6 +1,6 @@
 {
   "$comment": "What the library does and will do, each feature tied to the roadmap milestones that deliver it. The feature tables in README.md and docs/website/docs/features.md are generated from this file and docs/features/comparison.json; FeatureTablesTests holds them to it, and holds each status to its milestones' state in docs/roadmap.md. Regenerate with: ADCODICEM_UPDATE_FEATURE_TABLES=1 dotnet test --project tests/AdCodicem.Pdf.Tests -c Release --filter-class '*FeatureTablesTests'",
-  "asOf": "2026-12-07",
+  "asOf": "2026-12-08",
   "groups": [
     {
       "title": "Reading and validation",
@@ -19,10 +19,10 @@
     {
       "title": "Writing",
       "features": [
-        { "id": "streaming-writer", "name": "Forward-only streaming writer: full rewrite or incremental update, object and cross-reference streams", "milestones": ["M03"], "status": "in-progress" },
-        { "id": "output-version", "name": "PDF 1.7 or PDF 2.0 output, the caller's choice, the version raised and reported when a merge needs it", "milestones": ["M03"], "status": "in-progress" },
-        { "id": "determinism", "name": "Deterministic output: the same inputs give the same bytes", "milestones": ["M03"], "status": "in-progress" },
-        { "id": "cancellation", "name": "Cancellation and progress for every long operation", "milestones": ["M03"], "status": "in-progress" }
+        { "id": "streaming-writer", "name": "Forward-only streaming writer: full rewrite or incremental update, object and cross-reference streams", "milestones": ["M03"], "status": "available" },
+        { "id": "output-version", "name": "PDF 1.7 or PDF 2.0 output, the caller's choice, the version raised and reported when what is written needs it", "milestones": ["M03"], "status": "available" },
+        { "id": "determinism", "name": "Deterministic output: the same inputs give the same bytes", "milestones": ["M03"], "status": "available" },
+        { "id": "cancellation", "name": "Cancellation and progress for every long operation", "milestones": ["M03"], "status": "available" }
       ]
     },
     {
