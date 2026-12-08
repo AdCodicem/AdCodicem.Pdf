@@ -12,7 +12,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   order, not started: its slices open as issues when it starts, beside the debts already filed under the
   [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5).
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
-  exit criteria ticked, `Remote corpus` run 226 green at `c9c8628`, the head of `main`, and every issue filed under the
+  exit criteria ticked, `Remote corpus` run 228 green at `950be49`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
   were issues [#598] to [#609], the adversarial review last. Slice 0 is done, reviewed, in [#610]: [#191]'s
   decisions — every reference read from a document resolves through the document's own source, which cannot dispose of
@@ -134,7 +134,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#672]). The maintainer's standing instruction for M03 settled its four questions with their recommended options, none
   touching a public API: ADR 34 and ADR 61 amended, ADR 60's amendment carried by [#667]. The `Remote corpus` run 223
   predates [#653], [#662] and [#665]; the eight remote failures #662's entry names were fixed by [#665], and the closing's
-  run, 226, is green at the head of `main`.
+  run, 228, is green at the head of `main`, once [#689] was paid.
   [#667] is done, reviewed, in [#675]: `SetInfo` leaves an object of another shape that a damaged `/Info` names — a name
   `/Type`, a dictionary `/Parent`, array `/Kids`, or the catalog — and adds a new information dictionary, a text `/Type`
   (Acrobat's custom property) not counting; a named-number scan the `MaxObjectStreamDecodePasses` guard cut gives no
@@ -540,7 +540,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: green on `main` at `c9c8628`, [#684] merged (CI run 1970), where `Remote corpus` run 226 is green too. Before
+- **CI**: green on `main` at `950be49`, [#690] merged (CI run 1976), where `Remote corpus` run 228 is green too. Before
+  it, green on `main` at `c9c8628`, [#684] merged (CI run 1970), where `Remote corpus` run 226 is green too. Before
   it, green on `main` at `ded6a7d`, [#595] merged (CI run 1793), where `Remote corpus` run 214 is green too. Before
   it, green on [#382]'s branch at `fed4109`, the integration suite against qpdf, the .NET 11 island and the site
   included; `Remote corpus` runs 119 and 120 green on it, the second at `f72cff6`, whose library code the branch keeps;
@@ -621,7 +622,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   third-party files under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 242 documents we may use but not redistribute, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
-  corpus`, last green in run 226 on 2026-12-08, dispatched at `c9c8628`, the head of `main`, for M03's closing. Since
+  corpus`, last green in run 228 on 2026-12-08, dispatched at `950be49`, the head of `main`, for M03's closing. Since
   [#204] and [#291], 104 of them — the iPRES archive and two Government of Canada forms among them — come from the
   project's own copy in [AdCodicem/AdCodicem.Pdf.Corpus](https://github.com/AdCodicem/AdCodicem.Pdf.Corpus)
   (ADR 51), and the job keeps what it fetched in an encrypted Actions cache. All 410 are described in `tests/corpus/manifest.json`.
@@ -924,8 +925,9 @@ started. Its slices open as issues labeled `slice` when it starts, beside the de
 [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5).
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), closed on 2026-12-08: the five issues its review filed
-under it, [#666] to [#670], each paid in its pull request, its exit criteria ticked, `Remote corpus` run 226 green at the
-head of `main`, and `features.json`'s four writing features available.
+under it, [#666] to [#670], each paid in its pull request, and [#689], which the closing's review filed, paid in [#690];
+its exit criteria ticked, `Remote corpus` run 228 green at the head of `main`, and `features.json`'s four writing features
+available.
 
 M02 — document validation (`docs/milestones/M02.md`), closed on 2026-12-05: every issue filed under the
 [M02 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/3) on GitHub closed; the maintainer settled on
