@@ -95,6 +95,14 @@ public class CorpusManifestSchemaTests
             .Which.Should().StartWith("/documents/0/title: minLength: ");
     }
 
+    [Fact]
+    public void A_branch_of_an_anyOf_that_holds_refuses_nothing_beside_the_rule_that_does()
+    {
+        // The file's anyOf holds on its first branch, its not fails: the private/ branch's pattern refuses nothing.
+        Problems(Manifest(Committed().With(entry => entry["file"] = "documents/../remote/x/a.pdf"))).Should().ContainSingle()
+            .Which.Should().StartWith("/documents/0/file: not: ");
+    }
+
     [Theory]
     [MemberData(nameof(RefusedManifests))]
     public void The_schema_refuses_a_manifest_with(string manifest)
@@ -743,32 +751,29 @@ public class CorpusManifestSchemaTests
     /// <remarks>
     /// The evaluation also reports a failed <c>if</c>, a subschema a <c>not</c> wants to fail, and a branch of an
     /// <c>anyOf</c> or <c>oneOf</c> that holds anyway: none of those refuses anything, and a case that matched one of them
-    /// would pass whatever rule refused its entry (#710). So the walk goes down only through failing nodes, and never into
-    /// an <c>if</c> or a <c>not</c>, whose own failure is the keyword its parent reports; and the keywords that only gather
-    /// their subschemas' failures, <c>properties</c>, <c>items</c>, <c>allOf</c> and <c>$ref</c>, are left out.
+    /// would pass whatever rule refused its entry (#710). So the walk goes down only through the subschemas that refuse
+    /// (<see cref="Refuses"/>), and the keywords that only gather their subschemas' failures are left out.
     /// </remarks>
     private static List<string> Problems(string manifest)
     {
         using var document = JsonDocument.Parse(manifest);
         var results = Schema.Value.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.Hierarchical });
         var problems = new List<string>();
-        Collect(results, problems);
+        if (!results.IsValid)
+        {
+            Collect(results, problems);
+        }
+
         return problems;
     }
 
     private static void Collect(EvaluationResults node, List<string> problems)
     {
-        var path = node.EvaluationPath.ToString();
-        var keyword = path[(path.LastIndexOf('/') + 1)..];
-        if (node.IsValid || keyword is "if" or "not")
-        {
-            return;
-        }
-
-        // A keyword that only gathers its subschemas' failures adds nothing they do not say.
+        // A keyword that only gathers its subschemas' failures adds nothing they do not say, nor does a false schema's
+        // empty one under additionalProperties.
         foreach (var error in node.Errors ?? new Dictionary<string, string>())
         {
-            if (error.Key is not ("properties" or "items" or "allOf" or "$ref"))
+            if (error.Key is not ("" or "properties" or "items" or "allOf" or "$ref"))
             {
                 problems.Add($"{node.InstanceLocation}: {error.Key}: {error.Value}");
             }
@@ -776,8 +781,28 @@ public class CorpusManifestSchemaTests
 
         foreach (var child in node.Details ?? [])
         {
-            Collect(child, problems);
+            if (Refuses(child, node))
+            {
+                Collect(child, problems);
+            }
         }
+    }
+
+    /// <summary>
+    /// Whether a failing subschema refuses anything: not an <c>if</c>, not what a <c>not</c> wants to fail, and a branch of
+    /// an <c>anyOf</c> or a <c>oneOf</c> only where that keyword itself fails.
+    /// </summary>
+    private static bool Refuses(EvaluationResults child, EvaluationResults parent)
+    {
+        var path = child.EvaluationPath.ToString().Split('/');
+        var keyword = path[^1];
+        if (child.IsValid || keyword is "if" or "not")
+        {
+            return false;
+        }
+
+        var combinator = path.Length > 1 && int.TryParse(keyword, CultureInfo.InvariantCulture, out _) ? path[^2] : null;
+        return combinator is not ("anyOf" or "oneOf") || (parent.Errors?.ContainsKey(combinator) ?? false);
     }
 
     private static JsonObject Definition(string name) => SchemaDocument.Value["$defs"]![name]!.AsObject();

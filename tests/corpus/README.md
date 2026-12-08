@@ -73,7 +73,7 @@ in the container the integration tests use, so the recorded verdict is that exac
 ```bash
 docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
   sh -c "apk add --no-cache qpdf python3 py3-pip >/dev/null \
-    && pip install --quiet --break-system-packages --only-binary=:all: -r /corpus/build/requirements.txt \
+    && pip install --quiet --break-system-packages --no-deps --only-binary=:all: -r /corpus/build/requirements.txt \
     && python3 /corpus/build/build_corpus.py --committed-only"
 ```
 
@@ -184,15 +184,15 @@ verdict, in the container the integration tests use:
 python3 tests/corpus/build/fetch_remote.py
 docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
   sh -c "apk add --no-cache qpdf python3 py3-pip >/dev/null \
-    && pip install --quiet --break-system-packages --only-binary=:all: -r /corpus/build/requirements.txt \
+    && pip install --quiet --break-system-packages --no-deps --only-binary=:all: -r /corpus/build/requirements.txt \
     && python3 /corpus/build/build_corpus.py --remote"
 ```
 
 Where this machine cannot reach a document's host, GitHub's runners can: a dispatch of the `Remote corpus` workflow
-with *record-referee-verdicts* runs `build_corpus.py --remote` there, in a job that holds no secret, and keeps the
-manifest it wrote as the artifact `remote-referee-verdicts`, to review and commit
-(`gh api -X POST repos/AdCodicem/AdCodicem.Pdf/actions/workflows/remote-corpus.yml/dispatches -f ref=<branch>
--f "inputs[record-referee-verdicts]=true"`).
+with *record-referee-verdicts* (`gh api -X POST repos/AdCodicem/AdCodicem.Pdf/actions/workflows/remote-corpus.yml/dispatches
+-f ref=<branch> -f "inputs[record-referee-verdicts]=true"`) runs the command above there and keeps the manifest it
+wrote as the artifact `remote-referee-verdicts`. Take from it only the `expect` of the remote entries, after reading
+the diff: the rest is the dispatched ref's, which `main` may have moved past.
 
 Nothing under `remote/` is committed, nor anything derived from it — a damaged or repaired variant, a
 rendering. Moving the directory aside to test without it? Move it out of the repository: a renamed

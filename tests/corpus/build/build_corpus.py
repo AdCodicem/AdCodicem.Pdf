@@ -26,7 +26,8 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --committed-only   only refresh the referees' verdicts on the committed documents,
                                                rebuilding none: needs qpdf and requirements.txt, nothing else
     python3 build_corpus.py --remote           record the referees' verdicts on each fetched remote document:
-                                               run fetch_remote.py first; needs qpdf and requirements.txt
+                                               run fetch_remote.py first; needs qpdf and requirements.txt; exit
+                                               status 3 when some document was not fetched
     python3 build_corpus.py --signed           rebuild only the signed variants of the contract (M04), from the
                                                committed contract: needs qpdf and requirements.txt
 
@@ -1591,6 +1592,11 @@ def refresh_committed() -> int:
     return 0
 
 
+# The exit status of --remote when some remote document was not fetched: their verdicts are left as they were, which a
+# caller can tell from a failure of the script itself.
+MISSING_REMOTE = 3
+
+
 def refresh_remote() -> int:
     """
     Records the referee's verdict on each remote document, from the file fetch_remote.py put in remote/. The
@@ -1607,7 +1613,7 @@ def refresh_remote() -> int:
         if entry not in fetched:
             print(f"not fetched, verdict left as it was: {entry['file']}")
     print(f"{len(fetched)} of {len(remote)} remote documents checked by the referee")
-    return 1 if len(fetched) < len(remote) else 0
+    return MISSING_REMOTE if len(fetched) < len(remote) else 0
 
 
 def make_entry(path: Path, table: bool = False, **fields) -> dict:
