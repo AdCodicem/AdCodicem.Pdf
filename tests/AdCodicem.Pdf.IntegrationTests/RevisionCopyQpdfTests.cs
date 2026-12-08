@@ -26,7 +26,10 @@ public class RevisionCopyQpdfTests(RefereeContainer referee, RefereeOutput outpu
 
             if (sound)
             {
-                check.Should().NotBe(2, $"qpdf finds no error in revision {copy.Index} of {file}, as in the file:\n{said}{complained}");
+                // Clean, or warning only of the linearization the update had broken in the file and the copy has again.
+                var warnings = (said + complained).Split('\n').Where(line => line.Contains("WARNING", StringComparison.OrdinalIgnoreCase)).ToList();
+                (check == 0 || (check == 3 && warnings.TrueForAll(line => line.Contains("lineariz", StringComparison.OrdinalIgnoreCase) || line.Contains("hint", StringComparison.OrdinalIgnoreCase))))
+                    .Should().BeTrue($"qpdf checks revision {copy.Index} of {file} clean, as it checks the file, but for its linearization:\n{said}{complained}");
             }
 
             var (counted, pages, _) = await referee.RunAsync("qpdf", "--show-npages", path);

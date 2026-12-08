@@ -1541,7 +1541,6 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// </summary>
     internal void Open()
     {
-
         Initialize();
         Version = DeclaredVersion();
         _opened = true;
