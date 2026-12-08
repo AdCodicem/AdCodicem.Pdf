@@ -227,6 +227,75 @@ def revision(path):
         return {"pages": len(pdf.pages), "objects": numbers, "warnings": said + pdf.get_warnings()}
 
 
+def _value(value):
+    """An object's value in qpdf's JSON, references inside it as `n g R`; a scalar pikepdf hands back as Python, typed."""
+    if isinstance(value, pikepdf.Object):
+        return value.to_json(dereference=True)
+    return f"{type(value).__name__}:{value}"
+
+
+def _entries(dictionary):
+    return {key: _value(entry) if not isinstance(entry, pikepdf.Object) else entry.to_json(dereference=False)
+            for key, entry in dictionary.items() if key != "/Length"}
+
+
+def _container(value):
+    return isinstance(value, pikepdf.Stream) and value.get("/Type") in (pikepdf.Name.ObjStm, pikepdf.Name.XRef)
+
+
+def _same(older, newer):
+    """Whether two definitions are the same value: a stream by its dictionary, its bytes, then what they decode to."""
+    if isinstance(older, pikepdf.Stream) and isinstance(newer, pikepdf.Stream):
+        if _entries(older.stream_dict) != _entries(newer.stream_dict):
+            return False
+        if older.read_raw_bytes() == newer.read_raw_bytes():
+            return True
+        try:
+            return older.read_bytes() == newer.read_bytes()
+        except pikepdf.PdfError:
+            return False
+    return _value(older) == _value(newer)
+
+
+def differences(older_path, newer_path):
+    """The objects two revisions' copies differ by: added or changed in the newer, freed from the older.
+
+    Containers — object streams, cross-reference streams — are compared by what they hold. An object the newer copy
+    indexes inside the older copy's bytes, which the older copy alone does not index — Word's layout, its stream named only
+    by the next revision's /XRefStm — makes the older copy no faithful reading of its revision: it is counted in `hidden`.
+    """
+    older, said_older = open_saying(older_path)
+    newer, said_newer = open_saying(newer_path)
+    with older, newer:
+        older_table = {number: (key, entry) for key, entry in older.get_xref_table().items()
+                       for number in [key[0]] if entry.type in (1, 2) and number > 0}
+        newer_xref = newer.get_xref_table()
+        newer_table = {key[0]: (key, entry) for key, entry in newer_xref.items() if entry.type in (1, 2) and key[0] > 0}
+        streams = {key[0]: entry.offset for key, entry in newer_xref.items() if entry.type == 1}
+        length = os.path.getsize(older_path)
+        differing, freed, hidden = [], [], 0
+        for number, (key, entry) in newer_table.items():
+            value = newer.get_object(key)
+            if _container(value):
+                continue
+            if number not in older_table:
+                place = entry.offset if entry.type == 1 else streams.get(entry.obj_stream_number, -1)
+                if 0 <= place < length:
+                    hidden += 1
+                else:
+                    differing.append(number)
+                continue
+            older_key, _ = older_table[number]
+            previous = older.get_object(older_key)
+            if older_key[1] != key[1] or _container(previous) or not _same(previous, value):
+                differing.append(number)
+        for number, (key, _) in older_table.items():
+            if number not in newer_table and not _container(older.get_object(key)):
+                freed.append(number)
+        warnings = said_older + said_newer + older.get_warnings() + newer.get_warnings()
+        return {"differing": sorted(differing), "freed": sorted(freed), "hidden": hidden, "warnings": warnings}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "isomorphic":
@@ -237,6 +306,8 @@ def main(arguments):
         answer = describe(arguments[1])
     elif command == "object":
         answer = object_value(arguments[1], int(arguments[2]), int(arguments[3]))
+    elif command == "differences":
+        answer = differences(arguments[1], arguments[2])
     elif command == "revision":
         answer = revision(arguments[1])
     elif command == "rewrite":
