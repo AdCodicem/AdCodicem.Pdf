@@ -606,7 +606,13 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
   direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
   gap: a signature dictionary a later revision redefines is lexed where the newest index places it.
-- `SignatureTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
+- **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
+  a lock's `/Fields`, arrays as long as the parser admitted, each element read once, an indirect one resolved, nothing
+  recursed into; a lock's names kept each once, in a set, the union of two locks computed with sets in time linear in
+  their names. A value that cannot be read — a `P` out of range or of another type, an action that is no `/All`,
+  `/Include` or `/Exclude` — is read as the most restrictive. Nothing is verified: a legacy object digest's method is
+  recorded as a name. `SignaturePermissionTests` holds it; not fuzzed.
+- `SignatureTests`, `SignaturePermissionTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
   `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
 
 ## The validator

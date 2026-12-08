@@ -63,6 +63,7 @@ internal static class SignatureDescriber
             bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null,
             coverage,
             revision,
+            SignaturePermissionReader.Read(signature, dictionary, encrypted),
             id);
     }
 
