@@ -128,7 +128,7 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
     /// length, an entry it cannot parse — it finds again in the output, as often and in the words its reading of the
     /// revision makes it, and a stream that runs to the end of the file runs into the bytes appended. So an original
     /// poppler read with no repair is held to an update read with none; one it repaired, to no structural repair where it
-    /// made none.
+    /// made none; one whose index the library rebuilt, to its pages and its text alone.
     /// </param>
     internal static async Task PopplerReadsAsItReadsTheOriginalAsync(RefereeContainer referee, string file, string written, string how, bool keepsTheOriginalsBytes = false)
     {
@@ -154,7 +154,9 @@ public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput
 
         // An update of a file whose index the library rebuilt appends a table of its recovery, whole: poppler, which
         // recovered the original in silence, then trusts the lying lengths it had scanned past, and reads the original's
-        // streams into the appended bytes. Its pages and its text, above, are what the update is held to.
+        // streams into the appended bytes. Its pages and its text, above, are what the update is held to: of a rebuilt file,
+        // poppler either repaired the original's structure, which leaves its repairs unchecked anyway, or recovered it in
+        // silence, which gives no baseline to hold the update's to — so every rebuilt file is left out, on purpose.
         if (keepsTheOriginalsBytes && Corpus.Get(file).Expect.IndexRebuilt)
         {
             return;
