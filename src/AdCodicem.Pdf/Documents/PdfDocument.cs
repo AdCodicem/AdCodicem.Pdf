@@ -810,12 +810,13 @@ public sealed partial class PdfDocument : IDisposable
     /// removes it for null.
     /// </summary>
     /// <remarks>
-    /// When the trailer <see cref="Trailer"/> gives refers to a dictionary through its <c>/Info</c> that is no other object of
-    /// the document — not the catalog <c>/Root</c> refers to, and giving none of <c>/Type</c>, <c>/Parent</c> and
-    /// <c>/Kids</c>, which an information dictionary never holds (ISO 32000-1, Table 317) and a page, a page tree node, an
-    /// annotation or a font does —, it takes <paramref name="info"/>, as <see cref="SetObject"/> would record it, and the
-    /// trailer is left as it is; otherwise — no <c>/Info</c>, a direct one, or one that refers to no dictionary, or to
-    /// another object of the document, as only a damaged file does — <paramref name="info"/> is added as
+    /// When the trailer <see cref="Trailer"/> gives refers to a dictionary through its <c>/Info</c> that is not the catalog
+    /// <c>/Root</c> refers to and does not have the shape of another object — a <c>/Type</c> that is a name, a <c>/Parent</c>
+    /// that is a dictionary, or <c>/Kids</c> that are an array, as a page, a page tree node, an annotation or a font gives and
+    /// ISO 32000-1, Table 317, defines for no information dictionary; a text <c>/Type</c>, the custom property Acrobat
+    /// writes, does not count —, it takes <paramref name="info"/>, as <see cref="SetObject"/> would record it, and the
+    /// trailer is left as it is; otherwise — no <c>/Info</c>, a direct one, or one that refers to no dictionary, or to the
+    /// catalog or another object's shape, as only a damaged file does — <paramref name="info"/> is added as
     /// <see cref="AddObject"/> adds one, the trailer refers to it, and the object the trailer named is left as it is (#667).
     /// Null
     /// removes <c>/Info</c> from the trailer, and leaves the object it referred to, which a full rewrite then drops, nothing
@@ -856,12 +857,14 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
-    /// Whether <paramref name="dictionary"/>, which the trailer's <c>/Info</c> names, is another object of the document: one
-    /// giving a <c>/Type</c>, a <c>/Parent</c> or <c>/Kids</c>, which an information dictionary never holds — a page, a page
-    /// tree node, an annotation, a font —, and which <see cref="SetInfo"/> leaves as it is.
+    /// Whether <paramref name="dictionary"/>, which the trailer's <c>/Info</c> names, has the shape of another object of the
+    /// document, which <see cref="SetInfo"/> leaves as it is: a <c>/Type</c> that is a name, a <c>/Parent</c> that is a
+    /// dictionary, or <c>/Kids</c> that are an array — a page, a page tree node, an annotation, a font. Each value is read
+    /// through its reference: an information dictionary's entries are text strings and dates, and a custom property may be
+    /// called <c>/Type</c> (Acrobat PDFMaker writes one), which a name alone tells apart.
     /// </summary>
     private static bool IsOtherObject(PdfDictionary dictionary) =>
-        dictionary.ContainsKey(PdfName.Type) || dictionary.ContainsKey(PdfName.Parent) || dictionary.ContainsKey(PdfName.Kids);
+        dictionary.GetName(PdfName.Type) is not null || dictionary.GetDictionary(PdfName.Parent) is not null || dictionary.GetArray(PdfName.Kids) is not null;
 
     /// <summary>
     /// Gets the object numbers of the entries <see cref="ObjectCount"/> counts, those the file's sections mark free, or

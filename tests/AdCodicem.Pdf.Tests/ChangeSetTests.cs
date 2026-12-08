@@ -440,10 +440,13 @@ public class ChangeSetTests
     [InlineData("<< /Kids [] /Count 0 /Title (T) >>", true)]
     [InlineData("<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Title (T) >>", true)]
     [InlineData("<< /Title (T) /Author (A) >>", false)]
-    public void Setting_the_info_of_a_document_whose_info_names_another_object_adds_a_dictionary_and_leaves_that_object(string body, bool other)
+    [InlineData("<< /Title (T) /Type (manual) /Parent (P) /Kids (K) >>", false)]
+    [InlineData("<< /Title (T) /Type 3 0 R >>", false)]
+    public void Setting_the_info_replaces_an_information_dictionary_and_adds_one_beside_another_object_the_info_names(string body, bool other)
     {
         // A damaged file's /Info can name a page, or another object of the document: SetInfo replaces only a dictionary an
-        // information dictionary could be, one with no /Type, /Parent or /Kids (#667).
+        // information dictionary could be, one with no name /Type, dictionary /Parent or array /Kids (#667). Acrobat PDFMaker
+        // writes a custom property /Type as text; a /Type that refers to the dictionary itself is no name either.
         var bytes = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
@@ -468,6 +471,25 @@ public class ChangeSetTests
             updated.GetObject(new PdfObjectId(3)).Should().BeOfType<PdfDictionary>().Which.ContainsKey(PdfName.Get("Title")).Should().BeTrue();
             ((PdfReference)updated.Trailer[PdfName.Info]!).Id.Number.Should().Be(4);
         }
+    }
+
+    [Theory]
+    [InlineData("vendor/opf-format-corpus/pdfmaker707-word-va-esig-developer-guide.pdf")]
+    [InlineData("vendor/opf-format-corpus/distiller505-va-portland-adjuvant-guidelines.pdf")]
+    public void Setting_the_info_of_an_acrobat_file_with_a_type_property_replaces_its_information_dictionary(string path)
+    {
+        // Acrobat PDFMaker and Distiller write the custom document property /Type into /Info as text (#667).
+        using var document = PdfDocument.Open(Corpus.Read(path));
+        var number = ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number;
+        document.Info!.Get(PdfName.Type).Should().BeOfType<PdfString>();
+        var info = document.Info.Clone();
+        info.Set(PdfName.Get("Title"), PdfString.FromText("Edited"));
+
+        document.SetInfo(info);
+        document.SetInfo(info.Clone());
+
+        ((PdfReference)document.Trailer[PdfName.Info]!).Id.Number.Should().Be(number);
+        document.Changes!.InfoChanged.Should().BeFalse("the object /Info names takes the new dictionary");
     }
 
     [Fact]
