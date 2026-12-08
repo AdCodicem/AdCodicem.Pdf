@@ -206,7 +206,8 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <remarks>
     /// The file is written beside its place under a temporary name, and moved into place once whole, replacing a file there:
-    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was. The file written is a new one,
+    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was — a temporary file the file system
+    /// refuses to delete stays, and the save's own exception is thrown, not the deletion's. The file written is a new one,
     /// created as the process creates files: the permissions of a file it replaces are not carried over.
     /// </remarks>
     /// <param name="path">The file to write.</param>
@@ -221,7 +222,8 @@ public sealed partial class PdfDocument
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it;
+    /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open — spelled alike, or by case alone
+    /// otherwise where the file system resolves both spellings to the same file; a link is not seen —;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
@@ -272,7 +274,8 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <remarks>
     /// The file is written beside its place under a temporary name, and moved into place once whole, replacing a file there:
-    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was. The file written is a new one,
+    /// a failure, or a cancellation, deletes the temporary file and leaves the place as it was — a temporary file the file system
+    /// refuses to delete stays, and the save's own exception is thrown, not the deletion's. The file written is a new one,
     /// created as the process creates files: the permissions of a file it replaces are not carried over. The arguments, a disposed document,
     /// a path that names the file the document reads and a save started while another operation runs on it are refused at the
     /// call, before the task is returned.
@@ -289,7 +292,8 @@ public sealed partial class PdfDocument
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="path"/> is empty, or names the file the document reads, which a save cannot write over while reading it;
+    /// <paramref name="path"/> is empty, or names the file the document reads, which it holds open — spelled alike, or by case alone
+    /// otherwise where the file system resolves both spellings to the same file; a link is not seen —;
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
@@ -344,9 +348,9 @@ public sealed partial class PdfDocument
 
         target = Path.GetFullPath(path);
 
-        if (Source.FilePath is { } source && string.Equals(source, target, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+        if (Source.FilePath is { } source && NamesSameFile(source, target))
         {
-            throw new ArgumentException("The path names the file the document reads: a save cannot write over it while reading it. Save to another file, and move it into place once the document is disposed.", nameof(path));
+            throw new ArgumentException("The path names the file the document reads, which it holds open until it is disposed: Windows refuses to replace a file open for reading, once the whole save is written, and elsewhere the document would read on from a file that no longer has a name. Save to another file, and move it into place once the document is disposed.", nameof(path));
         }
 
         // A name of its own length, whatever the target's: a target whose name nears the file system's bound still saves.
@@ -392,8 +396,90 @@ public sealed partial class PdfDocument
         }
         catch
         {
-            File.Delete(temporary);
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                // A file another process holds — an indexer, an antivirus — stays, under its temporary name: what the
+                // caller must see is why the save failed, or that it was canceled, not why the cleanup did.
+            }
+
             throw;
         }
     }
+
+    /// <summary>
+    /// Gets a value indicating whether <paramref name="target"/> names the file at <paramref name="source"/>, both full paths:
+    /// spelled alike, or by case alone otherwise where the file system resolves both spellings to the same stored names, as a
+    /// volume that ignores case does, whatever the OS. A link or another alias is not seen.
+    /// </summary>
+    internal static bool NamesSameFile(string source, string target)
+    {
+        if (string.Equals(source, target, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // Asked of the file system, not guessed by OS: a volume that tells case apart finds no file under the other spelling,
+        // or another file stored under it; one that ignores case finds the source, stored under one spelling.
+        return string.Equals(source, target, StringComparison.OrdinalIgnoreCase)
+            && File.Exists(target)
+            && StoredSpelling(source) is { } stored
+            && string.Equals(stored, StoredSpelling(target), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Gets <paramref name="path"/>, a full path, spelled as its directories store each of its names — the name spelled alike,
+    /// or the one name that differs by case alone —, or null where a name is not found.
+    /// </summary>
+    private static string? StoredSpelling(string path)
+    {
+        var root = Path.GetPathRoot(path) ?? string.Empty;
+        var stored = root;
+
+        foreach (var name in path[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string? alike = null;
+            string? other = null;
+            var others = 0;
+
+            // The pattern only narrows the listing: a name that holds * or ? matches more, compared below.
+            foreach (var entry in Directory.EnumerateFileSystemEntries(stored, name, CaseInsensitively))
+            {
+                var found = Path.GetFileName(entry);
+
+                if (string.Equals(found, name, StringComparison.Ordinal))
+                {
+                    alike = found;
+                }
+                else if (string.Equals(found, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    other = found;
+                    others++;
+                }
+            }
+
+            var spelled = alike ?? (others == 1 ? other : null);
+
+            if (spelled is null)
+            {
+                return null;
+            }
+
+            stored = Path.Combine(stored, spelled);
+        }
+
+        return stored;
+    }
+
+    /// <summary>Lists a directory's entries whatever the case of their names, hidden and system ones included.</summary>
+    private static readonly EnumerationOptions CaseInsensitively = new()
+    {
+        MatchCasing = MatchCasing.CaseInsensitive,
+        MatchType = MatchType.Simple,
+        AttributesToSkip = 0,
+        IgnoreInaccessible = true,
+    };
 }
