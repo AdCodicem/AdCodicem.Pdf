@@ -14,10 +14,11 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfRevision
 {
-    internal PdfRevision(int index, long? end, long? startXRef, IReadOnlyList<PdfXRefSection> sections, PdfDictionary? trailer)
+    internal PdfRevision(int index, long? end, long? markerEnd, long? startXRef, IReadOnlyList<PdfXRefSection> sections, PdfDictionary? trailer)
     {
         Index = index;
         End = end;
+        MarkerEnd = markerEnd;
         StartXRef = startXRef;
         Sections = sections;
         Trailer = trailer;
@@ -28,13 +29,21 @@ public sealed class PdfRevision
 
     /// <summary>
     /// Gets where the revision ends, a position in the file: just past the <c>%%EOF</c> marker that follows its last-written
-    /// section, with the line end after it when there is one — a line feed, a carriage return, or both —; or, where no marker
+    /// section and the white space after it — its line end, and any blank lines or spaces a writer left —; or, where no marker
     /// stands between, where another save's first bytes start — a section's <c>xref</c> keyword, an object's header —, as
     /// Word writes an update's table and then an empty one. Null when neither follows that section closely enough, which
     /// <see cref="Diagnostics.PdfDiagnosticCodes.RevisionEndNotFound"/> reports; and, unreported, when that section is
     /// missing, was read without its trailer, or had its trailer cut by one of the reader's limits.
     /// </summary>
     public long? End { get; }
+
+    /// <summary>
+    /// Gets where the revision's <c>%%EOF</c> marker itself ends, before the white space <see cref="End"/> takes in — or,
+    /// where the next save's bytes end the revision, <see cref="End"/> —; null with <see cref="End"/>. Bytes covered up to
+    /// any position from here to <see cref="End"/> cover the whole revision: DocuSign's seal stops right past the marker,
+    /// GPO's past its line feed (M04, the signatures' coverage).
+    /// </summary>
+    internal long? MarkerEnd { get; }
 
     /// <summary>
     /// Gets the offset the <c>startxref</c> keyword before the revision's end gives, as written — an offset counted from the

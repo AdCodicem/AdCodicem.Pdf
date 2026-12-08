@@ -76,7 +76,7 @@ internal static class RevisionHistoryReader
             var group = groups[index];
             monitor.Advance(sections);
             sections += group.Sections.Count;
-            var end = FindEnd(reader, group.Last, out var startXRef, out var searchedFrom);
+            var end = FindEnd(reader, group.Last, out var startXRef, out var markerEnd, out var searchedFrom);
 
             if (end is null && searchedFrom >= 0)
             {
@@ -89,7 +89,7 @@ internal static class RevisionHistoryReader
                     searchedFrom));
             }
 
-            revisions[index] = new PdfRevision(index, end, startXRef, group.Sections.AsReadOnly(), group.Trailer);
+            revisions[index] = new PdfRevision(index, end, markerEnd, startXRef, group.Sections.AsReadOnly(), group.Trailer);
         }
 
         monitor.End(sections);
@@ -236,15 +236,17 @@ internal static class RevisionHistoryReader
 
     /// <summary>
     /// Finds where the revision whose last-written section is <paramref name="last"/> ends: just past the <c>%%EOF</c> that
-    /// follows that section, with its line end; null when none does, or when the section is missing.
+    /// follows that section, with the white space after it; null when none does, or when the section is missing.
     /// </summary>
     /// <param name="reader">The reader.</param>
     /// <param name="last">The section that lies farthest in the file; null when every section of the revision is missing.</param>
     /// <param name="startXRef">The offset the <c>startxref</c> before the marker gives; null when none was read.</param>
+    /// <param name="markerEnd">Where the marker itself ends, or the next save starts; null with the end.</param>
     /// <param name="searchedFrom">Where the search started, in the file; −1 when there was nothing to search from.</param>
-    private static long? FindEnd(PdfFileReader reader, XRefSectionRecord? last, out long? startXRef, out long searchedFrom)
+    private static long? FindEnd(PdfFileReader reader, XRefSectionRecord? last, out long? startXRef, out long? markerEnd, out long searchedFrom)
     {
         startXRef = null;
+        markerEnd = null;
         searchedFrom = -1;
 
         if (last is null)
@@ -262,7 +264,7 @@ internal static class RevisionHistoryReader
 
             searchedFrom = last.TrailerPosition;
             var past = PastTrailer(reader, last.TrailerPosition);
-            return past < 0 ? null : FindMarker(reader, past, out startXRef);
+            return past < 0 ? null : FindMarker(reader, past, out startXRef, out markerEnd);
         }
 
         if (last.DataEnd < 0)
@@ -273,7 +275,7 @@ internal static class RevisionHistoryReader
         }
 
         searchedFrom = last.DataEnd;
-        return FindMarker(reader, last.DataEnd, out startXRef);
+        return FindMarker(reader, last.DataEnd, out startXRef, out markerEnd);
     }
 
     /// <summary>
@@ -368,11 +370,12 @@ internal static class RevisionHistoryReader
     /// <summary>
     /// Looks, in the <see cref="TailWindow"/> bytes from <paramref name="from"/>, for the <c>%%EOF</c> marker that ends a
     /// revision, past nothing but white space, comments, the keywords a section's tail holds and integers, and gives where the
-    /// revision ends: past the marker and its line end — a carriage return, a line feed, or both —; null when none is there.
+    /// revision ends: past the marker and the white space after it, within the window; null when none is there.
     /// </summary>
-    private static long? FindMarker(PdfFileReader reader, long from, out long? startXRef)
+    private static long? FindMarker(PdfFileReader reader, long from, out long? startXRef, out long? markerEnd)
     {
         startXRef = null;
+        markerEnd = null;
         var source = reader.Source;
         // The window holds a marker and its line end that start at its last byte.
         var asked = (int)Math.Min(TailWindow + EofMarker.Length + 2, source.Length - from);
@@ -403,9 +406,16 @@ internal static class RevisionHistoryReader
             {
                 if (span[position..].StartsWith(EofMarker))
                 {
+                    // The white space after the marker — its line end, and whatever blank lines or spaces a writer left —
+                    // is the revision's: a signature may cover it or stop at the marker, and both cover the revision.
                     var end = position + EofMarker.Length;
-                    end += end < span.Length && span[end] == (byte)'\r' ? 1 : 0;
-                    end += end < span.Length && span[end] == (byte)'\n' ? 1 : 0;
+                    markerEnd = from + end;
+
+                    while (end < span.Length && PdfCharacters.IsWhitespace(span[end]))
+                    {
+                        end++;
+                    }
+
                     startXRef = written;
                     return from + end;
                 }
@@ -434,6 +444,7 @@ internal static class RevisionHistoryReader
             if (token.IsKeyword(XRefKeyword) || (token.Kind == PdfTokenKind.Integer && !afterStartXRef && StartsHeader(ref lexer)))
             {
                 startXRef = written;
+                markerEnd = from + token.Start;
                 return from + token.Start;
             }
 

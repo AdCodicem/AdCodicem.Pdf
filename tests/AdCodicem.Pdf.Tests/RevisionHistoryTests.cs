@@ -624,6 +624,24 @@ public sealed class RevisionHistoryTests
         document.GetRevisions().Revisions.Should().ContainSingle().Which.Sections.Should().Equal(new PdfXRefSection(stream, PdfXRefSectionKind.Stream));
     }
 
+    [Theory]
+    [InlineData("%%EOF \n", 5)]
+    [InlineData("%%EOF\n\n", 5)]
+    [InlineData("%%EOF\r\n\0\0", 5)]
+    public void The_white_space_after_the_marker_is_the_revisions(string marker, int markerLength)
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + marker);
+        var markerAt = Encoding.Latin1.GetString(file.Bytes).LastIndexOf("%%EOF", StringComparison.Ordinal);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.TrailingBytes.Should().Be(0);
+        history.Revisions[0].End.Should().Be(file.Bytes.Length);
+        history.Revisions[0].MarkerEnd.Should().Be(markerAt + markerLength);
+    }
+
     [Fact]
     public void A_completed_call_is_kept_and_reports_once()
     {
