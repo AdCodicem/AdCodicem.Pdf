@@ -945,9 +945,6 @@
       "dependentRequired": {
         "modificationNote": [
           "modificationLevel"
-        ],
-        "disagreement": [
-          "revision"
         ]
       },
       "allOf": [
@@ -1098,6 +1095,44 @@
               "revision"
             ]
           }
+        },
+        {
+          "if": {
+            "required": [
+              "disagreement"
+            ],
+            "properties": {
+              "disagreement": {
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "revision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "disagreement"
+            ],
+            "properties": {
+              "disagreement": {
+                "required": [
+                  "modificationLevel"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "modificationLevel"
+            ]
+          }
         }
       ]
     },
@@ -1129,10 +1164,9 @@
     },
     "signatureDisagreement": {
       "type": "object",
-      "description": "Where the library's index of the revision a signature closes differs from pyHanko's, what it is and why, for the reasons revisionsDisagreement gives.",
+      "description": "Where the library's answer for a signature differs from pyHanko's, what it is and why: the index of the revision it closes, for the reasons revisionsDisagreement gives, or the level of what follows it, where pyHanko's default policy cannot judge the change (build_corpus.py's REFEREE_LIMITS).",
       "additionalProperties": false,
       "required": [
-        "revision",
         "reason"
       ],
       "properties": {
@@ -1141,12 +1175,23 @@
           "minimum": 0,
           "description": "The library's index."
         },
+        "modificationLevel": {
+          "enum": [
+            "NONE",
+            "LTA_UPDATES",
+            "FORM_FILLING",
+            "ANNOTATIONS",
+            "OTHER"
+          ],
+          "description": "The library's level of what follows the signature, in pyHanko's names."
+        },
         "reason": {
           "type": "string",
           "minLength": 1,
           "description": "Why it differs from pyHanko's."
         }
-      }
+      },
+      "minProperties": 2
     }
   }
 }

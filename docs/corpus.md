@@ -241,6 +241,19 @@ anchor or any cryptography:
   ISO 32000-1 Annex F, counts it with the main section it names. `ExpectedRevisions` and `ExpectedRevision` in the test-side model give the library's
   number either way.
 
+**The signed variants (M04)** live under `documents/signed/`, each a recorded transformation of `build_corpus.py` that its
+`derivedFrom` names: the signed twin of our contract, approved; certifications followed by changes — at P=2 a field
+filled and a countersignature, at P=1 a security store and a document time stamp, a comment under P=2 and under P=3, a
+locked field changed beside an unlocked one —; the shadow attacks *hide*, *replace* by font and by a field's appearance,
+and *hide-and-replace*; an incremental saving attack; signature wrapping and universal signature forgery, made from the
+twin by byte surgery; and the twin's signature dictionary redefined in an object stream. pyHanko signs and time-stamps
+them (its offline test time-stamper) over a fictitious PKI that the script derives from a fixed seed, so that no key is
+committed; pyHanko's clock, the machine's time zone and every random draw pyHanko makes are fixed for each
+transformation, and its messages' lists are sorted, so `build_corpus.py --signed` rebuilds them, from the committed
+contract alone, byte for byte. Each entry carries pyHanko's verdicts like any other. Where its default policy cannot
+judge a change — it has no rule for annotations and calls every added comment suspicious — `REFEREE_LIMITS` in the
+script gives the library's level as the signature's `disagreement`, with the reason.
+
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
 "derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,

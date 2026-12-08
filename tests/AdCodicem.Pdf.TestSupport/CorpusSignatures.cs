@@ -64,8 +64,12 @@ public sealed record CorpusSignature
     /// <summary>Why pyHanko evaluates nothing of the signature.</summary>
     public string? NotEvaluated { get; init; }
 
-    /// <summary>Where the library's index of the revision closed differs from pyHanko's, and why.</summary>
+    /// <summary>Where the library's index of the revision closed, or its level of what follows, differs from pyHanko's, and why.</summary>
     public CorpusSignatureDisagreement? Disagreement { get; init; }
+
+    /// <summary>The level the library must give what follows the signature: pyHanko's, unless a disagreement says otherwise.</summary>
+    [JsonIgnore]
+    public string? ExpectedModificationLevel => Disagreement?.ModificationLevel ?? ModificationLevel;
 
     /// <summary>The revision the library must report the signature closes: pyHanko's, unless a disagreement says otherwise.</summary>
     [JsonIgnore]
@@ -83,12 +87,18 @@ public sealed record CorpusFieldLock
     public string[]? Fields { get; init; }
 }
 
-/// <summary>Where the library's index of the revision a signature closes differs from pyHanko's.</summary>
+/// <summary>
+/// Where the library's answer for a signature differs from pyHanko's: the index of the revision it closes, or the level of
+/// what follows it, where pyHanko's default policy cannot judge the change.
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusSignatureDisagreement
 {
-    /// <summary>The library's index.</summary>
-    public required int Revision { get; init; }
+    /// <summary>The library's index, where it differs.</summary>
+    public int? Revision { get; init; }
+
+    /// <summary>The library's level of what follows the signature, in pyHanko's names, where it differs.</summary>
+    public string? ModificationLevel { get; init; }
 
     /// <summary>Why it differs from pyHanko's.</summary>
     public required string Reason { get; init; }

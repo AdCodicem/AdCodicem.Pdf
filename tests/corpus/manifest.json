@@ -4,7 +4,8 @@
     "chromium": "Chromium 141.0.7390.37",
     "libreoffice": "LibreOffice 24.2.7.2 420(Build:2)",
     "reportlab": "ReportLab 5.0.1",
-    "qpdf": "qpdf 12.3.2 via pikepdf 10.13.0.post1"
+    "qpdf": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+    "pyhanko": "pyHanko 0.38.2"
   },
   "documents": [
     {
@@ -517,6 +518,728 @@
           "stream.length-wrong"
         ],
         "revisions": 1
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-fr-signed.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The service contract approved by a fictitious signer: the signed twin of our contract",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "sign_contract_twin"
+      },
+      "features": [
+        "incremental-update",
+        "signed-adbe-pkcs7-detached",
+        "approval-signature",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              37100,
+              44770,
+              526
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-certified-p2-filled-countersigned.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract made a form, certified at DocMDP P=2, then a field filled and a countersignature",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "certify_p2_then_fill_and_countersign"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p2",
+        "multiple-signatures",
+        "form-fill-after-certification",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 4,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39250,
+              46920,
+              614
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 2,
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Contreseing",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 3,
+            "byteRange": [
+              0,
+              49282,
+              56946,
+              479
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-certified-p1-dss-doc-timestamp.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract certified at DocMDP P=1, then a document security store and a document time stamp",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "certify_p1_then_store_and_time_stamp"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p1",
+        "dss",
+        "document-timestamp",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 4,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39250,
+              46920,
+              614
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 1,
+            "modificationLevel": "LTA_UPDATES"
+          },
+          {
+            "field": "Horodatage",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 3,
+            "byteRange": [
+              0,
+              51627,
+              57289,
+              471
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-certified-p2-annotated.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract certified at DocMDP P=2, then a comment added, which P=2 forbids",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "certify_p2_then_annotate"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p2",
+        "annotation-after-certification",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39250,
+              46920,
+              614
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 2,
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "There are unexplained xrefs in revision 2: Reference(idnum=19, generation=0), Reference(idnum=86, generation=0).\nSome objects from revision 1 were replaced in revision 2 without precise justification:\n - Reference(idnum=19, generation=0) is also used in AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0].Annots')) in the prior revision.",
+            "disagreement": {
+              "modificationLevel": "ANNOTATIONS",
+              "reason": "pyHanko's default difference policy has no rule for annotations — its form rules leave them to do — and calls any added comment suspicious; the change is one comment, level ANNOTATIONS"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-certified-p3-annotated.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract certified at DocMDP P=3, then a comment added, which P=3 allows",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "certify_p3_then_annotate"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p3",
+        "annotation-after-certification",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39250,
+              46920,
+              614
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 3,
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "There are unexplained xrefs in revision 2: Reference(idnum=19, generation=0), Reference(idnum=86, generation=0).\nSome objects from revision 1 were replaced in revision 2 without precise justification:\n - Reference(idnum=19, generation=0) is also used in AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0].Annots')) in the prior revision.",
+            "disagreement": {
+              "modificationLevel": "ANNOTATIONS",
+              "reason": "pyHanko's default difference policy has no rule for annotations — its form rules leave them to do — and calls any added comment suspicious; the change is one comment, level ANNOTATIONS"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-locked-field-changed.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract approved with its Client field locked, then Client and the unlocked Notes filled",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "lock_field_then_fill_both"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "approval-signature",
+        "fieldmdp",
+        "locked-field-changed",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39312,
+              46982,
+              681
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "fieldMdp": {
+              "action": "INCLUDE",
+              "fields": [
+                "Client"
+              ]
+            },
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "Update of Reference(idnum=7, generation=0) is not allowed because the form field Client is locked."
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-shadow-hide.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Shadow attack, hide: certified at P=2 over a covered amount, then the cover dropped from the page",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "shadow_hide"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p2",
+        "crafted-attack",
+        "shadow-attack-hide",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "file.size-wrong"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39737,
+              47407,
+              614
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 2,
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "There are unexplained xrefs in revision 2: Reference(idnum=11, generation=0).\nSome objects from revision 1 were replaced in revision 2 without precise justification:\n - Reference(idnum=11, generation=0) is also used in AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[0].P')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[1].P')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[2].P')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[3].P')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[4].P')), AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0]')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[0].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[10].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[11].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[12].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[13].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[14].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[15].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[1].K.K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[2].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[3].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[4].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[5].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[6].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[7].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[8].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[9].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][0].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][10].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][11].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][12].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][13].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][14].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][15].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][1].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][2].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][3].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][4].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][5].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][6].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][7].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][8].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][9].Pg')) in the prior revision."
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-shadow-replace-font.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Shadow attack, replace by font: certified at P=2, then the amount's font redefined so that a 1 draws a 9",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "shadow_replace_font"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p2",
+        "crafted-attack",
+        "shadow-attack-replace-font",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "file.size-wrong"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39737,
+              47407,
+              614
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 2,
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "There are unexplained xrefs in revision 2: Reference(idnum=6, generation=0).\nSome objects from revision 1 were replaced in revision 2 without precise justification:\n - Reference(idnum=6, generation=0) is also used in AbsoluteContext(path=PathInRevision('.Root.AcroForm.DR.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[0].AP.N.Resources.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[1].AP.N.Resources.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[2].AP.N.Resources.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[3].AP.N.Resources.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0].Annots[0].AP.N.Resources.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0].Annots[1].AP.N.Resources.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0].Annots[2].AP.N.Resources.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0].Annots[3].AP.N.Resources.Font.Helv')), AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0].Resources.Font.AdHelv')) in the prior revision."
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-shadow-replace-field.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Shadow attack, replace by a field's appearance: certified at P=2, then a field over the amount filled",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "shadow_replace_field"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p2",
+        "crafted-attack",
+        "shadow-attack-replace-field",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39737,
+              47407,
+              614
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 2,
+            "modificationLevel": "FORM_FILLING"
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-shadow-hide-and-replace.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Shadow attack, hide and replace: certified at P=2, then the page pointed at a prepared, unused stream",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "shadow_hide_and_replace"
+      },
+      "features": [
+        "incremental-updates",
+        "acroform",
+        "signed-adbe-pkcs7-detached",
+        "certification-signature",
+        "docmdp",
+        "docmdp-p2",
+        "crafted-attack",
+        "shadow-attack-hide-and-replace",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "file.size-wrong"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Certification",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              39737,
+              47407,
+              614
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 2,
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "There are unexplained xrefs in revision 2: Reference(idnum=11, generation=0).\nSome objects from revision 1 were replaced in revision 2 without precise justification:\n - Reference(idnum=11, generation=0) is also used in AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[0].P')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[1].P')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[2].P')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[3].P')), AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[4].P')), AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0]')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[0].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[10].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[11].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[12].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[13].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[14].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[15].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[1].K.K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[2].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[3].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[4].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[5].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[6].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[7].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[8].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[9].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][0].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][10].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][11].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][12].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][13].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][14].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][15].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][1].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][2].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][3].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][4].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][5].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][6].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][7].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][8].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][9].Pg')) in the prior revision."
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-incremental-saving-attack.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Incremental saving attack: approved, then an update draws a new clause on the page",
+      "useCase": "contract",
+      "producer": "pyHanko 0.38.2 over a fictitious test PKI, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "incremental_saving_attack"
+      },
+      "features": [
+        "incremental-updates",
+        "signed-adbe-pkcs7-detached",
+        "approval-signature",
+        "crafted-attack",
+        "incremental-saving-attack",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              37100,
+              44770,
+              526
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "There are unexplained xrefs in revision 2: Reference(idnum=2, generation=0), Reference(idnum=76, generation=0).\nSome objects from revision 1 were replaced in revision 2 without precise justification:\n - Reference(idnum=2, generation=0) is also used in AbsoluteContext(path=PathInRevision('.Root.AcroForm.Fields[0].P')), AbsoluteContext(path=PathInRevision('.Root.Pages.Kids[0]')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[0].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[10].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[11].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[12].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[13].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[14].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[15].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[1].K.K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[2].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[3].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[4].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[5].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[6].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[7].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[8].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.K.K[9].K.Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][0].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][10].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][11].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][12].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][13].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][14].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][15].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][1].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][2].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][3].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][4].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][5].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][6].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][7].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][8].Pg')), AbsoluteContext(path=PathInRevision('.Root.StructTreeRoot.ParentTree.Nums[1][9].Pg')) in the prior revision."
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-signature-wrapping.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Signature wrapping: the signed twin, its byte range moved by an update to a copy of the signed bytes",
+      "useCase": "contract",
+      "producer": "build_corpus.py by hand, over the signed twin (pyHanko 0.38.2)",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/signed/pyhanko-contract-fr-signed.pdf",
+        "transformation": "signature_wrapping"
+      },
+      "features": [
+        "incremental-updates",
+        "signed-adbe-pkcs7-detached",
+        "approval-signature",
+        "crafted-attack",
+        "signature-wrapping-attack",
+        "signature-gap-not-contents",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              37100,
+              45330,
+              526
+            ],
+            "coverage": "UNCLEAR",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "Nonstandard signature coverage level"
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-universal-signature-forgery.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Universal signature forgery: the signed twin, its byte range made zeros",
+      "useCase": "contract",
+      "producer": "build_corpus.py by hand, over the signed twin (pyHanko 0.38.2)",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/signed/pyhanko-contract-fr-signed.pdf",
+        "transformation": "universal_signature_forgery"
+      },
+      "features": [
+        "incremental-update",
+        "approval-signature",
+        "crafted-attack",
+        "universal-signature-forgery",
+        "byterange-zeros",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "coverage": "UNCLEAR",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "Nonstandard signature coverage level"
+          }
+        ]
+      }
+    },
+    {
+      "file": "documents/signed/pyhanko-contract-signature-in-object-stream.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The signed twin, its signature dictionary redefined inside an object stream by an update",
+      "useCase": "contract",
+      "producer": "build_corpus.py by hand, over the signed twin (pyHanko 0.38.2)",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/signed/pyhanko-contract-fr-signed.pdf",
+        "transformation": "signature_in_object_stream"
+      },
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "incremental-updates",
+        "signed-adbe-pkcs7-detached",
+        "approval-signature",
+        "signature-in-object-stream",
+        "invisible-signature"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              37100,
+              44770,
+              526
+            ],
+            "coverage": "CONTIGUOUS_BLOCK_FROM_START",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "Nonstandard signature coverage level"
+          }
+        ]
       }
     },
     {

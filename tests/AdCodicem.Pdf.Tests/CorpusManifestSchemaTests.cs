@@ -149,7 +149,15 @@ public class CorpusManifestSchemaTests
             {
                 signature.Revision?.Should().BeLessThan(expect.Revisions!.Value, $"{document.File}: {signature.Field} closes a revision pyHanko counts");
                 signature.ExpectedRevision?.Should().BeLessThan(expect.ExpectedRevisions!.Value, $"{document.File}: {signature.Field} closes a revision of the library's");
-                signature.Disagreement?.Revision.Should().NotBe(signature.Revision!.Value, $"{document.File}: {signature.Field} disagrees with pyHanko");
+                if (signature.Disagreement?.Revision is { } revision)
+                {
+                    revision.Should().NotBe(signature.Revision!.Value, $"{document.File}: {signature.Field} disagrees with pyHanko");
+                }
+
+                if (signature.Disagreement?.ModificationLevel is { } level)
+                {
+                    level.Should().NotBe(signature.ModificationLevel, $"{document.File}: {signature.Field} disagrees with pyHanko");
+                }
             }
         }
     }
@@ -292,6 +300,12 @@ public class CorpusManifestSchemaTests
         {
             entry["expect"]!["revisionsDisagreement"] = new JsonObject { ["revisions"] = 1, ["reason"] = "A linearized pair." };
             entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." };
+        }),
+        ["a level pyHanko cannot judge, and the library's"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!["modificationLevel"] = "SUSPICIOUS";
+            entry["expect"]!["signatures"]![0]!["modificationNote"] = "There are unexplained xrefs in revision 2.";
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["modificationLevel"] = "ANNOTATIONS", ["reason"] = "A referee's limit." };
         }),
         ["a file pyHanko cannot read"] = () => Committed().With(entry =>
         {
@@ -485,7 +499,18 @@ public class CorpusManifestSchemaTests
         }), "not"),
         ["a signature disagreement without pyHanko's revision"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"] = new JsonArray(UsageRights().With(signature =>
-                signature["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." }))), "dependentRequired"),
+                signature["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." }))), "required"),
+        ["a signature disagreement on the level without pyHanko's level"] = (() => Signed().With(entry =>
+        {
+            var signature = entry["expect"]!["signatures"]![0]!.AsObject();
+            signature.Remove("modificationLevel");
+            signature["notAnalyzed"] = "pyHanko's difference analysis fails.";
+            signature["disagreement"] = new JsonObject { ["modificationLevel"] = "ANNOTATIONS", ["reason"] = "A referee's limit." };
+        }), "required"),
+        ["a signature disagreement that names nothing"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["reason"] = "A reason for nothing." }), "minProperties"),
+        ["a signature disagreement on a level pyHanko does not name"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["modificationLevel"] = "SUSPICIOUS", ["reason"] = "Not a level." }), "enum"),
         ["a signature disagreement without its reason"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0 }), "required"),
         ["a byte range holding a real"] = (() => Signed().With(entry =>
