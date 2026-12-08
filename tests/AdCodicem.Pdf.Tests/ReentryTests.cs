@@ -1,3 +1,4 @@
+using System.Threading.Tasks.Sources;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -264,14 +265,38 @@ public sealed class ReentryTests
         });
 
         var saving = document.SaveAsync(output, progress: reporter, cancellationToken: TestContext.Current.CancellationToken).AsTask();
-        running.Wait(TestContext.Current.CancellationToken);
 
-        Catch(() => document.GetObject(3)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
-        gate.Set();
+        try
+        {
+            // A save that ends without holding the reporter fails here rather than hanging.
+            WaitHandle.WaitAny([running.WaitHandle, ((IAsyncResult)saving).AsyncWaitHandle]);
+            running.IsSet.Should().BeTrue(saving.Exception?.ToString());
+            Catch(() => document.GetObject(3)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
+        }
+        finally
+        {
+            gate.Set();
+        }
+
         _ = await saving;
 
         reporterRead.Should().BeNull();
         output.ToArray().Should().Equal(before);
+    }
+
+    [Fact]
+    public async Task An_asynchronous_save_reads_on_whatever_thread_its_frames_resume_on()
+    {
+        // Each write completes from a thread of its own that has a synchronization context: the save's frame that awaited it
+        // runs there, and the frames above it, which cannot run inline under that context, on the thread pool.
+        using var document = PdfDocument.Open(ManyPages());
+        var before = Saved(document);
+        var output = new ContextCompletedStream();
+
+        _ = await document.SaveAsync(output, cancellationToken: TestContext.Current.CancellationToken);
+
+        output.ToArray().Should().Equal(before);
+        output.Completed.Should().BeGreaterThan(1);
     }
 
     [Fact]
@@ -577,6 +602,46 @@ public sealed class ReentryTests
             await base.WriteAsync(buffer, cancellationToken);
             Resumed = true;
         }
+    }
+
+    /// <summary>
+    /// A stream whose asynchronous writes complete, once awaited, from a new thread whose synchronization context posts to
+    /// the thread pool, the awaiting continuation run inline there.
+    /// </summary>
+    private sealed class ContextCompletedStream : MemoryStream, IValueTaskSource
+    {
+        private ManualResetValueTaskSourceCore<bool> _core;
+
+        public int Completed { get; private set; }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Write(buffer.Span);
+            _core.Reset();
+            return new ValueTask(this, _core.Version);
+        }
+
+        public void GetResult(short token) => _core.GetResult(token);
+
+        public ValueTaskSourceStatus GetStatus(short token) => _core.GetStatus(token);
+
+        public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
+        {
+            _core.OnCompleted(continuation, state, token, flags);
+            var completing = new Thread(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(new PoolContext());
+                Completed++;
+                _core.SetResult(true);
+            });
+            completing.Start();
+        }
+    }
+
+    /// <summary>A synchronization context of its own type, which posts to the thread pool.</summary>
+    private sealed class PoolContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => ThreadPool.QueueUserWorkItem(_ => d(state));
     }
 
     /// <summary>A reporter that runs an action at each report.</summary>

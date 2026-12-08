@@ -108,9 +108,19 @@ public sealed partial class PdfDocument : IDisposable
 
     /// <summary>
     /// The managed thread the save under way runs on: the one that started it, then the one each wait on its output stream
-    /// resumes it on. A read from any other while it runs is refused (<see cref="ThrowIfSavePending"/>).
+    /// resumes it on. A read from any other while it runs is refused (<see cref="ThrowIfSavePending"/>), unless the execution
+    /// context it runs in is the save's: the save's frames above the wait may resume on yet another thread.
     /// </summary>
     private volatile int _saveThread;
+
+    /// <summary>
+    /// The save under way, as <see cref="EnterSave"/> named it in the execution context it runs in: a continuation of the
+    /// save that resumes on another thread than <see cref="_saveThread"/>, where the context flows, is the save's.
+    /// </summary>
+    private readonly AsyncLocal<object?> _saveContext = new();
+
+    /// <summary>The identity of the save under way, which <see cref="_saveContext"/> holds where the save runs.</summary>
+    private volatile object? _save;
 
     /// <summary>
     /// The number <see cref="AddObject"/> gives next; 0 until it is first called, and past <see cref="int.MaxValue"/> once
@@ -1051,6 +1061,17 @@ public sealed partial class PdfDocument : IDisposable
         _ => "a read of the document is under way — the call came from the caller's source —",
     };
 
+    /// <summary>
+    /// Names the save under way, <paramref name="save"/> — one object for each save —, in the execution context it runs in,
+    /// from inside its asynchronous method: the context it flows into is the save's, and the caller's, which the method gives
+    /// back on its first wait, never is.
+    /// </summary>
+    internal void EnterSave(object save)
+    {
+        _save = save;
+        _saveContext.Value = save;
+    }
+
     /// <summary>Records that the save waits on its output stream, until <see cref="EndSaveWait"/>.</summary>
     internal void BeginSaveWait() => _saveWaiting = true;
 
@@ -1069,7 +1090,9 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="InvalidOperationException">A save is under way, and the read is not the save's.</exception>
     private void ThrowIfSavePending()
     {
-        if (_saveWaiting || (ReferenceEquals(_operation, SaveOperation) && _saveThread != Environment.CurrentManagedThreadId))
+        if (_saveWaiting
+            || (ReferenceEquals(_operation, SaveOperation) && _saveThread != Environment.CurrentManagedThreadId
+                && !ReferenceEquals(_saveContext.Value, _save)))
         {
             throw new InvalidOperationException(
                 "The document cannot be read while a save is under way — the read came before its task completed —: read it once the task has completed.");
