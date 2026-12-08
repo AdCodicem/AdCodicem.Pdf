@@ -331,7 +331,8 @@ internal static class RevisionHistoryReader
 
         if (token.Kind != PdfTokenKind.DictionaryStart)
         {
-            cutByWindow = token.Kind == PdfTokenKind.EndOfInput;
+            // A << the window's edge parts lexes as something else: read again in a larger window.
+            cutByWindow = token.Kind == PdfTokenKind.EndOfInput || token.End >= span.Length;
             return -1;
         }
 
@@ -441,7 +442,7 @@ internal static class RevisionHistoryReader
             // Another save's first bytes — a section's xref keyword, an object's header — end the revision where they start,
             // no marker between: Word writes an update's table, then an empty one that names it, the marker after the second
             // alone; and a section the chain leaves out follows the newest revision's own as bytes past its end.
-            if (token.IsKeyword(XRefKeyword) || (token.Kind == PdfTokenKind.Integer && !afterStartXRef && StartsHeader(ref lexer)))
+            if (token.IsKeyword(XRefKeyword) || (token.Kind == PdfTokenKind.Integer && !afterStartXRef && StartsHeader(ref lexer, span.Length, from + span.Length >= source.Length)))
             {
                 startXRef = written;
                 markerEnd = from + token.Start;
@@ -467,10 +468,20 @@ internal static class RevisionHistoryReader
     }
 
     /// <summary>Tells whether the integer just read starts an object's header: a generation and the <c>obj</c> keyword follow.</summary>
-    private static bool StartsHeader(ref PdfLexer lexer)
+    /// <param name="lexer">The lexer, past the integer.</param>
+    /// <param name="length">The window's length: a keyword that reaches it may be cut — <c>objX</c> read as <c>obj</c>.</param>
+    /// <param name="endsFile">Whether the window ends the file, where nothing is cut.</param>
+    private static bool StartsHeader(ref PdfLexer lexer, int length, bool endsFile)
     {
         var generation = lexer.Read();
-        return generation.Kind == PdfTokenKind.Integer && lexer.Read().IsKeyword(ObjKeyword);
+
+        if (generation.Kind != PdfTokenKind.Integer)
+        {
+            return false;
+        }
+
+        var keyword = lexer.Read();
+        return keyword.IsKeyword(ObjKeyword) && (keyword.End < length || endsFile);
     }
 
     /// <summary>The sections of one revision, as they are grouped.</summary>

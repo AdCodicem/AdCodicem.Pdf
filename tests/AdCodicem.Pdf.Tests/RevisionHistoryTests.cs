@@ -613,12 +613,14 @@ public sealed class RevisionHistoryTests
 
     [Theory]
     [InlineData(4086, 0)]
+    [InlineData(4087, 0)]
     [InlineData(5000, 0)]
     [InlineData(0, 5000)]
     public void A_trailer_whose_white_space_runs_past_the_first_window_is_read_again_in_a_larger_one(int lead, int inside)
     {
         // White space before the dictionary, or inside it, ends the first window: the lexer meets the window's end between
-        // tokens, and the trailer is read again. A dictionary whose << takes the first window's last two bytes is read in it.
+        // tokens, and the trailer is read again. A dictionary whose << takes the first window's last two bytes is read in it; one whose << the window's edge parts
+        // is read again.
         var file = new Revisions();
         file.Table("/Size 4 /Root 1 0 R" + new string(' ', inside));
         file.Patch("trailer\n<< ", "trailer" + new string(' ', lead + 1) + "<< ");
@@ -669,12 +671,13 @@ public sealed class RevisionHistoryTests
     }
 
     [Theory]
-    [InlineData(0, true)]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
     [InlineData(1, false)]
     public void An_object_header_at_the_windows_edge_ends_the_revision_unless_the_window_cuts_it(int beyond, bool ends)
     {
-        // The window holds a marker and its line end that start at the last byte one may start at: an object's header that
-        // ends where the window ends is read whole, and ends the revision where it starts; one a byte longer is cut.
+        // An object's header whose obj keyword ends before the window does is read whole, and ends the revision where it
+        // starts; one whose keyword reaches the window's end may be objX cut, and ends nothing.
         var file = new Revisions();
         file.Table("/Size 4 /Root 1 0 R", tail: "");
         const string Header = "1111 0 obj";
