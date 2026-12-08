@@ -297,6 +297,9 @@ public sealed class ReentryTests
 
         output.ToArray().Should().Equal(before);
         output.Completed.Should().BeGreaterThan(1);
+
+        // The save wrote on, and so read on, from threads none of the writes completed from.
+        output.WritingThreads.Keys.Should().NotBeEmpty().And.NotIntersectWith(output.CompletingThreads.Keys);
     }
 
     [Fact]
@@ -611,11 +614,22 @@ public sealed class ReentryTests
     private sealed class ContextCompletedStream : MemoryStream, IValueTaskSource
     {
         private ManualResetValueTaskSourceCore<bool> _core;
+        private int _completed;
 
-        public int Completed { get; private set; }
+        public int Completed => Volatile.Read(ref _completed);
+
+        public System.Collections.Concurrent.ConcurrentDictionary<int, bool> CompletingThreads { get; } = new();
+
+        /// <summary>Gets the threads the writes after the first were given from, the save's frames having resumed there.</summary>
+        public System.Collections.Concurrent.ConcurrentDictionary<int, bool> WritingThreads { get; } = new();
 
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            if (Completed > 0)
+            {
+                WritingThreads[Environment.CurrentManagedThreadId] = true;
+            }
+
             Write(buffer.Span);
             _core.Reset();
             return new ValueTask(this, _core.Version);
@@ -631,9 +645,13 @@ public sealed class ReentryTests
             var completing = new Thread(() =>
             {
                 SynchronizationContext.SetSynchronizationContext(new PoolContext());
-                Completed++;
+                CompletingThreads[Environment.CurrentManagedThreadId] = true;
+                Interlocked.Increment(ref _completed);
                 _core.SetResult(true);
-            });
+            })
+            {
+                IsBackground = true,
+            };
             completing.Start();
         }
     }

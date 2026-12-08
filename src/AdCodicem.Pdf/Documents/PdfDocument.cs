@@ -1085,7 +1085,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>
     /// Refuses a read made while a save is under way and not by it — by the caller, its <c>SaveAsync</c> task pending, whether
     /// the save waits on its output stream or runs on another thread once a wait resumed it —, which would run under the save's
-    /// token, reporter and walk, or beside it. The save's own reads, and those of the callbacks it makes on its thread, go on.
+    /// token, reporter and walk, or beside it. The save's own reads go on, and those of the callbacks it makes: on its thread, or
+    /// on any thread in the execution context the save runs in.
     /// </summary>
     /// <exception cref="InvalidOperationException">A save is under way, and the read is not the save's.</exception>
     private void ThrowIfSavePending()
