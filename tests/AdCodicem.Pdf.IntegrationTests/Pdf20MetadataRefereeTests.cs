@@ -81,4 +81,42 @@ public class Pdf20MetadataRefereeTests(PythonRefereeContainer referee, RefereeOu
             }
         }
     }
+
+    [Fact]
+    public async Task Pikepdf_reads_an_entry_brought_into_step_over_a_multilingual_title_and_a_creator_of_two_items()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        const string Packet = """
+            <?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Old</rdf:li><rdf:li xml:lang="fr">Ancien</rdf:li></rdf:Alt></dc:title>
+            <dc:creator><rdf:Seq><rdf:li>A</rdf:li><rdf:li>B</rdf:li></rdf:Seq></dc:creator>
+            </rdf:Description></rdf:RDF></x:xmpmeta>
+            <?xpacket end="w"?>
+            """;
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> >>")
+            .WithObject(4, "<< /Title (Old) /Author (A; B) >>")
+            .Stream(5, "/Type /Metadata /Subtype /XML", Packet)
+            .BuildClassic(1, trailerEntries: "/Info 4 0 R");
+        var written = output.PathOf("metadata-multilingual-title.pdf");
+
+        using (var document = PdfDocument.Open(bytes, cancellationToken: TestContext.Current.CancellationToken))
+        {
+            var info = document.Info!.Clone();
+            info.Set(PdfName.Get("Title"), PdfString.FromText("New"));
+            info.Set(PdfName.Get("Author"), PdfString.FromText("C; D"));
+            document.SetInfo(info);
+            _ = document.Save(written, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        var description = await _pikepdf.DescribeAsync(written);
+        description.Warnings.Should().BeEmpty();
+        description.Xmp["{http://purl.org/dc/elements/1.1/}title"].GetString().Should().Be("New", "the x-default item holds /Title");
+        description.Xmp["{http://purl.org/dc/elements/1.1/}creator"].EnumerateArray().Select(item => item.GetString()).Should().Equal("C", "D");
+    }
 }
