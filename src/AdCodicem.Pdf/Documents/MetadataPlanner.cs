@@ -35,7 +35,8 @@ namespace AdCodicem.Pdf.Documents;
 /// </para>
 /// <para>
 /// An empty value carries nothing, in either form: an empty text of <c>/Info</c> is never added to the packet, and an empty
-/// value of the packet — an empty <c>rdf:li</c>, an empty array, an empty property element — is read as no value, so that
+/// value of the packet — an empty <c>rdf:li</c>, an empty array, an empty property element; not one of white space, which
+/// is text — is read as no value, so that
 /// it never displaces a value of <c>/Info</c>, never conflicts with one and is never given to <c>/Info</c>; where
 /// <c>/Info</c> holds a value, it takes the empty one's place. A value <c>/Info</c> gives the packet replaces only what the
 /// packet read of the property: a language alternative keeps its items in other languages, the value written as its
@@ -47,7 +48,9 @@ namespace AdCodicem.Pdf.Documents;
 /// A packet that does not parse — not well-formed, a document type declared, not text in its encoding, no <c>rdf:RDF</c>
 /// to add to — changes nothing: the dictionary keeps its entries, reported (<see cref="PdfDiagnosticCodes.WriteMetadataNotMoved"/>).
 /// So does an entry that holds no value of its kind, or text XML cannot hold. A guard the packet's decoding reaches is
-/// reported under its own <c>limit.*</c> code, which names the <see cref="PdfReaderLimits"/> property that lifts it. A
+/// reported under its own <c>limit.*</c> code, which names the <see cref="PdfReaderLimits"/> property that lifts it — and
+/// so is one the decoding of the file's own packet reaches, which the caller replaced: that packet then tells none of the
+/// caller's properties apart, and theirs is edited all the same. A
 /// document without a packet is given one when there is something to put in it, its stream uncompressed, as PDF/A asks.
 /// </para>
 /// </remarks>

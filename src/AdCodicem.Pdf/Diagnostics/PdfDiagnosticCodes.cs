@@ -768,7 +768,8 @@ public static class PdfDiagnosticCodes
     /// none —, or text XML cannot hold, and stays where it is; or an incremental update would add a packet that the catalog
     /// must be written again to name, and the trailer's <c>/Root</c> names no catalog object, so neither form is brought in
     /// step. Warning, reported once a save. A guard the packet's decoding reaches is reported beside it, under its own
-    /// <c>limit.*</c> code, which names the <see cref="Documents.PdfReaderLimits"/> property that lifts it.
+    /// <c>limit.*</c> code, which names the <see cref="Documents.PdfReaderLimits"/> property that lifts it; one reached by the
+    /// file's own packet, which the caller replaced, is reported alone, the caller's packet edited all the same.
     /// </summary>
     public const string WriteMetadataNotMoved = "write.metadata-not-moved";
 

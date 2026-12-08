@@ -70,7 +70,8 @@ internal static class XmpPacketWriter
     /// other languages than <c>x-default</c> the packet held it with, the value written as its <c>x-default</c> item — an item
     /// that held the value replaced, a language's copy of it or the item read as it, taking the new one —, and an ordered
     /// array the packet held as more than one item is written item by item, the value split at each <c>"; "</c>, as the
-    /// reader joins them; one the packet held as one item, or did not hold as an array, is written as one.
+    /// reader joins them — an item that held <c>"; "</c> itself is split there too, which the joined value cannot tell —; one
+    /// the packet held as one item, or did not hold as an array, is written as one.
     /// </remarks>
     /// <param name="packet">The packet read from the file.</param>
     /// <param name="removed">Places in its text, none overlapping another, each before <see cref="XmpPacket.InsertAt"/>.</param>

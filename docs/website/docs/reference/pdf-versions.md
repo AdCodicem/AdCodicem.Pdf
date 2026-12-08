@@ -85,6 +85,7 @@ these entries between the document information dictionary and the XMP packet (IS
 | The caller changed the packet, or both | Each entry follows the form the caller changed it in, the packet given back what it lacks, then moved; one both forms changed differently keeps the packet's, `write.metadata-conflict` | Each entry follows the form the caller changed it in, the packet given back what it lacks; an untouched one that differs, or one both forms changed differently, keeps the packet's, `write.metadata-conflict` |
 | The packet does not parse, or declares a document type | `/Info` kept whole, `write.metadata-not-moved` | Nothing brought in step, `write.metadata-not-moved` |
 | A guard cuts the packet's decoding | As a packet that does not parse, the guard's `limit.*` report beside it | As a packet that does not parse, the guard's `limit.*` report beside it |
+| A guard cuts the decoding of the file's packet the caller replaced | The guard's `limit.*` report; the caller's packet edited, each of its values taken as changed | The same |
 | An entry that is no value of its kind, or text XML cannot hold | Kept where it is, `write.metadata-not-moved` | Kept where it is, `write.metadata-not-moved` |
 
 An entry no edit touched is given to the form that lacks it. An empty value carries nothing in either form: an empty text
