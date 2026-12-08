@@ -449,9 +449,6 @@ LINEARIZED_PAIR = (
     "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and"
     " the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one"
     " revision")
-ONE_SAVE = (
-    "pyHanko counts every cross-reference section; sections no %%EOF separates were written by one save: one revision")
-
 # A linearization dictionary is the first object of the file (ISO 32000-1, F.2): within its first kilobyte.
 LINEARIZED = re.compile(rb"/Linearized" + NAME_END)
 EOF_MARKER = b"%%EOF"
@@ -469,51 +466,42 @@ def revision_ends(data: bytes, starts: list[int]) -> list[int | None]:
 def library_revisions(data: bytes, starts: list[int]) -> tuple[list[int], list[str]]:
     """
     The library's revision for each of pyHanko's, oldest first, and the reasons the two numberings differ (M04, The
-    revision history): a linearized file's first-page section and its main section are one revision, and so are
-    sections that no %%EOF separates.
+    revision history): a linearized file's first-page section and its main section are one revision. pyHanko's first
+    revision is the main section, whose first-page section, written before it in the file, comes second.
     """
-    ends = revision_ends(data, starts)
     linearized = (len(starts) > 1 and starts[1] < starts[0] and LINEARIZED.search(data[:1024]) is not None)
-    groups: list[int] = []
-    reasons: list[str] = []
-    previous_end: int | None = None
-    for index, end in enumerate(ends):
-        if index == 0:
-            groups.append(0)
-            previous_end = end
-        elif index == 1 and linearized:
-            groups.append(groups[0])
-            reasons.append(LINEARIZED_PAIR)
-        elif end is not None and end == previous_end:
-            groups.append(groups[-1])
-            if ONE_SAVE not in reasons:
-                reasons.append(ONE_SAVE)
-        else:
-            groups.append(groups[-1] + 1)
-            previous_end = end
-    return groups, reasons
+    if not linearized:
+        return list(range(len(starts))), []
+    return [0] + list(range(len(starts) - 1)), [LINEARIZED_PAIR]
 
 
-def eof_coverage(data: bytes, byte_range: list[int], ends: list[int | None]) -> str:
+def eof_coverage(data: bytes, byte_range: list[int], contents: bytes | None, ends: list[int | None],
+                 revision: int | None) -> tuple[str, int | None]:
     """
     The coverage of a signature pyHanko does not read — usage rights, in /Perms —, in pyHanko's words, from the file's
-    own %%EOF positions: as evaluate_signature_coverage() decides it, with the end of a revision taken as its %%EOF and
-    its line end rather than as its cross-reference section.
+    own %%EOF positions, and the revision (pyHanko's index) whose end it reaches: as evaluate_signature_coverage()
+    decides it — the gap exactly the hexadecimal /Contents, the range ending at the end of the revision that defines the
+    signature, where one does —, with the end of a revision taken as its %%EOF followed by nothing but white space within
+    a kilobyte, as pyHanko's own search for the marker reads it, rather than as its cross-reference section.
     """
     if len(byte_range) != 4 or byte_range[0] != 0 or any(value < 0 for value in byte_range):
-        return "UNCLEAR"
+        return "UNCLEAR", None
     _, first_length, second_start, second_length = byte_range
     gap = data[first_length:second_start]
-    if (len(gap) < 2 or gap[:1] != b"<" or gap[-1:] != b">"
-            or re.fullmatch(rb"[0-9A-Fa-f]*", gap[1:-1]) is None):
-        return "UNCLEAR"
+    if (contents is None or len(gap) != 2 * len(contents) + 2 or gap[:1] != b"<" or gap[-1:] != b">"
+            or re.fullmatch(rb"[0-9A-Fa-f]*", gap[1:-1]) is None or bytes.fromhex(gap[1:-1].decode()) != contents):
+        return "UNCLEAR", None
     covered = second_start + second_length
+    reached = None
+    for index, end in enumerate(ends):
+        # The last of pyHanko's sections a save wrote is the one its %%EOF closes.
+        if end is not None and end <= covered <= end + 1024 and not data[end:covered].strip(b"\x00\t\n\x0c\r "):
+            reached = index
     if covered == len(data):
-        return "ENTIRE_FILE"
-    for end in ends:
-        if end is not None and covered in (end, end + 1, end + 2) and data[end:covered] in (b"", b"\n", b"\r", b"\r\n"):
-            return "ENTIRE_REVISION"
-    return "CONTIGUOUS_BLOCK_FROM_START"
+        return "ENTIRE_FILE", reached
+    if reached is not None and (revision is None or reached == revision):
+        return "ENTIRE_REVISION", reached
+    return "CONTIGUOUS_BLOCK_FROM_START", None
 
 
 def text(value) -> str:
@@ -553,37 +541,44 @@ def referee_signature(reader, data: bytes, fq_name: str, field, groups: list[int
     from pyhanko.sign.diff_analysis import DEFAULT_DIFF_POLICY
     from pyhanko.sign.validation.pdf_embedded import EmbeddedPdfSignature
 
+    from pyhanko.pdf_utils import generic
+
     field = field.get_object()
+    item: dict = {"field": text(fq_name), "kind": "approval", "referee": "pyhanko"}
     reference = field.raw_get("/V")
     value = reference.get_object()
-    kind = "approval"
+    if not isinstance(value, generic.DictionaryObject):
+        item["notEvaluated"] = f"its /V is no dictionary: {type(value).__name__}"
+        return item
     if value.get("/Type") == "/DocTimeStamp":
-        kind = "document-timestamp"
-    elif certification is not None and certification == reference.reference:
-        kind = "certification"
-
-    item: dict = {"field": text(fq_name), "kind": kind, "referee": "pyhanko"}
-    revision = reader.xrefs.get_last_change(reference.reference)
-    item["revision"] = revision
+        item["kind"] = "document-timestamp"
+    elif (certification is not None and isinstance(reference, generic.IndirectObject)
+          and certification == reference.reference):
+        item["kind"] = "certification"
+    if isinstance(reference, generic.IndirectObject):
+        item["revision"] = reader.xrefs.get_last_change(reference.reference)
     byte_range = integers(value.raw_get("/ByteRange")) if "/ByteRange" in value else None
     if byte_range is not None:
         item["byteRange"] = byte_range
 
     try:
         signature = EmbeddedPdfSignature(reader, field, fq_name)
+        coverage = signature.evaluate_signature_coverage()
+        docmdp = signature.docmdp_level
+        fieldmdp = signature.fieldmdp
     except Exception as error:  # pyHanko refuses what it cannot parse: that refusal is its verdict
         item["notEvaluated"] = f"pyHanko cannot read the signature: {type(error).__name__}: {error}"
         add_disagreement(item, groups, reasons)
         return item
 
-    signature.coverage = signature.evaluate_signature_coverage()
-    item["coverage"] = signature.coverage.name
-    if signature.docmdp_level is not None:
-        item["docMdp"] = signature.docmdp_level.value
-    if signature.fieldmdp is not None:
-        lock = {"action": signature.fieldmdp.action.name}
-        if signature.fieldmdp.fields is not None:
-            lock["fields"] = [text(name) for name in signature.fieldmdp.fields]
+    signature.coverage = coverage
+    item["coverage"] = coverage.name
+    if docmdp is not None:
+        item["docMdp"] = docmdp.value
+    if fieldmdp is not None:
+        lock = {"action": fieldmdp.action.name}
+        if fieldmdp.fields is not None:
+            lock["fields"] = [text(name) for name in fieldmdp.fields]
         item["fieldMdp"] = lock
     try:
         item.update(modification_level(signature.evaluate_modifications(DEFAULT_DIFF_POLICY)))
@@ -601,6 +596,7 @@ def referee_usage_rights(reader, data: bytes, key: str, groups: list[int], reaso
     """
     from pyhanko.pdf_utils import generic
     from pyhanko.sign.diff_analysis import DEFAULT_DIFF_POLICY
+    from pyhanko.sign.validation.pdf_embedded import extract_contents
 
     raw = reader.root["/Perms"].get_object().raw_get(key)
     item: dict = {"field": None, "kind": "usage-rights", "permsKey": key[1:], "referee": "eof-positions"}
@@ -613,7 +609,15 @@ def referee_usage_rights(reader, data: bytes, key: str, groups: list[int], reaso
         add_disagreement(item, groups, reasons)
         return item
     item["byteRange"] = byte_range
-    item["coverage"] = eof_coverage(data, byte_range, ends)
+    try:
+        contents = extract_contents(value)  # as pyHanko reads a signature's /Contents, never decrypted
+    except Exception:
+        contents = None
+    item["coverage"], reached = eof_coverage(data, byte_range, contents, ends, item.get("revision"))
+    if "revision" not in item and reached is not None:
+        # A direct dictionary, as LiveCycle and Acrobat write usage rights, has no revision of its own in pyHanko's
+        # index: the one whose %%EOF its byte range reaches is the one it closes.
+        item["revision"] = reached
     if item["coverage"] == "ENTIRE_FILE":
         item["modificationLevel"] = "NONE"
     elif item["coverage"] == "ENTIRE_REVISION" and "revision" in item:
@@ -647,8 +651,13 @@ def referee_signatures(path: Path, password: str | None) -> dict:
     from the file's %%EOF positions. Where the library's revisions differ from pyHanko's, the disagreement and its reason
     are recorded beside pyHanko's value.
     """
+    import logging
+
     from pyhanko.pdf_utils.reader import PdfFileReader
     from pyhanko.sign.fields import enumerate_sig_fields
+
+    # pyHanko logs every suspicious difference with its traceback: its verdict is what the manifest records.
+    logging.getLogger("pyhanko").setLevel(logging.CRITICAL)
 
     data = path.read_bytes()
     found: dict = {}
@@ -658,7 +667,9 @@ def referee_signatures(path: Path, password: str | None) -> dict:
             total = reader.xrefs.total_revisions
             starts = [reader.xrefs.get_startxref_for_revision(index) for index in range(total)]
         except Exception as error:
-            return {"revisionsNotCounted": f"pyHanko cannot read the file: {type(error).__name__}: {error}"}
+            # Neither revisions nor signatures: saying none were found would read as a document that holds none.
+            reason = f"pyHanko cannot read the file: {type(error).__name__}: {error}"
+            return {"revisionsNotCounted": reason, "signaturesNotListed": reason}
 
         found["revisions"] = total
         groups, reasons = library_revisions(data, starts)
@@ -686,7 +697,7 @@ def referee_signatures(path: Path, password: str | None) -> dict:
         signatures = [referee_signature(reader, data, name, field, groups, reasons, ends, certification)
                       for name, _, field in fields]
         # In signing order, as pyHanko lists them: by the revision each closes, the file's order between equals.
-        signatures.sort(key=lambda item: item["revision"])
+        signatures.sort(key=lambda item: item.get("revision", -1))
         for key in ("/UR3", "/UR"):
             if perms is not None and key in perms:
                 signatures.append(referee_usage_rights(reader, data, key, groups, reasons, ends))

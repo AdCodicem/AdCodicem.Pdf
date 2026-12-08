@@ -17,7 +17,8 @@ manifest.schema.json  the JSON schema the manifest is held to, and the one edito
 `manifest.json` describes every document once, whoever produced it. `build/build_corpus.py` writes the
 entries of what it generates, marked `"builtBy": "build_corpus.py"`, and replaces only those. Every other
 entry is written by hand — third-party files, documents from `build/build_word.ps1` or from the field,
-remote documents — and the script adds nothing to it but the referee's verdict.
+remote documents — and the script adds nothing to it but the referees' verdicts: qpdf's, and pyHanko's revisions and
+signatures (`docs/corpus.md`).
 
 Write entries with an editor that reads JSON Schema — Visual Studio Code does, from the manifest's own
 `"$schema"` key: it completes the field names, explains each, and flags a misspelled key, a use case that is
@@ -177,7 +178,9 @@ verdict, in the container the integration tests use:
 ```bash
 python3 tests/corpus/build/fetch_remote.py
 docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
-  sh -c "apk add --no-cache qpdf python3 >/dev/null && python3 /corpus/build/build_corpus.py --remote"
+  sh -c "apk add --no-cache qpdf python3 py3-pip >/dev/null \
+    && pip install --quiet --break-system-packages --only-binary=:all: -r /corpus/build/requirements.txt \
+    && python3 /corpus/build/build_corpus.py --remote"
 ```
 
 Nothing under `remote/` is committed, nor anything derived from it — a damaged or repaired variant, a

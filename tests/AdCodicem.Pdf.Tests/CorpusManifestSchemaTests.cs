@@ -127,7 +127,7 @@ public class CorpusManifestSchemaTests
     }
 
     [Fact]
-    public void Every_committed_document_carries_pyhanko_s_count_of_revisions_or_the_reason_it_has_none()
+    public void Every_committed_document_carries_pyhanko_s_revisions_and_each_signature_closes_one_of_them()
     {
         // build_corpus.py --committed-only writes one or the other for every committed entry (M04): a document left
         // without either would be held to nothing by the revision tests.
@@ -136,6 +136,21 @@ public class CorpusManifestSchemaTests
         {
             (document.Expect.Revisions is not null || document.Expect.RevisionsNotCounted is not null).Should().BeTrue(
                 $"{document.File} needs pyHanko's revisions, or the reason pyHanko counts none");
+        }
+
+        // What the schema cannot compare across fields: a disagreement differs from pyHanko's value, and a signature closes
+        // one of the document's revisions.
+        foreach (var document in Corpus.Documents.Where(document => document.Expect.Revisions is not null))
+        {
+            var expect = document.Expect;
+            expect.RevisionsDisagreement?.Revisions.Should().NotBe(expect.Revisions!.Value, $"{document.File} disagrees with pyHanko");
+
+            foreach (var signature in expect.Signatures ?? [])
+            {
+                signature.Revision?.Should().BeLessThan(expect.Revisions!.Value, $"{document.File}: {signature.Field} closes a revision pyHanko counts");
+                signature.ExpectedRevision?.Should().BeLessThan(expect.ExpectedRevisions!.Value, $"{document.File}: {signature.Field} closes a revision of the library's");
+                signature.Disagreement?.Revision.Should().NotBe(signature.Revision!.Value, $"{document.File}: {signature.Field} disagrees with pyHanko");
+            }
         }
     }
 
@@ -279,7 +294,18 @@ public class CorpusManifestSchemaTests
             entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." };
         }),
         ["a file pyHanko cannot read"] = () => Committed().With(entry =>
-            entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file: PdfReadError: startxref not found"),
+        {
+            entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file: PdfReadError: startxref not found";
+            entry["expect"]!["signaturesNotListed"] = "pyHanko cannot read the file: PdfReadError: startxref not found";
+        }),
+        ["a signature whose value pyHanko cannot find in its index"] = () => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(new JsonObject
+            {
+                ["field"] = "Signature1",
+                ["kind"] = "approval",
+                ["referee"] = "pyhanko",
+                ["notEvaluated"] = "its /V is no dictionary: NullObject",
+            })),
         ["a catalog pyHanko cannot read"] = () => Committed().With(entry =>
         {
             entry["expect"]!["revisions"] = 2;
@@ -403,7 +429,9 @@ public class CorpusManifestSchemaTests
         {
             entry["expect"]!.AsObject().Remove("revisions");
             entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file.";
-        }), "not"),
+        }), "required"),
+        ["a file pyHanko cannot read, and no word on its signatures"] = (() => Committed().With(entry =>
+            entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file."), "required"),
         ["signatures beside the reason they are not listed"] = (() => Signed().With(entry =>
             entry["expect"]!["signaturesNotListed"] = "pyHanko cannot read the catalog."), "not"),
         ["a revision disagreement without pyHanko's count"] = (() => Committed().With(entry =>
@@ -421,7 +449,7 @@ public class CorpusManifestSchemaTests
         ["a field lock without its action"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"]![0]!["fieldMdp"] = new JsonObject { ["fields"] = new JsonArray("Signature1") }), "required"),
         ["an approval signature without its field"] = (() => Signed().With(entry => entry["expect"]!["signatures"]![0]!["field"] = null), "type"),
-        ["an approval signature without its revision"] = (() => Signed().With(entry =>
+        ["an evaluated signature without its revision"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"]![0]!.AsObject().Remove("revision")), "required"),
         ["an approval signature judged by the file's markers"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"]![0]!["referee"] = "eof-positions"), "const"),
@@ -455,6 +483,9 @@ public class CorpusManifestSchemaTests
             signature["notEvaluated"] = "pyHanko cannot read the signature.";
             signature["docMdp"] = 2;
         }), "not"),
+        ["a signature disagreement without pyHanko's revision"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"] = new JsonArray(UsageRights().With(signature =>
+                signature["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." }))), "dependentRequired"),
         ["a signature disagreement without its reason"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0 }), "required"),
         ["a byte range holding a real"] = (() => Signed().With(entry =>

@@ -7,8 +7,8 @@ namespace AdCodicem.Pdf.TestSupport;
 /// reader: its field, the revision it closes, its coverage and the modification level of what follows.
 /// </summary>
 /// <remarks>
-/// Coverage, modification level and the permissions are pyHanko's own names (<c>ENTIRE_REVISION</c>,
-/// <c>FORM_FILLING</c>); the kind is the file's. A usage-rights signature, which pyHanko does not enumerate, has its
+/// Coverage, modification level and the FieldMDP action are pyHanko's own names (<c>ENTIRE_REVISION</c>,
+/// <c>FORM_FILLING</c>), the DocMDP permission its number; the kind is the file's. A usage-rights signature, which pyHanko does not enumerate, has its
 /// coverage taken from the file's <c>%%EOF</c> positions, and says so in <see cref="Referee"/>.
 /// </remarks>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -92,8 +92,8 @@ public sealed record CorpusSignatureDisagreement
 
 /// <summary>Where the library's count of revisions differs from pyHanko's.</summary>
 /// <remarks>
-/// Computed by <c>build_corpus.py</c> from pyHanko's sections and the file's <c>%%EOF</c> markers: a linearized file's
-/// first-page section and its main section are one revision, and so are sections no <c>%%EOF</c> separates.
+/// Computed by <c>build_corpus.py</c> from pyHanko's sections and the file's linearization dictionary: a linearized
+/// file's first-page section and its main section are one revision.
 /// </remarks>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusRevisionsDisagreement

@@ -505,12 +505,12 @@
         "revisionsNotCounted": {
           "type": "string",
           "minLength": 1,
-          "description": "Why pyHanko counts no revision: the error it gives on the file, written by build_corpus.py in place of revisions."
+          "description": "Why pyHanko counts no revision: the error it gives on the file, written by build_corpus.py in place of revisions, and repeated in signaturesNotListed."
         },
         "signatures": {
           "type": "array",
           "minItems": 1,
-          "description": "Every signature pyHanko finds in a filled signature field, in signing order, then the usage-rights signatures of /Perms, which pyHanko does not enumerate; written by build_corpus.py (M04). Left out, none.",
+          "description": "Every signature pyHanko finds in a filled signature field, in signing order, then the usage-rights signatures of /Perms, which pyHanko does not enumerate; written by build_corpus.py (M04). Left out with neither signaturesNotListed nor revisionsNotCounted, none.",
           "items": {
             "$ref": "#/$defs/signature"
           }
@@ -588,20 +588,9 @@
             ]
           },
           "then": {
-            "not": {
-              "anyOf": [
-                {
-                  "required": [
-                    "signatures"
-                  ]
-                },
-                {
-                  "required": [
-                    "signaturesNotListed"
-                  ]
-                }
-              ]
-            }
+            "required": [
+              "signaturesNotListed"
+            ]
           }
         }
       ]
@@ -831,7 +820,7 @@
     },
     "revisionsDisagreement": {
       "type": "object",
-      "description": "Where the library's count of revisions differs from pyHanko's, what it is and why, computed by build_corpus.py from pyHanko's sections and the file's %%EOF markers: a linearized file's first-page section and main section are one revision, and so are sections no %%EOF separates.",
+      "description": "Where the library's count of revisions differs from pyHanko's, what it is and why, computed by build_corpus.py from pyHanko's sections and the file's linearization dictionary: a linearized file's first-page section and main section are one revision.",
       "additionalProperties": false,
       "required": [
         "revisions",
@@ -852,7 +841,7 @@
     },
     "signature": {
       "type": "object",
-      "description": "One signature as pyHanko evaluates it, needing no trust anchor: its field, the revision it closes, its coverage and the modification level of what follows. Coverage, modification level and the DocMDP and FieldMDP permissions are written in pyHanko's own names.",
+      "description": "One signature as pyHanko evaluates it, needing no trust anchor: its field, the revision it closes, its coverage and the modification level of what follows. Coverage, modification level and the FieldMDP action are written in pyHanko's own names, the DocMDP permission as its number.",
       "additionalProperties": false,
       "required": [
         "field",
@@ -894,7 +883,7 @@
         "revision": {
           "type": "integer",
           "minimum": 0,
-          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value."
+          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value; for usage rights held directly, the revision whose %%EOF its byte range reaches. Left out where neither tells."
         },
         "byteRange": {
           "type": "array",
@@ -956,6 +945,9 @@
       "dependentRequired": {
         "modificationNote": [
           "modificationLevel"
+        ],
+        "disagreement": [
+          "revision"
         ]
       },
       "allOf": [
@@ -984,9 +976,6 @@
             }
           },
           "else": {
-            "required": [
-              "revision"
-            ],
             "not": {
               "required": [
                 "permsKey"
@@ -1090,6 +1079,24 @@
                 "const": "SUSPICIOUS"
               }
             }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "referee": {
+                "const": "pyhanko"
+              }
+            },
+            "required": [
+              "referee",
+              "coverage"
+            ]
+          },
+          "then": {
+            "required": [
+              "revision"
+            ]
           }
         }
       ]

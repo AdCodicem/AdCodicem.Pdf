@@ -391,7 +391,8 @@
           "file.startxref-missing"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: startxref not found"
       }
     },
     {
@@ -421,7 +422,8 @@
           "file.startxref-wrong"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -454,7 +456,8 @@
           "object.reference-missing"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -483,7 +486,8 @@
           "file.header-offset"
         ],
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -1024,8 +1028,8 @@
         "refereeCheckSucceeds": true,
         "revisions": 8,
         "revisionsDisagreement": {
-          "revisions": 6,
-          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision; pyHanko counts every cross-reference section; sections no %%EOF separates were written by one save: one revision"
+          "revisions": 7,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
         }
       }
     },
@@ -1136,6 +1140,7 @@
               278384
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 0,
             "modificationLevel": "NONE"
           }
         ]
@@ -1252,7 +1257,8 @@
           "EXEMPT ANABOLIC STEROID PRODUCTS"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x213e3: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x213e3: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x213e3: stream must begin with '<<'"
       }
     },
     {
@@ -1381,6 +1387,7 @@
               57695
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 0,
             "modificationLevel": "NONE"
           }
         ]
@@ -1995,7 +2002,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: KeyError: '/Size'"
+        "revisionsNotCounted": "pyHanko cannot read the file: KeyError: '/Size'",
+        "signaturesNotListed": "pyHanko cannot read the file: KeyError: '/Size'"
       }
     },
     {
@@ -3330,6 +3338,7 @@
               139863
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 0,
             "modificationLevel": "NONE"
           }
         ]
@@ -4203,7 +4212,12 @@
               5341
             ],
             "coverage": "ENTIRE_FILE",
-            "modificationLevel": "NONE"
+            "revision": 3,
+            "modificationLevel": "NONE",
+            "disagreement": {
+              "revision": 2,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
           }
         ]
       }
@@ -6740,7 +6754,8 @@
           "ASCII Conversion Chart"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfStreamError: Stream ended prematurely"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfStreamError: Stream ended prematurely",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfStreamError: Stream ended prematurely"
       }
     },
     {
@@ -8368,7 +8383,8 @@
           "pdf.js"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -8802,6 +8818,7 @@
               100484
             ],
             "coverage": "ENTIRE_FILE",
+            "revision": 0,
             "modificationLevel": "NONE"
           },
           {
@@ -8954,7 +8971,8 @@
           "DOCUMENTO OFICIAL"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -9006,7 +9024,8 @@
           "VICTIMS ASSISTANCE"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -9063,7 +9082,8 @@
           "for importation of ova and embryos of the equine species"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x2bff: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x2bff: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x2bff: stream must begin with '<<'"
       }
     },
     {
@@ -9186,7 +9206,8 @@
           "Emergency Communication Fund"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -9244,7 +9265,8 @@
           "LOMC CLEARINGHOUSE"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -10391,7 +10413,8 @@
           "may be cited as the"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -10438,7 +10461,8 @@
           "will come to order"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16735: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16735: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16735: stream must begin with '<<'"
       }
     },
     {
@@ -10651,7 +10675,8 @@
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xa65f: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xa65f: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xa65f: stream must begin with '<<'"
       }
     },
     {
@@ -11700,8 +11725,8 @@
         ],
         "revisions": 5,
         "revisionsDisagreement": {
-          "revisions": 3,
-          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision; pyHanko counts every cross-reference section; sections no %%EOF separates were written by one save: one revision"
+          "revisions": 4,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
         }
       }
     },
@@ -11750,8 +11775,8 @@
         ],
         "revisions": 8,
         "revisionsDisagreement": {
-          "revisions": 4,
-          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision; pyHanko counts every cross-reference section; sections no %%EOF separates were written by one save: one revision"
+          "revisions": 7,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
         }
       }
     },
@@ -11800,8 +11825,8 @@
         ],
         "revisions": 8,
         "revisionsDisagreement": {
-          "revisions": 4,
-          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision; pyHanko counts every cross-reference section; sections no %%EOF separates were written by one save: one revision"
+          "revisions": 7,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
         }
       }
     },
@@ -11856,7 +11881,8 @@
           "following is not intended"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x5cca3: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x5cca3: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x5cca3: stream must begin with '<<'"
       }
     },
     {
@@ -11970,8 +11996,8 @@
         ],
         "revisions": 6,
         "revisionsDisagreement": {
-          "revisions": 3,
-          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision; pyHanko counts every cross-reference section; sections no %%EOF separates were written by one save: one revision"
+          "revisions": 5,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
         }
       }
     },
@@ -12029,8 +12055,8 @@
         ],
         "revisions": 16,
         "revisionsDisagreement": {
-          "revisions": 8,
-          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision; pyHanko counts every cross-reference section; sections no %%EOF separates were written by one save: one revision"
+          "revisions": 15,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
         }
       }
     },
@@ -12663,7 +12689,8 @@
           "by several tables from trade"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -12829,7 +12856,8 @@
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xe25d: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xe25d: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xe25d: stream must begin with '<<'"
       }
     },
     {
@@ -12877,7 +12905,8 @@
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x12c92: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x12c92: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x12c92: stream must begin with '<<'"
       }
     },
     {
@@ -13096,7 +13125,8 @@
           "duplication or disclosure restricted"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x17f247: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x17f247: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x17f247: stream must begin with '<<'"
       }
     },
     {
@@ -14064,7 +14094,8 @@
           "rapidly growing number of users and service"
         ],
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -14125,7 +14156,8 @@
           "hesitate to name specific individuals for fear"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -14177,7 +14209,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -14446,7 +14479,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(576066, 0)"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(576066, 0)",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(576066, 0)"
       }
     },
     {
@@ -14492,7 +14526,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(297298, 0)"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(297298, 0)",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(297298, 0)"
       }
     },
     {
@@ -14895,7 +14930,8 @@
           "on water bath or incubator and set"
         ],
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -15469,7 +15505,8 @@
           "developed and evaluated in order to finally"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16f5f: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16f5f: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16f5f: stream must begin with '<<'"
       }
     },
     {
@@ -15888,7 +15925,8 @@
           "loss caused by injection errors"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1251af: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1251af: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1251af: stream must begin with '<<'"
       }
     },
     {
@@ -15935,7 +15973,8 @@
           "digits may be blank"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x15abd: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x15abd: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x15abd: stream must begin with '<<'"
       }
     },
     {
@@ -16102,7 +16141,8 @@
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -16303,7 +16343,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16360,7 +16401,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16414,7 +16456,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16471,7 +16514,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16528,7 +16572,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16582,7 +16627,8 @@
         "catalogRecoverable": false,
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1de: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1de: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1de: stream must begin with '<<'"
       }
     },
     {
@@ -16688,7 +16734,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
       }
     },
     {
@@ -16794,7 +16841,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
       }
     },
     {
@@ -16906,7 +16954,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'"
       }
     },
     {
@@ -16959,7 +17008,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
       }
     },
     {
@@ -17069,7 +17119,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -17172,7 +17223,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'"
       }
     },
     {
@@ -17228,7 +17280,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
       }
     },
     {
@@ -17330,7 +17383,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1db: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1db: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1db: stream must begin with '<<'"
       }
     },
     {
@@ -17438,7 +17492,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'"
       }
     },
     {
@@ -17546,7 +17601,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'"
       }
     },
     {
@@ -17654,7 +17710,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -17707,7 +17764,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1dc: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1dc: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1dc: stream must begin with '<<'"
       }
     },
     {
@@ -17809,7 +17867,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -17918,7 +17977,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d2: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d2: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d2: stream must begin with '<<'"
       }
     },
     {
@@ -18020,7 +18080,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d3: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d3: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d3: stream must begin with '<<'"
       }
     },
     {
@@ -18078,7 +18139,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -18192,7 +18254,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'"
       }
     },
     {
@@ -18299,7 +18362,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'"
       }
     },
     {
@@ -18409,7 +18473,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18468,7 +18533,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18527,7 +18593,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18583,7 +18650,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18635,7 +18703,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18691,7 +18760,8 @@
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18747,7 +18817,8 @@
         ],
         "hasExtractableText": true,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18803,7 +18874,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18858,7 +18930,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18913,7 +18986,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -18965,7 +19039,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -19021,7 +19096,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -19078,7 +19154,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -19137,7 +19214,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -19251,7 +19329,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d9: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d9: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d9: stream must begin with '<<'"
       }
     },
     {
@@ -19310,7 +19389,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -19366,7 +19446,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -19420,7 +19501,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -19475,7 +19557,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1ce: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1ce: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1ce: stream must begin with '<<'"
       }
     },
     {
@@ -19530,7 +19613,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -19585,7 +19669,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: not enough values to unpack (expected 3, got 2)"
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: not enough values to unpack (expected 3, got 2)",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: not enough values to unpack (expected 3, got 2)"
       }
     },
     {
@@ -19640,7 +19725,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -19695,7 +19781,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -19801,7 +19888,8 @@
           "xref.entry-width-wrong"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -19957,7 +20045,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
       }
     },
     {
@@ -20009,7 +20098,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
       }
     },
     {
@@ -20061,7 +20151,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
       }
     },
     {
@@ -20113,7 +20204,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": true,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
       }
     },
     {
@@ -20273,7 +20365,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: startxref not found"
       }
     },
     {
@@ -20324,7 +20417,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -20376,7 +20470,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x251: stream must begin with '<<'"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x251: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x251: stream must begin with '<<'"
       }
     },
     {
@@ -20431,7 +20526,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x267; expected PDF name"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x267; expected PDF name",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x267; expected PDF name"
       }
     },
     {
@@ -20536,7 +20632,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name"
       }
     },
     {
@@ -20589,7 +20686,8 @@
         ],
         "hasExtractableText": false,
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name"
       }
     },
     {
@@ -20692,7 +20790,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: KeyError: '/Size'"
+        "revisionsNotCounted": "pyHanko cannot read the file: KeyError: '/Size'",
+        "signaturesNotListed": "pyHanko cannot read the file: KeyError: '/Size'"
       }
     },
     {
@@ -20798,7 +20897,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: startxref not found"
       }
     },
     {
@@ -20852,7 +20952,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: b''"
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: b''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: b''"
       }
     },
     {
@@ -20907,7 +21008,8 @@
           "Hello PDF-world!"
         ],
         "refereeCheckSucceeds": false,
-        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     }
   ]

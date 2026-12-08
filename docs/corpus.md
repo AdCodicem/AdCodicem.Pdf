@@ -105,9 +105,9 @@ manifest describes — an XML invoice of KoSIT's suite, an image of PngSuite —
 
 One manifest describes every document, so each is described exactly once. `build/build_corpus.py` writes
 the entries of the documents it generates, marks them `"builtBy": "build_corpus.py"`, and replaces only
-those; every other entry is written by hand, and the script adds nothing to it but the referee's verdict.
-`build_corpus.py --committed-only` refreshes that verdict on the committed documents without regenerating
-anything, and `build_corpus.py --remote` on each fetched remote document. `tests/corpus/README.md` gives the
+those; every other entry is written by hand, and the script adds nothing to it but the referees' verdicts.
+`build_corpus.py --committed-only` refreshes those verdicts on every committed document, its own included, without
+regenerating anything, and `build_corpus.py --remote` on each fetched remote document. `tests/corpus/README.md` gives the
 container commands that make those verdicts the integration tests' own.
 
 ## Manifest
@@ -224,20 +224,21 @@ anchor or any cryptography:
   `SUSPICIOUS`, with pyHanko's `modificationNote`, where it finds a change it cannot explain. A signature pyHanko cannot
   parse keeps its field and revision with the reason it gives (`notEvaluated`); a level pyHanko cannot reach, its reason
   (`notAnalyzed`). `signaturesNotListed` replaces the list where pyHanko cannot read the catalog — an encrypted file
-  whose password nobody recorded. Left out, the document holds none. Coverage, levels and permissions keep pyHanko's
-  own names (`ENTIRE_REVISION`, `FORM_FILLING`), so that what is asserted is what the referee said.
+  whose password nobody recorded — or the file at all. Left out otherwise, the document holds none. Coverage and levels
+  keep pyHanko's own names (`ENTIRE_REVISION`, `FORM_FILLING`), so that what is asserted is what the referee said;
+  `docMdp` is its permission's number, 1 to 3.
 - **The one exception: usage rights.** Neither pyHanko nor `pdfsig` reads `/Perms /UR3` or the legacy `/UR`, so their
-  entries say `"referee": "eof-positions"`: the coverage is decided as pyHanko decides it, the end of a revision taken
-  as its `%%EOF` and line end, from the file's own markers — as `file.eof-missing`'s expectation comes from the file's
-  last bytes —, the revision from pyHanko's index, and the level from pyHanko's difference analysis run from that
-  revision when later ones follow.
+  entries say `"referee": "eof-positions"` and follow the signature fields: the coverage is decided as pyHanko decides
+  it, the end of a revision taken as its `%%EOF` and the white space after it, from the file's own markers — as
+  `file.eof-missing`'s expectation comes from the file's last bytes —; the revision is pyHanko's index of the
+  dictionary, or, for one held directly in `/Perms` as LiveCycle and Acrobat write it, the revision whose `%%EOF` the
+  byte range reaches; and the level comes from pyHanko's difference analysis run from that revision when later ones
+  follow.
 - **A disagreement is recorded with its reason**, beside pyHanko's value, as `conformanceValid` records veraPDF's
   verdict: `revisionsDisagreement` on the document, `disagreement` on a signature, each giving the library's number and
-  why. Both are computed by the script from pyHanko's sections and the file's `%%EOF` markers, for two reasons only:
-  pyHanko counts a linearized file's first-page section as a revision of its own, where the library, after ISO 32000-1
-  Annex F, counts it with the main section it names; and pyHanko counts every section, where sections no `%%EOF`
-  separates — Acrobat's and Word's hybrid updates, a table then an empty one naming the stream — were written by one
-  save and are one revision. `ExpectedRevisions` and `ExpectedRevision` in the test-side model give the library's
+  why. Both are computed by the script from pyHanko's sections and the file's linearization dictionary, for one reason
+  only: pyHanko counts a linearized file's first-page section as a revision of its own, where the library, after
+  ISO 32000-1 Annex F, counts it with the main section it names. `ExpectedRevisions` and `ExpectedRevision` in the test-side model give the library's
   number either way.
 
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
