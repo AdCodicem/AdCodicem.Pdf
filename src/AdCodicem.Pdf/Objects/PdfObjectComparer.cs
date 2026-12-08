@@ -37,17 +37,20 @@ internal static class PdfObjectComparer
     /// <exception cref="PdfLimitExceededException">
     /// Reading or decoding a stream's data reached one of its document's guards, and the document was opened to throw on one.
     /// </exception>
-    public static PdfObjectComparison Compare(PdfObject older, PdfObject newer)
+    /// <param name="older">The older definition.</param>
+    /// <param name="newer">The newer definition.</param>
+    /// <param name="limits">Where a guard a stream's decoding reaches is reported, under its own code; null for nowhere.</param>
+    public static PdfObjectComparison Compare(PdfObject older, PdfObject newer, PdfDiagnostics? limits = null)
     {
         if (older is PdfStream olderStream && newer is PdfStream newerStream)
         {
-            return CompareStreams(olderStream, newerStream);
+            return CompareStreams(olderStream, newerStream, limits);
         }
 
         return DirectEqual(older, newer, skipLength: false) ? PdfObjectComparison.Identical : PdfObjectComparison.Different;
     }
 
-    private static PdfObjectComparison CompareStreams(PdfStream older, PdfStream newer)
+    private static PdfObjectComparison CompareStreams(PdfStream older, PdfStream newer, PdfDiagnostics? limits)
     {
         if (!DirectEqual(older.Dictionary, newer.Dictionary, skipLength: true))
         {
@@ -74,6 +77,18 @@ internal static class PdfObjectComparer
         var reports = new PdfDiagnostics();
         var olderData = older.Decode(reports);
         var newerData = newer.Decode(reports);
+
+        if (limits is not null)
+        {
+            foreach (var report in reports)
+            {
+                if (report.Code.StartsWith("limit.", StringComparison.Ordinal))
+                {
+                    limits.Add(report.Severity, report.Code, report.Message, report.Position);
+                }
+            }
+        }
+
         return reports.Count == 0 && olderData.Span.SequenceEqual(newerData.Span) ? PdfObjectComparison.RewrittenUnchanged : PdfObjectComparison.Different;
     }
 

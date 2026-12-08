@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
@@ -24,7 +25,10 @@ internal static class RevisionComparer
     {
         var document = older.Document;
         using var olderView = older.OpenUnder(monitor);
+        monitor.CountOn(olderView.Reader.LastOperationChecks);
         using var newerView = newer.OpenUnder(monitor);
+        monitor.CountOn(newerView.Reader.LastOperationChecks);
+        var decodingLimits = new PdfDiagnostics();
         var olderIndex = olderView.Reader.Index;
         var newerIndex = newerView.Reader.Index;
         var redefined = new List<int>();
@@ -109,7 +113,7 @@ internal static class RevisionComparer
                 continue;
             }
 
-            var comparison = before.Generation != entry.Generation ? PdfObjectComparison.Different : PdfObjectComparer.Compare(previous, value);
+            var comparison = before.Generation != entry.Generation ? PdfObjectComparison.Different : PdfObjectComparer.Compare(previous, value, decodingLimits);
             (comparison == PdfObjectComparison.Different ? changed : unchanged).Add(id);
         }
 
@@ -130,8 +134,9 @@ internal static class RevisionComparer
 
         // A guard the views reached is reported where the document records its reading, under its own code: a comparison
         // it cut is the guard's, whose report names the limit that lifts it.
-        ReportLimits(olderView, document);
-        ReportLimits(newerView, document);
+        ReportLimits(olderView.Diagnostics, document);
+        ReportLimits(newerView.Diagnostics, document);
+        ReportLimits(decodingLimits, document);
         return new PdfRevisionDiff(added.AsReadOnly(), changed.AsReadOnly(), unchanged.AsReadOnly(), freed.AsReadOnly());
     }
 
@@ -159,10 +164,10 @@ internal static class RevisionComparer
             olderReader.PositionOf(olderStream) == newerReader.PositionOf(newerStream);
     }
 
-    /// <summary>Records in <paramref name="document"/>'s diagnostics the guards <paramref name="view"/> reached that it does not hold already.</summary>
-    private static void ReportLimits(PdfDocument view, PdfDocument document)
+    /// <summary>Records in <paramref name="document"/>'s diagnostics the guards <paramref name="reports"/> hold that it does not hold already.</summary>
+    private static void ReportLimits(PdfDiagnostics reports, PdfDocument document)
     {
-        foreach (var report in view.Diagnostics)
+        foreach (var report in reports)
         {
             if (report.Code.StartsWith("limit.", StringComparison.Ordinal) && !document.Diagnostics.Contains(report))
             {

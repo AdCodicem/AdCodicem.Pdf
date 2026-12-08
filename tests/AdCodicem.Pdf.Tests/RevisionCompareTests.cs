@@ -183,6 +183,23 @@ public sealed class RevisionCompareTests
     }
 
     [Fact]
+    public void A_guard_a_streams_decoding_reaches_is_reported_where_the_document_records_its_reading()
+    {
+        var file = new RevisionFile();
+        file.Raw(StreamObject(4, new string('a', 400), "/Filter /FlateDecode", CompressionLevel.Fastest));
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var four = file.Position;
+        file.Raw(StreamObject(4, new string('a', 400), "/Filter /FlateDecode", CompressionLevel.NoCompression));
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four)]);
+
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxDecodedStreamLength = 100 } });
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[0], history.Revisions[1]).Changed.Should().Equal(new PdfObjectId(4, 0));
+        document.Diagnostics.Should().Contain(d => d.Code == Diagnostics.PdfDiagnosticCodes.LimitDecodedStream);
+    }
+
+    [Fact]
     public void A_literal_and_a_hexadecimal_string_of_the_same_bytes_are_the_same_string()
     {
         var diff = CompareObjectFour("(a)", "<61>");
@@ -427,12 +444,21 @@ public sealed class RevisionCompareTests
         reports.First(report => report.Stage == PdfProgressStage.Comparing).Should().Be(new PdfProgress(PdfProgressStage.Comparing, 0, 2));
         reports[^1].Should().Be(new PdfProgress(PdfProgressStage.Comparing, 2, 2));
 
-        for (var cancelAt = 1L; cancelAt <= 3; cancelAt++)
+        // Every check of the comparison, the views' openings' included, cancels it; one past the last does not.
+        var counting = default(OperationMonitor);
+        history.CompareUnder(history.Revisions[0], history.Revisions[1], ref counting);
+        var checks = counting.Checks;
+        checks.Should().BeGreaterThan(3, "the views' openings count their checks with the comparison's");
+
+        for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
         {
             var monitor = new OperationMonitor(null, default, cancelAt);
             FluentActions.Invoking(() => history.CompareUnder(history.Revisions[0], history.Revisions[1], ref monitor))
-                .Should().Throw<OperationCanceledException>();
+                .Should().Throw<OperationCanceledException>($"the comparison was canceled at its check {cancelAt}");
         }
+
+        var last = new OperationMonitor(null, default, checks + 1);
+        history.CompareUnder(history.Revisions[0], history.Revisions[1], ref last).Changed.Should().HaveCount(2);
 
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
