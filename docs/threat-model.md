@@ -727,7 +727,7 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   and `CorpusVersionTests` hold it; not fuzzed.
 - **The XMP packet a save reads is XML from the file** (`XmpPacketReader`), the first the library parses: the metadata
   stream of the catalog's `/Metadata`, decoded under `PdfReaderLimits.MaxDecodedStreamLength` (a guard,
-  `limit.decoded-stream`), which bounds its text, read whenever a save writes PDF 2.0 or the change set touches either
+  `limit.decoded-stream`, its report moved into the save's diagnostics, as is a filter chain's), which bounds its text, read whenever a save writes PDF 2.0 or the change set touches either
   form of metadata (`MetadataPlanner`). `XmlReader` reads it with a document type declaration refused
   (`DtdProcessing.Prohibit`), no resolver and no more characters than the text holds, so no entity is declared, none
   expanded and nothing fetched: a billion-laughs packet and one naming an external entity are malformed before their

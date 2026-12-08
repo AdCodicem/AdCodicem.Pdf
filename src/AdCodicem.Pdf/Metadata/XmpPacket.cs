@@ -11,6 +11,8 @@ internal sealed class XmpPacket
     private readonly string?[] _values = new string?[XmpPropertyInfo.All.Count];
     private readonly bool[] _present = new bool[XmpPropertyInfo.All.Count];
     private readonly List<XmpSpan>[] _spans = new List<XmpSpan>[XmpPropertyInfo.All.Count];
+    private readonly IReadOnlyList<XmpLanguageItem>?[] _languages = new IReadOnlyList<XmpLanguageItem>?[XmpPropertyInfo.All.Count];
+    private readonly int[] _itemCounts = new int[XmpPropertyInfo.All.Count];
 
     internal XmpPacket(string text, Encoding encoding, bool byteOrderMark)
     {
@@ -51,6 +53,15 @@ internal sealed class XmpPacket
     /// <summary>Gets every place <paramref name="property"/> stands, in the order of the text.</summary>
     public IReadOnlyList<XmpSpan> SpansOf(XmpProperty property) => _spans[(int)property];
 
+    /// <summary>
+    /// Gets the items of <paramref name="property"/>'s <c>rdf:Alt</c> where it was first met in languages other than
+    /// <c>x-default</c>, in their order: none where it was not read as an <c>rdf:Alt</c>.
+    /// </summary>
+    public IReadOnlyList<XmpLanguageItem> OtherLanguagesOf(XmpProperty property) => _languages[(int)property] ?? [];
+
+    /// <summary>Gets the count of items of <paramref name="property"/>'s array where it was first met: zero where it was not read as an array.</summary>
+    public int ItemCountOf(XmpProperty property) => _itemCounts[(int)property];
+
     /// <summary>Records <paramref name="property"/> met at <paramref name="span"/>, its value <paramref name="value"/> or null for one not read.</summary>
     internal void Record(XmpProperty property, string? value, XmpSpan span)
     {
@@ -63,5 +74,21 @@ internal sealed class XmpPacket
         }
 
         _spans[index].Add(span);
+    }
+
+    /// <summary>
+    /// Records the items of <paramref name="property"/>'s array where it was first met — the property recorded just before,
+    /// read: <paramref name="languages"/>, an <c>rdf:Alt</c>'s items in other languages than <c>x-default</c>, and
+    /// <paramref name="count"/>, its count of items. A later place of the property records nothing.
+    /// </summary>
+    internal void RecordItems(XmpProperty property, IReadOnlyList<XmpLanguageItem>? languages, int count)
+    {
+        var index = (int)property;
+
+        if (_spans[index].Count == 1)
+        {
+            _languages[index] = languages;
+            _itemCounts[index] = count;
+        }
     }
 }

@@ -67,9 +67,9 @@ these entries between the document information dictionary and the XMP packet (IS
 
 | `/Info` | XMP | Form in XMP | In 2.0 output |
 |---|---|---|---|
-| `/Title` | `dc:title` | language alternative, its `x-default` item | moved to XMP |
-| `/Author` | `dc:creator` | ordered array, its items joined by `; ` | moved to XMP |
-| `/Subject` | `dc:description` | language alternative, its `x-default` item | moved to XMP |
+| `/Title` | `dc:title` | language alternative, its `x-default` item, other languages kept | moved to XMP |
+| `/Author` | `dc:creator` | ordered array, its items joined by `; `, split there again where the packet held more than one | moved to XMP |
+| `/Subject` | `dc:description` | language alternative, its `x-default` item, other languages kept | moved to XMP |
 | `/Keywords` | `pdf:Keywords` | text | moved to XMP |
 | `/Creator` | `xmp:CreatorTool` | text | moved to XMP |
 | `/Producer` | `pdf:Producer` | text | moved to XMP |
@@ -80,13 +80,19 @@ these entries between the document information dictionary and the XMP packet (IS
 | Situation | 2.0 output | 1.7 output |
 |---|---|---|
 | A round trip, nothing touched | Moved; the packet given what it lacks | Nothing changed |
-| The packet holds another value | The packet's kept, `write.metadata-conflict`; a date in `/Info` takes the packet's | Nothing changed |
+| The packet holds another value | The packet's kept, `write.metadata-conflict`, the entry reported superseded; a date in `/Info` takes the packet's | Nothing changed |
 | The caller changed `/Info` alone | The packet takes the values of the entries the caller changed — other than the file's — and loses those they removed (all of them for `/Info` removed whole), `write.metadata-synchronized`, then moved | The packet takes the values of the entries the caller changed and loses those they removed, `write.metadata-synchronized` |
 | The caller changed the packet, or both | Each entry follows the form the caller changed it in, the packet given back what it lacks, then moved; one both forms changed differently keeps the packet's, `write.metadata-conflict` | Each entry follows the form the caller changed it in, the packet given back what it lacks; an untouched one that differs, or one both forms changed differently, keeps the packet's, `write.metadata-conflict` |
 | The packet does not parse, or declares a document type | `/Info` kept whole, `write.metadata-not-moved` | Nothing brought in step, `write.metadata-not-moved` |
+| A guard cuts the packet's decoding | As a packet that does not parse, the guard's `limit.*` report beside it | As a packet that does not parse, the guard's `limit.*` report beside it |
+| A guard cuts the decoding of the file's packet the caller replaced | The guard's `limit.*` report; the caller's packet edited, each of its values taken as changed | The same |
 | An entry that is no value of its kind, or text XML cannot hold | Kept where it is, `write.metadata-not-moved` | Kept where it is, `write.metadata-not-moved` |
 
-An entry no edit touched is given to the form that lacks it. A packet the file holds is edited, not rebuilt: what it held
+An entry no edit touched is given to the form that lacks it. An empty value carries nothing in either form: an empty text
+of `/Info` is not added to the packet, and an empty item, array or property element of the packet counts as no value — it
+never displaces, contradicts or replaces a value of `/Info`, which takes its place. A value `/Info` gives a language
+alternative replaces its `x-default` item and any item in another language that held the value replaced, other
+languages kept; an entry cleared or removed takes the whole property out. A packet the file holds is edited, not rebuilt: what it held
 otherwise is kept as written, a value it replaces taken out, and one description added before its `rdf:RDF` end tag, in
 the packet's own encoding. A new packet is UTF-8, in its `xpacket` wrapper with 2 KB of padding, and holds nothing `/Info`
 did not give. A value from XMP goes into `/Info` as a text string, PDFDocEncoding where every character has a code there

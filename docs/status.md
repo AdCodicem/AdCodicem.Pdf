@@ -138,6 +138,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   one, up to `MaxIndexEntries`, so that new numbers skip each and give the numbers between; the trailer's read-only
   refusal names `SetInfo`; a `/ByteRange` of any even count of four integers or more is a signature (ADR 60 amended). It
   filed [#676] and [#677] under M23.
+  [#668], from M03's review, is done, reviewed, in its pull request: a guard a packet's decoding reaches is reported in the
+  save's diagnostics under its `limit.*` code; an empty XMP value carries nothing and never displaces a value of `/Info`;
+  a value the packet held that wins in 2.0 is reported superseded; a value `/Info` gives a language alternative replaces
+  its `x-default` item and any language's copy of the old value, the other languages kept, and `dc:creator` held as more
+  than one item is written item by item. It filed [#678] under M23.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the
@@ -1765,6 +1770,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#646]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/646
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
+[#678]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/678
 [#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
 [#653]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/653
 [#652]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/652
