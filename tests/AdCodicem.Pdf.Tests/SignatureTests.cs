@@ -214,6 +214,31 @@ public sealed class SignatureTests
         document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Top.Bottom");
     }
 
+    [Fact]
+    public void A_field_with_many_direct_kids_is_walked_and_the_next_entry_walked_after_it()
+    {
+        var kids = string.Join(' ', Enumerable.Range(0, 300).Select(index => $"<< /T (k{index}) >>"));
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [6 0 R 4 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, $"<< /T (Many) /Kids [{kids}] >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Signature1");
+    }
+
+    [Fact]
+    public void A_perms_entry_naming_no_dictionary_lists_nothing_however_often_named()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] >> /Perms << /UR3 9 0 R /UR 9 0 R >>", "<< /FT /Sig /V 9 0 R >>")
+            .WithObject(9, "(text)")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().BeEmpty();
+        SignatureFinder.Find(document.Catalog).Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("<< /FT /Sig /T (Unsigned) >>")]
     [InlineData("<< /FT /Sig /V (text) >>")]

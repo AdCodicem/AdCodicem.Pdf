@@ -423,6 +423,86 @@ public sealed class SignatureCoverageTests
         found.Contents.Length.Should().Be(10);
     }
 
+    [Theory]
+    [InlineData("5 0 obj\n[1]\nendobj\n", "no dictionary after the header")]
+    [InlineData("5 0 obj\n<< /Contents <3082> ]\nendobj\n", "a dictionary closed by a bracket")]
+    [InlineData("5 0 obj\n<< 5 /Contents <3082> >>\nendobj\n", "a key that is no name")]
+    [InlineData("5 0 obj\n<< /Contents <3082", "a string the file's end cuts")]
+    [InlineData("5 0 obj\n<< /N 5 6 /Contents <3082> >>\nendobj\n", "two integers that are no reference")]
+    [InlineData("6 0 obj\n<< /Contents <3082> >>\nendobj\n", "another object's header")]
+    public void What_is_not_this_objects_dictionary_gives_no_location(string text, string because)
+    {
+        var found = SignatureBytes.Locate(PdfFileSource.FromMemory(Encoding.ASCII.GetBytes(text)), 0, new Objects.PdfObjectId(5, 0), int.MaxValue);
+
+        found.Status.Should().Be(SignatureBytesStatus.NotFound, because);
+    }
+
+    [Fact]
+    public void An_integer_value_that_is_no_reference_is_passed_over()
+    {
+        var found = SignatureBytes.Locate(PdfFileSource.FromMemory("5 0 obj\n<< /N 5 /Contents <3082> >>\nendobj\n"u8.ToArray()), 0, new Objects.PdfObjectId(5, 0), int.MaxValue);
+
+        found.Status.Should().Be(SignatureBytesStatus.Located);
+    }
+
+    [Fact]
+    public void A_window_that_ends_inside_the_header_is_cut()
+    {
+        var found = SignatureBytes.Locate(PdfFileSource.FromMemory("5 0 obj\n<< /Contents <3082> >>\nendobj\n"u8.ToArray()), 0, new Objects.PdfObjectId(5, 0), 5);
+
+        found.Status.Should().Be(SignatureBytesStatus.Cut);
+    }
+
+    [Theory]
+    [InlineData("<< /A << /V << >> >> /B 3 0 R /V << /Contents <3082> >> >>", true, "nested values and a reference passed over")]
+    [InlineData("<< /A [ endobj", false, "an object's end inside a value")]
+    [InlineData("<< /A 1", false, "the file's end")]
+    [InlineData("<< 5 /V << >> >>", false, "a key that is no name")]
+    public void A_key_path_is_followed_among_the_holders_own_keys(string body, bool located, string because)
+    {
+        var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n{body}");
+
+        SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue).Status
+            .Should().Be(located ? SignatureBytesStatus.Located : SignatureBytesStatus.NotFound, because);
+    }
+
+    [Theory]
+    [InlineData("/V", 1)]
+    [InlineData("<<", 1)]
+    [InlineData("3 0 R", 2)]
+    public void A_token_the_windows_edge_splits_on_the_way_to_a_direct_dictionary_grows_the_window(string target, int split)
+    {
+        static string Body(int padding) => $"4 0 obj\n<< /Pad ({new string('x', padding)}) /Ref 3 0 R /V << /Contents <3082ABCD> >> >>\nendobj\n";
+        var at = target == "<<" ? Body(0).IndexOf("<< /Contents", StringComparison.Ordinal) : Body(0).IndexOf(target, StringComparison.Ordinal);
+        byte[] bytes = [.. Encoding.ASCII.GetBytes(Body(SignatureBytes.InitialWindow - at - split)), .. new byte[SignatureBytes.InitialWindow]];
+
+        var found = SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue);
+
+        found.Status.Should().Be(SignatureBytesStatus.Located);
+        found.Contents.Length.Should().Be(10);
+    }
+
+    [Fact]
+    public void A_well_formed_range_over_a_dictionary_longer_than_one_object_may_be_is_undecidable()
+    {
+        var bytes = SignedFiles.WholeFile($"<{new string('A', 2 * SignatureBytes.InitialWindow)}>");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } });
+
+        Coverage(document, new RevisionBoundaries([bytes.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.Undecidable);
+    }
+
+    [Theory]
+    [InlineData("\n\n")]
+    [InlineData("\r\r")]
+    [InlineData("\n\r")]
+    public void Two_bytes_before_a_revisions_end_that_are_no_line_end_leave_the_range_partial(string tail)
+    {
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildClassic(1);
+        byte[] bytes = [.. built.AsSpan(0, built.Length - 1), .. Encoding.ASCII.GetBytes(tail)];
+
+        Single(SignedFiles.Cover(bytes, bytes.Length - 2), bytes.Length).Coverage.Should().Be(PdfSignatureCoverage.Partial);
+    }
+
     private static PdfSignatureInfo Single(byte[] bytes, params long[] ends)
     {
         using var document = PdfDocument.Open(bytes);
