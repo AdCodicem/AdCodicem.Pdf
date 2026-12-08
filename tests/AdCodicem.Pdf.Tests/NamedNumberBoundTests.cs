@@ -172,12 +172,16 @@ public sealed class NamedNumberBoundTests
         Add(document, 23).Should().Equal([.. Enumerable.Range(6, 20), 28, 30, 31]);
     }
 
-    [Fact]
-    public void Past_the_limit_on_the_numbers_kept_new_numbers_skip_from_the_last_kept_to_above_the_highest()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Past_the_limit_on_the_numbers_kept_new_numbers_skip_from_the_last_kept_to_above_the_highest(bool descending)
     {
-        // Seventy numbers left out, 95 down to 26, and 200: the twenty least, 26 to 45, are kept one by one, and past them
-        // new numbers skip to 201.
-        var names = string.Join(' ', Enumerable.Range(26, 70).Reverse().Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        // Seventy numbers left out, 26 to 95 in either order, and 200: the twenty least, 26 to 45, are kept one by one, and
+        // past them new numbers skip to 201. Gathered past the room, the least are kept: a lower number met later still is,
+        // a higher one is not.
+        var order = descending ? Enumerable.Range(26, 70).Reverse() : Enumerable.Range(26, 70);
+        var names = string.Join(' ', order.Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
         using var document = PdfDocument.Open(Small(extra: $"[{names} 200 0 R]"), Limited(20));
 
         Add(document, 22).Should().Equal([.. Enumerable.Range(6, 20), 201, 202]);
