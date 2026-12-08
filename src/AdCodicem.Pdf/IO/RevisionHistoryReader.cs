@@ -437,6 +437,7 @@ internal static class RevisionHistoryReader
             // alone; and a section the chain leaves out follows the newest revision's own as bytes past its end.
             if (token.IsKeyword(XRefKeyword) || (token.Kind == PdfTokenKind.Integer && !afterStartXRef && StartsHeader(ref lexer)))
             {
+                startXRef = written;
                 return from + token.Start;
             }
 

@@ -157,6 +157,14 @@ public sealed class RevisionHistoryTests
         history.Revisions.Select(revision => revision.Sections[0].Offset).Should().Equal(original, update, empty);
         history.Revisions.Select(revision => revision.End).Should().Equal(objectAt, empty, file.Bytes.Length);
         history.Revisions[1].StartXRef.Should().BeNull("no startxref stands between the two tables");
+
+        var glued = new Revisions();
+        var first = glued.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n");
+        var next = glued.Position;
+        glued.Raw("4 0 obj\n(update)\nendobj\n");
+        glued.Table("/Size 5 /Root 1 0 R /Prev " + first, rows: [(4, next)]);
+        using var other = PdfDocument.Open(glued.Bytes);
+        other.GetRevisions().Revisions[0].Should().Match<PdfRevision>(revision => revision.End == next && revision.StartXRef == first);
         document.Diagnostics.Should().BeEmpty();
     }
 
