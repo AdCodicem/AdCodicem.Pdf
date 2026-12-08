@@ -565,9 +565,9 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   to a sink at once and nothing found is kept: what the walk keeps by number is a field's `/FT` name, its `/T` string and
   what a value is — at most once read for each, a value twice —, and a direct value is known by its identity in a weak
   table, and a field's `/V` read only where it can matter — a signature field's, or one with kids. A field's qualified
-  name is a chain of links, made into a string each time `PdfSignatureInfo.FieldName` is asked, never kept, and not made
-  when its strings would take more bytes than the file — a length only a partial name several ancestors share reaches —,
-  weighed before anything is decoded. Bounded by the fields the file holds, in reads as in entries. Known gap: a direct signature value met
+  name is a chain of links, made into a string each time `PdfSignatureInfo.FieldName` is asked, never kept; one whose
+  strings take more bytes than `MaxObjectLength` — fields sharing one long partial name — is reported under
+  `limit.object` as the signatures are listed and left out, weighed before anything is decoded. Bounded by the fields the file holds, in reads as in entries. Known gap: a direct signature value met
   again after the reader's cache let its object go is listed twice.
 - **A byte range is weighed against the file before it is used** (`SignatureCoverage`): read in one pass, as long as the
   parser admitted it under `MaxObjectLength`, an array of direct integers or nothing — an indirect range, a reference, a

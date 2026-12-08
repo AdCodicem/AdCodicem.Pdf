@@ -15,25 +15,33 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class FieldNameLink(PdfString? partial, FieldNameLink? parent)
 {
     /// <summary>
-    /// Makes the fully qualified name: the partial names from the root down, joined by periods, an empty one included
-    /// (ISO 32000-1, 12.7.3.2); null when no link holds a string, or when the strings' bytes and the periods would take more
-    /// than <paramref name="most"/> — a name longer than the file it is read from, which only a partial name several
-    /// ancestors share can make, is not made.
+    /// Gets the bytes the name's strings and the periods between them take, which bound the characters it decodes to: a
+    /// string decodes to no more characters than it has bytes. Counted without decoding anything.
     /// </summary>
-    /// <param name="most">The most bytes the name's strings and periods may take: the file's length.</param>
-    public string? ToQualifiedName(long most)
+    public long Weight
     {
-        // Weighed before anything is decoded: a string decodes to no more characters than it has bytes.
-        long bytes = -1;
-
-        for (var link = this; link is not null; link = link.Parent)
+        get
         {
-            if (link.Partial is { } partial && (bytes += partial.Length + 1) > most)
-            {
-                return null;
-            }
-        }
+            long bytes = -1;
 
+            for (var link = this; link is not null; link = link.Parent)
+            {
+                if (link.Partial is { } partial)
+                {
+                    bytes += partial.Length + 1;
+                }
+            }
+
+            return Math.Max(bytes, 0);
+        }
+    }
+
+    /// <summary>
+    /// Makes the fully qualified name: the partial names from the root down, joined by periods, an empty one included
+    /// (ISO 32000-1, 12.7.3.2); null when no link holds a string.
+    /// </summary>
+    public string? ToQualifiedName()
+    {
         var parts = new List<string>();
 
         for (var link = this; link is not null; link = link.Parent)

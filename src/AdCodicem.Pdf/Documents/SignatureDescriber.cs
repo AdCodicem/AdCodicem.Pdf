@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
@@ -53,8 +54,7 @@ internal static class SignatureDescriber
             form, ranges, place, bytes, signature.IsLegacyUsageRights && kind == PdfSignatureKind.UsageRights, reader.Source, revisions, out var revision);
 
         return new PdfSignatureInfo(
-            encrypted ? null : signature.Name,
-            reader.Source.Length,
+            encrypted ? null : NameWithin(reader, signature, position),
             kind,
             filter,
             subFilter?.Value,
@@ -66,6 +66,30 @@ internal static class SignatureDescriber
             id);
     }
 
+
+    /// <summary>
+    /// The name of the field a signature was found at, when its strings take no more bytes than one object may
+    /// (<see cref="PdfReaderLimits.MaxObjectLength"/>): a tree whose fields share one long partial name could otherwise make
+    /// one far longer than the file. Past the guard, it is reported and the name left out.
+    /// </summary>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">The guard was reached and the document opened to throw on one.</exception>
+    private static FieldNameLink? NameWithin(PdfFileReader reader, FoundSignature signature, long position)
+    {
+        var name = signature.Name;
+        var bound = reader.Guard.Bound(PdfLimit.Object);
+
+        if (name is null || name.Weight <= bound)
+        {
+            return name;
+        }
+
+        reader.Guard.Reach(
+            PdfLimit.Object,
+            null,
+            string.Create(CultureInfo.InvariantCulture, $"The qualified name of {signature.Describe()} takes {name.Weight} bytes, past the {bound} one object may take: it is left out of the signature's description."),
+            position);
+        return null;
+    }
 
     /// <summary>
     /// The kind of a signature: a certification when <c>/Perms /DocMDP</c> names it, usage rights when <c>/Perms /UR3</c> or

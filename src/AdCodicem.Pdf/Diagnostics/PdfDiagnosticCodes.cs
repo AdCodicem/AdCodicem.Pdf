@@ -571,7 +571,10 @@ public static class PdfDiagnosticCodes
     /// An object is longer than <see cref="Documents.PdfReaderLimits.MaxObjectLength"/>, and only the part
     /// within it was parsed. An object an object stream holds is bounded alike, and reported once for each definition of
     /// its object stream, where that stream's data starts, the object, the object stream and the byte the object starts at
-    /// in the message.
+    /// in the message. A signature field's qualified name whose partial names take more bytes than it is reported too, as
+    /// the signatures are listed, and left out of the signature's description
+    /// (<see cref="Documents.PdfSignatureInfo.FieldName"/>): fields sharing one long partial name could make one far longer
+    /// than the file.
     /// </summary>
     public const string LimitObject = "limit.object";
 
