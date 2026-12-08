@@ -42,7 +42,8 @@ public sealed partial class PdfDocument
     /// revision follows.
     /// </para>
     /// <para>
-    /// The stream is given the bytes through its synchronous <c>Write</c>, 64 KB at a time;
+    /// The stream is given the bytes through its synchronous <c>Write</c>: a full rewrite in writes of up to 64 KB, an
+    /// incremental update the file's bytes a megabyte at a time, then its revision whole;
     /// <see cref="SaveAsync(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> gives them through its
     /// <c>WriteAsync</c> alone. A failure, or a cancellation, leaves what was written in <paramref name="output"/>, for the
     /// caller to discard; the document stays usable, its change set as it was, and the next save writes what an
@@ -69,7 +70,10 @@ public sealed partial class PdfDocument
     /// <paramref name="output"/> does not write; or <paramref name="options"/> ask for what the save cannot write, as
     /// <see cref="PdfSaveOptions.CrossReference"/> and <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
-    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The document was disposed; or the change set holds a stream taken from another document, whose data is copied from
+    /// that document's source, and that document was disposed. Importing from another document is M06's.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
@@ -110,7 +114,8 @@ public sealed partial class PdfDocument
     /// <remarks>
     /// The stream's synchronous <c>Write</c> is never called — which an ASP.NET Core response body refuses by default —: the
     /// bytes of each object are serialized synchronously into the save's buffer, and given to the stream between objects,
-    /// and between the pieces of a stream's data, once the buffer holds 64 KB. Reading the document stays synchronous, as
+    /// and between the pieces of a stream's data, once the buffer holds 64 KB; an update gives the original bytes a megabyte at
+    /// a time, then its revision whole. Reading the document stays synchronous, as
     /// every read of it is. The arguments, a disposed document and a save started while another operation runs on it are refused at the call, before the task is returned.
     /// </remarks>
     /// <param name="output">The stream to write to.</param>
@@ -128,7 +133,10 @@ public sealed partial class PdfDocument
     /// <paramref name="output"/> does not write; or <paramref name="options"/> ask for what the save cannot write, as
     /// <see cref="PdfSaveOptions.CrossReference"/> and <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
-    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The document was disposed, or another document a stream of the change set was taken from, as
+    /// <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
@@ -217,7 +225,10 @@ public sealed partial class PdfDocument
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
-    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The document was disposed, or another document a stream of the change set was taken from, as
+    /// <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
@@ -282,7 +293,10 @@ public sealed partial class PdfDocument
     /// or <paramref name="options"/> ask for what the save cannot write, as <see cref="PdfSaveOptions.CrossReference"/> and
     /// <see cref="PdfSaveOptions.ObjectStreams"/> say.
     /// </exception>
-    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The document was disposed, or another document a stream of the change set was taken from, as
+    /// <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Another save or a validation runs on the document, or it is reading an object or rebuilding its index: the save was started while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or

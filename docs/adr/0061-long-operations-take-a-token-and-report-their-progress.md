@@ -9,6 +9,12 @@ Accepted on 2026-12-06, by the maintainer, during M03's planning: the parameters
 `PdfValidator.Validate` by `OperationMonitor`, the reader's chain and rebuild, and the validator's walks; for `Save` and
 `SaveAsync` by `DocumentRewriter`, one traversal for both, over a `PdfWriter` deferred when the save is asynchronous. Explained in `docs/website/docs/concepts/cancellation-and-progress.md`.
 
+Amended on 2026-12-07, during M03's adversarial review: the stretches a save does not check yet are listed beside the
+reader's (R-73, *Consequences*). And, its recommended option taken under the maintainer's standing instruction for M03,
+not answered live (R-25): the edits — `SetObject`, `AddObject`, `RemoveObject`,
+`SetInfo` — take no token. The first one may settle the index, and the first `AddObject` reads every object once
+(`ReferencedNumbers`), a cost bounded by the reader's limits, about 3.5 ms on the 1,000-page journal (*Consequences*).
+
 ## Context
 
 Until M03, every operation of the library ran to its end once called. Opening a document reads its chain of
@@ -72,8 +78,10 @@ neither. And ASP.NET Core refuses a synchronous read of a request body by defaul
 - A check or a report allocates nothing: the benchmarks for opening and validating allocate the same with and without a
   token and a reporter, and a test holds it. A property cancels each operation at each of its checks in turn.
 - Some stretches between units are not checked yet — the scan for the memo, a rebuild's finish, the opening after the
-  chain, the decoding of one stream by a content rule —: a cancellation waits for them, bounded by the reader limits
-  ([#620]).
+  chain, the decoding of one stream by a content rule, a synchronous save's classic table and an asynchronous save's
+  `FinishAsync` —: a cancellation waits for them, bounded by the reader limits or the file's length ([#620]).
+- The edits take no token and report nothing (amended on 2026-12-07): the first may settle the index, and the first
+  `AddObject` reads every object once, both bounded by the reader's limits.
 - The reporter is called in the middle of the work and must not touch the document, which belongs to one thread at a
   time.
 - A rebuild canceled half-way withdraws what it reported, and runs again from its scan as soon as the document is read

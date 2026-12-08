@@ -115,8 +115,9 @@ public sealed class PdfString : PdfObject
         {
             var decoder = new PdfTextDecoder(bytes.Span);
             var written = 0;
-            // The bytes are read again, and a caller's own array may have changed since they were counted: what no longer fits
-            // is dropped rather than overrun.
+            // The bytes are read again, and a caller's own array may have changed since they were counted — only when a caller
+            // rewrites it from another thread: what no longer fits is dropped rather than overrun, and a shorter second pass
+            // leaves the rest as NUL characters.
             while (decoder.TryRead(out var rune) && rune.TryEncodeToUtf16(text[written..], out var length))
             {
                 written += length;

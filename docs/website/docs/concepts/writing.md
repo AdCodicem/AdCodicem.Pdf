@@ -58,7 +58,8 @@ The same document, the same options and the same library on the same runtime wri
 objects follows the graph, not the reader's cache, and nothing in the file comes from a clock or a random source. The
 file identifier, `/ID`, keeps the input's permanent element and computes its changing one from the bytes written, unless
 the caller gives both ([`PdfDocumentId`](../reference/api/AdCodicem.Pdf.Documents.PdfDocumentId.md)). Saving what a save
-wrote writes it again. The one thing that can change the bytes between two runtimes is the zlib .NET ships, which
+wrote writes it again, but for a file that holds a stream as a direct value, as
+[Saving](../reference/saving.md#what-a-full-rewrite-writes) says. The one thing that can change the bytes between two runtimes is the zlib .NET ships, which
 compresses the streams the writer makes — its cross-reference streams and object streams —; copied streams do not move.
 
 ## Memory
@@ -66,8 +67,8 @@ compresses the streams the writer makes — its cross-reference streams and obje
 A full rewrite holds the reader's index and cache, the object being serialized, one object stream of at most 64 KB, one
 1 MB buffer through which stream data is copied a piece at a time, rented from the shared pool, and the 64 KB output
 buffer. What grows with the document is a few tens of bytes per object: the map from the file's object numbers to the
-written ones, the list of the objects to write, and the writer's offsets, 8 bytes each, which the cross-reference section
-needs whatever writes it. Nothing grows with the size of a stream or a page: a stream of 15 MB is copied in fifteen
+written ones, the list of the objects to write, and the writer's offsets, 8 bytes each in an array that doubles as it fills — up
+to about 16 bytes per object, 24 while it grows —, which the cross-reference section needs whatever writes it. Nothing grows with the size of a stream or a page: a stream of 15 MB is copied in fifteen
 pieces through the same buffer.
 
 Measured on the corpus's 1,000-page journal, 1.5 MB in 2,006 objects: beside the pooled copy buffer, the retained heap

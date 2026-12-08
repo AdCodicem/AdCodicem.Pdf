@@ -28,6 +28,31 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Proved.** `Pdf20MetadataTests` (guards, empty values in 2.0 and 1.7, superseded wording, multilingual title, creator
   items); `Pdf20MetadataRefereeTests` asks pikepdf to read the edited title and creator.
 
+## 2026-12-07 — M03's adversarial review ([#609])
+
+A session that worked on none of M03 reviewed it under `docs/milestone-review.md`, over `4e07bd8^`..`c4bc77f` (23 commits,
+22 pull requests). The report is `docs/reviews/M03.md`.
+
+- **Pass 1, blind**: six critics, one per area (writer; rewrite and change set; update and version; metadata and text;
+  cancellation and reader; API, documentation, tests and supply chain), plus three candidates of the session's own — 82.
+- **Pass 2, informed**: the journal, every issue and pull request of M03, the commit bodies and ADRs 58 to 61 dropped 5,
+  merged duplicates, and raised 7 findings of their own; 73 went to five refuters, which refuted 3 and narrowed 41.
+- **Kept, 70**: 34 fixed here (the specification brought in line in nine places, ADR 59's numbering, the threat model's
+  cancellation and surfaces, the dangling reference's five descriptions, `features.json` in progress); 27 filed under M03
+  in [#666] to [#670]; 5 under M23 ([#671]), 3 under M14 ([#672]); one recorded on [#658].
+- **Questions**: the triage and three challenges (R-23 on ADR 60, R-25 on ADR 61, R-68 on ADR 34) were asked; the worker
+  restarted unanswered, and the parent session relayed the maintainer's standing instruction for M03 — no question but
+  on a public API, the recommended option otherwise. Taken under it, not answered live: ADR 61 exempts the edits from the
+  token, with the reason; ADR 34 records a save's refusal at a walk cut; [#667] amends ADR 60 to count a `/ByteRange` of
+  any even length of four or more.
+- **What stood out**: no test holds poppler or pikepdf on 2.0 output, veraPDF on a 1.7 update or poppler after an update
+  ([#669]); the metadata planner can lose an `/Info` value to an empty XMP item and drop a title's other languages
+  ([#668]); a guard reached under the packet loses its report; #626 and #643 closed with part undone.
+- **Remote corpus**: run 223, the last recorded, predates [#653], [#662] and [#665]; #662's entry's eight remote failures
+  were fixed by [#665]. The closing records a run at the head.
+
+M03 now waits on [#666] to [#670].
+
 ## 2026-12-07 — A huge named number no longer exhausts new numbers ([#662])
 
 - **Delivered.** `ReferencedNumbers` counts a number the file names toward where new numbers start only within
@@ -3480,5 +3505,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#659]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/659
 [#660]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/660
 [#656]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/656
+[#665]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/665
+[#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
+[#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
 [#668]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/668
+[#669]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/669
+[#670]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/670
+[#671]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/671
+[#672]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/672
 [#678]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/678
