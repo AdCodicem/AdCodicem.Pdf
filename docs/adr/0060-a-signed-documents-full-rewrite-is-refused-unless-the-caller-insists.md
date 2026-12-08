@@ -10,7 +10,10 @@ settled with the API sketch of `docs/milestones/M03.md`, *The public API settled
 `write.signature-invalidated` and the internal `SignatureFinder`, and documented in
 `docs/website/docs/reference/saving.md`. Amended on 2026-12-07 by slice 6 ([#604]), which adds the incremental update:
 *Updates*, below; and on 2026-12-08 by [#667], M03's review (R-23), which counts a `/ByteRange` of more than two pairs:
-*Ranges of more pairs*, below.
+*Ranges of more pairs*, below. Amended on 2026-12-08 by M04's slice 5 ([#709]), on the maintainer's decision: the
+refusal, the option and the exception stand as decided; which fields and dictionaries count as signatures is written
+once, in the XML documentation of `PdfDocument.GetSignatures`, whose walk the refusal uses, and its defenses in
+`docs/threat-model.md` (*Signatures*), no longer here.
 
 ## Context
 
@@ -28,15 +31,9 @@ whose signatures were broken already.
 
 - A full rewrite looks for signatures before it writes a byte, in the file as it was read, whatever the change set
   holds: a rewrite invalidates what signs the file's bytes, whether an edit took its field out of the form or not, and a
-  value of the caller's signs none of them. It looks at the fields of `/AcroForm /Fields` whose type, their own
-  or the nearest ancestor's, is `/Sig` and whose `/V` is a dictionary giving a `/ByteRange` of four integers (more pairs
-  count too since [#667]: *Ranges of more pairs*), walked with
-  a stack of their own, each field and each array of kids entered twice at most — the corpus holds a widget that is its
-  own `/Parent` —, then the dictionaries
-  of the catalog's `/Perms`, signed alike, that no field holds already, the document's MDP and usage rights; a signature
-  dictionary named twice is counted once. A field
-  with no value, or a value whose `/ByteRange` is not four integers (since [#667], not an even count of four or more:
-  *Ranges of more pairs*) — a signing tool's placeholder —, signs nothing.
+  value of the caller's signs none of them. It looks at the signatures `PdfDocument.GetSignatures` lists — the walk is
+  the same, documented there —, and counts those whose `/ByteRange` is pairs of integers, two pairs or more (*Ranges of
+  more pairs*), and every entry of the catalog's `/Perms`: a signing tool's placeholder signs nothing.
 - Where it finds one, it throws `PdfSignatureInvalidationException`, a `PdfException`, whose message counts them, names
   the first, and names `PdfSaveOptions.AllowInvalidatingSignatures`; nothing is written.
 - With `AllowInvalidatingSignatures`, false by default, the rewrite proceeds and reports each signature it breaks as
@@ -89,16 +86,13 @@ for M03 — take the recommended option where several are open — chose it; it 
 
 - `Save` of a signed document throws under the default options: a caller saving third-party files in full handles the
   exception, or sets the option knowingly.
-- The look costs a walk of the field tree before the first byte is written, bounded by the fields the file holds, each
-  entered once, or twice where it was first entered not inheriting `/Sig` and later inheriting it, so that the order of
-  the walk decides nothing; arrays of kids alike, so that fields sharing one push its entries twice at most. An indirect
-  field is known by its number before it is read, so that one named again and again costs no read past its second, and
-  an indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements — is read once, what it
-  gave kept by its number: the walk's reads are bounded as its entries are, whatever the reader's cache holds. It runs
-  within the save's walk of the document, whose object streams decoded again are bounded as the rewrite's are.
+- The look costs a walk of the field tree before the first byte is written, bounded by the fields the file holds, as
+  `docs/threat-model.md` (*Signatures*) says. It runs within the save's walk of the document, whose object streams
+  decoded again are bounded as the rewrite's are.
 - Slice 6 added `PdfSaveMode.Incremental`, which the refusal's message names as the save that keeps the signatures
   (*Updates*).
 
 [#601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/601
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
+[#709]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/709
