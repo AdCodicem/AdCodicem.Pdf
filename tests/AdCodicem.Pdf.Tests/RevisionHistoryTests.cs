@@ -199,6 +199,8 @@ public sealed class RevisionHistoryTests
     [InlineData("startxref\n{at}\n(not a marker)\n%%EOF\n")]
     [InlineData("startxref\n{at}\n")]
     [InlineData("")]
+    [InlineData("5 x\n%%EOF\n")]
+    [InlineData("startxref 1.5 2.5\n%%EOF\n")]
     public void A_revision_whose_marker_is_not_right_after_its_section_has_no_end(string tail)
     {
         var file = new Revisions();
@@ -512,6 +514,45 @@ public sealed class RevisionHistoryTests
         var revision = document.GetRevisions().Revisions[0];
 
         revision.End.Should().Be(file.Bytes.Length, $"the trailer ends at {trailerEnd}");
+    }
+
+    [Fact]
+    public void A_token_the_tail_window_cuts_leaves_the_end_unknown()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n/" + new string('a', RevisionHistoryReader.TailWindow) + "\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions[0].End.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("<< /Size 4 /Root 1 0 R /Open (", "")]
+    [InlineData("<< /Size 4 /Root 1 0 R /Open << /A 1", "")]
+    public void A_rebuilt_table_whose_trailer_never_closes_has_no_end(string trailer, string tail)
+    {
+        // The trailer runs to the end of the file, past windows read again larger: no end, and nothing thrown.
+        var text = "%PDF-1.7\n" + Objects + "trailer\n<< /Size 4 /Root 1 0 R >>\n" + new string(' ', 5000) + "trailer\n" + trailer + new string('x', 9000) + tail;
+        var bytes = Encoding.Latin1.GetBytes(text);
+
+        using var document = PdfDocument.Open(bytes);
+        var history = document.GetRevisions();
+
+        history.IsReliable.Should().BeFalse();
+        history.Revisions[^1].End.Should().BeNull();
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound);
+    }
+
+    [Fact]
+    public void A_rebuilt_trailer_that_ends_the_file_has_no_end()
+    {
+        var bytes = Encoding.Latin1.GetBytes("%PDF-1.7\n" + Objects + "trailer\n<< /Size 4 /Root 1 0 R >>");
+
+        using var document = PdfDocument.Open(bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().ContainSingle().Which.End.Should().BeNull();
     }
 
     [Fact]
