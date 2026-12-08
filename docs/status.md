@@ -130,7 +130,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   the file names is ever given and a huge one no longer refuses every new object. With [#653] merged, a cross-reference
   stream's dictionary skips its `/Prev` and `/XRefStm` as a trailer does, the gap that leaves listed in the threat model.
   M03's adversarial review ([#609]) is recorded in `docs/reviews/M03.md`: 82 candidates, 70 findings kept, 34 fixed in
-  its pull request, 27 filed under M03 in [#666] to [#670], which the milestone now waits on, 8 under M23 ([#671]) and M14
+  its pull request, 27 filed under M03 in [#666] to [#670], each paid before the closing, 8 under M23 ([#671]) and M14
   ([#672]). The maintainer's standing instruction for M03 settled its four questions with their recommended options, none
   touching a public API: ADR 34 and ADR 61 amended, ADR 60's amendment carried by [#667]. The `Remote corpus` run 223
   predates [#653], [#662] and [#665]; the eight remote failures #662's entry names were fixed by [#665], and the closing's
@@ -1824,3 +1824,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#685]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/685
 [#686]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/686
 [#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687
+[#122]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/122
+[#515]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/515

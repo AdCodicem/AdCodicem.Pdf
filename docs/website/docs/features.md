@@ -63,7 +63,7 @@ the next preview.
 | Feature | State |
 |---|---|
 | Forward-only streaming writer: full rewrite or incremental update, object and cross-reference streams | ✅ Available |
-| PDF 1.7 or PDF 2.0 output, the caller's choice, the version raised and reported when a merge needs it | ✅ Available |
+| PDF 1.7 or PDF 2.0 output, the caller's choice, the version raised and reported when what is written needs it | ✅ Available |
 | Deterministic output: the same inputs give the same bytes | ✅ Available |
 | Cancellation and progress for every long operation | ✅ Available |
 

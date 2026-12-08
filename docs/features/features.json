@@ -20,7 +20,7 @@
       "title": "Writing",
       "features": [
         { "id": "streaming-writer", "name": "Forward-only streaming writer: full rewrite or incremental update, object and cross-reference streams", "milestones": ["M03"], "status": "available" },
-        { "id": "output-version", "name": "PDF 1.7 or PDF 2.0 output, the caller's choice, the version raised and reported when a merge needs it", "milestones": ["M03"], "status": "available" },
+        { "id": "output-version", "name": "PDF 1.7 or PDF 2.0 output, the caller's choice, the version raised and reported when what is written needs it", "milestones": ["M03"], "status": "available" },
         { "id": "determinism", "name": "Deterministic output: the same inputs give the same bytes", "milestones": ["M03"], "status": "available" },
         { "id": "cancellation", "name": "Cancellation and progress for every long operation", "milestones": ["M03"], "status": "available" }
       ]
