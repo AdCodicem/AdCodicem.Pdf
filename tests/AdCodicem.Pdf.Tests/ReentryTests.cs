@@ -315,6 +315,20 @@ public sealed class ReentryTests
     }
 
     [Fact]
+    public void A_saves_reporter_reads_on_the_saves_thread_under_another_execution_context()
+    {
+        // The reporter runs the read in a context captured before the save, which does not name it: the save's thread does.
+        using var document = PdfDocument.Open(Minimal());
+        var captured = ExecutionContext.Capture()!;
+        Exception? read = null;
+        var reporter = new Once(() => ExecutionContext.Run(captured, _ => read = Catch(() => _ = document.ObjectCount), null));
+
+        _ = document.Save(new MemoryStream(), progress: reporter);
+
+        read.Should().BeNull();
+    }
+
+    [Fact]
     public async Task A_document_disposed_while_its_asynchronous_save_has_not_completed_does_not_throw_and_the_save_fails()
     {
         var document = PdfDocument.Open(ManyPages());

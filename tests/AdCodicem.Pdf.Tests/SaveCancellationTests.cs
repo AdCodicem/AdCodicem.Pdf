@@ -555,6 +555,17 @@ public sealed class SaveCancellationTests
 
             // Not shown to be two files, the path is refused: a refusal costs another name, a wrong save the file read.
             PdfDocument.NamesSameFile(Path.Combine(hidden, "a.pdf"), Path.Combine(hidden, "A.pdf")).Should().BeTrue();
+
+            // The first name that differs lies in a directory that can be listed, below one that cannot: refused all the same,
+            // the walk stopping at the directory it cannot list rather than reading it as empty.
+            File.SetUnixFileMode(hidden, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.CreateDirectory(Path.Combine(hidden, "Abc"));
+            Directory.CreateDirectory(Path.Combine(hidden, "abc"));
+            File.WriteAllBytes(Path.Combine(hidden, "Abc", "FILE.pdf"), []);
+            File.WriteAllBytes(Path.Combine(hidden, "Abc", "file.pdf"), []);
+            File.WriteAllBytes(Path.Combine(hidden, "abc", "file.pdf"), []);
+            File.SetUnixFileMode(hidden, UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+            PdfDocument.NamesSameFile(Path.Combine(hidden, "abc", "file.pdf"), Path.Combine(hidden, "Abc", "FILE.pdf")).Should().BeTrue();
         }
         finally
         {
@@ -614,6 +625,47 @@ public sealed class SaveCancellationTests
         finally
         {
             directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_canceled_save_whose_temporary_files_directory_became_a_file_throws_its_cancellation()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var parent = Directory.CreateTempSubdirectory();
+        var directory = Path.Combine(parent.FullName, "out");
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            using var document = PdfDocument.Open(Pieces());
+            using var cancellation = new CancellationTokenSource();
+
+            // The directory moves away under the open temporary file and a file takes its name: deleting the temporary file
+            // then throws an IOException, as a Windows file another process holds does.
+            var canceling = new ProgressRecorder(cancellation: cancellation, cancelWhen: (_, report) =>
+            {
+                if (report.Stage != PdfProgressStage.Copying)
+                {
+                    return false;
+                }
+
+                Directory.Move(directory, directory + "-gone");
+                File.WriteAllBytes(directory, []);
+                return true;
+            });
+
+            FluentActions.Invoking(() => document.Save(Path.Combine(directory, "out.pdf"), progress: canceling, cancellationToken: cancellation.Token))
+                .Should().Throw<OperationCanceledException>();
+            Directory.GetFiles(directory + "-gone").Should().ContainSingle().Which.Should().EndWith(".tmp");
+        }
+        finally
+        {
+            parent.Delete(recursive: true);
         }
     }
 
