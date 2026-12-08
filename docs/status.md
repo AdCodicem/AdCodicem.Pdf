@@ -177,9 +177,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   which `PdfName` keeps for the process's life: the million-entry `SaveTests` test and `HostileInputTests`' null-keys
   test. Every forced full collection in the `timing` collection, which runs last, walked them again. The tests now take
   those names back out (`ForgottenNames`; [#37] owns the table itself). Locally the suite went from 2,172 to 1,099 s, and
-  the `timing` collection from 1,899 to 822 s. In CI the unit step went from 1,215–1,360 s to 751 s. The job's timeout is
-  now 40 minutes, and the step's log names its twenty slowest tests. It filed [#693] under M23: a processor-time guard
-  that counts the collections the rest of the suite causes.
+  the `timing` collection from 1,899 to 822 s. In CI the unit step went from 1,018–1,383 s to 751 s (run 1980, the first
+  fix) and 840 s (run 1983's re-run, the whole change). Its first attempt ran past 36 minutes, as main's timeouts had
+  run past 30, with nothing in the log to say why: the step now runs the test application itself, whose log names each
+  test still running after a minute, and its twenty slowest. The job's timeout is now 40 minutes. It filed [#693] under
+  M23: a processor-time guard that counts the collections the rest of the suite causes.
 - **Last milestone closed**: **M02 — Document validation** (`docs/milestones/M02.md`), on 2026-12-05: its exit criteria
   ticked, `Remote corpus` run 214 green at `ded6a7d`, the head of `main`, and every issue filed under it closed.
   Slices 1 to 7 are done: the

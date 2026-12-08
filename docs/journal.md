@@ -21,14 +21,19 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   reflection, whoever interned it. The library compares names by value. The two test comparers that compare names by
   reference meet no name of the range. No test was skipped or loosened.
 - **Measured.** Locally (4 cores, with coverage) the suite went from 2,172 to 1,099 s, and `timing` from 1,899 to 822 s.
-  In CI, run 1980 took 751 s for the unit step and 17.7 minutes for the job. The timeout is now 40 minutes, more than
-  twice that, and the step's log names its twenty slowest tests (`--show-slowest-tests`). The slowest that remain,
-  minutes each, are the memory walks that sample every sixteen reads; fewer samples would test less.
+  In CI the unit step took 751 s on run 1980 (the first fix) and 840 s on run 1983's re-run (the whole change), the job
+  18 to 21 minutes. The timeout is now 40 minutes, about twice that. The slowest tests that remain take minutes each:
+  the memory walks that sample every sixteen reads. Fewer samples would test less, so they stay.
+- **An overrun left unexplained.** Run 1983's first attempt, on the same code, ran past 36 minutes, as main's
+  timeouts had run past 30. Nothing in the log said why: `dotnet test` does not relay the test application's reports of
+  a test still running. The step now runs the application itself, with the same arguments, so the next overrun names
+  the test that held it. The step's log also lists its twenty slowest tests.
 - **Filed.** [#693] under M23: a processor-time guard in `HostileInputTests` counts the collections the rest of the
   suite triggers on its thread. It fails on a 4-core container (28–39 s against 20 s) and passes in CI. Evidence went
   on [#37].
-- **Review** (ADR 54): round 1, one fresh reviewer, found no blocker and no major. The minor fixed: the helper's remarks
-  now name the two comparers that compare names by reference.
+- **Review** (ADR 54): round 1, one fresh reviewer, found no blocker and no major. Its minor is fixed: the helper's
+  remarks now name the two comparers that compare names by reference. Round 2 found no blocker and no major either, so
+  the loop stopped there. Its minor is fixed too: the CI figures had been measured before the whole change.
 - **Mutation** (ADR 53): none, since no defense in `src/` changed.
 
 ## 2026-12-08 — A corpus document skipped only where its reason says, in M03's theories ([#689])

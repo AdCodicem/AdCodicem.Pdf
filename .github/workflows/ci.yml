@@ -29,11 +29,12 @@ jobs:
   build:
     name: Build and unit tests
     runs-on: ubuntu-latest
-    # About 18 minutes on a hosted runner on 2026-12-08, the unit tests 12.5 of them (#691): forty leaves room to grow
-    # past twice that. Over half the unit tests' time is the timing collection's 86 tests, which run alone, after the
-    # rest, and force full collections to measure memory: whatever an earlier test leaves live, every one of them walks
-    # again (a million interned names doubled the step, #691). Their slowest, the walks of object streams whose standings
-    # wait, sample memory every sixteen reads and take minutes each; fewer samples would hold less, so they stay.
+    # 18 to 21 minutes on a hosted runner on 2026-12-08, the unit tests 12.5 to 14 of them (#691): forty leaves room to
+    # grow past twice that. Over half the unit tests' time is the timing collection's 86 tests, which run alone, after
+    # the rest, and force full collections to measure memory: whatever an earlier test leaves live, every one of them
+    # walks again (a million interned names nearly doubled the step, #691). Their slowest, the walks of object streams
+    # whose standings wait, sample memory every sixteen reads and take minutes each; fewer samples would hold less, so
+    # they stay. The same code also once ran past 36 minutes: the step's log names a test that held it (below).
     timeout-minutes: 40
     permissions:
       contents: read
@@ -65,11 +66,13 @@ jobs:
 
       # The results directory is named explicitly, because the report does not land where the upload below
       # used to look for it. The run's summary names its slowest tests, the measure the job's timeout is set from.
+      # The test application runs itself, with the arguments `dotnet test` would pass it, so that its log names each test
+      # still running after a minute, which `dotnet test` does not relay: a run that overruns says which test held it.
       - name: Unit tests
         run: |
-          dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build \
-            -- --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml \
-               --results-directory TestResults --show-slowest-tests 20
+          tests/AdCodicem.Pdf.Tests/bin/Release/net11.0/AdCodicem.Pdf.Tests \
+            --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml \
+            --results-directory TestResults --show-slowest-tests 20
 
       # Code coverage on Windows writes its probes into each method as the runtime compiles it, where the run above
       # writes them into the file on disk: a reading of the library's code that took what the runtime compiled would
