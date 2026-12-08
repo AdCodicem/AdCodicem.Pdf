@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — CI's unit job sized from measurement ([#691])
+
+- **Symptom.** `Build and unit tests` went from about 11 to 21–30 minutes and timed out twice on 2026-12-08, once on
+  `main` (CI run 1976). The unit step jumped from 709 to 1,215 s at a single commit, [#674]'s `ce11c2b`.
+- **Cause.** `PdfName` interns every name for the life of the process ([#37]). [#674]'s
+  `A_dictionary_of_a_million_entries_is_written_whole` interned a million keys, about three million live objects. Every
+  full collection after it walks them, and the `timing` collection runs last, alone, and forces thousands. Its heaviest
+  test took 84 s alone and 367 s behind the million keys. A heap dump at the start of `timing` then found 200,000 more
+  names: `HostileInputTests`' null-keys test interns `K0` to `K199999`. It runs beside the million-entry test, which
+  therefore found those names already there and left them.
+- **Fix, tests only.** A helper, `ForgottenNames`, takes a test's numbered range back out of the intern table, by
+  reflection, whoever interned it. The library compares names by value. The two test comparers that compare names by
+  reference meet no name of the range. No test was skipped or loosened.
+- **Measured.** Locally (4 cores, with coverage) the suite went from 2,172 to 1,099 s, and `timing` from 1,899 to 822 s.
+  In CI, run 1980 took 751 s for the unit step and 17.7 minutes for the job. The timeout is now 40 minutes, more than
+  twice that, and the step's log names its twenty slowest tests (`--show-slowest-tests`). The slowest that remain,
+  minutes each, are the memory walks that sample every sixteen reads; fewer samples would test less.
+- **Filed.** [#693] under M23: a processor-time guard in `HostileInputTests` counts the collections the rest of the
+  suite triggers on its thread. It fails on a 4-core container (28–39 s against 20 s) and passes in CI. Evidence went
+  on [#37].
+- **Review** (ADR 54): round 1, one fresh reviewer, found no blocker and no major. The minor fixed: the helper's remarks
+  now name the two comparers that compare names by reference.
+- **Mutation** (ADR 53): none, since no defense in `src/` changed.
+
 ## 2026-12-08 — A corpus document skipped only where its reason says, in M03's theories ([#689])
 
 - **Delivered.** M03's corpus theories selected documents with `Expect.Unsupported is null`, in the unit round-trip,
@@ -3644,3 +3668,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687
 [#688]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/688
 [#689]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/689
+[#691]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/691
+[#693]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/693
+[#674]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/674
