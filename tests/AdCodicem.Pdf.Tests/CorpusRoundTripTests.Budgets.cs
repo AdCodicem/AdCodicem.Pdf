@@ -38,6 +38,7 @@ public sealed partial class CorpusRoundTripTests
         /// The coarse throughput guard: three times the processor time the fastest of five saves took on 2026-12-07, 20 ms
         /// rounded up from 10 to 17 ms, in the thread's own time (<see cref="ThreadCpuTime"/>), which waiting for a core does
         /// not add to. The fastest of five, so that a collection or a moment of contention in one does not fail the guard.
+        /// The figure was measured without coverage instrumentation; CI runs the test under <c>--coverage</c>, which slows it.
         /// </summary>
         private static readonly TimeSpan Throughput = TimeSpan.FromMilliseconds(3 * 20);
 

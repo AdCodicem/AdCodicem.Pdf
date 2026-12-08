@@ -17,8 +17,9 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// The version is worked out before the header is written, the first bytes of the file, so a row is read from what the save
 /// knows before it writes an object: the version the document declares, its catalog's <c>/Extensions</c>, the sections the
-/// save writes, and the caller's own values — the change set's objects, each walked in its direct content. A UTF-8 text
-/// string the file itself holds is written as read and raises nothing: a file that declares a version below 2.0 and holds
+/// save writes, and the caller's own values — the change set's objects, each walked in its direct content, a string of the
+/// file's carried into one of them included, as <see cref="PdfDictionary.Clone"/> keeps a scalar as it is: that one counts as
+/// the caller's. A UTF-8 text string the file itself holds elsewhere is written as read and raises nothing: a file that declares a version below 2.0 and holds
 /// one was invalid as read, which the validator reports, and a rewrite changes nothing the caller did not change.
 /// </para>
 /// <para>
