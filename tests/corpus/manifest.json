@@ -29,7 +29,8 @@
           "Total TTC",
           "TVA"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -52,7 +53,8 @@
         "textContains": [
           "Facture"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -75,7 +77,8 @@
         "textContains": [
           "AD CODICEM"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -101,7 +104,8 @@
           "Tableau des mesures",
           "Annexe"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -125,7 +129,8 @@
         "textContains": [
           "Sommaire"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -148,7 +153,8 @@
           "Article 1",
           "Droit applicable"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -159,6 +165,10 @@
       "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/chromium-invoice-fr.pdf",
+        "transformation": "derive_with_attachment"
+      },
       "features": [
         "xref-table",
         "embedded-file"
@@ -171,7 +181,8 @@
         "attachments": [
           "factur-x.xml"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -198,7 +209,8 @@
           "courriel",
           "newsletter"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -219,7 +231,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -244,7 +257,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "claimsConformance": "PDF/A-2b",
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -255,6 +269,10 @@
       "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/report/chromium-report-fr.pdf",
+        "transformation": "derive_linearized"
+      },
       "features": [
         "linearized",
         "hint-stream"
@@ -264,7 +282,12 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -275,6 +298,10 @@
       "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/report/chromium-report-fr.pdf",
+        "transformation": "derive_object_streams"
+      },
       "features": [
         "object-streams",
         "xref-stream"
@@ -284,7 +311,8 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -295,6 +323,10 @@
       "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/chromium-invoice-fr.pdf",
+        "transformation": "derive_encrypted"
+      },
       "features": [
         "encryption-aes256"
       ],
@@ -308,7 +340,8 @@
         "findings": [
           "stream.checked-in-part"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -328,7 +361,8 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -336,9 +370,13 @@
       "builtBy": "build_corpus.py",
       "title": "Invoice damaged on purpose: no xref",
       "useCase": "invoice",
-      "producer": "derived from chromium-invoice-fr.pdf",
+      "producer": "Chromium 141.0.7390.37",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/chromium-invoice-fr.pdf",
+        "transformation": "damage_remove_xref"
+      },
       "features": [
         "damage-no-xref"
       ],
@@ -352,7 +390,9 @@
         "findings": [
           "file.startxref-missing"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: startxref not found"
       }
     },
     {
@@ -360,9 +400,13 @@
       "builtBy": "build_corpus.py",
       "title": "Invoice damaged on purpose: shifted offsets",
       "useCase": "invoice",
-      "producer": "derived from chromium-invoice-fr.pdf",
+      "producer": "Chromium 141.0.7390.37",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/chromium-invoice-fr.pdf",
+        "transformation": "damage_shift_offsets"
+      },
       "features": [
         "damage-shifted-offsets"
       ],
@@ -377,7 +421,9 @@
         "findings": [
           "file.startxref-wrong"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -385,9 +431,13 @@
       "builtBy": "build_corpus.py",
       "title": "Invoice damaged on purpose: truncated tail",
       "useCase": "invoice",
-      "producer": "derived from chromium-invoice-fr.pdf",
+      "producer": "Chromium 141.0.7390.37",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/chromium-invoice-fr.pdf",
+        "transformation": "damage_truncate"
+      },
       "features": [
         "damage-truncated-tail"
       ],
@@ -405,7 +455,9 @@
           "file.startxref-missing",
           "object.reference-missing"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -413,9 +465,13 @@
       "builtBy": "build_corpus.py",
       "title": "Invoice damaged on purpose: junk prefix",
       "useCase": "invoice",
-      "producer": "derived from chromium-invoice-fr.pdf",
+      "producer": "Chromium 141.0.7390.37",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/chromium-invoice-fr.pdf",
+        "transformation": "damage_junk_prefix"
+      },
       "features": [
         "damage-junk-prefix"
       ],
@@ -429,7 +485,9 @@
         "findings": [
           "file.header-offset"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -437,9 +495,13 @@
       "builtBy": "build_corpus.py",
       "title": "Invoice damaged on purpose: lying length",
       "useCase": "invoice",
-      "producer": "derived from chromium-invoice-fr.pdf",
+      "producer": "Chromium 141.0.7390.37",
       "origin": "derived",
       "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/chromium-invoice-fr.pdf",
+        "transformation": "damage_lying_length"
+      },
       "features": [
         "damage-lying-length"
       ],
@@ -453,7 +515,8 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "stream.length-wrong"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -474,7 +537,8 @@
         "requiredDiagnostics": [],
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -495,7 +559,8 @@
         "requiredDiagnostics": [],
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -519,7 +584,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -540,7 +606,8 @@
         "requiredDiagnostics": [],
         "claimsConformance": "PDF/A-2b",
         "conformanceValid": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -561,7 +628,8 @@
         "requiredDiagnostics": [],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -582,7 +650,8 @@
         "requiredDiagnostics": [],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -603,7 +672,8 @@
         "requiredDiagnostics": [],
         "claimsConformance": "PDF/A-4",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -622,7 +692,8 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -656,7 +727,8 @@
           "object.value-type-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -693,7 +765,8 @@
           "Council of Councils (CoC)",
           "Science Education Partnership"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -726,7 +799,12 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -770,7 +848,13 @@
           "Cat. No. 14842Y",
           "Form 9465 (Rev. 1-96)"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signaturesNotListed": "pyHanko cannot read the catalog: PdfKeyNotAvailableError: Authentication failed"
       }
     },
     {
@@ -810,7 +894,12 @@
           "Cat. No. 16055N",
           "Application by Tele-TIN"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -849,7 +938,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -888,7 +982,12 @@
           "Low Income Taxpayer Clinic",
           "وثيقة حقوق دافع"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -926,7 +1025,12 @@
           "Catalog Number 58860S",
           "Low Income Taxpayer Clinic"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 8,
+        "revisionsDisagreement": {
+          "revisions": 7,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -966,7 +1070,12 @@
           "納稅人享有的權利項目",
           "Taxpayer Advocate Service"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1012,7 +1121,33 @@
           "1344 Pleasants Drive",
           "Form AR-11 Edition 11/02/22"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signatures": [
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "byteRange": [
+              0,
+              1465,
+              13307,
+              278384
+            ],
+            "coverage": "ENTIRE_FILE",
+            "revision": 1,
+            "modificationLevel": "NONE",
+            "disagreement": {
+              "revision": 0,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          }
+        ]
       }
     },
     {
@@ -1053,7 +1188,31 @@
           "Words denoting number, gender",
           "Born-Alive Infants Protection"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "USGPOSignature",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              100527,
+              125181,
+              16521
+            ],
+            "coverage": "ENTIRE_FILE",
+            "docMdp": 1,
+            "fieldMdp": {
+              "action": "INCLUDE",
+              "fields": [
+                "USGPOSignature"
+              ]
+            },
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -1101,7 +1260,9 @@
           "Drug Enforcement Administration",
           "EXEMPT ANABOLIC STEROID PRODUCTS"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x213e3: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x213e3: stream must begin with '<<'"
       }
     },
     {
@@ -1131,7 +1292,8 @@
         "hasExtractableText": false,
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -1170,7 +1332,8 @@
           "Cluster Member claims",
           "Model Version: v1.0 PA"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -1209,7 +1372,33 @@
           "Statement of Truth",
           "Crown copyright 2020"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signatures": [
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "byteRange": [
+              0,
+              1285,
+              13087,
+              57695
+            ],
+            "coverage": "ENTIRE_FILE",
+            "revision": 1,
+            "modificationLevel": "NONE",
+            "disagreement": {
+              "revision": 0,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          }
+        ]
       }
     },
     {
@@ -1250,7 +1439,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1293,7 +1487,12 @@
         "findings": [
           "font.not-embedded",
           "stream.checked-in-part"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1334,7 +1533,8 @@
           "contact@pariscall.international",
           "Multi-stakeholder cooperation"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -1370,7 +1570,8 @@
           "font.not-embedded"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -1406,7 +1607,8 @@
           "Réemploi ou réutilisation HT",
           "Montant TTC"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -1442,7 +1644,12 @@
           "Cerfa N°13983*03",
           "Date de mise à jour : Août 2017"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 5,
+        "revisionsDisagreement": {
+          "revisions": 4,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1481,7 +1688,12 @@
         ],
         "claimsConformance": "PDF/A-2a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1522,7 +1734,12 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1560,7 +1777,12 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1597,7 +1819,12 @@
         ],
         "claimsConformance": "PDF/A-2a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1636,7 +1863,39 @@
           "Institut national de la statistique",
           "A 278 - 1"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 4,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              116403,
+              135349,
+              985
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "Update clobbers or reuses Reference(idnum=48, generation=0) in an unexpected way."
+          },
+          {
+            "field": "Signature2",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 3,
+            "byteRange": [
+              0,
+              147589,
+              166535,
+              1018
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -1675,7 +1934,12 @@
         ],
         "encrypted": true,
         "password": "",
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -1705,7 +1969,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -1744,7 +2009,9 @@
           "destination.target-invalid"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: KeyError: '/Size'",
+        "signaturesNotListed": "pyHanko cannot read the file: KeyError: '/Size'"
       }
     },
     {
@@ -1776,7 +2043,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -1810,7 +2078,8 @@
           "page-tree.kid-invalid"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -1839,7 +2108,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -1879,7 +2149,50 @@
           "Hello World",
           "Testerino"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signatures": [
+          {
+            "field": "Signature2",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              59580,
+              78318,
+              4741
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING",
+            "disagreement": {
+              "revision": 0,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          },
+          {
+            "field": "Signature3",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              86638,
+              105376,
+              2605
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE",
+            "disagreement": {
+              "revision": 1,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          }
+        ]
       }
     },
     {
@@ -1921,7 +2234,8 @@
         ],
         "claimsConformance": "PDF/A-3u",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -1963,7 +2277,8 @@
         ],
         "claimsConformance": "PDF/A-3u",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -1998,7 +2313,8 @@
           "Testprodukt",
           "DE12500105170648489890"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2036,7 +2352,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2076,7 +2393,8 @@
         ],
         "claimsConformance": "PDF/A-2b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2128,7 +2446,8 @@
         ],
         "claimsConformance": "PDF/A-3u",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2179,7 +2498,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2230,7 +2550,8 @@
         ],
         "claimsConformance": "PDF/A-2a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2300,7 +2621,24 @@
           "W441008167",
           "L'ATELIER DE LAURE"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "DILA",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              118702,
+              140184,
+              8618
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -2350,7 +2688,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2
       }
     },
     {
@@ -2395,7 +2734,8 @@
         ],
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2442,7 +2782,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -2485,7 +2830,8 @@
           "Lorem ipsum dolor sit amet",
           "Praesent in urna nunc."
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2545,7 +2891,8 @@
           "Grundüberlegungen",
           "Keep it simple"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 4
       }
     },
     {
@@ -2601,7 +2948,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -2650,7 +3002,12 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -2694,7 +3051,8 @@
           "PDF compacted syntax sequences",
           "must NOT be resaved"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -2728,7 +3086,8 @@
         "textContains": [
           "Second startxref"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2771,7 +3130,8 @@
           "Some paragraph text.",
           "Heading Level 2"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2809,7 +3169,8 @@
           "after unknown operator",
           "Compatibility section"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -2842,7 +3203,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -2888,7 +3250,33 @@
           "OMB No. 1545-0074",
           "Digital Assets"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signatures": [
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "revision": 2,
+            "byteRange": [
+              0,
+              145402,
+              155006,
+              1039
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE",
+            "disagreement": {
+              "revision": 1,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          }
+        ]
       }
     },
     {
@@ -2939,7 +3327,33 @@
           "OMB No. 0704-0004",
           "Army Discharge Review Board"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signatures": [
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "byteRange": [
+              0,
+              1354,
+              13804,
+              139863
+            ],
+            "coverage": "ENTIRE_FILE",
+            "revision": 1,
+            "modificationLevel": "NONE",
+            "disagreement": {
+              "revision": 0,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          }
+        ]
       }
     },
     {
@@ -2983,7 +3397,8 @@
           "For Month Ended 5/31/2021",
           "SOUTH KOREA"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -3030,7 +3445,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3075,7 +3495,12 @@
           "FR-5700-N-15",
           "Environmental Clearance Officer"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3124,7 +3549,8 @@
           "FR-5900-N-05",
           "Coastal Barrier Resources"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -3169,7 +3595,8 @@
           "Acceptance point",
           "UV;UltraPay005;12345"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -3212,7 +3639,8 @@
           "REVENUE REPORT",
           "Software Products"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -3268,7 +3696,12 @@
         "findings": [
           "font.not-embedded",
           "stream.checked-in-part"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3317,7 +3750,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3364,7 +3802,12 @@
         "findings": [
           "font.not-embedded",
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3410,7 +3853,8 @@
           "CSPL draft report",
           "Forward Agenda"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -3461,7 +3905,12 @@
           "N°12156*06",
           "Décembre 2022 - Page 1 sur 10"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3508,7 +3957,12 @@
           "Equality Impact Assessment",
           "Consideration of limb 3"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 4,
+        "revisionsDisagreement": {
+          "revisions": 3,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3557,7 +4011,12 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 4,
+        "revisionsDisagreement": {
+          "revisions": 3,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3604,7 +4063,52 @@
           "Doc. parl. 7195",
           "directive (UE) 2015/2366"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 5,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              252840,
+              271786,
+              731
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Signature2",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 3,
+            "byteRange": [
+              0,
+              286262,
+              305208,
+              739
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Signature3",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 4,
+            "byteRange": [
+              0,
+              306465,
+              325411,
+              747
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -3649,7 +4153,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -3696,6 +4205,32 @@
         "findings": [
           "font.descriptor-mismatch",
           "font.not-embedded"
+        ],
+        "revisions": 4,
+        "revisionsDisagreement": {
+          "revisions": 3,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signatures": [
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "byteRange": [
+              0,
+              210975,
+              220509,
+              5341
+            ],
+            "coverage": "ENTIRE_FILE",
+            "revision": 3,
+            "modificationLevel": "NONE",
+            "disagreement": {
+              "revision": 2,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          }
         ]
       }
     },
@@ -3744,7 +4279,8 @@
           "OMB No.1615-0047",
           "LISTS OF ACCEPTABLE DOCUMENTS"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -3800,7 +4336,8 @@
         ],
         "claimsConformance": "PDF/A-3u",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -3847,7 +4384,8 @@
           "This is simple document",
           "created in Open Office."
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -3893,7 +4431,8 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -3945,7 +4484,24 @@
           "All PRs are welcome in the develop branch",
           "gitmoji is used in the commit messages"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              72920,
+              89306,
+              982
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -3989,7 +4545,17 @@
         "textContains": [
           "document with a signature placeholder"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 0,
+            "notEvaluated": "pyHanko cannot read the signature: ValueError: Error parsing asn1crypto.cms.ContentInfo - method should have been constructed, but primitive was found"
+          }
+        ]
       }
     },
     {
@@ -4045,7 +4611,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -4090,7 +4657,12 @@
           "Interagency Guidelines Establishing Standards For Safeguarding Customer Information",
           "[EndofFootnote1]"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -4133,7 +4705,12 @@
           "Sample invoice",
           "Plug in Small Van Grant"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -4174,7 +4751,28 @@
         "textContains": [
           "DocuSign Envelope ID: 5E4F270B-11D1-4A55-8FB6-141F027EE088"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "ENVELOPEID_5E4F270B11D14A558FB6141F027EE088",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              164072,
+              229608,
+              2019
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 1,
+            "fieldMdp": {
+              "action": "ALL"
+            },
+            "modificationLevel": "LTA_UPDATES"
+          }
+        ]
       }
     },
     {
@@ -4207,7 +4805,8 @@
           "Total TTC",
           "Étude Noailles"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -4237,7 +4836,8 @@
           "Total TTC",
           "Étude Noailles"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -4268,7 +4868,8 @@
           "Total TTC",
           "Étude Noailles"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -4309,7 +4910,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -4346,7 +4948,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -4389,7 +4992,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -4431,7 +5035,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -4472,7 +5077,8 @@
         "textContains": [
           "Hello, here is some text without a meaning"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -4512,7 +5118,8 @@
         "textContains": [
           "Beautiful is better than ugly"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -4552,7 +5159,8 @@
         "textContains": [
           "habibi"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -4594,7 +5202,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -4638,7 +5251,31 @@
         "textContains": [
           "THE PUBLIC HEALTH AND WELFARE"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "USGPOSignature",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              37603838,
+              37616036,
+              16655
+            ],
+            "coverage": "ENTIRE_FILE",
+            "docMdp": 1,
+            "fieldMdp": {
+              "action": "INCLUDE",
+              "fields": [
+                "USGPOSignature"
+              ]
+            },
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -4687,7 +5324,12 @@
         "textContains": [
           "WASHINGTON WEST QUADRANGLE"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -4744,7 +5386,38 @@
         "textContains": [
           "Test"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 5,
+        "signatures": [
+          {
+            "field": "SignatureFieldName 25",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              29494,
+              49976,
+              399
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "SignatureFieldName 38",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 4,
+            "byteRange": [
+              0,
+              82478,
+              102960,
+              375
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -4795,7 +5468,24 @@
         "textContains": [
           "Test"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "SignatureFieldName 25",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              29494,
+              49976,
+              399
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -4851,7 +5541,24 @@
         "textContains": [
           "Test"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 4,
+        "signatures": [
+          {
+            "field": "SignatureFieldName 25",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              29494,
+              49976,
+              399
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "LTA_UPDATES"
+          }
+        ]
       }
     },
     {
@@ -4902,7 +5609,31 @@
         "textContains": [
           "Sample Certified PDF"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              31946,
+              53078,
+              4985
+            ],
+            "coverage": "ENTIRE_FILE",
+            "docMdp": 1,
+            "fieldMdp": {
+              "action": "INCLUDE",
+              "fields": [
+                "Signature1"
+              ]
+            },
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -4964,6 +5695,30 @@
         ],
         "findings": [
           "font.not-embedded"
+        ],
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signatures": [
+          {
+            "field": "Alice-1-1081652293",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              210013,
+              210277,
+              7790
+            ],
+            "notEvaluated": "pyHanko cannot read the signature: ValueError: Error parsing asn1crypto.cms.ContentInfo - method should have been constructed, but primitive was found",
+            "disagreement": {
+              "revision": 1,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          }
         ]
       }
     },
@@ -5018,7 +5773,39 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signatures": [
+          {
+            "field": "Signature2",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              93812,
+              109282,
+              1083194
+            ],
+            "coverage": "ENTIRE_FILE",
+            "docMdp": 2,
+            "fieldMdp": {
+              "action": "INCLUDE",
+              "fields": [
+                "Signature2"
+              ]
+            },
+            "modificationLevel": "NONE",
+            "disagreement": {
+              "revision": 0,
+              "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+            }
+          }
+        ]
       }
     },
     {
@@ -5070,7 +5857,68 @@
         "textContains": [
           "toBeSigned"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 6,
+        "signatures": [
+          {
+            "field": "Signature-20191101-155347",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              194,
+              30196,
+              6475
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "DocumentTimeStamp-20191101-155421",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              53054,
+              83056,
+              1498
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /D9E40F5D36136C9B126F56BC4873D31A0C2BE22B was modified or deleted."
+          },
+          {
+            "field": "Signature-20191101-155926",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 3,
+            "byteRange": [
+              0,
+              84738,
+              114740,
+              1670
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /D9E40F5D36136C9B126F56BC4873D31A0C2BE22B was modified or deleted."
+          },
+          {
+            "field": "DocumentTimeStamp-20191101-160031",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 5,
+            "byteRange": [
+              0,
+              133691,
+              163693,
+              1528
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5124,7 +5972,53 @@
         "textContains": [
           "Politique de signature"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 7,
+        "signatures": [
+          {
+            "field": "PRF_1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              84428,
+              124430,
+              1363
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "SigCS-1460553902201",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 4,
+            "byteRange": [
+              0,
+              139305,
+              159307,
+              1083
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /9D87BB56C198E3C8959AC87D31D440066CBD2EBE was modified or deleted."
+          },
+          {
+            "field": "SigCS-1460553902672",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 6,
+            "byteRange": [
+              0,
+              167653,
+              187655,
+              1091
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5174,7 +6068,39 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              917,
+              19387,
+              427281
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "There are unexplained xrefs in revision 1: Reference(idnum=55, generation=0).\nSome objects from revision 0 were replaced in revision 1 without precise justification:\n - Reference(idnum=55, generation=0) is also used in AbsoluteContext(path=PathInRevision('.Root.Pages')) in the prior revision."
+          },
+          {
+            "field": "Signature2",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              446822,
+              462824,
+              21000
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5219,7 +6145,39 @@
           "HIGH SCHOOL FIELD TRIP PERMISSION SLIP",
           "DocuSign Envelope ID"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 5,
+        "signatures": [
+          {
+            "field": "ENVELOPEID_924ED0CBBAD34947B69968B44C02BE17",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              146351,
+              211887,
+              6190
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Signature1",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 3,
+            "byteRange": [
+              0,
+              242447,
+              261393,
+              494
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /3817A69819FCBFA6823BF4CA02E96E89C1F1FCA1 was modified or deleted."
+          }
+        ]
       }
     },
     {
@@ -5269,7 +6227,66 @@
         "textContains": [
           "Test.txt"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 6,
+        "signatures": [
+          {
+            "field": "Cryptolog-846272363",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              6418,
+              17102,
+              332
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Cryptolog-1895426501",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 3,
+            "byteRange": [
+              0,
+              185123,
+              191125,
+              343
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Cryptolog-871200259",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 4,
+            "byteRange": [
+              0,
+              360719,
+              366721,
+              468
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 5,
+            "byteRange": [
+              0,
+              367831,
+              386777,
+              637
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5321,7 +6338,382 @@
           "Devilsaur",
           "Bracers"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 50,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              66039,
+              84985,
+              16434
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Signature2",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 3,
+            "byteRange": [
+              0,
+              102379,
+              121325,
+              6135
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Signature3",
+            "kind": "document-timestamp",
+            "referee": "pyhanko",
+            "revision": 4,
+            "byteRange": [
+              0,
+              128036,
+              146982,
+              784
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Signature4",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 6,
+            "byteRange": [
+              0,
+              165549,
+              184495,
+              5899
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature5",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 8,
+            "byteRange": [
+              0,
+              202065,
+              221011,
+              5907
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature6",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 10,
+            "byteRange": [
+              0,
+              232762,
+              251708,
+              5917
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature7",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 12,
+            "byteRange": [
+              0,
+              263782,
+              282728,
+              5920
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature8",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 14,
+            "byteRange": [
+              0,
+              295147,
+              314093,
+              5934
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature9",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 16,
+            "byteRange": [
+              0,
+              326904,
+              345850,
+              5940
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature10",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 18,
+            "byteRange": [
+              0,
+              359075,
+              378021,
+              5948
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature11",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 20,
+            "byteRange": [
+              0,
+              391695,
+              410641,
+              5956
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature12",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 22,
+            "byteRange": [
+              0,
+              424796,
+              443742,
+              5961
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature13",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 24,
+            "byteRange": [
+              0,
+              458405,
+              477351,
+              5974
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature14",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 26,
+            "byteRange": [
+              0,
+              492561,
+              511507,
+              5981
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature15",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 28,
+            "byteRange": [
+              0,
+              527293,
+              546239,
+              5989
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature16",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 30,
+            "byteRange": [
+              0,
+              562633,
+              581579,
+              5997
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature17",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 32,
+            "byteRange": [
+              0,
+              598613,
+              617559,
+              6001
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature18",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 34,
+            "byteRange": [
+              0,
+              635261,
+              654207,
+              6013
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature19",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 36,
+            "byteRange": [
+              0,
+              674556,
+              693502,
+              6019
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature20",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 38,
+            "byteRange": [
+              0,
+              712801,
+              731747,
+              6027
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature21",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 40,
+            "byteRange": [
+              0,
+              751819,
+              770765,
+              6036
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature22",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 42,
+            "byteRange": [
+              0,
+              791646,
+              810592,
+              6044
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature23",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 44,
+            "byteRange": [
+              0,
+              832313,
+              851259,
+              6053
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature24",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 46,
+            "byteRange": [
+              0,
+              873853,
+              892799,
+              6059
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          },
+          {
+            "field": "Signature25",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 48,
+            "byteRange": [
+              0,
+              916295,
+              935241,
+              6068
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+          }
+        ]
       }
     },
     {
@@ -5373,7 +6765,9 @@
         "textContains": [
           "ASCII Conversion Chart"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfStreamError: Stream ended prematurely",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfStreamError: Stream ended prematurely"
       }
     },
     {
@@ -5430,7 +6824,28 @@
         "textContains": [
           "Digitally signed by hello"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": "Signature_0",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              2088,
+              7190,
+              1479
+            ],
+            "coverage": "ENTIRE_FILE",
+            "docMdp": 1,
+            "fieldMdp": {
+              "action": "ALL"
+            },
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5491,7 +6906,28 @@
           "font.not-embedded"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": "Signature_0",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              430,
+              5532,
+              1371
+            ],
+            "coverage": "ENTIRE_FILE",
+            "docMdp": 1,
+            "fieldMdp": {
+              "action": "ALL"
+            },
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5544,6 +6980,23 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
+        ],
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": "Signature_0",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              2055,
+              5597,
+              1243
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
         ]
       }
     },
@@ -5601,7 +7054,38 @@
         "textContains": [
           "Dummy PDF file"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              13403,
+              18599,
+              831
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "FORM_FILLING"
+          },
+          {
+            "field": "Signature2",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 2,
+            "byteRange": [
+              0,
+              19570,
+              24734,
+              741
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5647,7 +7131,24 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              1037,
+              28589,
+              1169491
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5692,7 +7193,24 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              793,
+              29831,
+              257375
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -5878,7 +7396,8 @@
           "Kreeditarve LKR824191",
           "Tasumisele kuulub"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -5921,7 +7440,8 @@
           "Invoice No. 15293",
           "Reverse charge Directive"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -5964,7 +7484,8 @@
           "AC wormwiel-motorreductor",
           "Factuurontvanger:"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6008,7 +7529,8 @@
           "Account messages",
           "Transfer high-rate balances and save!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -6047,7 +7569,8 @@
           "Tasas de cambio - Monedas de reserva",
           "Dólar australiano (AUD)"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6091,7 +7614,8 @@
           "Amount in EUR Booked balance in",
           "01/14/2016"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6147,7 +7671,8 @@
         ],
         "claimsConformance": "PDF/A-4f",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6201,7 +7726,8 @@
         ],
         "claimsConformance": "PDF/A-3u",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6253,7 +7779,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6305,7 +7832,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -6359,7 +7887,8 @@
         ],
         "claimsConformance": "PDF/A-3a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6410,7 +7939,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6466,7 +7996,12 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -6521,7 +8056,8 @@
         ],
         "claimsConformance": "PDF/A-3b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6576,7 +8112,12 @@
           "KETCHIKAN MINING DISTRICT, ALASKA",
           "Professional Paper No. 1"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -6713,7 +8254,8 @@
           "xref.offset-imprecise"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -6760,7 +8302,9 @@
           "xref.entry-shifted"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "signaturesNotListed": "pyHanko cannot read the catalog: ObjectHeaderReadError: Failed to read object header at 17"
       }
     },
     {
@@ -6803,7 +8347,8 @@
           "xref.entry-shifted"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6849,7 +8394,9 @@
         "textContains": [
           "pdf.js"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -6890,7 +8437,8 @@
           "font.unicode-unmapped"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -6938,7 +8486,8 @@
         "textContains": [
           "Hello world"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -6973,7 +8522,12 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -7008,7 +8562,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -7051,7 +8606,12 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -7090,7 +8650,8 @@
           "font.unicode-unmapped"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -7155,7 +8716,47 @@
           "Please wait...",
           "If this message is not eventually replaced by the proper contents of the document"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "form1[0].SignatureField3[0]",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              15651,
+              48229,
+              432917
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 2,
+            "fieldMdp": {
+              "action": "INCLUDE",
+              "fields": [
+                "form1[0].SignatureField3[0]"
+              ]
+            },
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "Values for dict key /Perms differ:{'/DocMDP': IndirectObject(115, 0)} changed to {'/DocMDP': IndirectObject(115, 0), '/UR3': IndirectObject(132, 0)}"
+          },
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "revision": 1,
+            "byteRange": [
+              0,
+              568130,
+              578248,
+              995
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -7214,7 +8815,32 @@
           "Please wait...",
           "If this message is not eventually replaced by the proper contents of the document"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "signatures": [
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "byteRange": [
+              0,
+              4001,
+              12515,
+              100484
+            ],
+            "coverage": "ENTIRE_FILE",
+            "revision": 0,
+            "modificationLevel": "NONE"
+          },
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR",
+            "referee": "eof-positions",
+            "notEvaluated": "no /ByteRange of integers: nothing to cover"
+          }
+        ]
       }
     },
     {
@@ -7303,7 +8929,8 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -7355,7 +8982,9 @@
           "Diretrizes do diagnóstico e tratamento da crise hipertensiva em crianças",
           "DOCUMENTO OFICIAL"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -7406,7 +9035,9 @@
           "EMERGENCY CONTACTS",
           "VICTIMS ASSISTANCE"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -7462,7 +9093,9 @@
           "ANIMAL HEALTH CERTIFICATE",
           "for importation of ova and embryos of the equine species"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x2bff: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x2bff: stream must begin with '<<'"
       }
     },
     {
@@ -7525,7 +9158,12 @@
         "attachments": [
           "High Quality.joboptions"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -7579,7 +9217,9 @@
           "FY 2011–12 Adopted Budget",
           "Emergency Communication Fund"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -7636,7 +9276,9 @@
           "Number 3 – Geographic Coordinate Data",
           "LOMC CLEARINGHOUSE"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -7679,7 +9321,8 @@
           "männlich:",
           "weiblich:"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -7716,7 +9359,8 @@
         "textContains": [
           "Test PDF"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -7757,7 +9401,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -7800,7 +9445,8 @@
           "ANHUI ANLI ARTIFICIAL LEATHER CO.,LTD.",
           "2011 年年度报告"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -7850,7 +9496,8 @@
           "Header",
           "ABC:"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -7895,7 +9542,8 @@
         ],
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -7956,7 +9604,8 @@
           "PDF 2.0 with UTF-8 test file",
           "(c) 2021 PDF Association."
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -8003,7 +9652,8 @@
           "object.reference-missing"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -8045,7 +9695,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -8096,7 +9747,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -8138,7 +9790,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -8186,7 +9839,8 @@
         "textContains": [
           "Payed 2017-Jan-22"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -8253,7 +9907,12 @@
           "Marketing Collateral with 3D.pdf",
           "Technical Specification.pdf"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8315,7 +9974,12 @@
           "Mathematics compares the most diverse phenomena",
           "2.1 Periodic Functions"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8381,7 +10045,12 @@
           "Physical Development: The Brain, Body, Motor Skills, and Sexual Development",
           "nonorganic failure to thrive"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8456,7 +10125,12 @@
           "Why does the world need PDF/UA?",
           "PDF/UA makes the world a better place"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 4,
+        "revisionsDisagreement": {
+          "revisions": 3,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8541,7 +10215,12 @@
         "hasExtractableText": false,
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8576,7 +10255,12 @@
         "hasExtractableText": false,
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8616,7 +10300,12 @@
         "hasExtractableText": false,
         "claimsConformance": "PDF/A-1b",
         "conformanceValid": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8650,7 +10339,8 @@
           "ipsum dolor sit amet",
           "erat nibh posuere diam"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -8685,7 +10375,8 @@
           "ipsum dolor sit amet",
           "eget placerat lorem ullamcorper vel"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -8733,7 +10424,9 @@
           "improve the capacity of the",
           "may be cited as the"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -8779,7 +10472,9 @@
           "for the use of the",
           "will come to order"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16735: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16735: stream must begin with '<<'"
       }
     },
     {
@@ -8818,7 +10513,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2
       }
     },
     {
@@ -8857,7 +10553,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2
       }
     },
     {
@@ -8900,7 +10597,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 4
       }
     },
     {
@@ -8936,7 +10634,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -8983,7 +10686,9 @@
           "font.not-embedded"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xa65f: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xa65f: stream must begin with '<<'"
       }
     },
     {
@@ -9031,7 +10736,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -9078,7 +10788,8 @@
           "of noise spectra from",
           "though random walk noise is not detected"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2
       }
     },
     {
@@ -9122,7 +10833,8 @@
           "nibh nec tortor tempor posuere",
           "tincidunt tempor nisl sit amet porta"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -9158,7 +10870,8 @@
           "nibh nec tortor tempor posuere",
           "tincidunt tempor nisl sit amet porta"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9193,7 +10906,8 @@
           "ipsum dolor sit amet",
           "viverra nulla felis pharetra metus"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9236,7 +10950,8 @@
           "ipsum dolor sit amet",
           "viverra nulla felis pharetra metus"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -9280,7 +10995,8 @@
           "nibh nec tortor tempor posuere",
           "tincidunt tempor nisl sit amet porta"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -9316,7 +11032,8 @@
           "nibh nec tortor tempor posuere",
           "tincidunt tempor nisl sit amet porta"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9353,7 +11070,12 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -9384,7 +11106,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9416,7 +11139,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9458,7 +11182,8 @@
         ],
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9494,7 +11219,8 @@
           "ipsum dolor sit amet",
           "at viverra nulla felis pharetra metus"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9528,7 +11254,8 @@
         "textContains": [
           "document with an embedded font"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9564,7 +11291,8 @@
         "textContains": [
           "document with an embedded"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9602,7 +11330,8 @@
         "encrypted": true,
         "password": "",
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9641,7 +11370,8 @@
         "encrypted": true,
         "password": "",
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9681,7 +11411,8 @@
         "encrypted": true,
         "password": "password",
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -9720,7 +11451,8 @@
         "encrypted": true,
         "password": "password",
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -9757,7 +11489,8 @@
         "hasExtractableText": true,
         "claimsConformance": "PDF/A-1a",
         "conformanceValid": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9788,7 +11521,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9823,7 +11557,8 @@
         "textContains": [
           "document with an embedded"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9854,7 +11589,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -9896,7 +11632,12 @@
         "textContains": [
           "file attachment that is attached to this"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -9939,7 +11680,12 @@
         "textContains": [
           "only contains some text"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -9988,7 +11734,12 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 5,
+        "revisionsDisagreement": {
+          "revisions": 4,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10033,7 +11784,12 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 8,
+        "revisionsDisagreement": {
+          "revisions": 7,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10078,7 +11834,12 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 8,
+        "revisionsDisagreement": {
+          "revisions": 7,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10131,7 +11892,9 @@
           "exists on land known to the ancient",
           "following is not intended"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x5cca3: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x5cca3: stream must begin with '<<'"
       }
     },
     {
@@ -10186,7 +11949,12 @@
           "applications to modern technologies",
           "implement to provide users access to electronic"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10237,7 +12005,12 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 6,
+        "revisionsDisagreement": {
+          "revisions": 5,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10291,7 +12064,12 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 16,
+        "revisionsDisagreement": {
+          "revisions": 15,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10340,7 +12118,12 @@
         "textContains": [
           "only contains some text"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10389,7 +12172,12 @@
         "textContains": [
           "only contains some text"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10438,7 +12226,12 @@
         "textContains": [
           "only contains some text"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10474,7 +12267,13 @@
           "stream.checked-in-part"
         ],
         "encrypted": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signaturesNotListed": "pyHanko cannot read the catalog: ValueError: the manifest records no password"
       }
     },
     {
@@ -10518,7 +12317,8 @@
         "attachments": [
           "KSBASE.WQ2"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -10562,7 +12362,12 @@
         "textContains": [
           "the extent possible under law"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10604,7 +12409,12 @@
         "textContains": [
           "link to another document"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10645,7 +12455,12 @@
         "textContains": [
           "only contains some text"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10686,7 +12501,12 @@
         "textContains": [
           "only contains some text"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10735,7 +12555,9 @@
           "only contains some text"
         ],
         "claimsConformance": "PDF/A-1b",
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1,
+        "signaturesNotListed": "pyHanko cannot read the catalog: PdfReadError: Expected object ID (15 0) does not match actual (5 0)."
       }
     },
     {
@@ -10768,7 +12590,8 @@
           "ipsum dolor sit amet",
           "erat nibh posuere diam"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -10818,7 +12641,12 @@
           "stream.data-lost",
           "stream.data-malformed",
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10872,7 +12700,9 @@
           "section presents statistics relating",
           "by several tables from trade"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -10926,7 +12756,12 @@
           "font.not-embedded",
           "font.unicode-unmapped",
           "metadata.date-malformed"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -10981,7 +12816,12 @@
           "stream.data-malformed",
           "font.not-embedded",
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11027,7 +12867,9 @@
           "stream.data-malformed"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xe25d: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0xe25d: stream must begin with '<<'"
       }
     },
     {
@@ -11074,7 +12916,9 @@
           "stream.data-malformed"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x12c92: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x12c92: stream must begin with '<<'"
       }
     },
     {
@@ -11127,7 +12971,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 9
       }
     },
     {
@@ -11178,7 +13023,12 @@
         "findings": [
           "font.not-embedded",
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11227,7 +13077,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11281,7 +13136,9 @@
           "using this information and the product",
           "duplication or disclosure restricted"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x17f247: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x17f247: stream must begin with '<<'"
       }
     },
     {
@@ -11332,7 +13189,8 @@
         "findings": [
           "stream.data-lost",
           "stream.data-malformed"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -11382,7 +13240,12 @@
           "study evaluated changes in the light output",
           "for each of two lamps was performed"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11433,7 +13296,12 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11482,7 +13350,12 @@
           "where she studied makerspaces",
           "educational technology space in the"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11531,7 +13404,12 @@
           "implications of installing an open access",
           "bandwidths cannot support reliable video calls"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11585,7 +13463,47 @@
         "textContains": [
           "this message is not eventually replaced"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "form1[0].SignatureField4[0]",
+            "kind": "certification",
+            "referee": "pyhanko",
+            "revision": 0,
+            "byteRange": [
+              0,
+              16009,
+              48587,
+              426107
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "docMdp": 2,
+            "fieldMdp": {
+              "action": "INCLUDE",
+              "fields": [
+                "form1[0].SignatureField4[0]"
+              ]
+            },
+            "modificationLevel": "SUSPICIOUS",
+            "modificationNote": "Values for dict key /Perms differ:{'/DocMDP': IndirectObject(104, 0)} changed to {'/DocMDP': IndirectObject(104, 0), '/UR3': IndirectObject(121, 0)}"
+          },
+          {
+            "field": null,
+            "kind": "usage-rights",
+            "permsKey": "UR3",
+            "referee": "eof-positions",
+            "revision": 1,
+            "byteRange": [
+              0,
+              561865,
+              571983,
+              994
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -11650,7 +13568,12 @@
         "findings": [
           "font.descriptor-mismatch",
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11695,7 +13618,12 @@
           "is available at http",
           "result is discussed in the context"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11752,7 +13680,8 @@
           "the requirements for the degree",
           "fellow members of my political science thesis"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 3
       }
     },
     {
@@ -11804,7 +13733,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -11840,7 +13774,8 @@
           "file.size-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -11876,7 +13811,8 @@
           "file.size-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -11921,7 +13857,8 @@
           "study the effect of globalization on the",
           "that the viability of cooperatives"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -11972,7 +13909,12 @@
           "by an enigmatic bipolar nebula",
           "plane as the dust disk"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -12014,7 +13956,12 @@
         "findings": [
           "font.not-embedded",
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -12056,7 +14003,12 @@
           "mathematical simulation program enti",
           "computerbased mathematical simulation program"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -12103,7 +14055,12 @@
           "data sets were created",
           "regression was performed using the following variables"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -12148,7 +14105,9 @@
           "technology is nearly available to offer remarkably",
           "rapidly growing number of users and service"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -12208,7 +14167,9 @@
           "dissertation submitted in partial",
           "hesitate to name specific individuals for fear"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -12259,7 +14220,9 @@
           "stream.data-lost"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
       }
     },
     {
@@ -12306,7 +14269,8 @@
           "appendix provides additional information and results for",
           "consumer who switches from one brand"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -12355,7 +14319,8 @@
           "tool in organic synthesis",
           "we are taller than they"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -12401,7 +14366,24 @@
           "dissertation submitted in partial",
           "running computations or writing"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "HelloSignature_04418898",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              1969451,
+              2032891,
+              1514
+            ],
+            "coverage": "ENTIRE_FILE",
+            "modificationLevel": "NONE"
+          }
+        ]
       }
     },
     {
@@ -12447,7 +14429,23 @@
           "dissertation submitted in partial",
           "is particularly useful for tasks such"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "signatures": [
+          {
+            "field": "Signature 1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              309291,
+              309813,
+              83337
+            ],
+            "notEvaluated": "pyHanko cannot read the signature: ValueError: Error parsing asn1crypto.cms.ContentInfo - method should have been constructed, but primitive was found"
+          }
+        ]
       }
     },
     {
@@ -12492,7 +14490,9 @@
           "stream.length-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(576066, 0)",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(576066, 0)"
       }
     },
     {
@@ -12537,7 +14537,9 @@
           "stream.length-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(297298, 0)",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Expected /Prev to be a number, not IndirectObject(297298, 0)"
       }
     },
     {
@@ -12579,7 +14581,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -12623,7 +14626,12 @@
         "findings": [
           "font.metrics-missing",
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -12659,7 +14667,8 @@
           "file.size-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2
       }
     },
     {
@@ -12718,7 +14727,8 @@
           "role of the chemokine receptor",
           "in survival and proliferation"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 4
       }
     },
     {
@@ -12750,7 +14760,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -12783,7 +14794,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -12835,7 +14847,8 @@
           "report on the results of spectroscopic experiments",
           "and laser beam was also"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -12877,7 +14890,8 @@
           "page-tree.kid-invalid"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -12927,7 +14941,9 @@
           "the following once per kit",
           "on water bath or incubator and set"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -12989,7 +15005,8 @@
         ],
         "hasExtractableText": true,
         "claimsConformance": "PDF/A-1b",
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -13043,7 +15060,8 @@
           "shared history of depopulation and disinvestment",
           "implications for both mental and physical"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -13085,7 +15103,8 @@
         "findings": [
           "xref.entry-width-wrong"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -13127,7 +15146,8 @@
         "findings": [
           "xref.entry-width-wrong"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -13172,7 +15192,8 @@
           "provide custom solutions for each customer",
           "industry is moving towards"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2
       }
     },
     {
@@ -13210,7 +15231,8 @@
           "microarray permits the simultaneous analysis of thousands",
           "different community structure with"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -13248,7 +15270,8 @@
           "species habitat management on private lands",
           "need for landowner incentives as part"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -13295,7 +15318,12 @@
           "thesis submitted in partial fulfillment of the",
           "part of this thesis since"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 4,
+        "revisionsDisagreement": {
+          "revisions": 3,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -13339,7 +15367,12 @@
           "the team to create",
           "the puppet will also have the ability"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -13383,7 +15416,8 @@
           "used to diagnose eye",
           "true positive rate across all angles and"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -13425,7 +15459,8 @@
           "are four fundamental interactions that govern the",
           "electromagnetic and weak forces are derived from"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -13481,7 +15516,9 @@
           "section will identify and evaluate water and",
           "developed and evaluated in order to finally"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16f5f: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x16f5f: stream must begin with '<<'"
       }
     },
     {
@@ -13534,7 +15571,12 @@
           "vital part of our daily lives",
           "now to tackle climate change is essential"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -13585,7 +15627,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -13648,7 +15695,12 @@
         "unsupportedTests": [
           "Opening_does_not_read_the_content_of"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -13710,7 +15762,12 @@
         "refereeCheckSucceeds": false,
         "findings": [
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -13762,7 +15819,12 @@
         "textContains": [
           "the extent possible under law"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 4,
+        "revisionsDisagreement": {
+          "revisions": 3,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -13817,7 +15879,12 @@
         "findings": [
           "font.descriptor-mismatch",
           "font.not-embedded"
-        ]
+        ],
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
       }
     },
     {
@@ -13869,7 +15936,9 @@
           "average beam power loss",
           "loss caused by injection errors"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1251af: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1251af: stream must begin with '<<'"
       }
     },
     {
@@ -13915,7 +15984,9 @@
           "numbers are the values used",
           "digits may be blank"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x15abd: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x15abd: stream must begin with '<<'"
       }
     },
     {
@@ -13968,7 +16039,13 @@
           "nuclear power plants in this country can",
           "data in this report is current"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 6,
+        "revisionsDisagreement": {
+          "revisions": 5,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "signaturesNotListed": "pyHanko cannot read the catalog: PdfReadError: Expected object ID (241 0) does not match actual (41 0)."
       }
     },
     {
@@ -14015,7 +16092,8 @@
           "assimilation techniques for space weather are finding",
           "suitable for input into assimilation models"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -14074,7 +16152,9 @@
           "font.not-embedded"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -14114,7 +16194,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.unicode-unmapped"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -14165,7 +16246,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -14216,7 +16298,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -14271,7 +16354,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -14327,7 +16412,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -14380,7 +16467,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -14436,7 +16525,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -14492,7 +16583,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -14545,7 +16638,9 @@
         ],
         "catalogRecoverable": false,
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1de: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1de: stream must begin with '<<'"
       }
     },
     {
@@ -14596,7 +16691,9 @@
           "xref.entry-broken"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1,
+        "signaturesNotListed": "pyHanko cannot read the catalog: PdfReadError: Expected object ID (5 0) does not match actual (6 0)."
       }
     },
     {
@@ -14648,7 +16745,9 @@
           "object.key-missing"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
       }
     },
     {
@@ -14697,7 +16796,8 @@
           "page-tree.page-orphaned"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -14752,7 +16852,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
       }
     },
     {
@@ -14807,7 +16909,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -14862,7 +16965,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'"
       }
     },
     {
@@ -14914,7 +17019,9 @@
           "object.reference-missing"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
       }
     },
     {
@@ -14963,7 +17070,8 @@
           "page-tree.page-orphaned"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -15022,7 +17130,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -15071,7 +17181,8 @@
           "page-tree.page-orphaned"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -15123,7 +17234,9 @@
           "page-tree.kids-missing"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'"
       }
     },
     {
@@ -15178,7 +17291,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d7: stream must begin with '<<'"
       }
     },
     {
@@ -15226,7 +17341,8 @@
           "page-tree.count-mismatch"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -15278,7 +17394,9 @@
           "page-tree.count-mismatch"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1db: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1db: stream must begin with '<<'"
       }
     },
     {
@@ -15329,7 +17447,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -15384,7 +17503,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'"
       }
     },
     {
@@ -15435,7 +17556,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -15490,7 +17612,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d6: stream must begin with '<<'"
       }
     },
     {
@@ -15541,7 +17665,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -15596,7 +17721,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -15648,7 +17775,9 @@
           "page-tree.kid-invalid"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1dc: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1dc: stream must begin with '<<'"
       }
     },
     {
@@ -15693,7 +17822,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -15748,7 +17878,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -15803,7 +17935,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1,
+        "signaturesNotListed": "pyHanko cannot read the catalog: ObjectHeaderReadError: Failed to read object header at 402"
       }
     },
     {
@@ -15854,7 +17988,9 @@
           "file.startxref-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d2: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d2: stream must begin with '<<'"
       }
     },
     {
@@ -15902,7 +18038,8 @@
           "object.reference-missing"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -15954,7 +18091,9 @@
           "page-tree.resources-missing"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d3: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d3: stream must begin with '<<'"
       }
     },
     {
@@ -16011,7 +18150,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -16067,7 +18208,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1,
+        "signaturesNotListed": "pyHanko cannot read the catalog: ObjectHeaderReadError: Failed to read object header at 402"
       }
     },
     {
@@ -16122,7 +18265,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d8: stream must begin with '<<'"
       }
     },
     {
@@ -16173,7 +18318,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -16227,7 +18373,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d4: stream must begin with '<<'"
       }
     },
     {
@@ -16277,7 +18425,8 @@
         "refereeCheckSucceeds": true,
         "findings": [
           "font.subtype-invalid"
-        ]
+        ],
+        "revisions": 1
       }
     },
     {
@@ -16335,7 +18484,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16393,7 +18544,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16451,7 +18604,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16506,7 +18661,9 @@
           "stream.length-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16557,7 +18714,9 @@
           "file.header-offset"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16612,7 +18771,9 @@
           "stream.length-wrong"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16667,7 +18828,9 @@
           "stream.length-wrong"
         ],
         "hasExtractableText": true,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16722,7 +18885,9 @@
           "stream.length-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16776,7 +18941,9 @@
           "file.startxref-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16830,7 +18997,9 @@
           "file.startxref-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16881,7 +19050,9 @@
           "file.header-offset"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16936,7 +19107,9 @@
           "stream.length-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -16992,7 +19165,9 @@
           "object.value-type-wrong"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -17050,7 +19225,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -17106,7 +19283,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -17162,7 +19340,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d9: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1d9: stream must begin with '<<'"
       }
     },
     {
@@ -17220,7 +19400,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
       }
     },
     {
@@ -17275,7 +19457,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -17328,7 +19512,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     },
     {
@@ -17382,7 +19568,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1ce: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x1ce: stream must begin with '<<'"
       }
     },
     {
@@ -17436,7 +19624,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -17490,7 +19680,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: not enough values to unpack (expected 3, got 2)",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: not enough values to unpack (expected 3, got 2)"
       }
     },
     {
@@ -17544,7 +19736,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -17598,7 +19792,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -17651,7 +19847,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -17702,7 +19899,9 @@
         "findings": [
           "xref.entry-width-wrong"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -17756,7 +19955,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -17807,7 +20007,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -17855,7 +20056,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
       }
     },
     {
@@ -17906,7 +20109,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
       }
     },
     {
@@ -17957,7 +20162,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
       }
     },
     {
@@ -18008,7 +20215,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not read malformed PDF file"
       }
     },
     {
@@ -18056,7 +20265,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": true
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     },
     {
@@ -18110,7 +20320,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1,
+        "signaturesNotListed": "pyHanko cannot read the catalog: ObjectHeaderReadError: Failed to read object header at 402"
       }
     },
     {
@@ -18164,7 +20376,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: startxref not found"
       }
     },
     {
@@ -18214,7 +20428,9 @@
           "file.trailer-missing"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: ''"
       }
     },
     {
@@ -18265,7 +20481,9 @@
           "file.trailer-malformed"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x251: stream must begin with '<<'",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Dictionary read error at byte 0x0x251: stream must begin with '<<'"
       }
     },
     {
@@ -18319,7 +20537,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x267; expected PDF name",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x267; expected PDF name"
       }
     },
     {
@@ -18369,7 +20589,9 @@
           "file.root-invalid"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1,
+        "signaturesNotListed": "pyHanko cannot read the catalog: KeyError: '/Root'"
       }
     },
     {
@@ -18421,7 +20643,9 @@
           "file.root-invalid"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name"
       }
     },
     {
@@ -18473,7 +20697,9 @@
           "file.root-invalid"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Failed to read dictionary key at byte 0x0x25a; expected PDF name"
       }
     },
     {
@@ -18523,7 +20749,8 @@
           "file.root-invalid"
         ],
         "hasExtractableText": false,
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -18574,7 +20801,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: KeyError: '/Size'",
+        "signaturesNotListed": "pyHanko cannot read the file: KeyError: '/Size'"
       }
     },
     {
@@ -18625,7 +20854,8 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisions": 1
       }
     },
     {
@@ -18678,7 +20908,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: startxref not found"
       }
     },
     {
@@ -18731,7 +20963,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: b''",
+        "signaturesNotListed": "pyHanko cannot read the file: ValueError: invalid literal for int() with base 10: b''"
       }
     },
     {
@@ -18785,7 +21019,9 @@
         "textContains": [
           "Hello PDF-world!"
         ],
-        "refereeCheckSucceeds": false
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
       }
     }
   ]

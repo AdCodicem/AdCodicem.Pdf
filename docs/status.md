@@ -15,7 +15,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `GetSignatures` and `ClassifyChanges` are methods under ADR 61; a revision opens as a read-only `PdfDocument`
   (`IsReadOnly`); `PdfSignatureInvalidationException` gains `FieldName` and `Permission`. T25 was fixed by M02, so
   slice 1 records the sections only. [#65] moved to M05, the first milestone it unblocks that has not started. Nothing
-  of M04's code is merged yet.
+  of M04's code is merged yet. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
+  `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
+  the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
+  `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'
+  keyword matching [#710].
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
@@ -1875,4 +1879,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#704]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/704
 [#705]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/705
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
+[#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
+[#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
 [#65]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/65

@@ -17,7 +17,8 @@ manifest.schema.json  the JSON schema the manifest is held to, and the one edito
 `manifest.json` describes every document once, whoever produced it. `build/build_corpus.py` writes the
 entries of what it generates, marked `"builtBy": "build_corpus.py"`, and replaces only those. Every other
 entry is written by hand — third-party files, documents from `build/build_word.ps1` or from the field,
-remote documents — and the script adds nothing to it but the referee's verdict.
+remote documents — and the script adds nothing to it but the referees' verdicts: qpdf's, and pyHanko's revisions and
+signatures (`docs/corpus.md`).
 
 Write entries with an editor that reads JSON Schema — Visual Studio Code does, from the manifest's own
 `"$schema"` key: it completes the field names, explains each, and flags a misspelled key, a use case that is
@@ -59,13 +60,16 @@ converts the job, so the PDF is untouched. The Microsoft driver offers no such i
 overwrites its `/Author` token in place with a neutral value of the same length, so no offset moves, and
 records the file as derived. Any output that still names the account is deleted.
 
-**Refreshing the referee's verdict on committed documents only** — after adding a file under `vendor/` or
-`documents/` with its entry — needs nothing but qpdf, and is best run in the container the integration tests use, so the
-recorded verdict is that exact qpdf's:
+**Refreshing the referees' verdicts on committed documents only** — after adding a file under `vendor/` or
+`documents/` with its entry, or after a referee's pin moves — rebuilds nothing, and needs qpdf and the packages of
+`requirements.txt`, pyHanko among them, which writes each document's revisions and signatures (M04). It is best run
+in the container the integration tests use, so the recorded verdict is that exact qpdf's:
 
 ```bash
 docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
-  sh -c "apk add --no-cache qpdf python3 >/dev/null && python3 /corpus/build/build_corpus.py --committed-only"
+  sh -c "apk add --no-cache qpdf python3 py3-pip >/dev/null \
+    && pip install --quiet --break-system-packages --only-binary=:all: -r /corpus/build/requirements.txt \
+    && python3 /corpus/build/build_corpus.py --committed-only"
 ```
 
 ## Adding a document
@@ -174,7 +178,9 @@ verdict, in the container the integration tests use:
 ```bash
 python3 tests/corpus/build/fetch_remote.py
 docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
-  sh -c "apk add --no-cache qpdf python3 >/dev/null && python3 /corpus/build/build_corpus.py --remote"
+  sh -c "apk add --no-cache qpdf python3 py3-pip >/dev/null \
+    && pip install --quiet --break-system-packages --only-binary=:all: -r /corpus/build/requirements.txt \
+    && python3 /corpus/build/build_corpus.py --remote"
 ```
 
 Nothing under `remote/` is committed, nor anything derived from it — a damaged or repaired variant, a
