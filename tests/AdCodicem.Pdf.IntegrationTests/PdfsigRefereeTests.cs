@@ -42,13 +42,15 @@ public class PdfsigRefereeTests(RefereeContainer referee, RefereeOutput output)
     [MemberData(nameof(UpdatableFiles))]
     public async Task Each_signature_keeps_through_an_update_the_verdict_and_ranges_it_had(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Each_signature_keeps_through_an_update_the_verdict_and_ranges_it_had)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var before = await VerifyOrNullAsync(file);
         // A remote document whose signatures the referee cannot read, or does not see — pyHanko ignores /adbe.pkcs7.sha1 and
         // /adbe.x509.rsa_sha1, pdfsig a field that is its own parent —, is one it cannot judge; a committed one it reads, as
         // its pinned answers say.
-        Assert.SkipWhen(before is null or [] && Corpus.Get(file).Origin == "remote", $"pdfsig cannot read the signatures of {file}");
+        Assert.SkipWhen(before is null or [] && entry.Origin == "remote", $"pdfsig cannot read the signatures of {file}");
         before.Should().NotBeNull($"pdfsig reads the signatures of {file}");
 
         var written = IncrementalOutput.Write(output, file, "pdfsig-update", out _);

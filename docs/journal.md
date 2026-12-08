@@ -7,6 +7,22 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — A corpus document skipped only where its reason says, in M03's theories ([#689])
+
+- **Delivered.** M03's corpus theories selected documents with `Expect.Unsupported is null`, in the unit round-trip,
+  update and version classes, the referee classes and `Corpus.RemoteSigned`. A document whose `unsupportedTests` limits
+  its reason to other tests was missing from all of them, against `docs/corpus.md`'s *five fields*. They now take it in
+  and skip it with `IsUnsupportedIn(nameof(...))`, as M02's reading and validation tests do. The large-stream budget
+  theory gets the same check. No committed document has a reason, so their data sets are unchanged.
+- **Real files.** The two [#47] remote documents are a signed web capture, linearized then updated, and a PDFMaker 7
+  handbook. Run locally with only them fetched, they passed the 16 M03 unit cases, then every M03 theory on the nightly
+  job. No defect, no new `unsupported` reason. pyHanko skips the signed one, as it skips every `/adbe.x509.rsa_sha1` file.
+- **Review** (ADR 54): round 1, one fresh reviewer, found no blocker and no major. Two nits were fixed: the budget
+  theory's check and the class summaries. A minor on M03.md's acceptance wording is left to [#688], which owns that
+  file.
+- **Mutation** (ADR 53): none to run, since no defense in `src/` changed.
+- **Proved.** `Remote corpus` run 227 on the branch, recorded in `docs/status.md`.
+
 ## 2026-12-08 — The edges of a save ([#670])
 
 [#670] gathered four findings of M03's review (R-50, R-56, R-57, R-58), paid in [#684]. [#683] carried the same tree
@@ -3626,3 +3642,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#685]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/685
 [#686]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/686
 [#687]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/687
+[#688]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/688
+[#689]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/689

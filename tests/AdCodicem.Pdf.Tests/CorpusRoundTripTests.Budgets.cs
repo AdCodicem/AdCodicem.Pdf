@@ -124,6 +124,7 @@ public sealed partial class CorpusRoundTripTests
         public void Rewriting_a_stream_larger_than_the_copy_buffer_holds_one_buffer_s_memory(string file)
         {
             var entry = Corpus.Get(file);
+            Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Rewriting_a_stream_larger_than_the_copy_buffer_holds_one_buffer_s_memory)), $"{entry.Name}: {entry.Expect.Unsupported}");
             using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
             var options = new PdfSaveOptions { AllowInvalidatingSignatures = true };
 
