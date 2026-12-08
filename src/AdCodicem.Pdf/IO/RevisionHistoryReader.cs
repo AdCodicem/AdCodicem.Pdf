@@ -289,12 +289,8 @@ internal static class RevisionHistoryReader
 
         while (true)
         {
+            // A trailer lies in the file — the chain's records and the scan's place none past it —: the window holds a byte.
             var asked = (int)Math.Min(Math.Min(length, bound), source.Length - position);
-
-            if (asked <= 0)
-            {
-                return -1;
-            }
 
             using var window = source.GetWindow(position, asked);
             var span = window.Memory.Span;
@@ -527,13 +523,12 @@ internal static class RevisionHistoryReader
         }
 
         /// <summary>Makes the newest table added a hybrid one, naming <paramref name="stream"/>, or a stream not read.</summary>
+        /// <remarks>
+        /// The chain records an <c>/XRefStm</c> right after the table whose trailer gives it — never after a stream, nor after a
+        /// section missing, which has no trailer —: the newest section added is that table.
+        /// </remarks>
         public void NameStream(XRefSectionRecord? stream)
         {
-            if (_sections.Count == 0 || _sections[^1].Kind is not (PdfXRefSectionKind.Table or PdfXRefSectionKind.HybridTable))
-            {
-                return;
-            }
-
             var table = _sections[^1];
             _sections[^1] = table with { Kind = PdfXRefSectionKind.HybridTable, StreamOffset = stream is null ? table.StreamOffset : stream.Offset + stream.Padding };
         }

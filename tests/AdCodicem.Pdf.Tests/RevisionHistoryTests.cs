@@ -564,6 +564,67 @@ public sealed class RevisionHistoryTests
     }
 
     [Fact]
+    public void A_rebuilt_trailer_left_open_at_the_end_of_the_file_has_no_end()
+    {
+        var bytes = Encoding.Latin1.GetBytes("%PDF-1.7\n" + Objects + "trailer\n<< /Size 4 /Root 1 0 R   \n");
+
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetRevisions().Revisions.Should().ContainSingle().Which.End.Should().BeNull();
+    }
+
+    [Fact]
+    public void An_xrefstm_that_names_what_the_prev_names_or_a_table_leaves_the_table_hybrid_with_no_stream()
+    {
+        // The /XRefStm names the older table itself, which its /Prev names too; in the second file, a table the chain does not
+        // otherwise read, whose rows are read in the stream's place.
+        var file = new Revisions();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        var update = file.Table($"/Size 4 /Root 1 0 R /Prev {original} /XRefStm {original}", rows: []);
+
+        using (var document = PdfDocument.Open(file.Bytes))
+        {
+            var history = document.GetRevisions();
+            history.Revisions.Should().HaveCount(2);
+            history.Revisions[1].Sections.Should().Equal(new PdfXRefSection(update, PdfXRefSectionKind.HybridTable));
+        }
+
+        var other = new Revisions();
+        var stray = other.Table("/Size 4 /Root 1 0 R", tail: "");
+        var table = other.Table($"/Size 4 /Root 1 0 R /XRefStm {stray}", rows: []);
+
+        using var second = PdfDocument.Open(other.Bytes);
+        second.GetRevisions().Revisions.Should().ContainSingle().Which.Sections.Should().Equal(new PdfXRefSection(table, PdfXRefSectionKind.HybridTable));
+    }
+
+    [Fact]
+    public void An_older_table_read_in_part_to_its_trailer_is_a_revision_of_its_own()
+    {
+        // A row of the original table is no row: its trailer is read past it, its /Prev and its revision kept.
+        var file = new Revisions();
+        var original = file.Table("/Size 4 /Root 1 0 R", subsections: "0 2\n0000000000 65535 f \nnot a row at all!!\n");
+        file.Table($"/Size 4 /Root 1 0 R /Prev {original}");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(2);
+        history.Revisions[0].Sections.Should().Equal(new PdfXRefSection(original, PdfXRefSectionKind.Table));
+        history.Revisions[0].Trailer.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_cross_reference_streams_xrefstm_names_no_stream_of_a_revision()
+    {
+        var file = new Revisions();
+        var stream = file.Stream(5, "/Root 1 0 R /XRefStm 9");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().ContainSingle().Which.Sections.Should().Equal(new PdfXRefSection(stream, PdfXRefSectionKind.Stream));
+    }
+
+    [Fact]
     public void A_completed_call_is_kept_and_reports_once()
     {
         var file = new Revisions();
