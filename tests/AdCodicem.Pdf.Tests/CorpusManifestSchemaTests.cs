@@ -299,7 +299,10 @@ public class CorpusManifestSchemaTests
         ["a signature pyHanko cannot read"] = () => Signed().With(entry =>
             entry["expect"]!["signatures"] = new JsonArray(new JsonObject
             {
-                ["field"] = "Signature1", ["kind"] = "approval", ["referee"] = "pyhanko", ["revision"] = 0,
+                ["field"] = "Signature1",
+                ["kind"] = "approval",
+                ["referee"] = "pyhanko",
+                ["revision"] = 0,
                 ["notEvaluated"] = "pyHanko cannot read the signature: ValueError: …",
             })),
         ["usage rights, covered as the file's %%EOF markers say"] = () => Signed().With(entry =>
