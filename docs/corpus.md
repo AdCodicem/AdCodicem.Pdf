@@ -235,10 +235,11 @@ anchor or any cryptography:
   Acrobat write it, the revision whose `startxref` ends its byte range — the last one, for a range over the whole file.
   The level comes from pyHanko's difference analysis run from that revision when later ones follow.
 - **A disagreement is recorded with its reason**, beside pyHanko's value, as `conformanceValid` records veraPDF's
-  verdict: `revisionsDisagreement` on the document, `disagreement` on a signature, each giving the library's number and
-  why. Both are computed by the script from pyHanko's sections and the file's linearization dictionary, for one reason
-  only: pyHanko counts a linearized file's first-page section as a revision of its own, where the library, after
-  ISO 32000-1 Annex F, counts it with the main section it names. `ExpectedRevisions` and `ExpectedRevision` in the test-side model give the library's
+  verdict: `revisionsDisagreement` on the document, `disagreement` on a signature, each giving the library's answer and
+  why. A difference in revision numbers is computed by the script from pyHanko's sections and the file's linearization
+  dictionary, for one reason only: pyHanko counts a linearized file's first-page section as a revision of its own, where
+  the library, after ISO 32000-1 Annex F, counts it with the main section it names. A signature's disagreement can also
+  record where pyHanko's answer is a limit of the referee rather than a verdict — the signed variants below. `ExpectedRevisions` and `ExpectedRevision` in the test-side model give the library's
   number either way.
 
 **The signed variants (M04)** live under `documents/signed/`, each a recorded transformation of `build_corpus.py` that its
@@ -248,11 +249,13 @@ locked field changed beside an unlocked one —; the shadow attacks *hide*, *rep
 and *hide-and-replace*; an incremental saving attack; signature wrapping and universal signature forgery, made from the
 twin by byte surgery; and the twin's signature dictionary redefined in an object stream. pyHanko signs and time-stamps
 them (its offline test time-stamper) over a fictitious PKI that the script derives from a fixed seed, so that no key is
-committed; pyHanko's clock, the machine's time zone and every random draw pyHanko makes are fixed for each
-transformation, and its messages' lists are sorted, so `build_corpus.py --signed` rebuilds them, from the committed
-contract alone, byte for byte. Each entry carries pyHanko's verdicts like any other. Where its default policy cannot
-judge a change — it has no rule for annotations and calls every added comment suspicious — `REFEREE_LIMITS` in the
-script gives the library's level as the signature's `disagreement`, with the reason.
+committed; pyHanko's clock, the machine's time zone and every random draw these transformations make are fixed, and
+pyHanko's messages' lists are sorted, so `build_corpus.py --signed` rebuilds them, from the committed contract alone,
+byte for byte. Each entry carries pyHanko's verdicts like any other. Where pyHanko's answer is a limit of the referee —
+its default policy has no rule for annotations and calls every added comment suspicious; on the wrapped, forged and
+object-stream signatures it names the revision that last defines the dictionary, and refuses the coverage rather than
+judges a change — `REFEREE_LIMITS` in the script, written by hand, gives the library's answer as the signature's
+`disagreement`, with the reason: a level, `closesNone`, `notAnalyzed`.
 
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said

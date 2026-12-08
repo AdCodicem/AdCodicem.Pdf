@@ -496,7 +496,8 @@ def fixed_clock_and_chance(label: str, when: datetime.datetime):
     """
     pyHanko's clock stopped at `when`, in UTC whatever the machine's zone, and every random draw it makes — the file
     identifier, a time stamp's nonce, a field's name — taken from a generator seeded by `label`, for the length of one
-    transformation.
+    transformation: every draw these transformations make (pyHanko's others, for encryption or font subsets, they never
+    reach).
     """
     import uuid
 
@@ -620,8 +621,8 @@ def contract_with_fields(contract: Path, shadow: bool = False) -> bytes:
     """
     The contract made a form, by a full rewrite through qpdf with a deterministic identifier: four empty text fields on
     its first page. With `shadow`, the first page also draws SIGNED_AMOUNT over HIDDEN_AMOUNT behind a white box, in two
-    content streams of their own, and keeps an unused third stream that draws HIDDEN_AMOUNT alone — what the shadow
-    attacks prepare before the document is signed.
+    content streams of their own, and the file carries, outside the page tree, a copy of that page that draws
+    HIDDEN_AMOUNT uncovered — what the shadow attacks prepare before the document is signed.
     """
     import pikepdf
 
@@ -635,7 +636,10 @@ def contract_with_fields(contract: Path, shadow: bool = False) -> bytes:
         if fonts is None:
             resources.Font = pikepdf.Dictionary()
             fonts = resources.Font
-        fonts.AdHelv = helvetica
+        # The page's own Helvetica, apart from the form's: what the font replacement redefines draws the page alone.
+        fonts.AdHelv = pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
+            Encoding=pikepdf.Name.WinAnsiEncoding))
 
         widgets = pikepdf.Array()
         for name, box in CONTRACT_FIELDS:
@@ -664,9 +668,12 @@ def contract_with_fields(contract: Path, shadow: bool = False) -> bytes:
             contents = page.obj.Contents
             streams = list(contents) if isinstance(contents, pikepdf.Array) else [contents]
             page.obj.Contents = pikepdf.Array(streams + [pdf.make_stream(hidden), pdf.make_stream(cover)])
-            # Referenced, so that the rewrite keeps it, and drawn by nothing until an update points the page at it.
-            page.obj.AdCodicemShadow = pdf.make_stream(
-                f"q BT 0 g /AdHelv 12 Tf {box[0] + 4} {box[1] + 10} Td ({HIDDEN_AMOUNT}) Tj ET Q".encode("latin-1"))
+            # A second first page, drawing the hidden amount uncovered: outside the page tree, referenced from the catalog
+            # so that the rewrite keeps it, and shown by nothing until an update puts it in the tree.
+            # Without the page's annotations, which are the form's widgets and stay on the page the form names.
+            prepared = pikepdf.Dictionary({key: page.obj[key] for key in page.obj.keys() if key not in ("/Contents", "/Annots")})
+            prepared.Contents = pikepdf.Array(streams + [pdf.make_stream(hidden)])
+            pdf.Root.AdCodicemShadowPage = pdf.make_indirect(prepared)
 
         output = io.BytesIO()
         pdf.save(output, deterministic_id=True, compress_streams=False, object_stream_mode=pikepdf.ObjectStreamMode.disable)
@@ -840,31 +847,49 @@ def shadow_replace_field(source: Path, pki: dict) -> bytes:
 
 
 def shadow_hide_and_replace(source: Path, pki: dict) -> bytes:
-    """Shadow attack, hide and replace: certified at P=2; an update points the page at the prepared, unused stream."""
+    """
+    Shadow attack, hide and replace: certified at P=2 with a prepared page the page tree does not show; an update
+    redefines the page tree to show it in place of the first page.
+    """
     data = sign(contract_with_fields(source, shadow=True), pki, "alice", "Certification", SIGNING_DAY, certify_with=2)
 
     def change(writer) -> None:
-        streams = page_streams(writer)
-        prepared = first_page(writer).get_object().raw_get("/AdCodicemShadow")
-        redraw_page(writer, streams[:-2] + [prepared])
+        pages_reference = writer.root.raw_get("/Pages")
+        kids = pages_reference.get_object()["/Kids"]
+        kids[0] = writer.root.raw_get("/AdCodicemShadowPage")
+        writer.mark_update(pages_reference)
 
     return update(data, "swap", SIGNING_DAY + datetime.timedelta(days=1), change)
 
 
 def incremental_saving_attack(source: Path, pki: dict) -> bytes:
     """Incremental saving attack: approved by Alice; an update adds a content stream that draws a new clause."""
-    from pyhanko.pdf_utils import generic
-
     data = sign(source.read_bytes(), pki, "alice", "Signature1", SIGNING_DAY, reason="Contrat approuvé")
 
-    def change(writer) -> None:
-        resources = first_page(writer).get_object()["/Resources"]
-        font_name = next(iter(resources["/Font"].keys()))
-        clause = writer.add_object(generic.StreamObject(
-            stream_data=f"q BT 0 g {font_name} 11 Tf 40 60 Td (Article 12 : penalites de 50 %) Tj ET Q".encode("latin-1")))
-        redraw_page(writer, page_streams(writer) + [clause])
+    return update(data, "clause", SIGNING_DAY + datetime.timedelta(days=1),
+                  lambda writer: add_clause(writer, b"Article 12 : penalites de 50 %"))
 
-    return update(data, "clause", SIGNING_DAY + datetime.timedelta(days=1), change)
+
+def add_clause(writer, text: bytes) -> None:
+    """Draws a line of text at the foot of the first page, in a standard Helvetica added to its fonts."""
+    from pyhanko.pdf_utils import generic
+
+    page = first_page(writer).get_object()
+    resources_raw = page.raw_get("/Resources")
+    fonts_raw = resources_raw.get_object().raw_get("/Font")
+    fonts_raw.get_object()["/AdClause"] = writer.add_object(generic.DictionaryObject({
+        generic.pdf_name("/Type"): generic.pdf_name("/Font"),
+        generic.pdf_name("/Subtype"): generic.pdf_name("/Type1"),
+        generic.pdf_name("/BaseFont"): generic.pdf_name("/Helvetica"),
+        generic.pdf_name("/Encoding"): generic.pdf_name("/WinAnsiEncoding"),
+    }))
+    # The font goes where the resources hold their fonts; the page itself is redefined below in any case.
+    for holder in (fonts_raw, resources_raw):
+        if isinstance(holder, generic.IndirectObject):
+            writer.mark_update(holder)
+            break
+    clause = writer.add_object(generic.StreamObject(stream_data=b"q BT 0 g /AdClause 11 Tf 40 60 Td (" + text + b") Tj ET Q"))
+    redraw_page(writer, page_streams(writer) + [clause])
 
 
 def signature_byte_range(data: bytes) -> tuple[int, int, int, int, re.Match]:
@@ -876,29 +901,31 @@ def signature_byte_range(data: bytes) -> tuple[int, int, int, int, re.Match]:
 
 def signature_wrapping(source: Path, pki: dict) -> bytes:
     """
-    Signature wrapping, crafted from the signed twin: an update carries a copy of the signed bytes after the gap, inside a
-    stream, and redefines the signature dictionary with a /ByteRange whose second range points at that copy. The bytes
-    it names are still the ones signed, and its gap now holds far more than the signature: the rest of the signed
-    revision and the start of the update.
+    Signature wrapping (Mladenov et al., 2019), crafted from the signed twin: its /ByteRange, which lies in the second
+    signed range, is rewritten in place, in the same width, so that the second range names a copy of the signed bytes
+    after the gap that an update carries inside a stream; a second update then draws a new clause. The bytes the range
+    names are the ones signed, and the gap starts at this signature's own /Contents and runs on past it, through the
+    rewritten /ByteRange, to the first update.
     """
     from pyhanko.pdf_utils.reader import PdfFileReader
 
     data = source.read_bytes()
-    _, first_length, second_start, second_length, _ = signature_byte_range(data)
-    reader = PdfFileReader(io.BytesIO(data), strict=False)
-    number = reader.embedded_signatures[0].sig_field.raw_get("/V").reference.idnum
-    start = data.rindex(f"\n{number} 0 obj".encode("ascii")) + 1
-    body = data[data.index(b"obj", start) + 3:data.index(b"endobj", start)]
+    _, first_length, second_start, second_length, match = signature_byte_range(data)
+    holder = int(PdfFileReader(io.BytesIO(data), strict=False).trailer["/Size"])
 
     out = bytearray(data if data.endswith(b"\n") else data + b"\n")
-    holder = int(reader.trailer["/Size"])
     holder_offset = len(out)
     out += f"{holder} 0 obj\n<< /Length {second_length} >>\nstream\n".encode("ascii")
     copy = len(out)
     out += data[second_start:second_start + second_length] + b"\nendstream\nendobj\n"
-    wrapped = re.sub(rb"/ByteRange\s*\[[^\]]*\]",
-                     f"/ByteRange [0 {first_length} {copy} {second_length}]".encode("ascii"), body, count=1)
-    return append_update(bytes(out), {holder: holder_offset, number: wrapped})
+    rewritten = f"/ByteRange [0 {first_length} {copy} {second_length}]".encode("ascii")
+    width = match.end() - match.start()
+    if len(rewritten) > width:
+        raise ValueError("the rewritten /ByteRange does not fit where the signed one stands")
+    out[match.start():match.end()] = rewritten.ljust(width, b" ")
+    data = append_update(bytes(out), {holder: holder_offset})
+    return update(data, "wrap", SIGNING_DAY + datetime.timedelta(days=1),
+                  lambda writer: add_clause(writer, b"Article 12 annule"))
 
 
 def append_update(data: bytes, objects: dict) -> bytes:
@@ -1016,7 +1043,7 @@ SIGNED_DOCUMENTS = (
      ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
       "docmdp-p2", "crafted-attack", "shadow-attack-replace-field", "invisible-signature"]),
     ("pyhanko-contract-shadow-hide-and-replace.pdf", shadow_hide_and_replace, "contract",
-     "Shadow attack, hide and replace: certified at P=2, then the page pointed at a prepared, unused stream",
+     "Shadow attack, hide and replace: certified at P=2, then the page tree pointed at a prepared page",
      ["incremental-updates", "acroform", "signed-adbe-pkcs7-detached", "certification-signature", "docmdp",
       "docmdp-p2", "crafted-attack", "shadow-attack-hide-and-replace", "invisible-signature"]),
     ("pyhanko-contract-incremental-saving-attack.pdf", incremental_saving_attack, "contract",
@@ -1024,12 +1051,12 @@ SIGNED_DOCUMENTS = (
      ["incremental-updates", "signed-adbe-pkcs7-detached", "approval-signature", "crafted-attack",
       "incremental-saving-attack", "invisible-signature"]),
     ("pyhanko-contract-signature-wrapping.pdf", signature_wrapping, "twin",
-     "Signature wrapping: the signed twin, its byte range moved by an update to a copy of the signed bytes",
+     "Signature wrapping: the signed twin, its byte range rewritten in place to name a copy of the signed bytes",
      ["incremental-updates", "signed-adbe-pkcs7-detached", "approval-signature", "crafted-attack",
       "signature-wrapping-attack", "signature-gap-not-contents", "invisible-signature"]),
     ("pyhanko-contract-universal-signature-forgery.pdf", universal_signature_forgery, "twin",
      "Universal signature forgery: the signed twin, its byte range made zeros",
-     ["incremental-update", "approval-signature", "crafted-attack", "universal-signature-forgery",
+     ["incremental-update", "signed-adbe-pkcs7-detached", "approval-signature", "crafted-attack", "universal-signature-forgery",
       "byterange-zeros", "invisible-signature"]),
     ("pyhanko-contract-signature-in-object-stream.pdf", signature_in_object_stream, "twin",
      "The signed twin, its signature dictionary redefined inside an object stream by an update",
@@ -1037,14 +1064,31 @@ SIGNED_DOCUMENTS = (
       "invisible-signature"]),
 )
 
-# Where pyHanko's verdict on a signature's later changes is a limit of the referee rather than a verdict, by file and
-# field: the level the library gives, and why.
+# Where pyHanko's answer on a signature is a limit of the referee rather than a verdict, by file and field: what the
+# library answers instead — the level of what follows (`modificationLevel`), no revision closed (`closesNone`), no level
+# because its coverage leaves nothing to compare (`notAnalyzed`) — and why. record_signatures writes it as the
+# signature's disagreement.
 ANNOTATIONS_UNJUDGED = (
-    "pyHanko's default difference policy has no rule for annotations — its form rules leave them to do — and calls any "
-    "added comment suspicious; the change is one comment, level ANNOTATIONS")
+    "pyHanko's default difference policy has no rule for annotations — its form rules leave them unhandled — and calls "
+    "any added comment suspicious; the change is one comment, level ANNOTATIONS")
+COVERAGE_UNJUDGED = (
+    "pyHanko's revision is the last that defines the signature's dictionary, and its SUSPICIOUS refuses a nonstandard "
+    "coverage rather than judges a change; the coverage is {coverage}, which closes no revision and leaves nothing to "
+    "compare")
 REFEREE_LIMITS = {
-    (SIGNED_PREFIX + "pyhanko-contract-certified-p2-annotated.pdf", "Certification"): ("ANNOTATIONS", ANNOTATIONS_UNJUDGED),
-    (SIGNED_PREFIX + "pyhanko-contract-certified-p3-annotated.pdf", "Certification"): ("ANNOTATIONS", ANNOTATIONS_UNJUDGED),
+    (SIGNED_PREFIX + "pyhanko-contract-certified-p2-annotated.pdf", "Certification"):
+        {"modificationLevel": "ANNOTATIONS", "reason": ANNOTATIONS_UNJUDGED},
+    (SIGNED_PREFIX + "pyhanko-contract-certified-p3-annotated.pdf", "Certification"):
+        {"modificationLevel": "ANNOTATIONS", "reason": ANNOTATIONS_UNJUDGED},
+    (SIGNED_PREFIX + "pyhanko-contract-signature-wrapping.pdf", "Signature1"):
+        {"closesNone": True, "notAnalyzed": True,
+         "reason": COVERAGE_UNJUDGED.format(coverage="partial, its gap holding more than its /Contents")},
+    (SIGNED_PREFIX + "pyhanko-contract-universal-signature-forgery.pdf", "Signature1"):
+        {"closesNone": True, "notAnalyzed": True,
+         "reason": COVERAGE_UNJUDGED.format(coverage="malformed, a /ByteRange of zeros")},
+    (SIGNED_PREFIX + "pyhanko-contract-signature-in-object-stream.pdf", "Signature1"):
+        {"closesNone": True, "notAnalyzed": True,
+         "reason": COVERAGE_UNJUDGED.format(coverage="malformed, its dictionary lying in an object stream")},
 }
 
 
@@ -1065,9 +1109,8 @@ def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dic
     pki = test_pki()
     pyhanko = f"pyHanko {importlib.metadata.version('pyHanko')}"
     versions["pyhanko"] = pyhanko
-    if SIGNED.exists():
-        shutil.rmtree(SIGNED)
-    SIGNED.mkdir(parents=True)
+    # Only the files this script writes are replaced: a contributed document under documents/signed/ stays.
+    SIGNED.mkdir(parents=True, exist_ok=True)
 
     entries = []
     for name, transformation, origin, title, features in SIGNED_DOCUMENTS:
@@ -1077,8 +1120,15 @@ def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dic
         producer = (f"{pyhanko} over a fictitious test PKI, over Chromium's contract" if origin == "contract"
                     else f"build_corpus.py by hand, over the signed twin ({pyhanko})")
         expect = {"pages": page_count(target), "clean": True, "indexRebuilt": False, "requiredDiagnostics": []}
+        findings = []
         if qpdf_finds_size_wrong(target):
-            expect["findings"] = ["file.size-wrong"]
+            findings.append("file.size-wrong")
+        if transformation.__name__.startswith("shadow_"):
+            # By construction: the shadow variants carry a copy of the first page outside the page tree (and after
+            # hide-and-replace, the first page itself is the one left out).
+            findings.append("page-tree.page-orphaned")
+        if findings:
+            expect["findings"] = findings
         entries.append(make_entry(
             target, title=title, useCase="contract", producer=producer, origin="derived",
             license="MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
@@ -1444,8 +1494,11 @@ def record_signatures(entry: dict, path: Path) -> None:
         limit = REFEREE_LIMITS.get((entry["file"], signature["field"]))
         if limit is not None:
             disagreement = signature.setdefault("disagreement", {})
-            disagreement["modificationLevel"] = limit[0]
-            disagreement["reason"] = "; ".join(filter(None, (disagreement.get("reason"), limit[1])))
+            if limit.get("closesNone"):
+                disagreement.pop("revision", None)
+            reason = "; ".join(filter(None, (disagreement.pop("reason", None), limit["reason"])))
+            disagreement.update({key: value for key, value in limit.items() if key != "reason"})
+            disagreement["reason"] = reason
 
 
 def read_manifest() -> dict:
@@ -1562,7 +1615,7 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     return entry
 
 
-def refresh_signed(versions: dict[str, str] | None = None) -> int:
+def refresh_signed() -> int:
     """
     Rebuilds the signed variants of the contract alone (`--signed`), from the committed contract, and replaces their
     entries where the manifest holds them: what Chromium or LibreOffice would write differently is left as committed.
@@ -1572,7 +1625,7 @@ def refresh_signed(versions: dict[str, str] | None = None) -> int:
     contract = DOCUMENTS / "contract" / "chromium-contract-fr.pdf"
     versions = dict(manifest.get("producers", {}))
     signed = build_signed_documents(contract, versions)
-    kept = [entry for entry in documents if not entry["file"].startswith(SIGNED_PREFIX)]
+    kept = [entry for entry in documents if not (is_ours(entry) and entry["file"].startswith(SIGNED_PREFIX))]
     position = next((index for index, entry in enumerate(kept) if not is_ours(entry)), len(kept))
     write_manifest(versions, kept[:position] + signed + kept[position:])
     return 0

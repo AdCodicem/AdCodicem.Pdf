@@ -5,3 +5,6 @@ Pillow==13.0.0
 pyHanko==0.38.2
 pyhanko-certvalidator==0.33.0
 asn1crypto==1.5.1
+# The test PKI's certificates and signatures, and the zone pyHanko reads its local time in (M04's signed variants).
+cryptography==51.0.1
+tzlocal==5.4.5

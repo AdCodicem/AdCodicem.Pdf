@@ -307,6 +307,25 @@ public class CorpusManifestSchemaTests
             entry["expect"]!["signatures"]![0]!["modificationNote"] = "There are unexplained xrefs in revision 2.";
             entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["modificationLevel"] = "ANNOTATIONS", ["reason"] = "A referee's limit." };
         }),
+        ["a signature that closes no revision and whose changes the library does not analyze"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!["coverage"] = "UNCLEAR";
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject
+            {
+                ["closesNone"] = true,
+                ["notAnalyzed"] = true,
+                ["reason"] = "A malformed coverage.",
+            };
+        }),
+        ["a linearized pair and a level pyHanko cannot judge on one signature"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject
+            {
+                ["revision"] = 0,
+                ["modificationLevel"] = "ANNOTATIONS",
+                ["reason"] = "A linearized pair; a referee's limit.",
+            };
+        }),
         ["a file pyHanko cannot read"] = () => Committed().With(entry =>
         {
             entry["expect"]!["revisionsNotCounted"] = "pyHanko cannot read the file: PdfReadError: startxref not found";
@@ -507,6 +526,12 @@ public class CorpusManifestSchemaTests
             signature["notAnalyzed"] = "pyHanko's difference analysis fails.";
             signature["disagreement"] = new JsonObject { ["modificationLevel"] = "ANNOTATIONS", ["reason"] = "A referee's limit." };
         }), "required"),
+        ["a revision beside no revision"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0, ["closesNone"] = true, ["reason"] = "Both." }), "not"),
+        ["a level beside no level"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["modificationLevel"] = "OTHER", ["notAnalyzed"] = true, ["reason"] = "Both." }), "not"),
+        ["no revision said false"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["closesNone"] = false, ["reason"] = "False." }), "const"),
         ["a signature disagreement that names nothing"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["reason"] = "A reason for nothing." }), "minProperties"),
         ["a signature disagreement on a level pyHanko does not name"] = (() => Signed().With(entry =>

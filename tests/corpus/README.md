@@ -60,9 +60,9 @@ converts the job, so the PDF is untouched. The Microsoft driver offers no such i
 overwrites its `/Author` token in place with a neutral value of the same length, so no offset moves, and
 records the file as derived. Any output that still names the account is deleted.
 
-**Rebuilding the signed variants only** — `python3 tests/corpus/build/build_corpus.py --signed` — writes
-`documents/signed/` again from the committed contract with pyHanko and `requirements.txt`, and replaces their entries;
-nothing else is rebuilt, and the same pins give the same bytes.
+**Rebuilding the signed variants only** — `python3 tests/corpus/build/build_corpus.py --signed` — writes the files
+`build_corpus.py` signs under `documents/signed/` again from the committed contract, with qpdf and the packages of
+`requirements.txt`, and replaces their entries; nothing else is rebuilt, and the same pins give the same bytes.
 
 **Refreshing the referees' verdicts on committed documents only** — after adding a file under `vendor/` or
 `documents/` with its entry, or after a referee's pin moves — rebuilds nothing, and needs qpdf and the packages of
