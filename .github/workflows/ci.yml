@@ -29,13 +29,14 @@ jobs:
   build:
     name: Build and unit tests
     runs-on: ubuntu-latest
-    # 18 to 21 minutes on a hosted runner on 2026-12-08, the unit tests 12.5 to 14 of them (#691): forty leaves room to
-    # grow past twice that. Over half the unit tests' time is the timing collection's 86 tests, which run alone, after
+    # 18 to 21 minutes on a hosted runner on 2026-12-08, the unit tests 12.5 to 14 of them (#691): forty-five is more
+    # than twice that. Over half the unit tests' time is the timing collection's 86 tests, which run alone, after
     # the rest, and force full collections to measure memory: whatever an earlier test leaves live, every one of them
     # walks again (a million interned names nearly doubled the step, #691). Their slowest, the walks of object streams
     # whose standings wait, sample memory every sixteen reads and take minutes each; fewer samples would hold less, so
-    # they stay. The same code also once ran past 36 minutes: the step's log names a test that held it (below).
-    timeout-minutes: 40
+    # they stay. The same code once ran its unit tests 36 minutes before the job's timeout cancelled it; the step's log
+    # now shows which tests were still active (below).
+    timeout-minutes: 45
     permissions:
       contents: read
       # Exchanged for a Codecov upload token: no token is stored.
@@ -66,8 +67,8 @@ jobs:
 
       # The results directory is named explicitly, because the report does not land where the upload below
       # used to look for it. The run's summary names its slowest tests, the measure the job's timeout is set from.
-      # The test application runs itself, with the arguments `dotnet test` would pass it, so that its log names each test
-      # still running after a minute, which `dotnet test` does not relay: a run that overruns says which test held it.
+      # The test application runs itself, with the arguments `dotnet test` would pass it, so that its log prints which
+      # tests are still active as it runs, which `dotnet test` does not relay: a run that overruns says what held it.
       - name: Unit tests
         run: |
           tests/AdCodicem.Pdf.Tests/bin/Release/net11.0/AdCodicem.Pdf.Tests \
