@@ -1,0 +1,661 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The revision history (M04 slice 2): the sections the chain recorded grouped into revisions — hybrid pairs, linearized
+/// pairs, empty updates —, each revision's end found past its last-written section, the bytes past the newest, and the
+/// unreliable history of a rebuilt index.
+/// </summary>
+public sealed class RevisionHistoryTests
+{
+    private const string Objects = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n";
+
+    [Fact]
+    public void A_file_saved_once_is_one_revision_that_ends_with_the_file()
+    {
+        var file = new Revisions();
+        var table = file.Table("/Size 4 /Root 1 0 R");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.IsReliable.Should().BeTrue();
+        history.TrailingBytes.Should().Be(0);
+        var revision = history.Revisions.Should().ContainSingle().Subject;
+        revision.Index.Should().Be(0);
+        revision.End.Should().Be(file.Bytes.Length);
+        revision.StartXRef.Should().Be(table);
+        revision.Sections.Should().Equal(new PdfXRefSection(table, PdfXRefSectionKind.Table));
+        revision.Trailer!.GetRaw(PdfName.Size).Should().Be(PdfInteger.Create(4));
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    [InlineData("")]
+    public void A_revision_ends_past_its_marker_and_the_line_end_after_it(string lineEnd)
+    {
+        // With no line end, the update is glued to the marker, as update-glued-to-eof-marker writes it.
+        var file = new Revisions();
+        var first = file.Table("/Size 4 /Root 1 0 R", tail: $"startxref\n{{at}}\n%%EOF{lineEnd}");
+        var end = file.Position;
+        file.Raw("4 0 obj\n(update)\nendobj\n");
+        var second = file.Table("/Size 5 /Root 1 0 R /Prev " + first, rows: [(4, end)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Select(revision => revision.End).Should().Equal(end, file.Bytes.Length);
+        history.Revisions.Select(revision => revision.Sections[0].Offset).Should().Equal(first, second);
+        history.Revisions.Select(revision => revision.Index).Should().Equal(0, 1);
+        history.IsReliable.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Cross_reference_streams_end_their_revisions_past_their_data()
+    {
+        // The stream's data holds bytes that spell %%EOF: the search starts past the data, never inside it.
+        var file = new Revisions();
+        var first = file.Stream(5, "/Root 1 0 R", junk: "%%EOF");
+        var end = file.Position;
+        var second = file.Stream(6, "/Root 1 0 R /Prev " + first);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(2);
+        history.Revisions[0].End.Should().Be(end);
+        history.Revisions[1].End.Should().Be(file.Bytes.Length);
+        history.Revisions[1].Sections.Should().Equal(new PdfXRefSection(second, PdfXRefSectionKind.Stream));
+        history.Revisions[1].StartXRef.Should().Be(second);
+    }
+
+    [Fact]
+    public void A_hybrid_table_and_its_stream_are_one_section()
+    {
+        var file = new Revisions();
+        var stream = file.Stream(5, "", tail: "");
+        var table = file.Table("/Size 6 /Root 1 0 R /XRefStm " + stream);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var revision = document.GetRevisions().Revisions.Should().ContainSingle().Subject;
+
+        revision.Sections.Should().Equal(new PdfXRefSection(table, PdfXRefSectionKind.HybridTable, stream));
+        revision.End.Should().Be(file.Bytes.Length);
+    }
+
+    [Fact]
+    public void A_stream_two_tables_name_belongs_to_the_older_ones_revision()
+    {
+        // A writer that copies /XRefStm into the next trailer names the older revision's stream again. Both tables name it;
+        // the stream lies before the newer table, which ends its own revision.
+        var file = new Revisions();
+        var stream = file.Stream(5, "", tail: "");
+        var first = file.Table("/Size 6 /Root 1 0 R /XRefStm " + stream);
+        var end = file.Position;
+        var second = file.Table($"/Size 6 /Root 1 0 R /Prev {first} /XRefStm {stream}", rows: []);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(2);
+        history.Revisions[0].Sections.Should().Equal(new PdfXRefSection(first, PdfXRefSectionKind.HybridTable, stream));
+        history.Revisions[1].Sections.Should().Equal(new PdfXRefSection(second, PdfXRefSectionKind.HybridTable, stream));
+        history.Revisions.Select(revision => revision.End).Should().Equal(end, file.Bytes.Length);
+    }
+
+    [Fact]
+    public void A_linearized_files_two_sections_are_one_revision_and_an_update_after_them_another()
+    {
+        // The first-page section at the head names through /Prev the main section written past it, as a linearized file
+        // writes them: one save. Its startxref 0 and marker end nothing. The update names the first-page section.
+        var file = new Revisions(objects: false);
+        var main = 0L;
+        var firstPage = file.Table("/Size 4 /Root 1 0 R /Prev MAINOFFSET", rows: [], tail: "startxref\n0\n%%EOF\n");
+        file.Raw(Objects);
+        main = file.Table("/Size 4", rows: [(1, -1), (2, -1), (3, -1)]);
+        var end = file.Position;
+        file.Patch("MAINOFFSET", main.ToString("D10", CultureInfo.InvariantCulture));
+        var update = file.Table("/Size 4 /Root 1 0 R /Prev " + firstPage, rows: []);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(2);
+        history.Revisions[0].Sections.Should().Equal(
+            new PdfXRefSection(firstPage, PdfXRefSectionKind.Table), new PdfXRefSection(main, PdfXRefSectionKind.Table));
+        history.Revisions[0].End.Should().Be(end);
+        history.Revisions[0].Trailer!.ContainsKey(PdfName.Root).Should().BeTrue("the newest section's trailer, the first page's");
+        history.Revisions[1].Sections.Should().Equal(new PdfXRefSection(update, PdfXRefSectionKind.Table));
+        history.IsReliable.Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_empty_update_written_right_after_another_table_is_a_revision_and_ends_the_one_before_where_it_starts()
+    {
+        // Word writes an update's table, then an empty table that names it, one marker after both.
+        var file = new Revisions();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        var objectAt = file.Position;
+        file.Raw("4 0 obj\n(update)\nendobj\n");
+        var update = file.Table("/Size 5 /Root 1 0 R /Prev " + original, rows: [(4, objectAt)], tail: "");
+        var empty = file.Table("/Size 5 /Root 1 0 R /Prev " + update, rows: [], subsections: "0 0\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Select(revision => revision.Sections[0].Offset).Should().Equal(original, update, empty);
+        history.Revisions.Select(revision => revision.End).Should().Equal(objectAt, empty, file.Bytes.Length);
+        history.Revisions[1].StartXRef.Should().BeNull("no startxref stands between the two tables");
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Bytes_past_the_newest_revision_are_counted_and_reported()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R");
+        var end = file.Position;
+        file.Raw("junk after the marker\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.TrailingBytes.Should().Be(file.Bytes.Length - end);
+        history.Revisions[0].End.Should().Be(end);
+        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionTrailingBytes).Subject;
+        report.Severity.Should().Be(PdfDiagnosticSeverity.Information);
+        report.Position.Should().Be(end);
+        report.Message.Should().Be("22 bytes past the end of the newest revision belong to none.");
+    }
+
+    [Fact]
+    public void A_section_the_chain_leaves_out_lies_past_the_newest_revisions_end()
+    {
+        // handwritten-dual-startxref's shape: a second table after the first's trailer, which startxref does not reach.
+        var file = new Revisions();
+        var reached = file.Table("/Size 4 /Root 1 0 R", tail: "");
+        var leftOut = file.Position;
+        file.Table("/Size 4 /Root 1 0 R", tail: $"startxref\n{reached}\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().ContainSingle().Which.End.Should().Be(leftOut);
+        history.TrailingBytes.Should().Be(file.Bytes.Length - leftOut);
+    }
+
+    [Theory]
+    [InlineData("startxref\n{at}\n(not a marker)\n%%EOF\n")]
+    [InlineData("startxref\n{at}\n")]
+    [InlineData("")]
+    public void A_revision_whose_marker_is_not_right_after_its_section_has_no_end(string tail)
+    {
+        var file = new Revisions();
+        var table = file.Table("/Size 4 /Root 1 0 R", tail: tail);
+        var trailer = Encoding.Latin1.GetString(file.Bytes).IndexOf("trailer", StringComparison.Ordinal);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().ContainSingle().Which.End.Should().BeNull();
+        history.TrailingBytes.Should().Be(0);
+        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound).Subject;
+        report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+        report.Position.Should().Be(trailer);
+        report.Message.Should().Be($"Revision 0 has no end: no %%EOF marker follows its last cross-reference section, read from offset {trailer}.");
+        _ = table;
+    }
+
+    [Fact]
+    public void A_marker_more_than_the_window_away_is_not_the_revisions_end()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + new string(' ', RevisionHistoryReader.TailWindow) + "%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions[0].End.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_marker_inside_the_trailers_strings_or_a_comment_is_not_taken_for_the_end()
+    {
+        // The trailer is long enough to be read again in a larger window; its strings and a comment before the marker hold
+        // what a byte search would take for the end.
+        var file = new Revisions();
+        var padding = new string('x', 9000);
+        file.Table($"/Size 4 /Root 1 0 R /Junk (%%EOF) /Long ({padding}) /Nested << /Deeper << /A 1 >> >>", tail: "startxref\n{at}\n% %%EOF? no\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions[0].End.Should().Be(file.Bytes.Length);
+    }
+
+    [Fact]
+    public void A_startxref_a_byte_early_still_ends_the_revision_and_is_kept_as_written()
+    {
+        var file = new Revisions();
+        var table = file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{early}\n%%EOF\n");
+        file.Patch("{early}", (table - 1).ToString(CultureInfo.InvariantCulture));
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var revision = document.GetRevisions().Revisions.Should().ContainSingle().Subject;
+
+        revision.StartXRef.Should().Be(table - 1);
+        revision.Sections.Should().Equal(new PdfXRefSection(table, PdfXRefSectionKind.Table));
+        revision.End.Should().Be(file.Bytes.Length);
+    }
+
+    [Fact]
+    public void Positions_count_the_bytes_before_the_header()
+    {
+        var file = new Revisions(prefix: "junk\n");
+        var table = file.Table("/Size 4 /Root 1 0 R");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var revision = document.GetRevisions().Revisions[0];
+
+        revision.Sections[0].Offset.Should().Be(table + 5);
+        revision.StartXRef.Should().Be(table, "as written, counted from the header");
+        revision.End.Should().Be(file.Bytes.Length);
+    }
+
+    [Fact]
+    public void A_prev_that_names_nothing_leaves_a_missing_section_and_an_unreliable_history()
+    {
+        var file = new Revisions();
+        var table = file.Table("/Size 4 /Root 1 0 R /Prev 999999");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.IsReliable.Should().BeFalse();
+        history.Revisions.Should().HaveCount(2);
+        history.Revisions[0].Sections.Should().Equal(new PdfXRefSection(999999, PdfXRefSectionKind.Missing));
+        history.Revisions[0].End.Should().BeNull();
+        history.Revisions[0].Trailer.Should().BeNull();
+        history.Revisions[1].Sections[0].Offset.Should().Be(table);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound, "a missing section has nothing to search from");
+    }
+
+    [Fact]
+    public void A_prev_that_is_no_offset_leaves_a_missing_section_with_no_offset()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R /Prev /Name");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.IsReliable.Should().BeFalse();
+        history.Revisions[0].Sections.Should().Equal(new PdfXRefSection(-1, PdfXRefSectionKind.Missing));
+    }
+
+    [Fact]
+    public void A_loop_in_the_chain_makes_the_history_unreliable()
+    {
+        var file = new Revisions();
+        var first = file.Table("/Size 4 /Root 1 0 R /Prev SECONDOFFS");
+        var second = file.Table("/Size 4 /Root 1 0 R /Prev " + first, rows: []);
+        file.Patch("SECONDOFFS", second.ToString("D10", CultureInfo.InvariantCulture));
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.IsReliable.Should().BeFalse();
+        history.Revisions.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void A_chain_longer_than_the_section_count_guard_makes_the_history_unreliable()
+    {
+        var file = new Revisions();
+        var previous = file.Table("/Size 4 /Root 1 0 R");
+
+        for (var update = 0; update < 3; update++)
+        {
+            previous = file.Table("/Size 4 /Root 1 0 R /Prev " + previous, rows: []);
+        }
+
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 2 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var history = document.GetRevisions();
+
+        history.IsReliable.Should().BeFalse();
+        history.Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
+    }
+
+    [Fact]
+    public void A_rebuilt_index_gives_a_history_reconstructed_from_the_trailers_its_scan_found()
+    {
+        // The startxref names nothing: the index is rebuilt as the document opens, and each trailer and cross-reference
+        // stream the scan meets is a revision of its own, in the order of the file.
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R", tail: "");
+        var end = file.Position;
+        var stream = file.Stream(5, "/Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        document.WasRepaired.Should().BeTrue();
+        history.IsReliable.Should().BeFalse();
+        history.Revisions.Should().HaveCount(2);
+        history.Revisions[0].Sections.Should().ContainSingle().Which.Kind.Should().Be(PdfXRefSectionKind.Table);
+        history.Revisions[0].End.Should().Be(end, "the stream's header is the next save's first bytes");
+        history.Revisions[0].Trailer.Should().BeNull();
+        history.Revisions[1].Sections.Should().Equal(new PdfXRefSection(stream, PdfXRefSectionKind.Stream));
+        history.Revisions[1].End.Should().BeNull("the data of a stream the scan found was never read");
+    }
+
+    [Fact]
+    public void A_rebuilt_history_holds_at_most_the_newest_sections_the_section_count_guard_allows()
+    {
+        var file = new Revisions();
+
+        for (var save = 0; save < 4; save++)
+        {
+            file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n999999\n%%EOF\n");
+        }
+
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 3 } };
+        using var document = PdfDocument.Open(file.Bytes, options);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(3);
+        history.Revisions[^1].End.Should().Be(file.Bytes.Length);
+    }
+
+    [Fact]
+    public void A_completed_call_is_kept_and_reports_once()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R");
+        file.Raw("junk");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var first = document.GetRevisions();
+
+        document.GetRevisions().Should().BeSameAs(first);
+        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.RevisionTrailingBytes).Should().Be(1);
+    }
+
+    [Fact]
+    public void A_call_canceled_at_each_of_its_checks_keeps_and_reports_nothing()
+    {
+        var file = new Revisions();
+        var previous = file.Table("/Size 4 /Root 1 0 R");
+        file.Table("/Size 4 /Root 1 0 R /Prev " + previous, rows: []);
+        file.Raw("junk");
+        long checks;
+
+        using (var document = PdfDocument.Open(file.Bytes))
+        {
+            document.GetRevisions();
+            checks = document.Reader.LastOperationChecks;
+        }
+
+        checks.Should().BeGreaterThan(2);
+
+        for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
+        {
+            using var document = PdfDocument.Open(file.Bytes);
+            var before = document.Diagnostics.Count;
+
+            FluentActions.Invoking(() => document.GetRevisionsUnder(new OperationMonitor(null, default, cancelAt)))
+                .Should().Throw<OperationCanceledException>();
+            document.Diagnostics.Count.Should().Be(before, "a canceled call reports nothing");
+            document.GetRevisions().Revisions.Should().HaveCount(2, "the next call reads the history again");
+        }
+    }
+
+    [Fact]
+    public void Progress_is_reported_a_revision_a_unit_under_indexing()
+    {
+        var file = new Revisions();
+        var previous = file.Table("/Size 4 /Root 1 0 R");
+        file.Table("/Size 4 /Root 1 0 R /Prev " + previous, rows: []);
+        var reports = new List<PdfProgress>();
+
+        using var document = PdfDocument.Open(file.Bytes);
+        document.GetRevisions(new SynchronousProgress(reports.Add));
+
+        reports.Should().Equal(
+            new PdfProgress(PdfProgressStage.Indexing, 0, 2),
+            new PdfProgress(PdfProgressStage.Indexing, 1, 2),
+            new PdfProgress(PdfProgressStage.Indexing, 2, 2));
+    }
+
+    [Fact]
+    public void A_canceled_token_throws_before_anything_is_read()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        FluentActions.Invoking(() => document.GetRevisions(cancellationToken: cancellation.Token)).Should().Throw<OperationCanceledException>();
+    }
+
+    [Fact]
+    public void A_call_from_its_own_progress_reporter_or_a_validations_is_refused()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+        Exception? inner = null;
+
+        document.GetRevisions(new SynchronousProgress(_ => inner ??= Catch(() => document.GetRevisions())));
+        inner.Should().BeOfType<InvalidOperationException>()
+            .Which.Message.Should().Be("A reading of the revision history cannot start while the revision history is being read — the call came from its progress reporter or the caller's source —: start it once that has returned.");
+
+        using var other = PdfDocument.Open(file.Bytes);
+        inner = null;
+        new Validation.PdfValidator().Validate(other, new SynchronousProgress(_ => inner ??= Catch(() => other.GetRevisions())));
+        inner.Should().BeOfType<InvalidOperationException>();
+
+        using var third = PdfDocument.Open(file.Bytes);
+        inner = null;
+        third.GetRevisions(new SynchronousProgress(_ => inner ??= Catch(() => third.SetObject(new PdfObjectId(1, 0), PdfNull.Instance))));
+        inner.Should().BeOfType<InvalidOperationException>("a change made meanwhile is refused too");
+    }
+
+    [Fact]
+    public void A_disposed_document_refuses_the_call()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R");
+        var document = PdfDocument.Open(file.Bytes);
+        document.Dispose();
+
+        FluentActions.Invoking(() => document.GetRevisions()).Should().Throw<ObjectDisposedException>();
+    }
+
+    [Fact]
+    public void The_history_is_the_files_whatever_the_change_set_holds()
+    {
+        var file = new Revisions();
+        file.Table("/Size 4 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+        document.AddObject(new PdfString("edit"u8.ToArray()));
+
+        document.GetRevisions().Revisions.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void An_encrypted_documents_revisions_need_no_key()
+    {
+        var file = new Revisions();
+        file.Raw("9 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>\nendobj\n");
+        file.Table("/Size 10 /Root 1 0 R /Encrypt 9 0 R /ID [<01> <01>]", rows: [(1, -1), (2, -1), (3, -1), (9, -1)]);
+
+        using var document = PdfDocument.Open(file.Bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+
+        document.IsEncrypted.Should().BeTrue();
+        document.GetRevisions().Revisions.Should().ContainSingle().Which.End.Should().Be(file.Bytes.Length);
+    }
+
+    [Fact]
+    public void Opening_records_where_a_cross_reference_streams_data_ends()
+    {
+        // Slice 1: what the chain read of each section is kept — its place, its kind, its trailer with its /Prev — and, for
+        // a stream, where its data ends, which the history searches past.
+        var file = new Revisions();
+        var first = file.Stream(5, "/Root 1 0 R");
+        var second = file.Stream(6, "/Root 1 0 R /Prev " + first);
+        var text = Encoding.Latin1.GetString(file.Bytes);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var sections = document.Reader.Structure.Sections;
+
+        sections.Select(section => section.Offset).Should().Equal(second, first);
+        sections.Select(section => section.DataEnd).Should().Equal(
+            text.LastIndexOf("\nendstream", StringComparison.Ordinal), text.IndexOf("\nendstream", StringComparison.Ordinal));
+        sections[0].Trailer!.GetRaw(PdfName.Prev).Should().Be(PdfInteger.Create(first));
+    }
+
+    [Fact]
+    public void A_relocated_stream_keeps_where_its_data_ends()
+    {
+        var file = new Revisions();
+        var stream = file.Stream(5, "/Root 1 0 R");
+        var table = file.Table($"/Size 6 /Root 1 0 R /Prev {stream + 4}", rows: []);
+        var text = Encoding.Latin1.GetString(file.Bytes);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var section = document.Reader.Structure.Sections[1];
+
+        section.WasRelocated.Should().BeTrue();
+        section.DataEnd.Should().Be(text.IndexOf("\nendstream", StringComparison.Ordinal));
+        var history = document.GetRevisions();
+        history.Revisions[0].Sections.Should().Equal(new PdfXRefSection(stream, PdfXRefSectionKind.Stream));
+        history.Revisions[0].End.Should().Be(table);
+    }
+
+    private static InvalidOperationException? Catch(Action action)
+    {
+        try
+        {
+            action();
+            return null;
+        }
+        catch (InvalidOperationException exception)
+        {
+            return exception;
+        }
+    }
+
+    /// <summary>A progress reporter that reports on the caller's thread, as <see cref="Progress{T}"/> does not.</summary>
+    private sealed class SynchronousProgress(Action<PdfProgress> report) : IProgress<PdfProgress>
+    {
+        public void Report(PdfProgress value) => report(value);
+    }
+
+    /// <summary>
+    /// Writes a file of revisions by hand: the catalog, the page tree and the page as objects 1 to 3, then sections whose tails
+    /// a test writes as it needs them. Offsets are counted from the header.
+    /// </summary>
+    private sealed class Revisions
+    {
+        private readonly StringBuilder _text = new();
+        private readonly Dictionary<int, long> _objects = [];
+        private readonly int _prefix;
+
+        public Revisions(string prefix = "", bool objects = true)
+        {
+            _prefix = prefix.Length;
+            _text.Append(prefix).Append("%PDF-1.7\n");
+
+            if (objects)
+            {
+                Raw(Objects);
+            }
+        }
+
+        public long Position => _text.Length - _prefix;
+
+        public byte[] Bytes => Encoding.Latin1.GetBytes(_text.ToString());
+
+        public void Raw(string text)
+        {
+            // The objects written so far are indexed where they are, for the tables that index them.
+            var at = Position;
+            _text.Append(text);
+            var position = 0;
+
+            while ((position = text.IndexOf(" 0 obj", position, StringComparison.Ordinal)) > 0)
+            {
+                var start = text.LastIndexOf('\n', position - 1) + 1;
+                _objects[int.Parse(text.AsSpan(start, position - start), CultureInfo.InvariantCulture)] = at + start;
+                position++;
+            }
+        }
+
+        public void Patch(string placeholder, string value) => _text.Replace(placeholder, value);
+
+        /// <summary>
+        /// Writes a classic table — of the objects written so far, or of <paramref name="rows"/>, an offset of −1 standing for
+        /// where the object was written —, its trailer, and <paramref name="tail"/>, <c>{at}</c> standing for its offset.
+        /// </summary>
+        public long Table(string trailer, (int Number, long Offset)[]? rows = null, string tail = "startxref\n{at}\n%%EOF\n", string? subsections = null)
+        {
+            var at = Position;
+            var text = new StringBuilder("xref\n");
+
+            if (subsections is not null)
+            {
+                text.Append(subsections);
+            }
+            else
+            {
+                text.Append("0 1\n0000000000 65535 f \n");
+
+                foreach (var (number, offset) in rows ?? [.. _objects.Select(pair => (pair.Key, pair.Value))])
+                {
+                    text.Append(CultureInfo.InvariantCulture, $"{number} 1\n{(offset < 0 ? _objects[number] : offset):D10} 00000 n \n");
+                }
+            }
+
+            text.Append("trailer\n<< ").Append(trailer).Append(" >>\n").Append(tail.Replace("{at}", at.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+            _text.Append(text);
+            return at;
+        }
+
+        /// <summary>
+        /// Writes cross-reference stream <paramref name="number"/> indexing the objects written so far and itself, its
+        /// dictionary holding <paramref name="entries"/>, its rows followed by <paramref name="junk"/> in its data, and <paramref name="tail"/>.
+        /// </summary>
+        public long Stream(int number, string entries, string tail = "startxref\n{at}\n%%EOF\n", string junk = "")
+        {
+            var at = Position;
+            _objects[number] = at;
+            var data = new StringBuilder();
+
+            for (var row = 0; row <= number; row++)
+            {
+                var offset = Math.Max(_objects.GetValueOrDefault(row, -1), 0);
+                data.Append((char)(_objects.ContainsKey(row) ? 1 : 0)).Append((char)((offset >> 8) & 0xFF)).Append((char)(offset & 0xFF));
+            }
+
+            var size = data.Length / 3;
+
+            // The junk follows the rows, inside the data the stream's /Length gives.
+            data.Append(junk);
+            _text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n<< /Type /XRef /W [1 2 0] /Size {size} {entries} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\n");
+            _text.Append(tail.Replace("{at}", at.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+            return at;
+        }
+    }
+}

@@ -797,4 +797,22 @@ public static class PdfDiagnosticCodes
     /// what broke it. A conformance loss, reported once for each cause.
     /// </summary>
     public const string WriteConformanceLost = "write.conformance-lost";
+    /// <summary>
+    /// A revision's end could not be found (<see cref="Documents.PdfDocument.GetRevisions"/>): no <c>%%EOF</c> marker follows
+    /// its last-written cross-reference section within the bytes read after it — its trailer, or a cross-reference stream's
+    /// data, then at most the <c>endstream</c> and <c>endobj</c> keywords, a <c>startxref</c> and its offset, white space and
+    /// comments, in 1,024 bytes —, or something else stands between them. The revision's <see cref="Documents.PdfRevision.End"/>
+    /// is null, and whatever rests on it — a signature's coverage — is undecidable rather than guessed. Warning, placed where the
+    /// search started, reported once for each revision by the call that completes.
+    /// </summary>
+    public const string RevisionEndNotFound = "revision.end-not-found";
+
+    /// <summary>
+    /// Bytes lie past the newest revision's end (<see cref="Documents.PdfDocument.GetRevisions"/>): junk after the last
+    /// <c>%%EOF</c>, white space included, or an update the cross-reference chain does not reach. They belong to no revision,
+    /// and a signature that covers the newest revision covers it whole, not the whole file. The message gives how many,
+    /// <see cref="Documents.PdfRevisionHistory.TrailingBytes"/>. Information, placed at the first of them, reported once by the
+    /// call that completes.
+    /// </summary>
+    public const string RevisionTrailingBytes = "revision.trailing-bytes";
 }

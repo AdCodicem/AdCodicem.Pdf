@@ -41,6 +41,8 @@ namespace AdCodicem.Pdf.Diagnostics
         public const string ObjectStreamMemberMoved = "object-stream.member-moved";
         public const string ObjectStreamMemberStream = "object-stream.member-stream";
         public const string ObjectStreamUnreadable = "object-stream.unreadable";
+        public const string RevisionEndNotFound = "revision.end-not-found";
+        public const string RevisionTrailingBytes = "revision.trailing-bytes";
         public const string StreamKeywordWhiteSpace = "stream.keyword-whitespace";
         public const string StreamLengthInvalid = "stream.length-invalid";
         public const string StreamSelfReference = "stream.self-reference";
@@ -162,6 +164,7 @@ namespace AdCodicem.Pdf.Documents
         public void Dispose() { }
         public AdCodicem.Pdf.Objects.PdfObject GetObject(AdCodicem.Pdf.Objects.PdfObjectId id) { }
         public AdCodicem.Pdf.Objects.PdfObject GetObject(int number) { }
+        public AdCodicem.Pdf.Documents.PdfRevisionHistory GetRevisions(System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public void RemoveObject(AdCodicem.Pdf.Objects.PdfObjectId id) { }
         public AdCodicem.Pdf.Documents.PdfSaveResult Save(System.IO.Stream output, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public AdCodicem.Pdf.Documents.PdfSaveResult Save(string path, AdCodicem.Pdf.Documents.PdfSaveOptions? options = null, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
@@ -243,6 +246,20 @@ namespace AdCodicem.Pdf.Documents
         public bool ThrowOnLimit { get; init; }
         public static AdCodicem.Pdf.Documents.PdfReaderOptions Default { get; }
     }
+    public sealed class PdfRevision
+    {
+        public long? End { get; }
+        public int Index { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfXRefSection> Sections { get; }
+        public long? StartXRef { get; }
+        public AdCodicem.Pdf.Objects.PdfDictionary? Trailer { get; }
+    }
+    public sealed class PdfRevisionHistory
+    {
+        public bool IsReliable { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfRevision> Revisions { get; }
+        public long TrailingBytes { get; }
+    }
     public enum PdfSaveMode
     {
         FullRewrite = 0,
@@ -266,6 +283,20 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfSaveMode Mode { get; }
         public int ObjectsWritten { get; }
         public string Version { get; }
+    }
+    public readonly struct PdfXRefSection : System.IEquatable<AdCodicem.Pdf.Documents.PdfXRefSection>
+    {
+        public PdfXRefSection(long Offset, AdCodicem.Pdf.Documents.PdfXRefSectionKind Kind, long? StreamOffset = default) { }
+        public AdCodicem.Pdf.Documents.PdfXRefSectionKind Kind { get; init; }
+        public long Offset { get; init; }
+        public long? StreamOffset { get; init; }
+    }
+    public enum PdfXRefSectionKind
+    {
+        Table = 0,
+        Stream = 1,
+        HybridTable = 2,
+        Missing = 3,
     }
 }
 namespace AdCodicem.Pdf.IO
@@ -686,6 +717,13 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfSaveOptions.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfSaveOptions.op_Equality(AdCodicem.Pdf.Documents.PdfSaveOptions left, AdCodicem.Pdf.Documents.PdfSaveOptions right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfSaveOptions.op_Inequality(AdCodicem.Pdf.Documents.PdfSaveOptions left, AdCodicem.Pdf.Documents.PdfSaveOptions right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfXRefSection.Deconstruct(out System.Int64 Offset, out AdCodicem.Pdf.Documents.PdfXRefSectionKind Kind, out System.Nullable<System.Int64> StreamOffset) : System.Void
+// AdCodicem.Pdf.Documents.PdfXRefSection.Equals(AdCodicem.Pdf.Documents.PdfXRefSection other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfXRefSection.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfXRefSection.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfXRefSection.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfXRefSection.op_Equality(AdCodicem.Pdf.Documents.PdfXRefSection left, AdCodicem.Pdf.Documents.PdfXRefSection right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfXRefSection.op_Inequality(AdCodicem.Pdf.Documents.PdfXRefSection left, AdCodicem.Pdf.Documents.PdfXRefSection right) : System.Boolean
 // AdCodicem.Pdf.Objects.PdfObjectId.Deconstruct(out System.Int32 Number, out System.Int32 Generation) : System.Void
 // AdCodicem.Pdf.Objects.PdfObjectId.Equals(AdCodicem.Pdf.Objects.PdfObjectId other) : System.Boolean
 // AdCodicem.Pdf.Objects.PdfObjectId.Equals(System.Object obj) : System.Boolean
