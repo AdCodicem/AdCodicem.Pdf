@@ -43,6 +43,9 @@ public sealed class CorpusRevisionTests
         {
             // Each disagreement is a linearized pair: one revision of ours holds pyHanko's two.
             history.Revisions.Sum(revision => revision.Sections.Count).Should().Be(entry.Expect.Revisions!.Value);
+            history.Revisions.Should().OnlyContain(
+                revision => revision.Sections.Count == 1 || (revision.Sections.Count == 2 && revision.Sections[1].Offset > revision.Sections[0].Offset),
+                "only a linearized pair, its main section written past its first-page section, makes a revision of two sections");
         }
     }
 }

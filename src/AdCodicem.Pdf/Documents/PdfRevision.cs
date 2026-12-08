@@ -29,7 +29,8 @@ public sealed class PdfRevision
 
     /// <summary>
     /// Gets where the revision ends, a position in the file: just past the <c>%%EOF</c> marker that follows its last-written
-    /// section and the white space after it — its line end, and any blank lines or spaces a writer left —; or, where no marker
+    /// section and the white space after it — its line end, and any blank lines or spaces a writer left, as far as the
+    /// 1,024 bytes read past that section reach —; or, where no marker
     /// stands between, where another save's first bytes start — a section's <c>xref</c> keyword, an object's header —, as
     /// Word writes an update's table and then an empty one. Null when neither follows that section closely enough, which
     /// <see cref="Diagnostics.PdfDiagnosticCodes.RevisionEndNotFound"/> reports; and, unreported, when that section is

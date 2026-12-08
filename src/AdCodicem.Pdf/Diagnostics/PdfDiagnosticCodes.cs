@@ -810,7 +810,7 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// Bytes lie past the newest revision's end (<see cref="Documents.PdfDocument.GetRevisions"/>): junk after the last
-    /// <c>%%EOF</c>, white space included, or an update the cross-reference chain does not reach. They belong to no revision,
+    /// <c>%%EOF</c> and the white space that follows it within the bytes read for it, or an update the cross-reference chain does not reach. They belong to no revision,
     /// and a signature that covers the newest revision covers it whole, not the whole file. The message gives how many,
     /// <see cref="Documents.PdfRevisionHistory.TrailingBytes"/>. Information, placed at the first of them, reported once by the
     /// call that completes.
