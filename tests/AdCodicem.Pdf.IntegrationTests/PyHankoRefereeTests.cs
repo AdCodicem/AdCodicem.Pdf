@@ -44,7 +44,9 @@ public class PyHankoRefereeTests(PythonRefereeContainer referee, RefereeOutput o
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var before = await CoverageOrNullAsync(file);
-        Assert.SkipWhen(before is null, $"pyHanko cannot evaluate the signatures of {file}");
+        // A remote document the referee cannot read is one it cannot judge; a committed one it reads, as its pinned answers say.
+        Assert.SkipWhen(before is null && Corpus.Get(file).Origin == "remote", $"pyHanko cannot evaluate the signatures of {file}");
+        before.Should().NotBeNull($"pyHanko reads the signatures of {file}");
 
         var written = IncrementalOutput.Write(output, file, "pyhanko-update", out _);
         var after = await _pyHanko.CoverageAsync(written);

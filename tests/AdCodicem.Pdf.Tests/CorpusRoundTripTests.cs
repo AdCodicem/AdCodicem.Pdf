@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Tests;
@@ -165,6 +166,34 @@ public sealed partial class CorpusRoundTripTests
 
         reported.Should().HaveCount(signatures, $"each signature of {entry.Name} is reported once").And.OnlyHaveUniqueItems();
         output.Length.Should().Be(result.BytesWritten);
+    }
+
+    public static TheoryData<string> RemoteSigned => [.. Corpus.RemoteSigned];
+
+    [Theory]
+    [MemberData(nameof(RemoteSigned))]
+    public void A_full_rewrite_reports_each_signature_of_the_remote_documents(string file)
+    {
+        // No referee's count is pinned for a remote document: the signature dictionaries the file defines, each with a
+        // byte range of four integers, are counted instead.
+        var entry = Corpus.Get(file);
+        using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        var signatures = 0;
+
+        foreach (var number in original.ObjectNumbers)
+        {
+            if (original.GetObject(number) is PdfDictionary dictionary && dictionary.Get(PdfName.Get("ByteRange")) is PdfArray { Count: 4 } range
+                && range.All(item => item is PdfInteger))
+            {
+                signatures++;
+            }
+        }
+
+        var result = original.Save(Stream.Null, Invalidating);
+        var reported = result.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated).Select(diagnostic => diagnostic.Message).ToList();
+
+        signatures.Should().BeGreaterThan(0, $"{entry.Name} is signed");
+        reported.Should().HaveCount(signatures, $"each signature of {entry.Name} is reported once").And.OnlyHaveUniqueItems();
     }
 
     public static TheoryData<string> ClaimingPdfA =>
