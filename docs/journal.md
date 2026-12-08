@@ -17,14 +17,15 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Exit criteria** (`docs/milestones/M03.md`): the four left unticked are now ticked, each with its evidence:
   - no signature and no conformance claim broken in silence: ADR 60 as amended, the refusal and the insisted path, and
     veraPDF after a rewrite and after an update;
-  - the acceptance conditions pass on the corpus in CI and on `Remote corpus` run 228;
+  - the acceptance conditions pass on the corpus in CI and on `Remote corpus` run 229;
   - the unit test classes for each behavior;
   - the referees and their round trips ([#618], completed by [#669]).
-- **Evidence**: CI run 1976 and `Remote corpus` run 228, both green at `950be49`, the head of `main`.
-  - Run 228: 20,985 acceptance tests, 20,982 passed and 3 skipped (the [#47] laziness test twice, the private
+- **Evidence**: CI run 1986 and `Remote corpus` run 229, both green at `b4213f4`, the head of `main`.
+  - Run 229: 20,985 acceptance tests, 20,982 passed and 3 skipped (the [#47] laziness test twice, the private
     manifest); 8,104 referee checks, 7,949 passed and 155 skipped where the referee cannot judge the original.
-  - CI run 1976's unit job first hit its 30-minute timeout, then passed on its one re-run. [#691], under M23, sets the
-    timeout from the suite's measured length.
+  - Run 228 had given the same counts at `950be49`, but CI run 1976 there ran its unit job past the 30-minute timeout
+    twice, its one re-run included. [#691], filed under M23, was paid first, in [#692], which changed tests, so the
+    closing waited for a new remote run on its merge.
 - **Roadmap and features**:
   - M03 is `done`, in the roadmap and in its own file.
   - `streaming-writer`, `output-version`, `determinism` and `cancellation` are `available`, and the tables are
@@ -3715,5 +3716,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#689]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/689
 [#690]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/690
 [#691]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/691
+[#692]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/692
 [#693]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/693
 [#674]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/674

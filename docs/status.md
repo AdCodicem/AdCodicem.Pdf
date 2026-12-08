@@ -296,10 +296,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11; against `main`, the lexer and the rebuild's scan are as
   fast or faster, a comment now searched a vector at a time ([#491]).
 - **Closed before M02**: **M01 — Object model and tolerant reading**, on 2026-09-14.
-- **Tests**: for M03's closing, on `main` at `950be49`, `Remote corpus` run 228 with all 242 remote documents: 20,985
+- **Tests**: for M03's closing, on `main` at `b4213f4`, `Remote corpus` run 229 with all 242 remote documents: 20,985
   acceptance tests, 20,982 passed and 3 skipped — the laziness test on the two [#47] documents and the private manifest
   the runner lacks —, and 8,104 referee checks, 7,949 passed and 155 skipped where the referee cannot judge the original;
-  the acceptance step took 25 minutes and the referee step 37. For M02's closing, on `main` at `ded6a7d`, `Remote corpus`
+  the acceptance step took 12 minutes and the referee step 32, against 25 and 37 in run 228, before [#692]. For M02's closing, on `main` at `ded6a7d`, `Remote corpus`
   run 214 with all 242 remote documents: 15,985
   acceptance tests, 15,982 passed and 3 skipped — the laziness test on the two [#47] documents and the private manifest
   the runner lacks —, and 4,194 referee checks, 4,087 passed and 107 skipped where the referee cannot judge: 82
