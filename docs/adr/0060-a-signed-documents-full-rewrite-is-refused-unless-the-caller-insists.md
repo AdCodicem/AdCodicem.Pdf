@@ -35,7 +35,8 @@ whose signatures were broken already.
   own `/Parent` —, then the dictionaries
   of the catalog's `/Perms`, signed alike, that no field holds already, the document's MDP and usage rights; a signature
   dictionary named twice is counted once. A field
-  with no value, or a value whose `/ByteRange` is not four integers — a signing tool's placeholder —, signs nothing.
+  with no value, or a value whose `/ByteRange` is not four integers (since [#667], not an even count of four or more:
+  *Ranges of more pairs*) — a signing tool's placeholder —, signs nothing.
 - Where it finds one, it throws `PdfSignatureInvalidationException`, a `PdfException`, whose message counts them, names
   the first, and names `PdfSaveOptions.AllowInvalidatingSignatures`; nothing is written.
 - With `AllowInvalidatingSignatures`, false by default, the rewrite proceeds and reports each signature it breaks as

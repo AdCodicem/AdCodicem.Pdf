@@ -832,7 +832,9 @@ public sealed partial class PdfDocument : IDisposable
     /// <exception cref="PdfLimitExceededException">
     /// The first edit settled the index, rebuilding it, and reached one of <see cref="PdfReaderOptions.Limits"/>, and
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing is recorded, and the next edit settles the index again. Or
-    /// <paramref name="info"/> is added as a new object, which <see cref="AddObject"/> refused for one of the reader's limits.
+    /// <paramref name="info"/> is added as a new object, which <see cref="AddObject"/> refused for one of the reader's limits;
+    /// or, under <see cref="PdfReaderOptions.ThrowOnLimit"/>, reading the object <c>/Info</c> refers to, or the <c>/Type</c>,
+    /// <c>/Parent</c> or <c>/Kids</c> it gives, reached one of the limits.
     /// </exception>
     public void SetInfo(PdfDictionary? info)
     {

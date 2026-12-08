@@ -768,8 +768,9 @@ names, below.
   come to read the caller's object. The scan reads each object once through the reader, under its guards, depth bounds and
   cache — one of its walks, so that `MaxObjectStreamDecodePasses` bounds the object streams it decodes again —, walks its
   values from one pooled array that holds at most the containers of the object being read, follows no reference, and keeps
-  a number beside what any read keeps — the reader's bounded cache, a generation per object read, which the index bounds —:
-  memory follows the heaviest object, not the file. A compressed entry's object stream counts as named. A damaged object is read as far as the reader reads
+  beside what any read keeps — the reader's bounded cache, a generation per object read, which the index bounds — the
+  highest number and the numbers left out below (bounded by `MaxIndexEntries`): past those, memory follows the heaviest
+  object, not the file. A compressed entry's object stream counts as named. A damaged object is read as far as the reader reads
   it, with its diagnostics. An object `MaxObjectStreamDecodePasses` read as null for the scan's walk names numbers the scan
   cannot see: a scan so cut gives no number, whatever `ThrowOnLimit` says — `AddObject`, or an update that needs one,
   throws `PdfLimitExceededException` naming the limit, as a save refuses at a cut —, keeps nothing and reports nothing,
@@ -778,13 +779,17 @@ names, below.
   hostile `/Size 2147483647`, a `/Size` past it, a stray `2147483647 0 R`, or a dangling reference past a third of the
   length is left out and reported once (`object.number-past-index`), so that the edit API stays usable and the update's
   objects stay readable by qpdf. What is left out is kept number by number, sorted, 4 bytes each, up to `MaxIndexEntries`
-  of them, the least — gathered in a pooled array of twice that at most, sorted and rid of repeats whenever full —: new
+  of them, the least, about 32 MB at the default, held for the document's life — gathered in a pooled array of twice that
+  at most, which the shared pool keeps once returned, sorted and rid of repeats whenever full —: new
   numbers skip each, and the numbers between are given, so none lands on a number the file names and a hostile name does
   not spend the numbers above it ([#667]). Past `MaxIndexEntries` numbers left out — a file naming more numbers than its
-  index may hold —, new numbers skip from above the last kept to above the highest left out, which may leave none to give.
+  index may hold, which a valid file can do, dangling references being valid —, new numbers skip from above the last kept
+  to above the highest left out, which may leave none to give, the warning saying so: an internal bound drawn from the
+  `MaxIndexEntries` guard (ADR 34), which refuses no read and which raising the guard lifts. A free entry the index
+  defines at a huge number still raises where new numbers start ([#677]).
   A number defined in the file, or
   set by the caller, at 2,147,483,647 leaves none to give: `AddObject`, or an update that needs one, throws
-  `InvalidOperationException`, never wraps. The scan runs once per document, after the index is settled, and a save's
+  `InvalidOperationException`, never wraps. The scan runs once per document, unless cut, after the index is settled, and a save's
   monitor checks its token before each object. `/Size` stays one above the highest number defined. `DanglingNumberTests`,
   `NamedNumberBoundTests` and `DanglingNumberRefereeTests` hold it.
 - **No reference is renumbered, and none is written that names another object**: a reference built with no source, which
@@ -1219,3 +1224,4 @@ before it writes code.
 [#654]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/654
 [#662]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/662
 [#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
+[#677]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/677

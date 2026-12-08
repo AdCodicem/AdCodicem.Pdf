@@ -258,6 +258,11 @@ internal static class ReferencedNumbers
     /// <param name="ceiling">The highest number that counts (<see cref="Ceiling"/>).</param>
     /// <param name="kept">
     /// How many numbers left out are kept one by one, the least: the document's <see cref="PdfReaderLimits.MaxIndexEntries"/>.
+    /// An internal bound drawn from that guard, and no guard of its own (ADR 34): a valid file can name more numbers past the
+    /// window, dangling references being valid, but reaching it refuses no read and serves no object wrongly — it bounds
+    /// the memory kept, 4 bytes a number, and past it the numbers between the last kept and the highest left out are not
+    /// given, which the report of <see cref="PdfDiagnosticCodes.ObjectNumberPastIndex"/> says, naming the property that
+    /// lifts it.
     /// </param>
     private struct Count(long defined, long ceiling, int kept)
     {
