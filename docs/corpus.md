@@ -210,6 +210,41 @@ Five fields serve that rule:
   pin, then the member against the document's. `landingPage` gives the persistent identifier when there is
   one, such as a DOI.
 
+**Revisions and signatures: pyHanko's verdicts (M04).** `build_corpus.py` writes them for every committed entry
+(`--committed-only`, which rebuilds nothing) and every fetched remote one (`--remote`) by running pyHanko, pinned in
+`build/requirements.txt` at the version the integration referee pins — never our reader. None of it needs a trust
+anchor or any cryptography:
+
+- `revisions` — pyHanko's count (`XRefCache.total_revisions`), or `revisionsNotCounted`, the error pyHanko gives on a
+  file it cannot read.
+- `signatures` — every filled signature field pyHanko finds, in signing order: its `field`, its `kind` (approval,
+  certification, document time stamp — from the file), the `revision` it closes (`signed_revision`, counted from 0),
+  its `byteRange` as written, its `coverage` (`evaluate_signature_coverage()`), the `docMdp` and `fieldMdp` pyHanko
+  reads, and the `modificationLevel` of what follows (`evaluate_modifications()` under its default policy) —
+  `SUSPICIOUS`, with pyHanko's `modificationNote`, where it finds a change it cannot explain. A signature pyHanko cannot
+  parse keeps its field and revision with the reason it gives (`notEvaluated`); a level pyHanko cannot reach, its reason
+  (`notAnalyzed`). `signaturesNotListed` replaces the list where pyHanko cannot read the catalog — an encrypted file
+  whose password nobody recorded. Left out, the document holds none. Coverage, levels and permissions keep pyHanko's
+  own names (`ENTIRE_REVISION`, `FORM_FILLING`), so that what is asserted is what the referee said.
+- **The one exception: usage rights.** Neither pyHanko nor `pdfsig` reads `/Perms /UR3` or the legacy `/UR`, so their
+  entries say `"referee": "eof-positions"`: the coverage is decided as pyHanko decides it, the end of a revision taken
+  as its `%%EOF` and line end, from the file's own markers — as `file.eof-missing`'s expectation comes from the file's
+  last bytes —, the revision from pyHanko's index, and the level from pyHanko's difference analysis run from that
+  revision when later ones follow.
+- **A disagreement is recorded with its reason**, beside pyHanko's value, as `conformanceValid` records veraPDF's
+  verdict: `revisionsDisagreement` on the document, `disagreement` on a signature, each giving the library's number and
+  why. Both are computed by the script from pyHanko's sections and the file's `%%EOF` markers, for two reasons only:
+  pyHanko counts a linearized file's first-page section as a revision of its own, where the library, after ISO 32000-1
+  Annex F, counts it with the main section it names; and pyHanko counts every section, where sections no `%%EOF`
+  separates — Acrobat's and Word's hybrid updates, a table then an empty one naming the stream — were written by one
+  save and are one revision. `ExpectedRevisions` and `ExpectedRevision` in the test-side model give the library's
+  number either way.
+
+`derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
+the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
+"derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,
+scrubbed of its author by `build_word.ps1` from an output the corpus does not hold, is derived without one.
+
 ## Use-case categories
 
 The corpus is organized by what the document *is*, not by which feature it exercises, so that coverage

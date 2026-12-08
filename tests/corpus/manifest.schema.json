@@ -106,6 +106,9 @@
           "minLength": 1,
           "description": "Under what terms the document is used; for a remote one, why it is remote rather than vendored."
         },
+        "derivedFrom": {
+          "$ref": "#/$defs/derivation"
+        },
         "features": {
           "type": "array",
           "description": "What the document exercises, as short tags of printable ASCII; each tag once.",
@@ -206,6 +209,48 @@
                     "unsupported"
                   ]
                 }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "derived"
+              },
+              "builtBy": {
+                "const": "build_corpus.py"
+              }
+            },
+            "required": [
+              "origin",
+              "builtBy"
+            ]
+          },
+          "then": {
+            "required": [
+              "derivedFrom"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "derivedFrom"
+            ]
+          },
+          "then": {
+            "required": [
+              "origin",
+              "builtBy"
+            ],
+            "properties": {
+              "origin": {
+                "const": "derived"
+              },
+              "builtBy": {
+                "const": "build_corpus.py"
               }
             }
           }
@@ -449,6 +494,32 @@
           "type": "boolean",
           "description": "Whether veraPDF upholds the claimed level (M20)."
         },
+        "revisions": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number of revisions pyHanko counts (XRefCache.total_revisions), written by build_corpus.py (M04)."
+        },
+        "revisionsDisagreement": {
+          "$ref": "#/$defs/revisionsDisagreement"
+        },
+        "revisionsNotCounted": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why pyHanko counts no revision: the error it gives on the file, written by build_corpus.py in place of revisions."
+        },
+        "signatures": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Every signature pyHanko finds in a filled signature field, in signing order, then the usage-rights signatures of /Perms, which pyHanko does not enumerate; written by build_corpus.py (M04). Left out, none.",
+          "items": {
+            "$ref": "#/$defs/signature"
+          }
+        },
+        "signaturesNotListed": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why pyHanko cannot list the signatures: the error it gives reading the catalog, written by build_corpus.py in place of signatures."
+        },
         "unsupported": {
           "type": "string",
           "pattern": "^(M[0-9]+|#[0-9]+): \\S",
@@ -474,6 +545,9 @@
         ],
         "conformanceValid": [
           "claimsConformance"
+        ],
+        "revisionsDisagreement": [
+          "revisions"
         ]
       },
       "allOf": [
@@ -488,6 +562,45 @@
               "pages": {
                 "type": "null"
               }
+            }
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "revisions",
+              "revisionsNotCounted"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "signatures",
+              "signaturesNotListed"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "revisionsNotCounted"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "signatures"
+                  ]
+                },
+                {
+                  "required": [
+                    "signaturesNotListed"
+                  ]
+                }
+              ]
             }
           }
         }
@@ -689,6 +802,342 @@
           "type": "string",
           "pattern": "^(?!(.*/)?\\.\\.?(/|$))[^/\\\\\\u0000-\\u001F\\u007F]+(/[^/\\\\\\u0000-\\u001F\\u007F]+)*$(?!\\n)",
           "description": "The member's path inside the archive: relative, POSIX, with no control character and no empty, '.' or '..' segment."
+        }
+      }
+    },
+    "derivation": {
+      "type": "object",
+      "description": "The document a variant build_corpus.py derives comes from, and the transformation it applies, named as the function that does it. Required of every derived entry build_corpus.py writes, and of no other: a variant whose source is not in the corpus — the print driver's invoice, scrubbed of its author by build_word.ps1 — leaves it out.",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "transformation"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The source document's path under tests/corpus, itself an entry of the manifest.",
+          "pattern": "^(documents|vendor)/[a-z0-9._/-]+\\.pdf$(?!\\n)",
+          "not": {
+            "pattern": "(^|/)\\.{1,2}(/|$)|//"
+          }
+        },
+        "transformation": {
+          "type": "string",
+          "description": "The function of build_corpus.py that makes the variant from its source.",
+          "pattern": "^[a-z][a-z0-9_]*$(?!\\n)"
+        }
+      }
+    },
+    "revisionsDisagreement": {
+      "type": "object",
+      "description": "Where the library's count of revisions differs from pyHanko's, what it is and why, computed by build_corpus.py from pyHanko's sections and the file's %%EOF markers: a linearized file's first-page section and main section are one revision, and so are sections no %%EOF separates.",
+      "additionalProperties": false,
+      "required": [
+        "revisions",
+        "reason"
+      ],
+      "properties": {
+        "revisions": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The library's count."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why it differs from pyHanko's."
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "description": "One signature as pyHanko evaluates it, needing no trust anchor: its field, the revision it closes, its coverage and the modification level of what follows. Coverage, modification level and the DocMDP and FieldMDP permissions are written in pyHanko's own names.",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "kind",
+        "referee"
+      ],
+      "properties": {
+        "field": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "The signature field's fully qualified name; null for usage rights, which no field holds."
+        },
+        "kind": {
+          "enum": [
+            "approval",
+            "certification",
+            "document-timestamp",
+            "usage-rights"
+          ],
+          "description": "From the file: certification when /Perms /DocMDP names its value, document-timestamp when its /Type is /DocTimeStamp, usage-rights for /Perms /UR3 or /UR, approval otherwise."
+        },
+        "referee": {
+          "enum": [
+            "pyhanko",
+            "eof-positions"
+          ],
+          "description": "Who says what it covers: pyHanko, or, for usage rights, which pyHanko does not read, the file's own %%EOF positions."
+        },
+        "permsKey": {
+          "enum": [
+            "UR3",
+            "UR"
+          ],
+          "description": "The /Perms key of a usage-rights signature."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The revision it closes, counted from 0 as pyHanko counts them: signed_revision, the last revision that defines its value."
+        },
+        "byteRange": {
+          "type": "array",
+          "description": "Its /ByteRange as written, when every item is an integer.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "coverage": {
+          "enum": [
+            "UNCLEAR",
+            "CONTIGUOUS_BLOCK_FROM_START",
+            "ENTIRE_REVISION",
+            "ENTIRE_FILE"
+          ],
+          "description": "pyHanko's evaluate_signature_coverage(); for usage rights, the same decision taken from the file's %%EOF positions."
+        },
+        "docMdp": {
+          "enum": [
+            1,
+            2,
+            3
+          ],
+          "description": "The DocMDP permission pyHanko reads for it."
+        },
+        "fieldMdp": {
+          "$ref": "#/$defs/fieldLock"
+        },
+        "modificationLevel": {
+          "enum": [
+            "NONE",
+            "LTA_UPDATES",
+            "FORM_FILLING",
+            "ANNOTATIONS",
+            "OTHER",
+            "SUSPICIOUS"
+          ],
+          "description": "pyHanko's evaluate_modifications() under its default policy: the level of what follows, or SUSPICIOUS where it finds a modification it cannot explain."
+        },
+        "modificationNote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "pyHanko's message for a suspicious modification."
+        },
+        "notAnalyzed": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why pyHanko gives no modification level."
+        },
+        "notEvaluated": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why pyHanko evaluates nothing of the signature: the error it gives reading it, or a usage-rights signature with no byte range of integers."
+        },
+        "disagreement": {
+          "$ref": "#/$defs/signatureDisagreement"
+        }
+      },
+      "dependentRequired": {
+        "modificationNote": [
+          "modificationLevel"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "usage-rights"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "permsKey"
+            ],
+            "properties": {
+              "field": {
+                "type": "null"
+              },
+              "referee": {
+                "const": "eof-positions"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "revision"
+            ],
+            "not": {
+              "required": [
+                "permsKey"
+              ]
+            },
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "referee": {
+                "const": "pyhanko"
+              }
+            }
+          }
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "coverage"
+              ]
+            },
+            {
+              "required": [
+                "notEvaluated"
+              ]
+            }
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "modificationLevel",
+              "notAnalyzed"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "notEvaluated"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "modificationLevel"
+                  ]
+                },
+                {
+                  "required": [
+                    "notAnalyzed"
+                  ]
+                },
+                {
+                  "required": [
+                    "docMdp"
+                  ]
+                },
+                {
+                  "required": [
+                    "fieldMdp"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "coverage"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "modificationLevel"
+                ]
+              },
+              {
+                "required": [
+                  "notAnalyzed"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "modificationNote"
+            ]
+          },
+          "then": {
+            "properties": {
+              "modificationLevel": {
+                "const": "SUSPICIOUS"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "fieldLock": {
+      "type": "object",
+      "description": "The FieldMDP lock pyHanko reads for a signature, from its field's /Lock or its /Reference.",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "ALL",
+            "INCLUDE",
+            "EXCLUDE"
+          ],
+          "description": "Which fields the lock names."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The fields it includes or excludes."
+        }
+      }
+    },
+    "signatureDisagreement": {
+      "type": "object",
+      "description": "Where the library's index of the revision a signature closes differs from pyHanko's, what it is and why, for the reasons revisionsDisagreement gives.",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "reason"
+      ],
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The library's index."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why it differs from pyHanko's."
         }
       }
     }

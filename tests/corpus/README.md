@@ -59,13 +59,16 @@ converts the job, so the PDF is untouched. The Microsoft driver offers no such i
 overwrites its `/Author` token in place with a neutral value of the same length, so no offset moves, and
 records the file as derived. Any output that still names the account is deleted.
 
-**Refreshing the referee's verdict on committed documents only** — after adding a file under `vendor/` or
-`documents/` with its entry — needs nothing but qpdf, and is best run in the container the integration tests use, so the
-recorded verdict is that exact qpdf's:
+**Refreshing the referees' verdicts on committed documents only** — after adding a file under `vendor/` or
+`documents/` with its entry, or after a referee's pin moves — rebuilds nothing, and needs qpdf and the packages of
+`requirements.txt`, pyHanko among them, which writes each document's revisions and signatures (M04). It is best run
+in the container the integration tests use, so the recorded verdict is that exact qpdf's:
 
 ```bash
 docker run --rm -v "$PWD/tests/corpus:/corpus" alpine:3.21 \
-  sh -c "apk add --no-cache qpdf python3 >/dev/null && python3 /corpus/build/build_corpus.py --committed-only"
+  sh -c "apk add --no-cache qpdf python3 py3-pip >/dev/null \
+    && pip install --quiet --break-system-packages --only-binary=:all: -r /corpus/build/requirements.txt \
+    && python3 /corpus/build/build_corpus.py --committed-only"
 ```
 
 ## Adding a document
