@@ -19,12 +19,14 @@ namespace AdCodicem.Pdf.IntegrationTests;
 public partial class RewriteRefereeTests(RefereeContainer referee, RefereeOutput output)
 {
     public static TheoryData<string> RewritableDocuments =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.CatalogRecoverable)];
 
     [Theory]
     [MemberData(nameof(RewritableDocuments))]
     public async Task A_rewritten_document_reads_no_worse_than_its_original_and_its_structure_with_no_complaint(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(A_rewritten_document_reads_no_worse_than_its_original_and_its_structure_with_no_complaint)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var (written, result) = await RewriteAsync(file);

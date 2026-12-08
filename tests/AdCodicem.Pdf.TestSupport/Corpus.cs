@@ -211,11 +211,11 @@ public static class Corpus
 
     /// <summary>
     /// Gets the paths of the remote documents fetched for this run that hold a signature over a byte range — a feature
-    /// <c>signed-*</c> —, neither encrypted nor recorded as unsupported: what an incremental update must leave covered, on
-    /// the nightly job alone (ADR 32).
+    /// <c>signed-*</c> — and not encrypted: what an incremental update must leave covered, on the nightly job alone (ADR 32).
+    /// A document recorded as unsupported is among them; each test skips it only where its reason names that test.
     /// </summary>
     public static IReadOnlyList<string> RemoteSigned =>
-        PathsWhere(document => document.Origin == "remote" && !document.Expect.Encrypted && document.Expect.Unsupported is null
+        PathsWhere(document => document.Origin == "remote" && !document.Expect.Encrypted
             && document.Features.Any(feature => feature.StartsWith("signed-", StringComparison.Ordinal)));
 
     /// <summary>Returns the manifest entry for a relative path.</summary>

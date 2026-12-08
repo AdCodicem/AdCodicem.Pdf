@@ -15,12 +15,14 @@ namespace AdCodicem.Pdf.IntegrationTests;
 public partial class IncrementalRefereeTests(RefereeContainer referee, RefereeOutput output)
 {
     public static TheoryData<string> UpdatableDocuments =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted)];
 
     [Theory]
     [MemberData(nameof(UpdatableDocuments))]
     public async Task Qpdf_reports_nothing_on_an_update_it_did_not_report_on_the_original(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Qpdf_reports_nothing_on_an_update_it_did_not_report_on_the_original)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var written = IncrementalOutput.Write(output, file);
@@ -59,6 +61,8 @@ public partial class IncrementalRefereeTests(RefereeContainer referee, RefereeOu
     [MemberData(nameof(UpdatableDocuments))]
     public async Task Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Poppler_counts_the_pages_and_extracts_the_text_of_an_update_as_of_the_original)), $"{entry.Name}: {entry.Expect.Unsupported}");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var written = IncrementalOutput.Write(output, file, "poppler-update", out _);

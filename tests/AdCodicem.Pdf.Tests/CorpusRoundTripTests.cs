@@ -6,7 +6,7 @@ using AdCodicem.Pdf.Validation;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// Every committed document neither encrypted nor unsupported, rewritten in full and read back: sound, the same pages, the
+/// Every document not encrypted, rewritten in full and read back: sound, the same pages, the
 /// same object graph, and the same bytes from one save to the next (M03, slice 3) — with the cross-reference section
 /// <see cref="PdfCrossReferenceFormat.Auto"/> chooses and with the other, a stream with object streams or a table without
 /// (slice 4).
@@ -14,13 +14,14 @@ namespace AdCodicem.Pdf.Tests;
 public sealed partial class CorpusRoundTripTests
 {
     public static TheoryData<string> RewritableDocuments =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.CatalogRecoverable)];
 
     [Theory]
     [MemberData(nameof(RewritableDocuments))]
     public void Every_document_survives_a_full_rewrite_with_its_object_graph_intact(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Every_document_survives_a_full_rewrite_with_its_object_graph_intact)), $"{entry.Name}: {entry.Expect.Unsupported}");
         using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
 
         if (IsSigned(entry))
@@ -36,6 +37,7 @@ public sealed partial class CorpusRoundTripTests
     public void Every_document_survives_a_full_rewrite_in_the_format_auto_does_not_choose(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Every_document_survives_a_full_rewrite_in_the_format_auto_does_not_choose)), $"{entry.Name}: {entry.Expect.Unsupported}");
         using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
 
         AssertRoundTrip(entry, original, Other(original));
@@ -46,6 +48,7 @@ public sealed partial class CorpusRoundTripTests
     public void Rewriting_is_deterministic_and_a_fixed_point(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Rewriting_is_deterministic_and_a_fixed_point)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var options = CorpusReadingTests.OptionsFor(entry);
         PdfSaveOptions other;
 
@@ -68,15 +71,16 @@ public sealed partial class CorpusRoundTripTests
     }
 
     public static TheoryData<string> EncryptedDocuments =>
-        [.. Corpus.PathsWhere(document => document.Expect.Encrypted && document.Expect.Unsupported is null)];
+        [.. Corpus.PathsWhere(document => document.Expect.Encrypted)];
 
     [Theory]
     [MemberData(nameof(EncryptedDocuments))]
     public async Task Encrypted_documents_are_refused_until_m16(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Encrypted_documents_are_refused_until_m16)), $"{entry.Name}: {entry.Expect.Unsupported}");
         // Opened without decryption, which arrives in M16: every save, a full rewrite or an update, is refused, typed, before
         // a byte is written.
-        var entry = Corpus.Get(file);
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
         document.IsEncrypted.Should().BeTrue($"{entry.Name} is encrypted");
 
@@ -85,16 +89,17 @@ public sealed partial class CorpusRoundTripTests
     }
 
     public static TheoryData<string> DocumentsWithoutCatalog =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && !document.Expect.CatalogRecoverable)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && !document.Expect.CatalogRecoverable)];
 
     [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(DocumentsWithoutCatalog))]
     public async Task Documents_whose_catalog_no_reader_recovers_are_refused(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Documents_whose_catalog_no_reader_recovers_are_refused)), $"{entry.Name}: {entry.Expect.Unsupported}");
         // A file written without a catalog opens in no reader: every full rewrite is refused, typed, before a byte is
         // written. An update, which writes the file's bytes as they are, is not refused (#654 keeps it out of the update's
         // theory).
-        var entry = Corpus.Get(file);
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
         document.Catalog.Should().BeNull($"{entry.Name} has no catalog a reader recovers");
 
@@ -174,9 +179,10 @@ public sealed partial class CorpusRoundTripTests
     [MemberData(nameof(RemoteSigned))]
     public void A_full_rewrite_reports_each_signature_of_the_remote_documents(string file)
     {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(A_full_rewrite_reports_each_signature_of_the_remote_documents)), $"{entry.Name}: {entry.Expect.Unsupported}");
         // No referee's count is pinned for a remote document: the signature dictionaries the file defines, each with a
         // byte range of four integers, are counted instead.
-        var entry = Corpus.Get(file);
         using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
         var signatures = 0;
 
@@ -197,13 +203,14 @@ public sealed partial class CorpusRoundTripTests
     }
 
     public static TheoryData<string> ClaimingPdfA =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null && document.Expect.CatalogRecoverable && document.Expect.ClaimsConformance?.StartsWith("PDF/A-", StringComparison.Ordinal) == true)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.CatalogRecoverable && document.Expect.ClaimsConformance?.StartsWith("PDF/A-", StringComparison.Ordinal) == true)];
 
     [Theory]
     [MemberData(nameof(ClaimingPdfA))]
     public void A_pdf_a_1_document_is_written_with_a_table_and_no_object_stream_and_its_claim_read_as_veraPDF_reads_it(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(A_pdf_a_1_document_is_written_with_a_table_and_no_object_stream_and_its_claim_read_as_veraPDF_reads_it)), $"{entry.Name}: {entry.Expect.Unsupported}");
         using var original = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
         var part = entry.Expect.ClaimsConformance![6] - '0';
 

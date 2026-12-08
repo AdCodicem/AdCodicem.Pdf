@@ -11,7 +11,7 @@ using AdCodicem.Pdf.Validation;
 namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
-/// Every committed document neither encrypted nor unsupported, saved as an incremental update (M03, slice 6): an empty change
+/// Every document not encrypted, saved as an incremental update (M03, slice 6): an empty change
 /// set writes the file as it is, an edit leaves the file a byte-identical prefix of the output, which reopens without repair
 /// and reads the edit; the signed documents keep every signature over the bytes it covered; and the update shapes the
 /// acceptance conditions name get a section of their newest's kind, whose <c>/Prev</c> lands on it.
@@ -30,7 +30,7 @@ public sealed class CorpusIncrementalTests
     private static bool HasCatalogObject(PdfDocument document) => document.Catalog is not null;
 
     public static TheoryData<string> UpdatableDocuments =>
-        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && document.Expect.Unsupported is null)];
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted)];
 
     public static TheoryData<string> SignedDocuments =>
     [
@@ -63,6 +63,7 @@ public sealed class CorpusIncrementalTests
     public void An_update_leaves_the_original_bytes_untouched(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(An_update_leaves_the_original_bytes_untouched)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var input = Corpus.Read(file);
         using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
 
@@ -110,6 +111,7 @@ public sealed class CorpusIncrementalTests
     public void Existing_signatures_still_cover_their_byte_range(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Existing_signatures_still_cover_their_byte_range)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var input = Corpus.Read(file);
         using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
         var before = ByteRanges(document);
@@ -156,6 +158,7 @@ public sealed class CorpusIncrementalTests
     public void An_update_raised_to_2_0_carries_the_metadata_in_xmp(string file)
     {
         var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(An_update_raised_to_2_0_carries_the_metadata_in_xmp)), $"{entry.Name}: {entry.Expect.Unsupported}");
         var options = CorpusReadingTests.OptionsFor(entry);
         using var original = PdfDocument.Open(Corpus.Read(file), options);
         var output = new MemoryStream();
