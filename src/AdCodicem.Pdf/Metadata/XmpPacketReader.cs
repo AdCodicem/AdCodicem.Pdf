@@ -281,7 +281,7 @@ internal static class XmpPacketReader
 
         var start = OffsetOf(reader, lines) - 1;
         var depth = reader.Depth;
-        var form = ReadValue(reader, depth, out var value);
+        var form = ReadValue(reader, depth, out var value, out var languages, out var itemCount);
         var end = reader.NodeType == XmlNodeType.EndElement ? TagEnd(packet.Text, OffsetOf(reader, lines)) : TagEnd(packet.Text, start + 1);
 
         var readable = (info.Form, form) switch
@@ -292,6 +292,11 @@ internal static class XmpPacketReader
             _ => false,
         };
         packet.Record(info.Property, readable ? value : null, new XmpSpan(start, end));
+
+        if (readable && form == ReadForm.Container)
+        {
+            packet.RecordItems(info.Property, info.Form == XmpValueForm.LanguageAlternative ? languages : null, itemCount);
+        }
     }
 
     /// <summary>Reads past the element the reader stands on, through its end tag: the reader is left on that end tag.</summary>
@@ -319,11 +324,14 @@ internal static class XmpPacketReader
     /// <summary>
     /// Reads the content of the element at <paramref name="depth"/> through its end tag — or not at all when it is empty —,
     /// giving its text, or its container's value: the <c>x-default</c> item of an <c>rdf:Alt</c> or else its first, the
-    /// items of an <c>rdf:Seq</c> or <c>rdf:Bag</c> joined by <c>"; "</c>.
+    /// items of an <c>rdf:Seq</c> or <c>rdf:Bag</c> joined by <c>"; "</c> —, with an <c>rdf:Alt</c>'s items in other languages
+    /// than <c>x-default</c> in <paramref name="languages"/>, in their order, and the container's count of items.
     /// </summary>
-    private static ReadForm ReadValue(XmlReader reader, int depth, out string? value)
+    private static ReadForm ReadValue(XmlReader reader, int depth, out string? value, out List<XmpLanguageItem>? languages, out int itemCount)
     {
         value = null;
+        languages = null;
+        itemCount = 0;
 
         if (reader.IsEmptyElement)
         {
@@ -359,12 +367,12 @@ internal static class XmpPacketReader
 
                     if (reader.IsEmptyElement)
                     {
-                        AddItem(items, string.Empty, itemLanguage, ref defaultItem);
+                        AddItem(items, string.Empty, itemLanguage, ref defaultItem, ref languages);
                     }
 
                     break;
                 case XmlNodeType.EndElement when level == 2:
-                    AddItem(items, item.ToString(), itemLanguage, ref defaultItem);
+                    AddItem(items, item.ToString(), itemLanguage, ref defaultItem, ref languages);
                     break;
                 case XmlNodeType.EndElement:
                     break;
@@ -397,16 +405,23 @@ internal static class XmpPacketReader
         }
 
         value = container == "Alt" ? defaultItem ?? (items.Count > 0 ? items[0] : string.Empty) : string.Join("; ", items);
+        languages = container == "Alt" ? languages : null;
+        itemCount = items.Count;
         return ReadForm.Container;
     }
 
-    private static void AddItem(List<string> items, string text, string? language, ref string? defaultItem)
+    private static void AddItem(List<string> items, string text, string? language, ref string? defaultItem, ref List<XmpLanguageItem>? languages)
     {
         items.Add(text);
 
-        if (defaultItem is null && language == "x-default")
+        if (language == "x-default")
         {
-            defaultItem = text;
+            // The first x-default item is the value; another is a repeat of it, which an edit of the value replaces too.
+            defaultItem ??= text;
+        }
+        else
+        {
+            (languages ??= []).Add(new XmpLanguageItem(language ?? string.Empty, text));
         }
     }
 

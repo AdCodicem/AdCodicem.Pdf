@@ -48,7 +48,7 @@ internal static class XmpPacketWriter
         _ = text.Append("<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n")
             .Append("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n")
             .Append("  <rdf:RDF xmlns:rdf=\"").Append(XmpPropertyInfo.Rdf).Append("\">\n");
-        AppendDescription(text, string.Empty, values, "    ", "    ", string.Empty, declareRdf: false);
+        AppendDescription(text, string.Empty, values, null, "    ", "    ", string.Empty, declareRdf: false);
         _ = text.Append("  </rdf:RDF>\n</x:xmpmeta>\n");
 
         // The padding: lines of 63 spaces and a line feed, 2,048 bytes in all.
@@ -97,7 +97,7 @@ internal static class XmpPacketWriter
             }
 
             var lineIndent = source[lineStart..packet.InsertAt];
-            AppendDescription(text, packet.About, values, "  ", lineIndent + "  ", lineIndent, declareRdf: true);
+            AppendDescription(text, packet.About, values, packet, "  ", lineIndent + "  ", lineIndent, declareRdf: true);
         }
 
         _ = text.Append(source, packet.InsertAt, source.Length - packet.InsertAt);
@@ -118,10 +118,18 @@ internal static class XmpPacketWriter
 
     /// <summary>
     /// Appends a description: <paramref name="open"/> before its start tag, each property on a line of its own indented
-    /// past <paramref name="indent"/>, its end tag after <paramref name="indent"/>, then a line feed and <paramref name="close"/>.
+    /// past <paramref name="indent"/>, its end tag after <paramref name="indent"/>, then a line feed and <paramref name="close"/>;
+    /// an array keeping what <paramref name="source"/>, the packet edited, read of its items (<see cref="Edit"/>).
     /// </summary>
     private static void AppendDescription(
-        StringBuilder text, string about, IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> values, string open, string indent, string close, bool declareRdf)
+        StringBuilder text,
+        string about,
+        IReadOnlyList<KeyValuePair<XmpPropertyInfo, string>> values,
+        XmpPacket? source,
+        string open,
+        string indent,
+        string close,
+        bool declareRdf)
     {
         _ = text.Append(open).Append("<rdf:Description rdf:about=\"");
         AppendEscaped(text, about, attribute: true);
@@ -155,12 +163,46 @@ internal static class XmpPacketWriter
                 case XmpValueForm.LanguageAlternative:
                     _ = text.Append("<rdf:Alt><rdf:li xml:lang=\"x-default\">");
                     AppendEscaped(text, value, attribute: false);
-                    _ = text.Append("</rdf:li></rdf:Alt>");
+                    _ = text.Append("</rdf:li>");
+
+                    foreach (var (language, item) in source?.OtherLanguagesOf(info.Property) ?? [])
+                    {
+                        _ = text.Append("<rdf:li");
+
+                        if (language.Length > 0)
+                        {
+                            _ = text.Append(" xml:lang=\"");
+                            AppendEscaped(text, language, attribute: true);
+                            _ = text.Append('"');
+                        }
+
+                        _ = text.Append('>');
+                        AppendEscaped(text, item, attribute: false);
+                        _ = text.Append("</rdf:li>");
+                    }
+
+                    _ = text.Append("</rdf:Alt>");
                     break;
                 case XmpValueForm.OrderedArray:
-                    _ = text.Append("<rdf:Seq><rdf:li>");
-                    AppendEscaped(text, value, attribute: false);
-                    _ = text.Append("</rdf:li></rdf:Seq>");
+                    _ = text.Append("<rdf:Seq>");
+
+                    if (source?.ItemCountOf(info.Property) > 1)
+                    {
+                        foreach (var item in value.Split("; "))
+                        {
+                            _ = text.Append("<rdf:li>");
+                            AppendEscaped(text, item, attribute: false);
+                            _ = text.Append("</rdf:li>");
+                        }
+                    }
+                    else
+                    {
+                        _ = text.Append("<rdf:li>");
+                        AppendEscaped(text, value, attribute: false);
+                        _ = text.Append("</rdf:li>");
+                    }
+
+                    _ = text.Append("</rdf:Seq>");
                     break;
                 default:
                     AppendEscaped(text, value, attribute: false);

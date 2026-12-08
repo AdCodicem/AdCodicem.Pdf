@@ -743,8 +743,9 @@ public static class PdfDiagnosticCodes
     /// <c>/Author</c>, <c>/Subject</c>, <c>/Keywords</c>, <c>/Creator</c>, <c>/Producer</c>, <c>/Trapped</c> — into the
     /// catalog's XMP metadata, giving the packet those it lacked, and removed them from <c>/Info</c>; a dictionary left with
     /// nothing is not written. The two dates stay, the packet given those it lacked. Custom keys stay. The message names the
-    /// entries moved; apart, those that held an empty text, which carries nothing, and those whose value a packet property
-    /// the caller changed superseded. Information, reported once a save for each kind.
+    /// entries moved; apart, those that held an empty text, which carries nothing, and those whose value the packet's,
+    /// another, superseded — a value the caller changed in the packet, or one the packet held that wins. Information,
+    /// reported once a save for each kind.
     /// </summary>
     public const string WriteMetadataMovedToXmp = "write.metadata-moved-to-xmp";
 
@@ -766,7 +767,8 @@ public static class PdfDiagnosticCodes
     /// <c>/Info</c> keeps its entries; or an entry holds no value of its kind — a title that is no string, a date that is
     /// none —, or text XML cannot hold, and stays where it is; or an incremental update would add a packet that the catalog
     /// must be written again to name, and the trailer's <c>/Root</c> names no catalog object, so neither form is brought in
-    /// step. Warning, reported once a save.
+    /// step. Warning, reported once a save. A guard the packet's decoding reaches is reported beside it, under its own
+    /// <c>limit.*</c> code, which names the <see cref="Documents.PdfReaderLimits"/> property that lifts it.
     /// </summary>
     public const string WriteMetadataNotMoved = "write.metadata-not-moved";
 
