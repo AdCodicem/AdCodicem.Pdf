@@ -415,6 +415,57 @@ public sealed class NamedNumberBoundTests
     public void The_window_is_the_tighter_of_the_limit_above_the_highest_defined_and_a_third_of_the_length(long defined, int limit, long length, long ceiling) =>
         ReferencedNumbers.Ceiling(defined, limit, length).Should().Be(ceiling);
 
+    [Fact]
+    public void The_highest_int_named_once_the_room_compacts_to_one_number_is_still_kept()
+    {
+        // Sixteen copies of 2147483646 fill the room, which keeps one once rid of repeats; 2147483647, met then, is kept too:
+        // nothing was dropped yet, and new numbers skip both, leaving none.
+        var names = string.Concat(Enumerable.Repeat("2147483646 0 R ", 16)) + "2147483647 0 R";
+        using var document = PdfDocument.Open(Small(extra: $"[{names}]"));
+        document.SetObject(new PdfObjectId(int.MaxValue - 2), PdfNull.Instance);
+
+        FluentActions.Invoking(() => document.AddObject(PdfNull.Instance)).Should().Throw<InvalidOperationException>(
+            "the two numbers above the caller's are both named");
+    }
+
+    [Fact]
+    public void Many_distinct_numbers_left_out_are_gathered_in_about_linear_time()
+    {
+        // A hundred thousand distinct numbers past the window: gathered, sorted once each time the room fills and then grown,
+        // they take milliseconds; sorted at every number, they would take minutes.
+        var names = string.Join(' ', Enumerable.Range(1_000_000, 100_000).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
+        using var document = PdfDocument.Open(Small(extra: $"[{names}]"));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(6);
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void A_number_left_out_named_again_and_again_takes_one_place_whatever_the_count()
+    {
+        // A million references to one number past the window: rid of repeats each time the room fills, it holds a few
+        // numbers, not one place a reference. What the scan allocates beyond reading the object is a few kilobytes.
+        var names = string.Concat(Enumerable.Repeat("100000000 0 R ", 1_000_000));
+        var file = Small(extra: $"[{names}]");
+        long read;
+
+        using (var reading = PdfDocument.Open(file))
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            _ = reading.GetObject(5);
+            read = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        using var document = PdfDocument.Open(file);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+
+        document.AddObject(PdfNull.Instance).Id.Number.Should().Be(6);
+
+        (GC.GetAllocatedBytesForCurrentThread() - start - read).Should().BeLessThan(2_000_000, "the numbers left out are kept once each");
+    }
+
     private static void NoteInCatalog(PdfDocument document)
     {
         var catalog = ((PdfDictionary)document.GetObject(1)).Clone();

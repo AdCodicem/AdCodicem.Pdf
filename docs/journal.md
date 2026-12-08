@@ -30,8 +30,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   object; fixed by counting a name only, held on two of them. Round 2 over the fix: no blocker, no major. Minors that
   would change behavior filed under M23: [#676] (the shape rule, not reachability) and [#677] (a free entry defined at a
   huge number still exhausts `AddObject`). Texts fixed in the final pass.
-- **Mutation** (ADR 53): 59 mutants over the defenses; 39 killed, 2 stillborn, 6 killed by four tests added for them, 12
-  equivalent, each checked by a second agent.
+- **Mutation** (ADR 53): 59 mutants over the defenses; 39 killed, 2 stillborn, 18 survivors. Nine are killed by seven
+  tests added for them, and nine are equivalent. The second agent found that three of the first agent's twelve
+  equivalents were not: sorting at every number (time), growing past repeats (memory), and `>=` dropping 2147483647.
 - **Proved.** `NamedNumberBoundTests`, `ChangeSetTests`, `SaveTests`; the unit suite green, 15,377 tests.
 
 ## 2026-12-08 — The metadata planner's review findings ([#668])
