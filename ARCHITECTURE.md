@@ -63,7 +63,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 | `preview.yml` | Publishes a preview to nuget.org weekly, when a package input changed, tags it `preview/<version>` with a GitHub prerelease carrying its notes, then redeploys the site | Its publish job alone, in the `nuget` environment, gets a one-hour nuget.org key by trusted publishing; its prerelease job alone, after the push, gets the workflow's token with `contents: write`, and runs only `gh` |
 | `release.yml` | Publishes a stable release when the maintainer dispatches it and approves it | Its release job, in `nuget-stable`, after approval: the release App's token and a one-hour nuget.org key |
 | `docs.yml` | Builds and deploys the documentation site, called by the two above | The `github-pages` environment |
-| `scorecards.yml`, `fuzz.yml`, `remote-corpus.yml`, `benchmarks*.yml`, `tracking.yml`, `stale.yml` | Measure the supply chain, fuzz the reader, test the remote corpus, run benchmarks, mirror the roadmap's milestones and labels and, on every issue a collaborator opens or edits, bring GitHub's dependencies between issues in line with the bodies' `Blocked by` and `Blocks` lines, mark stale issues and pull requests | No permission at the top (`scorecards.yml`: `read-all`), apart from those each job names; `tracking.yml`'s jobs `issues: write` |
+| `scorecards.yml`, `fuzz.yml`, `remote-corpus.yml`, `benchmarks*.yml`, `tracking.yml`, `stale.yml` | Measure the supply chain, fuzz the reader, test the remote corpus and, on a dispatch that asks for it, record the referees' verdicts on it, run benchmarks, mirror the roadmap's milestones and labels and, on every issue a collaborator opens or edits, bring GitHub's dependencies between issues in line with the bodies' `Blocked by` and `Blocks` lines, mark stale issues and pull requests | No permission at the top (`scorecards.yml`: `read-all`), apart from those each job names; `tracking.yml`'s jobs `issues: write` |
 | The release GitHub App | Commits the changelog and the frozen documentation, tags the release, drafts the GitHub Release | On the `main` ruleset's bypass list |
 | The Renovate GitHub App, self-hosted | Opens dependency updates and merges the non-major ones once the checks pass | Exempt from `main-human-gates`; meets the `main` ruleset |
 | The Codecov GitHub App | Reports coverage on pull requests, as `codecov[bot]` | Its installation on this repository |
@@ -87,7 +87,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   documentation site.
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
-  tests' referees, Docker Hub (the `alpine` and `verapdf/cli` images), Alpine's package mirrors and PyPI.
+  tests' referees and for the remote corpus's referee verdicts `remote-corpus.yml` records on demand, Docker Hub (the
+  `alpine` and `verapdf/cli` images), Alpine's package mirrors and PyPI.
 
 ## Related repositories
 
@@ -127,6 +128,12 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt` pins, as built wheels from PyPI; veraPDF (GPL-3.0 or
   MPL-2.0) in the consortium's `verapdf/cli` image, pinned by digest. Renovate updates the requirements file, and the
   image's tag and digest through a regex manager that `RenovateTests` holds to each place they are written.
+- **The corpus build** (`tests/corpus/build/build_corpus.py`), run by a maintainer or by `remote-corpus.yml`'s
+  `referee-verdicts` job in `alpine:3.21`, is never linked, packed or distributed: its producers and referees —
+  ReportLab (BSD-3-Clause), pikepdf, Pillow and pyHanko with the packages they share with the integration referees,
+  charset-normalizer, tzlocal, oscrypto, asn1crypto and uritools (MIT) — at the exact versions
+  `tests/corpus/build/requirements.txt` pins, every one of them, as built wheels from PyPI; qpdf from Alpine's packages
+  or the maintainer's system.
 - **The release tooling and the documentation site** are npm packages pinned by `package-lock.json` and installed
   with `npm ci --ignore-scripts`. GitHub Actions are pinned by commit SHA.
 - **Updates come from Renovate**, self-hosted, configured in `renovate.json`: a version is proposed once it has been

@@ -31,6 +31,20 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Corpus**: `CorpusRevisionTests` holds the 158 local documents to pyHanko's count, the linearized 59 to the recorded
   disagreement.
 
+## 2026-12-08 — The remote verdicts from GitHub's runners, and schema tests that prove their rule ([#708], [#710])
+
+- **[#708]**: `Remote corpus` gains a `workflow_dispatch` input, *record-referee-verdicts*, and a job of its own that
+  holds no secret: it fetches the remote corpus, runs `build_corpus.py --remote` in `alpine:3.21` — the integration
+  referees' container — and keeps the manifest as an artifact. Run 48185627503 reached all 242 documents; only the seven
+  entries this sandbox could not fetch took new expectations, every other verdict agreeing with the committed one.
+- `tests/corpus/build/requirements.txt` now pins all 26 packages, installed without resolution; `--remote` exits 3 when
+  a document is missing, which the job tells from a failure; the OpenSSF evidence (`docs/security-assessment.md`,
+  `ARCHITECTURE.md`'s actors and dependency policy) says what the job reaches.
+- **[#710]**: `CorpusManifestSchemaTests.Problems` walks only the subschemas that refuse — no `if`, no `not`, no branch of
+  an `anyOf` or a `oneOf` that holds — and leaves out the keywords that only gather; one mistake gives one problem.
+- **Review** (ADR 54): round 1 found two majors — a branch of a holding `anyOf` still listed, and "pinned" claimed of a
+  file that pinned only the top level — fixed; round 2 none.
+
 ## 2026-12-08 — The signed twin and the crafted fixtures ([#701])
 
 - **Fourteen files** under `documents/signed/`, each a function of `build_corpus.py` named by its `derivedFrom`: the
