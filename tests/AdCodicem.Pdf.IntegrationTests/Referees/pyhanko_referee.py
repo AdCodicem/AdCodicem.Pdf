@@ -46,14 +46,15 @@ def signatures(path, password=""):
     import logging
 
     from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.crypt import AuthStatus
     from pyhanko.sign.fields import enumerate_sig_fields
     from pyhanko.sign.validation.pdf_embedded import EmbeddedPdfSignature
 
     logging.getLogger("pyhanko").setLevel(logging.CRITICAL)
     with open(path, "rb") as stream:
         reader = PdfFileReader(stream, strict=False)
-        if reader.encrypted:
-            reader.decrypt(password.encode("utf-8"))
+        if reader.encrypted and reader.decrypt(password.encode("utf-8")).status == AuthStatus.FAILED:
+            raise SystemExit(f"the password does not open {path}")
         found = []
         for name, _, field in enumerate_sig_fields(reader, filled_status=True):
             field = field.get_object()

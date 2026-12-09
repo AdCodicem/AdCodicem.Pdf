@@ -60,7 +60,9 @@ public class RevisionCopyQpdfTests(RefereeContainer referee, RefereeOutput outpu
                     // qpdf counts the pages of a copy it had to repair (exit 3), reading it otherwise than its own chain says.
                     if (counted is not 0)
                     {
-                        leftOut.Add($"{file}: qpdf repairs revision {copy.Index} to count its pages: {failed.Trim()}");
+                        leftOut.Add(counted == 3
+                            ? $"{file}: qpdf repairs revision {copy.Index} to count its pages: {failed.Trim()}"
+                            : $"{file}: qpdf cannot read revision {copy.Index} (exit {counted}): {failed.Trim()}");
                         continue;
                     }
 
