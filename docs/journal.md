@@ -23,7 +23,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Review**: three rounds. Round 1's major: the second search walked a dictionary many pages share once per page.
   Round 2's: a kept verdict reused for another revision's view where an indirect `/Filter` read otherwise. Round 3 found
   no blocker nor major; its minors — a verdict keyed on what each view read — fixed in the pull request.
-- **Mutation**: 21 mutants; 15 killed, 4 by tests written for them; 6 equivalent, checked by a second agent.
+- **Mutation**: 21 mutants; 15 killed, 5 by tests written for them; 6 equivalent, checked by a second agent.
 
 ## 2026-12-09 — M04 slice 8: the signature rules ([#703])
 
