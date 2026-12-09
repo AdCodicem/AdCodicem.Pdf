@@ -721,7 +721,11 @@ public class StreamRuleTests
 
         report.Findings.Should().BeEmpty();
         report.SkippedRuleIds.Should().Equal(
-            PdfValidationRuleIds.StreamDataLost, PdfValidationRuleIds.StreamDataMalformed, PdfValidationRuleIds.StreamCheckedInPart);
+            PdfValidationRuleIds.StreamDataLost,
+            PdfValidationRuleIds.StreamDataMalformed,
+            PdfValidationRuleIds.StreamCheckedInPart,
+            PdfValidationRuleIds.SignatureForbiddenChange,
+            PdfValidationRuleIds.SignatureUnexplainedChange);
         document.Diagnostics.Contains(PdfDiagnosticCodes.FilterChecksumMismatch).Should().BeFalse("no stream was decoded");
         ValidationProfile.Structural.ContentRuleIds.Should().Equal(report.SkippedRuleIds);
         PdfValidatorOptions.Default.IncludeContentRules.Should().BeTrue();

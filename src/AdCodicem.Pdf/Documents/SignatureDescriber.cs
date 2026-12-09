@@ -28,13 +28,26 @@ internal static class SignatureDescriber
     /// <param name="nodes">The nodes of the field tree entered.</param>
     public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions, out long nodes)
     {
-        var sink = new DescribingSink(document.Reader, revisions);
+        var sink = new DescribingSink(document.Reader, () => revisions);
         nodes = SignatureFinder.Search(document.Catalog, sink, document.Reader, document.Trailer.GetRaw(PdfName.Root) as PdfReference);
         return sink.Described;
     }
 
     /// <inheritdoc cref="Describe(PdfDocument, RevisionBoundaries, out long)"/>
     public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions) => Describe(document, revisions, out _);
+
+    /// <summary>
+    /// Describes the signatures as <see cref="Describe(PdfDocument, RevisionBoundaries, out long)"/> does, reading where the
+    /// revisions end only when a first signature is found: a validation of an unsigned document reads no history.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="revisions">Reads where each revision of its file ends; called once at most.</param>
+    public static List<PdfSignatureInfo> Describe(PdfDocument document, Func<RevisionBoundaries> revisions)
+    {
+        var sink = new DescribingSink(document.Reader, revisions);
+        SignatureFinder.Search(document.Catalog, sink, document.Reader, document.Trailer.GetRaw(PdfName.Root) as PdfReference);
+        return sink.Described;
+    }
 
     private static PdfSignatureInfo DescribeOne(
         PdfFileReader reader, FoundSignature signature, PdfDictionary dictionary, RevisionBoundaries revisions, SignaturePermissionReader permissions)
@@ -198,9 +211,10 @@ internal static class SignatureDescriber
     }
 
     /// <summary>The sink that describes each signature as it is found.</summary>
-    private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink
+    private sealed class DescribingSink(PdfFileReader reader, Func<RevisionBoundaries> revisions) : SignatureSink
     {
         private readonly SignaturePermissionReader _permissions = new(reader.IsEncrypted, reader.Guard);
+        private RevisionBoundaries? _revisions;
 
         public List<PdfSignatureInfo> Described { get; } = [];
 
@@ -209,7 +223,7 @@ internal static class SignatureDescriber
             if (signature.InField || signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights)
             {
                 reader.Monitor.Check();
-                Described.Add(DescribeOne(reader, signature, dictionary, revisions, _permissions));
+                Described.Add(DescribeOne(reader, signature, dictionary, _revisions ??= revisions(), _permissions));
             }
         }
     }

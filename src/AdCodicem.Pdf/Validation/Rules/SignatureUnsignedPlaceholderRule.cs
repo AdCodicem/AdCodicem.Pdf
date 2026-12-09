@@ -34,7 +34,7 @@ internal sealed class SignatureUnsignedPlaceholderRule : IValidationRule
                 context.Report(
                     this,
                     SignatureFindings.LocationOf(signature),
-                    $"{SignatureFindings.NameOf(signature)} is a placeholder — names or zeros in its /ByteRange, or a /Contents of zeros —: nothing is signed.",
+                    $"{SignatureFindings.NameOf(signature)} is a placeholder (names or zeros in its /ByteRange, or a /Contents of zeros): nothing is signed.",
                     null);
             }
         }

@@ -12,7 +12,8 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// DocMDP transform beside the certification <c>/Perms /DocMDP</c> names — two certifications, where a document has one at
 /// most (12.8.2.2); a certification whose terms cannot be read — no DocMDP transform, parameters that are no dictionary, a
 /// <c>/P</c> outside 1 to 3 —, read as the most restrictive level; a <c>/Perms /DocMDP</c> that names no field's signature
-/// (12.8.4.4); a field's <c>/Lock</c> that disagrees with its signature's FieldMDP reference
+/// (12.8.4.4), but in an encrypted document, whose fields may lie in object streams read only once decrypted; a field's
+/// <c>/Lock</c> that disagrees with its signature's FieldMDP reference
 /// (<see cref="PdfSignaturePermissions.LockDisagrees"/>), their union applying; and a certification that closes a later
 /// revision than an approval signature, where it shall be the first signature (12.8.2.2).
 /// </para>
@@ -33,6 +34,10 @@ internal sealed class SignaturePermissionsMalformedRule : IValidationRule
     public void Check(ValidationContext context)
     {
         var signatures = context.Signatures;
+
+        // An encrypted document's fields may lie in object streams, which are read only once decrypted (M16): a
+        // certification no field the reader could read holds may be held by one it could not.
+        var encrypted = context.Document.IsEncrypted;
         var firstApproval = int.MaxValue;
 
         foreach (var signature in signatures)
@@ -64,10 +69,10 @@ internal sealed class SignaturePermissionsMalformedRule : IValidationRule
 
             if (permissions.DocMdpMalformed)
             {
-                Report(context, signature, "declares terms that cannot be read — no DocMDP transform, parameters that are no dictionary, or a /P outside 1 to 3 —: they are read as the most restrictive, no change allowed");
+                Report(context, signature, "declares terms that cannot be read (no DocMDP transform, parameters that are no dictionary, or a /P outside 1 to 3): they are read as the most restrictive, no change allowed");
             }
 
-            if (!signature.InField)
+            if (!signature.InField && !encrypted)
             {
                 Report(context, signature, "is named by /Perms /DocMDP and held by no signature field (ISO 32000-2, 12.8.4.4)");
             }

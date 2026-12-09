@@ -123,9 +123,8 @@ public sealed partial class PdfDocument
             return listed;
         }
 
-        var revisions = GetRevisionBoundaries();
         var cuts = _reader.WalkCuts;
-        var found = SignatureDescriber.Describe(this, revisions, out _).AsReadOnly();
+        var found = SignatureDescriber.Describe(this, GetRevisionBoundaries).AsReadOnly();
 
         if (_reader.WalkCuts == cuts)
         {
