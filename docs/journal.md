@@ -31,6 +31,27 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   revision. `PdfsigRefereeTests` holds the ranges to `pdfsig`'s.
 - **Debt**: [#713] to [#717], [#723], all under M04.
 
+## 2026-12-09 — M04 slice 4: comparing revisions
+
+- **`PdfRevisionHistory.Compare(older, newer, progress, token)`** → `PdfRevisionDiff`: `Added`, `Changed`,
+  `RewrittenUnchanged`, `Freed` by identifier (the shape proposed to the orchestrating session), under the new stage
+  `PdfProgressStage.Comparing`. Both revisions open as their views, under the comparison's token and reporter; only the
+  numbers whose entries differ between the two indexes are read, then compared by the internal `PdfObjectComparer`:
+  direct content in depth with an explicit stack, references by identifier, streams by dictionary and encoded bytes,
+  then decoded bytes under the document's limits. Containers are compared by what they hold. An object the older view
+  does not index but whose bytes lie inside the older revision (Word's stream named only by the next revision) is not
+  added. A guard the views reach is recorded in the document's diagnostics.
+- **Proof**: `RevisionCompareTests` (57); on the corpus, PDFMaker's updates differ by their metadata alone,
+  Illustrator's last by a page's content stream, Word's empty update by nothing; the integration suite holds each
+  consecutive pair to a pikepdf script over the two copies (34 pairs agree locally, Word's hidden-object pairs and
+  repaired copies not judged).
+- **Review**: two rounds — round 1 kept a major (one object placed apart by two views that recover their indexes
+  differently, listed rewritten) and two blockers by the scale on hand-made valid files (a freed container listed, a
+  stream a guard cut vouched identical), all fixed; round 2 two minors (the views' checks not counted, a decoding guard
+  not reported), fixed.
+- **Mutation**: 99 mutants, 44 killed, 45 survivors killed by new tests but the equivalents (null entries the parser
+  never stores, singletons compared by reference, positions no two objects share).
+
 ## 2026-12-09 — M04 slice 3: opening and extracting a revision
 
 - **`PdfRevision.Open()`** gives the document as it was at the revision: a `PdfDocument` with a public `IsReadOnly`

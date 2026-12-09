@@ -100,4 +100,39 @@ internal sealed class RevisionFile
         _text.Append(tail.Replace("{at}", at.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
         return at;
     }
+
+    /// <summary>
+    /// Writes cross-reference stream <paramref name="number"/>, <c>/W [1 2 1]</c>, indexing the objects written so far, itself
+    /// and <paramref name="members"/> as held in object stream <paramref name="objectStream"/> in that order, its dictionary
+    /// holding <paramref name="entries"/>, and <paramref name="tail"/>.
+    /// </summary>
+    public long CompressedStream(int number, string entries, int objectStream, int[] members, string tail = "startxref\n{at}\n%%EOF\n")
+    {
+        var at = Position;
+        _objects[number] = at;
+        var size = Math.Max(number, members.Max()) + 1;
+        var data = new StringBuilder();
+
+        for (var row = 0; row < size; row++)
+        {
+            var member = Array.IndexOf(members, row);
+
+            if (member >= 0)
+            {
+                data.Append((char)2).Append((char)((objectStream >> 8) & 0xFF)).Append((char)(objectStream & 0xFF)).Append((char)member);
+            }
+            else if (_objects.TryGetValue(row, out var offset))
+            {
+                data.Append((char)1).Append((char)((offset >> 8) & 0xFF)).Append((char)(offset & 0xFF)).Append((char)0);
+            }
+            else
+            {
+                data.Append((char)0).Append((char)0).Append((char)0).Append((char)0);
+            }
+        }
+
+        _text.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n<< /Type /XRef /W [1 2 1] /Size {size} {entries} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\n");
+        _text.Append(tail.Replace("{at}", at.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        return at;
+    }
 }

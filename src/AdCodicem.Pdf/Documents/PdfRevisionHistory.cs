@@ -36,4 +36,60 @@ public sealed class PdfRevisionHistory
     /// when the newest revision's end is unknown (<see cref="PdfRevision.End"/>).
     /// </summary>
     public long TrailingBytes { get; }
+
+    /// <summary>Gives the objects that differ between two revisions of the history.</summary>
+    /// <param name="older">The earlier revision.</param>
+    /// <param name="newer">A later revision of the same history.</param>
+    /// <param name="progress">
+    /// Where the comparison reports its progress, under <see cref="PdfProgressStage.Comparing"/>, one unit an object number
+    /// whose entry differs between the two revisions' indexes; null for nowhere.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the comparison, checked before each object.</param>
+    /// <returns>The objects added, changed, rewritten unchanged and freed, computed anew by each call.</returns>
+    /// <remarks>
+    /// Both revisions are opened as their views (<see cref="PdfRevision.Open"/>), and only the objects whose entries differ
+    /// between their indexes are read and compared: memory follows those objects and the two indexes. A redefined object
+    /// is compared in depth, references by identifier, a stream by its dictionary and encoded bytes, and, where only those
+    /// bytes differ, by its decoded bytes under the document's limits; a stream whose data one of those limits cut is changed.
+    /// What the views report of their reading is their own and is not kept, but for a guard they reached, recorded in the
+    /// document's <see cref="PdfDocument.Diagnostics"/> under its own code.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="older"/> or <paramref name="newer"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="older"/> or <paramref name="newer"/> is no revision of this history, or <paramref name="older"/> does
+    /// not come before <paramref name="newer"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The end of either revision is unknown (<see cref="PdfRevision.End"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Reading or decoding an object reached one of the document's reader limits, and the document was opened to throw on one.
+    /// </exception>
+    /// <exception cref="Diagnostics.PdfFormatException">No PDF object could be found in either revision's bytes.</exception>
+    public PdfRevisionDiff Compare(
+        PdfRevision older, PdfRevision newer, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var monitor = new IO.OperationMonitor(progress, cancellationToken);
+        return CompareUnder(older, newer, ref monitor);
+    }
+
+    /// <summary>Compares as <see cref="Compare"/> does, under a monitor already made: the tests cancel at each of its checks in turn.</summary>
+    internal PdfRevisionDiff CompareUnder(PdfRevision older, PdfRevision newer, ref IO.OperationMonitor monitor)
+    {
+        ArgumentNullException.ThrowIfNull(older);
+        ArgumentNullException.ThrowIfNull(newer);
+
+        if (older.Index >= Revisions.Count || !ReferenceEquals(Revisions[older.Index], older) ||
+            newer.Index >= Revisions.Count || !ReferenceEquals(Revisions[newer.Index], newer))
+        {
+            throw new ArgumentException("Both revisions must be revisions of this history.", older.Index >= Revisions.Count || !ReferenceEquals(Revisions[older.Index], older) ? nameof(older) : nameof(newer));
+        }
+
+        if (older.Index >= newer.Index)
+        {
+            throw new ArgumentException($"Revision {older.Index} does not come before revision {newer.Index}.", nameof(older));
+        }
+
+        return IO.RevisionComparer.Compare(older, newer, ref monitor);
+    }
 }

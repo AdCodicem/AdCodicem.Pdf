@@ -27,11 +27,12 @@ public sealed partial class PdfDocument
     /// </summary>
     /// <param name="end">Where the revision ends.</param>
     /// <param name="startXRef">The offset its chain is read from, where its tail holds no <c>startxref</c>; −1 otherwise.</param>
-    internal PdfDocument OpenRevision(long end, long startXRef)
+    /// <param name="monitor">The token and reporter of the operation that opens it; the default for none.</param>
+    internal PdfDocument OpenRevision(long end, long startXRef, OperationMonitor monitor)
     {
         ThrowIfDisposed();
         var source = new RevisionSource(this, _reader.Source, end);
-        return Open(source, _options with { ThrowOnEncrypted = false }, ownsSource: false, default, startXRef, this);
+        return Open(source, _options with { ThrowOnEncrypted = false }, ownsSource: false, monitor, startXRef, this);
     }
 
     /// <summary>Copies the first <paramref name="end"/> bytes of the document's source to <paramref name="destination"/>.</summary>

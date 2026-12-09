@@ -31,4 +31,7 @@ public enum PdfProgressStage
     /// signatures, one unit a field walked —, their number unknown until the last.
     /// </summary>
     Enumerating,
+
+    /// <summary>Comparing two revisions of a document, one unit an object number whose entry differs between them, out of those.</summary>
+    Comparing,
 }
