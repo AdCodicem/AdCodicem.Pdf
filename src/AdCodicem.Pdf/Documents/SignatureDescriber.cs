@@ -76,10 +76,11 @@ internal static class SignatureDescriber
             _ => -1,
         };
 
-        // A newest definition placed in the file or in an object stream is that of an object written there.
+        // A newest definition placed in the file or in an object stream is that of an object written there; the revision a
+        // range ends with is one whose end is known.
         if (newest >= 0 && form == SignatureRangeForm.Integers
             && SignatureCoverage.RevisionEnding(ranges, reader.Source, revisions) is { } ending
-            && revisions.Ends[ending] is var end and >= 0 && newest >= end)
+            && newest >= revisions.Ends[ending])
         {
             revisit = new Revisit(written!.Id, signature.Path, ranges, legacy, ending);
             definitions.Want(written!.Id, ending);

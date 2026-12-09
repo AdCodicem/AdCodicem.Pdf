@@ -178,7 +178,7 @@ internal static class SignatureCoverage
 
     /// <summary>
     /// The revision a byte range of direct integers ends with, when it is well formed: the one <see cref="Decide"/> places it
-    /// against, its gaps aside; null otherwise.
+    /// against, its gaps aside, always one whose end is known; null otherwise.
     /// </summary>
     internal static int? RevisionEnding(ReadOnlySpan<long> ranges, PdfFileSource source, RevisionBoundaries revisions)
     {
