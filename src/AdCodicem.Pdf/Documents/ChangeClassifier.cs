@@ -235,7 +235,7 @@ internal sealed class ChangeClassifier
 
     /// <summary>
     /// Gives each change the permission it breaks: a metadata change is allowed under a certification only beside another
-    /// change a save makes — Acrobat touches <c>/Info</c> and the XMP with every save —, and breaks DocMDP alone.
+    /// change made after the signature, every revision after it judged together — Acrobat touches <c>/Info</c> and the XMP with every save —, and breaks DocMDP alone.
     /// </summary>
     private PdfSignatureChanges Judge(
         PdfSignatureInfo signature, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> found, ChangeRestrictions restrictions)

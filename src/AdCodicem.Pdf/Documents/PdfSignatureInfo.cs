@@ -10,7 +10,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// A description, never a verdict: it says what a signature <em>covers</em>, never whether it is <em>valid</em>. Whether the
 /// covered bytes were signed by a key, and whether that key is trusted, is a matter of cryptography, which the core leaves to
-/// <c>AdCodicem.Pdf.Signing</c> (ADR 41). It is computed once, when the signatures are listed, and reads nothing afterward.
+/// <c>AdCodicem.Pdf.Signing</c> (ADR 41). It is computed once, when the signatures are listed, and reads nothing afterward, but for
+/// <see cref="PdfSignaturePermissions.UsageRights"/>, the document's own dictionary.
 /// </para>
 /// <para>
 /// An encrypted document's text strings are ciphertext until they are decrypted: its <see cref="FieldName"/> and

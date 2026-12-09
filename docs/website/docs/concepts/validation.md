@@ -72,7 +72,9 @@ any PDF, whatever it claims to conform to, and lives in the core package, with t
 profile too, and comes with its own package, since what it checks only matters to documents that claim it.
 
 Some rules read content: the structural profile's `stream.data-lost`, `stream.data-malformed` and
-`stream.checked-in-part` decode every stream the trailer reaches, to say whether its filters decode it. They cost what
+`stream.checked-in-part` decode every stream the trailer reaches, to say whether its filters decode it, and
+`signature.forbidden-change`, `signature.unexplained-change` and `signature.checked-in-part` classify the changes after
+each signature, which may decode a stream a later revision rewrote. They cost what
 the streams decode to, rather than what the index holds, so they can be left out, and a report says which rules it
 skipped; what they decode across a document is bounded by a reader guard of its own
 ([ADR 57](/project/adr/content-rules-are-skippable-and-bounded-across-a-document)). Every other rule reads objects
@@ -128,11 +130,15 @@ the file, even when no rule would have reached the damage. No rule then reads pa
 after it, and a document gives the same report whatever you read before validating it — nothing, every object, or a
 previous validation.
 
-Five things change the report from one validation to the next. One is changing the document yourself: the validator
+Six things change the report from one validation to the next. One is changing the document yourself: the validator
 validates it as you changed it. Another is a document opened to throw on a limit ([`ThrowOnLimit`](reader-limits.md))
 whose rebuild before the first rule reaches one: the rebuild throws once, in the first validation, with the index
 whole; a later validation reads that index, and throws only where its rules read what the limit cut or left out, as
-any read under `ThrowOnLimit` does. The last three are files crafted for it, or the thread. In one, where a damaged
+any read under `ThrowOnLimit` does. A third is a call to `ClassifyChanges` before the validation: the changes it
+classified are kept, and the signature rules reuse them without spending
+[`MaxSignatureClassifications`](../reference/reader-limits.md) or `MaxContentCheckLength` on them, so the signatures
+those bounds leave unjudged — `signature.checked-in-part` — can differ
+([#741](https://github.com/AdCodicem/AdCodicem.Pdf/issues/741)). The last three are files crafted for it, or the thread. In one, where a damaged
 stream's data is taken to end can still depend on which stream was read first
 ([#138](https://github.com/AdCodicem/AdCodicem.Pdf/issues/138)). In another, one of the library's walks reaches
 [`MaxObjectStreamDecodePasses`](../reference/reader-limits.md), whose cut depends on what the reader kept before the

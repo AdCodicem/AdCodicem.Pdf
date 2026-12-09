@@ -51,8 +51,8 @@ benchmarks for each measure.
 | `Validating` | a validation | a rule | the rules the profile runs |
 | `Writing` | saving | an object written | unknown until the last is written |
 | `Copying` | saving, within `Writing`, for each stream whose data runs past a megabyte; then, for an incremental update, its copy of the original bytes | a byte of the stream's data, or of the file | the data's length, or the file's |
-| `Enumerating` | reading the revision history (`GetRevisions`) | a cross-reference section | unknown until the last is read |
-| `Comparing` | comparing two revisions (`PdfRevisionHistory.Compare`); classifying the changes after a signature (`ClassifyChanges`), which compares the signed revision with the newest, then classifies | an object number whose entry differs between the two revisions; then a change | those numbers; then the changes |
+| `Enumerating` | reading the revision history (`GetRevisions`), or the signatures (`GetSignatures`) — and so `ClassifyChanges` and a validation's signature rules, the first time either is read | a cross-reference section; a node of the field tree walked | unknown until the last is read |
+| `Comparing` | comparing two revisions (`PdfRevisionHistory.Compare`); classifying the changes after a signature (`ClassifyChanges`), which compares the signed revision with the newest, then classifies | an object number whose entry differs between the two revisions; then a change, the stage reported again from zero | those numbers; then the changes |
 
 A caller that switches on the stage keeps a default arm: later milestones add theirs.
 

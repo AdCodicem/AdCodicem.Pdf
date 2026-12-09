@@ -209,8 +209,8 @@ an update may have rewritten: the certification its catalog's `/Perms /DocMDP` n
   revision named them: renaming a locked field or a field above it, moving either under another, or taking either out of
   the form breaks it too.
 - A placeholder, a signature never made, declares nothing in force: neither its certification level nor its lock.
-- *Metadata* is allowed beside another change a save makes, since writers touch `/Info` and the XMP with every save; alone,
-  it breaks a certification.
+- *Metadata* is allowed beside another change made after the same signature — the revisions after it are judged
+  together —, since writers touch `/Info` and the XMP with every save; alone, it breaks a certification.
 - An approval signature with neither a certification before it nor a lock allows every change, as the specification
   says. Each *other* change after it is still listed: content a viewer shows and no signature covers.
 
