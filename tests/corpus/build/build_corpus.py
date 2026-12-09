@@ -1105,6 +1105,11 @@ REFEREE_LIMITS = {
     (SIGNED_PREFIX + "pyhanko-contract-signature-in-object-stream.pdf", "Signature1"):
         {"closesNone": True, "notAnalyzed": True,
          "reason": COVERAGE_UNJUDGED.format(coverage="malformed, its dictionary lying in an object stream")},
+    ("vendor/lu-legilux/antenna-house-legilux-memorial-pades-lta.pdf", "Signature1"):
+        {"modificationLevel": "FORM_FILLING",
+         "reason": "pyHanko calls the update that writes the security store as object 48 a clobbering, since 48 lies below "
+                   "the signed revision's /Size; the signed revision defines no object 48, and what follows the seal is a "
+                   "security store and a document time stamp whose widget has an appearance stream, level FORM_FILLING"},
 }
 
 
@@ -1374,8 +1379,49 @@ def referee_signature(reader, fq_name: str, field, groups: list[int], reasons: l
         item.update(modification_level(signature.evaluate_modifications(DEFAULT_DIFF_POLICY)))
     except Exception as error:
         item["notAnalyzed"] = f"pyHanko's difference analysis fails: {type(error).__name__}: {error}"
+    if item.get("modificationLevel") == "SUSPICIOUS" and item.get("modificationNote", "").startswith("VRI key "):
+        try:
+            with vri_entries_renewable():
+                renewed = modification_level(signature.evaluate_modifications(DEFAULT_DIFF_POLICY))
+        except Exception:  # the relaxed run is a second opinion: its failure leaves pyHanko's verdict as it stands
+            renewed = {"modificationLevel": "SUSPICIOUS"}
+        if renewed["modificationLevel"] != "SUSPICIOUS":
+            item["disagreement"] = {"modificationLevel": renewed["modificationLevel"], "reason": VRI_UNJUDGED}
     add_disagreement(item, groups, reasons)
     return item
+
+
+# pyHanko's DSSCompareRule wants every /VRI entry of the signed revision kept unchanged; M04 counts any security store
+# update as one (ISO 32000-2's DocMDP permissions count none as a change). Where that check alone makes pyHanko call a
+# revision suspicious, the level recorded as the library's is pyHanko's own, its default policy run again with each
+# /VRI entry modified or deleted checked as a new one (vri_entries_renewable).
+VRI_UNJUDGED = (
+    "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation "
+    "update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy "
+    "run again with each modified or deleted /VRI entry checked as a new one")
+
+
+@contextlib.contextmanager
+def vri_entries_renewable():
+    """
+    pyHanko's DSSCompareRule with its /VRI check relaxed for the duration: an entry of the signed revision modified or
+    deleted is checked as an entry the update adds — its keys and its streams — instead of refused.
+    """
+    from pyhanko.pdf_utils import generic
+    from pyhanko.sign.diff_analysis.rules.form_field_rules import DSSCompareRule
+
+    strict = DSSCompareRule._check_vri
+
+    def renewable(old, new, old_vri, new_vri):
+        kept = generic.DictionaryObject({key: value for key, value in old_vri.items()
+                                         if key in new_vri and new_vri.raw_get(key) == value})
+        yield from strict(old, new, kept, new_vri)
+
+    DSSCompareRule._check_vri = staticmethod(renewable)
+    try:
+        yield
+    finally:
+        DSSCompareRule._check_vri = staticmethod(strict)
 
 
 def referee_usage_rights(reader, data: bytes, key: str, groups: list[int], reasons: list[str]) -> dict:
@@ -1425,7 +1471,9 @@ def referee_usage_rights(reader, data: bytes, key: str, groups: list[int], reaso
 def add_disagreement(item: dict, groups: list[int], reasons: list[str]) -> None:
     revision = item.get("revision")
     if revision is not None and 0 <= revision < len(groups) and groups[revision] != revision:
-        item["disagreement"] = {"revision": groups[revision], "reason": "; ".join(reasons)}
+        disagreement = item.setdefault("disagreement", {})
+        reason = "; ".join(filter(None, (disagreement.pop("reason", None), "; ".join(reasons))))
+        disagreement.update({"revision": groups[revision], "reason": reason})
 
 
 # What referee_signatures writes into an expectation: it replaces every one of them, so a refresh never keeps a stale one.

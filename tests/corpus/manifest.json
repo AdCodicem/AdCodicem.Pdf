@@ -2624,7 +2624,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "Update clobbers or reuses Reference(idnum=48, generation=0) in an unexpected way."
+            "modificationNote": "Update clobbers or reuses Reference(idnum=48, generation=0) in an unexpected way.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko calls the update that writes the security store as object 48 a clobbering, since 48 lies below the signed revision's /Size; the signed revision defines no object 48, and what follows the seal is a security store and a document time stamp whose widget has an appearance stream, level FORM_FILLING"
+            }
           },
           {
             "field": "Signature2",
@@ -6632,7 +6636,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /D9E40F5D36136C9B126F56BC4873D31A0C2BE22B was modified or deleted."
+            "modificationNote": "VRI key /D9E40F5D36136C9B126F56BC4873D31A0C2BE22B was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature-20191101-155926",
@@ -6647,7 +6655,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /D9E40F5D36136C9B126F56BC4873D31A0C2BE22B was modified or deleted."
+            "modificationNote": "VRI key /D9E40F5D36136C9B126F56BC4873D31A0C2BE22B was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "DocumentTimeStamp-20191101-160031",
@@ -6747,7 +6759,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /9D87BB56C198E3C8959AC87D31D440066CBD2EBE was modified or deleted."
+            "modificationNote": "VRI key /9D87BB56C198E3C8959AC87D31D440066CBD2EBE was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "SigCS-1460553902672",
@@ -6920,7 +6936,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /3817A69819FCBFA6823BF4CA02E96E89C1F1FCA1 was modified or deleted."
+            "modificationNote": "VRI key /3817A69819FCBFA6823BF4CA02E96E89C1F1FCA1 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "LTA_UPDATES",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           }
         ]
       }
@@ -7141,7 +7161,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature5",
@@ -7156,7 +7180,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature6",
@@ -7171,7 +7199,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature7",
@@ -7186,7 +7218,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature8",
@@ -7201,7 +7237,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature9",
@@ -7216,7 +7256,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature10",
@@ -7231,7 +7275,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature11",
@@ -7246,7 +7294,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature12",
@@ -7261,7 +7313,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature13",
@@ -7276,7 +7332,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature14",
@@ -7291,7 +7351,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature15",
@@ -7306,7 +7370,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature16",
@@ -7321,7 +7389,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature17",
@@ -7336,7 +7408,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature18",
@@ -7351,7 +7427,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature19",
@@ -7366,7 +7446,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature20",
@@ -7381,7 +7465,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature21",
@@ -7396,7 +7484,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature22",
@@ -7411,7 +7503,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature23",
@@ -7426,7 +7522,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature24",
@@ -7441,7 +7541,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "FORM_FILLING",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           },
           {
             "field": "Signature25",
@@ -7456,7 +7560,11 @@
             ],
             "coverage": "ENTIRE_REVISION",
             "modificationLevel": "SUSPICIOUS",
-            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted."
+            "modificationNote": "VRI key /038A5F1A63EE640FCEFAC1EB2384D62388E4E659 was modified or deleted.",
+            "disagreement": {
+              "modificationLevel": "LTA_UPDATES",
+              "reason": "pyHanko's security store rule refuses an update that modifies or deletes an entry of /VRI, which a validation update renews and which ISO 32000-2's permissions count as no change; the level is pyHanko's own, its default policy run again with each modified or deleted /VRI entry checked as a new one"
+            }
           }
         ]
       }
