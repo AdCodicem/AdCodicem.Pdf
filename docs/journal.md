@@ -7,6 +7,20 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: revision views with no `startxref` of their own (#721)
+
+- **The stale `startxref`**: the reader now looks for the tail's `startxref` even where a revision's view reads its
+  chain from its newest section, and records where the chain started (`FileStructure.ChainReadFrom`).
+  `file.startxref-wrong` reports a `startxref` naming another section than that one — the previous revision's, in
+  Word's table-then-empty-table update — where `file.startxref-missing` used to say none was there. A view whose
+  tail holds none at all still reports it missing.
+- **A rebuilt history**: a revision the rebuild's scan found by its trailer has no known section start; its view
+  rebuilt its index from nothing only by chance, and otherwise read the older revision's `startxref` and its chain —
+  object 4 null instead of the update's. It is now rebuilt (`PdfFileReader.RebuildIndex`), `xref.rebuilt` reported.
+  Opening it from a found `xref` keyword was the alternative, left: the rebuild already reads the view's bytes and
+  keeps the last definition.
+- **Proof**: three tests in `RevisionOpenTests`; the two that hold the fix fail without it.
+
 ## 2026-12-09 — M04 slice 4: comparing revisions
 
 - **`PdfRevisionHistory.Compare(older, newer, progress, token)`** → `PdfRevisionDiff`: `Added`, `Changed`,

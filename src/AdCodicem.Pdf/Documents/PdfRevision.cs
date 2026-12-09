@@ -86,7 +86,8 @@ public sealed class PdfRevision
     /// <remarks>
     /// <para>
     /// The view is opened as any document is — its chain read from the <c>startxref</c> in the revision's tail, or from its
-    /// newest section where the tail holds none, its objects read lazily —, over the bytes up to the revision's end: nothing
+    /// newest section where the tail holds none of its own, its index rebuilt where that section's start is unknown too, its
+    /// objects read lazily —, over the bytes up to the revision's end: nothing
     /// past it is read, and the view's index is exactly this revision's, its own sections and the earlier ones. An encrypted
     /// view opens, its <see cref="PdfDocument.IsEncrypted"/> true, whatever the options say of encryption.
     /// </para>
@@ -109,7 +110,10 @@ public sealed class PdfRevision
     internal PdfDocument OpenUnder(IO.OperationMonitor monitor)
     {
         var end = End ?? throw new InvalidOperationException($"Revision {Index} cannot be opened: its end is unknown.");
-        return _document.OpenRevision(end, StartXRef is null ? _newest : -1, monitor);
+        // Without a startxref of its own, the view reads its chain from its newest section, or rebuilds its index where that
+        // section's start is unknown: the startxref its tail holds is an older revision's (#721).
+        var startXRef = StartXRef is not null ? -1 : _newest >= 0 ? _newest : IO.PdfFileReader.RebuildIndex;
+        return _document.OpenRevision(end, startXRef, monitor);
     }
 
     /// <summary>Writes the revision's bytes — the document's first <see cref="End"/> bytes — to <paramref name="destination"/>, verbatim.</summary>

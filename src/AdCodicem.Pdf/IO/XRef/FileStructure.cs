@@ -46,6 +46,12 @@ internal sealed class FileStructure
     public long StartXRef { get; set; } = -1;
 
     /// <summary>
+    /// Gets the offset, counted from the header, the chain was read from in place of the one <c>startxref</c> gives — a
+    /// revision's view whose tail holds no <c>startxref</c> of its own —; −1 when the chain started where <c>startxref</c> says.
+    /// </summary>
+    public long ChainReadFrom { get; set; } = -1;
+
+    /// <summary>
     /// Gets the sections the chain named, newest first, each <c>/XRefStm</c> after the table that named it — one that names
     /// what the chain had reached, or what its table's <c>/Prev</c> names too, recorded as named again
     /// (<see cref="XRefSectionState.NamedAgain"/>), so that each table's naming is there (#156).
