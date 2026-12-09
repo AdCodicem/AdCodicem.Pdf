@@ -16,15 +16,16 @@ namespace AdCodicem.Pdf.Documents;
 /// of an object asked for are kept, one entry each, so that what the search keeps is the objects asked for, whatever the
 /// sections hold. A classic table is lexed in a window growing eightfold up to
 /// <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a cross-reference stream is the object read at the section's offset,
-/// as the chain read it, decoded whole under the reader's guards, its rows as long as its data; one window or one decoded stream
+/// as the chain read it, decoded under the reader's guards, its rows as long as its data — a decoding a guard cut as far
+/// as it holds —; one window or one decoded stream
 /// is held at a time, and the token is checked once a section and once every 65,536 rows or subsections. Rows a stream's
 /// data lacks are lost, as the chain reads them.
 /// </para>
 /// <para>
 /// As the reader does, a hybrid table's own row — in use or free — stands, its stream giving only the numbers the table
 /// leaves out, and a table whose stream was not found reads as one with none. A section that cannot be read so — missing,
-/// a window the bound cuts, rows that break off, numbering the chain refuses, a stream that is no stream or whose data is
-/// not decoded whole — keeps the rows it gave before it broke off, as the chain does, and settles every other object it
+/// a window the bound cuts, rows that break off, numbering the chain refuses, a stream that is no stream or whose data a
+/// filter left encoded — keeps the rows it gave before it broke off, as the chain does, and settles every other object it
 /// might have defined as not found, as a free row or another generation does: the newest definition is then kept. Nothing
 /// here is reported.
 /// </para>
@@ -222,6 +223,12 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 return cut ? TableRead.Cut : TableRead.Unreadable;
             }
 
+            // A count the window's edge ends may go on past it: a sign alone lexes as a keyword (#747).
+            if (cut && count.End >= span.Length)
+            {
+                return TableRead.Cut;
+            }
+
             if (first.Kind != PdfTokenKind.Integer || count.Kind != PdfTokenKind.Integer
                 || first.Integer < 0 || count.Integer < 0 || first.Integer + count.Integer > int.MaxValue)
             {
@@ -269,7 +276,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
     /// <summary>
     /// Reads the cross-reference stream at <paramref name="at"/> into <paramref name="sink"/>: the object whose header is there,
-    /// read where the section is, decoded whole. False when it cannot be read so.
+    /// read where the section is, decoded as far as the guards let it. False when it cannot be read so.
     /// </summary>
     private bool ReadStream(long at, RowSink sink)
     {
@@ -302,9 +309,9 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             return false;
         }
 
-        // Data left encoded, or cut by a guard, is no section the chain read whole.
-        var data = PdfFilterPipeline.Decode(stream, null, endHidden: false, reachedBefore: false, out var leftEncoded, out var cutByGuard, out var undecoded);
-        return !leftEncoded && !cutByGuard && !undecoded && ParseStream(stream.Dictionary, data.Span, reader.HeaderOffset, sink, ref reader.Monitor);
+        var data = PdfFilterPipeline.Decode(stream, null, endHidden: false, reachedBefore: false, out var leftEncoded, out _, out var undecoded);
+        // Data a guard cut is read as far as it holds, as the chain reads it: the rows it lacks are lost.
+        return !leftEncoded && !undecoded && ParseStream(stream.Dictionary, data.Span, reader.HeaderOffset, sink, ref reader.Monitor);
     }
 
     /// <summary>
