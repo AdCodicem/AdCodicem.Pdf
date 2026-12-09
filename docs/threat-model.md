@@ -623,6 +623,23 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
 - `SignatureTests`, `SignaturePermissionTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
   `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
 
+### Change classification
+
+What each change after a signature is given, and against which permissions, is in the XML documentation of
+`PdfDocument.ClassifyChanges`, `PdfChangeClass` and `ChangeClassifier`. It reads two revisions' views, as comparing them
+does, and walks their structures.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A field tree, a page tree or an appearance chain walked without end — a cycle, a widget that is its own parent, a tree 100,000 kids deep | `ChangeRoles` walks each view iteratively, over two explicit stacks, each object number entered once whatever reaches it again, so that the walk is bounded by the view's index; the token is checked once an object entered. Values written direct are nested no deeper than the parser allows (`MaxNestingDepth`) | `ChangeClassificationTests` | No |
+| An object no structure reaches, asked whether anything refers to it, read without end | `ChangeClassifier.Reach` walks from the trailer with an explicit stack and a visited set, each object read once, first through the objects the later revisions define alone, then the whole newest revision only when one remains unreached; the signed revision is walked whole only when an object no structure reached in it is put to a structure's use | `ChangeClassificationTests` | No |
+| A name or a lock that costs more than the file — fields sharing a long partial name, a name of a million periods, a lock many fields name | A field's qualified name is made once a field, and only within `MaxObjectLength` (`FieldNameLink.Weight`), left out past it; a lock is read once by the signatures' permissions on the signed revision's view (`SignaturePermissionReader`) and added once per instance the listing gives (`ChangeRestrictions.For`); a name is matched against a lock at the prefix lengths of the lock's own names alone (`ChangeRestrictions.Named`), as spans, so that it costs its length once a lock | `ChangeClassificationTests` | No |
+| Page content changed through a structure that also names it — the store, the metadata, an appearance, an entry the catalog reaches listed in the store | A redefined or freed object keeps a structure's class only where the signed revision's pages do not draw it (`IsPageContentBefore`, from each page's `/Contents` and each node's `/Resources`), and a store entry only where nothing but the store reaches it in the signed revision (`IsReachedOutsideTheStoreBefore`, the catalog entered once, without `/DSS`); each walk is made once, when first asked | `ChangeClassificationTests` | No |
+| An update that weakens what was signed — another certification named in `/Perms`, a lock or a signature dictionary rewritten — so that its changes are judged against permissions it chose | The permissions are those `GetSignatures` reads on the signed revision's view (`PdfSignatureInfo.Permissions`, `ChangeRestrictions.For`): its certification's level and its signatures' locks, what cannot be read taken as the most restrictive | `ChangeClassificationTests` | No |
+| A structure's legitimate path used to change what the signed revision showed — a page's font named by a field's appearance and redefined there, a content stream turned into an annotation | An object the signed revision defined keeps a structure's class only where the signed revision held it in the same structure, under the same holder and field; what lies below a structure's own object keeps its class only when added; the rest is `Other` | `ChangeClassificationTests` | No |
+| An entry given back, in a later section, to bytes the signed revision had freed | The classification counts as added every object the signed revision does not define, whatever bytes its entry points to (`RevisionComparer.Compare`'s `olderBytesAreOlder: false`) | `ChangeClassificationTests` | No |
+| Ciphertext classified as content | An encrypted document's changes are not classified (`PdfNotAnalyzedReason.Encrypted`) | `ChangeClassificationTests` | No |
+
 ## The validator
 
 `PdfValidator.Validate` reads a document the caller opened, under its `PdfReaderOptions`, through the reader, its guards

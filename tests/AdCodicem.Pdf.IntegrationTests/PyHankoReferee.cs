@@ -57,4 +57,29 @@ public sealed class PyHankoReferee(PythonRefereeContainer container)
         using var answer = JsonDocument.Parse(stdout);
         return answer.RootElement.GetProperty("revisions").GetInt32();
     }
+
+    /// <summary>
+    /// Gives each embedded signature's field and the level pyHanko's default difference policy gives what follows it —
+    /// <c>NONE</c> to <c>OTHER</c>, or <c>SUSPICIOUS</c> —, in the file's order; null where pyHanko cannot read the file, a
+    /// signature's CMS it cannot parse included.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Field, string Level)>?> ModificationsAsync(string path)
+    {
+        var (exitCode, stdout, _) = await container.RunScriptAsync("pyhanko_referee.py", "modifications", container.Map(path)).ConfigureAwait(false);
+
+        if (exitCode != 0)
+        {
+            return null;
+        }
+
+        using var answer = JsonDocument.Parse(stdout);
+        var levels = new List<(string Field, string Level)>();
+
+        foreach (var signature in answer.RootElement.GetProperty("signatures").EnumerateArray())
+        {
+            levels.Add((signature.GetProperty("field").GetString()!, signature.GetProperty("level").GetString()!));
+        }
+
+        return levels;
+    }
 }

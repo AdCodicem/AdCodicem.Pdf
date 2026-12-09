@@ -93,6 +93,34 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   keeps the last definition.
 - **Proof**: three tests in `RevisionOpenTests`; the two that hold the fix fail without it.
 
+## 2026-12-09 — M04 slice 7: classifying the changes after a signature
+
+- **`PdfDocument.ClassifyChanges(signature, progress, token)`** → `PdfSignatureChanges` (`Verdict`, `NotAnalyzedReason`,
+  `Changes`, each a `PdfObjectChange`: `Id`, `Kind`, `Class`, `BrokenPermission`, `FieldName`) — the shape put to the
+  maintainer through the orchestrating session, kept until an answer. The signed revision and the newest open as views
+  and are compared as `Compare` compares them, an object the signed revision does not define counted as added whatever
+  bytes it points to (slice 4's undelete case). `ChangeRoles` walks each view's structures — field tree, pages'
+  `/Annots`, DSS, `/Perms`, `/Info`, XMP — iteratively, each number once; containers are compared key by key.
+- **Decided without asking** (PR body): permissions are read from the signed revision, never the newest — a test showed
+  an update re-pointing `/Perms /DocMDP` passing as allowed otherwise; `Metadata` is allowed beside another change and
+  breaks a certification alone (slice 9's `/Info` edit refused); a time stamp's appearance and a visible time stamp are
+  `NewSignature`, as pyHanko qualifies them; a signature that closes no revision is `NotAnalyzed`
+  (`NoRevisionClosed`, #720, written in `M04.md`).
+- **Proof**: `ChangeClassificationTests` (each class, each attack, locks, the reasons not to classify, cancellation at
+  every check); `CorpusSignatureTests` — every committed signed document classified at pyHanko's recorded level, the
+  crafted fixtures of #701 forbidden where pyHanko is suspicious or past the permission; the integration suite runs
+  pyHanko's `evaluate_modifications` in its container. 19 of the 27 remote signed files fetched here agree too.
+- **Review**: five rounds. Round 1 kept a major (page content reached through the DSS, `/Info`, `/Metadata` or an
+  appearance kept their class) and three blockers (names and lock matching quadratic, shared locks copied per field,
+  a newest revision without `%%EOF` threw); rounds 2 to 4 kept regressions of those fixes (a store renewed in place
+  forbidden, a store entry the catalog also reaches allowed, a `/Data` back to the catalog); round 5 none.
+- **Mutation**: 69 mutants over the defenses, 30 killed by the existing tests, 28 by new ones, 7 equivalent; the
+  second agent refused 4 equivalences, whose tests found the search for what refers to a new object starting from the
+  trailer alone — fixed, reviewed twice; its last minor, a full walk where a redefined resource refers, is [#734](https://github.com/AdCodicem/AdCodicem.Pdf/issues/734).
+- **Corpus**: `build_corpus.py` reruns pyHanko with its `/VRI` check relaxed where that check alone calls a revision
+  suspicious (EU DSS's sheet, NeoOffice, PostSignum, the Czech plugtest), recording the level it then gives; Legilux's
+  seal, whose store reuses number 48, joins `REFEREE_LIMITS`.
+
 ## 2026-12-09 — M04 slice 4: comparing revisions
 
 - **`PdfRevisionHistory.Compare(older, newer, progress, token)`** → `PdfRevisionDiff`: `Added`, `Changed`,
