@@ -12,8 +12,9 @@ namespace AdCodicem.Pdf.Documents;
 /// The walk follows only the structures a later revision may legitimately change — the catalog, the page tree and each page's
 /// <c>/Annots</c>, the annotations' pop-ups and appearances, the form's field tree with its widgets, appearances, values and
 /// locks, <c>/Perms</c>, the document security store, <c>/Info</c> and the metadata stream —, never a page's contents or
-/// resources. Each object number is entered once, by the first structure that reaches it — every object an appearance or a
-/// part of one reaches it from is kept (<see cref="ContainersOf"/>), so that a part two fields share is known to both —; the
+/// resources. Each object number is entered once, by the first structure that reaches it — every object an appearance, a
+/// field's value, lock or seed values, or a part of one reaches it from is kept (<see cref="ContainersOf"/>), so that a part
+/// two fields share is known to both —; the
 /// structures themselves are walked before what their appearances, values and stores refer to at any depth, so that a
 /// resource no structure claims first cannot claim a page or a field.
 /// </para>
@@ -99,9 +100,10 @@ internal sealed class ChangeRoles
     }
 
     /// <summary>
-    /// Gets the objects from which an appearance, or a part of one, reaches the object <paramref name="number"/> — a field or
-    /// an annotation for its <c>/AP</c>, an appearance dictionary for its states, an appearance stream or any part for what it
-    /// names —, each time the walk met it: one entry a reference, so that they are as many as the references the walk read.
+    /// Gets the objects from which an appearance, a field's value, lock or seed values, or a part of one, reaches the object
+    /// <paramref name="number"/> — a field or an annotation for its <c>/AP</c>, a field for its <c>/V</c>, <c>/Lock</c> and
+    /// <c>/SV</c>, an appearance dictionary for its states, any part for what it names —, each time the walk met it: one entry
+    /// a reference, so that they are as many as the references the walk read.
     /// </summary>
     public IReadOnlyList<int> ContainersOf(int number) => _containers.TryGetValue(number, out var containers) ? containers : [];
 
@@ -142,8 +144,8 @@ internal sealed class ChangeRoles
                 return;
             }
 
-            // Every reach of an appearance's part is kept, the first and the later ones, so that a part two fields share is
-            // known to both (#767): one entry a reference the walk read.
+            // Every reach of an appearance's or a field's part is kept, the first and the later ones, so that a part two fields
+            // share is known to both (#767, #773): one entry a reference the walk read.
             if (item.Container > 0 && item.Kind is ChangeRoleKind.Appearance or ChangeRoleKind.FieldPart or ChangeRoleKind.AnnotationPart)
             {
                 if (!_containers.TryGetValue(number, out var containers))

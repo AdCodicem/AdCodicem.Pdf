@@ -16,8 +16,12 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   [#771] follows a value two fields share, or a form a locked value names that another field draws.
 - **[#777]**: a field object the classification gave no field index — moved, or put to a new use — is named and locked by
   its index in the newest form: a field moved under a locked name breaks the lock on itself.
-- Tests: the value, the font and a signature field's lock rewritten under P=2; a value both fields name and a form a
-  locked value draws; a field moved under `Group` locked as `Group.Name`.
+- Review round 1, two blockers: a field part anything else reached too — a link's action, a name tree — became a fill,
+  and so did an XFA template. A field part is now a fill only where the signed revision reached it through its form alone
+  (`IsReachedOutsideTheFormBefore`), and a part of no field — `/DR`, XFA — stays `Other`.
+- Tests: the value, the font and a signature field's lock rewritten under P=2, a link's action and a page's font named
+  by an appearance, an XFA template; a value both fields name and a form a locked value draws; a field moved under `Group`
+  locked as `Group.Name`, and an object put to use as a field under a locked name.
 
 ## 2026-12-09 — M04: a lock reaches an appearance its field shares ([#767])
 

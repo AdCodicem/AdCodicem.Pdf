@@ -1730,6 +1730,9 @@ public sealed class ChangeClassificationTests
     [InlineData("indirect value", PdfChangeVerdict.AllowedChanges)]
     [InlineData("font its appearance names", PdfChangeVerdict.AllowedChanges)]
     [InlineData("signature field's lock", PdfChangeVerdict.ForbiddenChanges)]
+    [InlineData("action a link also runs", PdfChangeVerdict.ForbiddenChanges)]
+    [InlineData("font the page draws", PdfChangeVerdict.ForbiddenChanges)]
+    [InlineData("XFA template", PdfChangeVerdict.ForbiddenChanges)]
     public void A_fields_part_rewritten_in_place_is_a_fill_under_a_certification_that_allows_filling(string part, PdfChangeVerdict verdict)
     {
         // Certification P=2. Text field 6 holds an indirect /V, 20, and an appearance, 21, naming font 22; signature field 4
@@ -1744,11 +1747,15 @@ public sealed class ChangeClassificationTests
                 21: {SignedHistory.Stream("BT /F1 10 Tf ET", Form + " /Resources << /Font << /F1 22 0 R >> >>")}
                 22: << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
                 23: << /Type /SigFieldLock /Action /Include /Fields [(Other)] >>
+                {PartExtras(part)}
                 """);
         var objects = part switch
         {
             "indirect value" => "20: (Grace)",
             "font its appearance names" => "22: << /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
+            "action a link also runs" => "51: << /S /URI /URI (https://example.org/other) >>",
+            "font the page draws" => "8: << /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
+            "XFA template" => $"30: {SignedHistory.Stream("<template>changed</template>")}",
             _ => "23: << /Type /SigFieldLock /Action /Include /Fields [(Elsewhere)] >>",
         };
 
@@ -1756,6 +1763,28 @@ public sealed class ChangeClassificationTests
 
         changes.Verdict.Should().Be(verdict, Describe(changes));
     }
+
+    /// <summary>
+    /// What a shape of <see cref="A_fields_part_rewritten_in_place_is_a_fill_under_a_certification_that_allows_filling"/> adds
+    /// to the signed revision: a link whose action the field's appearance names too, an appearance naming the page's font, or
+    /// an XFA form whose template is a packet of no field.
+    /// </summary>
+    private static string PartExtras(string part) => part switch
+    {
+        "action a link also runs" => $"""
+            3: {SignedHistory.Page("[4 0 R 6 0 R 50 0 R]")}
+            21: {SignedHistory.Stream("BT /F1 10 Tf ET", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F1 22 0 R >> >> /X 51 0 R")}
+            50: << /Type /Annot /Subtype /Link /Rect [300 300 400 320] /P 3 0 R /A 51 0 R >>
+            51: << /S /URI /URI (https://example.org/) >>
+            """,
+        "font the page draws" => $"21: {SignedHistory.Stream("BT /F1 10 Tf ET", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F1 8 0 R >> >>")}",
+        "XFA template" => $"""
+            1: << /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 6 0 R] /SigFlags 3 /XFA [(template) 30 0 R (datasets) 31 0 R] >> /Perms << /DocMDP 5 0 R >> >>
+            30: {SignedHistory.Stream("<template/>")}
+            31: {SignedHistory.Stream("<datasets/>")}
+            """,
+        _ => string.Empty,
+    };
 
     [Theory]
     [InlineData("value both fields name")]
@@ -1787,6 +1816,26 @@ public sealed class ChangeClassificationTests
         var changes = Classify(SignedHistory.Update(signed, objects));
 
         changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Fact]
+    public void An_object_put_to_use_as_a_field_under_a_locked_name_is_the_locks()
+    {
+        // Object 30, reached from /Info alone when signed, becomes text field A, which the lock names: its change is the
+        // lock's, though the classification gives it no field, its role having changed (#777).
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(A)]",
+            extraObjects: """
+                9: << /Producer (First) /Custom 30 0 R >>
+                30: << /Note (unused) >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"""
+            1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R]")}
+            30: << /FT /Tx /T (A) /Type /Annot /Subtype /Widget /Rect [10 70 200 90] /P 3 0 R >>
+            """));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 30 && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
     }
 
     [Fact]

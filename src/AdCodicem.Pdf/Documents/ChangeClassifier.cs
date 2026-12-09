@@ -19,9 +19,10 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// An object the signed revision defined keeps the class of a structure only where the signed revision held it in the same
 /// structure, under the same holder: an object put to another use — a content stream turned into an annotation, a font a
-/// page uses redefined through the appearance that also names it — is <see cref="PdfChangeClass.Other"/>. What an
-/// appearance, a value or the security store refers to below the structures themselves keeps its class only when added:
-/// one redefined is <see cref="PdfChangeClass.Other"/>, since the page contents the walk does not follow may use it too.
+/// page uses redefined through the appearance that also names it — is <see cref="PdfChangeClass.Other"/>. What a field's
+/// appearance or value refers to below the structures themselves, redefined, is a fill only where the signed revision
+/// reached it through its form alone (#772); what the security store or anything else refers to keeps its class only when
+/// added: one redefined is <see cref="PdfChangeClass.Other"/>, since the page contents the walk does not follow may use it.
 /// </para>
 /// <para>
 /// Whether something refers to an object no structure reaches is asked of the objects the later revisions define, from the
@@ -71,6 +72,7 @@ internal sealed class ChangeClassifier
     private HashSet<int>? _reachableBefore;
     private HashSet<int>? _pageContentBefore;
     private HashSet<int>? _reachedOutsideTheStoreBefore;
+    private HashSet<int>? _reachedOutsideTheFormBefore;
 
     private ChangeClassifier(PdfDocument older, PdfDocument newer, ChangeRoles olderRoles, ChangeRoles newerRoles, HashSet<int> defined, List<int> redefined)
     {
@@ -586,7 +588,7 @@ internal sealed class ChangeClassifier
             ChangeRoleKind.FieldList => CompareFieldList(older, newer),
             ChangeRoleKind.Field => CompareField(older, newer, role.Field),
             ChangeRoleKind.Appearance => ClassOfAppearance(role.Field),
-            ChangeRoleKind.FieldPart => ClassOfFieldPart(role.Field),
+            ChangeRoleKind.FieldPart => ClassOfFieldPart(number, role.Field, ref monitor),
             _ => new Classified(PdfChangeClass.Other, role.Field),
         };
     }
@@ -602,14 +604,53 @@ internal sealed class ChangeClassifier
     }
 
     /// <summary>
-    /// A part of a field rewritten in place — a font or a resource its appearance names, an indirect <c>/V</c> —, or of the
-    /// form's <c>/DR</c> or XFA: a fill (#772). A part of a signature field — its <c>/Lock</c>, its <c>/SV</c>, what its
-    /// appearance names — stays another change: no fill writes them, and a signature that adds its own appearance is new.
+    /// A part of a field rewritten in place — a font or a resource its appearance names, an indirect <c>/V</c> — that the
+    /// signed revision reached through its form alone: a fill (#772). A part anything else reached too — an action, a name
+    /// tree, an outline, a page's resources — stays another change, for rewriting it changes that too; so does a part of a
+    /// signature field — its <c>/Lock</c>, its <c>/SV</c>, what its appearance names —, which no fill writes, and a part of
+    /// no field, the form's <c>/DR</c> or an XFA packet, whose template is what a dynamic form shows.
     /// </summary>
-    private Classified ClassOfFieldPart(int index) =>
-        index < 0 || !_newerRoles.Fields[index].IsSignature
+    private Classified ClassOfFieldPart(int number, int index, ref OperationMonitor monitor) =>
+        index >= 0 && !_newerRoles.Fields[index].IsSignature && !IsReachedOutsideTheFormBefore(number, ref monitor)
             ? new Classified(PdfChangeClass.FormFill, index)
             : new Classified(PdfChangeClass.Other, index);
+
+    /// <summary>
+    /// Tells whether the signed revision reaches <paramref name="number"/> otherwise than through its form: from its trailer,
+    /// and from every entry of its catalog but <c>/AcroForm</c>, entering no field — a widget a page lists is entered by the
+    /// form's walk, not by the page's — walked once, when first asked.
+    /// </summary>
+    private bool IsReachedOutsideTheFormBefore(int number, ref OperationMonitor monitor)
+    {
+        if (_reachedOutsideTheFormBefore is null)
+        {
+            var roots = new List<PdfObject>();
+
+            foreach (var (key, value) in _older.Trailer)
+            {
+                if (key != PdfName.Root)
+                {
+                    roots.Add(value);
+                }
+            }
+
+            if (_olderRoles.Catalog is { } catalog)
+            {
+                foreach (var (key, value) in catalog)
+                {
+                    if (key != AcroForm)
+                    {
+                        roots.Add(value);
+                    }
+                }
+            }
+
+            var skipped = _older.Trailer.GetRaw(PdfName.Root) is PdfReference root ? root.Id.Number : -1;
+            _reachedOutsideTheFormBefore = Reach(roots, through: null, ref monitor, skipped, _olderRoles);
+        }
+
+        return _reachedOutsideTheFormBefore.Contains(number);
+    }
 
     /// <summary>A field's appearance drawn again: a fill, or the appearance a signature field takes as it is signed.</summary>
     private Classified ClassOfAppearance(int index)
@@ -1128,7 +1169,9 @@ internal sealed class ChangeClassifier
         Reach([view.Trailer], through, ref monitor);
 
     /// <summary>Gives the numbers reached from <paramref name="roots"/> as <see cref="Reach(PdfDocument, HashSet{int}?, ref OperationMonitor)"/> does.</summary>
-    private static HashSet<int> Reach(IReadOnlyList<PdfObject> roots, HashSet<int>? through, ref OperationMonitor monitor, int skipped = -1)
+    /// <remarks>Where <paramref name="fields"/> is given, an object it holds as a field is reached but not entered.</remarks>
+    private static HashSet<int> Reach(
+        IReadOnlyList<PdfObject> roots, HashSet<int>? through, ref OperationMonitor monitor, int skipped = -1, ChangeRoles? fields = null)
     {
         var reached = new HashSet<int>(SeededComparer.Instance);
 
@@ -1151,7 +1194,8 @@ internal sealed class ChangeClassifier
                 case PdfReference reference:
                     var number = reference.Id.Number;
 
-                    if (reached.Add(number) && (through is null || through.Contains(number)))
+                    if (reached.Add(number) && (through is null || through.Contains(number))
+                        && (fields is null || fields.RoleOf(number).Kind != ChangeRoleKind.Field))
                     {
                         monitor.Check();
                         pending.Push(reference.Resolve());
