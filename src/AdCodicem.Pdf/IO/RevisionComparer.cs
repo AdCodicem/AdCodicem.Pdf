@@ -23,11 +23,31 @@ internal static class RevisionComparer
     /// <summary>Compares <paramref name="older"/> with <paramref name="newer"/> under <paramref name="monitor"/>.</summary>
     public static PdfRevisionDiff Compare(PdfRevision older, PdfRevision newer, ref OperationMonitor monitor)
     {
-        var document = older.Document;
         using var olderView = older.OpenUnder(monitor);
         monitor.CountOn(olderView.Reader.LastOperationChecks);
         using var newerView = newer.OpenUnder(monitor);
         monitor.CountOn(newerView.Reader.LastOperationChecks);
+        return Compare(older.Document, olderView, older.End, newerView, olderBytesAreOlder: true, ref monitor);
+    }
+
+    /// <summary>
+    /// Compares the views of two revisions already open, <paramref name="olderView"/> ending at <paramref name="olderEnd"/>,
+    /// under <paramref name="monitor"/>, the guards they reach reported in <paramref name="document"/>'s diagnostics.
+    /// </summary>
+    /// <param name="document">The document both revisions belong to.</param>
+    /// <param name="olderView">The older revision's view.</param>
+    /// <param name="olderEnd">Where the older revision ends, or null where it is unknown.</param>
+    /// <param name="newerView">The newer revision's view.</param>
+    /// <param name="olderBytesAreOlder">
+    /// Whether an object the older view does not define, but whose bytes lie before <paramref name="olderEnd"/>, belongs to
+    /// the older revision and is not added — Word's layout, for <see cref="PdfRevisionHistory.Compare"/> —; false for the
+    /// change classification, which calls added whatever the signed revision does not define, so that a later section that
+    /// gives back an entry to bytes the signed revision had freed is seen.
+    /// </param>
+    /// <param name="monitor">The operation's token and reporter.</param>
+    public static PdfRevisionDiff Compare(
+        PdfDocument document, PdfDocument olderView, long? olderEnd, PdfDocument newerView, bool olderBytesAreOlder, ref OperationMonitor monitor)
+    {
         var decodingLimits = new PdfDiagnostics();
         var olderIndex = olderView.Reader.Index;
         var newerIndex = newerView.Reader.Index;
@@ -56,7 +76,7 @@ internal static class RevisionComparer
             // An object the older view does not index but whose bytes lie inside the older revision was written by a save no
             // later than it: Word writes a revision's cross-reference stream, then its tables, the stream named only by the
             // next revision's /XRefStm, so that the older revision read alone does not see what it wrote.
-            if (!had && PlaceOf(newerView.Reader, newerIndex, entry) is >= 0 and var place && place < older.End)
+            if (!had && olderBytesAreOlder && PlaceOf(newerView.Reader, newerIndex, entry) is >= 0 and var place && place < olderEnd)
             {
                 continue;
             }

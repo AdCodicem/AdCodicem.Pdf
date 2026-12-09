@@ -1,0 +1,938 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Classifies the changes the revisions after a signature made, and judges them against the permissions in force (M04
+/// slice 7, <see cref="PdfDocument.ClassifyChanges"/>).
+/// </summary>
+/// <remarks>
+/// <para>
+/// The signed revision and the newest are opened as their views and compared as <see cref="RevisionComparer"/> compares
+/// them, an object the signed revision does not define counted as added whatever bytes its entry points to. Each view's
+/// structures are walked (<see cref="ChangeRoles"/>); each change takes the role the newest revision gives the object, and a
+/// dictionary or an array that leads to the structures — the catalog, a page, the form, <c>/Perms</c>, a field, a list of
+/// fields or of annotations — is compared with what it was, key by key or item by item, its changed keys deciding its class.
+/// </para>
+/// <para>
+/// An object the signed revision defined keeps the class of a structure only where the signed revision held it in the same
+/// structure, under the same holder: an object put to another use — a content stream turned into an annotation, a font a
+/// page uses redefined through the appearance that also names it — is <see cref="PdfChangeClass.Other"/>. What an
+/// appearance, a value or the security store refers to below the structures themselves keeps its class only when added:
+/// one redefined is <see cref="PdfChangeClass.Other"/>, since the page contents the walk does not follow may use it too.
+/// </para>
+/// <para>
+/// Whether something refers to an object no structure reaches is asked of the objects the later revisions define, from the
+/// newest trailer, then, only for what remains unreached, of the whole newest revision; whether an object of the signed
+/// revision no structure reached was shown at all is asked of the whole signed revision, only when one such is put to a
+/// structure's use. Both walks are bounded by the views' indexes, and the token is checked once an object.
+/// </para>
+/// </remarks>
+internal sealed class ChangeClassifier
+{
+    private static readonly PdfName SecurityStore = PdfName.Get("DSS");
+    private static readonly PdfName Extensions = PdfName.Get("Extensions");
+    private static readonly PdfName Version = PdfName.Get("Version");
+    private static readonly PdfName Metadata = PdfName.Get("Metadata");
+    private static readonly PdfName AcroForm = PdfName.Get("AcroForm");
+    private static readonly PdfName Perms = PdfName.Get("Perms");
+    private static readonly PdfName Fields = PdfName.Get("Fields");
+    private static readonly PdfName Kids = PdfName.Get("Kids");
+    private static readonly PdfName Annots = PdfName.Get("Annots");
+    private static readonly PdfName UsageRights = PdfName.Get("UR3");
+    private static readonly PdfName LegacyUsageRights = PdfName.Get("UR");
+    private static readonly PdfName SignatureFlags = PdfName.Get("SigFlags");
+    private static readonly PdfName Widget = PdfName.Get("Widget");
+    private static readonly PdfName Value = PdfName.Get("V");
+    private static readonly PdfName AppearanceState = PdfName.Get("AS");
+    private static readonly PdfName Appearances = PdfName.Get("AP");
+    private static readonly PdfName Lock = PdfName.Get("Lock");
+    private static readonly PdfName SeedValue = PdfName.Get("SV");
+
+    /// <summary>The keys of the form dictionary whose change is a fill (ISO 32000-2, 12.7.3).</summary>
+    private static readonly HashSet<PdfName> FormFillKeys =
+        [PdfName.Get("DR"), PdfName.Get("DA"), PdfName.Get("Q"), PdfName.Get("NeedAppearances")];
+
+    /// <summary>The keys of a field or a widget a fill rewrites beside its value and its appearance.</summary>
+    private static readonly HashSet<PdfName> FieldFillKeys =
+        [PdfName.Get("F"), PdfName.Get("DA"), PdfName.Get("Q"), PdfName.Get("MK"), PdfName.Get("Ff"), PdfName.Type];
+
+    private readonly PdfDocument _older;
+    private readonly PdfDocument _newer;
+    private readonly ChangeRoles _olderRoles;
+    private readonly ChangeRoles _newerRoles;
+    private readonly HashSet<int> _defined;
+    private HashSet<int>? _referencedByLater;
+    private HashSet<int>? _reachableNow;
+    private HashSet<int>? _reachableBefore;
+    private HashSet<int>? _pageContentBefore;
+    private HashSet<int>? _reachedOutsideTheStoreBefore;
+
+    private ChangeClassifier(PdfDocument older, PdfDocument newer, ChangeRoles olderRoles, ChangeRoles newerRoles, HashSet<int> defined)
+    {
+        _older = older;
+        _newer = newer;
+        _olderRoles = olderRoles;
+        _newerRoles = newerRoles;
+        _defined = defined;
+    }
+
+    /// <summary>
+    /// Classifies the changes after <paramref name="signature"/>, a signature of <paramref name="document"/>, whose history is
+    /// <paramref name="history"/>, under <paramref name="monitor"/>.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="history">Its revision history.</param>
+    /// <param name="signature">The signature whose later changes are classified.</param>
+    /// <param name="monitor">The operation's token and reporter.</param>
+    /// <param name="complete">Set to false where a guard cut a read of either view, the result then not to be kept.</param>
+    public static PdfSignatureChanges Classify(
+        PdfDocument document,
+        PdfRevisionHistory history,
+        PdfSignatureInfo signature,
+        ref OperationMonitor monitor,
+        out bool complete)
+    {
+        complete = true;
+
+        if (document.IsEncrypted)
+        {
+            return NotAnalyzed(signature, PdfNotAnalyzedReason.Encrypted);
+        }
+
+        if (!history.IsReliable)
+        {
+            return NotAnalyzed(signature, PdfNotAnalyzedReason.UnreliableHistory);
+        }
+
+        if (signature.Coverage == PdfSignatureCoverage.Undecidable)
+        {
+            return NotAnalyzed(signature, PdfNotAnalyzedReason.UndecidableCoverage);
+        }
+
+        if (signature.Revision is not int closed || closed >= history.Revisions.Count)
+        {
+            return NotAnalyzed(signature, PdfNotAnalyzedReason.NoRevisionClosed);
+        }
+
+        if (closed == history.Revisions.Count - 1)
+        {
+            return new PdfSignatureChanges(signature, PdfChangeVerdict.Intact, null, []);
+        }
+
+        var signed = history.Revisions[closed];
+        using var older = signed.OpenUnder(monitor);
+        monitor.CountOn(older.Reader.LastOperationChecks);
+        using var newer = history.Revisions[^1].OpenNewestUnder(monitor);
+        monitor.CountOn(newer.Reader.LastOperationChecks);
+        var diff = RevisionComparer.Compare(document, older, signed.End, newer, olderBytesAreOlder: false, ref monitor);
+        var changes = Classify(signature, older, newer, diff, ref monitor);
+        complete = !HasLimit(older.Diagnostics) && !HasLimit(newer.Diagnostics);
+        return changes;
+    }
+
+    /// <summary>
+    /// Classifies <paramref name="diff"/>, what <paramref name="newer"/> changes in <paramref name="older"/>, the view of the
+    /// revision <paramref name="signature"/> closes, and judges it against the permissions that view declares.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="newer"/> is read through <see cref="PdfDocument.GetObject(int)"/>, its trailer and its catalog alone: a
+    /// document with edits in its change set, set against its newest revision's view with a diff of those edits, is classified
+    /// as if it were the next revision — the check a save makes before it writes (M04 slice 9).
+    /// </remarks>
+    internal static PdfSignatureChanges Classify(
+        PdfSignatureInfo signature, PdfDocument older, PdfDocument newer, PdfRevisionDiff diff, ref OperationMonitor monitor)
+    {
+        var defined = new HashSet<int>();
+
+        foreach (var id in diff.Added)
+        {
+            defined.Add(id.Number);
+        }
+
+        foreach (var id in diff.Changed)
+        {
+            defined.Add(id.Number);
+        }
+
+        var classifier = new ChangeClassifier(older, newer, ChangeRoles.Walk(older, ref monitor), ChangeRoles.Walk(newer, ref monitor), defined);
+        var restrictions = ChangeRestrictions.For(classifier._olderRoles);
+        var found = new List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)>();
+        var total = diff.Added.Count + diff.Changed.Count + diff.RewrittenUnchanged.Count + diff.Freed.Count;
+        monitor.Start(PdfProgressStage.Comparing, total);
+
+        foreach (var id in diff.Added)
+        {
+            monitor.Advance(found.Count);
+            found.Add((id, PdfObjectChangeKind.Added, classifier.ClassOfAdded(id.Number, ref monitor)));
+        }
+
+        foreach (var id in diff.Changed)
+        {
+            monitor.Advance(found.Count);
+            found.Add((id, PdfObjectChangeKind.Redefined, classifier.ClassOfRedefined(id.Number, ref monitor)));
+        }
+
+        foreach (var id in diff.RewrittenUnchanged)
+        {
+            monitor.Advance(found.Count);
+            found.Add((id, PdfObjectChangeKind.Redefined, new Classified(PdfChangeClass.Unchanged, -1)));
+        }
+
+        foreach (var id in diff.Freed)
+        {
+            monitor.Advance(found.Count);
+            found.Add((id, PdfObjectChangeKind.Freed, classifier.ClassOfFreed(id.Number, ref monitor)));
+        }
+
+        monitor.End(total);
+        found.Sort(static (a, b) => a.Id.Number.CompareTo(b.Id.Number));
+        return classifier.Judge(signature, found, restrictions);
+    }
+
+    private static PdfSignatureChanges NotAnalyzed(PdfSignatureInfo signature, PdfNotAnalyzedReason reason) =>
+        new(signature, PdfChangeVerdict.NotAnalyzed, reason, []);
+
+    private static bool HasLimit(PdfDiagnostics diagnostics)
+    {
+        foreach (var report in diagnostics)
+        {
+            if (report.Code.StartsWith("limit.", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gives each change the permission it breaks: a metadata change is allowed under a certification only beside another
+    /// change a save makes — Acrobat touches <c>/Info</c> and the XMP with every save —, and breaks DocMDP alone.
+    /// </summary>
+    private PdfSignatureChanges Judge(
+        PdfSignatureInfo signature, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> found, ChangeRestrictions restrictions)
+    {
+        var accompanied = false;
+        var changed = false;
+
+        foreach (var (_, _, classified) in found)
+        {
+            accompanied |= classified.Class is PdfChangeClass.SecurityStore or PdfChangeClass.DocumentTimestamp or PdfChangeClass.FormFill or
+                PdfChangeClass.NewSignature or PdfChangeClass.Annotation;
+            changed |= classified.Class != PdfChangeClass.Unchanged;
+        }
+
+        var changes = new PdfObjectChange[found.Count];
+        var forbidden = false;
+        var names = new Dictionary<int, (string? Name, bool Locked)>();
+        var bound = _newer.Reader.Guard.Bound(PdfLimit.Object);
+
+        for (var i = 0; i < changes.Length; i++)
+        {
+            var (id, kind, classified) = found[i];
+            string? name = null;
+            var locked = false;
+
+            if (classified.Field >= 0)
+            {
+                // Each field's name is made once, and only within what one object may weigh: fields that share a long partial
+                // name could otherwise make names far longer than the file. Past it, the name is left out, and only a lock
+                // on every field, or one that excludes names, locks the field.
+                if (!names.TryGetValue(classified.Field, out var known))
+                {
+                    var link = _newerRoles.Fields[classified.Field].Name;
+                    var made = link is not null && link.Weight <= bound ? link.ToQualifiedName() : null;
+                    known = (made, restrictions.Locks(made));
+                    names.Add(classified.Field, known);
+                }
+
+                (name, locked) = known;
+            }
+
+            var broken = BrokenPermission(classified.Class, locked, restrictions, accompanied);
+            forbidden |= broken is not null;
+            changes[i] = new PdfObjectChange(id, kind, classified.Class, broken, name);
+        }
+
+        var verdict = forbidden ? PdfChangeVerdict.ForbiddenChanges : changed ? PdfChangeVerdict.AllowedChanges : PdfChangeVerdict.Intact;
+        return new PdfSignatureChanges(signature, verdict, null, changes.AsReadOnly());
+    }
+
+    private static PdfSignaturePermission? BrokenPermission(PdfChangeClass changeClass, bool locked, ChangeRestrictions restrictions, bool accompanied)
+    {
+        var docMdp = restrictions.DocMdp;
+
+        return changeClass switch
+        {
+            PdfChangeClass.Metadata when docMdp is not null && !accompanied => PdfSignaturePermission.DocMdp,
+            PdfChangeClass.FormFill when docMdp == 1 => PdfSignaturePermission.DocMdp,
+            PdfChangeClass.FormFill when locked => PdfSignaturePermission.FieldLock,
+            PdfChangeClass.NewSignature when docMdp == 1 => PdfSignaturePermission.DocMdp,
+            PdfChangeClass.Annotation when docMdp is 1 or 2 => PdfSignaturePermission.DocMdp,
+            PdfChangeClass.Other when docMdp is not null => PdfSignaturePermission.DocMdp,
+            PdfChangeClass.Other when locked => PdfSignaturePermission.FieldLock,
+            _ => null,
+        };
+    }
+
+    private Classified ClassOfAdded(int number, ref OperationMonitor monitor)
+    {
+        var role = _newerRoles.RoleOf(number);
+
+        return role.Kind switch
+        {
+            ChangeRoleKind.None => new Classified(IsReferencedNow(number, ref monitor) ? PdfChangeClass.Other : PdfChangeClass.Unreferenced, -1),
+            ChangeRoleKind.SecurityStore or ChangeRoleKind.SecurityStoreIndex or ChangeRoleKind.SecurityStorePart => new Classified(PdfChangeClass.SecurityStore, -1),
+            ChangeRoleKind.Info or ChangeRoleKind.InfoPart or ChangeRoleKind.Metadata or ChangeRoleKind.MetadataPart => new Classified(PdfChangeClass.Metadata, -1),
+            ChangeRoleKind.Annotation or ChangeRoleKind.AnnotationPart => new Classified(PdfChangeClass.Annotation, -1),
+            ChangeRoleKind.UsageRights => new Classified(PdfChangeClass.NewSignature, -1),
+            ChangeRoleKind.FormData or ChangeRoleKind.FormResources => new Classified(PdfChangeClass.FormFill, -1),
+            ChangeRoleKind.Catalog => CompareCatalog(_olderRoles.Catalog, _newer.GetObject(number)),
+            ChangeRoleKind.AcroForm => CompareForm(_olderRoles.Catalog.Get(AcroForm), _newer.GetObject(number)),
+            ChangeRoleKind.Permissions => ComparePermissions(_olderRoles.Catalog.Get(Perms), _newer.GetObject(number)),
+            ChangeRoleKind.Annots => CompareAnnotations(OlderValue(role.Owner, Annots), _newer.GetObject(number)),
+            ChangeRoleKind.FieldList => CompareFieldList(
+                role.Owner > 0 ? OlderValue(role.Owner, Kids) : _olderRoles.Catalog.GetDictionary(AcroForm).Get(Fields), _newer.GetObject(number)),
+            ChangeRoleKind.Appearance when role.Field < 0 => new Classified(PdfChangeClass.Annotation, -1),
+            ChangeRoleKind.Field or ChangeRoleKind.Appearance or ChangeRoleKind.FieldPart or ChangeRoleKind.SignatureValue => ClassOfFieldObject(number, role),
+            _ => new Classified(PdfChangeClass.Other, -1),
+        };
+    }
+
+    /// <summary>
+    /// Gives an object a field reaches, added after the signature, its class: a signature field's is a signature, an invisible
+    /// time stamp's own field, widget and dictionary a time stamp; another field's is a fill when the field was there already,
+    /// and a field added otherwise.
+    /// </summary>
+    private Classified ClassOfFieldObject(int number, ChangeRole role)
+    {
+        if (role.Field < 0)
+        {
+            // The form's default resources and its XFA packets are filled; the signature /Perms /DocMDP names is not replaced.
+            return new Classified(role.Kind == ChangeRoleKind.FieldPart ? PdfChangeClass.FormFill : PdfChangeClass.Other, -1);
+        }
+
+        var field = _newerRoles.Fields[role.Field];
+        var before = field.Number > 0 ? _olderRoles.FieldOf(field.Number) : null;
+
+        if (field.IsSignature)
+        {
+            if (before is { IsSigned: true })
+            {
+                return new Classified(PdfChangeClass.Other, role.Field);
+            }
+
+            var timestamp = field.IsTimestamp && !field.IsVisible && role.Kind is ChangeRoleKind.Field or ChangeRoleKind.SignatureValue;
+            return new Classified(timestamp ? PdfChangeClass.DocumentTimestamp : PdfChangeClass.NewSignature, role.Field);
+        }
+
+        // A widget added to a field that was there, or a field added, is a field added: a fill writes no new widget.
+        var addedWidget = role.Kind == ChangeRoleKind.Field && number != field.Number;
+        return new Classified(before is not null && !addedWidget ? PdfChangeClass.FormFill : PdfChangeClass.Other, role.Field);
+    }
+
+    private Classified ClassOfRedefined(int number, ref OperationMonitor monitor)
+    {
+        var role = _newerRoles.RoleOf(number);
+
+        if (role.Kind == ChangeRoleKind.None)
+        {
+            return new Classified(IsReferencedNow(number, ref monitor) ? PdfChangeClass.Other : PdfChangeClass.Unreferenced, -1);
+        }
+
+        var before = _olderRoles.RoleOf(number);
+
+        if (before.Kind != role.Kind || before.Owner != role.Owner || !SameField(before, role))
+        {
+            // An object no structure of the signed revision reached, and nothing at all referred to, showed nothing: it is put
+            // to its first use as an object added would be.
+            return before.Kind == ChangeRoleKind.None && !IsReachableBefore(number, ref monitor)
+                ? ClassOfAdded(number, ref monitor)
+                : new Classified(PdfChangeClass.Other, -1);
+        }
+
+        // An object a structure holds that the signed revision's pages also draw — a content stream named as an appearance,
+        // the store or the metadata — is page content redefined, whatever else names it.
+        // What the store lists, rewritten, stays a store update only where nothing but the store reached it in the signed
+        // revision: an object the catalog, /Info or the pages also reach, listed in the store too, was put there to be changed.
+        if (role.Kind is ChangeRoleKind.SecurityStore or ChangeRoleKind.SecurityStoreIndex or ChangeRoleKind.SecurityStorePart &&
+            IsReachedOutsideTheStoreBefore(number, ref monitor))
+        {
+            return new Classified(PdfChangeClass.Other, -1);
+        }
+
+        if (role.Kind is ChangeRoleKind.Info or ChangeRoleKind.Metadata or
+                ChangeRoleKind.Annotation or ChangeRoleKind.Appearance or ChangeRoleKind.FormData or ChangeRoleKind.FormResources &&
+            IsPageContentBefore(number, ref monitor))
+        {
+            return new Classified(PdfChangeClass.Other, role.Field);
+        }
+
+        var older = _older.GetObject(number);
+        var newer = _newer.GetObject(number);
+
+        return role.Kind switch
+        {
+            // A store's array or validation entry renewed in place is a store update (ISO 32000-2, 12.8.4.3); one the pages
+            // draw was turned to Other above.
+            ChangeRoleKind.SecurityStore or ChangeRoleKind.SecurityStoreIndex or ChangeRoleKind.SecurityStorePart => new Classified(PdfChangeClass.SecurityStore, -1),
+            ChangeRoleKind.Info or ChangeRoleKind.Metadata => new Classified(PdfChangeClass.Metadata, -1),
+            ChangeRoleKind.Annotation => new Classified(PdfChangeClass.Annotation, -1),
+            ChangeRoleKind.Appearance when role.Field < 0 => new Classified(PdfChangeClass.Annotation, -1),
+            ChangeRoleKind.FormData or ChangeRoleKind.FormResources => new Classified(PdfChangeClass.FormFill, role.Field),
+            ChangeRoleKind.Catalog => CompareCatalog(older as PdfDictionary, newer),
+            ChangeRoleKind.AcroForm => CompareForm(older, newer),
+            ChangeRoleKind.Permissions => ComparePermissions(older, newer),
+            ChangeRoleKind.Page => ComparePage(older, newer),
+            ChangeRoleKind.Annots => CompareAnnotations(older, newer),
+            ChangeRoleKind.FieldList => CompareFieldList(older, newer),
+            ChangeRoleKind.Field => CompareField(older, newer, role.Field),
+            ChangeRoleKind.Appearance => ClassOfAppearance(role.Field),
+            _ => new Classified(PdfChangeClass.Other, role.Field),
+        };
+    }
+
+    private bool SameField(ChangeRole before, ChangeRole now)
+    {
+        if (before.Field < 0 || now.Field < 0)
+        {
+            return before.Field == now.Field;
+        }
+
+        return _olderRoles.Fields[before.Field].Number == _newerRoles.Fields[now.Field].Number;
+    }
+
+    /// <summary>A field's appearance drawn again: a fill, or the appearance a signature field takes as it is signed.</summary>
+    private Classified ClassOfAppearance(int index)
+    {
+        var field = _newerRoles.Fields[index];
+
+        if (!field.IsSignature)
+        {
+            return new Classified(PdfChangeClass.FormFill, index);
+        }
+
+        return new Classified(WasSigned(field) ? PdfChangeClass.Other : PdfChangeClass.NewSignature, index);
+    }
+
+    /// <summary>
+    /// Gives an object freed after the signature its class from the role the signed revision gave it: an annotation, its
+    /// appearance, a fill's replaced appearance and the security store's contents may go; never what the signed revision's
+    /// pages draw.
+    /// </summary>
+    private Classified ClassOfFreed(int number, ref OperationMonitor monitor)
+    {
+        var role = _olderRoles.RoleOf(number);
+
+        if (role.Kind == ChangeRoleKind.None || IsPageContentBefore(number, ref monitor) ||
+            (role.Kind is ChangeRoleKind.SecurityStore or ChangeRoleKind.SecurityStoreIndex or ChangeRoleKind.SecurityStorePart &&
+             IsReachedOutsideTheStoreBefore(number, ref monitor)))
+        {
+            return new Classified(PdfChangeClass.Other, -1);
+        }
+
+        if (role.Kind == ChangeRoleKind.Appearance && role.Field >= 0)
+        {
+            var field = _olderRoles.Fields[role.Field];
+            var index = field.Number > 0 ? _newerRoles.IndexOf(field.Number) : -1;
+
+            if (index < 0 || field.IsSigned)
+            {
+                return new Classified(PdfChangeClass.Other, index);
+            }
+
+            return new Classified(field.IsSignature ? PdfChangeClass.NewSignature : PdfChangeClass.FormFill, index);
+        }
+
+        return role.Kind switch
+        {
+            ChangeRoleKind.Annotation or ChangeRoleKind.AnnotationPart or ChangeRoleKind.Appearance => new Classified(PdfChangeClass.Annotation, -1),
+            ChangeRoleKind.SecurityStore or ChangeRoleKind.SecurityStoreIndex or ChangeRoleKind.SecurityStorePart => new Classified(PdfChangeClass.SecurityStore, -1),
+            _ => new Classified(PdfChangeClass.Other, -1),
+        };
+    }
+
+    private bool WasSigned(ChangeField field) => field.Number > 0 && _olderRoles.FieldOf(field.Number) is { IsSigned: true };
+
+    /// <summary>The catalog compared key by key: the security store, the metadata, the form and <c>/Perms</c> may change.</summary>
+    private Classified CompareCatalog(PdfDictionary? older, PdfObject? newer)
+    {
+        if (newer is not PdfDictionary catalog)
+        {
+            return new Classified(PdfChangeClass.Other, -1);
+        }
+
+        var result = new Classified(PdfChangeClass.Unchanged, -1);
+
+        foreach (var key in KeysOf(older, catalog))
+        {
+            if (Same(older.GetRaw(key), catalog.GetRaw(key)))
+            {
+                continue;
+            }
+
+            Classified change;
+
+            if (key == SecurityStore || key == Extensions || key == Version)
+            {
+                change = new Classified(PdfChangeClass.SecurityStore, -1);
+            }
+            else if (key == Metadata)
+            {
+                change = new Classified(PdfChangeClass.Metadata, -1);
+            }
+            else if (key == AcroForm)
+            {
+                change = CompareForm(older.Get(key), catalog.Get(key));
+            }
+            else
+            {
+                change = key == Perms ? ComparePermissions(older.Get(key), catalog.Get(key)) : new Classified(PdfChangeClass.Other, -1);
+            }
+
+            result = Classified.Max(result, change);
+        }
+
+        return result;
+    }
+
+    /// <summary>The form dictionary compared key by key: its fields, its fill keys and its signature flags may change.</summary>
+    private Classified CompareForm(PdfObject? older, PdfObject? newer)
+    {
+        if (newer is not PdfDictionary form)
+        {
+            return new Classified(PdfChangeClass.Other, -1);
+        }
+
+        var before = older as PdfDictionary;
+        var result = new Classified(PdfChangeClass.Unchanged, -1);
+
+        foreach (var key in KeysOf(before, form))
+        {
+            if (Same(before.GetRaw(key), form.GetRaw(key)))
+            {
+                continue;
+            }
+
+            var change = key == Fields ? CompareFieldList(before.Get(key), form.Get(key))
+                : FormFillKeys.Contains(key) ? new Classified(PdfChangeClass.FormFill, -1)
+                : key == SignatureFlags ? new Classified(PdfChangeClass.NewSignature, -1)
+                : new Classified(PdfChangeClass.Other, -1);
+            result = Classified.Max(result, change);
+        }
+
+        return result;
+    }
+
+    /// <summary><c>/Perms</c> compared key by key: a usage-rights signature may be added; the certification never changes.</summary>
+    private static Classified ComparePermissions(PdfObject? older, PdfObject? newer)
+    {
+        if (newer is not PdfDictionary permissions)
+        {
+            return new Classified(PdfChangeClass.Other, -1);
+        }
+
+        var before = older as PdfDictionary;
+        var result = new Classified(PdfChangeClass.Unchanged, -1);
+
+        foreach (var key in KeysOf(before, permissions))
+        {
+            if (!Same(before.GetRaw(key), permissions.GetRaw(key)))
+            {
+                var usageRights = key == UsageRights || key == LegacyUsageRights;
+                result = Classified.Max(result, new Classified(usageRights ? PdfChangeClass.NewSignature : PdfChangeClass.Other, -1));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>A page compared key by key: only its <c>/Annots</c> may change.</summary>
+    private Classified ComparePage(PdfObject? older, PdfObject? newer)
+    {
+        if (older is not PdfDictionary before || newer is not PdfDictionary page)
+        {
+            return new Classified(PdfChangeClass.Other, -1);
+        }
+
+        var result = new Classified(PdfChangeClass.Unchanged, -1);
+
+        foreach (var key in KeysOf(before, page))
+        {
+            if (!Same(before.GetRaw(key), page.GetRaw(key)))
+            {
+                result = Classified.Max(result, key == Annots ? CompareAnnotations(before.Get(key), page.Get(key)) : new Classified(PdfChangeClass.Other, -1));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// A field or a widget compared key by key: a fill changes a field's value, its appearance and its look; a signature field
+    /// unsigned in the signed revision may be signed, with its appearance and its lock; anything else is another change.
+    /// </summary>
+    private Classified CompareField(PdfObject? older, PdfObject? newer, int index)
+    {
+        if (older is not PdfDictionary before || newer is not PdfDictionary node)
+        {
+            return new Classified(PdfChangeClass.Other, index);
+        }
+
+        var field = _newerRoles.Fields[index];
+        var signed = WasSigned(field);
+        var result = new Classified(PdfChangeClass.Unchanged, index);
+
+        foreach (var key in KeysOf(before, node))
+        {
+            if (Same(before.GetRaw(key), node.GetRaw(key)))
+            {
+                continue;
+            }
+
+            Classified change;
+
+            if (key == Kids)
+            {
+                change = CompareFieldList(before.Get(key), node.Get(key));
+            }
+            else if (!field.IsSignature)
+            {
+                var filled = key == Value || key == AppearanceState || key == Appearances || FieldFillKeys.Contains(key);
+                change = new Classified(filled ? PdfChangeClass.FormFill : PdfChangeClass.Other, index);
+            }
+            else
+            {
+                var signing = !signed && (key == Value || key == AppearanceState || key == Appearances || key == Lock || key == SeedValue ||
+                    FieldFillKeys.Contains(key));
+                var timestamp = key == Value && field.IsTimestamp && !field.IsVisible;
+                change = new Classified(
+                    !signing ? PdfChangeClass.Other : timestamp ? PdfChangeClass.DocumentTimestamp : PdfChangeClass.NewSignature, index);
+            }
+
+            result = Classified.Max(result, change);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The form's <c>/Fields</c>, or a field's <c>/Kids</c>, compared item by item: a signature field may be added; a field
+    /// removed, or any other added, is another change.
+    /// </summary>
+    private Classified CompareFieldList(PdfObject? older, PdfObject? newer) =>
+        CompareItems(older, newer, removed: _ => new Classified(PdfChangeClass.Other, -1), added: AddedField);
+
+    private Classified AddedField(int number)
+    {
+        var role = _newerRoles.RoleOf(number);
+
+        if (role.Kind != ChangeRoleKind.Field || role.Field < 0)
+        {
+            return new Classified(PdfChangeClass.Other, -1);
+        }
+
+        var field = _newerRoles.Fields[role.Field];
+
+        if (!field.IsSignature || (field.Number > 0 && _olderRoles.FieldOf(field.Number) is not null))
+        {
+            return new Classified(PdfChangeClass.Other, role.Field);
+        }
+
+        return new Classified(field.IsTimestamp && !field.IsVisible ? PdfChangeClass.DocumentTimestamp : PdfChangeClass.NewSignature, role.Field);
+    }
+
+    /// <summary>
+    /// A page's <c>/Annots</c> compared item by item: an annotation may be added or removed, and a new signature field's widget
+    /// listed; a widget of another field added or removed is another change.
+    /// </summary>
+    private Classified CompareAnnotations(PdfObject? older, PdfObject? newer) =>
+        CompareItems(older, newer, RemovedAnnotation, AddedAnnotation);
+
+    private Classified RemovedAnnotation(int number) =>
+        _olderRoles.RoleOf(number).Kind == ChangeRoleKind.Annotation && _older.GetObject(number) is PdfDictionary annotation &&
+        annotation.GetName(PdfName.Subtype) != Widget
+            ? new Classified(PdfChangeClass.Annotation, -1)
+            : new Classified(PdfChangeClass.Other, -1);
+
+    private Classified AddedAnnotation(int number)
+    {
+        var role = _newerRoles.RoleOf(number);
+
+        if (role.Kind == ChangeRoleKind.Annotation)
+        {
+            return _newer.GetObject(number) is PdfDictionary annotation && annotation.GetName(PdfName.Subtype) != Widget
+                ? new Classified(PdfChangeClass.Annotation, -1)
+                : new Classified(PdfChangeClass.Other, -1);
+        }
+
+        if (role.Kind != ChangeRoleKind.Field || role.Field < 0)
+        {
+            return new Classified(PdfChangeClass.Other, -1);
+        }
+
+        var field = _newerRoles.Fields[role.Field];
+
+        if (!field.IsSignature || WasSigned(field))
+        {
+            return new Classified(PdfChangeClass.Other, role.Field);
+        }
+
+        return new Classified(field.IsTimestamp && !field.IsVisible ? PdfChangeClass.DocumentTimestamp : PdfChangeClass.NewSignature, role.Field);
+    }
+
+    /// <summary>
+    /// Compares two arrays of references by what they name, whatever their order: each number only one holds is removed or
+    /// added; an item written direct that differs is another change.
+    /// </summary>
+    private static Classified CompareItems(PdfObject? older, PdfObject? newer, Func<int, Classified> removed, Func<int, Classified> added)
+    {
+        if (newer is not PdfArray items)
+        {
+            return new Classified(newer is null && older is null ? PdfChangeClass.Unchanged : PdfChangeClass.Other, -1);
+        }
+
+        var before = older as PdfArray ?? [];
+        var olderNumbers = NumbersOf(before, out var olderDirect);
+        var newerNumbers = NumbersOf(items, out var newerDirect);
+        var result = new Classified(PdfChangeClass.Unchanged, -1);
+
+        if (olderDirect.Count != newerDirect.Count)
+        {
+            result = new Classified(PdfChangeClass.Other, -1);
+        }
+        else
+        {
+            for (var i = 0; i < olderDirect.Count; i++)
+            {
+                if (!Same(olderDirect[i], newerDirect[i]))
+                {
+                    result = new Classified(PdfChangeClass.Other, -1);
+                }
+            }
+        }
+
+        foreach (var number in olderNumbers)
+        {
+            if (!newerNumbers.Contains(number))
+            {
+                result = Classified.Max(result, removed(number));
+            }
+        }
+
+        foreach (var number in newerNumbers)
+        {
+            if (!olderNumbers.Contains(number))
+            {
+                result = Classified.Max(result, added(number));
+            }
+        }
+
+        return result;
+    }
+
+    private static HashSet<int> NumbersOf(PdfArray items, out List<PdfObject> direct)
+    {
+        var numbers = new HashSet<int>();
+        direct = [];
+
+        foreach (var item in items)
+        {
+            if (item is PdfReference reference)
+            {
+                numbers.Add(reference.Id.Number);
+            }
+            else
+            {
+                direct.Add(item);
+            }
+        }
+
+        return numbers;
+    }
+
+    /// <summary>The value of <paramref name="key"/> in the signed revision's object <paramref name="owner"/>, resolved; null for none.</summary>
+    private PdfObject? OlderValue(int owner, PdfName key) =>
+        owner > 0 && _older.Reader.Index.TryGet(owner, out _) ? (_older.GetObject(owner) as PdfDictionary).Get(key) : null;
+
+    private static IEnumerable<PdfName> KeysOf(PdfDictionary? older, PdfDictionary newer)
+    {
+        foreach (var (key, _) in newer)
+        {
+            yield return key;
+        }
+
+        if (older is null)
+        {
+            yield break;
+        }
+
+        foreach (var (key, _) in older)
+        {
+            if (!newer.ContainsKey(key))
+            {
+                yield return key;
+            }
+        }
+    }
+
+    private static bool Same(PdfObject? older, PdfObject? newer) =>
+        older is null ? newer is null : newer is not null && PdfObjectComparer.Compare(older, newer) != PdfObjectComparison.Different;
+
+    /// <summary>
+    /// Tells whether something in the newest revision refers to <paramref name="number"/>: an object the later revisions define,
+    /// reached from the newest trailer through others they define, or else anything reached from it.
+    /// </summary>
+    private bool IsReferencedNow(int number, ref OperationMonitor monitor)
+    {
+        _referencedByLater ??= Reach(_newer, _defined, ref monitor);
+
+        if (_referencedByLater.Contains(number))
+        {
+            return true;
+        }
+
+        _reachableNow ??= Reach(_newer, through: null, ref monitor);
+        return _reachableNow.Contains(number);
+    }
+
+    /// <summary>
+    /// Tells whether the signed revision's pages draw <paramref name="number"/>: whether it is reached from a page's
+    /// <c>/Contents</c> or from a page's or a node's <c>/Resources</c>, at any depth — walked once, when first asked.
+    /// </summary>
+    private bool IsPageContentBefore(int number, ref OperationMonitor monitor)
+    {
+        _pageContentBefore ??= Reach(_olderRoles.ContentRoots, through: null, ref monitor);
+        return _pageContentBefore.Contains(number);
+    }
+
+    /// <summary>
+    /// Tells whether the signed revision reaches <paramref name="number"/> otherwise than through its security store: from
+    /// its trailer, and from every entry of its catalog but <c>/DSS</c> — walked once, when first asked.
+    /// </summary>
+    private bool IsReachedOutsideTheStoreBefore(int number, ref OperationMonitor monitor)
+    {
+        if (_reachedOutsideTheStoreBefore is null)
+        {
+            var roots = new List<PdfObject>();
+
+            foreach (var (key, value) in _older.Trailer)
+            {
+                if (key != PdfName.Root)
+                {
+                    roots.Add(value);
+                }
+            }
+
+            if (_olderRoles.Catalog is { } catalog)
+            {
+                foreach (var (key, value) in catalog)
+                {
+                    if (key != SecurityStore)
+                    {
+                        roots.Add(value);
+                    }
+                }
+            }
+
+            // The catalog is entered once, here, without its store: a signature's /Reference /Data that names it again, as
+            // Acrobat writes, leads back to nothing but what its entries already reach.
+            var skipped = _older.Trailer.GetRaw(PdfName.Root) is PdfReference root ? root.Id.Number : -1;
+            _reachedOutsideTheStoreBefore = Reach(roots, through: null, ref monitor, skipped);
+        }
+
+        return _reachedOutsideTheStoreBefore.Contains(number);
+    }
+
+    private bool IsReachableBefore(int number, ref OperationMonitor monitor)
+    {
+        _reachableBefore ??= Reach(_older, through: null, ref monitor);
+        return _reachableBefore.Contains(number);
+    }
+
+    /// <summary>
+    /// Gives the numbers referred to from <paramref name="view"/>'s trailer, at any depth, descending only into the objects
+    /// <paramref name="through"/> holds, or into every object where it is null; each object read once, the token checked
+    /// before each.
+    /// </summary>
+    private static HashSet<int> Reach(PdfDocument view, HashSet<int>? through, ref OperationMonitor monitor) =>
+        Reach([view.Trailer], through, ref monitor);
+
+    /// <summary>Gives the numbers reached from <paramref name="roots"/> as <see cref="Reach(PdfDocument, HashSet{int}?, ref OperationMonitor)"/> does.</summary>
+    private static HashSet<int> Reach(IReadOnlyList<PdfObject> roots, HashSet<int>? through, ref OperationMonitor monitor, int skipped = -1)
+    {
+        var reached = new HashSet<int>();
+
+        if (skipped > 0)
+        {
+            reached.Add(skipped);
+        }
+
+        var pending = new Stack<PdfObject>();
+
+        foreach (var root in roots)
+        {
+            pending.Push(root);
+        }
+
+        while (pending.TryPop(out var value))
+        {
+            switch (value)
+            {
+                case PdfReference reference:
+                    var number = reference.Id.Number;
+
+                    if (reached.Add(number) && (through is null || through.Contains(number)))
+                    {
+                        monitor.Check();
+                        pending.Push(reference.Resolve());
+                    }
+
+                    break;
+                case PdfStream stream:
+                    pending.Push(stream.Dictionary);
+                    break;
+                case PdfDictionary dictionary:
+                    foreach (var (_, entry) in dictionary)
+                    {
+                        pending.Push(entry);
+                    }
+
+                    break;
+                case PdfArray array:
+                    foreach (var item in array)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+            }
+        }
+
+        return reached;
+    }
+
+    /// <summary>A class, and the index of the field it concerns in the newest revision's fields; −1 for none.</summary>
+    private readonly record struct Classified(PdfChangeClass Class, int Field)
+    {
+        /// <summary>
+        /// Gives the one of two classes that asks the most of the permissions in force, the field of the first that does: a
+        /// container that changed in several ways takes the class its most demanding change has.
+        /// </summary>
+        public static Classified Max(Classified a, Classified b) => Rank(b.Class) > Rank(a.Class) ? b : a;
+
+        private static int Rank(PdfChangeClass changeClass) => changeClass switch
+        {
+            PdfChangeClass.Unchanged or PdfChangeClass.Unreferenced => 0,
+            PdfChangeClass.SecurityStore or PdfChangeClass.DocumentTimestamp => 1,
+            PdfChangeClass.Metadata => 2,
+            PdfChangeClass.NewSignature => 3,
+            PdfChangeClass.FormFill => 4,
+            PdfChangeClass.Annotation => 5,
+            _ => 6,
+        };
+    }
+}

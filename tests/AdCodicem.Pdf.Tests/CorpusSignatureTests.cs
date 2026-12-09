@@ -66,6 +66,164 @@ public sealed class CorpusSignatureTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(SignedDocuments))]
+    public void Changes_after_signing_are_classified_as_pyhanko_classifies_them(string file)
+    {
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(
+            entry.Expect.IsUnsupportedIn(nameof(Changes_after_signing_are_classified_as_pyhanko_classifies_them)),
+            $"{entry.Name}: {entry.Expect.Unsupported}");
+        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        var token = TestContext.Current.CancellationToken;
+        var last = document.GetRevisions(cancellationToken: token).Revisions.Count - 1;
+        var ours = document.GetSignatures(cancellationToken: token).ToList();
+
+        foreach (var signature in entry.Expect.Signatures!)
+        {
+            var match = ours.First(candidate => candidate.Kind == Kind(signature.Kind)
+                && (document.IsEncrypted || candidate.FieldName == signature.Field));
+            ours.Remove(match);
+            var because = $"{entry.Name}: {signature.Field ?? signature.PermsKey}";
+
+            var changes = document.ClassifyChanges(match, cancellationToken: token);
+
+            if (document.IsEncrypted)
+            {
+                changes.NotAnalyzedReason.Should().Be(PdfNotAnalyzedReason.Encrypted, because);
+                continue;
+            }
+
+            if (signature.ExpectedModificationLevel is not { } expected)
+            {
+                // pyHanko gives no level: a signature that closes no revision has none of ours either; one whose CMS pyHanko
+                // cannot parse, which the library never reads, is still classified, with nothing to hold it to.
+                if (match.Revision is null || signature.NotEvaluated is null)
+                {
+                    changes.Verdict.Should().Be(PdfChangeVerdict.NotAnalyzed, because);
+                }
+
+                continue;
+            }
+
+            ModificationLevels.Agree(changes, match.Revision == last, expected).Should().BeTrue(
+                $"{because}: pyHanko gives {expected}, we classify {ModificationLevels.Of(changes, match.Revision == last)}: {Describe(changes)}");
+        }
+    }
+
+    /// <summary>
+    /// What the library must say of each crafted fixture of <c>documents/signed/</c> (#701): its verdict, and the class and
+    /// broken permission of the change that decides it.
+    /// </summary>
+    public static TheoryData<string, string, PdfChangeVerdict, PdfChangeClass?, PdfSignaturePermission?> CraftedChanges => new()
+    {
+        { "pyhanko-contract-certified-p2-filled-countersigned.pdf", "Certification", PdfChangeVerdict.AllowedChanges, PdfChangeClass.FormFill, null },
+        { "pyhanko-contract-certified-p2-filled-countersigned.pdf", "Contreseing", PdfChangeVerdict.Intact, null, null },
+        { "pyhanko-contract-certified-p1-dss-doc-timestamp.pdf", "Certification", PdfChangeVerdict.AllowedChanges, PdfChangeClass.DocumentTimestamp, null },
+        { "pyhanko-contract-certified-p2-annotated.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Annotation, PdfSignaturePermission.DocMdp },
+        { "pyhanko-contract-certified-p3-annotated.pdf", "Certification", PdfChangeVerdict.AllowedChanges, PdfChangeClass.Annotation, null },
+        { "pyhanko-contract-locked-field-changed.pdf", "Signature1", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.FormFill, PdfSignaturePermission.FieldLock },
+        { "pyhanko-contract-shadow-hide.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermission.DocMdp },
+        { "pyhanko-contract-shadow-replace-font.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermission.DocMdp },
+        { "pyhanko-contract-shadow-replace-field.pdf", "Certification", PdfChangeVerdict.AllowedChanges, PdfChangeClass.FormFill, null },
+        { "pyhanko-contract-shadow-hide-and-replace.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermission.DocMdp },
+        { "pyhanko-contract-incremental-saving-attack.pdf", "Signature1", PdfChangeVerdict.AllowedChanges, PdfChangeClass.Other, null },
+        { "pyhanko-contract-signature-wrapping.pdf", "Signature1", PdfChangeVerdict.NotAnalyzed, null, null },
+        { "pyhanko-contract-universal-signature-forgery.pdf", "Signature1", PdfChangeVerdict.NotAnalyzed, null, null },
+        { "pyhanko-contract-signature-in-object-stream.pdf", "Signature1", PdfChangeVerdict.NotAnalyzed, null, null },
+    };
+
+    [Theory]
+    [MemberData(nameof(CraftedChanges))]
+    public void Shadow_attacks_and_forbidden_changes_are_reported(
+        string name, string field, PdfChangeVerdict verdict, PdfChangeClass? deciding, PdfSignaturePermission? broken)
+    {
+        var file = "documents/signed/" + name;
+        var entry = Corpus.Get(file);
+        using var document = PdfDocument.Open(Corpus.PathOf(file));
+        var token = TestContext.Current.CancellationToken;
+        var signature = document.GetSignatures(cancellationToken: token).Single(candidate => candidate.FieldName == field);
+        var expected = entry.Expect.Signatures!.Single(candidate => candidate.Field == field);
+
+        var changes = document.ClassifyChanges(signature, cancellationToken: token);
+
+        changes.Verdict.Should().Be(verdict, $"{name}: {Describe(changes)}");
+
+        if (verdict == PdfChangeVerdict.NotAnalyzed)
+        {
+            // The wrapped, forged and object-stream signatures close no revision (#720).
+            changes.NotAnalyzedReason.Should().Be(PdfNotAnalyzedReason.NoRevisionClosed, name);
+            changes.Changes.Should().BeEmpty(name);
+            return;
+        }
+
+        if (deciding is { } changeClass)
+        {
+            changes.Changes.Should().Contain(change => change.Class == changeClass && change.BrokenPermission == broken, $"{name}: {Describe(changes)}");
+        }
+
+        // A forbidden change of ours is one pyHanko cannot explain, or one past what the certification allows.
+        if (verdict == PdfChangeVerdict.ForbiddenChanges)
+        {
+            (expected.ModificationLevel == "SUSPICIOUS" || expected.ExpectedModificationLevel is "ANNOTATIONS" or "OTHER")
+                .Should().BeTrue($"{name}: pyHanko gives {expected.ModificationLevel}");
+        }
+        else
+        {
+            changes.Changes.Should().OnlyContain(change => change.BrokenPermission == null, name);
+        }
+    }
+
+    [Fact]
+    public void A_locked_field_changed_beside_an_unlocked_one_breaks_the_lock_alone()
+    {
+        const string File = "documents/signed/pyhanko-contract-locked-field-changed.pdf";
+        using var document = PdfDocument.Open(Corpus.PathOf(File));
+        var signature = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).Single();
+
+        var changes = document.ClassifyChanges(signature, cancellationToken: TestContext.Current.CancellationToken);
+
+        var fills = changes.Changes.Where(change => change.Class == PdfChangeClass.FormFill).ToList();
+        fills.Should().Contain(change => change.BrokenPermission == PdfSignaturePermission.FieldLock && change.FieldName == "Client");
+        fills.Should().Contain(change => change.BrokenPermission == null && change.FieldName != "Client");
+    }
+
+    [Fact]
+    public void A_field_whose_appearance_lies_over_signed_text_is_a_fill_of_the_named_field()
+    {
+        const string File = "documents/signed/pyhanko-contract-shadow-replace-field.pdf";
+        using var document = PdfDocument.Open(Corpus.PathOf(File));
+        var signature = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).Single(candidate => candidate.FieldName == "Certification");
+
+        var changes = document.ClassifyChanges(signature, cancellationToken: TestContext.Current.CancellationToken);
+
+        changes.Changes.Where(change => change.Class != PdfChangeClass.Unchanged && change.Class != PdfChangeClass.Metadata)
+            .Should().OnlyContain(change => change.Class == PdfChangeClass.FormFill && change.FieldName != null);
+    }
+
+    public static TheoryData<string> EncryptedSignedDocuments =>
+        [.. Corpus.PathsWhere(document => document.Expect.Signatures is { Length: > 0 } && document.Expect.Encrypted)];
+
+    [Theory]
+    [MemberData(nameof(EncryptedSignedDocuments))]
+    public void Encrypted_documents_get_coverage_without_decryption(string file)
+    {
+        var entry = Corpus.Get(file);
+        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        var token = TestContext.Current.CancellationToken;
+
+        foreach (var signature in document.GetSignatures(cancellationToken: token))
+        {
+            var changes = document.ClassifyChanges(signature, cancellationToken: token);
+
+            signature.Coverage.Should().NotBe(PdfSignatureCoverage.Undecidable, entry.Name);
+            changes.Verdict.Should().Be(PdfChangeVerdict.NotAnalyzed, entry.Name);
+            changes.NotAnalyzedReason.Should().Be(PdfNotAnalyzedReason.Encrypted, entry.Name);
+        }
+    }
+
+    internal static string Describe(PdfSignatureChanges changes) => ModificationLevels.Describe(changes);
+
     private static PdfSignatureKind Kind(string kind) => kind switch
     {
         "approval" => PdfSignatureKind.Approval,
