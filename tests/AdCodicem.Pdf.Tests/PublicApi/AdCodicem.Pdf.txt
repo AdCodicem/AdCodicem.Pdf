@@ -218,6 +218,7 @@ namespace AdCodicem.Pdf.Documents
         Writing = 3,
         Copying = 4,
         Enumerating = 5,
+        Comparing = 6,
     }
     public sealed record PdfReaderLimits : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderLimits>
     {
@@ -258,11 +259,20 @@ namespace AdCodicem.Pdf.Documents
         public void CopyTo(System.IO.Stream destination) { }
         public AdCodicem.Pdf.Documents.PdfDocument Open() { }
     }
+    public sealed class PdfRevisionDiff
+    {
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Objects.PdfObjectId> Added { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Objects.PdfObjectId> Changed { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Objects.PdfObjectId> Freed { get; }
+        public bool IsEmpty { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Objects.PdfObjectId> RewrittenUnchanged { get; }
+    }
     public sealed class PdfRevisionHistory
     {
         public bool IsReliable { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfRevision> Revisions { get; }
         public long TrailingBytes { get; }
+        public AdCodicem.Pdf.Documents.PdfRevisionDiff Compare(AdCodicem.Pdf.Documents.PdfRevision older, AdCodicem.Pdf.Documents.PdfRevision newer, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
     }
     public enum PdfSaveMode
     {

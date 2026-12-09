@@ -104,6 +104,30 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         return (root.GetProperty("pages").GetInt32(), objects, Strings(root.GetProperty("warnings")));
     }
 
+    /// <summary>
+    /// Lists the objects two revisions' copies differ by: added or changed in <paramref name="newer"/>, freed from
+    /// <paramref name="older"/>; how many objects the newer copy indexes inside the older copy's bytes that the older copy
+    /// alone does not index; and what qpdf repaired to read either.
+    /// </summary>
+    public async Task<(IReadOnlyList<int> Differing, IReadOnlyList<int> Freed, int Hidden, IReadOnlyList<string> Warnings)> DifferencesAsync(string older, string newer)
+    {
+        using var answer = await RunAsync("differences", container.Map(older), container.Map(newer)).ConfigureAwait(false);
+        var root = answer.RootElement;
+        return (Numbers(root.GetProperty("differing")), Numbers(root.GetProperty("freed")), root.GetProperty("hidden").GetInt32(), Strings(root.GetProperty("warnings")));
+    }
+
+    private static List<int> Numbers(JsonElement array)
+    {
+        var numbers = new List<int>();
+
+        foreach (var value in array.EnumerateArray())
+        {
+            numbers.Add(value.GetInt32());
+        }
+
+        return numbers;
+    }
+
     private static List<string> Strings(JsonElement array)
     {
         var strings = new List<string>();

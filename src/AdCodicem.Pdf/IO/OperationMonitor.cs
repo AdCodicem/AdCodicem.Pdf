@@ -41,6 +41,13 @@ internal struct OperationMonitor
     /// <summary>Gets the checks made so far, those <see cref="Start"/> and <see cref="Advance"/> make included.</summary>
     public long Checks { get; private set; }
 
+    /// <summary>
+    /// Takes up the count of checks a stage run under a copy of this monitor reached — a revision's view opened within a
+    /// comparison —, so that the checks after it are counted on from there.
+    /// </summary>
+    /// <param name="checks">The checks the copy had made, its own and those it began from.</param>
+    public void CountOn(long checks) => Checks = Math.Max(Checks, checks);
+
     /// <summary>Throws when the operation was canceled.</summary>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public void Check()

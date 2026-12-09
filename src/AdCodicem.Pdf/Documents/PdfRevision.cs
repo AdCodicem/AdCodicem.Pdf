@@ -37,6 +37,9 @@ public sealed class PdfRevision
         Trailer = trailer;
     }
 
+    /// <summary>Gets the document the revision is one of.</summary>
+    internal PdfDocument Document => _document;
+
     /// <summary>Gets the revision's place in the history, counted from 0, the original file's.</summary>
     public int Index { get; }
 
@@ -100,10 +103,13 @@ public sealed class PdfRevision
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// Opening reached one of the document's reader limits, and the document was opened to throw on one.
     /// </exception>
-    public PdfDocument Open()
+    public PdfDocument Open() => OpenUnder(default);
+
+    /// <summary>Opens the view as <see cref="Open()"/> does, under the token and reporter of the operation that opens it.</summary>
+    internal PdfDocument OpenUnder(IO.OperationMonitor monitor)
     {
         var end = End ?? throw new InvalidOperationException($"Revision {Index} cannot be opened: its end is unknown.");
-        return _document.OpenRevision(end, StartXRef is null ? _newest : -1);
+        return _document.OpenRevision(end, StartXRef is null ? _newest : -1, monitor);
     }
 
     /// <summary>Writes the revision's bytes — the document's first <see cref="End"/> bytes — to <paramref name="destination"/>, verbatim.</summary>

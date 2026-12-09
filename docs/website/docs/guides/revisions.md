@@ -1,9 +1,9 @@
 ---
-title: List, open and extract the revisions of a document
-description: Tell how many times a document was saved, where each revision ends, open the document as it was at one of them, and copy that revision out.
+title: List, open, extract and compare the revisions of a document
+description: Tell how many times a document was saved, where each revision ends, open the document as it was at one of them, copy that revision out, and see what changed between two.
 ---
 
-# List, open and extract the revisions of a document
+# List, open, extract and compare the revisions of a document
 
 This guide shows how to list the revisions of a document you received — the original file and each incremental update
 appended to it —, where each one ends, and what lies past the newest. It assumes you can open a document; if not, start
@@ -70,6 +70,22 @@ first.CopyTo(output); // the file's first End bytes, verbatim: a PDF of its own
 ```
 
 `Open` and `CopyTo` throw `InvalidOperationException` for a revision whose `End` is null.
+
+## See what changed between two revisions
+
+```csharp
+var diff = history.Compare(history.Revisions[0], history.Revisions[^1]);
+
+foreach (var id in diff.Changed)
+{
+    // An object a later save redefined to something else: diff.Added, diff.RewrittenUnchanged and diff.Freed list the rest.
+    Console.WriteLine($"{id.Number} {id.Generation} changed");
+}
+```
+
+An object rewritten identical, or recompressed to the same data, is in `RewrittenUnchanged`, not `Changed`; object
+streams and cross-reference streams are never listed, their objects are. `diff.IsEmpty` is true for an update that
+changes nothing. The comparison reports its progress under `PdfProgressStage.Comparing` and takes a cancellation token.
 
 ## When an end is unknown
 

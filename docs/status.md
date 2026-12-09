@@ -25,7 +25,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#697]) is done, reviewed, in its pull request: `PdfRevision.Open` gives a read-only `PdfDocument` (`IsReadOnly`)
   read from the document's source cut at the revision's end — from its newest section where its tail holds no
   `startxref` —, sharing the source, refusing every change and a save over the file it reads; `CopyTo` writes the
-  revision's bytes; each copy is held to qpdf and pikepdf in the integration suite. [#721] is its debt. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
+  revision's bytes; each copy is held to qpdf and pikepdf in the integration suite. [#721] is its debt. Slice 4
+  ([#698]) is done, reviewed, in its pull request: `PdfRevisionHistory.Compare(older, newer, progress, token)` gives a
+  `PdfRevisionDiff` — the objects added, changed, rewritten unchanged and freed, containers compared by what they
+  hold — from the two revisions' views, reading only the numbers whose entries differ, compared by the internal
+  `PdfObjectComparer`, under the new stage `Comparing`; the corpus's consecutive revisions agree with pikepdf. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
   `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
   the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
   `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'
