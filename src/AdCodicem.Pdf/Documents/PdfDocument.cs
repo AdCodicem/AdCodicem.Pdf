@@ -569,7 +569,7 @@ public sealed partial class PdfDocument : IDisposable
     /// <param name="options">How to open the document.</param>
     /// <param name="ownsSource">Whether the document disposes of the source.</param>
     /// <param name="monitor">The opening's monitor.</param>
-    /// <param name="startXRef">The offset the chain is read from in place of <c>startxref</c>'s; −1 for that one.</param>
+    /// <param name="startXRef">The offset the chain is read from in place of <c>startxref</c>'s; <see cref="PdfFileReader.RebuildIndex"/> to rebuild the index; −1 for <c>startxref</c>'s.</param>
     /// <param name="parent">The document a revision's view is opened from, read-only; null for a document of its own.</param>
     internal static PdfDocument Open(
         PdfFileSource source, PdfReaderOptions? options, bool ownsSource, OperationMonitor monitor, long startXRef = -1, PdfDocument? parent = null)

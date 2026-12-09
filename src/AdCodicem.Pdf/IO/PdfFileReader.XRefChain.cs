@@ -116,7 +116,7 @@ internal sealed partial class PdfFileReader
         var offset = startOffset;
         var sections = 0;
         var naming = "startxref";
-        var namedFrom = _structure.StartXRefPosition;
+        var namedFrom = _structure.ChainReadFrom >= 0 ? -1 : _structure.StartXRefPosition;
 
         // Whether the offset was named by a section a guard ended the chain at — its rows stopped, its trailer cut, a value its
         // rows are read with cut —: judged, never read (#264, #328, #329).
