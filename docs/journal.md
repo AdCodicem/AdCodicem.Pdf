@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04 slice 9: the write guard ([#704])
+
+- **`SignatureGuard`**: before an incremental update, from `DocumentRewriter.Rewrite` ahead of the save's operation (the
+  history and the signatures are operations of their own, which a save refuses inside it), the change set is set against
+  each signature closing a revision — a number the signed view lacks added, one it defines changed or rewritten
+  unchanged, one removed freed, an `/Info` taken out of the trailer freeing the dictionary it named — and classified by
+  slice 7's internal `ChangeClassifier.Classify(signature, older, newer, diff)`, the document itself the newer side.
+  Signatures are read first; the history only where one closes a revision.
+- **Refusal**: `PdfSignatureInvalidationException` with `FieldName` and `Permission` (nullable, null for a full rewrite;
+  a second public constructor) — confirmed by the maintainer. Insisted: one `write.signature-invalidated` a signature and
+  permission, recorded first in the save's diagnostics. Not judged, so not refused: an encrypted document (the save then
+  refuses for encryption), an unreliable history, an undecidable coverage; no report, M04's guard and traps saying none.
+- **ADR 60** amended, *The write guard*, text drafted here and approved by the maintainer on 2026-12-09.
+- **pyHanko**: an `/Info` edit under the GPO certification is refused by the guard and allowed by pyHanko (`LTA_UPDATES`,
+  `DocInfoRule`/`MetadataUpdateRule`), slice 7's recorded `Metadata` disagreement; the integration proof uses a page's
+  `/Rotate` (refused; insisted, pyHanko `SUSPICIOUS`) and a DSS update (allowed; pyHanko `LTA_UPDATES`). M04.md amended.
+- **M03's tests**: `CorpusIncrementalTests` insist (byte preservation, not permission); an update's progress now opens
+  with the guard's `Enumerating` reports; a cancellation test reads the signatures first so that its cancel lands in the scan.
+
 ## 2026-12-09 — M04 slice 6: what each signature lets change after it ([#700])
 
 - `PdfSignatureInfo.Permissions` → `PdfSignaturePermissions` (`DocMdp`, `Lock`, `ReferenceLock`, `FieldLock` as their
