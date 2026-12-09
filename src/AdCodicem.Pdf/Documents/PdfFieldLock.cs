@@ -29,7 +29,7 @@ public sealed class PdfFieldLock
     /// <see cref="PdfFieldLockAction.Exclude"/> names, as the file writes them, each once — an element that is no text string
     /// left out, which under <see cref="PdfFieldLockAction.Include"/> makes the lock one of all fields —; empty for
     /// <see cref="PdfFieldLockAction.All"/>, and for an encrypted document, whose names are ciphertext until they are
-    /// decrypted.
+    /// decrypted. The names are a set: a union's are in no promised order.
     /// </summary>
     public IReadOnlyList<string> Fields { get; }
 

@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Documents;
 /// whatever the number of signatures, locks or elements that name them; a name's text is kept once, every list that holds
 /// it pointing at the same string, and an element told from those before it by that string's identity, never by hashing
 /// its text again: every name of a listing comes from one table, so that the sets the unions build compare names by
-/// identity. The union of two locks is computed once a pair of locks, and keeps no copy of a lock it equals; what the
+/// identity. The union of two locks is computed once a pair of locks, and keeps no copy of either lock it equals; what the
 /// unions of a listing read in all is bounded by <see cref="PdfReaderLimits.MaxObjectLength"/>, a name each unit, reported
 /// under <c>limit.object</c> past it, every pair of locks with names united from then on taken as locking all. The reading
 /// is linear in the file's bytes; the unions, in that bound.
@@ -47,6 +47,9 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
     /// <summary>The most restrictive access permission, which a value that cannot be read is taken as.</summary>
     private const int MostRestrictive = 1;
+
+    /// <summary>What the indirect <c>/Reference</c> entries give.</summary>
+    private readonly Dictionary<PdfObjectId, (EntryKind Kind, PdfDictionary? Reference, string? Digest)> _entries = [];
 
     /// <summary>The <c>/FieldMDP</c> locks of indirect <c>/Reference</c> entries.</summary>
     private readonly Dictionary<PdfObjectId, PdfFieldLock> _transforms = [];
@@ -91,7 +94,10 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
                 _ => MostRestrictive,
             };
         // A /Lock that is absent or null declares none; one that is no dictionary, a lock that cannot be read.
-        var fieldLock = signature.FieldLock is null || signature.FieldLock.Resolve() is PdfNull ? null : ReadLock(signature.FieldLock, written: true);
+        var fieldLock = signature.FieldLock is null
+            || (!(signature.FieldLock is PdfReference known && _locks.ContainsKey((known.Id, true))) && signature.FieldLock.Resolve() is PdfNull)
+            ? null
+            : ReadLock(signature.FieldLock, written: true);
         var referenceLock = references.FieldMdp;
 
         // Usage rights are only those of the signature /Perms names for them; one whose transform writes no parameters
@@ -177,24 +183,57 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
         for (var i = 0; references is not null && i < references.Count; i++)
         {
-            if (references[i].AsDictionary() is not { } reference)
+            var (kind, reference, method) = EntryOf(references[i]);
+
+            if (kind == EntryKind.None)
             {
                 continue;
             }
 
-            var method = reference.GetName(TransformMethod);
-            docMdp ??= DocMdp.Equals(method) ? reference : null;
+            docMdp ??= kind == EntryKind.DocMdp ? reference : null;
 
-            if (fieldMdp is null && FieldMdp.Equals(method))
+            if (fieldMdp is null && kind == EntryKind.FieldMdp)
             {
                 (fieldMdp, fieldMdpEntry) = (reference, references[i]);
             }
 
-            usageRights ??= UsageRights.Equals(method) || LegacyUsageRights.Equals(method) ? reference : null;
-            digest ??= reference.GetName(DigestMethod)?.Value;
+            usageRights ??= kind == EntryKind.UsageRights ? reference : null;
+            digest ??= method;
         }
 
         return new References(docMdp, fieldMdp is null ? null : TransformLock(fieldMdp, fieldMdpEntry!), usageRights, digest);
+    }
+
+    /// <summary>
+    /// What a <c>/Reference</c> entry gives — its transform, its digest method, the entry itself when its transform is one the
+    /// permissions read —, an indirect entry read once a listing: an array naming many entries in turn is then read in time
+    /// linear in its length, whatever the reader's cache has let go.
+    /// </summary>
+    private (EntryKind Kind, PdfDictionary? Reference, string? Digest) EntryOf(PdfObject element)
+    {
+        if (element is PdfReference shared && _entries.TryGetValue(shared.Id, out var known))
+        {
+            return known;
+        }
+
+        var read = element.AsDictionary() is not { } reference ? (EntryKind.None, (PdfDictionary?)null, (string?)null) : Classify(reference);
+
+        if (element is PdfReference id)
+        {
+            _entries.Add(id.Id, read);
+        }
+
+        return read;
+    }
+
+    private static (EntryKind Kind, PdfDictionary? Reference, string? Digest) Classify(PdfDictionary reference)
+    {
+        var method = reference.GetName(TransformMethod);
+        var kind = DocMdp.Equals(method) ? EntryKind.DocMdp
+            : FieldMdp.Equals(method) ? EntryKind.FieldMdp
+            : UsageRights.Equals(method) || LegacyUsageRights.Equals(method) ? EntryKind.UsageRights
+            : EntryKind.Other;
+        return (kind, kind == EntryKind.Other ? null : reference, reference.GetName(DigestMethod)?.Value);
     }
 
     /// <summary>The lock a <c>/FieldMDP</c> entry declares, an indirect entry read once, whatever its parameters are written as.</summary>
@@ -347,6 +386,25 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         return kept;
     }
 
+    /// <summary>The transform of a <c>/Reference</c> entry, as the permissions read it.</summary>
+    private enum EntryKind
+    {
+        /// <summary>No dictionary.</summary>
+        None,
+
+        /// <summary>A transform the permissions do not read.</summary>
+        Other,
+
+        /// <summary><c>/DocMDP</c>.</summary>
+        DocMdp,
+
+        /// <summary><c>/FieldMDP</c>.</summary>
+        FieldMdp,
+
+        /// <summary><c>/UR3</c> or <c>/UR</c>.</summary>
+        UsageRights,
+    }
+
     /// <summary>Tells pairs of locks apart by the identity of each.</summary>
     private sealed class PairComparer : IEqualityComparer<(PdfFieldLock, PdfFieldLock)>
     {
@@ -402,6 +460,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// <summary>
     /// The names of <paramref name="first"/>, in order, followed by those of <paramref name="second"/> it lacks when
     /// <paramref name="keep"/> is true; the names of <paramref name="first"/> that <paramref name="second"/> lacks otherwise.
+    /// A result that holds the names of either list is that list, in its own order.
     /// </summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<string> Merge(IReadOnlyList<string> first, IReadOnlyList<string> second, bool keep)
     {
@@ -429,12 +488,21 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             }
         }
 
-        return names.Count == first.Count ? AsCollection(first) : names.AsReadOnly();
+        return names.Count == first.Count ? AsCollection(first)
+            : keep && names.Count == second.Count ? AsCollection(second)
+            : Trimmed(names);
     }
 
     /// <summary>A lock's names as the collection they already are, so that a union equal to one lock keeps no copy.</summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<string> AsCollection(IReadOnlyList<string> names) =>
         names as System.Collections.ObjectModel.ReadOnlyCollection<string> ?? new List<string>(names).AsReadOnly();
+
+    /// <summary>A union's names, kept without the room the list grew into.</summary>
+    private static System.Collections.ObjectModel.ReadOnlyCollection<string> Trimmed(List<string> names)
+    {
+        names.TrimExcess();
+        return names.AsReadOnly();
+    }
 
     /// <summary>The names <paramref name="first"/> and <paramref name="second"/> share, in the order of the first.</summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<string> Common(IReadOnlyList<string> first, IReadOnlyList<string> second)
@@ -450,6 +518,8 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             }
         }
 
-        return names.Count == first.Count ? AsCollection(first) : names.AsReadOnly();
+        return names.Count == first.Count ? AsCollection(first)
+            : names.Count == second.Count ? AsCollection(second)
+            : Trimmed(names);
     }
 }

@@ -58,7 +58,7 @@ public sealed class PdfSignaturePermissions
     public PdfFieldLock? Lock { get; }
 
     /// <summary>
-    /// Gets the lock the signature's <c>/Reference</c> declares through its <c>/FieldMDP</c> transform, or null when it
+    /// Gets the lock the signature's <c>/Reference</c> declares through its first <c>/FieldMDP</c> transform, or null when it
     /// declares none.
     /// </summary>
     public PdfFieldLock? ReferenceLock { get; }

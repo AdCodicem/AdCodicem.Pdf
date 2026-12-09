@@ -155,7 +155,8 @@ public sealed class SignaturePermissionTests
 
     [Theory]
     [InlineData("/Action /All", "/Action /Include /Fields [(a)]", PdfFieldLockAction.All, "", true)]
-    [InlineData("/Action /Include /Fields [(a)]", "/Action /Include /Fields [(b) (a)]", PdfFieldLockAction.Include, "a,b", true)]
+    [InlineData("/Action /Include /Fields [(a)]", "/Action /Include /Fields [(b) (a)]", PdfFieldLockAction.Include, "b,a", true)]
+    [InlineData("/Action /Include /Fields [(a) (c)]", "/Action /Include /Fields [(b) (a)]", PdfFieldLockAction.Include, "a,c,b", true)]
     [InlineData("/Action /Exclude /Fields [(a) (b)]", "/Action /Exclude /Fields [(b) (c)]", PdfFieldLockAction.Exclude, "b", true)]
     [InlineData("/Action /Include /Fields [(a)]", "/Action /Exclude /Fields [(a) (b)]", PdfFieldLockAction.Exclude, "b", true)]
     [InlineData("/Action /Exclude /Fields [(a) (b)]", "/Action /Include /Fields [(a)]", PdfFieldLockAction.Exclude, "b", true)]
@@ -370,6 +371,40 @@ public sealed class SignaturePermissionTests
 
         permissions.FieldLock!.Fields.Should().BeSameAs(permissions.Lock!.Fields);
         permissions.LockDisagrees.Should().BeTrue();
+
+        var other = Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(a) (b)] >> >>]", field: "/Lock << /Action /Include /Fields [(b)] >>");
+        other.FieldLock!.Fields.Should().BeSameAs(other.ReferenceLock!.Fields);
+
+        var common = Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Exclude /Fields [(a)] >> >>]", field: "/Lock << /Action /Exclude /Fields [(a) (b)] >>");
+        common.FieldLock!.Fields.Should().BeSameAs(common.ReferenceLock!.Fields);
+    }
+
+    [Fact]
+    public void Only_the_first_fieldmdp_transform_is_read()
+    {
+        Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(a)] >> >> << /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(b)] >> >>]")
+            .ReferenceLock!.Fields.Should().Equal("a");
+    }
+
+    [Fact]
+    public void Reference_entries_many_signatures_name_in_turn_are_each_read_once()
+    {
+        var builder = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] /SigFlags 3 >> /Perms << /DocMDP 30 0 R >>")
+            .WithObject(12, "<< /TransformMethod /DocMDP /TransformParams << /P 3 >> /DigestMethod /MD5 >>")
+            .WithObject(13, "<< /TransformMethod /Other >>");
+
+        for (var i = 0; i < 2; i++)
+        {
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {30 + i} 0 R >>")
+                .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [13 0 R 12 0 R 13 0 R (x)] >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
+
+        permissions[0].DocMdp.Should().Be(3);
+        permissions[1].DocMdp.Should().BeNull("only the signature /Perms names is a certification");
+        permissions.Should().AllSatisfy(item => item.LegacyDigestMethod.Should().Be("MD5"));
     }
 
     [Fact]
