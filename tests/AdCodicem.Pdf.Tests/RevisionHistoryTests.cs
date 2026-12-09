@@ -1048,6 +1048,44 @@ public sealed class RevisionHistoryTests
     }
 
     [Fact]
+    public void A_table_past_its_revisions_end_gives_nothing_however_far_past_it_lies()
+    {
+        // A table more than 2 GiB past the end it is read against: the distance does not wrap into a window that reads it.
+        var small = new RevisionFile();
+        small.Table("/Size 4 /Root 1 0 R");
+        var far = (long)int.MaxValue + 4096;
+        var table = Encoding.ASCII.GetBytes("xref\n0 2\n0000000000 65535 f \n0000000050 00000 n \ntrailer\n<< /Size 2 >>\n");
+        using var source = new FarSource(small.Bytes, far, table);
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        IReadOnlyList<PdfXRefSection>[] sections = [[], [new PdfXRefSection(far, PdfXRefSectionKind.Table)]];
+        var definitions = new RevisionDefinitions(document.Reader, new RevisionBoundaries([100, far + 200], true, null, sections));
+
+        definitions.FirstPlacedFrom(1, 0, 100).Should().Be(far, "the table lies past the end it is read against: only where it starts counts");
+    }
+
+    /// <summary>A file of a small document, white space, and a table <c>far</c> into it, then the document's tail again.</summary>
+    private sealed class FarSource(byte[] start, long far, byte[] table) : IO.PdfFileSource
+    {
+        private readonly byte[] _tail = start[Encoding.Latin1.GetString(start).LastIndexOf("startxref", StringComparison.Ordinal)..];
+
+        public override long Length => far + table.Length + _tail.Length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            for (var i = 0; i < buffer.Length; i++)
+            {
+                var at = offset + i;
+                buffer[i] = at < start.Length ? start[at]
+                    : at >= far && at < far + table.Length ? table[at - far]
+                    : at >= far + table.Length && at < Length ? _tail[at - far - table.Length]
+                    : (byte)' ';
+            }
+
+            return (int)Math.Max(0, Math.Min(buffer.Length, Length - offset));
+        }
+    }
+
+    [Fact]
     public void A_gap_only_a_later_revision_indexes_is_no_skipped_update()
     {
         // PDFMaker's layout: before the second save's own objects, an object only the third save's table names.
