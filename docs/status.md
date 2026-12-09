@@ -1016,7 +1016,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 M04 — revisions and signature coverage (`docs/milestones/M04.md`): slices 1 to 10 are merged, slice 10 ([#705])
 closing on the green `Remote corpus` run it records. Only slice 11 remains, the milestone's adversarial review ([#706],
 ADR 46), run by a fresh session that worked on none of it, started with `/milestone-review M04` and reading
-`docs/milestone-review.md` rather than this file's list.
+`docs/milestone-review.md` rather than this file's list. Its finding [#760] (R-13, R-14, R-16) is done in its pull request: `Compare` judges an added object by where the reader finds its header, the older revision's bytes ending at its marker; a revision's tail is read through any white space and comments, the tails together bounded by the file's length, NUL padding after the last marker the revision's; bytes between two revisions that no section of the history indexes are reported as `revision.unattributed-bytes`.
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), closed on 2026-12-08: the five issues its review filed
 under it, [#666] to [#670], each paid in its pull request, and [#689], which the closing's review filed, paid in [#690];
@@ -1971,3 +1971,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#740]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/740
 [#741]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/741
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
+[#760]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/760
