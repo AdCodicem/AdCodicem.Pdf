@@ -1660,6 +1660,72 @@ public sealed class ChangeClassificationTests
         reports.Should().EndWith(lastBeforeJudging);
     }
 
+    [Theory]
+    [InlineData("a lock elsewhere, a part an unlocked field draws", true)]
+    [InlineData("no lock, a part a field draws", false)]
+    [InlineData("a lock, a part of /Info", false)]
+    [InlineData("a lock, a part of a /DR no appearance reaches", true)]
+    public void A_cancellation_at_the_classifications_last_report_is_seen_where_the_locked_parts_walk_visits_an_object(string shape, bool seen)
+    {
+        // The token is canceled at the classification's last report before it judges, (1, 2). With a lock in force, the walk
+        // of locked appearances checks it once it visits a changed object some appearance or form resource reached; with no
+        // lock, or no such object, nothing checks it after that report, and the classification completes.
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
+        const string Font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+        var (fieldLock, extra, changed) = shape switch
+        {
+            "a lock elsewhere, a part an unlocked field draws" => ("/Action /Include /Fields [(Name)]", $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 11 0 R]")}
+                11: {Checkbox("B", 40)}
+                12: {SignedHistory.Stream("0 0 10 10 re f", Form)}
+                """, $"12: {SignedHistory.Stream("0 0 1 rg", Form)}"),
+            "no lock, a part a field draws" => ((string?)null, $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 11 0 R]")}
+                11: {Checkbox("B", 40)}
+                12: {SignedHistory.Stream("0 0 10 10 re f", Form)}
+                """, $"12: {SignedHistory.Stream("0 0 1 rg", Form)}"),
+            "a lock, a part of /Info" => ("/Action /Include /Fields [(Name)]", """
+                9: << /Producer (First) /C 40 0 R >>
+                40: << /X 41 0 R >>
+                41: << /V 1 >>
+                """, "41: << /V 2 >>"),
+            _ => ("/Action /Include /Fields [(Name)]", """
+                1: << /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 6 0 R] /SigFlags 3 /DR 42 0 R >> >>
+                42: << /Font 43 0 R >>
+                43: << /F1 8 0 R >>
+                """, "43: << /F2 8 0 R >>"),
+        };
+        var signed = SignedHistory.Signed(fieldLock: fieldLock, extraObjects: extra);
+        var bytes = SignedHistory.Update(signed, $"{changed}\n8: {Font}");
+        using var document = PdfDocument.Open(bytes);
+        var signature = document.GetSignatures(cancellationToken: Token).Single();
+        using var cancellation = new CancellationTokenSource();
+        var reports = new List<PdfProgress>();
+        var lastBeforeJudging = new PdfProgress(PdfProgressStage.Comparing, 1, 2);
+        var progress = new SynchronousProgress(report =>
+        {
+            reports.Add(report);
+
+            if (report == lastBeforeJudging && reports.Count(item => item == lastBeforeJudging) == 2)
+            {
+                cancellation.Cancel();
+            }
+        });
+
+        var classify = FluentActions.Invoking(() => document.ClassifyChanges(signature, progress, cancellation.Token));
+
+        if (seen)
+        {
+            classify.Should().Throw<OperationCanceledException>();
+        }
+        else
+        {
+            classify.Should().NotThrow();
+        }
+
+        reports.Count(item => item == lastBeforeJudging).Should().Be(2);
+    }
+
     /// <summary>A checkbox named <paramref name="name"/> at height <paramref name="y"/>, its <c>/Yes</c> appearance stream 12.</summary>
     private static string Checkbox(string name, int y) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<< /FT /Btn /T ({name}) /Type /Annot /Subtype /Widget /Rect [10 {y} 20 {y + 10}] /P 3 0 R /AS /Off /AP << /N << /Yes 12 0 R >> >> >>");
