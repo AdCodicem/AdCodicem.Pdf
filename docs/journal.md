@@ -22,6 +22,27 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - Tests: the rename, the fill under a new name, the move, the removal with and without freeing, the same of a parent, a
   widget taken out of a locked field's `/Kids`, a lock naming another field, the placeholder; the corpus fixture's rename
   and removal refused by the save guard.
+- Review (ADR 54): three rounds. Round 2's blocker, the fields above a lock's names made as prefixes, quadratic in a long
+  name, is fixed by an ordinal binary search over the lock's names. Round 3 found an appearance two fields share given to
+  the first alone, which predates this work: [#767]. Mutation (ADR 53): 104 mutants, 96 killed, 8 equivalent.
+
+## 2026-12-09 — M04: the acceptance proofs behind the ticked boxes ([#761])
+
+- The review of M04 found the copy and diff checks leaving out the 17 committed documents with a recorded password, and
+  skipping in silence. `RevisionCopies` now takes every committed document but
+  `pdfmaker9-word-distiller-aes128-unknown-open-password`; pikepdf and qpdf open an encrypted copy with the manifest's
+  password. `RevisionCopyRefereeTests`, `RevisionCopyQpdfTests` and `RevisionDiffRefereeTests` are one test each over
+  the corpus: what they leave out is written to the test's output with its reason, and each asserts a floor of what it
+  judged — 248 copies, 249, 60 pairs — and the diff test every pair of acceptance row 2's documents a referee reads.
+- `PdfsigRefereeTests.Signed_ranges_are_the_ones_pdfsig_reads` runs on the 14 `documents/signed/` fixtures too: all agree.
+- pyHanko's `signed_revision` and `evaluate_signature_coverage()` are run live (`pyhanko_referee.py signatures`) and held to
+  the manifest on the 22 signed committed documents; `WriteGuardRefereeTests` holds pyHanko's `LTA_UPDATES` on the
+  insisted `/Info` edit, the disagreement M04 records.
+- Unit shapes: a gap over the `/Contents` and the next object is malformed; 10,000 contiguous pairs whose only gap is the
+  `/Contents` are whole-file, the bytes read bounded; lower-case `/Contents` before the range and a field packed in an
+  object stream give no signature finding. White space inside `/Contents` stays malformed, as M04's coverage section says.
+- The sandbox ran the referee containers itself: `dockerd` starts here, the containers reaching the network through the
+  session's proxy with a local change to their start that is not committed.
 
 ## 2026-12-09 — M04's adversarial review ([#706])
 
@@ -4265,3 +4286,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#761]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/761
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
+[#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767

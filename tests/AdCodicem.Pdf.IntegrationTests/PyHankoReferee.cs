@@ -42,6 +42,35 @@ public sealed class PyHankoReferee(PythonRefereeContainer container)
     }
 
     /// <summary>
+    /// Gives each signature field's value as pyHanko reads it, decrypted with <paramref name="password"/> when the file is
+    /// encrypted: its field, the revision it closes (<c>signed_revision</c>) and its coverage
+    /// (<c>evaluate_signature_coverage()</c>, in pyHanko's names), each null where pyHanko cannot tell it.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Field, int? Revision, string? Coverage)>> SignaturesAsync(string path, string? password = null)
+    {
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync("pyhanko_referee.py", "signatures", container.Map(path), password ?? string.Empty).ConfigureAwait(false);
+
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException($"pyHanko could not list the signatures of {path}:\n{stderr}");
+        }
+
+        using var answer = JsonDocument.Parse(stdout);
+        var signatures = new List<(string Field, int? Revision, string? Coverage)>();
+
+        foreach (var signature in answer.RootElement.GetProperty("signatures").EnumerateArray())
+        {
+            var revision = signature.GetProperty("revision");
+            signatures.Add((
+                signature.GetProperty("field").GetString()!,
+                revision.ValueKind == JsonValueKind.Null ? null : revision.GetInt32(),
+                signature.GetProperty("coverage").GetString()));
+        }
+
+        return signatures;
+    }
+
+    /// <summary>
     /// Gives how many revisions pyHanko's cross-reference reader counts (<c>XRefCache.total_revisions</c>); null for a file
     /// it cannot read.
     /// </summary>

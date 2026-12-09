@@ -49,6 +49,32 @@ public class WriteGuardRefereeTests(PythonRefereeContainer referee, RefereeOutpu
     }
 
     [Fact]
+    public async Task An_info_edit_alone_the_guard_refuses_is_one_pyhanko_allows_when_written()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var token = TestContext.Current.CancellationToken;
+        var written = output.PathOf("write-guard-info-edited.pdf");
+
+        using (var document = PdfDocument.Open(Corpus.PathOf(Certified), cancellationToken: token))
+        {
+            var info = document.Info!.Clone();
+            info.Set(PdfName.Get("Producer"), new PdfString("Edited"u8.ToArray()));
+            document.SetInfo(info);
+            var update = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+
+            FluentActions.Invoking(() => document.Save(new MemoryStream(), update, cancellationToken: token))
+                .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+            document.Save(written, update with { AllowInvalidatingSignatures = true }, cancellationToken: token).Diagnostics
+                .Should().Contain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+        }
+
+        var levels = await _pyHanko.ModificationsAsync(written);
+
+        // The recorded disagreement: ISO 32000's DocMDP 1 counts the edit a change; pyHanko's DocInfoRule allows it.
+        levels.Should().NotBeNull().And.ContainSingle().Which.Should().Be((Field, "LTA_UPDATES"));
+    }
+
+    [Fact]
     public async Task A_security_store_the_guard_lets_through_is_one_pyhanko_allows_under_the_certification()
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
