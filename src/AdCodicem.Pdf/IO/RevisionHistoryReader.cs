@@ -138,7 +138,8 @@ internal static class RevisionHistoryReader
     /// <summary>
     /// Reports the bytes between a revision's end and the first byte the next one wrote that are neither white space nor
     /// comments: an update the chain skips — a later save whose <c>/Prev</c> names an older section than the one before it —,
-    /// which belongs to no revision. Each gap is read once, up to its first such byte; the gaps are disjoint. A gap that starts
+    /// which belongs to no revision. Each gap is read once, up to its first such byte, the gaps together at most the file's
+    /// length: a valid file's are disjoint (invariant 12: none reaches the bound). A gap that starts
     /// where a section of the history does is no skipped update: Word writes the cross-reference stream a later revision's
     /// <c>/XRefStm</c> names before the next revision's own objects; nor is one whose first byte a row of the history names.
     /// Each section is read twice at most: once for the first byte its revision wrote, where its revision's bytes hold it, and
@@ -173,6 +174,10 @@ internal static class RevisionHistoryReader
         List<long>? firsts = null;
 
         // Each revision's own sections give the first byte it wrote; the gap before it is read up to its first written byte.
+        // The gaps together are read up to the file's length: a valid file's are disjoint, and only revisions whose ends run
+        // out of file order, a /Prev naming a section past the newer one, make them overlap.
+        var gapBudget = reader.Source.Length;
+
         for (var i = 1; i < revisions.Length; i++)
         {
             if (revisions[i - 1].End is not { } end ||
@@ -181,7 +186,7 @@ internal static class RevisionHistoryReader
                 continue;
             }
 
-            var written = FirstWritten(reader.Source, end, first);
+            var written = FirstWritten(reader.Source, end, first, ref gapBudget);
 
             if (written < first && !starts.Contains(written))
             {
@@ -222,9 +227,19 @@ internal static class RevisionHistoryReader
 
     /// <summary>
     /// Gives the first byte from <paramref name="from"/> that is neither white space nor in a comment, read a window at a time
-    /// up to <paramref name="limit"/>; <paramref name="limit"/> where there is none.
+    /// up to <paramref name="limit"/>; <paramref name="limit"/> where there is none, or where <paramref name="budget"/> — what
+    /// the gaps may still read, less what this one read — is spent first, so that nothing is reported.
     /// </summary>
-    private static long FirstWritten(PdfFileSource source, long from, long limit)
+    internal static long FirstWritten(PdfFileSource source, long from, long limit, ref long budget)
+    {
+        var bound = from + Math.Min(Math.Max(budget, 0), limit - from);
+        var found = Scan(source, from, bound);
+        budget -= Math.Min(found, bound) - from;
+        return found < bound ? found : limit;
+    }
+
+    /// <summary>Gives the first byte from <paramref name="from"/> up to <paramref name="limit"/> that is neither white space nor in a comment; <paramref name="limit"/> where there is none.</summary>
+    private static long Scan(PdfFileSource source, long from, long limit)
     {
         var position = from;
         var inComment = false;

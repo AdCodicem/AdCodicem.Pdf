@@ -874,6 +874,41 @@ public sealed class RevisionHistoryTests
     }
 
     [Fact]
+    public void The_gaps_read_no_more_than_their_budget_and_a_spent_budget_finds_nothing()
+    {
+        // Gaps that overlap, from revisions whose ends run out of file order, are read up to the file's length in all.
+        using var source = IO.PdfFileSource.FromMemory(Encoding.ASCII.GetBytes(new string(' ', 100) + "% comment\n" + new string(' ', 100) + "x"));
+        var budget = 1_000L;
+
+        RevisionHistoryReader.FirstWritten(source, 0, 211, ref budget).Should().Be(210, "the first byte past white space and comments");
+        budget.Should().Be(790);
+
+        budget = 50;
+        RevisionHistoryReader.FirstWritten(source, 0, 211, ref budget).Should().Be(211, "a gap the budget stops before its first byte finds none");
+        budget.Should().Be(0);
+
+        RevisionHistoryReader.FirstWritten(source, 0, 211, ref budget).Should().Be(211, "nothing is read once the budget is spent");
+        budget.Should().Be(0);
+    }
+
+    [Fact]
+    public void Gaps_given_out_of_order_and_overlapping_are_each_named_by_the_rows_in_their_own_span()
+    {
+        // Revisions whose ends run out of file order give gaps out of order; one spans the others.
+        var file = new RevisionFile();
+        var four = file.Position;
+        file.Raw("4 0 obj\n(four)\nendobj\n");
+        var table = file.Table("/Size 5 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+        var sections = new IReadOnlyList<PdfXRefSection>[] { [], [new PdfXRefSection(table, PdfXRefSectionKind.Table)] };
+        var definitions = new RevisionDefinitions(document.Reader, new RevisionBoundaries([table - 1, file.Bytes.Length], true, null, sections));
+
+        var named = definitions.NamedNear([(table, 0, 1), (four, four - 5, 1), (four + 100, four + 50, 1)], 8);
+
+        named.Should().Equal(false, true, false);
+    }
+
+    [Fact]
     public void A_gap_only_a_later_revision_indexes_is_no_skipped_update()
     {
         // PDFMaker's layout: before the second save's own objects, an object only the third save's table names.

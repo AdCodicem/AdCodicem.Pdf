@@ -169,8 +169,8 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     }
 
     /// <summary>
-    /// Tells, for each of <paramref name="places"/> — gaps between revisions, ascending, each its first written byte, where it
-    /// starts and the oldest revision whose rows may name it —, whether an in-use row of that revision or a later one places
+    /// Tells, for each of <paramref name="places"/> — gaps between revisions, each its first written byte, where it starts
+    /// and the oldest revision whose rows may name it —, whether an in-use row of that revision or a later one places
     /// an object from the gap's start to within <paramref name="near"/> bytes past its first byte, or that many before it.
     /// Each section of those revisions is read once, under the newest revision that names it — a stream several hybrid
     /// tables name included —, every gap judged against each row.
@@ -179,10 +179,23 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     {
         var named = new bool[places.Count];
         var oldest = int.MaxValue;
+        var spans = new Span[places.Count];
 
-        foreach (var (_, _, revision) in places)
+        for (var i = 0; i < places.Count; i++)
         {
+            var (place, start, revision) = places[i];
             oldest = Math.Min(oldest, revision);
+            spans[i] = new Span(place, Math.Min(start, place - near), place + near, revision, i);
+        }
+
+        // Sorted by first byte and each span clipped past the one before it, the spans are disjoint and ascend, so that each row
+        // is judged against one or two: a valid file's gaps are disjoint already, but revisions whose ends run out of file order
+        // may give gaps that overlap.
+        Array.Sort(spans, static (a, b) => a.Place.CompareTo(b.Place));
+
+        for (var i = 1; i < spans.Length; i++)
+        {
+            spans[i] = spans[i] with { Low = Math.Max(spans[i].Low, spans[i - 1].High + 1) };
         }
 
         // Each section once, the newest revision that names it kept: a row a later revision gives names what an earlier one may.
@@ -212,7 +225,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         foreach (var (offset, (stream, revision)) in newest)
         {
             reader.Monitor.Check();
-            var sink = new Nearness(reader, places, near, revision, named);
+            var sink = new Nearness(reader, spans, revision, named);
 
             if (stream)
             {
@@ -599,11 +612,16 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     }
 
     /// <summary>
-    /// Marks in <paramref name="named"/> each of <paramref name="places"/> whose oldest revision is <paramref name="revision"/>
-    /// or earlier that an in-use row places an object in: from its gap's start, or <paramref name="near"/> bytes before its
-    /// first byte where that is earlier, to <paramref name="near"/> bytes past it.
+    /// A gap's span, where a row names it: from <see cref="Low"/> to <see cref="High"/>, both included, its first written byte
+    /// <see cref="Place"/>, the oldest revision whose rows may name it, and its index among those asked.
     /// </summary>
-    private sealed class Nearness(PdfFileReader reader, IReadOnlyList<(long Place, long Start, int Revision)> places, long near, int revision, bool[] named) : RowSink
+    private readonly record struct Span(long Place, long Low, long High, int Revision, int Index);
+
+    /// <summary>
+    /// Marks in <paramref name="named"/> each gap of <paramref name="spans"/> — disjoint, ascending — whose oldest revision is
+    /// <paramref name="revision"/> or earlier and whose span holds the place an in-use row gives.
+    /// </summary>
+    private sealed class Nearness(PdfFileReader reader, Span[] spans, int revision, bool[] named) : RowSink
     {
         /// <inheritdoc/>
         public override void Offer(int number, XRefEntry entry)
@@ -615,14 +633,14 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
             var position = reader.PositionOf(entry);
             var low = 0;
-            var high = places.Count;
+            var high = spans.Length;
 
-            // The first gap whose span reaches the row: the gaps are disjoint and ascend.
+            // The first span that does not end before the row: the spans are disjoint and ascend, so it alone may hold it.
             while (low < high)
             {
                 var middle = low + ((high - low) / 2);
 
-                if (places[middle].Place + near < position)
+                if (spans[middle].High < position)
                 {
                     low = middle + 1;
                 }
@@ -632,9 +650,9 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 }
             }
 
-            for (var at = low; at < places.Count && Math.Min(places[at].Start, places[at].Place - near) <= position; at++)
+            if (low < spans.Length && spans[low].Low <= position && spans[low].Revision <= revision)
             {
-                named[at] |= places[at].Revision <= revision;
+                named[spans[low].Index] = true;
             }
         }
     }
