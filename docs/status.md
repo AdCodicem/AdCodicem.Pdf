@@ -31,7 +31,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#698]) is done, reviewed, in its pull request: `PdfRevisionHistory.Compare(older, newer, progress, token)` gives a
   `PdfRevisionDiff` — the objects added, changed, rewritten unchanged and freed, containers compared by what they
   hold — from the two revisions' views, reading only the numbers whose entries differ, compared by the internal
-  `PdfObjectComparer`, under the new stage `Comparing`; the corpus's consecutive revisions agree with pikepdf. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
+  `PdfObjectComparer`, under the new stage `Comparing`; the corpus's consecutive revisions agree with pikepdf. The
+  revisions half of slice 10 ([#705]) is done in its pull request, which refers to the slice without closing it:
+  `RevisionBenchmarks` and `CorpusRevisionTests.Opening_a_revision_reads_only_its_own_index`, which holds opening revision 0
+  of EU DSS's sheet of 50 revisions, the United States Code and the updated 1000-page journal to its header, its own index and
+  its catalog, nothing past its end, and enumerating to each revision's sections and the window past them, 8 KB a
+  revision at most; the site's `concepts/revisions-and-signatures.md`,
+  its signatures section left for slices 8 and 9. Its figures, a short job in a sandbox on 2026-12-09: enumerating
+  EU DSS's 50 revisions adds 0.12 ms and 25 KB to opening it (0.46 ms, 135 KB); opening its revision 0 takes 0.02 ms and
+  14 KB; opening the United States Code's revision 0 takes 4.1 ms and 1.1 MB, as opening the whole file does (3.8 ms), its
+  index being revision 0's; comparing its two revisions 8.0 ms and 2.5 MB. The budgets and a green `Remote corpus` run are
+  what closes the slice. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
   `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
   the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
   `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'

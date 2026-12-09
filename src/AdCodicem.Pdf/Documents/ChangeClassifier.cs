@@ -796,13 +796,18 @@ internal sealed class ChangeClassifier
     {
         if (_referencedByLater is null)
         {
-            // From the trailer and from every object of the signed revision a later one redefined, as pyHanko finds orphans:
-            // an untouched object of the signed revision refers to no number it did not define.
+            // From the trailer and from every object of the signed revision a later one redefined that a structure still
+            // reaches, as pyHanko finds orphans: an untouched object of the signed revision refers to no number it did not
+            // define, and a redefined one nothing reaches refers to nothing shown.
             var roots = new List<PdfObject> { _newer.Trailer };
 
             foreach (var redefined in _redefined)
             {
-                roots.Add(_newer.GetObject(redefined));
+                if (_newerRoles.RoleOf(redefined).Kind != ChangeRoleKind.None)
+                {
+                    monitor.Check();
+                    roots.Add(_newer.GetObject(redefined));
+                }
             }
 
             _referencedByLater = Reach(roots, _defined, ref monitor);

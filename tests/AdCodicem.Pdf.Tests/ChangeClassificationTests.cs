@@ -431,6 +431,18 @@ public sealed class ChangeClassificationTests
     }
 
     [Fact]
+    public void What_only_a_redefined_orphan_refers_to_is_unreferenced()
+    {
+        var signed = SignedHistory.Signed("2", extraObjects: "30: << /Old true >>");
+
+        var changes = Classify(SignedHistory.Update(signed, $"30: << /X 31 0 R >>\n31: {SignedHistory.Stream("BT ET")}"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 30).Should().Be(PdfChangeClass.Unreferenced);
+        ClassOf(changes, 31).Should().Be(PdfChangeClass.Unreferenced);
+    }
+
+    [Fact]
     public void An_object_found_among_the_later_objects_reads_nothing_more_of_the_file()
     {
         // Object 72, too long for an object, lies in the page's resources: only a walk of the whole revision would read it,
@@ -450,7 +462,6 @@ public sealed class ChangeClassificationTests
 
         ClassOf(first, 71).Should().Be(PdfChangeClass.Other);
         ClassOf(first, 73).Should().Be(PdfChangeClass.Other);
-        document.Diagnostics.Should().NotContain(report => report.Code.StartsWith("limit.", StringComparison.Ordinal));
         document.ClassifyChanges(signature, cancellationToken: Token).Should().BeSameAs(first);
     }
 

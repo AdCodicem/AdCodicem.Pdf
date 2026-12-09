@@ -1233,6 +1233,8 @@ LINEARIZED_PAIR = (
     " revision")
 # A linearization dictionary is the first object of the file (ISO 32000-1, F.2): within its first kilobyte.
 LINEARIZED = re.compile(rb"/Linearized" + NAME_END)
+# What a startxref names when it names a section: a table's keyword, or a cross-reference stream's object header.
+SECTION_AT = re.compile(rb"xref|\d+\s+\d+\s+obj")
 
 
 def library_revisions(data: bytes, starts: list[int]) -> tuple[list[int], list[str]]:
@@ -1242,7 +1244,9 @@ def library_revisions(data: bytes, starts: list[int]) -> tuple[list[int], list[s
     revision is the main section, whose first-page section, written before it in the file, comes second.
     """
     linearized = (len(starts) > 1 and starts[1] < starts[0] and LINEARIZED.search(data[:1024]) is not None)
-    if not linearized:
+    # A startxref that names no section makes the library rebuild its index, and its history then takes each trailer the
+    # scan meets as a revision of its own, as pyHanko counts them: no pair is joined.
+    if not linearized or SECTION_AT.match(data, starts[-1]) is None:
         return list(range(len(starts))), []
     return [0] + list(range(len(starts) - 1)), [LINEARIZED_PAIR]
 
