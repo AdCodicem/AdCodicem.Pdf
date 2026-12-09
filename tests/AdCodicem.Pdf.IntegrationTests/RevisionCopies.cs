@@ -9,30 +9,26 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// it (<see cref="PdfRevision.Open"/>) reports: its page count and the object numbers its index holds in use.
 /// </summary>
 /// <remarks>
-/// Only a revision a referee can open on its own is written: one of a history the chain gave whole
+/// Every committed document is copied, encrypted ones included: a revision needs no key, and a referee opens its copy with
+/// the password the manifest records, empty or not. Only <see cref="UnknownPassword"/>, whose password nobody recorded, is
+/// left out. Only a revision a referee can open on its own is written: one of a history the chain gave whole
 /// (<see cref="PdfRevisionHistory.IsReliable"/>), whose tail holds its <c>startxref</c> and its <c>%%EOF</c> — not Word's
-/// table that an empty one names, which ends where the next save starts.
+/// table that an empty one names, which ends where the next save starts. What is not written is said, with its reason.
 /// </remarks>
 internal static class RevisionCopies
 {
-    public static TheoryData<string> CommittedFiles
-    {
-        get
-        {
-            var data = new TheoryData<string>();
+    /// <summary>The one committed document no referee can open: nobody recorded its open password.</summary>
+    public const string UnknownPassword = "vendor/opf-format-corpus/pdfmaker9-word-distiller-aes128-unknown-open-password.pdf";
 
-            foreach (var path in Corpus.PathsWhere(document => document.Origin != "remote" && document.Expect.Password is null &&
-                document.File != "vendor/opf-format-corpus/pdfmaker9-word-distiller-aes128-unknown-open-password.pdf"))
-            {
-                data.Add(path);
-            }
+    /// <summary>Gets every committed document but <see cref="UnknownPassword"/>.</summary>
+    public static IReadOnlyList<string> CommittedFiles =>
+        Corpus.PathsWhere(document => document.Origin != "remote" && document.File != UnknownPassword);
 
-            return data;
-        }
-    }
-
-    /// <summary>Writes the revisions of <paramref name="file"/> a referee can open, under names <paramref name="prefix"/> starts.</summary>
-    public static List<RevisionCopy> Write(RefereeOutput output, string file, string prefix)
+    /// <summary>
+    /// Writes the revisions of <paramref name="file"/> a referee can open, under names <paramref name="prefix"/> starts, and
+    /// adds to <paramref name="leftOut"/> each one it does not write, with the reason.
+    /// </summary>
+    public static List<RevisionCopy> Write(RefereeOutput output, string file, string prefix, List<string> leftOut)
     {
         using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusOptions.For(Corpus.Get(file)));
         var history = document.GetRevisions();
@@ -40,6 +36,7 @@ internal static class RevisionCopies
 
         if (!history.IsReliable)
         {
+            leftOut.Add($"{file}: its history is not reliable, the chain did not give it whole");
             return copies;
         }
 
@@ -47,6 +44,7 @@ internal static class RevisionCopies
         {
             if (revision.End is null || revision.StartXRef is null)
             {
+                leftOut.Add($"{file}: revision {revision.Index} ends with no startxref of its own");
                 continue;
             }
 
@@ -74,6 +72,18 @@ internal static class RevisionCopies
         }
 
         return copies;
+    }
+
+    /// <summary>Writes what a check left out, and why, to the test's output: a skip is said, never silent.</summary>
+    public static void Report(string judged, IReadOnlyList<string> leftOut)
+    {
+        var said = TestContext.Current.TestOutputHelper;
+        said?.WriteLine(judged);
+
+        foreach (var line in leftOut)
+        {
+            said?.WriteLine($"left out: {line}");
+        }
     }
 }
 

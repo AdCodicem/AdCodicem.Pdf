@@ -87,12 +87,12 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     }
 
     /// <summary>
-    /// Opens a revision's copy on its own: its page count, the object numbers its index holds in use — an object in the file
-    /// or in an object stream —, and what qpdf repaired to read it.
+    /// Opens a revision's copy on its own, with <paramref name="password"/> when it is encrypted: its page count, the object
+    /// numbers its index holds in use — an object in the file or in an object stream —, and what qpdf repaired to read it.
     /// </summary>
-    public async Task<(int Pages, IReadOnlyList<int> Objects, IReadOnlyList<string> Warnings)> RevisionAsync(string path)
+    public async Task<(int Pages, IReadOnlyList<int> Objects, IReadOnlyList<string> Warnings)> RevisionAsync(string path, string? password = null)
     {
-        using var answer = await RunAsync("revision", container.Map(path)).ConfigureAwait(false);
+        using var answer = await RunAsync("revision", container.Map(path), password ?? string.Empty).ConfigureAwait(false);
         var root = answer.RootElement;
         var objects = new List<int>();
 
@@ -107,11 +107,13 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     /// <summary>
     /// Lists the objects two revisions' copies differ by: added or changed in <paramref name="newer"/>, freed from
     /// <paramref name="older"/>; how many objects the newer copy indexes inside the older copy's bytes that the older copy
-    /// alone does not index; and what qpdf repaired to read either.
+    /// alone does not index; and what qpdf repaired to read either. Both are opened with <paramref name="password"/> when they
+    /// are encrypted.
     /// </summary>
-    public async Task<(IReadOnlyList<int> Differing, IReadOnlyList<int> Freed, int Hidden, IReadOnlyList<string> Warnings)> DifferencesAsync(string older, string newer)
+    public async Task<(IReadOnlyList<int> Differing, IReadOnlyList<int> Freed, int Hidden, IReadOnlyList<string> Warnings)> DifferencesAsync(
+        string older, string newer, string? password = null)
     {
-        using var answer = await RunAsync("differences", container.Map(older), container.Map(newer)).ConfigureAwait(false);
+        using var answer = await RunAsync("differences", container.Map(older), container.Map(newer), password ?? string.Empty).ConfigureAwait(false);
         var root = answer.RootElement;
         return (Numbers(root.GetProperty("differing")), Numbers(root.GetProperty("freed")), root.GetProperty("hidden").GetInt32(), Strings(root.GetProperty("warnings")));
     }

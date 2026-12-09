@@ -25,6 +25,8 @@ public sealed class SignatureRuleTests
         { "a signature over its revision that trailing bytes follow", [.. SignedFiles.WholeFile(), .. "junk after the marker\n"u8] },
         { "the usage rights of PDF 1.5, which carry no range", UsageRightsOfPdf15() },
         { "an empty signature field", SignedFiles.Builder().BuildClassic(1) },
+        { "contents in lower case written before the range", ContentsBeforeRange() },
+        { "a signature field in an object stream whose dictionary is written in the file", FieldInObjectStream() },
     };
 
     [Theory]
@@ -32,6 +34,16 @@ public sealed class SignatureRuleTests
     public void A_sound_or_legal_but_unusual_signed_file_gives_no_signature_finding(string what, byte[] file)
     {
         SignatureFindings(Validate(file)).Should().BeEmpty(what);
+    }
+
+    [Fact]
+    public void The_unusual_layouts_of_contents_and_of_a_packed_field_are_whole_file_signatures()
+    {
+        foreach (var file in new[] { ContentsBeforeRange(), FieldInObjectStream() })
+        {
+            using var document = PdfDocument.Open(file);
+            document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.WholeFile);
+        }
     }
 
     [Theory]
@@ -932,6 +944,23 @@ public sealed class SignatureRuleTests
 
     /// <summary><see cref="Decoded"/> in ASCII85.</summary>
     private const string Ascii85 = "6<#'U;e]l^ARlp*AU&;G+B2qq78s~>";
+
+    /// <summary>A field packed in an object stream, which is legal, whose signature dictionary is written in the file's own bytes.</summary>
+    private static byte[] FieldInObjectStream()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildWithXRefStream(1, compressedObjects: [4]);
+        return SignedFiles.Cover(bytes, bytes.Length);
+    }
+
+    /// <summary>A dictionary whose <c>/Contents</c>, of lower-case digits, comes before its <c>/ByteRange</c>: both legal, both rare.</summary>
+    private static byte[] ContentsBeforeRange()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /Contents <3082abcd> /ByteRange {SignedFiles.RangeSlot} >>").BuildClassic(1);
+        var text = Encoding.Latin1.GetString(bytes);
+        var start = text.IndexOf("<3082abcd>", StringComparison.Ordinal);
+        var end = start + "<3082abcd>".Length;
+        return SignedFiles.Patch(bytes, 0, start, end, bytes.Length - end);
+    }
 
     private static byte[] UsageRightsOfPdf15() =>
         SignedFiles.Builder("/Perms << /UR 5 0 R >>").WithObject(5, "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.sha1 /Contents <3082ABCD> >>").BuildClassic(1);
