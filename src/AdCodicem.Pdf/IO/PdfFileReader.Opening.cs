@@ -12,7 +12,11 @@ internal sealed partial class PdfFileReader
     {
         DetectHeader();
 
-        var startXref = StartXRefOverride >= 0 ? StartXRefOverride : FindStartXRef();
+        // The startxref of the tail is recorded even where the chain is read from elsewhere, so that a validation reports the
+        // one a revision's view finds — the previous revision's, stale — rather than a missing one (#721).
+        var found = FindStartXRef();
+        var startXref = StartXRefOverride == RebuildIndex ? -1 : StartXRefOverride >= 0 ? StartXRefOverride : found;
+        _structure.ChainReadFrom = StartXRefOverride >= 0 ? StartXRefOverride : -1;
         bool chainRead;
         _readingChain = true;
 

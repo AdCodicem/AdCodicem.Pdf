@@ -26,7 +26,7 @@ public sealed partial class PdfDocument
     /// document's source cut there, with the document's options, encryption left to the view's <see cref="IsEncrypted"/>.
     /// </summary>
     /// <param name="end">Where the revision ends.</param>
-    /// <param name="startXRef">The offset its chain is read from, where its tail holds no <c>startxref</c>; −1 otherwise.</param>
+    /// <param name="startXRef">The offset its chain is read from, where its tail holds no <c>startxref</c> of its own; <see cref="PdfFileReader.RebuildIndex"/> to rebuild its index; −1 otherwise.</param>
     /// <param name="monitor">The token and reporter of the operation that opens it; the default for none.</param>
     internal PdfDocument OpenRevision(long end, long startXRef, OperationMonitor monitor)
     {

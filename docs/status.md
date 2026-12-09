@@ -25,7 +25,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#697]) is done, reviewed, in its pull request: `PdfRevision.Open` gives a read-only `PdfDocument` (`IsReadOnly`)
   read from the document's source cut at the revision's end — from its newest section where its tail holds no
   `startxref` —, sharing the source, refusing every change and a save over the file it reads; `CopyTo` writes the
-  revision's bytes; each copy is held to qpdf and pikepdf in the integration suite. [#721] is its debt. Slice 4
+  revision's bytes; each copy is held to qpdf and pikepdf in the integration suite. Its debt [#721] is done in its pull
+  request: a view with no `startxref` of its own records the older one its tail holds, which validation reports as
+  `file.startxref-wrong`, and is rebuilt where its newest section's start is unknown. Slice 4
   ([#698]) is done, reviewed, in its pull request: `PdfRevisionHistory.Compare(older, newer, progress, token)` gives a
   `PdfRevisionDiff` — the objects added, changed, rewritten unchanged and freed, containers compared by what they
   hold — from the two revisions' views, reading only the numbers whose entries differ, compared by the internal

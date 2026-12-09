@@ -1529,11 +1529,20 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
 
     /// <summary>
     /// Gets or sets the offset, counted from the header, the chain is read from in place of the one <c>startxref</c> gives;
-    /// −1, as by default, for that one. A revision whose tail holds no <c>startxref</c> — its end where the next save's
-    /// bytes start — is opened from its newest section so (<see cref="PdfRevision.Open"/>). Set before <see cref="Open"/>.
-    /// The file's structure still records no <c>startxref</c>, which a validation of the view reports.
+    /// −1, as by default, for that one; <see cref="RebuildIndex"/> to rebuild the index without reading a chain. A revision
+    /// whose tail holds no <c>startxref</c> of its own — its end where the next save's bytes start — is opened from its
+    /// newest section so, or rebuilt where that section's start is unknown (<see cref="PdfRevision.Open"/>). Set before
+    /// <see cref="Open"/>. The <c>startxref</c> the tail holds, the previous revision's, is still recorded, and a validation of
+    /// the view reports it as naming another section than the one the chain starts at (#721).
     /// </summary>
     internal long StartXRefOverride { get; set; } = -1;
+
+    /// <summary>
+    /// The <see cref="StartXRefOverride"/> that rebuilds the index: a revision whose tail holds no <c>startxref</c> of its own
+    /// and whose newest section's start is unknown — a table the rebuild's scan found by its trailer —, which the stale
+    /// <c>startxref</c> of an older revision would otherwise read as that older revision (#721).
+    /// </summary>
+    internal const long RebuildIndex = -2;
 
     /// <summary>
     /// Opens the reader: indexes the file from its cross-reference sections, or rebuilds the index, and reads the catalog
