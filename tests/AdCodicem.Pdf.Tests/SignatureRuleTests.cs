@@ -675,6 +675,54 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
+    public void A_verdict_on_data_whose_end_one_view_hides_is_not_reused()
+    {
+        // Stream 7's /Length is object 10, which the second, signed revision rewrites as an array longer than an object may
+        // be: in its view the length is a guard's, the end hidden, and the truncated deflate body's running out says nothing;
+        // in the first revision's view it is reported. The newest revision recompresses what the second view decodes: a
+        // recompression after the second signature, whatever the first one's verdict (#740).
+        var text = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("BT (Signed text) Tj ET ", 40)));
+        var truncated = Zlib(text)[..^20];
+        var filler = new string('A', truncated.Length);
+        var signed = Fill(
+            SignedHistory.Signed(extraObjects: $"7: << /Filter /FlateDecode /Length 10 0 R >>\\nstream\\n{filler}\\nendstream\n10: {truncated.Length}"),
+            filler,
+            truncated);
+        var array = string.Join(' ', Enumerable.Range(0, 300).Select(index => index.ToString(CultureInfo.InvariantCulture)));
+        var second = PatchLast(
+            SignedHistory.Update(signed, $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 20 0 R]")}
+                10: [{array}]
+                20: << /FT /Sig /T (Second) /V 21 0 R >>
+                21: {SignedFiles.Dictionary()}
+                """),
+            signed.Length);
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectLength = 600 } };
+        byte[] decoded;
+
+        using (var document = PdfDocument.Open(second, options))
+        {
+            using var view = document.GetRevisions().Revisions[1].Open();
+            var stream = (PdfStream)view.GetObject(7)!;
+            stream.Data.EndHidden.Should().BeTrue("the second revision's view reads the length as a guard's");
+            decoded = stream.Decode(new Diagnostics.PdfDiagnostics()).ToArray();
+        }
+
+        var recompressed = Zlib(decoded);
+        var placeholder = new string('B', recompressed.Length);
+        var rewritten = Fill(
+            SignedHistory.Update(second, $"7: << /Filter /FlateDecode /Length {recompressed.Length} >>\\nstream\\n{placeholder}\\nendstream"),
+            placeholder,
+            recompressed);
+        using var newest = PdfDocument.Open(rewritten, options);
+
+        var report = new PdfValidator().Validate(newest);
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange)
+            .Select(finding => finding.Location.Object).Should().NotContain(new PdfObjectId(21, 0));
+    }
+
+    [Fact]
     public void Within_the_content_rules_bound_a_recompressed_stream_is_no_change()
     {
         var signed = SignedHistory.Signed("1", extraObjects: $"7: {SignedHistory.Stream("425420285369676E6564207465787429205466204554>", "/Filter /ASCIIHexDecode")}");
@@ -810,6 +858,27 @@ public sealed class SignatureRuleTests
         var bytes = SignedFiles.Builder("/Perms << /UR3 5 0 R >>").WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 0 0 0] /Contents <00> >>").BuildClassic(1);
 
         Only(Validate(bytes), PdfValidationRuleIds.SignatureUnsignedPlaceholder).Message.Should().StartWith("The usage-rights signature is a placeholder");
+    }
+
+    private static byte[] Zlib(byte[] data)
+    {
+        using var output = new MemoryStream();
+
+        using (var deflate = new System.IO.Compression.ZLibStream(output, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            deflate.Write(data);
+        }
+
+        return output.ToArray();
+    }
+
+    /// <summary>Writes <paramref name="data"/> over <paramref name="placeholder"/>, of its length, in <paramref name="file"/>.</summary>
+    private static byte[] Fill(byte[] file, string placeholder, byte[] data)
+    {
+        var at = Encoding.Latin1.GetString(file).IndexOf(placeholder, StringComparison.Ordinal);
+        var filled = (byte[])file.Clone();
+        data.CopyTo(filled, at);
+        return filled;
     }
 
     /// <summary>Points the newest startxref past the file's end, so that the index is rebuilt and the history unreliable.</summary>
