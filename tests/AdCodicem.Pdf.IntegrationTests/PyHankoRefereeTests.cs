@@ -9,6 +9,40 @@ public class PyHankoRefereeTests(PythonRefereeContainer referee, RefereeOutput o
 
     public static TheoryData<string> SignedFiles => SignedDocuments.Files();
 
+    /// <summary>Every committed document whose manifest entry records signatures pyHanko lists, encrypted ones included.</summary>
+    public static TheoryData<string> RecordedFiles
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+
+            foreach (var path in Corpus.PathsWhere(document => document.Origin != "remote" &&
+                         document.Expect.Signatures is { } signatures && signatures.Any(signature => signature.Referee == "pyhanko")))
+            {
+                data.Add(path);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RecordedFiles))]
+    public async Task Each_signature_closes_the_revision_and_has_the_coverage_pyhanko_gives_it_now(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var entry = Corpus.Get(file);
+
+        // The manifest's revision and coverage, which CorpusSignatureTests holds the library to, are pyHanko's as it answers
+        // in this run: its signed_revision and evaluate_signature_coverage(), each null where it cannot tell.
+        var live = await _pyHanko.SignaturesAsync(Corpus.PathOf(file), entry.Expect.Password);
+        var recorded = entry.Expect.Signatures!.Where(signature => signature.Referee == "pyhanko");
+
+        live.OrderBy(signature => signature.Revision ?? int.MaxValue).Should().Equal(
+            recorded.Select(signature => (signature.Field!, signature.Revision, signature.Coverage)),
+            $"pyHanko lists the signatures of {file} as the manifest records them");
+    }
+
     [Theory]
     [MemberData(nameof(SignedFiles))]
     public async Task Each_signature_covers_what_the_original_signed(string file)

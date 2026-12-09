@@ -66,8 +66,10 @@ public class PdfsigRefereeTests(RefereeContainer referee, RefereeOutput output)
             $"each signature of {file} keeps its verdict and ranges through the update");
     }
 
+    public static TheoryData<string> CommittedSignedFiles => SignedDocuments.Committed();
+
     [Theory]
-    [MemberData(nameof(SignedFiles))]
+    [MemberData(nameof(CommittedSignedFiles))]
     public async Task Signed_ranges_are_the_ones_pdfsig_reads(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);

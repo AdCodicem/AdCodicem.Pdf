@@ -1026,6 +1026,15 @@ unreported) and [#761] (the acceptance proofs behind ticked exit criteria). #757
 `ChangeClassifier.cs`. Once they are paid, M04 closes: its exit criteria checked again, the roadmap and `features.json`
 set to done and available. [#760] (R-13, R-14, R-16) is done in its pull request: `Compare` judges an added object by where the reader finds its header, the older revision's bytes ending at its marker; a revision's tail is read through any white space and comments, the tails together bounded by the file's length, NUL padding after the last marker the revision's; bytes between two revisions that no section of the history indexes are reported as `revision.unattributed-bytes`.
 
+[#761] is done in its pull request: the revision copies and comparisons take every committed document but the one
+whose password nobody recorded, an encrypted copy opened with its recorded password, and assert how many they judged
+(pikepdf 248 copies, qpdf 249, 60 pairs, every pair of acceptance row 2's documents a referee can read), each left-out
+copy or pair said with its reason; `pdfsig` reads the 14 `documents/signed/` fixtures as well; pyHanko's
+`signed_revision` and coverage are checked live against the manifest on the 22 signed committed documents; pyHanko's
+`LTA_UPDATES` on the insisted `/Info` edit is held; the unit tests add the gap that holds two objects, 10,000
+contiguous pairs placed with the bytes read counted, and a legal but unusual file for `signature.gap-not-contents` and
+`signature.dictionary-in-object-stream`.
+
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), closed on 2026-12-08: the five issues its review filed
 under it, [#666] to [#670], each paid in its pull request, and [#689], which the closing's review filed, paid in [#690];
 its exit criteria ticked, `Remote corpus` run 229 and CI run 1986 green at the head of `main`, once [#692] had paid CI's
@@ -1955,6 +1964,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#704]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/704
 [#705]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/705
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
+[#761]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/761
 [#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
 [#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
 [#65]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/65
@@ -1985,6 +1995,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#758]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/758
 [#759]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/759
 [#760]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/760
-[#761]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/761
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
