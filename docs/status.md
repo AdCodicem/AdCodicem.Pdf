@@ -90,7 +90,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   with the stream rules, a verdict kept for the classifications that compare the same data again.
 - **M04's review** ([#706], `docs/reviews/M04.md`, 2026-12-09): 60 candidates, 46 findings kept, none refuted whole; 22 fixed in
   its pull request, 17 filed under M04 in [#757] to [#761], which the milestone now waits on — one blocker and three
-  majors among them —, 7 under M23 in [#762] and [#763].
+  majors among them —, 7 under M23 in [#762] and [#763]. [#757] and [#758] are done in their pull request: the guard's refusal and
+  `write.signature-invalidated` name a signature by its dictionary's object and a change by its object, never a
+  field's name, and a change keeps its field's name as shared links made on demand; a catalog's `/Version` or
+  `/Extensions` raised no longer lets a lone metadata change through a certification, every update is judged, one
+  with no edit included, and beside a forbidden change, that change is the one reported as breaking.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices

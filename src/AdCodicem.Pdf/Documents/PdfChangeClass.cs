@@ -14,7 +14,8 @@ public enum PdfChangeClass
 
     /// <summary>
     /// The document security store — its certificates, OCSP responses, CRLs and <c>/VRI</c> — and the catalog's <c>/DSS</c>,
-    /// with the <c>/Extensions</c> and <c>/Version</c> that declare it (ISO 32000-2, 12.8.4.3).
+    /// with the <c>/Extensions</c> and <c>/Version</c> that declare it (ISO 32000-2, 12.8.4.3). A catalog change of
+    /// <c>/Extensions</c> or <c>/Version</c> alone does not make a <see cref="Metadata"/> change beside it allowed.
     /// </summary>
     SecurityStore,
 
