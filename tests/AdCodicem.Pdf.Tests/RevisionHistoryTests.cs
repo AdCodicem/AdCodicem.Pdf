@@ -233,16 +233,25 @@ public sealed class RevisionHistoryTests
         _ = table;
     }
 
-    [Fact]
-    public void A_marker_more_than_the_window_away_is_not_the_revisions_end()
+    [Theory]
+    [InlineData(1100, "")]
+    [InlineData(0, "% a comment of 1,500 bytes ")]
+    [InlineData(3 * RevisionHistoryReader.TailWindow, "% ")]
+    public void A_marker_past_any_amount_of_white_space_and_comments_ends_the_revision(int spaces, string comment)
     {
+        // ISO 32000 allows comments wherever white space is: between startxref's offset and the marker, any amount of either.
         var file = new RevisionFile();
-        file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + new string(' ', RevisionHistoryReader.TailWindow) + "%%EOF\n");
+        var lines = comment.Length == 0 ? string.Empty : comment + new string('c', 1500 - comment.Length) + "\n";
+        var table = file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + new string(' ', spaces) + lines + lines + "%%EOF\n");
 
         using var document = PdfDocument.Open(file.Bytes);
+        var revision = document.GetRevisions().Revisions[0];
 
-        document.GetRevisions().Revisions[0].End.Should().BeNull();
+        revision.End.Should().Be(file.Bytes.Length);
+        revision.StartXRef.Should().Be(table);
+        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.RevisionEndNotFound);
     }
+
 
     [Fact]
     public void A_marker_inside_the_trailers_strings_or_a_comment_is_not_taken_for_the_end()
@@ -658,26 +667,53 @@ public sealed class RevisionHistoryTests
         revision.StartXRef.Should().Be(table);
     }
 
-    [Fact]
-    public void A_marker_that_starts_past_the_windows_last_byte_is_not_the_revisions_end()
+    [Theory]
+    [InlineData(-6)]
+    [InlineData(-5)]
+    [InlineData(-4)]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_marker_a_windows_edge_parts_ends_the_revision(int beyond)
     {
+        // The marker starts a few bytes before a window's last byte, at it, or past it: it is read whole in the next window.
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R", tail: "");
-        file.Raw(new string(' ', RevisionHistoryReader.TailWindow - 1) + "%%EOF\r\n");
+        file.Raw(new string(' ', RevisionHistoryReader.TailWindow + beyond) + "%%EOF\r\n");
 
         using var document = PdfDocument.Open(file.Bytes);
 
-        document.GetRevisions().Revisions[0].End.Should().BeNull();
+        document.GetRevisions().Revisions[0].End.Should().Be(file.Bytes.Length);
     }
 
     [Theory]
-    [InlineData(-1, true)]
-    [InlineData(0, false)]
-    [InlineData(1, false)]
-    public void An_object_header_at_the_windows_edge_ends_the_revision_unless_the_window_cuts_it(int beyond, bool ends)
+    [InlineData("")]
+    [InlineData("junk")]
+    public void Padding_after_the_last_marker_is_the_revisions_and_what_follows_it_trails(string after)
     {
-        // An object's header whose obj keyword ends before the window does is read whole, and ends the revision where it
-        // starts; one whose keyword reaches the window's end may be objX cut, and ends nothing.
+        // NUL bytes are white space: a writer padding the file after its last marker leaves nothing past the revision's end.
+        var file = new RevisionFile();
+        file.Table("/Size 4 /Root 1 0 R");
+        var padded = file.Position + 3000;
+        file.Raw(new string('\0', 3000) + after);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions[0].End.Should().Be(padded);
+        history.TrailingBytes.Should().Be(after.Length);
+    }
+
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(5)]
+    public void An_object_header_a_windows_edge_parts_ends_the_revision_where_it_starts(int beyond)
+    {
+        // An object's header whose obj keyword reaches a window's end, which may be objX cut, or whose generation the edge
+        // parts, is read again whole in the next window, and ends the revision where it starts.
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R", tail: "");
         const string Header = "1111 0 obj";
@@ -687,7 +723,7 @@ public sealed class RevisionHistoryTests
 
         using var document = PdfDocument.Open(file.Bytes);
 
-        document.GetRevisions().Revisions[0].End.Should().Be(ends ? header : null);
+        document.GetRevisions().Revisions[0].End.Should().Be(header);
     }
 
     [Fact]
