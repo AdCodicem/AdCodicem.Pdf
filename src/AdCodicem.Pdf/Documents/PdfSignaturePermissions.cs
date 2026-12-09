@@ -72,7 +72,7 @@ public sealed class PdfSignaturePermissions
     /// <remarks>
     /// The listing computes a union once a pair of locks, and bounds what its unions read in all by
     /// <see cref="PdfReaderLimits.MaxObjectLength"/>, a name each unit: past it, reported under <c>limit.object</c>, the
-    /// locks of the signatures left are taken as locking all fields, and as disagreeing.
+    /// pairs of locks with names united from then on are taken as locking all fields, and as disagreeing.
     /// </remarks>
     public PdfFieldLock? FieldLock { get; }
 
@@ -110,7 +110,8 @@ public sealed class PdfSignaturePermissions
             return true;
         }
 
-        var names = new HashSet<string>(a.Fields, StringComparer.Ordinal);
+        // Every name of a listing comes from one table, so names are compared by identity (SignaturePermissionReader).
+        var names = new HashSet<object>(a.Fields, ReferenceEqualityComparer.Instance);
         return names.SetEquals(b.Fields);
     }
 }

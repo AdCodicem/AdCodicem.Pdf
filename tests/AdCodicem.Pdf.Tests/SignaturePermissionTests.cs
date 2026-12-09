@@ -272,9 +272,7 @@ public sealed class SignaturePermissionTests
         permissions[1].ReferenceLock.Should().BeSameAs(permissions[0].ReferenceLock);
         permissions[0].FieldLock!.Fields.Should().Equal("f0", "a");
         permissions[1].FieldLock!.Fields.Should().Equal("f1", "a");
-        permissions[0].FieldLock.Should().BeSameAs(permissions[0].FieldLock, "the union is kept once computed");
         permissions[0].LockDisagrees.Should().BeTrue();
-        permissions[0].LockDisagrees.Should().BeTrue("the answer is kept once computed");
     }
 
     [Fact]
@@ -347,20 +345,8 @@ public sealed class SignaturePermissionTests
     [InlineData(6, true)]
     public void What_the_unions_of_a_listing_read_is_bounded_by_what_one_object_may_hold(int signatures, bool reached)
     {
-        // Each signature unites a lock of its own, 200 names, with a transform all share, 200 others: 400 names a union,
-        // five unions reaching a bound of 2,000 that every object of the file keeps within.
-        static string Names(string prefix) => string.Join(' ', Enumerable.Range(0, 200).Select(index => $"({prefix}{index})"));
-        var fields = string.Join(' ', Enumerable.Range(20, signatures).Select(number => $"{number} 0 R"));
-        var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
-            .WithObject(12, $"<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [{Names("b")}] >> >>");
-
-        for (var i = 0; i < signatures; i++)
-        {
-            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {40 + i} 0 R /Lock << /P 3 /Action /Include /Fields [{Names($"{i}_")}] >> >>")
-                .WithObject(40 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [12 0 R] >>");
-        }
-
-        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2_000 } });
+        // Five unions of 400 names reach a bound of 2,000 that every object of the file keeps within.
+        using var document = PdfDocument.Open(Unions(signatures), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2_000 } });
         var last = document.GetSignatures()[^1].Permissions;
 
         if (reached)
@@ -375,6 +361,46 @@ public sealed class SignaturePermissionTests
             last.FieldLock!.Fields.Should().HaveCount(400);
             document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
         }
+    }
+
+    [Fact]
+    public void A_union_equal_to_one_lock_keeps_that_locks_names()
+    {
+        var permissions = Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(a)] >> >>]", field: "/Lock << /Action /Include /Fields [(a) (b)] >>");
+
+        permissions.FieldLock!.Fields.Should().BeSameAs(permissions.Lock!.Fields);
+        permissions.LockDisagrees.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_bound_on_what_unions_read_throws_when_the_caller_asked_for_it()
+    {
+        using var document = PdfDocument.Open(
+            Unions(6), new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxObjectLength = 2_000 } });
+
+        var listing = () => document.GetSignatures();
+
+        listing.Should().Throw<Diagnostics.PdfLimitExceededException>();
+    }
+
+    /// <summary>
+    /// A file of <paramref name="signatures"/> signatures, each uniting a lock of its own, 200 names, with a transform all
+    /// share, 200 others: 400 names a union.
+    /// </summary>
+    private static byte[] Unions(int signatures)
+    {
+        static string Names(string prefix) => string.Join(' ', Enumerable.Range(0, 200).Select(index => $"({prefix}{index})"));
+        var fields = string.Join(' ', Enumerable.Range(20, signatures).Select(number => $"{number} 0 R"));
+        var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
+            .WithObject(12, $"<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [{Names("b")}] >> >>");
+
+        for (var i = 0; i < signatures; i++)
+        {
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {40 + i} 0 R /Lock << /P 3 /Action /Include /Fields [{Names($"{i}_")}] >> >>")
+                .WithObject(40 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [12 0 R] >>");
+        }
+
+        return builder.BuildClassic(1);
     }
 
     /// <summary>The permissions of a signature, object 5, whose dictionary holds <paramref name="entries"/>.</summary>

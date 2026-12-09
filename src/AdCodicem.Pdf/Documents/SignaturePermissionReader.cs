@@ -15,9 +15,11 @@ namespace AdCodicem.Pdf.Documents;
 /// indirect <c>/Reference</c> array, an indirect lock, an indirect <c>/Fields</c> array and an indirect name each once,
 /// whatever the number of signatures, locks or elements that name them; a name's text is kept once, every list that holds
 /// it pointing at the same string, and an element told from those before it by that string's identity, never by hashing
-/// its text again. The union of two locks is computed once a pair of locks; what the unions of a listing read in all is
-/// bounded by <see cref="PdfReaderLimits.MaxObjectLength"/>, a name each unit, reported under <c>limit.object</c> past it,
-/// the unions left then taken as locking all. What the listing does is then linear in the file's bytes.
+/// its text again: every name of a listing comes from one table, so that the sets the unions build compare names by
+/// identity. The union of two locks is computed once a pair of locks, and keeps no copy of a lock it equals; what the
+/// unions of a listing read in all is bounded by <see cref="PdfReaderLimits.MaxObjectLength"/>, a name each unit, reported
+/// under <c>limit.object</c> past it, every pair of locks with names united from then on taken as locking all. The reading
+/// is linear in the file's bytes; the unions, in that bound.
 /// </remarks>
 /// <param name="encrypted">Whether the document is encrypted, its text strings ciphertext.</param>
 /// <param name="guard">The guard the unions' bound is reached through.</param>
@@ -123,14 +125,14 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         var cost = (long)first.Fields.Count + second.Fields.Count;
         var budget = _unionBudget ?? guard.Bound(PdfLimit.Object);
 
-        if (cost > budget)
+        if (cost > 0 && cost > budget)
         {
             if (budget >= 0)
             {
                 guard.Reach(
                     PdfLimit.Object,
                     null,
-                    string.Create(CultureInfo.InvariantCulture, $"The field locks of {signature.Describe()} and the signatures before it name more fields in all than the {guard.Bound(PdfLimit.Object)} one object may hold: the locks of this signature and of those after it are taken as locking every field."),
+                    string.Create(CultureInfo.InvariantCulture, $"The field locks of {signature.Describe()} and the signatures before it name more fields in all than the {guard.Bound(PdfLimit.Object)} one object may hold: every pair of locks united from here on is taken as locking every field."),
                     position);
             }
 
@@ -403,7 +405,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// </summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<string> Merge(IReadOnlyList<string> first, IReadOnlyList<string> second, bool keep)
     {
-        var other = new HashSet<string>(second, StringComparer.Ordinal);
+        var other = new HashSet<object>(second, ReferenceEqualityComparer.Instance);
         var names = new List<string>();
 
         foreach (var name in first)
@@ -416,7 +418,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
         if (keep)
         {
-            var mine = new HashSet<string>(first, StringComparer.Ordinal);
+            var mine = new HashSet<object>(first, ReferenceEqualityComparer.Instance);
 
             foreach (var name in second)
             {
@@ -427,13 +429,17 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             }
         }
 
-        return names.AsReadOnly();
+        return names.Count == first.Count ? AsCollection(first) : names.AsReadOnly();
     }
+
+    /// <summary>A lock's names as the collection they already are, so that a union equal to one lock keeps no copy.</summary>
+    private static System.Collections.ObjectModel.ReadOnlyCollection<string> AsCollection(IReadOnlyList<string> names) =>
+        names as System.Collections.ObjectModel.ReadOnlyCollection<string> ?? new List<string>(names).AsReadOnly();
 
     /// <summary>The names <paramref name="first"/> and <paramref name="second"/> share, in the order of the first.</summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<string> Common(IReadOnlyList<string> first, IReadOnlyList<string> second)
     {
-        var other = new HashSet<string>(second, StringComparer.Ordinal);
+        var other = new HashSet<object>(second, ReferenceEqualityComparer.Instance);
         var names = new List<string>();
 
         foreach (var name in first)
@@ -444,6 +450,6 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             }
         }
 
-        return names.AsReadOnly();
+        return names.Count == first.Count ? AsCollection(first) : names.AsReadOnly();
     }
 }
