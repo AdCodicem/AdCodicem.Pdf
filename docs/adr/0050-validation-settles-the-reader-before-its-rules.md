@@ -87,7 +87,11 @@ as any read reads it, through the index the reader settled on.
 
 - A document gives the same report whatever was read before validating it: the 90 crafted files and the 401 documents
   of the corpus do, which `ReadOrderConvergenceTests` and the integration suite's `ReadOrderSweepTests` hold. No read
-  rebuilds the index once a validation has settled it, which `CorpusValidationTests` holds over the corpus.
+  rebuilds the index once a validation has settled it, which `CorpusValidationTests` holds over the corpus. One read
+  does change it, by the maintainer's decision for M04 (amended on 2026-12-09,
+  [#741](https://github.com/AdCodicem/AdCodicem.Pdf/issues/741)): the changes after a signature that a call to
+  `ClassifyChanges` already classified are kept, and a validation that reuses them spends nothing of
+  `MaxSignatureClassifications` or `MaxContentCheckLength` on them, so the signatures those bounds leave unjudged can differ.
 - The corpus's reports did not change: 0 of 401 documents. Three documents whose damage no rule reaches — Quartz files
   of the remote corpus — are now rebuilt when a validation starts, a few milliseconds each.
 - Settling costs a header read per regular entry: under a microsecond an entry, about 2 % of a validation, and no

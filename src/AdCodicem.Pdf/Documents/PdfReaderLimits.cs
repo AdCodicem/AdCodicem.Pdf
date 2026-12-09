@@ -497,8 +497,8 @@ public sealed record PdfReaderLimits
     } = 1024 * 1024 * 1024;
 
     /// <summary>
-    /// Gets how many signed revisions a validation may classify the changes after (M04 slice 8). Defaults to 100: the corpus's
-    /// most signed document, EU DSS's file of 25 signatures in 48 updates, classifies 25, while each classification opens the
+    /// Gets how many signed revisions a validation may classify the changes after. Defaults to 100: the corpus's
+    /// most signed document, EU DSS's file of 25 signatures in 49 updates, classifies 25, while each classification opens the
     /// revision a signature closes and the newest, and compares their indexes, so that a file of a few hundred kilobytes
     /// with a signed revision every few hundred bytes would make a validation compare for minutes. At
     /// <see cref="int.MaxValue"/> it bounds nothing.
