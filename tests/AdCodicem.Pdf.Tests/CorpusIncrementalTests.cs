@@ -201,7 +201,11 @@ public sealed class CorpusIncrementalTests
         CorpusVersionTests.CarriesMetadataInXmp(entry.Name, original, result, updated);
     }
 
-    private static PdfSaveOptions Incremental { get; } = new() { Mode = PdfSaveMode.Incremental };
+    /// <summary>
+    /// An incremental update that insists: what these tests assert is what an update keeps of the file's bytes, not what a
+    /// signature's permissions allow, which the write guard judges (M04 slice 9) and an /Info edit under a certification breaks.
+    /// </summary>
+    private static PdfSaveOptions Incremental { get; } = new() { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true };
 
     /// <summary>Sets <paramref name="document"/>'s <c>/Title</c> to <c>Updated</c>, and saves it as an incremental update.</summary>
     private static byte[] Edit(PdfDocument document, out PdfSaveResult result)
