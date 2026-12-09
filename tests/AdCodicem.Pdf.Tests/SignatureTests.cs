@@ -168,6 +168,18 @@ public sealed class SignatureTests
     }
 
     [Fact]
+    public void A_direct_value_of_a_field_also_reached_through_an_object_whose_value_is_a_reference_is_listed_once()
+    {
+        // 6 holds only a reference to 4: the field is entered from both, and its direct value is known by 4 either way.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>", $"<< /FT /Sig /T (Signature1) /V {SignedFiles.Dictionary()} >>")
+            .WithObject(6, "4 0 R")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.FieldName.Should().Be("Signature1");
+    }
+
+    [Fact]
     public void A_direct_value_under_a_node_entered_again_is_listed_once_whichever_instance_the_reader_gives()
     {
         // 10 is entered untyped from /Fields, then again from 11, which brings it /FT /Sig; its direct kid writes a direct

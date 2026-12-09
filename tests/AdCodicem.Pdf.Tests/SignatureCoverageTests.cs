@@ -113,6 +113,50 @@ public sealed class SignatureCoverageTests
         document.GetSignatures().Should().ContainSingle().Which.Contents!.Value.Offset.Should().BeGreaterThan(first.Length);
     }
 
+    [Theory]
+    [InlineData(false, "[0 0 0 0]")]
+    [InlineData(false, "[0 10 20 30]")]
+    [InlineData(true, "[0 10 20 30]")]
+    public void Signatures_whose_ranges_end_in_one_revision_read_its_index_once_at_most(bool rewritten, string range)
+    {
+        // Three hundred signatures whose ranges end in the original, over an index of two thousand objects more: a placeholder
+        // range or a range that ends early asks no revision, and a later revision rewriting every dictionary has the
+        // original's view opened once for the listing, not once a signature.
+        const int Count = 300;
+        var fields = new StringBuilder();
+        var rewrites = new (int Number, string Body)[Count];
+
+        for (var i = 0; i < Count; i++)
+        {
+            rewrites[i] = (10 + i, $"<< /Type /Sig /ByteRange {range} /Contents <3082> >>");
+            fields.Append(CultureInfo.InvariantCulture, $"<< /FT /Sig /T (S{i}) /V {10 + i} 0 R >> ");
+        }
+
+        var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>", "null");
+
+        foreach (var (number, body) in rewrites)
+        {
+            builder.WithObject(number, body);
+        }
+
+        for (var i = 0; i < 2000; i++)
+        {
+            builder.WithObject(1000 + i, "null");
+        }
+
+        var first = builder.BuildClassic(1);
+        var bytes = rewritten ? TestPdfBuilder.AppendIncrementalUpdate(first, 1, rewrites) : first;
+        var source = new CountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        _ = document.GetRevisions();
+        var before = source.BytesRead;
+
+        document.GetSignatures().Should().HaveCount(Count);
+
+        // Each signature's lexing reads its first window, 8 KB, twice at most; the original's index, the file twice at most.
+        (source.BytesRead - before).Should().BeLessThan((Count * 2L * 8192) + (2L * bytes.Length));
+    }
+
     [Fact]
     public void A_signature_over_the_last_revision_that_trailing_bytes_follow_covers_the_revision_not_the_file()
     {
@@ -253,8 +297,24 @@ public sealed class SignatureCoverageTests
 
         var signature = Single(bytes, bytes.Length);
 
-        signature.ByteRange.Should().HaveCount(20_000);
+        signature.ByteRangeCount.Should().Be(20_000);
+        signature.ByteRange.Should().HaveCount(64).And.StartWith([0L, 1, 2, 1]);
         signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed, "none of its gaps is the signature's /Contents");
+    }
+
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(64, 64)]
+    [InlineData(66, 64)]
+    public void A_range_keeps_its_first_sixty_four_integers_and_tells_how_many_it_writes(int written, int kept)
+    {
+        var range = string.Join(' ', Enumerable.Range(0, written));
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange [{range}] /Contents <3082ABCD> >>").BuildClassic(1);
+
+        var signature = Single(bytes, bytes.Length);
+
+        signature.ByteRangeCount.Should().Be(written);
+        signature.ByteRange.Should().Equal(Enumerable.Range(0, kept).Select(i => (long)i));
     }
 
     [Theory]
@@ -433,10 +493,13 @@ public sealed class SignatureCoverageTests
     [Theory]
     [InlineData("<< /V << >> /V << /Contents <3082> >> >>", "DuplicateKey", "the key twice")]
     [InlineData("<< /V << /Contents <3082> /V << >> >> /A << /V 1 >> >>", "Located", "the key again only in nested values")]
-    [InlineData("<< /V << /Contents <3082> >> /A [ endobj ] >>", "NotFound", "an object's end after the value")]
+    [InlineData("<< /V << /Contents <3082> >> /A [ endobj ] >>", "Located", "an object's end after the value")]
+    [InlineData("<< /V << /Contents <3082> >> /T (a) endobj", "Located", "a holder the parser closes at its object's end")]
+    [InlineData("<< /V << /Contents <3082> >> 5 /V << >> >>", "Located", "a key that is no name after the value")]
+    [InlineData("<< /V << /Contents <3082> >> /T (a)", "Located", "the file's end after the value")]
     public void The_holders_keys_after_the_value_are_read_before_it_is_located(string body, string status, string because)
     {
-        var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n{body}\nendobj\n");
+        var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n{body}");
 
         SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue)
             .Status.ToString().Should().Be(status, because);

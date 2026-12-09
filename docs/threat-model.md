@@ -580,9 +580,9 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   object that holds it, forgotten once the walk moves on to another. A value written direct is taken at its own field and
   handed down to no kid; an inherited value is a reference. `/Perms` is read first, so that each dictionary found is handed
   to a sink at once and nothing found is kept: what the walk keeps by number is a field's `/FT` name, its `/T` string and
-  what a value is — at most once read for each, a value twice —, a reference known by the object its chain ends at, so
+  what a value is — at most once read for each, a value twice —, a reference known by the object its chain ends at, found once for each number, so
   that `/Perms` and a field naming one dictionary through an object whose value is a reference list it once ([#717]), and a
-  direct value by the indirect object it is written in and the keys and indexes that lead to it there, the same whichever
+  direct value by the indirect object it is written in, where its chain of references ends, and the keys and indexes that lead to it there, the same whichever
   instance the reader's cache gives ([#714]) — by its identity in a weak table only where the walk knows no such object —,
   and a field's `/V` read only where it can matter — a signature field's, or one with kids. A field's qualified
   name is a chain of links, made into a string each time `PdfSignatureInfo.FieldName` is asked, never kept; one whose
@@ -594,7 +594,7 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   parser admitted it under `MaxObjectLength`, an array of direct integers or nothing — an indirect range, a reference, a
   real or a name inside it are malformed or a placeholder, never followed —; each offset and length compared with the
   file's length before it is added, so that no sum overflows; no value sizes an allocation, the only allocation the
-  array of integers the parser's count sizes, which the listing keeps. The bytes it reads are the at most two of a line
+  array of integers the parser's count sizes, of which the listing keeps the first 64 and the count ([#715]). The bytes it reads are the at most two of a line
   end before a revision's end, the distance to that end bounded both ways in one unsigned comparison before it sizes the
   window, so that no cast of a negative distance in a file past 4 GiB gives a window ([#723]).
 - **`/Contents` is located by lexing the dictionary's own bytes** (`SignatureBytes`), at the offset the index gives —
@@ -609,12 +609,14 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   `obj`, `stream` or a section's keyword at any depth ends the search, so that a dictionary the parser closed at `endobj`
   is never lexed past its object. The keys that lead to a direct dictionary are read to the end of the object that holds
   them, so that a key written twice there, of which the parser keeps one value and the lexer would follow the other, gives
-  no location ([#717]). A header that is not the object's, a key that is no name, a `/Contents` named twice or
+  no location ([#717]); damage the parser closes the object at, met past the value, ends them as their `>>` would. A header that is not the object's, a key that is no name, a `/Contents` named twice or
   that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
   direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. A
   dictionary a later revision rewrote is lexed where the revision its range ends in places it ([#713]): that revision's
   view, opened under the listing's token, reads its sections alone, and only for such a rewrite — the newest definition
-  lying past the covered bytes, the range's end weighed against the file's length first.
+  lying past the end of the revision the range ends in, the range's end weighed against the file's length first —, and once
+  a listing for each revision, so that a listing reads each revision's index once at most, however many signatures name
+  it.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
   of the few signatures `/Perms` names twice —, an indirect one resolved, nothing
@@ -1329,3 +1331,4 @@ before it writes code.
 [#723]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/723
 [#714]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/714
 [#717]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/717
+[#715]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/715

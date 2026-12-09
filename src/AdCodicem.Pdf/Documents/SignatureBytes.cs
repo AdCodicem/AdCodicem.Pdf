@@ -291,7 +291,8 @@ internal readonly record struct SignatureBytes(
     /// Passes over the keys of the dictionary just opened up to <paramref name="key"/>, and into its value, which must be a
     /// dictionary: <see cref="SignatureBytesStatus.Located"/> once inside it, the lexer just past its <c>&lt;&lt;</c>. The rest
     /// of the dictionary is read to its end first: a key written twice, of which the parser keeps the last value where this
-    /// would follow the first, gives <see cref="SignatureBytesStatus.DuplicateKey"/> and no location (#717).
+    /// would follow the first, gives <see cref="SignatureBytesStatus.DuplicateKey"/> and no location (#717); damage the parser
+    /// closes the holder at, met past the value, ends its keys as its <c>&gt;&gt;</c> would.
     /// </summary>
     private static SignatureBytes Descend(ref PdfLexer lexer, ReadOnlySpan<byte> span, string key, bool cut)
     {
@@ -312,24 +313,17 @@ internal readonly record struct SignatureBytes(
 
             if (token.Kind == PdfTokenKind.Keyword && IsStructural(token))
             {
-                return notFound;
+                return Inside(ref lexer, inside, notFound);
             }
 
             switch (token.Kind)
             {
                 case PdfTokenKind.EndOfInput:
-                    return Ended(cut, lexer, span);
+                    return inside >= 0 && !cut ? Inside(ref lexer, inside, notFound) : Ended(cut, lexer, span);
                 case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
                     if (--depth == 0)
                     {
-                        if (inside < 0)
-                        {
-                            return notFound;
-                        }
-
-                        // The key was written once: back inside its value.
-                        lexer.Position = inside;
-                        return new SignatureBytes(SignatureBytesStatus.Located, default, default, -1, false);
+                        return Inside(ref lexer, inside, notFound);
                     }
 
                     expectKey |= depth == 1;
@@ -359,7 +353,7 @@ internal readonly record struct SignatureBytes(
 
             if (token.Kind != PdfTokenKind.Name)
             {
-                return notFound;
+                return Inside(ref lexer, inside, notFound);
             }
 
             if (!IsKey(token.Text, key))
@@ -390,6 +384,22 @@ internal readonly record struct SignatureBytes(
             depth++;
             expectKey = false;
         }
+    }
+
+
+    /// <summary>
+    /// Where the holder's keys end — its <c>&gt;&gt;</c>, or damage the parser closes the object at —: back inside the value of
+    /// the key, written once, at <paramref name="inside"/>; <paramref name="notFound"/> when the key was not met.
+    /// </summary>
+    private static SignatureBytes Inside(ref PdfLexer lexer, int inside, SignatureBytes notFound)
+    {
+        if (inside < 0)
+        {
+            return notFound;
+        }
+
+        lexer.Position = inside;
+        return new SignatureBytes(SignatureBytesStatus.Located, default, default, -1, false);
     }
 
     /// <summary>

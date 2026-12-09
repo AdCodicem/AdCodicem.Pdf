@@ -208,6 +208,12 @@ internal static class SignatureFinder
         private readonly Dictionary<PdfObjectId, byte> _values = [];
 
         /// <summary>
+        /// The object each reference number's chain ends at (<see cref="PdfReference.Target"/>), found once: a value known by
+        /// that object is not read again however many fields name it, nor however often the reader's cache lets it go.
+        /// </summary>
+        private readonly Dictionary<PdfObjectId, PdfObjectId> _ends = [];
+
+        /// <summary>
         /// The direct values handed to the sink, by the number of the indirect object they are written in and the path of keys
         /// and indexes that leads to them there — a field's <c>/V</c>, an entry of <c>/Perms</c> —: the same whichever instance
         /// of that object the reader's cache gives, so that a node entered again after its object was let go hands its value no
@@ -252,7 +258,7 @@ internal static class SignatureFinder
                 if (value is PdfReference reference)
                 {
                     // Known by the object the chain of references ends at, as a field's value is (#717).
-                    var id = reference.Target();
+                    var id = EndOf(reference);
                     _permissions[id] = _permissions.TryGetValue(id, out var known)
                         ? (known.First, known.Keys | KeysOf(key))
                         : (key, KeysOf(key));
@@ -457,7 +463,7 @@ internal static class SignatureFinder
             {
                 // A reference to a reference is known by the object the chain ends at: /Perms and a field naming one
                 // dictionary through different links name it once (#717).
-                var id = reference.Target();
+                var id = EndOf(reference);
 
                 if (_values.TryGetValue(id, out var known) && known != Dictionary)
                 {
@@ -501,7 +507,7 @@ internal static class SignatureFinder
         {
             if (holder is not null)
             {
-                return _handedAt.Add((holder.Id, path));
+                return _handedAt.Add((EndOf(holder), path));
             }
 
             if (_handedDirect.TryGetValue(value, out _))
@@ -529,7 +535,7 @@ internal static class SignatureFinder
                 return value;
             }
 
-            var id = reference.Target();
+            var id = EndOf(reference);
 
             if (!_values.TryGetValue(id, out var known))
             {
@@ -543,6 +549,18 @@ internal static class SignatureFinder
             }
 
             return known == Nothing ? null : value;
+        }
+
+        /// <summary>The object the chain <paramref name="reference"/> starts ends at, found once for each number.</summary>
+        private PdfObjectId EndOf(PdfReference reference)
+        {
+            if (!_ends.TryGetValue(reference.Id, out var end))
+            {
+                end = reference.Target();
+                _ends.Add(reference.Id, end);
+            }
+
+            return end;
         }
 
         /// <summary>The name a field's <c>/FT</c> written as <paramref name="value"/> gives, an indirect one read once; null for none.</summary>
