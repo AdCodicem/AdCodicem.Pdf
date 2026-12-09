@@ -134,6 +134,7 @@ public sealed class SignatureGuardTests
         document.SetObject(new PdfObjectId(1, 0), catalog);
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+        ShouldRefuseFont(broken);
     }
 
     [Theory]
@@ -165,6 +166,7 @@ public sealed class SignatureGuardTests
         document.SetObject(new PdfObjectId(8, 0), ((PdfDictionary)document.GetObject(8)).Clone());
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+        ShouldRefuseFont(SignedHistory.Signed(docMdp: "1"));
     }
 
     [Fact]
@@ -202,11 +204,11 @@ public sealed class SignatureGuardTests
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
         var monitor = default(OperationMonitor);
 
-        var broken = document.WouldBreakSignatures(ref monitor);
+        var broken = document.WouldBreakSignatures(null, ref monitor);
 
         broken.Should().ContainSingle().Which.Changes.Should().Contain(change => change.Id.Number == 8 && change.BrokenPermission == PdfSignaturePermissionKind.DocMdp);
         using var unchanged = PdfDocument.Open(SignedHistory.Signed(docMdp: "2"));
-        unchanged.WouldBreakSignatures(ref monitor).Should().BeEmpty("an empty change set breaks nothing");
+        unchanged.WouldBreakSignatures(null, ref monitor).Should().BeEmpty("an empty change set breaks nothing");
     }
 
     [Fact]
@@ -302,7 +304,7 @@ public sealed class SignatureGuardTests
         document.SetObject(new PdfObjectId(10, 0), edit);
         var monitor = default(OperationMonitor);
 
-        _ = document.WouldBreakSignatures(ref monitor);
+        _ = document.WouldBreakSignatures(null, ref monitor);
 
         document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
     }
@@ -390,8 +392,8 @@ public sealed class SignatureGuardTests
     {
         // DocMDP 3: revision 1 rotated page 3, which the certification forbids. The caller adds an annotation to page 3, which
         // it allows: the page differs from the signed one by its /Rotate as before, a permission it broke already.
-        var signed = SignedHistory.Signed(docMdp: "3");
-        using var document = PdfDocument.Open(SignedHistory.Update(signed, $"3: {SignedHistory.Page().Replace(" >>", " /Rotate 90 >>", StringComparison.Ordinal)}"));
+        var rotated = SignedHistory.Update(SignedHistory.Signed(docMdp: "3"), $"3: {SignedHistory.Page().Replace(" >>", " /Rotate 90 >>", StringComparison.Ordinal)}");
+        using var document = PdfDocument.Open(rotated);
         var note = new PdfDictionary();
         note.Set(PdfName.Type, PdfName.Get("Annot"));
         note.Set(PdfName.Get("Subtype"), PdfName.Get("Text"));
@@ -402,17 +404,21 @@ public sealed class SignatureGuardTests
         document.SetObject(new PdfObjectId(3, 0), page);
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+        ShouldRefuseFont(rotated);
     }
 
     [Fact]
     public void An_object_freed_again_that_an_earlier_update_freed_is_not_this_saves_change()
     {
         // DocMDP 3: revision 1 freed font 8; removing it again changes nothing the file does not already show.
-        var signed = SignedHistory.Signed(docMdp: "3");
-        using var document = PdfDocument.Open(SignedHistory.Update(signed, "10: << /Note true >>", freed: [8]));
+        var freed = SignedHistory.Update(SignedHistory.Signed(docMdp: "3"), "10: << /Note true >>", freed: [8]);
+        using var document = PdfDocument.Open(freed);
         document.RemoveObject(new PdfObjectId(8, 0));
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+        using var control = PdfDocument.Open(freed);
+        control.RemoveObject(new PdfObjectId(7, 0));
+        FluentActions.Invoking(() => control.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>("a page content freed is the save's own");
     }
 
     [Fact]
@@ -425,6 +431,41 @@ public sealed class SignatureGuardTests
         SetProducer(document, "Edited");
 
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+        using var alone = PdfDocument.Open(signed);
+        SetProducer(alone, "Edited");
+        FluentActions.Invoking(() => alone.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>("the same edit with no fill beside it stands alone");
+    }
+
+    [Fact]
+    public void A_signed_file_whose_index_is_repaired_after_opening_is_judged_as_any()
+    {
+        // Font 8's entry points one object early: reading it repairs the index, and the update then writes a whole section
+        // with no /Prev, which read alone holds one revision. The revision the certification closes is the one read before.
+        var bytes = SignedHistory.Signed(docMdp: "1");
+        var text = Encoding.Latin1.GetString(bytes);
+        var entry = (text.IndexOf("\n8 0 obj", StringComparison.Ordinal) + 1).ToString("D10", System.Globalization.CultureInfo.InvariantCulture) + " 00000 n";
+        var at = text.IndexOf(entry, text.LastIndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
+        Encoding.ASCII.GetBytes("0000000009").CopyTo(bytes, at);
+        using var document = PdfDocument.Open(bytes);
+        SetProducer(document, "Edited");
+        _ = document.GetObject(8);
+
+        document.Reader.WasRepaired.Should().BeTrue();
+        document.GetSignatures()[0].Revision.Should().Be(0);
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>()
+            .Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+    }
+
+    [Fact]
+    public void The_check_judges_the_revision_the_saves_options_write()
+    {
+        // As a save under PDF 2.0 output writes an XMP packet of its own, the check under the same options judges it.
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        _ = document.AddObject(new PdfDictionary());
+        var monitor = default(OperationMonitor);
+
+        document.WouldBreakSignatures(null, ref monitor).Should().BeEmpty("the edit alone breaks nothing");
+        document.WouldBreakSignatures(new PdfSaveOptions { Version = PdfOutputVersion.Pdf20 }, ref monitor).Should().ContainSingle();
     }
 
     [Fact]
@@ -448,10 +489,10 @@ public sealed class SignatureGuardTests
     [Fact]
     public void A_reporter_cannot_edit_the_document_while_the_guard_judges_the_revision()
     {
-        // The changes already made are classified first, and kept; the reporter is then called as the revision is judged, inside
-        // the save, which refuses an edit.
+        // The signatures and the history are read first; the reporter is then called as the changes are classified, inside the
+        // save, which refuses an edit.
         using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
-        _ = document.ClassifyChanges(document.GetSignatures()[0]);
+        _ = document.GetSignatures();
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
         Exception? refused = null;
         var reporter = new CallbackProgress(stage =>
@@ -465,6 +506,14 @@ public sealed class SignatureGuardTests
         _ = document.Save(new MemoryStream(), Insisting, reporter);
 
         refused.Should().BeOfType<InvalidOperationException>();
+    }
+
+    /// <summary>The positive control of a test whose save is not refused: the font redefined in the same file is.</summary>
+    private static void ShouldRefuseFont(byte[] file)
+    {
+        using var control = PdfDocument.Open(file);
+        control.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+        FluentActions.Invoking(() => control.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>("the font redefined is the save's own");
     }
 
     private static void SetProducer(PdfDocument document, string producer)

@@ -180,9 +180,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
         if (options.Mode == PdfSaveMode.Incremental)
         {
-            // The write guard: what each signature's later changes are before the update is classified before the save starts,
-            // the history and the signatures read under the save's token and reporter as operations of their own, which a save
-            // would refuse inside it; the revision is judged once built. What it throws, as what the save throws, an
+            // The write guard: the signatures and the history they close revisions in are read before the save starts, under
+            // the save's token and reporter, as operations of their own, which a save would refuse inside it; the classification
+            // runs inside the save once the revision is built, where no reporter can edit the document. What it throws, as what the save throws, an
             // asynchronous save delivers in its task.
             try
             {
@@ -209,15 +209,22 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     }
 
     /// <summary>
-    /// Gives the signatures whose permissions an incremental update of <paramref name="document"/>'s change set would break: the
-    /// update's revision built in memory and judged as a save judges it, nothing written (<see cref="PdfDocument.WouldBreakSignatures"/>).
+    /// Gives the signatures whose permissions an incremental update of <paramref name="document"/>'s change set under
+    /// <paramref name="options"/> would break: the update's revision built in memory and judged as a save judges it, nothing
+    /// written (<see cref="PdfDocument.WouldBreakSignatures"/>).
     /// </summary>
     /// <param name="document">The document.</param>
+    /// <param name="options">The save's options, its mode taken as incremental; null for the defaults.</param>
     /// <param name="monitor">The operation's token and reporter.</param>
     /// <exception cref="InvalidOperationException">Another operation runs on the document, or it is reading an object or rebuilding its index.</exception>
-    public static IReadOnlyList<PdfSignatureChanges> JudgeUpdate(PdfDocument document, ref OperationMonitor monitor)
+    /// <exception cref="ArgumentException"><paramref name="options"/> ask for a section of another kind than an incremental update writes.</exception>
+    /// <exception cref="PdfWriteException">As <see cref="UpdateWriter.Update"/> says: the update could not be written.</exception>
+    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
+    public static IReadOnlyList<PdfSignatureChanges> JudgeUpdate(PdfDocument document, PdfSaveOptions? options, ref OperationMonitor monitor)
     {
         document.ThrowIfBusy(PdfDocument.SaveOperation);
+        var update = (options ?? PdfSaveOptions.Default) with { Mode = PdfSaveMode.Incremental };
+        CrossReferencePlan.Check(update);
 
         // Nothing to judge — no edit, an encrypted document, no signature the classification can judge — is nothing broken.
         if (SignatureGuard.Before(document, ref monitor) is not { } baseline)
@@ -227,7 +234,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
 
         var guard = new SignatureGuard.Run(baseline, JudgeOnly: true);
         document.BeginOperation(PdfDocument.SaveOperation);
-        var task = RewriteStarted(document, Stream.Null, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, guard, monitor, async: false, default);
+        var task = RewriteStarted(document, Stream.Null, update, guard, monitor, async: false, default);
         Debug.Assert(task.IsCompleted, "A synchronous update completes before it returns.");
         _ = task.GetAwaiter().GetResult();
         return guard.Broken;

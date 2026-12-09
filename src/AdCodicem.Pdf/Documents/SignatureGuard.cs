@@ -7,35 +7,39 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// The write guard (M04 slice 9): an incremental update is refused where the revision it writes breaks a permission one of
-/// the document's signatures declares, as <see cref="PdfDocument.ClassifyChanges"/> would classify the file written — by the
-/// same classifier, no second one.
+/// the document's signatures declares, by the same classifier as <see cref="PdfDocument.ClassifyChanges"/>, no second one.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Before the save starts, each signature that closes a revision has the changes already made after it classified
-/// (<see cref="Before"/>, <see cref="PdfDocument.ClassifyChanges"/>'s result, kept for the next call). Once the update has built
-/// its revision whole, and before it writes a byte, the file followed by that revision is read as the file the update leaves
-/// (<see cref="UpdatedSource"/>), and each signature's changes are classified again, the signed revision set against the new
-/// newest one (<see cref="Judge"/>). A permission a change breaks there that the same object did not already break before
-/// the update is the update's: an earlier update's change is never held against it, whether the edits touch its object or
-/// not. The revision judged is the one written, the objects the update writes of its own included — the metadata a plan
-/// brings in step —, and whether a metadata change stands alone is judged over every revision after the signature, as the
-/// classification of the file written judges it.
+/// Before the save starts, the signatures that close a revision are listed with the history they close it in
+/// (<see cref="Before"/>). Once the update has built its revision whole, and before it writes a byte, the file followed by that
+/// revision is read as the file the update leaves (<see cref="UpdatedSource"/>), and each signature's changes are classified
+/// twice, the signed revision set against the newest one before the update and against that file (<see cref="Judge"/>). A
+/// permission a change breaks there that the same object did not already break before the update is the update's: an earlier
+/// update's change is never held against it, whether the edits touch its object or not, and a further forbidden change to an
+/// object an earlier update already broke the same permission with is not told apart from it — the signature's verdict is
+/// already that. The revision judged is the one written, the objects the update writes of its own included — the metadata a
+/// plan brings in step —, and whether a metadata change stands alone is judged over every revision after the signature.
 /// </para>
 /// <para>
-/// Only an update with edits is judged: an empty change set is never refused, a version raised alone included. A signature
-/// the classification cannot judge — an encrypted document, a history not reliable, a coverage undecidable — refuses
-/// nothing, since an update moves no signed byte, and <see cref="PdfDocument.ClassifyChanges"/> says why it was not judged; nor
-/// does a file whose history read with the revision is not the one read before plus that revision.
+/// Only an update with edits is judged: an empty change set is never refused, a version raised alone included, since a
+/// version raise changes no object a permission covers. A signature the classification cannot judge — an encrypted document,
+/// a history not reliable, a coverage undecidable — refuses nothing, since an update moves no signed byte, and
+/// <see cref="PdfDocument.ClassifyChanges"/> says why it was not judged. Each signature judged costs two classifications, the
+/// signed revision's view and the views compared walked twice.
 /// </para>
 /// </remarks>
 internal static class SignatureGuard
 {
     /// <summary>
-    /// Classifies, before an update with edits, the changes already made after each signature that closes a revision: what the
-    /// update's judgment is set against; null where there is nothing to judge — no edit, an encrypted document, no signature
+    /// Reads, before an update with edits starts, the signatures that close a revision and the history they close one in:
+    /// what the update is judged against; null where there is nothing to judge — no edit, an encrypted document, no signature
     /// the classification can judge.
     /// </summary>
+    /// <remarks>
+    /// Run before the save's operation begins, since listing the signatures or the revisions the first time is an operation of
+    /// its own; nothing is classified yet — that is the save's, which no reporter can edit the document under.
+    /// </remarks>
     /// <param name="document">The document to update.</param>
     /// <param name="monitor">The operation's token and reporter.</param>
     public static Baseline? Before(PdfDocument document, ref OperationMonitor monitor)
@@ -45,34 +49,32 @@ internal static class SignatureGuard
             return null;
         }
 
-        List<(PdfSignatureInfo Signature, PdfSignatureChanges Before)>? judged = null;
+        List<PdfSignatureInfo>? judged = null;
 
         foreach (var signature in document.GetSignaturesUnder(monitor))
         {
             // A signature closes a revision only in a history that can be relied on (SignatureCoverage.Place).
-            if (signature.Revision is null || signature.Coverage == PdfSignatureCoverage.Undecidable)
+            if (signature.Revision is not null && signature.Coverage != PdfSignatureCoverage.Undecidable)
             {
-                continue;
-            }
-
-            var before = document.ClassifyChangesUnder(signature, ref monitor);
-
-            if (before.Verdict != PdfChangeVerdict.NotAnalyzed)
-            {
-                (judged ??= []).Add((signature, before));
+                (judged ??= []).Add(signature);
             }
         }
 
-        return judged is null ? null : new Baseline(judged, document.GetRevisionsUnder(monitor).Revisions.Count);
+        return judged is null ? null : new Baseline(judged, document.GetRevisionsUnder(monitor));
     }
 
     /// <summary>
-    /// Classifies each signature of <paramref name="baseline"/> against the file followed by <paramref name="revision"/>, and gives
-    /// those whose permissions the revision breaks, each with the changes that break one and broke none before: empty where it
-    /// breaks none.
+    /// Classifies each signature of <paramref name="baseline"/> twice, the revision it closes set against the document's newest
+    /// one and against the file followed by <paramref name="revision"/>, and gives those whose permissions the revision breaks,
+    /// each with the changes that break one the same object broke none of before: empty where it breaks none.
     /// </summary>
+    /// <remarks>
+    /// Each signed revision is opened from the history read before the update, never from the history of the file written:
+    /// an update whose index was repaired writes a whole section with no <c>/Prev</c>, and the file it leaves then reads as one
+    /// revision, in which no signature closes one.
+    /// </remarks>
     /// <param name="document">The document updated.</param>
-    /// <param name="baseline">What <see cref="Before"/> classified.</param>
+    /// <param name="baseline">What <see cref="Before"/> read.</param>
     /// <param name="revision">The revision's bytes, as they will follow the file's.</param>
     /// <param name="monitor">The save's token and reporter.</param>
     public static IReadOnlyList<PdfSignatureChanges> Judge(PdfDocument document, Baseline baseline, ReadOnlyMemory<byte> revision, ref OperationMonitor monitor)
@@ -85,26 +87,44 @@ internal static class SignatureGuard
             monitor,
             parent: document);
         monitor.CountOn(updated.Reader.LastOperationChecks);
-        var history = updated.GetRevisionsUnder(monitor);
+        var history = baseline.History;
         List<PdfSignatureChanges>? broken = null;
 
-        if (history.IsReliable && history.Revisions.Count == baseline.Revisions + 1)
+        foreach (var signature in baseline.Signatures)
         {
-            foreach (var (signature, before) in baseline.Signatures)
-            {
-                var after = ChangeClassifier.Classify(updated, history, signature, ref monitor, out _);
-                var added = NewlyBroken(before, after);
+            var signed = history.Revisions[signature.Revision!.Value];
+            using var older = signed.OpenUnder(monitor);
+            monitor.CountOn(older.Reader.LastOperationChecks);
+            var before = signed.Index == history.Revisions.Count - 1 ? null : Classify(document, signature, older, signed.End, history.Revisions[^1], ref monitor);
+            var diff = RevisionComparer.Compare(document, older, signed.End, updated, olderBytesAreOlder: false, ref monitor);
+            var after = ChangeClassifier.Classify(signature, older, updated, diff, ref monitor);
+            RevisionComparer.ReportLimits(older.Diagnostics, document);
+            var added = NewlyBroken(before, after);
 
-                if (added.Count > 0)
-                {
-                    (broken ??= []).Add(new PdfSignatureChanges(signature, PdfChangeVerdict.ForbiddenChanges, null, added.AsReadOnly()));
-                }
+            if (added.Count > 0)
+            {
+                (broken ??= []).Add(new PdfSignatureChanges(signature, PdfChangeVerdict.ForbiddenChanges, null, added.AsReadOnly()));
             }
         }
 
         // A guard the file read with the revision reached is the document's report, as a comparison's is.
         RevisionComparer.ReportLimits(updated.Diagnostics, document);
         return broken ?? [];
+    }
+
+    /// <summary>
+    /// Classifies the changes the document's newest revision, <paramref name="newest"/>, makes after <paramref name="older"/>, the
+    /// view of the revision <paramref name="signature"/> closes, ending at <paramref name="end"/>: what the update is set against.
+    /// </summary>
+    private static PdfSignatureChanges Classify(
+        PdfDocument document, PdfSignatureInfo signature, PdfDocument older, long? end, PdfRevision newest, ref OperationMonitor monitor)
+    {
+        using var newer = newest.OpenNewestUnder(monitor);
+        monitor.CountOn(newer.Reader.LastOperationChecks);
+        var diff = RevisionComparer.Compare(document, older, end, newer, olderBytesAreOlder: false, ref monitor);
+        var changes = ChangeClassifier.Classify(signature, older, newer, diff, ref monitor);
+        RevisionComparer.ReportLimits(newer.Diagnostics, document);
+        return changes;
     }
 
     /// <summary>
@@ -156,13 +176,13 @@ internal static class SignatureGuard
 
     /// <summary>
     /// Gives the changes of <paramref name="after"/> that break a permission the same object did not break in
-    /// <paramref name="before"/>: the update's own, in number order.
+    /// <paramref name="before"/> — none where the signature closes the newest revision —: the update's own, in number order.
     /// </summary>
-    internal static List<PdfObjectChange> NewlyBroken(PdfSignatureChanges before, PdfSignatureChanges after)
+    internal static List<PdfObjectChange> NewlyBroken(PdfSignatureChanges? before, PdfSignatureChanges after)
     {
         var known = new HashSet<(PdfObjectId, PdfSignaturePermissionKind)>();
 
-        foreach (var change in before.Changes)
+        foreach (var change in before?.Changes ?? [])
         {
             if (change.BrokenPermission is { } permission)
             {
@@ -193,16 +213,16 @@ internal static class SignatureGuard
             $"the {permission} of {owner}: object {change.Id} {(change.Kind == PdfObjectChangeKind.Freed ? "freed" : change.Kind == PdfObjectChangeKind.Added ? "added" : "defined again")}, a change of class {change.Class}{(change.FieldName is { } field ? $" to the field \"{field}\"" : string.Empty)}");
     }
 
-    /// <summary>What <see cref="Before"/> classified: each signature it can judge with its changes so far, and the revisions read.</summary>
-    /// <param name="Signatures">The signatures and the changes already made after each.</param>
-    /// <param name="Revisions">How many revisions the document has before the update.</param>
-    internal sealed record Baseline(IReadOnlyList<(PdfSignatureInfo Signature, PdfSignatureChanges Before)> Signatures, int Revisions);
+    /// <summary>What <see cref="Before"/> read: each signature the classification can judge, and the history each closes a revision in.</summary>
+    /// <param name="Signatures">The signatures that close a revision, their coverage decidable.</param>
+    /// <param name="History">The document's revision history before the update, reliable.</param>
+    internal sealed record Baseline(IReadOnlyList<PdfSignatureInfo> Signatures, PdfRevisionHistory History);
 
     /// <summary>
     /// The guard of one update: what it is judged against, whether the update stops once judged — the check
     /// <see cref="PdfDocument.WouldBreakSignatures"/> makes, writing nothing —, and what the judgment gave.
     /// </summary>
-    /// <param name="Baseline">What <see cref="Before"/> classified.</param>
+    /// <param name="Baseline">What <see cref="Before"/> read.</param>
     /// <param name="JudgeOnly">Whether the update stops once its revision is judged, giving the stream nothing.</param>
     internal sealed record Run(Baseline Baseline, bool JudgeOnly)
     {
