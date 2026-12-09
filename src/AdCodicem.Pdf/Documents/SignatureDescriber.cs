@@ -69,7 +69,7 @@ internal static class SignatureDescriber
             && SignatureCoverage.RevisionEnding(ranges, reader.Source, revisions) is { } ending
             && revisions.Ends[ending] is var end and >= 0 && position >= end)
         {
-            revisit = new Revisit(holder.Id, signature.Path, ranges, legacy);
+            revisit = new Revisit(holder.Id, signature.Path, ranges, legacy, ending);
             definitions.Want(holder.Id, ending);
         }
 
@@ -217,7 +217,7 @@ internal static class SignatureDescriber
     }
 
     /// <summary>What a signature whose dictionary a later revision wrote again needs to be decided where its revision placed it.</summary>
-    private readonly record struct Revisit(PdfObjectId Id, string[]? Path, long[] Ranges, bool Legacy);
+    private readonly record struct Revisit(PdfObjectId Id, string[] Path, long[] Ranges, bool Legacy, int Ending);
 
     /// <summary>The sink that describes each signature as it is found.</summary>
     private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink
@@ -244,16 +244,14 @@ internal static class SignatureDescriber
 
             foreach (var (index, revisit) in _revisits)
             {
-                if (!_definitions.TryGet(revisit.Id, out var entry))
+                if (!_definitions.TryGet(revisit.Id, revisit.Ending, out var entry))
                 {
                     continue;
                 }
 
                 var (place, position) = entry.Kind == XRefEntryKind.Regular ? (SignaturePlace.InFile, entry.Offset) : (SignaturePlace.InObjectStream, -1L);
                 var bytes = place == SignaturePlace.InFile
-                    ? revisit.Path is { } path
-                        ? SignatureBytes.Locate(reader.Source, position, revisit.Id, path, reader.Guard.Bound(PdfLimit.Object))
-                        : SignatureBytes.Locate(reader.Source, position, revisit.Id, reader.Guard.Bound(PdfLimit.Object))
+                    ? SignatureBytes.Locate(reader.Source, position, revisit.Id, revisit.Path, reader.Guard.Bound(PdfLimit.Object))
                     : default;
                 var coverage = SignatureCoverage.Decide(SignatureRangeForm.Integers, revisit.Ranges, place, bytes, revisit.Legacy, reader.Source, revisions, out var revision);
                 Described[index] = Described[index].WithCoverage(bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null, coverage, revision);

@@ -81,9 +81,9 @@ public sealed class RevisionDefinitionTests
     }
 
     [Fact]
-    public void A_signed_revision_whose_table_cannot_be_read_keeps_the_newest_definition()
+    public void A_signed_revision_whose_table_breaks_off_keeps_the_rows_it_gave_before()
     {
-        // The signed revision's table declares one row more than it writes: unread, it settles nothing older can override.
+        // The signed revision's table declares one row more than it writes: the rows it gave stand, as the chain keeps them.
         var signed = SignedFiles.WholeFile();
         var text = Encoding.Latin1.GetString(signed);
         var subsection = text.IndexOf('\n', text.IndexOf("xref", StringComparison.Ordinal)) + 1;
@@ -92,7 +92,7 @@ public sealed class RevisionDefinitionTests
         var updated = TestPdfBuilder.AppendIncrementalUpdate(broken, 1, [(5, BodyOf(signed))]);
         using var document = PdfDocument.Open(updated);
 
-        document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().NotBe(PdfSignatureCoverage.WholeRevision);
+        document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
     }
 
     [Fact]

@@ -23,8 +23,9 @@ namespace AdCodicem.Pdf.Documents;
 /// As the reader does, a hybrid table's own row — in use or free — stands, its stream giving only the numbers the table
 /// leaves out, and a table whose stream was not found reads as one with none. A section that cannot be read so — missing,
 /// a window the bound cuts, rows that break off, numbering the chain refuses, a stream that is no stream or whose data is
-/// not decoded whole — settles every object it might have defined as not found, those its rows settled before it broke
-/// off included, as a free row or another generation does: the newest definition is then kept. Nothing here is reported.
+/// not decoded whole — keeps the rows it gave before it broke off, as the chain does, and settles every other object it
+/// might have defined as not found, as a free row or another generation does: the newest definition is then kept. Nothing
+/// here is reported.
 /// </para>
 /// </remarks>
 /// <param name="reader">The reader of the file.</param>
@@ -36,46 +37,81 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <summary>The rows between two checks of the token as a section is read.</summary>
     private const int RowsPerCheck = 64 * 1024;
 
-    /// <summary>The objects asked for, by number.</summary>
+    /// <summary>The objects asked for, by number: the first lookup of each, the others chained to it.</summary>
     private readonly Dictionary<int, Lookup> _wanted = new(SeededComparer.Instance);
 
-    /// <summary>The newest revision an object was asked for in, −1 for none.</summary>
-    private int _newest = -1;
+    /// <summary>Every lookup, in the order asked.</summary>
+    private readonly List<Lookup> _lookups = [];
 
-    /// <summary>Asks where revision <paramref name="revision"/> placed <paramref name="id"/>, an object asked for once.</summary>
+    /// <summary>
+    /// The lookups the sections read so far may settle — those asked for in the revision being read or a later one —, so that
+    /// a section that cannot be read settles them without passing over the others.
+    /// </summary>
+    private readonly List<Lookup> _active = [];
+
+    /// <summary>Asks where revision <paramref name="revision"/> placed <paramref name="id"/>; asked again, nothing changes.</summary>
     public void Want(PdfObjectId id, int revision)
     {
-        if (_wanted.TryAdd(id.Number, new Lookup(id.Generation, revision)))
+        if (!_wanted.TryGetValue(id.Number, out var first))
         {
-            _newest = Math.Max(_newest, revision);
+            var lookup = new Lookup(id.Generation, revision);
+            _wanted.Add(id.Number, lookup);
+            _lookups.Add(lookup);
+            return;
+        }
+
+        for (var at = first; ; at = at.Next)
+        {
+            if (at.Generation == id.Generation && at.Revision == revision)
+            {
+                return;
+            }
+
+            if (at.Next is null)
+            {
+                at.Next = new Lookup(id.Generation, revision);
+                _lookups.Add(at.Next);
+                return;
+            }
         }
     }
 
     /// <summary>
-    /// Gives the entry the revision asked for gives <paramref name="id"/>, once <see cref="Resolve"/> ran: false where none
-    /// does, where the newest that does frees it or gives it another generation, and where a section that might have defined
-    /// it could not be read.
+    /// Gives the entry revision <paramref name="revision"/> gives <paramref name="id"/>, once <see cref="Resolve"/> ran: false
+    /// where none does, where the newest that does frees it or gives it another generation, and where the section that would
+    /// have given its row could not be read.
     /// </summary>
-    public bool TryGet(PdfObjectId id, out XRefEntry entry)
+    public bool TryGet(PdfObjectId id, int revision, out XRefEntry entry)
     {
         entry = default;
 
-        if (!_wanted.TryGetValue(id.Number, out var lookup) || lookup.State != LookupState.Found || lookup.Generation != id.Generation)
+        for (var at = _wanted.GetValueOrDefault(id.Number); at is not null; at = at.Next)
         {
-            return false;
+            if (at.Generation == id.Generation && at.Revision == revision)
+            {
+                entry = at.Entry;
+                return at.State == LookupState.Found;
+            }
         }
 
-        entry = lookup.Entry;
-        return true;
+        return false;
     }
 
     /// <summary>Reads the sections the objects asked for need, newest revision first, each once.</summary>
     public void Resolve()
     {
-        var pending = _wanted.Count;
+        // Newest revision first: the lookups of a revision join those the sections may settle as its sections come.
+        _lookups.Sort(static (a, b) => b.Revision.CompareTo(a.Revision));
+        var next = 0;
+        var pending = _lookups.Count;
 
-        for (var revision = _newest; revision >= 0 && pending > 0; revision--)
+        for (var revision = _lookups.Count == 0 ? -1 : _lookups[0].Revision; revision >= 0 && pending > 0; revision--)
         {
+            for (; next < _lookups.Count && _lookups[next].Revision >= revision; next++)
+            {
+                _active.Add(_lookups[next]);
+            }
+
             var sections = revisions.SectionsOf(revision);
 
             for (var s = 0; s < sections.Count && pending > 0; s++)
@@ -260,8 +296,8 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         }
 
         // Data left encoded, or cut by a guard, is no section the chain read whole.
-        var data = PdfFilterPipeline.Decode(stream, null, out var leftEncoded, out var cutByGuard);
-        return !leftEncoded && !cutByGuard && ParseStream(stream.Dictionary, data.Span, reader.HeaderOffset, sink, ref reader.Monitor);
+        var data = PdfFilterPipeline.Decode(stream, null, endHidden: false, reachedBefore: false, out var leftEncoded, out var cutByGuard, out var undecoded);
+        return !leftEncoded && !cutByGuard && !undecoded && ParseStream(stream.Dictionary, data.Span, reader.HeaderOffset, sink, ref reader.Monitor);
     }
 
     /// <summary>
@@ -384,6 +420,9 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         public LookupState State { get; set; }
 
         public XRefEntry Entry { get; set; }
+
+        /// <summary>Gets or sets the next lookup of the same number, asked for in another revision or generation.</summary>
+        public Lookup? Next { get; set; }
     }
 
     /// <summary>What takes the rows a section gives, one by one.</summary>
@@ -410,20 +449,23 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
         public override void Offer(int number, XRefEntry entry)
         {
-            if (!owner._wanted.TryGetValue(number, out var lookup) || lookup.State != LookupState.Pending || lookup.Revision < revision)
+            for (var lookup = owner._wanted.GetValueOrDefault(number); lookup is not null; lookup = lookup.Next)
             {
-                return;
-            }
+                if (lookup.State != LookupState.Pending || lookup.Revision < revision)
+                {
+                    continue;
+                }
 
-            var found = entry.Kind switch
-            {
-                XRefEntryKind.Regular => entry.Generation == lookup.Generation,
-                XRefEntryKind.Compressed => lookup.Generation == 0,
-                _ => false,
-            };
-            lookup.State = found ? LookupState.Found : LookupState.NotFound;
-            lookup.Entry = entry;
-            (_settled ??= []).Add(lookup);
+                var found = entry.Kind switch
+                {
+                    XRefEntryKind.Regular => entry.Generation == lookup.Generation,
+                    XRefEntryKind.Compressed => lookup.Generation == 0,
+                    _ => false,
+                };
+                lookup.State = found ? LookupState.Found : LookupState.NotFound;
+                lookup.Entry = entry;
+                (_settled ??= []).Add(lookup);
+            }
         }
 
         public override void Undo()
@@ -437,24 +479,25 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         }
 
         /// <summary>
-        /// Settles as not found every object this section might have defined, those its rows read before it broke off
-        /// included; the number settled.
+        /// Settles as not found every object this section might have defined and has not given a row — as the chain keeps
+        /// the rows a section gave before it broke off —; the number this section settled in all.
         /// </summary>
         public int Fail()
         {
-            Undo();
             var failed = 0;
 
-            foreach (var lookup in owner._wanted.Values)
+            foreach (var lookup in owner._active)
             {
-                if (lookup.State == LookupState.Pending && lookup.Revision >= revision)
+                if (lookup.State == LookupState.Pending)
                 {
                     lookup.State = LookupState.NotFound;
                     failed++;
                 }
             }
 
-            return failed;
+            // Every lookup the sections may settle is settled now: none is left for an older section to pass over.
+            owner._active.Clear();
+            return Settled + failed;
         }
     }
 }
