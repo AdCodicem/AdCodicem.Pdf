@@ -384,12 +384,12 @@ public sealed class SignatureRuleTests
         // The second signature closes another revision, which the bound leaves unclassified: one finding, the first's.
         report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().ContainSingle();
         var limit = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitSignatureClassification).Subject;
-        limit.Message.Should().Be("The validation classified the changes after the 1 oldest signed revision; the 1 signature closing later ones, from this one on in the field tree's order, was not judged by the change rules. Raise PdfReaderLimits.MaxSignatureClassifications to read past it.");
+        limit.Message.Should().Be("The validation classifies the changes after 1 signed revision, the oldest it must compare; the change rules do not judge 1 signature closing later ones, from this one on in the field tree's order. Raise PdfReaderLimits.MaxSignatureClassifications to read past it.");
         limit.Position.Should().BePositive();
         var inPart = Of(report, PdfValidationRuleIds.SignatureCheckedInPart);
         inPart.Severity.Should().Be(PdfValidationSeverity.Information);
         inPart.Location.Object.Should().Be(new PdfObjectId(21, 0));
-        inPart.Message.Should().Be("The change rules judged the signatures closing the 1 oldest signed revisions, as many as PdfReaderLimits.MaxSignatureClassifications lets them: 1 signature closing later ones, from this one on, was not judged.");
+        inPart.Message.Should().Be("The change rules did not judge 1 signature closing revisions past the 1 oldest it compared, as many as PdfReaderLimits.MaxSignatureClassifications lets it.");
     }
 
     [Fact]
@@ -418,6 +418,70 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
+    public void A_revision_a_call_already_classified_spends_no_classification()
+    {
+        // The older signature's changes were classified by a call: the validation reuses them, and the bound of one is left
+        // for the newer signature's revision (#741).
+        using var document = PdfDocument.Open(TwoSignedRevisionsThenAChange(), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        document.ClassifyChanges(document.GetSignatures()[0]);
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2);
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitSignatureClassification);
+    }
+
+    [Fact]
+    public void Signatures_that_share_a_revision_a_call_classified_are_all_judged_from_it()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 7 0 R >>")
+            .WithObject(7, SignedFiles.Dictionary())
+            .BuildClassic(1);
+        var signed = PatchLast(SignedFiles.Cover(bytes, bytes.Length), 0);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>")]);
+        var forged = SignRevision(updated, "Third", 30, "[4 0 R 6 0 R 30 0 R]");
+        forged = SignedHistory.Update(forged, "9: << /Producer (Last) >>");
+        using var document = PdfDocument.Open(forged, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        document.ClassifyChanges(document.GetSignatures()[0]);
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2, "both signatures of the first revision are judged from the kept classification");
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+    }
+
+    [Fact]
+    public void A_classification_past_the_content_rules_bound_is_not_judged()
+    {
+        // The content stream is rewritten under the same filter: telling a change from a recompression decodes it, which the
+        // content rules' bound, spent by the stream rules, refuses — the signature is left unjudged, never read as forged (#740).
+        var signed = SignedHistory.Signed("1", extraObjects: $"7: {SignedHistory.Stream("425420285369676E6564207465787429205466204554>", "/Filter /ASCIIHexDecode")}");
+        var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream("42 54 20 28 53 69 67 6E 65 64 20 74 65 78 74 29 20 54 66 20 45 54>", "/Filter /ASCIIHexDecode")}");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } });
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureForbiddenChange);
+        Of(report, PdfValidationRuleIds.SignatureCheckedInPart).Message.Should().Be(
+            "The change rules did not judge 1 signature whose changes it would have told by decoding past PdfReaderLimits.MaxContentCheckLength.");
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitContentCheck);
+    }
+
+    [Fact]
+    public void Within_the_content_rules_bound_a_recompressed_stream_is_no_change()
+    {
+        var signed = SignedHistory.Signed("1", extraObjects: $"7: {SignedHistory.Stream("425420285369676E6564207465787429205466204554>", "/Filter /ASCIIHexDecode")}");
+        var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream("42 54 20 28 53 69 67 6E 65 64 20 74 65 78 74 29 20 54 66 20 45 54>", "/Filter /ASCIIHexDecode")}");
+
+        var report = Validate(bytes);
+
+        SignatureFindings(report).Should().BeEmpty();
+    }
+
+    [Fact]
     public void The_oldest_signed_revision_is_classified_first_whatever_the_field_order()
     {
         // The field tree lists the newer signature first; the changes after the older one hold every later change, the
@@ -431,7 +495,7 @@ public sealed class SignatureRuleTests
         var report = new PdfValidator().Validate(document);
 
         Of(report, PdfValidationRuleIds.SignatureUnexplainedChange).Location.Object.Should().Be(new PdfObjectId(5, 0));
-        Of(report, PdfValidationRuleIds.SignatureCheckedInPart).Message.Should().Contain("2 signatures closing later ones");
+        Of(report, PdfValidationRuleIds.SignatureCheckedInPart).Message.Should().Contain("2 signatures closing revisions past the 1 oldest");
     }
 
     [Fact]
@@ -455,7 +519,7 @@ public sealed class SignatureRuleTests
         new PdfValidator().Validate(document);
 
         document.Diagnostics.Single(entry => entry.Code == PdfDiagnosticCodes.LimitSignatureClassification).Message
-            .Should().StartWith("The validation classified the changes after the 2 oldest signed revisions; the 1 signature closing later ones");
+            .Should().StartWith("The validation classifies the changes after 2 signed revisions, the oldest it must compare; the change rules do not judge 1 signature");
     }
 
     [Fact]

@@ -103,12 +103,14 @@ internal sealed class ChangeClassifier
     /// <param name="signature">The signature whose later changes are classified.</param>
     /// <param name="monitor">The operation's token and reporter.</param>
     /// <param name="complete">Set to false where a guard cut a read of either view, the result then not to be kept.</param>
+    /// <param name="budget">What a validation's content rules may still decode; null outside one.</param>
     public static PdfSignatureChanges Classify(
         PdfDocument document,
         PdfRevisionHistory history,
         PdfSignatureInfo signature,
         ref OperationMonitor monitor,
-        out bool complete)
+        out bool complete,
+        ContentBudget? budget = null)
     {
         complete = true;
 
@@ -142,7 +144,7 @@ internal sealed class ChangeClassifier
         monitor.CountOn(older.Reader.LastOperationChecks);
         using var newer = history.Revisions[^1].OpenNewestUnder(monitor);
         monitor.CountOn(newer.Reader.LastOperationChecks);
-        var diff = RevisionComparer.Compare(document, older, signed.End, newer, olderBytesAreOlder: false, ref monitor);
+        var diff = RevisionComparer.Compare(document, older, signed.End, newer, olderBytesAreOlder: false, ref monitor, budget);
         var changes = Classify(signature, older, newer, diff, ref monitor);
 
         // The roles, the reach and the signed revision's signatures read the views after the comparison reported what its
@@ -842,7 +844,9 @@ internal sealed class ChangeClassifier
             // and contents, read one level down where they are written apart —, so that a redefined font, form or resource
             // dictionary they name, or the catalog's /Names or /Outlines, is searched without walking the whole revision
             // (#734).
+            // A dictionary many pages share is entered once: each number is resolved once, whatever names it.
             var roots = new List<PdfObject>();
+            var resolved = new HashSet<int>(SeededComparer.Instance);
 
             if (_newerRoles.Catalog is { } catalog)
             {
@@ -851,11 +855,15 @@ internal sealed class ChangeClassifier
 
             foreach (var root in _newerRoles.ContentRoots)
             {
-                monitor.Check();
-                roots.Add(root);
-
-                if (root is PdfReference written)
+                // A root the later revisions define is reached through its reference, which marks its number; an untouched
+                // one is read one level down, once.
+                if (root is not PdfReference written || _defined.Contains(written.Id.Number))
                 {
+                    roots.Add(root);
+                }
+                else if (resolved.Add(written.Id.Number))
+                {
+                    monitor.Check();
                     roots.Add(written.Resolve());
                 }
             }

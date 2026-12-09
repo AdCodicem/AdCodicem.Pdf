@@ -19,7 +19,8 @@ internal sealed class SeededComparer :
     IEqualityComparer<(long, int)>,
     IEqualityComparer<(long, bool)>,
     IEqualityComparer<(long, EndObjState)>,
-    IEqualityComparer<(PdfLimit, long)>
+    IEqualityComparer<(PdfLimit, long)>,
+    IEqualityComparer<(long, long)>
 {
     /// <summary>Gets the comparer.</summary>
     public static SeededComparer Instance { get; } = new();
@@ -65,4 +66,11 @@ internal sealed class SeededComparer :
     /// <inheritdoc/>
     public int GetHashCode((PdfLimit, long) obj) =>
         HashCode.Combine((int)obj.Item1, (int)obj.Item2, (int)(obj.Item2 >> 32));
+
+    /// <inheritdoc/>
+    public bool Equals((long, long) x, (long, long) y) => x == y;
+
+    /// <inheritdoc/>
+    public int GetHashCode((long, long) obj) =>
+        HashCode.Combine((int)obj.Item1, (int)(obj.Item1 >> 32), (int)obj.Item2, (int)(obj.Item2 >> 32));
 }

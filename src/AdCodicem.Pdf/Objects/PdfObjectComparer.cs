@@ -40,17 +40,21 @@ internal static class PdfObjectComparer
     /// <param name="older">The older definition.</param>
     /// <param name="newer">The newer definition.</param>
     /// <param name="limits">Where a guard a stream's decoding reaches is reported, under its own code; null for nowhere.</param>
-    public static PdfObjectComparison Compare(PdfObject older, PdfObject newer, PdfDiagnostics? limits = null)
+    /// <param name="budget">
+    /// What a validation's content rules may still decode, weighed before two streams are decoded and spent by what they
+    /// read and decode; its kept verdict serves the same two streams again. Null outside a validation.
+    /// </param>
+    public static PdfObjectComparison Compare(PdfObject older, PdfObject newer, PdfDiagnostics? limits = null, IO.ContentBudget? budget = null)
     {
         if (older is PdfStream olderStream && newer is PdfStream newerStream)
         {
-            return CompareStreams(olderStream, newerStream, limits);
+            return CompareStreams(olderStream, newerStream, limits, budget);
         }
 
         return DirectEqual(older, newer, skipLength: false) ? PdfObjectComparison.Identical : PdfObjectComparison.Different;
     }
 
-    private static PdfObjectComparison CompareStreams(PdfStream older, PdfStream newer, PdfDiagnostics? limits)
+    private static PdfObjectComparison CompareStreams(PdfStream older, PdfStream newer, PdfDiagnostics? limits, IO.ContentBudget? budget)
     {
         if (!DirectEqual(older.Dictionary, newer.Dictionary, skipLength: true))
         {
@@ -73,10 +77,27 @@ internal static class PdfObjectComparer
         }
 
         // Same filters, other bytes: equal decoded data is the same content recompressed. A decoding that reports anything —
-        // a fault, a guard's cut — cannot vouch for what it decoded.
+        // a fault, a guard's cut — cannot vouch for what it decoded. Within a validation, two streams another classification
+        // compared take its verdict, and none is decoded once the content rules' bound is spent: the comparison is then
+        // refused, and the classification that asked is not judged (#740).
+        if (budget is not null)
+        {
+            if (budget.TryGetVerdict(older.Data.Position, newer.Data.Position, out var kept))
+            {
+                return kept;
+            }
+
+            if (budget.IsSpent)
+            {
+                budget.Refused = true;
+                return PdfObjectComparison.Different;
+            }
+        }
+
         var reports = new PdfDiagnostics();
         var olderData = older.Decode(reports);
         var newerData = newer.Decode(reports);
+        budget?.Spend((long)olderRaw.Length + newerRaw.Length + olderData.Length + newerData.Length);
 
         if (limits is not null)
         {
@@ -89,7 +110,9 @@ internal static class PdfObjectComparer
             }
         }
 
-        return reports.Count == 0 && olderData.Span.SequenceEqual(newerData.Span) ? PdfObjectComparison.RewrittenUnchanged : PdfObjectComparison.Different;
+        var verdict = reports.Count == 0 && olderData.Span.SequenceEqual(newerData.Span) ? PdfObjectComparison.RewrittenUnchanged : PdfObjectComparison.Different;
+        budget?.KeepVerdict(older.Data.Position, newer.Data.Position, verdict);
+        return verdict;
     }
 
     /// <summary>

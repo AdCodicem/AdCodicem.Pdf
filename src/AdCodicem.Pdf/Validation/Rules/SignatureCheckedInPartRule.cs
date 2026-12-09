@@ -1,5 +1,6 @@
 using System.Globalization;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Validation.Rules;
 
@@ -11,8 +12,10 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// The change rules (<see cref="PdfValidationRuleIds.SignatureForbiddenChange"/>,
 /// <see cref="PdfValidationRuleIds.SignatureUnexplainedChange"/>) classify the changes after the oldest signed revisions
 /// first, as many as <see cref="PdfReaderLimits.MaxSignatureClassifications"/> lets them: the signatures closing later ones
-/// are not judged, which one finding says, with their count, at the first of them in the field tree's order. A revision
-/// whose classification compares nothing — the newest, an encrypted document, an unreliable history — spends nothing.
+/// are not judged, nor those whose classification would have decoded a stream past
+/// <see cref="PdfReaderLimits.MaxContentCheckLength"/>, which the stream rules spend first (#740): one finding says how many,
+/// at the first of them in the field tree's order. A revision whose classification compares nothing — the newest, an
+/// encrypted document, an unreliable history, one a call already classified — spends nothing.
 /// </para>
 /// <para>
 /// Nothing is wrong with the file; what the rules say of it is said in part: information.
@@ -39,16 +42,33 @@ internal sealed class SignatureCheckedInPartRule : IValidationRule
         }
 
         var (classified, unjudged, first) = context.ClassificationShortfall;
+        var (refused, firstRefused) = context.ContentShortfall;
 
-        if (first is not null)
+        if (first is null && firstRefused is null)
         {
-            context.Report(
-                this,
-                SignatureFindings.LocationOf(first),
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The change rules judged the signatures closing the {classified} oldest signed revisions, as many as PdfReaderLimits.MaxSignatureClassifications lets them: {unjudged} {(unjudged == 1 ? "signature" : "signatures")} closing later ones, from this one on, {(unjudged == 1 ? "was" : "were")} not judged."),
-                "Raise PdfReaderLimits.MaxSignatureClassifications to judge them.");
+            return;
         }
+
+        var reasons = new List<string>(2);
+
+        if (unjudged > 0)
+        {
+            reasons.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{CountText.Of(unjudged, "signature", "signatures")} closing revisions past the {classified} oldest it compared, as many as PdfReaderLimits.MaxSignatureClassifications lets it"));
+        }
+
+        if (refused > 0)
+        {
+            reasons.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{CountText.Of(refused, "signature", "signatures")} whose changes it would have told by decoding past PdfReaderLimits.MaxContentCheckLength"));
+        }
+
+        context.Report(
+            this,
+            SignatureFindings.LocationOf(first ?? firstRefused!),
+            $"The change rules did not judge {string.Join(", nor ", reasons)}.",
+            "Raise PdfReaderLimits.MaxSignatureClassifications or PdfReaderLimits.MaxContentCheckLength to judge them.");
     }
 }

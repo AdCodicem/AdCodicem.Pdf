@@ -155,7 +155,7 @@ public sealed class CancellationTests
                 "page tree" => () => PageTreeWalk.Run(document),
                 "object graph" => () => ObjectGraph.Run(document, pages),
                 "Arlington" => () => ArlingtonWalk.Run(document, pages),
-                "stream data" => () => StreamDataCheck.Run(document, graph, int.MaxValue),
+                "stream data" => () => StreamDataCheck.Run(document, graph, int.MaxValue, new ContentBudget(document.Reader.Guard)),
                 "font census" => () => FontCensus.Run(document, pages),
                 "fonts" => () => FontCheck.Run(document, census, pages, int.MaxValue),
                 "navigation" => () => NavigationWalk.Run(document, pages),
