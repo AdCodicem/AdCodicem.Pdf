@@ -155,7 +155,8 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// A full rewrite of a signed document, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// A full rewrite of a signed document, or an update whose change set breaks a signature's permission
+    /// (<see cref="SignatureGuard"/>), and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// The document has no catalog, or an object holds a value no file holds; or as <see cref="UpdateWriter.Update"/> says.
@@ -171,17 +172,21 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     public static ValueTask<PdfSaveResult> Rewrite(
         PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
+        // The write guard: an update's change set is classified against the signatures before the save starts, the history and
+        // the signatures read under the save's token and reporter as operations of their own, which a save would refuse inside it.
+        var guarded = options.Mode == PdfSaveMode.Incremental ? SignatureGuard.Check(document, options, ref monitor) : null;
+
         // Started before the task exists, so that a save begun from inside another operation is refused at the call; the task
         // ends it, however it ends.
         document.BeginOperation(PdfDocument.SaveOperation);
 
         // Asynchronous, the save hands the caller its pending task only while a write waits: the document is not read then.
-        return RewriteStarted(document, async ? new SaveOutputStream(output, document) : output, options, monitor, async, cancellationToken);
+        return RewriteStarted(document, async ? new SaveOutputStream(output, document) : output, options, guarded, monitor, async, cancellationToken);
     }
 
     /// <summary>Writes the document, its save started, as <see cref="Rewrite"/> says, and ends the save.</summary>
     private static async ValueTask<PdfSaveResult> RewriteStarted(
-        PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
+        PdfDocument document, Stream output, PdfSaveOptions options, PdfDiagnostics? guarded, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
         // The save's own reads, wherever its frames resume; the monitor is this save's alone.
         document.EnterSave(monitor);
@@ -208,7 +213,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 // saves of one document, whatever was read between them, see the same index.
                 reader.SettleIndex();
                 return options.Mode == PdfSaveMode.Incremental
-                    ? await UpdateWriter.Update(document, output, options, async, cancellationToken).ConfigureAwait(false)
+                    ? await UpdateWriter.Update(document, output, options, guarded, async, cancellationToken).ConfigureAwait(false)
                     : await RewriteSettled(document, output, options, async, cancellationToken).ConfigureAwait(false);
             }
             finally

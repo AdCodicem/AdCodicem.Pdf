@@ -36,7 +36,7 @@ An immutable record; `PdfSaveOptions.Default` is `new()`.
 | `CrossReference` | `Auto` | Which cross-reference section locates the objects: `Table`, `Stream`, or `Auto` — the kind of the document's newest section, a table for a document claiming PDF/A-1. An update writes the kind of the file's newest section, and refuses the other, `ArgumentException`. A value `PdfCrossReferenceFormat` does not define is refused, `ArgumentOutOfRangeException` |
 | `ObjectStreams` | `Auto` | Whether objects are gathered into object streams: `Never`, `Generate`, or `Auto` — when a cross-reference stream is written and the document does not claim PDF/A-1. `Generate` makes `CrossReference = Auto` write a stream, and is refused with `Table` and with an update, which writes no object stream, `ArgumentException`. A value `PdfObjectStreamMode` does not define is refused, `ArgumentOutOfRangeException` |
 | `DocumentId` | null | The `/ID` to write. Null keeps the input's permanent identifier, its first element, and computes the second from the bytes written |
-| `AllowInvalidatingSignatures` | false | Whether a full rewrite of a signed document proceeds — an update keeps the signatures, and does not read it —, reporting each signature it breaks, rather than throwing ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)) |
+| `AllowInvalidatingSignatures` | false | Whether a save that breaks signatures proceeds — a full rewrite of a signed document, or an update whose changes a signature's permissions forbid —, reporting each signature it breaks, rather than throwing ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)) |
 
 `PdfDocumentId` is an immutable pair of byte strings, `Permanent` and `Changing`, each 1 to 255 bytes, copied when it is
 built and equal by value.
@@ -111,8 +111,11 @@ built and equal by value.
 - A file whose index the reader rebuilt — a damaged one — has no section the revision could name: its section lists every
   object the index holds, where the reader found it, and names no `/Prev`, so that the file written opens without the
   repair the input needed. A rebuilt index that places an object before the header is refused, `PdfWriteException`.
-- Nothing the file holds moves, so its signatures still cover the bytes they signed: a signed document is not refused,
-  and each signature then covers its own revision, not the whole file.
+- Nothing the file holds moves, so its signatures still cover the bytes they signed, and each then covers its own
+  revision, not the whole file. What the update appends is judged against each signature's permissions first, as
+  [`ClassifyChanges`](api/AdCodicem.Pdf.Documents.PdfDocument.md) classifies a later revision: a change a certification's
+  DocMDP permission or a field lock forbids refuses the update, `PdfSignatureInvalidationException`, unless
+  `AllowInvalidatingSignatures` is set. An empty change set is never refused.
 - An empty change set writes the file as it is, reporting a declared version ISO 32000 does not define, or
   none declared, `write.version-unknown`, whether `Version` is null or names the version it is read as. A version later than the one the file declares — asked by `Version`, or
   needed by what the change set holds — is raised through the catalog's `/Version`, the catalog written in the revision
@@ -129,7 +132,7 @@ built and equal by value.
 | Objects nothing written refers to — reachable from neither `/Root` nor `/Info` —, counted as [its reference](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteUnreferencedDropped) says | `write.unreferenced-dropped` |
 | A reference to an object the document does not hold — the file does not define it, or the change set removed it or holds it under another generation —, or one built with no source, which reads as null: the dictionary entry that holds it is left out, an array's element or an object's value written as a reference to an object whose value is `null`, one for each object named, as [its reference](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_WriteDanglingReference) says | `write.dangling-reference` |
 | A linearized file's linearization: the file written is not linearized | `write.linearization-dropped` |
-| Each signature, when `AllowInvalidatingSignatures` lets the rewrite break them | `write.signature-invalidated` |
+| Each signature, when `AllowInvalidatingSignatures` lets the rewrite break them; each signature and permission an update breaks | `write.signature-invalidated` |
 | A PDF/A-1 claim, when the options ask for a cross-reference stream, object streams with it or not | `write.conformance-lost` |
 
 A stream an invalid file holds directly, inside an array or a dictionary, is written as an object of its own, right after
@@ -143,7 +146,7 @@ written.
 | Exception | When |
 |---|---|
 | `PdfEncryptedException` | The document is encrypted: saving it needs the file key, which the library cannot use yet |
-| `PdfSignatureInvalidationException` | A full rewrite, and the document holds a signature — a signature field, or a `/Perms` entry, whose value gives a `/ByteRange` of pairs of integers, two pairs or more; a placeholder giving none signs nothing —, read in the file whatever the change set holds, and `AllowInvalidatingSignatures` is not set. Nothing is written |
+| `PdfSignatureInvalidationException` | A full rewrite, and the document holds a signature — a signature field, or a `/Perms` entry, whose value gives a `/ByteRange` of pairs of integers, two pairs or more; a placeholder giving none signs nothing —, read in the file whatever the change set holds; or an update whose change set breaks a signature's DocMDP permission or field lock. `AllowInvalidatingSignatures` is not set. Nothing is written. `FieldName` and `Permission` name the signature's field and the permission an update breaks; both are null for a full rewrite |
 | `PdfWriteException` | The document has no catalog — `Catalog` is null: its trailer's `/Root` names none, an object it does not hold, or one that is no dictionary, as a file cut before its catalog has it —, since a file written without one opens in no reader; or an object holds a value no PDF file holds, as its [reference](api/AdCodicem.Pdf.Diagnostics.PdfWriteException.md) lists them — a reference read from another document, stream data of the caller's whose bytes and length disagree —, or starts past the ten digits of a classic table's offsets, which a cross-reference stream does not have; or, for an update, as [What an incremental update writes](#what-an-incremental-update-writes) says |
 | `PdfLimitExceededException` | A guard of the reader's limits was reached while the save read the document, which was opened with `ThrowOnLimit`; or, whatever it was opened with, the save decoded again the object streams the reader let go past `MaxObjectStreamDecodePasses`, past which an object reads as null, which the file written cannot hold in its place (`limit.object-stream-decodes`) |
 | `IOException` | The source ended before a stream's data, or, for an update, before its length: the file changed after the document was opened |

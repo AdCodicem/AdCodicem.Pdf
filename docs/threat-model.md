@@ -638,6 +638,17 @@ does, and walks their structures.
 | An update that weakens what was signed — another certification named in `/Perms`, a lock or a signature dictionary rewritten — so that its changes are judged against permissions it chose | The permissions are those `GetSignatures` reads on the signed revision's view (`PdfSignatureInfo.Permissions`, `ChangeRestrictions.For`): its certification's level and its signatures' locks, what cannot be read taken as the most restrictive | `ChangeClassificationTests` | No |
 | A structure's legitimate path used to change what the signed revision showed — a page's font named by a field's appearance and redefined there, a content stream turned into an annotation | An object the signed revision defined keeps a structure's class only where the signed revision held it in the same structure, under the same holder and field; what lies below a structure's own object keeps its class only when added; the rest is `Other` | `ChangeClassificationTests` | No |
 | An entry given back, in a later section, to bytes the signed revision had freed | The classification counts as added every object the signed revision does not define, whatever bytes its entry points to (`RevisionComparer.Compare`'s `olderBytesAreOlder: false`) | `ChangeClassificationTests` | No |
+
+### The write guard
+
+Before an incremental update, the change set is classified against each signature that closes a revision
+(`SignatureGuard`, the internal `PdfDocument.WouldBreakSignatures`), by the classification above. The change set is the
+caller's; the signatures, the history and the signed revisions are the file's.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A signed file that makes the guard cost more than the save — many signatures, each a revision to open and classify | The signatures are those `GetSignatures` lists, under its walk's bounds; the history is read only where one closes a revision; each signed revision opens as a view, reading its own index alone, and its classification is bounded as above; the edits are set against it from the change set, one lookup in the view's index each | `SignatureGuardTests`, `CorpusSignatureTests` | No |
+| A file whose history or coverage cannot be judged used to slip a forbidden change through, or to refuse every update | Accepted: a signature the classification cannot judge — encrypted document, history not reliable, coverage undecidable — refuses nothing, since an update moves no signed byte; `ClassifyChanges` reports it not analyzed | `SignatureGuardTests` | No |
 | Ciphertext classified as content | An encrypted document's changes are not classified (`PdfNotAnalyzedReason.Encrypted`) | `ChangeClassificationTests` | No |
 
 ## The validator
