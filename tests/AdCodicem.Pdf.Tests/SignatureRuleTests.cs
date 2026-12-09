@@ -626,6 +626,55 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
+    public void A_signature_whose_classification_decodes_nothing_is_judged_past_the_content_bound()
+    {
+        // The second revision recompresses stream 7 and is signed; the third changes the page. The first signature's
+        // classification would decode the rewritten pair past the bound and is refused; the second's compares stream 7 with
+        // itself, decodes nothing, and is judged (#740).
+        var signed = SignedHistory.Signed(extraObjects: $"7: {SignedHistory.Stream(Hex, "/Filter /ASCIIHexDecode")}");
+        var second = PatchLast(
+            SignedHistory.Update(signed, $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 20 0 R]")}
+                7: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}
+                20: << /FT /Sig /T (Second) /V 21 0 R >>
+                21: {SignedFiles.Dictionary()}
+                """),
+            signed.Length);
+        var changed = SignedHistory.Update(second, $"3: {SignedHistory.Page(contents: "[7 0 R 46 0 R]")}\n46: {SignedHistory.Stream("BT (Appended) Tj ET")}");
+        using var document = PdfDocument.Open(changed, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } });
+
+        var report = new PdfValidator().Validate(document);
+
+        Of(report, PdfValidationRuleIds.SignatureUnexplainedChange).Location.Object.Should().Be(new PdfObjectId(21, 0));
+        Of(report, PdfValidationRuleIds.SignatureCheckedInPart).Message.Should().Contain("1 signature whose changes");
+    }
+
+    [Fact]
+    public void A_verdict_on_data_one_view_reads_otherwise_is_not_reused()
+    {
+        // Stream 7 declares a /Length of 6 that its endstream does not confirm. The first revision's view finds the keyword
+        // and reads the 45 bytes; the second, signed, places object 50 ten bytes into the data, so its view keeps the length
+        // declared. The verdict on the first reading — the same text recompressed — does not serve the second (#740).
+        var signed = SignedHistory.Signed(extraObjects: $"7: << /Filter /ASCIIHexDecode /Length 6 >>\\nstream\\n{Hex}\\nendstream");
+        var dataAt = Encoding.Latin1.GetString(signed).IndexOf(Hex, StringComparison.Ordinal);
+        var update = Encoding.Latin1.GetString(SignedHistory.Update(signed, $"""
+            1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 20 0 R]")}
+            20: << /FT /Sig /T (Second) /V 21 0 R >>
+            21: {SignedFiles.Dictionary()}
+            50: (inside)
+            """));
+        var row = update.LastIndexOf("50 1\n", StringComparison.Ordinal) + "50 1\n".Length;
+        update = update[..row] + (dataAt + 10).ToString("D10", CultureInfo.InvariantCulture) + update[(row + 10)..];
+        var second = PatchLast(Encoding.Latin1.GetBytes(update), signed.Length);
+        var rewritten = SignedHistory.Update(second, $"7: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}");
+
+        var report = Validate(rewritten);
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange)
+            .Select(finding => finding.Location.Object).Should().Contain(new PdfObjectId(21, 0));
+    }
+
+    [Fact]
     public void Within_the_content_rules_bound_a_recompressed_stream_is_no_change()
     {
         var signed = SignedHistory.Signed("1", extraObjects: $"7: {SignedHistory.Stream("425420285369676E6564207465787429205466204554>", "/Filter /ASCIIHexDecode")}");
