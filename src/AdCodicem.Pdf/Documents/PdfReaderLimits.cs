@@ -504,7 +504,7 @@ public sealed record PdfReaderLimits
     /// the signatures are listed, the changes after each revision a signature closes, once a revision whatever the signatures
     /// that close it. Once the bound is spent, the signatures closing a revision not yet classified are not judged: the
     /// rules say nothing of them. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitSignatureClassification"/>,
-    /// once a validation, at the first such signature's dictionary; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
+    /// once a validation, at the first such signature's dictionary, or at the file's start where its position is unknown; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
     /// validation throws there. A call to <see cref="PdfDocument.ClassifyChanges"/> is one classification, which the caller
     /// asks for: this bound does not weigh it.
     /// </remarks>

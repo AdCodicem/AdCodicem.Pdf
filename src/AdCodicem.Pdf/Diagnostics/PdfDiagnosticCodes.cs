@@ -671,7 +671,8 @@ public static class PdfDiagnosticCodes
     /// A validation classified the changes after as many signed revisions as
     /// <see cref="Documents.PdfReaderLimits.MaxSignatureClassifications"/> lets it: the signatures closing a revision left
     /// were not judged by the change rules (<c>signature.forbidden-change</c>, <c>signature.unexplained-change</c>).
-    /// Reported once a validation, at the first such signature's dictionary.
+    /// Reported once a validation, at the first such signature's dictionary, or at the file's start where its position is
+    /// unknown.
     /// </summary>
     public const string LimitSignatureClassification = "limit.signature-classification";
 
