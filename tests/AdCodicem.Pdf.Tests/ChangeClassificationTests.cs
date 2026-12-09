@@ -1236,6 +1236,137 @@ public sealed class ChangeClassificationTests
         FluentActions.Invoking(() => late.ClassifyChanges(lateSignature, cancellationToken: cancellation.Token)).Should().Throw<OperationCanceledException>();
     }
 
+    [Fact]
+    public void A_catalog_moved_to_a_new_number_is_compared_with_the_signed_one()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"""
+            80: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> /DSS << /Certs [] >>")}
+            """, root: "80 0 R");
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 80).Should().Be(PdfChangeClass.SecurityStore);
+    }
+
+    [Fact]
+    public void A_form_its_fields_and_perms_written_apart_by_an_update_are_compared_with_the_signed_ones()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("2"), $"""
+            1: << /Type /Catalog /Pages 2 0 R /AcroForm 81 0 R /Perms 83 0 R >>
+            81: << /Fields 82 0 R /SigFlags 3 >>
+            82: [4 0 R 6 0 R 25 0 R]
+            83: << /DocMDP 5 0 R /UR3 63 0 R >>
+            25: << /FT /Sig /T (Contreseing) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R /V 26 0 R >>
+            26: << /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>
+            63: << /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>
+            """);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 81).Should().Be(PdfChangeClass.NewSignature);
+        ClassOf(changes, 82).Should().Be(PdfChangeClass.NewSignature);
+        ClassOf(changes, 83).Should().Be(PdfChangeClass.NewSignature);
+    }
+
+    [Fact]
+    public void Perms_and_fields_written_apart_and_redefined_are_compared_key_by_key_and_item_by_item()
+    {
+        var catalog = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields 82 0 R /SigFlags 3 >> /Perms 83 0 R >>";
+        var signed = SignedHistory.Signed("1", extraObjects: $"1: {catalog}\n82: [4 0 R 6 0 R]\n83: << /DocMDP 5 0 R >>");
+        var bytes = SignedHistory.Update(signed, """
+            82: [4 0 R 6 0 R 22 0 R]
+            83: << /DocMDP 5 0 R /UR3 63 0 R >>
+            22: << /FT /Sig /T (Horodatage) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R /V 23 0 R >>
+            23: << /Type /DocTimeStamp /SubFilter /ETSI.RFC3161 /Contents <00> >>
+            63: << /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>
+            """);
+
+        var changes = Classify(bytes);
+
+        ClassOf(changes, 82).Should().Be(PdfChangeClass.DocumentTimestamp);
+        ClassOf(changes, 83).Should().Be(PdfChangeClass.NewSignature);
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "usage rights are a signature, which DocMDP 1 forbids");
+    }
+
+    [Fact]
+    public void A_widget_added_to_a_field_of_the_signed_revision_is_another_change()
+    {
+        var signed = SignedHistory.Signed("2", extraObjects: "6: << /FT /Tx /T (Name) /Kids [60 0 R] >>\n60: << /Parent 6 0 R /Type /Annot /Subtype /Widget /Rect [10 10 200 30] >>");
+        var bytes = SignedHistory.Update(signed, """
+            6: << /FT /Tx /T (Name) /Kids 84 0 R >>
+            84: [60 0 R 61 0 R]
+            61: << /Parent 6 0 R /Type /Annot /Subtype /Widget /Rect [10 40 200 60] >>
+            """);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 6).Should().Be(PdfChangeClass.Other);
+        ClassOf(changes, 84).Should().Be(PdfChangeClass.Other);
+    }
+
+    [Fact]
+    public void A_certificate_the_store_drops_is_a_store_update()
+    {
+        var signed = SignedHistory.Signed("1", catalogEntries: "/DSS 20 0 R", extraObjects: $"20: << /Type /DSS /Certs [21 0 R] >>\n21: {SignedHistory.Stream("certificate")}");
+
+        var changes = Classify(SignedHistory.Update(signed, "20: << /Type /DSS /Certs [] >>", freed: [21]));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        changes.Changes.Single(change => change.Id.Number == 21).Should().BeEquivalentTo(new { Kind = PdfObjectChangeKind.Freed, Class = PdfChangeClass.SecurityStore });
+    }
+
+    public static TheoryData<string, string, PdfChangeClass> MalformedUpdates => new()
+    {
+        { "form no dictionary", "1: << /Type /Catalog /Pages 2 0 R /AcroForm 85 0 R /Perms << /DocMDP 5 0 R >> >>\n85: 5", PdfChangeClass.Other },
+        { "perms no dictionary", $"1: {SignedHistory.Catalog(entries: "/Perms 7")}", PdfChangeClass.Other },
+        { "page no dictionary", "3: [1 2 3]", PdfChangeClass.Other },
+        { "page tree kid no dictionary", "2: << /Type /Pages /Kids [3 0 R 86 0 R] /Count 2 >>\n86: 12", PdfChangeClass.Other },
+        { "field no dictionary", $"1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 86 0 R]", entries: "/Perms << /DocMDP 5 0 R >> ")}\n86: (field)", PdfChangeClass.Other },
+        { "signature value no dictionary", $"1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 86 0 R]", entries: "/Perms << /DocMDP 5 0 R >> ")}\n86: << /FT /Sig /T (Odd) /V 87 0 R >>\n87: 1", PdfChangeClass.NewSignature },
+        { "page listed as a field", $"1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 3 0 R]", entries: "/Perms << /DocMDP 5 0 R >> ")}", PdfChangeClass.Other },
+        { "page tree listed as an annotation", $"3: {SignedHistory.Page("[4 0 R 6 0 R 2 0 R]")}", PdfChangeClass.Other },
+        { "annotations no array", $"3: {SignedHistory.Page("5")}", PdfChangeClass.Other },
+    };
+
+    [Theory]
+    [MemberData(nameof(MalformedUpdates))]
+    public void An_update_that_writes_a_structure_out_of_shape_is_classed_and_forbidden(string shape, string update, PdfChangeClass changeClass)
+    {
+        var changes = Classify(SignedHistory.Update(SignedHistory.Signed("1"), update));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, $"{shape}: {Describe(changes)}");
+        changes.Changes.Should().Contain(change => change.Class == changeClass, shape);
+    }
+
+    [Fact]
+    public void Annotations_written_direct_in_the_page_are_compared_by_value()
+    {
+        var page = SignedHistory.Page("[4 0 R 6 0 R << /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Contents (a) >>]");
+        var signed = SignedHistory.Signed("3", extraObjects: $"3: {page}");
+
+        var changed = Classify(SignedHistory.Update(signed, $"3: {page.Replace("(a)", "(b)", StringComparison.Ordinal)}"));
+        var added = Classify(SignedHistory.Update(signed, $"3: {page.Replace("]", " << /Type /Annot /Subtype /Text /Rect [2 2 3 3] >>]", StringComparison.Ordinal).Replace("[0 0 1 1 << /Type /Annot /Subtype /Text /Rect [2 2 3 3] >>]", "[0 0 1 1]", StringComparison.Ordinal)}"));
+
+        ClassOf(changed, 3).Should().Be(PdfChangeClass.Other);
+        added.Changes.Should().ContainSingle().Which.Class.Should().Be(PdfChangeClass.Other);
+    }
+
+    [Fact]
+    public void A_classification_during_which_a_guard_cut_a_read_is_not_kept()
+    {
+        // The update redefines the page into an object longer than one may be: the views read it, cut.
+        var bytes = SignedHistory.Update(SignedHistory.Signed(), $"3: {SignedHistory.Page().Replace(">>", "/Pad (" + new string('x', 4000) + ") >>", StringComparison.Ordinal)}");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } });
+        var signature = document.GetSignatures(cancellationToken: Token).Single();
+
+        var first = document.ClassifyChanges(signature, cancellationToken: Token);
+
+        document.ClassifyChanges(signature, cancellationToken: Token).Should().NotBeSameAs(first);
+    }
+
     private static PdfSignatureChanges Classify(byte[] bytes, string? field = null)
     {
         using var document = PdfDocument.Open(bytes);
