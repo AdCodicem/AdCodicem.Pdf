@@ -76,12 +76,13 @@ internal static class SignatureDescriber
             _ => -1,
         };
 
-        if (written is { } holder && form == SignatureRangeForm.Integers && newest >= 0
+        // A newest definition placed in the file or in an object stream is that of an object written there.
+        if (newest >= 0 && form == SignatureRangeForm.Integers
             && SignatureCoverage.RevisionEnding(ranges, reader.Source, revisions) is { } ending
             && revisions.Ends[ending] is var end and >= 0 && newest >= end)
         {
-            revisit = new Revisit(holder.Id, signature.Path, ranges, legacy, ending);
-            definitions.Want(holder.Id, ending);
+            revisit = new Revisit(written!.Id, signature.Path, ranges, legacy, ending);
+            definitions.Want(written!.Id, ending);
         }
 
         var coverage = SignatureCoverage.Decide(form, ranges, place, bytes, legacy, reader.Source, revisions, out var revision);
