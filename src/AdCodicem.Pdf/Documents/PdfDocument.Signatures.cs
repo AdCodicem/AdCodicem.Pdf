@@ -121,13 +121,15 @@ public sealed partial class PdfDocument
         var history = ReadRevisions();
         var ends = new long[history.Revisions.Count];
         var markers = new long[ends.Length];
+        var sections = new IReadOnlyList<PdfXRefSection>[ends.Length];
 
         for (var i = 0; i < ends.Length; i++)
         {
             ends[i] = history.Revisions[i].End ?? -1;
             markers[i] = history.Revisions[i].MarkerEnd ?? -1;
+            sections[i] = history.Revisions[i].Sections;
         }
 
-        return new RevisionBoundaries(ends, history.IsReliable, markers);
+        return new RevisionBoundaries(ends, history.IsReliable, markers, sections);
     }
 }

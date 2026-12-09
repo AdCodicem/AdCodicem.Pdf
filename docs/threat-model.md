@@ -604,8 +604,12 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   `obj`, `stream` or a section's keyword at any depth ends the search, so that a dictionary the parser closed at `endobj`
   is never lexed past its object. A header that is not the object's, a key that is no name, a `/Contents` named twice or
   that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
-  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
-  gap: a signature dictionary a later revision redefines is lexed where the newest index places it.
+  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. A
+  signature dictionary a later revision wrote again is lexed where the revision its range ends with placed it
+  (`RevisionDefinitions`): that revision's own sections, then each older one's, newest first, each section read at most
+  once a listing — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
+  decoded under the reader's guards when the index places its object at the section —, the newest definition kept where
+  none is found.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
   of the few signatures `/Perms` names twice —, an indirect one resolved, nothing

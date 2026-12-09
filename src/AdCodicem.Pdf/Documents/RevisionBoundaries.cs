@@ -14,7 +14,9 @@ namespace AdCodicem.Pdf.Documents;
 /// covers it —; null, or −1 for a revision, where only the end is known, a line end of at most two bytes then allowed
 /// before it.
 /// </param>
-internal sealed class RevisionBoundaries(IReadOnlyList<long> ends, bool isReliable, IReadOnlyList<long>? markers = null)
+/// <param name="sections">Each revision's cross-reference sections, oldest revision first, newest section first; null where unknown.</param>
+internal sealed class RevisionBoundaries(
+    IReadOnlyList<long> ends, bool isReliable, IReadOnlyList<long>? markers = null, IReadOnlyList<IReadOnlyList<PdfXRefSection>>? sections = null)
 {
     /// <summary>Gets boundaries that place nothing: no revision known, the history unreliable.</summary>
     public static RevisionBoundaries Unknown { get; } = new([], isReliable: false);
@@ -27,4 +29,10 @@ internal sealed class RevisionBoundaries(IReadOnlyList<long> ends, bool isReliab
 
     /// <summary>Gets where revision <paramref name="index"/>'s marker ends, or −1 when only its end is known.</summary>
     public long MarkerOf(int index) => markers is not null && index < markers.Count ? markers[index] : -1;
+
+    /// <summary>Gets revision <paramref name="index"/>'s sections, newest first, or none when they are not known.</summary>
+    public IReadOnlyList<PdfXRefSection> SectionsOf(int index) => sections is not null && index < sections.Count ? sections[index] : [];
+
+    /// <summary>Gets a value indicating whether each revision's sections are known.</summary>
+    public bool KnowsSections => sections is not null;
 }

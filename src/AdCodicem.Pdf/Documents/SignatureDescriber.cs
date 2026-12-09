@@ -37,7 +37,12 @@ internal static class SignatureDescriber
     public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions) => Describe(document, revisions, out _);
 
     private static PdfSignatureInfo DescribeOne(
-        PdfFileReader reader, FoundSignature signature, PdfDictionary dictionary, RevisionBoundaries revisions, SignaturePermissionReader permissions)
+        PdfFileReader reader,
+        FoundSignature signature,
+        PdfDictionary dictionary,
+        RevisionBoundaries revisions,
+        SignaturePermissionReader permissions,
+        RevisionDefinitions definitions)
     {
         var encrypted = reader.IsEncrypted;
         var filter = dictionary.GetName(PdfName.Filter)?.Value;
@@ -48,6 +53,16 @@ internal static class SignatureDescriber
         var id = signature.Reference?.Id;
         var written = signature.Reference ?? signature.Container;
         var place = PlaceOf(reader, written, out var position);
+
+        // A dictionary a later revision wrote again is lexed where the revision its range ends with placed it (#713).
+        if (place == SignaturePlace.InFile && signature.Reference is { } reference && form == SignatureRangeForm.Integers
+            && SignatureCoverage.RevisionEnding(ranges, reader.Source, revisions) is { } ending
+            && revisions.Ends[ending] is var end and >= 0 && position >= end
+            && definitions.TryFind(reference.Id, ending, out var entry))
+        {
+            (place, position) = entry.Kind == XRefEntryKind.Regular ? (SignaturePlace.InFile, entry.Offset) : (SignaturePlace.InObjectStream, -1L);
+        }
+
         var bytes = place == SignaturePlace.InFile
             ? SignatureBytes.Locate(reader.Source, position, written!.Id, signature.Path, reader.Guard.Bound(PdfLimit.Object))
             : default;
@@ -197,6 +212,8 @@ internal static class SignatureDescriber
     {
         private readonly SignaturePermissionReader _permissions = new(reader.IsEncrypted, reader.Guard);
 
+        private readonly RevisionDefinitions _definitions = new(reader, revisions);
+
         /// <summary>Each indirect signature described, by number: where it is in the list, and what the walk found of it.</summary>
         private readonly Dictionary<PdfObjectId, (int Index, FoundSignature Signature)> _indirect = [];
 
@@ -207,7 +224,7 @@ internal static class SignatureDescriber
             if (signature.InField || signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights)
             {
                 reader.Monitor.Check();
-                Described.Add(DescribeOne(reader, signature, dictionary, revisions, _permissions));
+                Described.Add(DescribeOne(reader, signature, dictionary, revisions, _permissions, _definitions));
 
                 if (signature.Reference is { } reference)
                 {
