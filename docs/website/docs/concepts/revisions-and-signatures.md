@@ -144,7 +144,7 @@ and `Revision` which revision it closes:
 | *whole file* | The covered bytes end at the last revision's end, and nothing follows. |
 | *whole revision* | They end at a revision's end, and later revisions, or bytes past the last one, follow: the signature covers none of them. |
 | *partial* | They end anywhere else, or leave out bytes other than the signature's own `/Contents`: bytes a reader shows that the signature does not cover. |
-| *malformed* | The range or its gap is not what the specification requires, or the dictionary cannot exclude its own `/Contents` — in an object stream, written direct where no object of the file leads to it, or where a key that leads to it is written twice. |
+| *malformed* | The range or its gap is not what the specification requires, or the dictionary cannot exclude its own `/Contents` — in an object stream, written direct where no object of the file leads to it, or where a key that leads to it is written twice. A dictionary a later revision wrote again, in the file or in an object stream, is judged where the revision its range ends with placed it. |
 | *placeholder* | The signature was never made: names or zeros in the range, or a `/Contents` of zeros, the room a tool reserves before it signs. |
 | *not applicable* | A usage-rights signature of PDF 1.5 with no byte range at all. |
 | *undecidable* | The covered bytes cannot be placed: the history is not reliable, a revision's end is unknown, or the dictionary is longer than the reader reads of one object. |
@@ -243,9 +243,6 @@ allows, is refused under a certification that allows no change.
 - **A change is classified, not rendered**, and an encrypted document's changes are not classified at all: see
   [the attacks it reports](#attacks-it-reports-and-the-ones-only-a-rendering-sees) and
   [when nothing is classified](#when-nothing-is-classified).
-- **A signature dictionary a later revision redefines** is located where the newest revision places it, so the gap its
-  range leaves no longer holds its `/Contents` and the coverage reads *malformed*. ISO 32000 discourages the shape, and
-  no known writer produces it ([#713](https://github.com/AdCodicem/AdCodicem.Pdf/issues/713)).
 - **No validation finding comes from it yet.** The validation rules for signatures are later work of this milestone; the
   refusal of a save that would break a signature is [above](#saving-after-a-signature).
 

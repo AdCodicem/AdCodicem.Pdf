@@ -108,7 +108,7 @@ public sealed class PdfSignatureInfo
     /// or a key that leads to it is written twice. A dictionary written direct in a field's <c>/V</c> or in an entry of
     /// <c>/Perms</c> is lexed in the object that holds it.
     /// A dictionary — or the object holding it — that a revision later than the one <see cref="ByteRange"/> ends with wrote
-    /// again in the file is lexed where that revision placed it, the definition it signed, and its <see cref="Coverage"/>
+    /// again, in the file or in an object stream, is lexed where that revision placed it, the definition it signed, and its <see cref="Coverage"/>
     /// and <see cref="Revision"/> decided there; the other members are read from the newest definition, which is kept
     /// whole where that revision gives no entry in use or none whose bytes can be lexed.
     /// </summary>

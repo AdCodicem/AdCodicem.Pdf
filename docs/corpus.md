@@ -275,7 +275,8 @@ byte for byte. Each entry carries pyHanko's verdicts like any other. Where pyHan
 its default policy has no rule for annotations and calls every added comment suspicious; on the wrapped, forged and
 object-stream signatures it names the revision that last defines the dictionary, and refuses the coverage rather than
 judges a change — `REFEREE_LIMITS` in the script, written by hand, gives the library's answer as the signature's
-`disagreement`, with the reason: a level, `closesNone`, `notAnalyzed`. It holds third-party files too where pyHanko
+`disagreement`, with the reason: a level, `closesNone`, `notAnalyzed`, or the `coverage` and `revision` of the revision
+the range ends with, which placed the dictionary an object stream later redefines. It holds third-party files too where pyHanko
 refuses a change for a reason of its own (Legilux's seal, whose security store reuses a number below the signed revision's
 `/Size`). One limit is computed instead of written: where pyHanko calls a revision suspicious only because a security
 store update modifies or deletes a `/VRI` entry — EU DSS's sheet, the NeoOffice and PostSignum seals —, which ISO

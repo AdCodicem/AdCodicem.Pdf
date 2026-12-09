@@ -54,28 +54,36 @@ internal static class SignatureDescriber
         var form = ReadRange(dictionary.GetRaw(ByteRange), out var ranges);
         var id = signature.Reference?.Id;
         var written = signature.Reference ?? signature.Container;
-        var place = PlaceOf(reader, written, out var position);
+        var place = PlaceOf(reader, written, out var position, out var objectStream);
 
         var legacy = signature.IsLegacyUsageRights && kind == PdfSignatureKind.UsageRights;
+
+        var bytes = place == SignaturePlace.InFile
+            ? SignatureBytes.Locate(reader.Source, position, written!.Id, signature.Path, reader.Guard.Bound(PdfLimit.Object))
+            : default;
 
         // A dictionary a later revision wrote again is lexed where the revision its range ends with placed it (#713): asked
         // for now, found once the walk is done, in one reading of the sections every such signature needs.
         revisit = null;
 
         // The newest definition — of the object, or of the object that holds it written direct — lies past the end of that
-        // revision when a later one wrote it. One a later revision moved into an object stream stays malformed, as the
-        // crafted fixture of #701 records: no byte range can leave its /Contents out.
-        if (written is { } holder && form == SignatureRangeForm.Integers && place == SignaturePlace.InFile
+        // revision when a later one wrote it: where its dictionary was lexed, past the white space and comments the reader
+        // passes over before a header (#749), or where the object stream that holds it is written (#744).
+        var newest = place switch
+        {
+            SignaturePlace.InFile => bytes.Dictionary.Length > 0 ? bytes.Dictionary.Offset : position,
+            SignaturePlace.InObjectStream => ObjectStreamPosition(reader, objectStream),
+            _ => -1,
+        };
+
+        if (written is { } holder && form == SignatureRangeForm.Integers && newest >= 0
             && SignatureCoverage.RevisionEnding(ranges, reader.Source, revisions) is { } ending
-            && revisions.Ends[ending] is var end and >= 0 && position >= end)
+            && revisions.Ends[ending] is var end and >= 0 && newest >= end)
         {
             revisit = new Revisit(holder.Id, signature.Path, ranges, legacy, ending);
             definitions.Want(holder.Id, ending);
         }
 
-        var bytes = place == SignaturePlace.InFile
-            ? SignatureBytes.Locate(reader.Source, position, written!.Id, signature.Path, reader.Guard.Bound(PdfLimit.Object))
-            : default;
         var coverage = SignatureCoverage.Decide(form, ranges, place, bytes, legacy, reader.Source, revisions, out var revision);
 
         return new PdfSignatureInfo(
@@ -193,11 +201,13 @@ internal static class SignatureDescriber
     /// <summary>
     /// Where the object that holds the signature dictionary — the dictionary itself, or the object it is written direct in —
     /// is written: in the file at <paramref name="position"/>, the header's offset added, when the index places it there; in
-    /// an object stream; or nowhere to lex — no such object, or one the index does not place.
+    /// an object stream, numbered <paramref name="objectStream"/>; or nowhere to lex — no such object, or one the index does
+    /// not place.
     /// </summary>
-    private static SignaturePlace PlaceOf(PdfFileReader reader, PdfReference? reference, out long position)
+    private static SignaturePlace PlaceOf(PdfFileReader reader, PdfReference? reference, out long position, out int objectStream)
     {
         position = -1;
+        objectStream = -1;
 
         if (reference is null || !reader.Index.TryGet(reference.Id.Number, out var entry))
         {
@@ -210,11 +220,21 @@ internal static class SignatureDescriber
                 position = entry.Offset + reader.HeaderOffset;
                 return SignaturePlace.InFile;
             case XRefEntryKind.Compressed:
+                objectStream = entry.ObjectStreamNumber;
                 return SignaturePlace.InObjectStream;
             default:
                 return SignaturePlace.Direct;
         }
     }
+
+    /// <summary>
+    /// Where object stream <paramref name="objectStream"/> is written in the file, the header's offset added; −1 when the index
+    /// places it nowhere in the file.
+    /// </summary>
+    private static long ObjectStreamPosition(PdfFileReader reader, int objectStream) =>
+        reader.Index.TryGet(objectStream, out var stream) && stream.Kind == XRefEntryKind.Regular
+            ? stream.Offset + reader.HeaderOffset
+            : -1;
 
     /// <summary>What a signature whose dictionary a later revision wrote again needs to be decided where its revision placed it.</summary>
     private readonly record struct Revisit(PdfObjectId Id, string[] Path, long[] Ranges, bool Legacy, int Ending);
@@ -302,7 +322,7 @@ internal static class SignatureDescriber
             // the permissions back unchanged: the reader keeps an indirect lock and a union it already made.
             reader.Monitor.Check();
             var info = Described[described.Index];
-            var position = PlaceOf(reader, described.Signature.Reference, out var at) == SignaturePlace.InFile ? at : -1;
+            var position = PlaceOf(reader, described.Signature.Reference, out var at, out _) == SignaturePlace.InFile ? at : -1;
             var permissions = _permissions.AddLock(info.Permissions, fieldLock, described.Signature, position);
 
             if (!ReferenceEquals(permissions, info.Permissions))

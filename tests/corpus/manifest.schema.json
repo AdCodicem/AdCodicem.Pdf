@@ -1166,7 +1166,7 @@
     },
     "signatureDisagreement": {
       "type": "object",
-      "description": "Where the library's answer for a signature differs from pyHanko's, what it is and why: the index of the revision it closes, for the reasons revisionsDisagreement gives (computed by build_corpus.py); or, where pyHanko's answer is a limit of the referee rather than a verdict (build_corpus.py's REFEREE_LIMITS, written by hand with its reason), the level of what follows it, or that it closes no revision and leaves nothing to compare.",
+      "description": "Where the library's answer for a signature differs from pyHanko's, what it is and why: the index of the revision it closes, for the reasons revisionsDisagreement gives (computed by build_corpus.py); or, where pyHanko's answer is a limit of the referee rather than a verdict (build_corpus.py's REFEREE_LIMITS, written by hand with its reason), its coverage and the level of what follows it, or that it closes no revision and leaves nothing to compare.",
       "additionalProperties": false,
       "required": [
         "reason"
@@ -1176,6 +1176,13 @@
           "type": "integer",
           "minimum": 0,
           "description": "The library's index."
+        },
+        "coverage": {
+          "enum": [
+            "ENTIRE_FILE",
+            "ENTIRE_REVISION"
+          ],
+          "description": "The library's coverage, in pyHanko's names: the revision the signature's range ends with placed its dictionary, where pyHanko reads its newest definition."
         },
         "closesNone": {
           "const": true,
@@ -1207,6 +1214,14 @@
           "not": {
             "required": [
               "revision",
+              "closesNone"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "coverage",
               "closesNone"
             ]
           }

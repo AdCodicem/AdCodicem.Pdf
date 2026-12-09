@@ -64,13 +64,17 @@ public sealed record CorpusSignature
     /// <summary>Why pyHanko evaluates nothing of the signature.</summary>
     public string? NotEvaluated { get; init; }
 
-    /// <summary>Where the library's index of the revision closed, or its level of what follows, differs from pyHanko's, and why.</summary>
+    /// <summary>Where the library's coverage, index of the revision closed, or level of what follows differs from pyHanko's, and why.</summary>
     public CorpusSignatureDisagreement? Disagreement { get; init; }
 
     /// <summary>The level the library must give what follows the signature: pyHanko's, unless a disagreement says otherwise.</summary>
     [JsonIgnore]
     public string? ExpectedModificationLevel =>
         Disagreement is { NotAnalyzed: true } ? null : Disagreement?.ModificationLevel ?? ModificationLevel;
+
+    /// <summary>The coverage the library must report, in pyHanko's names: pyHanko's, unless a disagreement says otherwise.</summary>
+    [JsonIgnore]
+    public string? ExpectedCoverage => Disagreement?.Coverage ?? Coverage;
 
     /// <summary>The revision the library must report the signature closes: pyHanko's, unless a disagreement says otherwise.</summary>
     [JsonIgnore]
@@ -97,6 +101,12 @@ public sealed record CorpusSignatureDisagreement
 {
     /// <summary>The library's index, where it differs.</summary>
     public int? Revision { get; init; }
+
+    /// <summary>
+    /// The library's coverage, in pyHanko's names, where it differs: the revision the range ends with placed the dictionary,
+    /// where pyHanko reads its newest definition.
+    /// </summary>
+    public string? Coverage { get; init; }
 
     /// <summary>Whether the signature closes no revision, its coverage malformed or partial, whatever pyHanko names.</summary>
     public bool ClosesNone { get; init; }

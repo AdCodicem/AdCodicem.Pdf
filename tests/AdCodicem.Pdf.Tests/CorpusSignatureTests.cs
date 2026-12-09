@@ -53,7 +53,7 @@ public sealed class CorpusSignatureTests
                 match!.Coverage.Should().BeOneOf([PdfSignatureCoverage.Placeholder, PdfSignatureCoverage.Malformed, PdfSignatureCoverage.Partial], because);
                 match.Revision.Should().BeNull(because);
             }
-            else if (signature.Coverage is { } coverage)
+            else if (signature.ExpectedCoverage is { } coverage)
             {
                 match!.Coverage.Should().Be(Coverage(coverage), because);
                 match.Revision.Should().Be(signature.ExpectedRevision, because);
@@ -136,7 +136,7 @@ public sealed class CorpusSignatureTests
         { "pyhanko-contract-incremental-saving-attack.pdf", "Signature1", PdfChangeVerdict.AllowedChanges, PdfChangeClass.Other, null },
         { "pyhanko-contract-signature-wrapping.pdf", "Signature1", PdfChangeVerdict.NotAnalyzed, null, null },
         { "pyhanko-contract-universal-signature-forgery.pdf", "Signature1", PdfChangeVerdict.NotAnalyzed, null, null },
-        { "pyhanko-contract-signature-in-object-stream.pdf", "Signature1", PdfChangeVerdict.NotAnalyzed, null, null },
+        { "pyhanko-contract-signature-in-object-stream.pdf", "Signature1", PdfChangeVerdict.Intact, null, null },
     };
 
     [Theory]
@@ -157,7 +157,7 @@ public sealed class CorpusSignatureTests
 
         if (verdict == PdfChangeVerdict.NotAnalyzed)
         {
-            // The wrapped, forged and object-stream signatures close no revision (#720).
+            // The wrapped and forged signatures close no revision (#720).
             changes.NotAnalyzedReason.Should().Be(PdfNotAnalyzedReason.NoRevisionClosed, name);
             changes.Changes.Should().BeEmpty(name);
             return;

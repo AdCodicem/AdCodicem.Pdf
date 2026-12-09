@@ -617,9 +617,10 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   (`RevisionDefinitions`): that revision's own sections, then each older one's, newest first, every signature that needs it
   asked for first, then each section read at most once a listing, only their rows kept — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
   read at its section as the chain read it and decoded as far as the guards let it —, the newest definition kept where
-  none is found. A dictionary written direct is placed through the object that holds it. Known gaps: a
-  signature dictionary a later revision moved into an object stream is still read there, and malformed ([#744]); one a
-  later revision points back at bytes before the signed revision's end is lexed there, and no lookup is made.
+  none is found. A dictionary written direct is placed through the object that holds it. A later definition is told by
+  where its dictionary was lexed, past what the reader passes over before a header, or by where the object stream that
+  holds it lies ([#744], [#749]). Known gap: a dictionary a later revision points back at bytes before the signed
+  revision's end is lexed there, and no lookup is made.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
   of the few signatures `/Perms` names twice —, an indirect one resolved, nothing
@@ -1362,6 +1363,7 @@ before it writes code.
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
 [#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
 [#744]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/744
+[#749]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/749
 [#713]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/713
 [#716]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/716
 [#723]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/723
