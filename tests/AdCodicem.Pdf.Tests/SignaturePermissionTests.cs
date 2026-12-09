@@ -24,6 +24,7 @@ public sealed class SignaturePermissionTests
         permissions.Lock.Should().NotBeNull();
         permissions.FieldLock.Should().NotBeNull();
         permissions.UsageRights.Should().BeNull();
+        permissions.LockDisagrees.Should().BeFalse("its field's lock and its transform lock the same field");
     }
 
     [Fact]
@@ -70,6 +71,24 @@ public sealed class SignaturePermissionTests
         permissions.DocMdp.Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("", 2)]
+    [InlineData("/TransformParams null", 2)]
+    [InlineData("/TransformParams 9 0 R", 1)]
+    [InlineData("/TransformParams (x)", 1)]
+    public void A_docmdp_transform_whose_parameters_are_no_dictionary_grants_the_least(string parameters, int expected)
+    {
+        Read($"/Reference [<< /TransformMethod /DocMDP {parameters} >>]", "/Perms << /DocMDP 5 0 R >>").DocMdp.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/TransformParams (x)")]
+    public void A_fieldmdp_transform_whose_parameters_cannot_be_read_locks_all(string parameters)
+    {
+        Read($"/Reference [<< /TransformMethod /FieldMDP {parameters} >>]").ReferenceLock!.Action.Should().Be(PdfFieldLockAction.All);
+    }
+
     [Fact]
     public void A_certification_whose_docmdp_transform_is_missing_grants_the_least()
     {
@@ -97,12 +116,14 @@ public sealed class SignaturePermissionTests
     [InlineData("/Action /All", PdfFieldLockAction.All, "")]
     [InlineData("/Action /Include /Fields [(a) (b) (a)]", PdfFieldLockAction.Include, "a,b")]
     [InlineData("/Action /Exclude /Fields [(a) 7 /b (c)]", PdfFieldLockAction.Exclude, "a,c")]
+    [InlineData("/Action /Include /Fields [(a) 7]", PdfFieldLockAction.All, "")]
     [InlineData("/Action /Lock /Fields [(a)]", PdfFieldLockAction.All, "")]
     [InlineData("/Fields [(a)]", PdfFieldLockAction.All, "")]
     [InlineData("/Action /Include", PdfFieldLockAction.All, "")]
     [InlineData("/Action /Exclude /Fields 7", PdfFieldLockAction.All, "")]
     [InlineData("/Action /Include /Fields []", PdfFieldLockAction.Include, "")]
-    [InlineData("/Action /Include /Fields [8 0 R 10 0 R 10 0 R 9 0 R]", PdfFieldLockAction.Include, "y")]
+    [InlineData("/Action /Exclude /Fields [8 0 R 10 0 R 10 0 R 9 0 R]", PdfFieldLockAction.Exclude, "y")]
+    [InlineData("/Action /Include /Fields [10 0 R (y) 10 0 R]", PdfFieldLockAction.Include, "y")]
     [InlineData("/Action /Include /Fields 8 0 R", PdfFieldLockAction.Include, "x")]
     public void A_lock_is_read_with_an_unreadable_action_taken_as_all(string entries, PdfFieldLockAction action, string fields)
     {
@@ -211,23 +232,49 @@ public sealed class SignaturePermissionTests
     }
 
     [Fact]
-    public void A_direct_lock_whose_fields_array_is_shared_is_read_once()
+    public void Locks_that_share_a_fields_array_share_its_names_and_keep_their_own_action_and_permission()
     {
-        var builder = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
-            .WithObject(12, "[(a) (b)]");
+        var builder = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R 22 0 R] >>")
+            .WithObject(12, "[(a) (b)]")
+            .WithObject(13, "<< /Action /Include /Fields 12 0 R /P 3 >>");
+        string[] locks = ["<< /Action /Exclude /Fields 12 0 R /P 1 >>", "13 0 R", "<< /Action /Include /Fields 12 0 R >>"];
 
-        foreach (var number in new[] { 20, 21 })
+        for (var i = 0; i < locks.Length; i++)
         {
-            builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V {number + 10} 0 R /Lock << /Action /Exclude /Fields 12 0 R >> >>")
-                .WithObject(number + 10, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>");
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {30 + i} 0 R /Lock {locks[i]} >>")
+                .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>");
         }
 
         using var document = PdfDocument.Open(builder.BuildClassic(1));
-        var locks = document.GetSignatures().Select(signature => signature.Permissions.Lock).ToList();
+        var read = document.GetSignatures().Select(signature => signature.Permissions.Lock!).ToList();
 
-        locks.Should().HaveCount(2);
-        locks[1].Should().BeSameAs(locks[0]);
-        locks[0]!.Fields.Should().Equal("a", "b");
+        read.Select(item => (item.Action, item.Permission)).Should().Equal(
+            (PdfFieldLockAction.Exclude, 1), (PdfFieldLockAction.Include, 3), (PdfFieldLockAction.Include, (int?)null));
+        read[1].Fields.Should().BeSameAs(read[0].Fields).And.Equal("a", "b");
+        read[2].Fields.Should().BeSameAs(read[0].Fields);
+    }
+
+    [Fact]
+    public void A_reference_array_many_signatures_share_is_read_once_and_each_gets_its_own_union()
+    {
+        var builder = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(12, "[<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(a)] >> >>]");
+
+        for (var i = 0; i < 2; i++)
+        {
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {30 + i} 0 R /Lock << /Action /Include /Fields [(f{i})] >> >>")
+                .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference 12 0 R >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
+
+        permissions[1].ReferenceLock.Should().BeSameAs(permissions[0].ReferenceLock);
+        permissions[0].FieldLock!.Fields.Should().Equal("f0", "a");
+        permissions[1].FieldLock!.Fields.Should().Equal("f1", "a");
+        permissions[0].FieldLock.Should().BeSameAs(permissions[0].FieldLock, "the union is kept once computed");
+        permissions[0].LockDisagrees.Should().BeTrue();
+        permissions[0].LockDisagrees.Should().BeTrue("the answer is kept once computed");
     }
 
     [Fact]
