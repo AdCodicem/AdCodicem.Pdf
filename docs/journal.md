@@ -22,6 +22,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - Tests: the value, the font and a signature field's lock rewritten under P=2, a link's action and a page's font named
   by an appearance, an XFA template; a value both fields name and a form a locked value draws; a field moved under `Group`
   locked as `Group.Name`, and an object put to use as a field under a locked name.
+- Round 3 stopped the loop; #779 and #780 went to M23 under the convergence rule (pre-existing, minor, hand-made
+  input only). Mutation (ADR 53): 58 mutants, 57 killed (13 tests added), 1 equivalent checked by a second agent; the
+  XFA form first defined through a dangling `/XFA` it pinned is pre-existing and filed under M23 as [#783].
 
 ## 2026-12-09 — M04: the names a lock check makes, bounded in all ([#768])
 
@@ -4383,5 +4386,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#772]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/772
 [#773]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/773
 [#777]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/777
+[#783]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/783
 [#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
 [#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776

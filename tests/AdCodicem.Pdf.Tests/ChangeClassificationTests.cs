@@ -1941,6 +1941,290 @@ public sealed class ChangeClassificationTests
         changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
     }
 
+    [Fact]
+    public void A_fields_part_the_signed_pages_reach_through_the_field_itself_is_page_content()
+    {
+        // The page's resources name text field 6, whose indirect /V, 20, the page's drawing thus reaches: rewriting it is
+        // rewriting page content, however the form alone reaches it otherwise.
+        var signed = SignedHistory.Signed(
+            "2",
+            page: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 8 0 R >> /XObject << /W 6 0 R >> >> /Annots [4 0 R 6 0 R] >>",
+            extraObjects: $"""
+                6: {SignedHistory.TextField("/V 20 0 R")}
+                20: (Ada)
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "20: (Grace)"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 20).Should().Be(PdfChangeClass.Other);
+    }
+
+    [Fact]
+    public void A_part_of_the_first_field_the_form_lists_rewritten_in_place_is_a_fill()
+    {
+        // Text field 6, listed before signature field 4, is the first field the walk meets; the page lists its widget too.
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[6 0 R 4 0 R]", entries: "/Perms << /DocMDP 5 0 R >> ")}
+                6: {SignedHistory.TextField("/V 20 0 R")}
+                20: (Ada)
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "20: (Grace)"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        changes.Changes.Should().Contain(change => change.Id.Number == 20 && change.Class == PdfChangeClass.FormFill && change.FieldName == "Name", Describe(changes));
+    }
+
+    [Fact]
+    public void The_lock_of_a_signature_field_no_page_lists_rewritten_in_place_is_another_change()
+    {
+        // Signature field 4 is held by the form alone, its widget on no page's /Annots: nothing but the form reaches its lock,
+        // 23, which no fill writes all the same.
+        var signed = SignedHistory.Signed(
+            "2",
+            page: SignedHistory.Page("[6 0 R]"),
+            extraObjects: """
+                4: << /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R /V 5 0 R /Lock 23 0 R >>
+                23: << /Type /SigFieldLock /Action /Include /Fields [(Other)] >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "23: << /Type /SigFieldLock /Action /Include /Fields [(Elsewhere)] >>"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 23).Should().Be(PdfChangeClass.Other);
+    }
+
+    [Fact]
+    public void A_fields_part_rewritten_in_place_is_reported_under_the_fields_name_a_fill_or_not()
+    {
+        // No lock is in force: text field 6's value, 20, is a fill of Name; signature field 4's lock, 23, another change of
+        // Signature1.
+        var signed = SignedHistory.Signed(
+            extraObjects: """
+                4: << /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R /V 5 0 R /Lock 23 0 R >>
+                6: << /FT /Tx /T (Name) /Type /Annot /Subtype /Widget /Rect [10 10 200 30] /P 3 0 R /V 20 0 R >>
+                20: (Ada)
+                23: << /Type /SigFieldLock /Action /Include /Fields [(Name)] >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, """
+            20: (Grace)
+            23: << /Type /SigFieldLock /Action /Include /Fields [(Elsewhere)] >>
+            """));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 20 && change.Class == PdfChangeClass.FormFill && change.FieldName == "Name", Describe(changes));
+        changes.Changes.Should().Contain(change => change.Id.Number == 23 && change.Class == PdfChangeClass.Other && change.FieldName == "Signature1", Describe(changes));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_font_a_fields_appearance_shares_with_the_forms_default_resources_rewritten_in_place_is_a_fill(bool catalogInTrailer)
+    {
+        // Font 22, which text field 6's appearance names, is a default resource of the form too: the form alone reaches it,
+        // whether the catalog is object 1, which the signature's /Data names, or written direct in the trailer.
+        const string Catalog = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 6 0 R] /SigFlags 3 /DR << /Font << /F1 22 0 R >> >> >> /Perms << /DocMDP 5 0 R >> >>";
+        var objects = $"""
+            6: {SignedHistory.TextField("/AP << /N 21 0 R >>")}
+            21: {SignedHistory.Stream("BT /F1 10 Tf ET", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Font << /F1 22 0 R >> >>")}
+            22: << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+            """;
+        var signed = catalogInTrailer
+            ? SignedHistory.Signed("2", root: Catalog, extraObjects: objects)
+            : SignedHistory.Signed("2", extraObjects: $"1: {Catalog}\n{objects}");
+
+        var changes = Classify(SignedHistory.Update(signed, "22: << /Type /Font /Subtype /Type1 /BaseFont /Courier >>", root: catalogInTrailer ? Catalog : "1 0 R"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 22).Should().Be(PdfChangeClass.FormFill);
+    }
+
+    [Fact]
+    public void A_fields_value_the_information_dictionary_names_too_rewritten_in_place_is_another_change()
+    {
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"""
+                6: {SignedHistory.TextField("/V 20 0 R")}
+                9: << /Producer (First) /Custom 20 0 R >>
+                20: (Ada)
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "20: (Grace)"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 20).Should().Be(PdfChangeClass.Other);
+    }
+
+    [Fact]
+    public void What_the_signed_revision_reaches_outside_the_form_is_walked_once_however_many_field_parts_are_rewritten()
+    {
+        const int Extra = 500;
+
+        // Two values rewritten in place ask twice whether the signed revision reaches them outside the form; the objects only
+        // the catalog's /Custom reaches are entered by that walk alone.
+        static byte[] File(int extra)
+        {
+            var custom = string.Join(' ', Enumerable.Range(0, extra).Select(index => $"{300 + index} 0 R"));
+            var customObjects = string.Concat(Enumerable.Range(0, extra).Select(index => $"\n{300 + index}: << /N {index} >>"));
+            var signed = SignedHistory.Signed(extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 10 0 R]", entries: $"/Custom [{custom}] ")}
+                6: {SignedHistory.TextField("/V 20 0 R")}
+                10: << /FT /Tx /T (Other) /V 21 0 R >>
+                20: (a)
+                21: (b){customObjects}
+                """);
+            return SignedHistory.Update(signed, "20: (x)\n21: (y)");
+        }
+
+        var walked = ChecksOf(File(Extra)) - ChecksOf(File(0));
+
+        walked.Should().BeGreaterThanOrEqualTo(Extra).And.BeLessThan(2 * Extra);
+    }
+
+    [Fact]
+    public void A_part_an_open_action_reaches_through_a_fields_part_rewritten_in_place_is_another_change()
+    {
+        // Text field 6's appearance, 21, names action 51, which the catalog's /OpenAction runs too; 51 names action 55, which
+        // rewriting changes what the document does on opening.
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> /OpenAction 51 0 R ")}
+                6: {SignedHistory.TextField("/AP << /N 21 0 R >>")}
+                21: {SignedHistory.Stream("0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /X 51 0 R")}
+                51: << /S /URI /URI (https://example.org/) /Next 55 0 R >>
+                55: << /S /URI /URI (https://example.org/next) >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "55: << /S /URI /URI (https://example.org/other) >>"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 55).Should().Be(PdfChangeClass.Other);
+    }
+
+    [Fact]
+    public void A_field_entry_that_is_no_dictionary_reached_outside_the_form_leaves_a_fields_part_a_fill()
+    {
+        // The form lists integer 30 as a field, which /Info names too: it is no field, and rewriting text field 6's value
+        // is still a fill.
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R]", entries: "/Perms << /DocMDP 5 0 R >> ")}
+                6: {SignedHistory.TextField("/V 20 0 R")}
+                9: << /Producer (First) /Custom 30 0 R >>
+                20: (Ada)
+                30: 7
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "20: (Grace)"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 20).Should().Be(PdfChangeClass.FormFill);
+    }
+
+    [Fact]
+    public void An_object_put_to_use_as_a_fields_value_is_named_after_no_field()
+    {
+        // Object 30, reached from /Info alone when signed, becomes text field 6's value: put to another use, it is another
+        // change of no field; the field that now names it is reported under its name.
+        var signed = SignedHistory.Signed(extraObjects: """
+            9: << /Producer (First) /Custom 30 0 R >>
+            30: (Old)
+            """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"""
+            6: {SignedHistory.TextField("/V 30 0 R")}
+            30: (New)
+            """));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 30 && change.Class == PdfChangeClass.Other && change.FieldName == null, Describe(changes));
+        changes.Changes.Should().Contain(change => change.Id.Number == 6 && change.FieldName == "Name", Describe(changes));
+    }
+
+    [Fact]
+    public void An_object_put_to_use_as_the_first_field_under_a_locked_name_is_the_locks()
+    {
+        // As An_object_put_to_use_as_a_field_under_a_locked_name_is_the_locks, field A listed first in the newest form (#777).
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(A)]",
+            extraObjects: """
+                9: << /Producer (First) /Custom 30 0 R >>
+                30: << /Note (unused) >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"""
+            1: {SignedHistory.Catalog(fields: "[30 0 R 4 0 R 6 0 R]")}
+            30: << /FT /Tx /T (A) /Type /Annot /Subtype /Widget /Rect [10 70 200 90] /P 3 0 R >>
+            """));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 30 && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock && change.FieldName == "A", Describe(changes));
+    }
+
+    [Theory]
+    [InlineData("/Lock")]
+    [InlineData("/SV")]
+    public void A_lock_or_seed_values_two_fields_share_is_the_lock_of_the_locked_one(string key)
+    {
+        // A, locked, and B, met first, share dictionary 20 under the key (#773).
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(A)]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 10 0 R 11 0 R]")}
+                10: << /FT /Tx /T (A) /Type /Annot /Subtype /Widget /Rect [10 70 200 90] /P 3 0 R {key} 20 0 R >>
+                11: << /FT /Tx /T (B) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R {key} 20 0 R >>
+                20: << /Shared true >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "20: << /Shared false >>"));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 20 && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Theory]
+    [InlineData("packets")]
+    [InlineData("stream")]
+    public void An_xfa_entry_the_signed_revision_named_and_an_update_first_defines_is_a_fill(string shape)
+    {
+        // The signed form's /XFA names object 32, which the signed revision does not define; an update defines it, an array
+        // of packets or a single stream, which certification P=2 allows as it allows a packet added.
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"""
+                1: << /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 6 0 R] /SigFlags 3 /XFA 32 0 R >> /Perms << /DocMDP 5 0 R >> >>
+                31: {SignedHistory.Stream("<datasets/>")}
+                """);
+
+        var body = shape == "packets" ? "[(datasets) 31 0 R]" : SignedHistory.Stream("<xdp:xdp/>");
+
+        var changes = Classify(SignedHistory.Update(signed, $"32: {body}"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 32).Should().Be(PdfChangeClass.FormFill);
+    }
+
+    [Fact]
+    public void An_xfa_arrays_unpaired_last_entry_an_update_first_defines_is_another_change()
+    {
+        // The signed form's /XFA array ends on object 33, a stream with no packet name before it, which the signed revision
+        // does not define: no packet of the form, its first definition is another change.
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"""
+                1: << /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 6 0 R] /SigFlags 3 /XFA [(datasets) 31 0 R 33 0 R] >> /Perms << /DocMDP 5 0 R >> >>
+                31: {SignedHistory.Stream("<datasets/>")}
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"33: {SignedHistory.Stream("<template/>")}"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 33).Should().Be(PdfChangeClass.Other);
+    }
+
     [Theory]
     [InlineData("value both fields name")]
     [InlineData("form a locked value draws")]
