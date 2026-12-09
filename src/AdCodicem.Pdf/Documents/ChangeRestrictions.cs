@@ -25,6 +25,11 @@ internal sealed class ChangeRestrictions
     /// of its certification, and the lock each signature has in force — the union of its field's <c>/Lock</c> and its
     /// FieldMDP reference.
     /// </summary>
+    /// <remarks>
+    /// A signature in force is one that was made: a placeholder, whose signing never happened, declares permissions nobody
+    /// signed, and neither its level nor its lock binds (ISO 32000-2, Table 233: a lock applies when its field is signed). A
+    /// malformed or partial signature was made, and what it declares is in force (#759).
+    /// </remarks>
     public static ChangeRestrictions For(IReadOnlyList<PdfSignatureInfo> signed)
     {
         var restrictions = new ChangeRestrictions();
@@ -35,6 +40,11 @@ internal sealed class ChangeRestrictions
 
         foreach (var signature in signed)
         {
+            if (signature.Coverage == PdfSignatureCoverage.Placeholder)
+            {
+                continue;
+            }
+
             var permissions = signature.Permissions;
 
             if (signature.Kind == PdfSignatureKind.Certification && restrictions.DocMdp is null && permissions.DocMdp is int level)
@@ -50,6 +60,9 @@ internal sealed class ChangeRestrictions
 
         return restrictions;
     }
+
+    /// <summary>Gets a value indicating whether any lock is in force.</summary>
+    public bool HasLocks => _locks.Count > 0;
 
     /// <summary>Tells whether a lock in force forbids changing the field named <paramref name="name"/>.</summary>
     /// <remarks>

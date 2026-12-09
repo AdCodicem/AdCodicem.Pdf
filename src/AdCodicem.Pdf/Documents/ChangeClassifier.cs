@@ -253,7 +253,9 @@ internal sealed class ChangeClassifier
         var changes = new PdfObjectChange[found.Count];
         var forbidden = false;
         var names = new Dictionary<int, (string? Name, bool Locked)>(SeededComparer.Instance);
+        var olderNames = new Dictionary<int, (string? Name, bool Locked)>(SeededComparer.Instance);
         var bound = _newer.Reader.Guard.Bound(PdfLimit.Object);
+        var removed = restrictions.HasLocks ? RemovedLocked(restrictions, olderNames, bound) : default;
 
         for (var i = 0; i < changes.Length; i++)
         {
@@ -263,18 +265,23 @@ internal sealed class ChangeClassifier
 
             if (classified.Field >= 0)
             {
-                // Each field's name is made once, and only within what one object may weigh: fields that share a long partial
-                // name could otherwise make names far longer than the file. Past it, the name is left out, and only a lock
-                // on every field, or one that excludes names, locks the field.
-                if (!names.TryGetValue(classified.Field, out var known))
+                (name, locked) = NameOf(_newerRoles, classified.Field, names, restrictions, bound);
+            }
+
+            // A lock names fields as the signed revision named them: a field it held under a locked name stays locked once a
+            // later revision renames it, moves it or frees it, and the change that takes a locked field out of the form is
+            // the lock's (#759).
+            if (restrictions.HasLocks)
+            {
+                var role = _olderRoles.RoleOf(id.Number);
+
+                if (role.Kind == ChangeRoleKind.Field && NameOf(_olderRoles, role.Field, olderNames, restrictions, bound) is (var older, true))
                 {
-                    var link = _newerRoles.Fields[classified.Field].Name;
-                    var made = link is not null && link.Weight <= bound ? link.ToQualifiedName() : null;
-                    known = (made, restrictions.Locks(made));
-                    names.Add(classified.Field, known);
+                    name = locked ? name : older;
+                    locked = true;
                 }
 
-                (name, locked) = known;
+                locked |= removed.Holds(role, id.Number);
             }
 
             var broken = BrokenPermission(classified.Class, locked, restrictions, accompanied);
@@ -284,6 +291,63 @@ internal sealed class ChangeClassifier
 
         var verdict = forbidden ? PdfChangeVerdict.ForbiddenChanges : changed ? PdfChangeVerdict.AllowedChanges : PdfChangeVerdict.Intact;
         return new PdfSignatureChanges(signature, verdict, null, changes.AsReadOnly());
+    }
+
+    /// <summary>
+    /// The qualified name of field <paramref name="index"/> of <paramref name="roles"/>, and whether a lock in force names it:
+    /// made once a field, in <paramref name="names"/>, and only within <paramref name="bound"/>, what one object may weigh —
+    /// fields that share a long partial name could otherwise make names far longer than the file. Past it, the name is left
+    /// out, and only a lock on every field, or one that excludes names, locks the field.
+    /// </summary>
+    private static (string? Name, bool Locked) NameOf(
+        ChangeRoles roles, int index, Dictionary<int, (string? Name, bool Locked)> names, ChangeRestrictions restrictions, int bound)
+    {
+        if (!names.TryGetValue(index, out var known))
+        {
+            var link = roles.Fields[index].Name;
+            var made = link is not null && link.Weight <= bound ? link.ToQualifiedName() : null;
+            known = (made, restrictions.Locks(made));
+            names.Add(index, known);
+        }
+
+        return known;
+    }
+
+    /// <summary>
+    /// Where the fields the signed revision held under a locked name and the newest form no longer holds were listed: the
+    /// fields above them, whose <c>/Kids</c> listed them, and the form's <c>/Fields</c> for those at its top. A field is an
+    /// indirect object (ISO 32000-2, 12.7.4), known by its number in both forms.
+    /// </summary>
+    private RemovedFields RemovedLocked(ChangeRestrictions restrictions, Dictionary<int, (string? Name, bool Locked)> olderNames, int bound)
+    {
+        var owners = new HashSet<int>(SeededComparer.Instance);
+        var ownerFields = new HashSet<int>(SeededComparer.Instance);
+        var top = false;
+        var fields = _olderRoles.Fields;
+
+        for (var index = 0; index < fields.Count; index++)
+        {
+            var number = fields[index].Number;
+
+            if (number <= 0 || _newerRoles.IndexOf(number) >= 0 || !NameOf(_olderRoles, index, olderNames, restrictions, bound).Locked)
+            {
+                continue;
+            }
+
+            var owner = _olderRoles.RoleOf(number).Owner;
+
+            if (owner > 0)
+            {
+                owners.Add(owner);
+                ownerFields.Add(_olderRoles.IndexOf(owner));
+            }
+            else
+            {
+                top = true;
+            }
+        }
+
+        return new RemovedFields(owners, ownerFields, top);
     }
 
     private static PdfSignaturePermissionKind? BrokenPermission(PdfChangeClass changeClass, bool locked, ChangeRestrictions restrictions, bool accompanied)
@@ -997,6 +1061,23 @@ internal sealed class ChangeClassifier
     }
 
     /// <summary>A class, and the index of the field it concerns in the newest revision's fields; −1 for none.</summary>
+    /// <summary>
+    /// Where locked fields the newest form no longer holds were listed in the signed revision's: the numbers of the fields
+    /// above them, those fields' indexes, and whether one was at the top of the form.
+    /// </summary>
+    private readonly record struct RemovedFields(HashSet<int>? Owners, HashSet<int>? OwnerFields, bool Top)
+    {
+        /// <summary>
+        /// Tells whether object <paramref name="number"/>, whose role in the signed revision is <paramref name="role"/>, listed
+        /// a locked field the newest form no longer holds: a field above it, that field's <c>/Kids</c>, or, for one at the top,
+        /// the catalog, the form or its <c>/Fields</c>.
+        /// </summary>
+        public bool Holds(ChangeRole role, int number) =>
+            Owners?.Contains(number) == true
+            || (role.Kind == ChangeRoleKind.FieldList && (role.Field >= 0 ? OwnerFields!.Contains(role.Field) : Top))
+            || (Top && role.Kind is ChangeRoleKind.Catalog or ChangeRoleKind.AcroForm);
+    }
+
     private readonly record struct Classified(PdfChangeClass Class, int Field)
     {
         /// <summary>

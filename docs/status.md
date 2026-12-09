@@ -1016,7 +1016,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 M04 — revisions and signature coverage (`docs/milestones/M04.md`): slices 1 to 10 are merged, slice 10 ([#705])
 closing on the green `Remote corpus` run it records. Only slice 11 remains, the milestone's adversarial review ([#706],
 ADR 46), run by a fresh session that worked on none of it, started with `/milestone-review M04` and reading
-`docs/milestone-review.md` rather than this file's list.
+`docs/milestone-review.md` rather than this file's list. Its findings are paid under M04: [#759], a field lock checked on
+the newest name and a placeholder's permissions put in force, is paid on `claude/m04-signatures` — a lock names fields as
+the signed revision named them, so renaming, moving or removing a locked field is the lock's, and a placeholder declares
+nothing in force.
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), closed on 2026-12-08: the five issues its review filed
 under it, [#666] to [#670], each paid in its pull request, and [#689], which the closing's review filed, paid in [#690];
@@ -1971,3 +1974,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#740]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/740
 [#741]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/741
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
+[#759]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/759

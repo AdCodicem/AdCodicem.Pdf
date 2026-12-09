@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: a field lock follows the field the signed revision named ([#759])
+
+- Found by M04's review (R-04 major, R-06 minor). A lock was checked against a changed field's name in the newest
+  revision: renaming a locked field, moving it under another, or taking it out of `/Fields` passed as `AllowedChanges`,
+  reproduced on `pyhanko-contract-locked-field-changed.pdf`.
+- `ChangeClassifier.Judge` now also names a changed field as the signed revision named it, and a locked field the newest
+  form no longer holds makes the change that took it out — the field above it, its `/Kids`, or the catalog, the form and
+  its `/Fields` — the lock's. Older names are made once a field, under the same `MaxObjectLength` bound as the newest.
+- `ChangeRestrictions.For` skips a placeholder: a signature never made declares no level and no lock in force (ISO
+  32000-2, Table 233). A malformed or partial signature was made, and stays in force.
+- Tests: the rename, the fill under a new name, the move, the removal with and without freeing, a lock naming another
+  field, the placeholder; the corpus fixture's rename and removal refused by the save guard.
+
 ## 2026-12-09 — M04 slice 10 closed: the last acceptance rows, the budgets, the remote run ([#705])
 
 - New corpus tests: `CorpusSignatureTests.Placeholders_and_usage_rights_are_described_not_trusted` and
@@ -4220,3 +4233,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#750]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/750
 [#734]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/734
 [#752]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/752
+[#759]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/759
