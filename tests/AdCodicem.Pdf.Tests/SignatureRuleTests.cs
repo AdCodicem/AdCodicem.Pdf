@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
@@ -351,6 +352,53 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
+    public void Past_the_classifications_a_validation_may_make_the_change_rules_are_silent_and_the_guard_says_so()
+    {
+        var file = TwoSignedRevisionsThenAChange();
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+
+        var report = new PdfValidator().Validate(document);
+
+        // The second signature closes another revision, which the bound leaves unclassified: one finding, the first's.
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().ContainSingle();
+        var limit = document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitSignatureClassification).Subject;
+        limit.Message.Should().Be("The validation classified the changes after 1 signed revision; the signatures closing the others, from this one on, were not judged by the change rules. Raise PdfReaderLimits.MaxSignatureClassifications to read past it.");
+        limit.Position.Should().BePositive();
+    }
+
+    [Fact]
+    public void Within_the_classifications_a_validation_may_make_every_signed_revision_is_judged()
+    {
+        using var document = PdfDocument.Open(TwoSignedRevisionsThenAChange(), new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 2 } });
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitSignatureClassification);
+    }
+
+    [Fact]
+    public void The_classification_guard_throws_when_the_caller_asked_for_it()
+    {
+        using var document = PdfDocument.Open(
+            TwoSignedRevisionsThenAChange(), new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+
+        var validating = () => new PdfValidator().Validate(document);
+
+        validating.Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCodes.LimitSignatureClassification);
+    }
+
+    [Fact]
+    public void The_classification_guard_takes_a_positive_count_and_bounds_nothing_unbounded()
+    {
+        var zero = () => PdfReaderLimits.Default with { MaxSignatureClassifications = 0 };
+
+        zero.Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(PdfReaderLimits.MaxSignatureClassifications));
+        PdfReaderLimits.Default.MaxSignatureClassifications.Should().Be(100);
+        PdfReaderLimits.Unbounded.MaxSignatureClassifications.Should().Be(int.MaxValue);
+    }
+
+    [Fact]
     public void A_field_name_the_file_writes_is_never_quoted()
     {
         var bytes = SignedFiles.Builder(field: "<< /FT /Sig /T <FEFF00E4000A> /V 5 0 R >>")
@@ -374,6 +422,20 @@ public sealed class SignatureRuleTests
         var bytes = SignedFiles.Builder("/Perms << /UR3 5 0 R >>").WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 0 0 0] /Contents <00> >>").BuildClassic(1);
 
         Only(Validate(bytes), PdfValidationRuleIds.SignatureUnsignedPlaceholder).Message.Should().StartWith("The usage-rights signature is a placeholder");
+    }
+
+    /// <summary>An approval over the first revision, another over the second, then an update that changes the page.</summary>
+    private static byte[] TwoSignedRevisionsThenAChange()
+    {
+        var first = SignedHistory.Signed();
+        var second = PatchLast(
+            SignedHistory.Update(first, $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 20 0 R]")}
+                20: << /FT /Sig /T (Second) /V 21 0 R >>
+                21: {SignedFiles.Dictionary()}
+                """),
+            first.Length);
+        return SignedHistory.Update(second, $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
     }
 
     private static byte[] UsageRightsOfPdf15() =>

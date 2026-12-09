@@ -396,7 +396,10 @@ its permissions, the changes the revisions after it make —, and read nothing t
 cryptography: whether a digest matches is M26's. A signature field with no value is an empty field, not judged. Findings
 are located at the signature dictionary's object, or, for one written direct, at the object that holds it, and name a
 signature by its kind: a field's name is a string of the file, which a message does not quote. `signature.forbidden-change` and `signature.unexplained-change` are
-content rules: classifying a change decodes a stream whose bytes differ between two revisions under the same filters.
+content rules: classifying a change decodes a stream whose bytes differ between two revisions under the same filters. They
+classify the changes after each signed revision once, whatever the signatures closing it, and at most
+`PdfReaderLimits.MaxSignatureClassifications` revisions a validation (100), past which they say nothing of the rest and
+`limit.signature-classification` is reported.
 
 | Rule | Severity | Meaning | Reads |
 |---|---|---|---|

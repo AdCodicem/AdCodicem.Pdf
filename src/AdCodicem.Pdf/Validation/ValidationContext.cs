@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
@@ -57,6 +58,7 @@ internal sealed class ValidationContext
     private IReadOnlyList<PdfSignatureInfo>? _signatures;
     private Dictionary<PdfSignatureInfo, SignatureChangeSummary>? _changesAfter;
     private Dictionary<int, SignatureChangeSummary>? _changesAfterRevision;
+    private bool _classificationsSpent;
     private readonly List<PdfValidationFinding> _findings = [];
     private readonly HashSet<string> _ruleIds = new(StringComparer.Ordinal);
     private int _errors;
@@ -146,16 +148,46 @@ internal sealed class ValidationContext
 
         if (revision is not int closed || !_changesAfterRevision.TryGetValue(closed, out summary))
         {
-            summary = SignatureChangeSummary.Of(Document.ClassifyChangesWithin(signature));
-
-            if (revision is int key)
+            if (revision is int && _changesAfterRevision.Count >= Document.Reader.Guard.Bound(PdfLimit.SignatureClassifications))
             {
-                _changesAfterRevision[key] = summary;
+                summary = default;
+                LeaveUnclassified(signature);
+            }
+            else
+            {
+                summary = SignatureChangeSummary.Of(Document.ClassifyChangesWithin(signature));
+
+                if (revision is int key)
+                {
+                    _changesAfterRevision[key] = summary;
+                }
             }
         }
 
         _changesAfter[signature] = summary;
         return summary;
+    }
+
+    /// <summary>
+    /// Reports, at the first signature that closes a revision past <see cref="PdfReaderLimits.MaxSignatureClassifications"/>,
+    /// that the change rules judge none of those signatures.
+    /// </summary>
+    private void LeaveUnclassified(PdfSignatureInfo signature)
+    {
+        if (_classificationsSpent)
+        {
+            return;
+        }
+
+        _classificationsSpent = true;
+        var count = _changesAfterRevision!.Count;
+        Document.Reader.Guard.Reach(
+            PdfLimit.SignatureClassifications,
+            diagnostics: null,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The validation classified the changes after {count} signed {(count == 1 ? "revision" : "revisions")}; the signatures closing the others, from this one on, were not judged by the change rules."),
+            Math.Max(signature.Position, 0));
     }
 
     /// <summary>

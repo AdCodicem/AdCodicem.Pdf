@@ -12,7 +12,8 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// Each signature's later changes are classified by <see cref="PdfDocument.ClassifyChanges"/>, against the permissions the
 /// revision it closes declares: a signature whose verdict is <see cref="PdfChangeVerdict.ForbiddenChanges"/> is reported
 /// once, naming its first forbidden change and the permission it breaks. A signature whose changes are not analyzed — an
-/// encrypted document, an unreliable history, a coverage undecidable or closing no revision — is not judged.
+/// encrypted document, an unreliable history, a coverage undecidable or closing no revision —, or closing a revision past
+/// <see cref="PdfReaderLimits.MaxSignatureClassifications"/>, is not judged.
 /// </para>
 /// <para>
 /// Some validators notice the change and call the signature broken, some do not: the reader cannot vouch that it reads the

@@ -46,6 +46,7 @@ public sealed record PdfReaderLimits
         MaxNestingDepth = int.MaxValue,
         MaxNestedLoads = int.MaxValue,
         MaxContentCheckLength = int.MaxValue,
+        MaxSignatureClassifications = int.MaxValue,
     };
 
     /// <summary>
@@ -490,6 +491,33 @@ public sealed record PdfReaderLimits
             field = value;
         }
     } = 1024 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many signed revisions a validation may classify the changes after (M04 slice 8). Defaults to 100: the corpus's
+    /// most signed document, EU DSS's file of 25 signatures in 48 updates, classifies 25, while each classification opens the
+    /// revision a signature closes and the newest, and compares their indexes, so that a file of a few hundred kilobytes
+    /// with a signed revision every few hundred bytes would make a validation compare for minutes. At
+    /// <see cref="int.MaxValue"/> it bounds nothing.
+    /// </summary>
+    /// <remarks>
+    /// The change rules (<c>signature.forbidden-change</c> and <c>signature.unexplained-change</c>) classify, in the order
+    /// the signatures are listed, the changes after each revision a signature closes, once a revision whatever the signatures
+    /// that close it. Once the bound is spent, the signatures closing a revision not yet classified are not judged: the
+    /// rules say nothing of them. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitSignatureClassification"/>,
+    /// once a validation, at the first such signature's dictionary; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
+    /// validation throws there. A call to <see cref="PdfDocument.ClassifyChanges"/> is one classification, which the caller
+    /// asks for: this bound does not weigh it.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxSignatureClassifications
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxSignatureClassifications));
+            field = value;
+        }
+    } = 100;
 
     private static int Length(int value, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {

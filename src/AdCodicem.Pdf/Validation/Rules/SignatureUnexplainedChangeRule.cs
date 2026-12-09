@@ -12,7 +12,8 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// An approval signature without a certification before it allows every change (ISO 32000-2, 12.8.1), and a field lock
 /// restricts only its fields: each change of class <see cref="PdfChangeClass.Other"/> that breaks no permission
 /// (<see cref="PdfDocument.ClassifyChanges"/>) is content a viewer shows and no signature covers — the shape of an incremental
-/// saving attack. A signature followed by one or more is reported once.
+/// saving attack. A signature followed by one or more is reported once; one whose changes are not analyzed, or that closes a
+/// revision past <see cref="PdfReaderLimits.MaxSignatureClassifications"/>, is not judged.
 /// </para>
 /// <para>
 /// The document reads as written, and the changes are allowed; what a reader shows as signed is not what was signed: a
