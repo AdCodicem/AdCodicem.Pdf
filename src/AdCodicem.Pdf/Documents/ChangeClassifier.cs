@@ -131,6 +131,11 @@ internal sealed class ChangeClassifier
         monitor.CountOn(newer.Reader.LastOperationChecks);
         var diff = RevisionComparer.Compare(document, older, signed.End, newer, olderBytesAreOlder: false, ref monitor);
         var changes = Classify(signature, older, newer, diff, ref monitor);
+
+        // The roles, the reach and the signed revision's signatures read the views after the comparison reported what its
+        // guards cut: what theirs cut is reported too, before the views go.
+        RevisionComparer.ReportLimits(older.Diagnostics, document);
+        RevisionComparer.ReportLimits(newer.Diagnostics, document);
         complete = !HasLimit(older.Diagnostics) && !HasLimit(newer.Diagnostics);
         return changes;
     }

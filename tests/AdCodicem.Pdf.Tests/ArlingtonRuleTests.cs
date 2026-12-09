@@ -689,7 +689,8 @@ public class ArlingtonRuleTests
 
         report.Contains(PdfValidationRuleIds.ObjectKeyDeprecated).Should().BeFalse("ISO 32000-1 deprecates nothing in Prop_Build");
         report.Contains(PdfValidationRuleIds.ObjectValueTypeWrong).Should().Be(reported);
-        report.Findings.Where(finding => finding.RuleId != PdfValidationRuleIds.ObjectValueTypeWrong).Should().BeEmpty();
+        report.Findings.Where(finding => finding.RuleId is not (PdfValidationRuleIds.ObjectValueTypeWrong or PdfValidationRuleIds.SignatureUnsignedPlaceholder))
+            .Should().BeEmpty("the range of zeros is a placeholder, which the signature family reports");
     }
 
     [Theory]

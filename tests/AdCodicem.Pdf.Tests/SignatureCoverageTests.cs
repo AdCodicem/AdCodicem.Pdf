@@ -160,10 +160,11 @@ public sealed class SignatureCoverageTests
 
         var coverage = SignatureCoverage.Decide(
             SignatureRangeForm.Integers, [0, 100, 110, Covered - 110], SignaturePlace.InFile, bytes, legacyUsageRights: false, source,
-            new RevisionBoundaries([Covered - uint.MaxValue], isReliable: true), out var revision);
+            new RevisionBoundaries([Covered - uint.MaxValue], isReliable: true), out var revision, out var defect);
 
         coverage.Should().Be(PdfSignatureCoverage.Partial);
         revision.Should().BeNull();
+        defect.Should().Be(SignatureCoverageDefect.EndsInsideRevision);
     }
 
     [Fact]

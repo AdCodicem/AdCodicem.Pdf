@@ -108,7 +108,8 @@ out; the report names them in `SkippedRuleIds`:
 var validator = new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false });
 ```
 
-What the content rules decode across a document is bounded by `PdfReaderLimits.MaxContentCheckLength`, 1 GB by
+Two content rules judge the changes made after a signature, which may decode a stream a later revision rewrote; they
+are left out too. What the stream rules decode across a document is bounded by `PdfReaderLimits.MaxContentCheckLength`, 1 GB by
 default; past it, a finding says which streams were not checked.
 
 ## Check a large document whole

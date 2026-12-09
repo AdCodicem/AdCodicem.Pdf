@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
@@ -54,6 +55,10 @@ internal sealed class ValidationContext
     private List<JudgedStream>? _judgedStreams;
     private FontCheck? _fonts;
     private NavigationWalk? _navigation;
+    private IReadOnlyList<PdfSignatureInfo>? _signatures;
+    private Dictionary<PdfSignatureInfo, SignatureChangeSummary>? _changesAfter;
+    private Dictionary<int, SignatureChangeSummary>? _changesAfterRevision;
+    private bool _classificationsSpent;
     private readonly List<PdfValidationFinding> _findings = [];
     private readonly HashSet<string> _ruleIds = new(StringComparer.Ordinal);
     private int _errors;
@@ -119,6 +124,71 @@ internal sealed class ValidationContext
 
     /// <summary>Gets which object streams need themselves to be read, worked out the first time a rule asks for it.</summary>
     public ObjectStreamDependencies ObjectStreams => _objectStreams ??= ObjectStreamDependencies.Run(Document, Room);
+
+    /// <summary>Gets the document's signatures, listed once for every rule of the <c>signature</c> family.</summary>
+    public IReadOnlyList<PdfSignatureInfo> Signatures => _signatures ??= Document.ListSignaturesWithin();
+
+    /// <summary>
+    /// Gets what the changes after <paramref name="signature"/> come to, classified once a validation for every signature that
+    /// closes the same revision: the classification depends on that revision alone (<see cref="ChangeRestrictions"/>), and
+    /// the validation keeps its summary, never its changes, whether a guard cut it or not.
+    /// </summary>
+    public SignatureChangeSummary ChangesAfter(PdfSignatureInfo signature)
+    {
+        _changesAfter ??= new(ReferenceEqualityComparer.Instance);
+
+        if (_changesAfter.TryGetValue(signature, out var summary))
+        {
+            return summary;
+        }
+
+        // A coverage left undecidable is not analyzed whatever revision it names, and costs nothing to say so.
+        var revision = signature.Coverage == PdfSignatureCoverage.Undecidable ? null : signature.Revision;
+        _changesAfterRevision ??= new(SeededComparer.Instance);
+
+        if (revision is not int closed || !_changesAfterRevision.TryGetValue(closed, out summary))
+        {
+            if (revision is int && _changesAfterRevision.Count >= Document.Reader.Guard.Bound(PdfLimit.SignatureClassifications))
+            {
+                summary = default;
+                LeaveUnclassified(signature);
+            }
+            else
+            {
+                summary = SignatureChangeSummary.Of(Document.ClassifyChangesWithin(signature));
+
+                if (revision is int key)
+                {
+                    _changesAfterRevision[key] = summary;
+                }
+            }
+        }
+
+        _changesAfter[signature] = summary;
+        return summary;
+    }
+
+    /// <summary>
+    /// Reports, at the first signature that closes a revision past <see cref="PdfReaderLimits.MaxSignatureClassifications"/>,
+    /// that the change rules judge none of those signatures.
+    /// </summary>
+    private void LeaveUnclassified(PdfSignatureInfo signature)
+    {
+        if (_classificationsSpent)
+        {
+            return;
+        }
+
+        _classificationsSpent = true;
+        var count = _changesAfterRevision!.Count;
+        Document.Reader.Guard.Reach(
+            PdfLimit.SignatureClassifications,
+            diagnostics: null,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The validation classified the changes after {count} signed {(count == 1 ? "revision" : "revisions")}; the signatures closing the others, from this one on, were not judged by the change rules."),
+            Math.Max(signature.Position, 0));
+    }
 
     /// <summary>
     /// Lists, of the streams the reader read for the document, those it found a length the file did not confirm of, or data

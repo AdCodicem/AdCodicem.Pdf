@@ -2,6 +2,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
+using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -154,6 +155,12 @@ public sealed class CorpusSignatureTests
         var changes = document.ClassifyChanges(signature, cancellationToken: token);
 
         changes.Verdict.Should().Be(verdict, $"{name}: {Describe(changes)}");
+
+        // The change rules report what the classification says, and nothing for an allowed change a class explains: the
+        // manifest's findings, which the validation produces exactly (CorpusValidationTests).
+        entry.Expect.Findings.Contains(PdfValidationRuleIds.SignatureForbiddenChange).Should().Be(verdict == PdfChangeVerdict.ForbiddenChanges, name);
+        entry.Expect.Findings.Contains(PdfValidationRuleIds.SignatureUnexplainedChange)
+            .Should().Be(changes.Changes.Any(change => change.Class == PdfChangeClass.Other && change.BrokenPermission == null), name);
 
         if (verdict == PdfChangeVerdict.NotAnalyzed)
         {

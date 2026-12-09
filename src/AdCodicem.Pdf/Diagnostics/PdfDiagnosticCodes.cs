@@ -668,6 +668,15 @@ public static class PdfDiagnosticCodes
     public const string LimitContentCheck = "limit.content-check";
 
     /// <summary>
+    /// A validation classified the changes after as many signed revisions as
+    /// <see cref="Documents.PdfReaderLimits.MaxSignatureClassifications"/> lets it: the signatures closing a revision left
+    /// were not judged by the change rules (<c>signature.forbidden-change</c>, <c>signature.unexplained-change</c>).
+    /// Reported once a validation, at the first such signature's dictionary, or at the file's start where its position is
+    /// unknown.
+    /// </summary>
+    public const string LimitSignatureClassification = "limit.signature-classification";
+
+    /// <summary>
     /// An object nests its arrays and dictionaries deeper than <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>, or
     /// deeper than the thread's stack leaves the parser room for: the container past the bound reads as null — an array
     /// element, or a dictionary's key dropped — and the object is one a guard cut. Reported once for each place.

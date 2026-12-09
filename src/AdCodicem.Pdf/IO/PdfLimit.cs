@@ -45,6 +45,9 @@ internal enum PdfLimit
     /// <summary>How many bytes a validation's content rules may read and decode across one document.</summary>
     ContentCheck,
 
+    /// <summary>How many signed revisions a validation may classify the changes after.</summary>
+    SignatureClassifications,
+
     /// <summary>
     /// How long a trailer, or a cross-reference stream's dictionary, may be: the last, which every switch over the guards
     /// takes as its default arm.

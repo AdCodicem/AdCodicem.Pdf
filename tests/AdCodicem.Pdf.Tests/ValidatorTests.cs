@@ -123,7 +123,15 @@ public class ValidatorTests
             PdfValidationRuleIds.FontDescriptorMismatch,
             PdfValidationRuleIds.FontEncodingInvalid,
             PdfValidationRuleIds.FontNotEmbedded,
-            PdfValidationRuleIds.FontUnicodeUnmapped);
+            PdfValidationRuleIds.FontUnicodeUnmapped,
+            PdfValidationRuleIds.SignatureByteRangeMalformed,
+            PdfValidationRuleIds.SignatureGapNotContents,
+            PdfValidationRuleIds.SignatureRevisionPartiallyCovered,
+            PdfValidationRuleIds.SignatureDictionaryInObjectStream,
+            PdfValidationRuleIds.SignatureUnsignedPlaceholder,
+            PdfValidationRuleIds.SignaturePermissionsMalformed,
+            PdfValidationRuleIds.SignatureForbiddenChange,
+            PdfValidationRuleIds.SignatureUnexplainedChange);
         ValidationProfile.Structural.ToString().Should().Be("structural 1");
     }
 

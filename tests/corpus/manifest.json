@@ -716,6 +716,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "signature.forbidden-change"
+        ],
         "refereeCheckSucceeds": true,
         "revisions": 3,
         "signatures": [
@@ -821,6 +824,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "signature.forbidden-change"
+        ],
         "refereeCheckSucceeds": true,
         "revisions": 3,
         "signatures": [
@@ -878,7 +884,8 @@
         "requiredDiagnostics": [],
         "findings": [
           "file.size-wrong",
-          "page-tree.page-orphaned"
+          "page-tree.page-orphaned",
+          "signature.forbidden-change"
         ],
         "refereeCheckSucceeds": false,
         "revisions": 3,
@@ -932,7 +939,8 @@
         "requiredDiagnostics": [],
         "findings": [
           "file.size-wrong",
-          "page-tree.page-orphaned"
+          "page-tree.page-orphaned",
+          "signature.forbidden-change"
         ],
         "refereeCheckSucceeds": false,
         "revisions": 3,
@@ -1038,7 +1046,8 @@
         "requiredDiagnostics": [],
         "findings": [
           "file.size-wrong",
-          "page-tree.page-orphaned"
+          "page-tree.page-orphaned",
+          "signature.forbidden-change"
         ],
         "refereeCheckSucceeds": false,
         "revisions": 3,
@@ -1087,6 +1096,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "signature.unexplained-change"
+        ],
         "refereeCheckSucceeds": true,
         "revisions": 3,
         "signatures": [
@@ -1134,6 +1146,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "signature.gap-not-contents"
+        ],
         "refereeCheckSucceeds": true,
         "revisions": 4,
         "signatures": [
@@ -1186,6 +1201,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "signature.unsigned-placeholder"
+        ],
         "refereeCheckSucceeds": true,
         "revisions": 2,
         "signatures": [
@@ -1238,6 +1256,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "signature.dictionary-in-object-stream"
+        ],
         "refereeCheckSucceeds": true,
         "revisions": 3,
         "signatures": [
@@ -5289,7 +5310,8 @@
         "indexRebuilt": false,
         "requiredDiagnostics": [],
         "findings": [
-          "metadata.date-malformed"
+          "metadata.date-malformed",
+          "signature.unsigned-placeholder"
         ],
         "hasExtractableText": true,
         "textContains": [
@@ -6823,6 +6845,9 @@
         "clean": true,
         "indexRebuilt": false,
         "requiredDiagnostics": [],
+        "findings": [
+          "signature.unexplained-change"
+        ],
         "hasExtractableText": true,
         "textContains": [
           "Real Decreto 1671/2009",
