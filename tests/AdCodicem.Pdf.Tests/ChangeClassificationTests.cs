@@ -1275,6 +1275,22 @@ public sealed class ChangeClassificationTests
         changes.Changes.Any(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(forbidden, Describe(changes));
     }
 
+    [Fact]
+    public void An_appearance_naming_object_zero_is_passed_over()
+    {
+        // Object 0 is never an object (ISO 32000-2, 7.5.4): the walk enters nothing for it, and the fill is judged as any.
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(A)]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 10 0 R]")}
+                10: {Checkbox("A", 70).Replace("/Yes 12 0 R", "/Yes 0 0 R", StringComparison.Ordinal)}
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Ada)")}"));
+
+        changes.Changes.Should().OnlyContain(change => change.BrokenPermission == null, Describe(changes));
+    }
+
     [Theory]
     [InlineData("widget kid")]
     [InlineData("shared appearance dictionary")]
