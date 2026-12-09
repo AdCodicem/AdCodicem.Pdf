@@ -311,6 +311,452 @@ public sealed class RevisionDefinitionTests
         rows[3].Kind.Should().Be(XRefEntryKind.Free, "a type the specification does not define frees nothing it names");
     }
 
+    [Theory]
+    [InlineData("table without it", "older")]
+    [InlineData("table broken before it", "newest")]
+    [InlineData("big table, it last", "signed")]
+    [InlineData("stream without it", "older")]
+    [InlineData("stream not decoded", "newest")]
+    [InlineData("stream numbered 1", "signed")]
+    [InlineData("stream numbered 2147483647", "signed")]
+    [InlineData("stream of generation 65535", "signed")]
+    [InlineData("hybrid, in its stream", "signed")]
+    [InlineData("hybrid, stream not found", "older")]
+    [InlineData("hybrid without it", "older")]
+    [InlineData("hybrid whose table breaks off", "newest")]
+    [InlineData("stream losing it first", "newest")]
+    [InlineData("stream losing the number before it", "older")]
+    [InlineData("stream losing the number after it", "older")]
+    [InlineData("stream losing it after giving it", "signed")]
+    public void The_signed_revisions_section_places_the_signature_or_passes_it_to_an_older_one_as_the_chain_reads_it(string shape, string expected)
+    {
+        // Revision 0 writes object 5 as another dictionary; revision 1 writes the signature under a section of the given shape;
+        // revision 2 writes it again. Its /Contents is lexed in revision 1, in revision 0, or in the newest definition.
+        var file = Decoyed(shape);
+        using var document = PdfDocument.Open(file);
+
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, expected));
+    }
+
+    [Theory]
+    [InlineData("table broken before it", "newest")]
+    [InlineData("stream losing it first", "newest")]
+    [InlineData("big table, it first", "signed")]
+    public void A_section_that_settles_one_signature_leaves_another_to_an_older_revision(string shape, string expected)
+    {
+        // Object 5 signs revision 1 under a section of the given shape; object 7 signs revision 0; revision 2 writes both again.
+        // Revision 0 is read for object 7 alone: what revision 1 settled of object 5 stays.
+        var file = TwoSigned(shape);
+        using var document = PdfDocument.Open(file);
+        var signatures = document.GetSignatures();
+
+        signatures.Should().HaveCount(2);
+        signatures[0].Contents.Should().Be(Where(file, expected));
+        (signatures[1].Coverage, signatures[1].Revision).Should().Be((PdfSignatureCoverage.WholeRevision, 0));
+    }
+
+    [Theory]
+    [InlineData(false, "table")]
+    [InlineData(true, "table")]
+    [InlineData(false, "broken table")]
+    [InlineData(true, "broken table")]
+    [InlineData(false, "stream losing it")]
+    [InlineData(true, "stream losing it")]
+    public void Two_usage_rights_a_catalog_holds_are_each_placed_in_the_revision_they_signed(bool secondFirst, string section)
+    {
+        // /UR3 signs revision 0, /UR revision 1, both direct in the catalog that revision 2 writes again: one object asked for
+        // in two revisions. A section of revision 1 that cannot give the catalog leaves /UR the newest definition, not /UR3.
+        using var document = PdfDocument.Open(TwoUsageRights(secondFirst, section));
+
+        document.GetSignatures().Select(item => (item.Coverage, item.Revision)).Should().BeEquivalentTo(
+            section == "table"
+                ? [(PdfSignatureCoverage.WholeRevision, 0), (PdfSignatureCoverage.WholeRevision, 1)]
+                : new[] { (PdfSignatureCoverage.WholeRevision, (int?)0), (PdfSignatureCoverage.Malformed, null) });
+    }
+
+    [Theory]
+    [InlineData("table with it")]
+    [InlineData("table broken before it")]
+    [InlineData("table broken after it")]
+    [InlineData("big table, it first")]
+    [InlineData("two tables, it in the newest")]
+    [InlineData("hybrid, in its table")]
+    [InlineData("stream losing it first")]
+    public void A_signature_placed_again_costs_one_check_for_the_one_section_read_and_one_for_itself(string shape)
+    {
+        long Checks(int rewritten)
+        {
+            using var document = PdfDocument.Open(Decoyed(shape, rewritten));
+            _ = document.GetSignatures();
+            return document.Reader.LastOperationChecks;
+        }
+
+        // Revision 1's newest section settles the signature: no other section, and none of revision 0, is read.
+        (Checks(5) - Checks(3)).Should().Be(2);
+    }
+
+    [Fact]
+    public void A_signature_its_signed_revision_never_indexed_keeps_the_newest_definition()
+    {
+        // Revision 0 writes object 5 but its table stops at 4: no section of it, or before it, names the signature.
+        var text = Encoding.Latin1.GetString(SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildClassic(1));
+        var xref = text.IndexOf("xref\n0 6\n", StringComparison.Ordinal);
+        var row = text.IndexOf('\n', xref + 5) + 1 + (5 * 20);
+        var unindexed = Encoding.Latin1.GetBytes(text[..xref] + "xref\n0 5\n" + text[(xref + 9)..row] + text[(row + 20)..]);
+        var signed = SignedFiles.Cover(unindexed, unindexed.Length);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
+        using var document = PdfDocument.Open(updated);
+
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(updated, "newest"));
+    }
+
+    [Fact]
+    public void A_signature_the_signed_revision_keeps_in_an_object_stream_has_no_contents_lexed()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildWithXRefStream(1, compressedObjects: [5]);
+        var signed = SignedFiles.Cover(bytes, bytes.Length);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
+        using var document = PdfDocument.Open(updated);
+
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_signature_of_another_generation_than_the_one_the_signed_revision_compresses_keeps_the_newest_definition()
+    {
+        // Revision 0 keeps object 5 in an object stream; revision 1 writes it again as 5 1 obj, which the field names.
+        var bytes = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildWithXRefStream(1, compressedObjects: [5]);
+        var signed = SignedFiles.Cover(bytes, bytes.Length);
+        var text = Encoding.Latin1.GetString(signed);
+        var previous = text[(text.LastIndexOf("startxref", StringComparison.Ordinal) + "startxref".Length)..].Trim().Split('\n')[0];
+        var five = text.Length;
+        text += $"5 1 obj\n{BodyOf(signed)}\nendobj\n";
+        var four = text.Length;
+        text += "4 0 obj\n<< /FT /Sig /T (Signature1) /V 5 1 R >>\nendobj\n";
+        var xref = text.Length;
+        text += $"xref\n4 2\n{four:D10} 00000 n \n{five:D10} 00001 n \ntrailer\n<< /Size 9 /Root 1 0 R /Prev {previous} >>\nstartxref\n{xref}\n%%EOF\n";
+        var updated = Encoding.Latin1.GetBytes(text);
+        using var document = PdfDocument.Open(updated);
+
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(updated, "newest"));
+    }
+
+    [Fact]
+    public void A_signature_the_signed_revision_frees_has_the_newest_definitions_contents()
+    {
+        var signed = SignedFiles.WholeFile();
+        var text = Encoding.Latin1.GetString(signed);
+        var row = text.IndexOf('\n', text.IndexOf("xref", StringComparison.Ordinal) + 5) + 1 + (5 * 20);
+        var freed = (byte[])signed.Clone();
+        Encoding.ASCII.GetBytes("0000000000 65535 f\r\n").CopyTo(freed, row);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(freed, 1, [(5, BodyOf(signed))]);
+        using var document = PdfDocument.Open(updated);
+
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(updated, "newest"));
+    }
+
+    [Theory]
+    [InlineData("xref\n/N 1\n0000000017 00000 n\r\ntrailer")]
+    [InlineData("xref\n-1 1\n0000000017 00000 n\r\ntrailer")]
+    [InlineData("xref\n0 -1\ntrailer")]
+    [InlineData("xref\n2147483647 1\n0000000017 00000 n\r\ntrailer")]
+    [InlineData("xref\n0 1\n/O 00000 n\r\ntrailer")]
+    [InlineData("xref\n0 1\n0000000017 -1 n\r\ntrailer")]
+    [InlineData("xref\n0 1\n0000000017 2147483648 n\r\ntrailer")]
+    public void A_table_numbering_or_row_the_chain_refuses_gives_no_row(string table)
+    {
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset: 0, sink, ref monitor).Should().Be(RevisionDefinitions.TableRead.Unreadable);
+        sink.Rows.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("xref\n2147483646 1\n0000000017 00000 n\r\ntrailer", 0, 2147483646, 17L, 0)]
+    [InlineData("xref\n0 1\n0000000017 2147483647 n\r\ntrailer", 0, 0, 17L, int.MaxValue)]
+    [InlineData("xref\n0 1\n0000000017 00000 f\r\ntrailer", 0, 0, -1L, 0)]
+    [InlineData("xref\n0 1\n9223372036854775800 00000 n\r\ntrailer", 7, 0, long.MaxValue, 0)]
+    [InlineData("xref\n0 1\n9223372036854775801 00000 n\r\ntrailer", 7, 0, -1L, 0)]
+    public void A_tables_row_at_the_edge_of_its_numbers_is_read_as_far_as_it_holds(string table, long headerOffset, int number, long offset, int generation)
+    {
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table), cut: false, headerOffset, sink, ref monitor).Should().Be(RevisionDefinitions.TableRead.Whole);
+        sink.Rows.Should().Equal(new Dictionary<int, XRefEntry> { [number] = offset < 0 ? XRefEntry.Free : XRefEntry.Regular(offset, generation) });
+    }
+
+    [Fact]
+    public void A_streams_fields_out_of_range_for_their_type_free_the_number()
+    {
+        // Widths 1, 8 and 8; offsets counted from a header 3 bytes in.
+        long[][] rows =
+        [
+            [1, -1, 0], [1, long.MaxValue, 0], [1, long.MaxValue - 3, 0], [1, 17, 1L << 31], [1, 17, -1],
+            [2, 1L << 31, 0], [2, -1, 0], [2, 9, 1L << 31], [2, 9, -1], [2, int.MaxValue, int.MaxValue],
+        ];
+        var data = new List<byte>();
+
+        foreach (var row in rows)
+        {
+            data.Add((byte)row[0]);
+            data.AddRange(Big(row[1]));
+            data.AddRange(Big(row[2]));
+        }
+
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseStream(Dictionary($"/W [1 8 8] /Size {rows.Length}"), data.ToArray(), headerOffset: 3, sink, ref monitor).Should().BeTrue();
+        sink.Rows.Values.Should().Equal(
+            XRefEntry.Free, XRefEntry.Free, XRefEntry.Regular(long.MaxValue, 0), XRefEntry.Free, XRefEntry.Free,
+            XRefEntry.Free, XRefEntry.Free, XRefEntry.Free, XRefEntry.Free, XRefEntry.Compressed(int.MaxValue, int.MaxValue));
+        sink.LostRanges.Should().BeEmpty("the data holds every row its numbering declares");
+
+        static byte[] Big(long value) => [.. Enumerable.Range(0, 8).Select(i => (byte)(value >> (56 - (8 * i))))];
+    }
+
+    [Theory]
+    [InlineData("/W [1 -1 1] /Size 1", false, 0)]
+    [InlineData("/W [1 9 1] /Size 1", false, 0)]
+    [InlineData("/W [0 0 0] /Size 1", false, 0)]
+    [InlineData("/W [1 2 1] /Size 1 /Index 5", false, 0)]
+    [InlineData("/W [1 2 1] /Size 1 /Index []", false, 0)]
+    [InlineData("/W [1 2 1] /Size 1 /Index [5 -1]", false, 0)]
+    [InlineData("/W [1 8 1] /Size 1", true, 1)]
+    [InlineData("/W [1 2 1] /Size 1 /Index null", true, 1)]
+    [InlineData("/W [1 2 1] /Index [5 0]", true, 0)]
+    [InlineData("/W [1 2 1] /Index [2147483646 1]", true, 1)]
+    public void A_streams_widths_and_numbering_read_as_the_chain_reads_them(string entries, bool read, int rows)
+    {
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseStream(Dictionary(entries), [1, 0, 0, 0, 0, 0, 0, 0, 17, 0], headerOffset: 0, sink, ref monitor).Should().Be(read);
+        sink.Rows.Count.Should().Be(rows);
+    }
+
+    [Fact]
+    public void A_streams_index_that_resolves_to_null_numbers_its_rows_from_zero_up_to_its_size()
+    {
+        using var document = PdfDocument.Open(SignedFiles.Builder().WithObject(9, "<< /W [1 2 1] /Size 1 /Index 99 0 R >>").BuildClassic(1));
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseStream((PdfDictionary)document.GetObject(9), [1, 0, 17, 0], headerOffset: 0, sink, ref monitor).Should().BeTrue();
+        sink.Rows.Should().Equal(new Dictionary<int, XRefEntry> { [0] = XRefEntry.Regular(17, 0) });
+    }
+
+    [Theory]
+    [InlineData(65_534, 0)]
+    [InlineData(65_535, 1)]
+    public void A_table_checks_the_token_once_every_65536_rows_its_subsection_counted(int rows, int checks)
+    {
+        var table = new StringBuilder($"xref\n0 {rows}\n");
+
+        for (var i = 0; i < rows; i++)
+        {
+            table.Append("0000000000 00000 f\r\n");
+        }
+
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table.Append("trailer").ToString()), cut: false, headerOffset: 0, new CollectingSink(), ref monitor)
+            .Should().Be(RevisionDefinitions.TableRead.Whole);
+        monitor.Checks.Should().Be(checks);
+    }
+
+    [Fact]
+    public void A_table_of_empty_subsections_checks_the_token_once_every_65536_of_them()
+    {
+        var table = new StringBuilder("xref\n");
+
+        for (var i = 0; i < 65_536; i++)
+        {
+            table.Append("0 0\n");
+        }
+
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseTable(Encoding.ASCII.GetBytes(table.Append("trailer").ToString()), cut: false, headerOffset: 0, new CollectingSink(), ref monitor)
+            .Should().Be(RevisionDefinitions.TableRead.Whole);
+        monitor.Checks.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(65_535, 0)]
+    [InlineData(65_536, 1)]
+    public void A_stream_checks_the_token_once_every_65536_rows(int rows, int checks)
+    {
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseStream(Dictionary($"/W [1 0 0] /Size {rows}"), new byte[rows], headerOffset: 0, new CollectingSink(), ref monitor).Should().BeTrue();
+        monitor.Checks.Should().Be(checks);
+    }
+
+    /// <summary>Where the <c>/Contents</c> lexed in revision 0 (older), revision 1 (signed) or the newest definition lies.</summary>
+    private static PdfFileRange Where(byte[] file, string definition)
+    {
+        var text = Encoding.Latin1.GetString(file);
+        return definition switch
+        {
+            "older" => new PdfFileRange(text.IndexOf("<00>", StringComparison.Ordinal), 4),
+            "signed" => new PdfFileRange(text.IndexOf("<3082ABCD>", StringComparison.Ordinal), 10),
+            _ => new PdfFileRange(text.LastIndexOf("<3082ABCD>", StringComparison.Ordinal), 10),
+        };
+    }
+
+    /// <summary>A cross-reference stream row of widths 1, 4 and 1.</summary>
+    private static string Row(int type, long field, int third) =>
+        Encoding.Latin1.GetString([(byte)type, (byte)(field >> 24), (byte)(field >> 16), (byte)(field >> 8), (byte)field, (byte)third]);
+
+    /// <summary>
+    /// What a revision whose object 5, at <paramref name="five"/>, is followed at <paramref name="at"/> by: a section of shape
+    /// <paramref name="shape"/>, its <c>/Prev</c> <paramref name="prev"/>, its trailer and its <c>%%EOF</c>.
+    /// </summary>
+    private static string Section(string shape, long five, long prev, long at)
+    {
+        string Trailer(long previous, string extra = "") => $"trailer\n<< /Size 9 /Root 1 0 R /Prev {previous} {extra}>>\n";
+        string Table(string rows, long xref, string extra = "") => $"xref\n{rows}{Trailer(prev, extra)}startxref\n{xref}\n%%EOF\n";
+        string Stream(string entries, string data, string header = "6 0") =>
+            $"{header} obj\n<< /Type /XRef /Size 9 /Root 1 0 R /Prev {prev} /W [1 4 1] {entries} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\n";
+        string Alone(string stream) => stream + $"startxref\n{at}\n%%EOF\n";
+        string Hybrid(string stream, string xrefStm, string row = "6 1\n{0:D10} 00000 n \n") =>
+            stream + Table(string.Format(System.Globalization.CultureInfo.InvariantCulture, row, at, five), at + stream.Length, $"/XRefStm {xrefStm} ");
+        var free = string.Concat(Enumerable.Repeat("0000000000 00000 f \n", 3_400));
+
+        switch (shape)
+        {
+            case "two tables, it in the newest":
+                // The newest table names the older one, written past it in the same save, by an offset ten digits wide.
+                var newest = $"xref\n5 1\n{five:D10} 00000 n \n" + Trailer(9_999_999_999);
+                newest = newest.Replace("9999999999", (at + newest.Length).ToString("D10", System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                return newest + $"xref\n3 1\n{five:D10} 00000 n \n{Trailer(prev)}startxref\n{at}\n%%EOF\n";
+            default:
+                return shape switch
+                {
+                    "table with it" => Table($"5 1\n{five:D10} 00000 n \n", at),
+                    "table without it" => Table($"3 1\n{five:D10} 00000 n \n", at),
+                    "table broken before it" => Table($"3 1\nbad\n5 1\n{five:D10} 00000 n \n", at),
+                    "table broken after it" => Table($"5 1\n{five:D10} 00000 n \n3 1\nbad\n", at),
+                    "big table, it first" => Table($"5 1\n{five:D10} 00000 n \n10 3400\n{free}", at),
+                    "big table, it last" => Table($"10 3400\n{free}5 1\n{five:D10} 00000 n \n", at),
+                    "stream without it" => Alone(Stream("/Index [6 1]", Row(1, at, 0))),
+                    "stream not decoded" => Alone(Stream("/Index [5 2] /Filter /FooDecode", Row(1, five, 0) + Row(1, at, 0))),
+                    "stream numbered 1" => Alone(Stream("/Index [5 1]", Row(1, five, 0), "1 0")),
+                    "stream numbered 2147483647" => Alone(Stream("/Index [5 1]", Row(1, five, 0), "2147483647 0")),
+                    "stream of generation 65535" => Alone(Stream("/Index [5 1]", Row(1, five, 0), "6 65535")),
+                    "hybrid, in its stream" => Hybrid(Stream("/Index [5 1]", Row(1, five, 0)), $"{at}"),
+                    "hybrid, in its table" => Hybrid(Stream("/Index [4 1]", Row(1, 9, 0)), $"{at}", "5 1\n{1:D10} 00000 n \n6 1\n{0:D10} 00000 n \n"),
+                    "hybrid, stream not found" => Hybrid(Stream("/Index [5 1]", Row(1, five, 0)), "3"),
+                    "hybrid without it" => Hybrid(Stream("/Index [4 1]", Row(1, 9, 0)), $"{at}"),
+                    "hybrid whose table breaks off" => Hybrid(Stream("/Index [5 1]", Row(1, five, 0)), $"{at}", "6 1\n{0:D10} 00000 nx\n"),
+                    "stream losing it first" => Alone(Stream("/Index [6 1 5 2]", Row(1, at, 0))),
+                    "stream losing the number before it" => Alone(Stream("/Index [6 1 4 1]", Row(1, at, 0))),
+                    "stream losing the number after it" => Alone(Stream("/Index [6 2]", Row(1, at, 0))),
+                    _ => Alone(Stream("/Index [5 1 4 3]", Row(1, five, 0))),
+                };
+        }
+    }
+
+    /// <summary>The <c>startxref</c> offset of the newest revision of <paramref name="text"/>.</summary>
+    private static long StartXRef(string text)
+    {
+        var keyword = text.LastIndexOf("startxref", StringComparison.Ordinal) + "startxref".Length;
+        return long.Parse(text.AsSpan(keyword, text.IndexOf("%%EOF", keyword, StringComparison.Ordinal) - keyword).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Revision 0 writes object 5 as a dictionary with a <c>/Contents</c> of its own; revision 1 writes the signature as object
+    /// 5 under a section of shape <paramref name="shape"/>, signed up to its end; revision 2 writes object
+    /// <paramref name="rewritten"/> again.
+    /// </summary>
+    private static byte[] Decoyed(string shape, int rewritten = 5)
+    {
+        var text = Encoding.Latin1.GetString(SignedFiles.Builder().WithObject(5, "<< /Contents <00> >>").BuildClassic(1));
+        var prev = StartXRef(text);
+        var five = text.Length;
+        text += $"5 0 obj\n{SignedFiles.Dictionary()}\nendobj\n";
+        text += Section(shape, five, prev, text.Length);
+        var signed = SignedFiles.Cover(Encoding.Latin1.GetBytes(text), text.Length);
+        return TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(rewritten, rewritten == 5 ? BodyOf(signed) : ObjectBody(signed, rewritten))]);
+    }
+
+    /// <summary>
+    /// As <see cref="Decoyed"/>, with a second signature, object 7 in field 8, signing revision 0; revision 2 writes both again.
+    /// </summary>
+    private static byte[] TwoSigned(string shape)
+    {
+        var first = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 8 0 R] >>")
+            .WithObject(5, "<< /Contents <00> >>").WithObject(7, SignedFiles.Dictionary("<3082EFEF>")).WithObject(8, "<< /FT /Sig /T (Second) /V 7 0 R >>")
+            .BuildClassic(1);
+        var text = Encoding.Latin1.GetString(SignedFiles.Cover(first, first.Length));
+        var prev = StartXRef(text);
+        var five = text.Length;
+        text += $"5 0 obj\n{SignedFiles.Dictionary()}\nendobj\n";
+        text += Section(shape, five, prev, text.Length);
+
+        // The second range slot is the signature of revision 1's.
+        var slot = text.LastIndexOf("/ByteRange [", StringComparison.Ordinal) + "/ByteRange ".Length;
+        var start = text.IndexOf('<', text.IndexOf("/Contents", slot, StringComparison.Ordinal));
+        var end = text.IndexOf('>', start) + 1;
+        text = text[..slot] + System.FormattableString.Invariant($"[{0:D10} {start:D10} {end:D10} {text.Length - end:D10}]") + text[(slot + SignedFiles.RangeSlot.Length)..];
+        var body = text[(five + "5 0 obj\n".Length)..text.IndexOf("\nendobj", five, StringComparison.Ordinal)];
+        var signed = Encoding.Latin1.GetBytes(text);
+        return TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, body), (7, ObjectBody(signed, 7))]);
+    }
+
+    /// <summary>The <c>/Contents</c> every usage rights dictionary of <see cref="TwoUsageRights"/> writes.</summary>
+    private static readonly string Rights = "<3082" + string.Concat(Enumerable.Repeat("ab", 98)) + ">";
+
+    /// <summary>
+    /// A catalog holding <c>/UR3</c> direct, signing revision 0; revision 1 writes it again with <c>/UR</c> as well, signing
+    /// revision 1, before or after <c>/UR3</c>, under <paramref name="section"/>; revision 2 writes it again.
+    /// </summary>
+    private static byte[] TwoUsageRights(bool secondFirst, string section)
+    {
+        const string Unpatched = "[0 0000000000 0000000000 0000000000]";
+        static string Rights(string tag, string range) =>
+            $"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.s5 /ByteRange {range} /Contents {RevisionDefinitionTests.Rights}"
+            + $" /Reference [<< /TransformMethod /UR3 /TransformParams << /Type /TransformParams /V /2.2 /Document [/FullSave] >> >>] /Name ({tag}) >>";
+        static string Catalog(string perms) => $"<< /Type /Catalog /Pages 2 0 R /Perms << {perms} >> >>";
+        static string Cover(string text, int from, string tag, out string range)
+        {
+            var dictionary = text.LastIndexOf("<< /Type /Sig", text.IndexOf($"/Name ({tag})", from, StringComparison.Ordinal), StringComparison.Ordinal);
+            var contents = text.IndexOf("/Contents <", dictionary, StringComparison.Ordinal) + "/Contents ".Length;
+            var slot = text.IndexOf("/ByteRange [", dictionary, StringComparison.Ordinal) + "/ByteRange ".Length;
+            var end = contents + RevisionDefinitionTests.Rights.Length;
+            range = System.FormattableString.Invariant($"[0 {contents:D10} {end:D10} {text.Length - end:D10}]");
+            return text[..slot] + range + text[(slot + range.Length)..];
+        }
+
+        var text = "%PDF-1.7\n";
+        var catalog = text.Length;
+        text += $"1 0 obj\n{Catalog("/UR3 " + Rights("A", Unpatched))}\nendobj\n";
+        var pages = text.Length;
+        text += "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n";
+        var first = text.Length;
+        text += $"xref\n0 3\n0000000000 65535 f \n{catalog:D10} 00000 n \n{pages:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n{first}\n%%EOF\n";
+        text = Cover(text, catalog, "A", out var a);
+        string Perms(string ur) => secondFirst ? $"/UR {ur} /UR3 {Rights("A", a)}" : $"/UR3 {Rights("A", a)} /UR {ur}";
+        catalog = text.Length;
+        text += $"1 0 obj\n{Catalog(Perms(Rights("B", Unpatched)))}\nendobj\n";
+        var second = text.Length;
+        text += section switch
+        {
+            "table" => $"xref\n0 1\n0000000000 65535 f \n1 1\n{catalog:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev {first} >>\nstartxref\n{second}\n%%EOF\n",
+            "broken table" => $"xref\n0 1\n0000000000 65535 f \n2 1\nbad\n1 1\n{catalog:D10} 00000 n \ntrailer\n<< /Size 3 /Root 1 0 R /Prev {first} >>\nstartxref\n{second}\n%%EOF\n",
+            _ => $"3 0 obj\n<< /Type /XRef /Size 4 /Root 1 0 R /Prev {first} /W [1 4 1] /Index [1 1] /Length 0 >>\nstream\n\nendstream\nendobj\nstartxref\n{second}\n%%EOF\n",
+        };
+        text = Cover(text, catalog, "B", out var b);
+        catalog = text.Length;
+        text += $"1 0 obj\n{Catalog(Perms(Rights("B", b)))}\nendobj\n";
+        var third = text.Length;
+        text += $"xref\n0 1\n0000000000 65535 f \n1 1\n{catalog:D10} 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R /Prev {second} >>\nstartxref\n{third}\n%%EOF\n";
+        return Encoding.Latin1.GetBytes(text);
+    }
+
     /// <summary>The body of object <paramref name="number"/> as <paramref name="bytes"/> first write it.</summary>
     private static string ObjectBody(byte[] bytes, int number)
     {
