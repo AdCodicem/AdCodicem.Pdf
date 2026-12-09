@@ -15,6 +15,9 @@ public sealed class ReentryTests
 {
     private static readonly PdfName Marker = PdfName.Get("Marker");
 
+    /// <summary>How long one side of a test waits on the other before it fails: far past what a save of a few megabytes takes.</summary>
+    private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(2);
+
     [Fact]
     public void A_save_started_from_a_validations_reporter_is_refused_and_the_validation_goes_on()
     {
@@ -264,7 +267,8 @@ public sealed class ReentryTests
         Exception? reporterRead = null;
         var resumed = false;
 
-        // Held at the first report after a write resumed the save elsewhere, until the caller has read.
+        // Held at the first report after a write resumed the save elsewhere, until the caller has read; bounded, so that a
+        // caller that never releases it fails the test rather than holds a thread for good.
         var reporter = new Each(report =>
         {
             if (output.Resumed && !resumed)
@@ -272,28 +276,43 @@ public sealed class ReentryTests
                 resumed = true;
                 reporterRead = Catch(() => _ = document.GetObject(3));
                 running.Set();
-                gate.Wait(TestContext.Current.CancellationToken);
+
+                if (!gate.Wait(Deadline, TestContext.Current.CancellationToken))
+                {
+                    throw new TimeoutException("The caller never released the save's reporter.");
+                }
             }
         });
 
         var saving = document.SaveAsync(output, progress: reporter, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 
-        try
+        // The caller reads from a thread of its own, never one of the pool's: the reporter holds a pool thread, and a work
+        // item queued from that thread before the save resumed on it waits in its local queue until another thread steals
+        // it, which none may do while the pool is saturated — the whole suite hung on it (#746).
+        var reached = false;
+        Exception? callerRead = null;
+        var caller = new Thread(() =>
         {
-            // A save that ends without holding the reporter fails here rather than hanging. The wait leaves the test's
-            // synchronization context free: the stream's Task.Yield posts the save's continuation there, which xUnit runs on
-            // as many threads as it runs tests, and a wait that held one could hold the last.
-            await Task.Run(() => WaitHandle.WaitAny([running.WaitHandle, ((IAsyncResult)saving).AsyncWaitHandle]), TestContext.Current.CancellationToken);
-            running.IsSet.Should().BeTrue(saving.Exception?.ToString());
-            Catch(() => document.GetObject(3)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
-        }
-        finally
+            try
+            {
+                reached = WaitHandle.WaitAny([running.WaitHandle, ((IAsyncResult)saving).AsyncWaitHandle], Deadline) == 0;
+                callerRead = reached ? Catch(() => document.GetObject(3)) : null;
+            }
+            finally
+            {
+                gate.Set();
+            }
+        })
         {
-            gate.Set();
-        }
+            IsBackground = true,
+        };
+        caller.Start();
 
         _ = await saving;
+        caller.Join(Deadline).Should().BeTrue("the caller ends once the save has");
 
+        reached.Should().BeTrue("the save reaches its reporter");
+        callerRead.Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
         reporterRead.Should().BeNull();
         output.ToArray().Should().Equal(before);
     }
