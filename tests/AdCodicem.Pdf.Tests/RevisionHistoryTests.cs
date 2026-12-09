@@ -948,6 +948,15 @@ public sealed class RevisionHistoryTests
 
         RevisionHistoryReader.FindMarker(document.Reader, from, ref budget, out _, out _).Should().BeNull("nothing is read once the budget is spent");
         budget.Should().Be(0);
+
+        // A marker past the budget but within the window that reaches it is not read either.
+        var near = new RevisionFile();
+        near.Table("/Size 4 /Root 1 0 R", tail: "");
+        var start = near.Position;
+        near.Raw("startxref\n9\n" + new string(' ', 200) + "%%EOF\n");
+        using var nearby = PdfDocument.Open(near.Bytes);
+        budget = 100;
+        RevisionHistoryReader.FindMarker(nearby.Reader, start, ref budget, out _, out _).Should().BeNull("the marker lies past the budget");
     }
 
     [Fact]
@@ -1008,6 +1017,34 @@ public sealed class RevisionHistoryTests
 
         document.GetRevisions().Revisions.Should().HaveCount(3);
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Fact]
+    public void A_row_an_earlier_revision_gives_names_no_later_revisions_gap()
+    {
+        // The third save's table names object 11 where the fourth save's skipped bytes later stand: a row of an earlier
+        // revision than the gap's names nothing in it, and both skipped updates are reported.
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var orphan = file.Position;
+        file.Raw("10 0 obj\n(orphan)\nendobj\n");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(second)\nendobj\n");
+        var second = file.Table($"/Size 11 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
+        var five = file.Position;
+        file.Raw("5 0 obj\n(third)\nendobj\n");
+        var third = file.Table($"/Size 12 /Root 1 0 R /Prev {second}", rows: [(5, five), (11, 999_999_999)]);
+        var forward = file.Position;
+        file.Raw("11 0 obj\n(named by the third save)\nendobj\n");
+        var six = file.Position;
+        file.Raw("6 0 obj\n(fourth)\nendobj\n");
+        file.Table($"/Size 12 /Root 1 0 R /Prev {third}", rows: [(6, six)]);
+        file.Patch("0999999999 00000 n", forward.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        _ = document.GetRevisions();
+
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Select(d => d.Position).Should().Equal(orphan, forward);
     }
 
     [Fact]
