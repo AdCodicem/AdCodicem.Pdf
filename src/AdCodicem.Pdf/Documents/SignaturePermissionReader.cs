@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -57,8 +56,11 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// <summary>The <c>/FieldMDP</c> locks of indirect <c>/Reference</c> entries.</summary>
     private readonly Dictionary<PdfObjectId, PdfFieldLock> _transforms = [];
 
-    /// <summary>The unions computed, by the pair of locks, and whether the two disagree.</summary>
-    private readonly Dictionary<(PdfFieldLock, PdfFieldLock), (PdfFieldLock Union, bool Disagrees)> _unions = new(PairComparer.Instance);
+    /// <summary>
+    /// The unions computed, by the pair of locks — told apart by identity, a lock overriding neither equality nor hash —,
+    /// and whether the two disagree.
+    /// </summary>
+    private readonly Dictionary<(PdfFieldLock, PdfFieldLock), (PdfFieldLock Union, bool Disagrees)> _unions = [];
 
     /// <summary>The names the unions may still read, null until the first.</summary>
     private long? _unionBudget;
@@ -434,18 +436,6 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
         /// <summary><c>/UR</c>, the legacy usage rights.</summary>
         LegacyUsageRights,
-    }
-
-    /// <summary>Tells pairs of locks apart by the identity of each.</summary>
-    private sealed class PairComparer : IEqualityComparer<(PdfFieldLock, PdfFieldLock)>
-    {
-        public static readonly PairComparer Instance = new();
-
-        public bool Equals((PdfFieldLock, PdfFieldLock) x, (PdfFieldLock, PdfFieldLock) y) =>
-            ReferenceEquals(x.Item1, y.Item1) && ReferenceEquals(x.Item2, y.Item2);
-
-        public int GetHashCode((PdfFieldLock, PdfFieldLock) obj) =>
-            HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Item1), RuntimeHelpers.GetHashCode(obj.Item2));
     }
 
     /// <summary>
