@@ -256,7 +256,12 @@ byte for byte. Each entry carries pyHanko's verdicts like any other. Where pyHan
 its default policy has no rule for annotations and calls every added comment suspicious; on the wrapped, forged and
 object-stream signatures it names the revision that last defines the dictionary, and refuses the coverage rather than
 judges a change — `REFEREE_LIMITS` in the script, written by hand, gives the library's answer as the signature's
-`disagreement`, with the reason: a level, `closesNone`, `notAnalyzed`.
+`disagreement`, with the reason: a level, `closesNone`, `notAnalyzed`. It holds third-party files too where pyHanko
+refuses a change for a reason of its own (Legilux's seal, whose security store reuses a number below the signed revision's
+`/Size`). One limit is computed instead of written: where pyHanko calls a revision suspicious only because a security
+store update modifies or deletes a `/VRI` entry — EU DSS's sheet, the NeoOffice and PostSignum seals —, which ISO
+32000-2's permissions count as no change, the script runs pyHanko's default policy again with that one check relaxed
+(`vri_entries_renewable`) and records the level it then gives as the library's.
 
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
