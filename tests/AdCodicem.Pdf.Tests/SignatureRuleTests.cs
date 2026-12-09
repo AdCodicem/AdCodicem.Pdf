@@ -260,7 +260,8 @@ public sealed class SignatureRuleTests
 
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
         finding.Location.Object.Should().Be(new PdfObjectId(5, 0));
-        finding.Message.Should().Be("The certification is followed by 2 change(s) its permissions forbid, the first object 7 0 R (Redefined, Other), which breaks DocMdp.");
+        // The /Info change beside the forged content is accompanied: the content breaks the certification, not the metadata (#758).
+        finding.Message.Should().Be("The certification is followed by 1 change(s) its permissions forbid, the first object 7 0 R (Redefined, Other), which breaks DocMdp.");
     }
 
     [Fact]

@@ -87,7 +87,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   added object widens to the newest catalog and pages before any whole-revision walk; `MaxSignatureClassifications`
   weighs only classifications that compare two revisions, the oldest first, and `signature.checked-in-part` (the
   maintainer's choice of 2026-12-09) says what the change rules left; their decodings share `MaxContentCheckLength`
-  with the stream rules, a verdict kept for the classifications that compare the same data again.
+  with the stream rules, a verdict kept for the classifications that compare the same data again. The review's
+  [#757] and [#758] are done in their pull request: the guard's refusal and `write.signature-invalidated` name a
+  signature by its dictionary's object and a change by its object, never a field's name, and a change keeps its
+  field's name as shared links made on demand; a catalog's `/Version` or `/Extensions` raised no longer lets a lone
+  metadata change through a certification, every update is judged, one with no edit included, and beside a forbidden
+  change, that change is the one reported as breaking.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
@@ -1971,3 +1976,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#740]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/740
 [#741]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/741
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
+[#757]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/757
+[#758]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/758

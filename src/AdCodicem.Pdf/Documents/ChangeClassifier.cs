@@ -235,7 +235,10 @@ internal sealed class ChangeClassifier
 
     /// <summary>
     /// Gives each change the permission it breaks: a metadata change is allowed under a certification only beside another
-    /// change a save makes — Acrobat touches <c>/Info</c> and the XMP with every save —, and breaks DocMDP alone.
+    /// change a save makes — Acrobat touches <c>/Info</c> and the XMP with every save —, and breaks DocMDP alone. Any change
+    /// other than metadata accompanies it, a forbidden one included, which then breaks the permission in its stead; a catalog
+    /// change of <c>/Version</c> or <c>/Extensions</c> alone, an object nothing refers to and an object written again
+    /// unchanged do not (#758).
     /// </summary>
     private PdfSignatureChanges Judge(
         PdfSignatureInfo signature, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> found, ChangeRestrictions restrictions)
@@ -245,32 +248,33 @@ internal sealed class ChangeClassifier
 
         foreach (var (_, _, classified) in found)
         {
-            accompanied |= classified.Class is PdfChangeClass.SecurityStore or PdfChangeClass.DocumentTimestamp or PdfChangeClass.FormFill or
-                PdfChangeClass.NewSignature or PdfChangeClass.Annotation;
+            accompanied |= classified.Class is not (PdfChangeClass.Metadata or PdfChangeClass.Unreferenced or PdfChangeClass.Unchanged)
+                && !classified.VersionOnly;
             changed |= classified.Class != PdfChangeClass.Unchanged;
         }
 
         var changes = new PdfObjectChange[found.Count];
         var forbidden = false;
-        var names = new Dictionary<int, (string? Name, bool Locked)>(SeededComparer.Instance);
+        var names = new Dictionary<int, (FieldNameLink? Name, bool Locked)>(SeededComparer.Instance);
         var bound = _newer.Reader.Guard.Bound(PdfLimit.Object);
 
         for (var i = 0; i < changes.Length; i++)
         {
             var (id, kind, classified) = found[i];
-            string? name = null;
+            FieldNameLink? name = null;
             var locked = false;
 
             if (classified.Field >= 0)
             {
-                // Each field's name is made once, and only within what one object may weigh: fields that share a long partial
-                // name could otherwise make names far longer than the file. Past it, the name is left out, and only a lock
-                // on every field, or one that excludes names, locks the field.
+                // Each field's name is made once, to match the locks, and only within what one object may weigh: fields that share
+                // a long partial name could otherwise make names far longer than the file. Past it, the name is left out, and
+                // only a lock on every field, or one that excludes names, locks the field. The change keeps the field's link,
+                // which the fields of one tree share, never the name made (#757).
                 if (!names.TryGetValue(classified.Field, out var known))
                 {
                     var link = _newerRoles.Fields[classified.Field].Name;
-                    var made = link is not null && link.Weight <= bound ? link.ToQualifiedName() : null;
-                    known = (made, restrictions.Locks(made));
+                    var kept = link is not null && link.Weight <= bound ? link : null;
+                    known = (kept, restrictions.Locks(kept?.ToQualifiedName()));
                     names.Add(classified.Field, known);
                 }
 
@@ -491,6 +495,7 @@ internal sealed class ChangeClassifier
         }
 
         var result = new Classified(PdfChangeClass.Unchanged, -1);
+        var versionOnly = true;
 
         foreach (var key in KeysOf(older, catalog))
         {
@@ -500,6 +505,7 @@ internal sealed class ChangeClassifier
             }
 
             Classified change;
+            versionOnly &= key == Extensions || key == Version;
 
             if (key == SecurityStore || key == Extensions || key == Version)
             {
@@ -521,7 +527,9 @@ internal sealed class ChangeClassifier
             result = Classified.Max(result, change);
         }
 
-        return result;
+        // A version raised, or the extensions a version names, changes what a reader expects of the file, not what it shows:
+        // the class of a security store's update, which no save of a metadata change needs, so it does not accompany one (#758).
+        return result.Class == PdfChangeClass.SecurityStore && versionOnly ? result with { VersionOnly = true } : result;
     }
 
     /// <summary>The form dictionary compared key by key: its fields, its fill keys and its signature flags may change.</summary>
@@ -996,8 +1004,11 @@ internal sealed class ChangeClassifier
         return reached;
     }
 
-    /// <summary>A class, and the index of the field it concerns in the newest revision's fields; −1 for none.</summary>
-    private readonly record struct Classified(PdfChangeClass Class, int Field)
+    /// <summary>
+    /// A class, the index of the field it concerns in the newest revision's fields (−1 for none), and whether it is a catalog
+    /// change of <c>/Version</c> or <c>/Extensions</c> alone: a security store's class, which accompanies no metadata change.
+    /// </summary>
+    private readonly record struct Classified(PdfChangeClass Class, int Field, bool VersionOnly = false)
     {
         /// <summary>
         /// Gives the one of two classes that asks the most of the permissions in force, the field of the first that does: a

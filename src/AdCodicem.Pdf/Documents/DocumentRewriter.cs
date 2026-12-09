@@ -227,7 +227,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         var update = (options ?? PdfSaveOptions.Default) with { Mode = PdfSaveMode.Incremental };
         CrossReferencePlan.Check(update);
 
-        // Nothing to judge — no edit, an encrypted document, no signature the classification can judge — is nothing broken.
+        // Nothing to judge — an encrypted document, no signature the classification can judge — is nothing broken.
         if (SignatureGuard.Before(document, ref monitor) is not { } baseline)
         {
             return [];
