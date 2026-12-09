@@ -27,8 +27,8 @@ public enum PdfProgressStage
     Copying,
 
     /// <summary>
-    /// Listing what a document holds — its signatures, a unit a node of the field tree walked —, their number unknown until
-    /// the last is walked.
+    /// Enumerating what a document holds of its history — its revisions, one unit a cross-reference section, or its
+    /// signatures, one unit a field walked —, their number unknown until the last.
     /// </summary>
     Enumerating,
 }

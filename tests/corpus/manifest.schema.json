@@ -352,7 +352,9 @@
               "write.metadata-moved-to-xmp",
               "write.metadata-conflict",
               "write.metadata-not-moved",
-              "write.metadata-synchronized"
+              "write.metadata-synchronized",
+              "revision.end-not-found",
+              "revision.trailing-bytes"
             ]
           },
           "uniqueItems": true
@@ -945,9 +947,6 @@
       "dependentRequired": {
         "modificationNote": [
           "modificationLevel"
-        ],
-        "disagreement": [
-          "revision"
         ]
       },
       "allOf": [
@@ -1098,6 +1097,44 @@
               "revision"
             ]
           }
+        },
+        {
+          "if": {
+            "required": [
+              "disagreement"
+            ],
+            "properties": {
+              "disagreement": {
+                "required": [
+                  "revision"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "revision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "disagreement"
+            ],
+            "properties": {
+              "disagreement": {
+                "required": [
+                  "modificationLevel"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "modificationLevel"
+            ]
+          }
         }
       ]
     },
@@ -1129,10 +1166,9 @@
     },
     "signatureDisagreement": {
       "type": "object",
-      "description": "Where the library's index of the revision a signature closes differs from pyHanko's, what it is and why, for the reasons revisionsDisagreement gives.",
+      "description": "Where the library's answer for a signature differs from pyHanko's, what it is and why: the index of the revision it closes, for the reasons revisionsDisagreement gives (computed by build_corpus.py); or, where pyHanko's answer is a limit of the referee rather than a verdict (build_corpus.py's REFEREE_LIMITS, written by hand with its reason), the level of what follows it, or that it closes no revision and leaves nothing to compare.",
       "additionalProperties": false,
       "required": [
-        "revision",
         "reason"
       ],
       "properties": {
@@ -1141,12 +1177,49 @@
           "minimum": 0,
           "description": "The library's index."
         },
+        "closesNone": {
+          "const": true,
+          "description": "The signature closes no revision: its coverage is malformed or partial, whatever revision pyHanko names."
+        },
+        "modificationLevel": {
+          "enum": [
+            "NONE",
+            "LTA_UPDATES",
+            "FORM_FILLING",
+            "ANNOTATIONS",
+            "OTHER"
+          ],
+          "description": "The library's level of what follows the signature, in pyHanko's names."
+        },
+        "notAnalyzed": {
+          "const": true,
+          "description": "The library gives what follows the signature no level: its coverage leaves nothing to compare."
+        },
         "reason": {
           "type": "string",
           "minLength": 1,
           "description": "Why it differs from pyHanko's."
         }
-      }
+      },
+      "minProperties": 2,
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "revision",
+              "closesNone"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "modificationLevel",
+              "notAnalyzed"
+            ]
+          }
+        }
+      ]
     }
   }
 }

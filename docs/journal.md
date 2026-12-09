@@ -7,6 +7,69 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — M04 slices 1 and 2: the revision history
+
+- **Slice 1** ([#695]): the chain already recorded each section's place, kind and trailer; opening now keeps where a
+  cross-reference stream's data ends (`XRefSectionRecord.DataEnd`) and the trailer keywords a rebuild's scan met.
+  M01's laziness test is unchanged.
+- **Slice 2** ([#696]): `PdfDocument.GetRevisions(progress, token)` → `PdfRevisionHistory` (`Revisions`, `IsReliable`,
+  `TrailingBytes`), `PdfRevision` (`Index`, `End`, `StartXRef`, `Sections`, `Trailer`), `PdfXRefSection` and
+  `PdfXRefSectionKind` — the shape the maintainer decided on 2026-12-08 —, under ADR 61, cached once a call completes,
+  reported under the new `PdfProgressStage.Enumerating` (also the maintainer's decision, shared with slice 5).
+  - A section written past the newer one whose `/Prev` names it is that one's save: a linearized pair is one revision.
+    pyHanko counts the first-page section apart: 59 committed files differ by exactly one, recorded by [#694].
+  - An end is found in a window after the last-written section, the trailer read again with the lexer; where no
+    marker follows but the next save's `xref` or object header does (Word's table then empty table,
+    `handwritten-dual-startxref`), the revision ends there.
+  - A rebuilt history is reconstructed from the scan's trailers, the newest `MaxXRefSectionCount`, unreliable.
+- **Review**: three rounds. Round 1 (four lenses) kept 2 blockers — a rebuilt history allocating for every trailer the
+  scan met, and a chain other guards ended still called reliable —, 1 major — a rebuilt table's offset, now documented
+  as its trailer keyword's —, and minors and nits, all fixed; round 2 a minor; round 3 reviewed the end taking in the
+  white space after `%%EOF`, which the signatures session asked for (`MarkerEnd` kept internally for coverage).
+- **Mutation**: 123 mutants, 59 killed by the tests, 41 survivors killed by new tests, 18 equivalent; it found a trailer
+  whose `<<` the window parts and a cut `obj` keyword, both fixed. [#718] (a trailer past 2 GB) filed under M23.
+- **Corpus**: `CorpusRevisionTests` holds the 158 local documents to pyHanko's count, the linearized 59 to the recorded
+  disagreement.
+
+## 2026-12-08 — The remote verdicts from GitHub's runners, and schema tests that prove their rule ([#708], [#710])
+
+- **[#708]**: `Remote corpus` gains a `workflow_dispatch` input, *record-referee-verdicts*, and a job of its own that
+  holds no secret: it fetches the remote corpus, runs `build_corpus.py --remote` in `alpine:3.21` — the integration
+  referees' container — and keeps the manifest as an artifact. Run 48185627503 reached all 242 documents; only the seven
+  entries this sandbox could not fetch took new expectations, every other verdict agreeing with the committed one.
+- `tests/corpus/build/requirements.txt` now pins all 26 packages, installed without resolution; `--remote` exits 3 when
+  a document is missing, which the job tells from a failure; the OpenSSF evidence (`docs/security-assessment.md`,
+  `ARCHITECTURE.md`'s actors and dependency policy) says what the job reaches.
+- **[#710]**: `CorpusManifestSchemaTests.Problems` walks only the subschemas that refuse — no `if`, no `not`, no branch of
+  an `anyOf` or a `oneOf` that holds — and leaves out the keywords that only gather; one mistake gives one problem.
+- **Review** (ADR 54): round 1 found two majors — a branch of a holding `anyOf` still listed, and "pinned" claimed of a
+  file that pinned only the top level — fixed; round 2 none.
+
+## 2026-12-08 — The signed twin and the crafted fixtures ([#701])
+
+- **Fourteen files** under `documents/signed/`, each a function of `build_corpus.py` named by its `derivedFrom`: the
+  signed twin; P=2 then a fill and a countersignature; P=1 then a DSS and a document time stamp; a comment under P=2 and
+  under P=3; a locked field changed beside an unlocked one; shadow *hide*, *replace* by font (a `/Differences` that
+  draws 9 for 1) and by a field's appearance, *hide-and-replace*; an incremental saving attack; signature wrapping (the
+  second range moved to a copy of the signed bytes); universal signature forgery (a zero `/ByteRange`); the signature
+  dictionary redefined in an object stream.
+- **No key committed**: the test PKI's RSA keys come from primes drawn from a seeded generator, since the pre-commit
+  hooks (`detect-private-key`, `gitleaks`) rightly refuse private keys.
+- **Reproducible**: pyHanko's clock, `tzlocal`, `os.urandom` and `uuid4` are fixed per transformation; pyHanko's
+  messages list sets in hash order, so the script sorts those lists (the review of #694 had foreseen it). `--signed`
+  rebuilds the same bytes under other seeds, zones and locales.
+- **pyHanko's verdicts**: the allowed changes are `FORM_FILLING` and `LTA_UPDATES`; the attacks `SUSPICIOUS` or
+  `UNCLEAR`; the appearance *replace* a `FORM_FILLING`, as the milestone's trap says. pyHanko has no rule for
+  annotations and calls both comments suspicious: `REFEREE_LIMITS` records `ANNOTATIONS` as the library's level, a
+  signature `disagreement` that may now carry a level.
+- **Findings**: three fixtures carry `file.size-wrong` — pyHanko's writer leaves `/Size` one high when an update defines
+  no new object — read from qpdf's own warning; the shadow variants `page-tree.page-orphaned`, by construction.
+- **Review** (ADR 54): round 1 found two majors — the crafted signatures' revision and level read as the library's
+  answer, and a wrapping unlike the published one — fixed: `REFEREE_LIMITS` records `closesNone` and `notAnalyzed`
+  beside pyHanko's answer, and the `/ByteRange` is rewritten in place (Mladenov et al. 2019). Round 2 found none.
+- **Debt**: [#720] — `NotAnalyzed` for a coverage that closes no revision, which the fixtures expect and the milestone
+  does not list yet (slice 7).
+
 ## 2026-12-08 — pyHanko's expectations in the manifest ([#694])
 
 - **Schema** (`tests/corpus/manifest.schema.json`): `expect.revisions` (pyHanko's `total_revisions`) or
@@ -3780,3 +3843,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
 [#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
 [#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
+[#718]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/718
+[#720]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/720

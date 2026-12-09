@@ -81,12 +81,12 @@ public sealed partial class PdfDocument
 
             // A rebuild a read could still set off runs now, under the token: the walk then reads the document as it stays.
             _reader.SettleIndex();
+            var revisions = GetRevisionBoundaries();
             var cuts = _reader.WalkCuts;
             _reader.BeginWalk(SignaturesOperation);
 
             try
             {
-                var revisions = GetRevisionBoundaries();
                 _reader.Monitor.Start(PdfProgressStage.Enumerating, -1);
                 var found = SignatureDescriber.Describe(this, revisions, out var nodes).AsReadOnly();
                 _reader.Monitor.End(nodes);
@@ -112,11 +112,22 @@ public sealed partial class PdfDocument
         }
     }
 
-    /// <summary>Gets where each revision of the file ends, which a signature's coverage is placed against.</summary>
-    /// <remarks>Slice 2 of M04 gives the revisions (#696); until then, nothing is placed.</remarks>
-    internal RevisionBoundaries GetRevisionBoundaries()
+    /// <summary>
+    /// Gets where each revision of the file ends, which a signature's coverage is placed against: the revision history
+    /// (<see cref="GetRevisions"/>), read and kept if no call has, an end it could not find given as -1.
+    /// </summary>
+    private RevisionBoundaries GetRevisionBoundaries()
     {
-        ThrowIfDisposed();
-        return RevisionBoundaries.Unknown;
+        var history = ReadRevisions();
+        var ends = new long[history.Revisions.Count];
+        var markers = new long[ends.Length];
+
+        for (var i = 0; i < ends.Length; i++)
+        {
+            ends[i] = history.Revisions[i].End ?? -1;
+            markers[i] = history.Revisions[i].MarkerEnd ?? -1;
+        }
+
+        return new RevisionBoundaries(ends, history.IsReliable, markers);
     }
 }

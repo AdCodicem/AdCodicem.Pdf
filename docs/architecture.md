@@ -88,7 +88,11 @@ separate types, separate severity scales, and vocabularies that never share a co
    160 where the newest `/Size` numbers more objects than the sections give, whatever the objects weigh; a number finds its entry in a slot, or past the slots in a map hashed through the process's seed,
    which no number a file chooses can slow ([ADR 52](adr/0052-tables-keyed-by-numbers-are-dense-or-seeded.md)). Indexing also records what the file's
    own structure looked like — its header, what `startxref` gave, each section and its trailer as written —,
-   a record per section and nothing per object, for the validation rules to judge the file as written.
+   a record per section and nothing per object, for the validation rules to judge the file as written — and for the
+   revision history (M04): each section's place, kind and trailer, where a cross-reference stream's data ends, and, for an
+   index rebuilt as the document opens, where the trailers its scan met lie. `PdfDocument.GetRevisions` groups those records
+   into revisions on first use and reads, for each, a window past its last-written section, where its `%%EOF` lies
+   (`RevisionHistoryReader`); opening reads nothing more for it.
 2. **Repair** — if `startxref` is wrong, the table missing, or an offset does not point at the object it
    claims, fall back to scanning the whole file for `N G obj` headers and taking in the object streams among them,
    keeping the definition of each number the file writes last — an object stream's members counting where the stream

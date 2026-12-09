@@ -1073,6 +1073,9 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     /// <summary>Where the cross-reference streams the last rebuild's scan met start (<see cref="ScannedCrossReferenceStreams"/>).</summary>
     private List<long>? _scannedCrossReferenceStreams;
 
+    /// <summary>Where the dictionaries after the <c>trailer</c> keywords the last rebuild's scan met start (<see cref="ScannedTrailerKeywords"/>).</summary>
+    private List<long>? _scannedTrailerKeywords;
+
     /// <summary>
     /// How many times a load answered null because the object was being loaded already, or because the object
     /// stream holding it was: that null says nothing of the object, and is not cached (#51).
@@ -2703,6 +2706,13 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     internal IReadOnlyList<long> ScannedCrossReferenceStreams => _scannedCrossReferenceStreams ?? [];
 
     /// <summary>
+    /// Gets where the dictionary after each <c>trailer</c> keyword the rebuild's scan met starts, right past the keyword, in
+    /// the order of the file, once the index was rebuilt (<see cref="ScannedTrailers.Keywords"/>), 8 bytes each: the trailers
+    /// the revision history of a rebuilt index is reconstructed from (M04). Empty where the index was not rebuilt.
+    /// </summary>
+    internal IReadOnlyList<long> ScannedTrailerKeywords => _scannedTrailerKeywords ?? [];
+
+    /// <summary>
     /// Determines whether object <paramref name="number"/>, as it was read, is a stream whose length the file did not
     /// confirm, and gives what the reader found of it.
     /// </summary>
@@ -2910,6 +2920,7 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
         _chainIndex = null;
         _scanMemo = null;
         _scannedCrossReferenceStreams = null;
+        _scannedTrailerKeywords = null;
         _cutTrailer = null;
 
         // What it noted of each object grows with a damaged file, past what the file weighs: nothing reads it once closed.

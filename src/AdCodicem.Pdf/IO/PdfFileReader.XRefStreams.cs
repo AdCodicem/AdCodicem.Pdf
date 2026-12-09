@@ -304,6 +304,7 @@ internal sealed partial class PdfFileReader
         }
 
         section.Trailer = dictionary;
+        section.DataEnd = xrefStream.Data.Position < 0 ? -1 : xrefStream.Data.Position + xrefStream.Data.Length;
 
         if (syntaxFault)
         {

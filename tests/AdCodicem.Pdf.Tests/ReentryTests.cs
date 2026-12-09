@@ -280,8 +280,10 @@ public sealed class ReentryTests
 
         try
         {
-            // A save that ends without holding the reporter fails here rather than hanging.
-            WaitHandle.WaitAny([running.WaitHandle, ((IAsyncResult)saving).AsyncWaitHandle]);
+            // A save that ends without holding the reporter fails here rather than hanging. The wait leaves the test's
+            // synchronization context free: the stream's Task.Yield posts the save's continuation there, which xUnit runs on
+            // as many threads as it runs tests, and a wait that held one could hold the last.
+            await Task.Run(() => WaitHandle.WaitAny([running.WaitHandle, ((IAsyncResult)saving).AsyncWaitHandle]), TestContext.Current.CancellationToken);
             running.IsSet.Should().BeTrue(saving.Exception?.ToString());
             Catch(() => document.GetObject(3)).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith("The document cannot be read while a save is under way");
         }

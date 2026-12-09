@@ -73,6 +73,37 @@ public class CorpusManifestSchemaTests
     }
 
     [Theory]
+    [InlineData("committed")]
+    [InlineData("remote")]
+    [InlineData("copied")]
+    [InlineData("derived")]
+    [InlineData("signed")]
+    public void A_refused_entry_reports_its_one_mistake_and_nothing_the_schema_only_evaluated(string shape)
+    {
+        // An empty title is the one mistake: a failed if, a not that holds and a oneOf branch that fails while another holds
+        // refuse nothing, and listing them would let a refused case pass on a rule it never broke (#710).
+        Func<JsonObject> sound = shape switch
+        {
+            "committed" => Committed,
+            "remote" => Remote,
+            "copied" => Copied,
+            "derived" => Derived,
+            _ => Signed,
+        };
+
+        Problems(Manifest(sound().With(entry => entry["title"] = ""))).Should().ContainSingle()
+            .Which.Should().StartWith("/documents/0/title: minLength: ");
+    }
+
+    [Fact]
+    public void A_branch_of_an_anyOf_that_holds_refuses_nothing_beside_the_rule_that_does()
+    {
+        // The file's anyOf holds on its first branch, its not fails: the private/ branch's pattern refuses nothing.
+        Problems(Manifest(Committed().With(entry => entry["file"] = "documents/../remote/x/a.pdf"))).Should().ContainSingle()
+            .Which.Should().StartWith("/documents/0/file: not: ");
+    }
+
+    [Theory]
     [MemberData(nameof(RefusedManifests))]
     public void The_schema_refuses_a_manifest_with(string manifest)
     {
@@ -149,7 +180,15 @@ public class CorpusManifestSchemaTests
             {
                 signature.Revision?.Should().BeLessThan(expect.Revisions!.Value, $"{document.File}: {signature.Field} closes a revision pyHanko counts");
                 signature.ExpectedRevision?.Should().BeLessThan(expect.ExpectedRevisions!.Value, $"{document.File}: {signature.Field} closes a revision of the library's");
-                signature.Disagreement?.Revision.Should().NotBe(signature.Revision!.Value, $"{document.File}: {signature.Field} disagrees with pyHanko");
+                if (signature.Disagreement?.Revision is { } revision)
+                {
+                    revision.Should().NotBe(signature.Revision!.Value, $"{document.File}: {signature.Field} disagrees with pyHanko");
+                }
+
+                if (signature.Disagreement?.ModificationLevel is { } level)
+                {
+                    level.Should().NotBe(signature.ModificationLevel, $"{document.File}: {signature.Field} disagrees with pyHanko");
+                }
             }
         }
     }
@@ -292,6 +331,31 @@ public class CorpusManifestSchemaTests
         {
             entry["expect"]!["revisionsDisagreement"] = new JsonObject { ["revisions"] = 1, ["reason"] = "A linearized pair." };
             entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." };
+        }),
+        ["a level pyHanko cannot judge, and the library's"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!["modificationLevel"] = "SUSPICIOUS";
+            entry["expect"]!["signatures"]![0]!["modificationNote"] = "There are unexplained xrefs in revision 2.";
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["modificationLevel"] = "ANNOTATIONS", ["reason"] = "A referee's limit." };
+        }),
+        ["a signature that closes no revision and whose changes the library does not analyze"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!["coverage"] = "UNCLEAR";
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject
+            {
+                ["closesNone"] = true,
+                ["notAnalyzed"] = true,
+                ["reason"] = "A malformed coverage.",
+            };
+        }),
+        ["a linearized pair and a level pyHanko cannot judge on one signature"] = () => Signed().With(entry =>
+        {
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject
+            {
+                ["revision"] = 0,
+                ["modificationLevel"] = "ANNOTATIONS",
+                ["reason"] = "A linearized pair; a referee's limit.",
+            };
         }),
         ["a file pyHanko cannot read"] = () => Committed().With(entry =>
         {
@@ -485,7 +549,24 @@ public class CorpusManifestSchemaTests
         }), "not"),
         ["a signature disagreement without pyHanko's revision"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"] = new JsonArray(UsageRights().With(signature =>
-                signature["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." }))), "dependentRequired"),
+                signature["disagreement"] = new JsonObject { ["revision"] = 0, ["reason"] = "A linearized pair." }))), "required"),
+        ["a signature disagreement on the level without pyHanko's level"] = (() => Signed().With(entry =>
+        {
+            var signature = entry["expect"]!["signatures"]![0]!.AsObject();
+            signature.Remove("modificationLevel");
+            signature["notAnalyzed"] = "pyHanko's difference analysis fails.";
+            signature["disagreement"] = new JsonObject { ["modificationLevel"] = "ANNOTATIONS", ["reason"] = "A referee's limit." };
+        }), "required"),
+        ["a revision beside no revision"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0, ["closesNone"] = true, ["reason"] = "Both." }), "not"),
+        ["a level beside no level"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["modificationLevel"] = "OTHER", ["notAnalyzed"] = true, ["reason"] = "Both." }), "not"),
+        ["no revision said false"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["closesNone"] = false, ["reason"] = "False." }), "const"),
+        ["a signature disagreement that names nothing"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["reason"] = "A reason for nothing." }), "minProperties"),
+        ["a signature disagreement on a level pyHanko does not name"] = (() => Signed().With(entry =>
+            entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["modificationLevel"] = "SUSPICIOUS", ["reason"] = "Not a level." }), "enum"),
         ["a signature disagreement without its reason"] = (() => Signed().With(entry =>
             entry["expect"]!["signatures"]![0]!["disagreement"] = new JsonObject { ["revision"] = 0 }), "required"),
         ["a byte range holding a real"] = (() => Signed().With(entry =>
@@ -663,18 +744,65 @@ public class CorpusManifestSchemaTests
     private static string Manifest(JsonObject entry) =>
         new JsonObject { ["$schema"] = "./manifest.schema.json", ["documents"] = new JsonArray(entry) }.ToJsonString();
 
-    /// <summary>What the schema finds wrong with a manifest, one line per failed keyword and instance location.</summary>
+    /// <summary>
+    /// What the schema finds wrong with a manifest, one line per failed keyword and instance location: only the failures
+    /// that make it invalid.
+    /// </summary>
+    /// <remarks>
+    /// The evaluation also reports a failed <c>if</c>, a subschema a <c>not</c> wants to fail, and a branch of an
+    /// <c>anyOf</c> or <c>oneOf</c> that holds anyway: none of those refuses anything, and a case that matched one of them
+    /// would pass whatever rule refused its entry (#710). So the walk goes down only through the subschemas that refuse
+    /// (<see cref="Refuses"/>), and the keywords that only gather their subschemas' failures are left out.
+    /// </remarks>
     private static List<string> Problems(string manifest)
     {
         using var document = JsonDocument.Parse(manifest);
-        var results = Schema.Value.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        var results = Schema.Value.Evaluate(document.RootElement, new EvaluationOptions { OutputFormat = OutputFormat.Hierarchical });
+        var problems = new List<string>();
+        if (!results.IsValid)
+        {
+            Collect(results, problems);
+        }
 
-        return results.IsValid
-            ? []
-            : [.. (results.Details ?? [])
-                .Where(detail => detail.Errors is { Count: > 0 })
-                .SelectMany(detail => detail.Errors!.Select(error => $"{detail.InstanceLocation}: {error.Key}: {error.Value}"))
-                .Take(50)];
+        return problems;
+    }
+
+    private static void Collect(EvaluationResults node, List<string> problems)
+    {
+        // A keyword that only gathers its subschemas' failures adds nothing they do not say, nor does a false schema's
+        // empty one under additionalProperties.
+        foreach (var error in node.Errors ?? new Dictionary<string, string>())
+        {
+            if (error.Key is not ("" or "properties" or "items" or "allOf" or "$ref"))
+            {
+                problems.Add($"{node.InstanceLocation}: {error.Key}: {error.Value}");
+            }
+        }
+
+        foreach (var child in node.Details ?? [])
+        {
+            if (Refuses(child, node))
+            {
+                Collect(child, problems);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a failing subschema refuses anything: not an <c>if</c>, not what a <c>not</c> wants to fail, and a branch of
+    /// an <c>anyOf</c> or a <c>oneOf</c> only where that keyword itself fails.
+    /// </summary>
+    private static bool Refuses(EvaluationResults child, EvaluationResults parent)
+    {
+        var path = child.EvaluationPath.ToString().Split('/');
+        var keyword = path[^1];
+        if (child.IsValid || keyword is "if" or "not")
+        {
+            return false;
+        }
+
+        var combinator = path.Length > 1 && int.TryParse(keyword, CultureInfo.InvariantCulture, out _) ? path[^2] : null;
+        return combinator is not ("anyOf" or "oneOf") || (parent.Errors?.ContainsKey(combinator) ?? false);
     }
 
     private static JsonObject Definition(string name) => SchemaDocument.Value["$defs"]![name]!.AsObject();

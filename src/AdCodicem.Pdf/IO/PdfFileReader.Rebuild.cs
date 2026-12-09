@@ -94,6 +94,7 @@ internal sealed partial class PdfFileReader
             var reached = IndexScannedObjects(redefinitions, out var trailers);
             MergeScannedTrailers(trailers, ref reached);
             _scannedCrossReferenceStreams = trailers.Streams;
+            _scannedTrailerKeywords = trailers.Keywords;
             ReportEncryptFoundLate();
 
             // A rebuild a load sets off runs with that load, and those it is part of, still in flight: the objects they are

@@ -14,12 +14,23 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   four public API decisions are in `M04.md` (*The maintainer's decisions of 2026-12-08*): `GetRevisions`,
   `GetSignatures` and `ClassifyChanges` are methods under ADR 61; a revision opens as a read-only `PdfDocument`
   (`IsReadOnly`); `PdfSignatureInvalidationException` gains `FieldName` and `Permission`. T25 was fixed by M02, so
-  slice 1 records the sections only. [#65] moved to M05, the first milestone it unblocks that has not started. Nothing
-  of M04's code is merged yet. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
+  slice 1 records the sections only. [#65] moved to M05, the first milestone it unblocks that has not started. Slices 1
+  and 2 ([#695], [#696]) are done, reviewed, in their pull request: opening keeps where each cross-reference stream's
+  data ends and the trailers a rebuild's scan met; `PdfDocument.GetRevisions` groups the chain's sections into
+  revisions (a linearized pair one revision, a hybrid stream its oldest naming table's), ends each past the `%%EOF`
+  after its last-written section — or where the next save's bytes start —, counts the bytes past the newest
+  (`revision.trailing-bytes`), reports an end not found (`revision.end-not-found`), and marks unreliable the history of
+  a chain a loop, a missing section or a guard cut, or of an index rebuilt at opening; it reports under the new stage
+  `Enumerating`. pyHanko counts 59 linearized committed files one revision more, the disagreement [#694] records. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
   `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
   the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
   `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'
-  keyword matching [#710].
+  keyword matching [#710]. [#701] is done in its pull request: fourteen signed variants of the contract under `documents/signed/` — the signed
+  twin, certifications followed by allowed and forbidden changes, the shadow, incremental saving, wrapping and forgery
+  attacks, a signature dictionary in an object stream — rebuilt byte for byte by `build_corpus.py --signed` over a test
+  PKI derived from a fixed seed, each with pyHanko's verdicts and its `derivedFrom`. [#708] and [#710] are done in their pull request: the seven remote verdicts recorded by a
+  dispatch of `Remote corpus` whose new `referee-verdicts` job runs the referees, fully pinned, in `alpine:3.21` without
+  any secret; the schema tests see only the failures that refuse an entry.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
