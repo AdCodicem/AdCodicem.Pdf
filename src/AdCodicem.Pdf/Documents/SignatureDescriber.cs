@@ -250,13 +250,21 @@ internal static class SignatureDescriber
     }
 
     /// <summary>
-    /// Where object stream <paramref name="objectStream"/> is written in the file, the header's offset added; −1 when the index
+    /// Where object stream <paramref name="objectStream"/> is written in the file, the header's offset added, past the white
+    /// space and comments the reader passes over before its header (#749) as far as one header's reach; −1 when the index
     /// places it nowhere in the file.
     /// </summary>
-    private static long ObjectStreamPosition(PdfFileReader reader, int objectStream) =>
-        reader.Index.TryGet(objectStream, out var stream) && stream.Kind == XRefEntryKind.Regular
-            ? stream.Offset + reader.HeaderOffset
-            : -1;
+    private static long ObjectStreamPosition(PdfFileReader reader, int objectStream)
+    {
+        if (!reader.Index.TryGet(objectStream, out var stream) || stream.Kind != XRefEntryKind.Regular)
+        {
+            return -1;
+        }
+
+        var position = stream.Offset + reader.HeaderOffset;
+        using var window = reader.Source.GetWindow(position, PdfFileReader.HeaderNumberReach);
+        return position + new PdfLexer(window.Memory.Span).Read().Start;
+    }
 
     /// <summary>What a signature whose dictionary a later revision wrote again needs to be decided where its revision placed it.</summary>
     private readonly record struct Revisit(PdfObjectId Id, string[] Path, long[] Ranges, bool Legacy, int Ending);
