@@ -20,6 +20,13 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfSignatureInfo
 {
+    /// <summary>
+    /// The integers of a <c>/ByteRange</c> kept: real signers write four, a document signed again and again keeps each
+    /// signature's own, and a range of millions of integers, which <see cref="PdfReaderLimits.MaxObjectLength"/> admits,
+    /// would otherwise stay in memory with the listing, eight bytes an integer, for each signature that writes one (#715).
+    /// </summary>
+    internal const int MaxByteRangeKept = 64;
+
     private readonly FieldNameLink? _name;
 
     internal PdfSignatureInfo(
@@ -29,6 +36,7 @@ public sealed class PdfSignatureInfo
         string? subFilter,
         string? signingTime,
         IReadOnlyList<long> byteRange,
+        int byteRangeCount,
         PdfFileRange? contents,
         PdfSignatureCoverage coverage,
         int? revision,
@@ -41,6 +49,7 @@ public sealed class PdfSignatureInfo
         SubFilter = subFilter;
         SigningTime = signingTime;
         ByteRange = byteRange;
+        ByteRangeCount = byteRangeCount;
         Contents = contents;
         Coverage = coverage;
         Revision = revision;
@@ -79,16 +88,25 @@ public sealed class PdfSignatureInfo
     public string? SigningTime { get; }
 
     /// <summary>
-    /// Gets the integers of the dictionary's <c>/ByteRange</c> as written — pairs of an offset and a length, whatever their
-    /// count —; empty when it holds anything but integers, is indirect, or is absent.
+    /// Gets the integers of the dictionary's <c>/ByteRange</c> as written — pairs of an offset and a length —, the first 64 of
+    /// them where it writes more (<see cref="ByteRangeCount"/> gives how many it writes); empty when it holds anything but
+    /// integers, is indirect, or is absent.
     /// </summary>
+    /// <remarks><see cref="Coverage"/> is decided over every integer the range writes, not only those kept here.</remarks>
     public IReadOnlyList<long> ByteRange { get; }
 
     /// <summary>
+    /// Gets how many integers the dictionary's <c>/ByteRange</c> writes — four for every known signer —, of which
+    /// <see cref="ByteRange"/> keeps the first 64; 0 when it holds anything but integers, is indirect, or is absent.
+    /// </summary>
+    public int ByteRangeCount { get; }
+
+    /// <summary>
     /// Gets where the dictionary's <c>/Contents</c> string lies in the file, from its <c>&lt;</c> to its <c>&gt;</c>, found
-    /// by lexing the dictionary's own bytes; null when it is not a hexadecimal string the dictionary holds once, or the
-    /// dictionary has no bytes of its own to lex — in an object stream, or written direct in a field itself written direct. A
-    /// dictionary written direct in a field's <c>/V</c> or in an entry of <c>/Perms</c> is lexed in the object that holds it.
+    /// by lexing the dictionary's own bytes; null when it is not a hexadecimal string the dictionary holds once, the
+    /// dictionary has no bytes of its own to lex — in an object stream, or written direct in a field itself written direct —,
+    /// or a key that leads to it is written twice. A dictionary written direct in a field's <c>/V</c> or in an entry of
+    /// <c>/Perms</c> is lexed in the object that holds it.
     /// </summary>
     public PdfFileRange? Contents { get; }
 
@@ -109,7 +127,7 @@ public sealed class PdfSignatureInfo
 
     /// <summary>A copy of this description with <paramref name="permissions"/> in place of its own.</summary>
     internal PdfSignatureInfo WithPermissions(PdfSignaturePermissions permissions) =>
-        new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, Contents, Coverage, Revision, permissions, Id);
+        new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, ByteRangeCount, Contents, Coverage, Revision, permissions, Id);
 
     /// <summary>Gets the signature dictionary's identifier, or null when it is direct.</summary>
     internal PdfObjectId? Id { get; }

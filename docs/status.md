@@ -50,7 +50,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   attacks, a signature dictionary in an object stream — rebuilt byte for byte by `build_corpus.py --signed` over a test
   PKI derived from a fixed seed, each with pyHanko's verdicts and its `derivedFrom`. [#708] and [#710] are done in their pull request: the seven remote verdicts recorded by a
   dispatch of `Remote corpus` whose new `referee-verdicts` job runs the referees, fully pinned, in `alpine:3.21` without
-  any secret; the schema tests see only the failures that refuse an entry.
+  any secret; the schema tests see only the failures that refuse an entry. M04's debt batch A is done, reviewed, in its pull request:
+  [#714] (a direct signature value known by the object it is written in and its path), [#715] (`ByteRange` keeps 64
+  integers, `ByteRangeCount` added, the maintainer's choice of 2026-12-09), [#716] (the lexing window allows the header's
+  lead), [#717] (a repeated key on the way to a direct dictionary, a reference to a reference), [#723] (the distance to a
+  revision's end bounded before its cast); [#713] was tried and withdrawn — a revision's view costs its whole index for
+  each revision a range ends in — and stays open with the reason.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices

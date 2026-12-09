@@ -21,6 +21,12 @@ internal enum SignatureBytesStatus : byte
     /// <summary>The dictionary names <c>/Contents</c> twice: which one a reader takes is not the file's to decide.</summary>
     DuplicateContents,
 
+    /// <summary>
+    /// A key on the way to a dictionary written direct — a field's <c>/V</c>, <c>/Perms</c>, <c>/UR3</c> — is written twice in
+    /// the object that holds it: which value a reader takes is not the file's to decide.
+    /// </summary>
+    DuplicateKey,
+
     /// <summary>The dictionary's <c>/Contents</c> is something else than a hexadecimal string: a reference, a name, a literal string.</summary>
     NotHexString,
 
@@ -65,6 +71,11 @@ internal readonly record struct SignatureBytes(
     /// does, for a dictionary written direct in it: the one its keys <paramref name="path"/> lead to, each the value of the
     /// previous one's key — <c>/V</c> in a field, <c>/Perms</c> then <c>/UR3</c> in a catalog.
     /// </summary>
+    /// <remarks>
+    /// The white space and comments before the object's header count toward no object's length, as the reader counts them
+    /// (#428): the window may grow past <paramref name="bound"/> by as many bytes, so that a dictionary the reader reads whole
+    /// from an entry a few bytes short of its header is lexed whole here too (#716).
+    /// </remarks>
     public static SignatureBytes Locate(PdfFileSource source, long position, PdfObjectId id, string[] path, int bound)
     {
         var size = Math.Min(InitialWindow, bound);
@@ -73,22 +84,29 @@ internal readonly record struct SignatureBytes(
         {
             using var window = source.GetWindow(position, size);
             var cut = window.Length == size && position + size < source.Length;
-            var found = Lex(window.Memory.Span, window.Offset, id, path, cut);
+            var found = Lex(window.Memory.Span, window.Offset, id, path, cut, out var lead);
+            // A run of white space longer than the bound is the bound's, as the reader takes it: at most twice the bound read.
+            var limit = PdfFileReader.WindowPast(bound, Math.Min(lead, bound));
 
-            if (found.Status != SignatureBytesStatus.Cut || !cut || size >= bound)
+            if (found.Status != SignatureBytesStatus.Cut || !cut || size >= limit)
             {
                 return found;
             }
 
-            size = (int)Math.Min((long)size * 8, bound);
+            size = (int)Math.Min((long)size * 8, limit);
         }
     }
 
-    /// <summary>Lexes one window; <see cref="SignatureBytesStatus.Cut"/> when its edge, not the file's end, stopped it.</summary>
-    private static SignatureBytes Lex(ReadOnlySpan<byte> span, long offset, PdfObjectId id, string[] path, bool cut)
+    /// <summary>
+    /// Lexes one window; <see cref="SignatureBytesStatus.Cut"/> when its edge, not the file's end, stopped it.
+    /// <paramref name="lead"/> gives the white space and comments before the header's first token: the whole window when it
+    /// holds none.
+    /// </summary>
+    private static SignatureBytes Lex(ReadOnlySpan<byte> span, long offset, PdfObjectId id, string[] path, bool cut, out long lead)
     {
         var lexer = new PdfLexer(span);
         var number = lexer.Read();
+        lead = number.Kind == PdfTokenKind.EndOfInput ? span.Length : number.Start;
         var generation = lexer.Read();
         var keyword = lexer.Read();
 
@@ -271,12 +289,17 @@ internal readonly record struct SignatureBytes(
 
     /// <summary>
     /// Passes over the keys of the dictionary just opened up to <paramref name="key"/>, and into its value, which must be a
-    /// dictionary: <see cref="SignatureBytesStatus.Located"/> once inside it, the lexer just past its <c>&lt;&lt;</c>.
+    /// dictionary: <see cref="SignatureBytesStatus.Located"/> once inside it, the lexer just past its <c>&lt;&lt;</c>. The rest
+    /// of the dictionary is read to its end first: a key written twice, of which the parser keeps the last value where this
+    /// would follow the first, gives <see cref="SignatureBytesStatus.DuplicateKey"/> and no location (#717); an <c>endobj</c>
+    /// or the end of the input, met past the value, which close the holder for the parser, end its keys as its
+    /// <c>&gt;&gt;</c> would.
     /// </summary>
     private static SignatureBytes Descend(ref PdfLexer lexer, ReadOnlySpan<byte> span, string key, bool cut)
     {
         var depth = 1;
         var expectKey = true;
+        var inside = -1;
         var cutAt = new SignatureBytes(SignatureBytesStatus.Cut, default, default, -1, false);
         var notFound = new SignatureBytes(SignatureBytesStatus.NotFound, default, default, -1, false);
 
@@ -291,17 +314,19 @@ internal readonly record struct SignatureBytes(
 
             if (token.Kind == PdfTokenKind.Keyword && IsStructural(token))
             {
-                return notFound;
+                // Only an endobj closes the holder for the parser, which reads on past any other keyword.
+                return token.IsKeyword("endobj"u8) ? Inside(ref lexer, inside, notFound) : notFound;
             }
 
             switch (token.Kind)
             {
                 case PdfTokenKind.EndOfInput:
-                    return Ended(cut, lexer, span);
+                    // A window's edge is caught above: this is the file's own end, which closes the holder for the parser.
+                    return inside >= 0 ? Inside(ref lexer, inside, notFound) : Ended(cut, lexer, span);
                 case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
                     if (--depth == 0)
                     {
-                        return notFound;
+                        return Inside(ref lexer, inside, notFound);
                     }
 
                     expectKey |= depth == 1;
@@ -331,6 +356,7 @@ internal readonly record struct SignatureBytes(
 
             if (token.Kind != PdfTokenKind.Name)
             {
+                // The parser passes over a key that is no name and reads on: a key written again after it would be its.
                 return notFound;
             }
 
@@ -340,6 +366,11 @@ internal readonly record struct SignatureBytes(
                 continue;
             }
 
+            if (inside >= 0)
+            {
+                return new SignatureBytes(SignatureBytesStatus.DuplicateKey, default, default, -1, false);
+            }
+
             var value = lexer.Read();
 
             if (cut && value.End >= span.Length)
@@ -347,10 +378,31 @@ internal readonly record struct SignatureBytes(
                 return cutAt;
             }
 
-            return value.Kind == PdfTokenKind.DictionaryStart
-                ? new SignatureBytes(SignatureBytesStatus.Located, default, default, -1, false)
-                : notFound;
+            if (value.Kind != PdfTokenKind.DictionaryStart)
+            {
+                return notFound;
+            }
+
+            // Into the value, which the loop passes over by depth, then on with the dictionary's other keys.
+            inside = lexer.Position;
+            depth++;
+            expectKey = false;
         }
+    }
+
+    /// <summary>
+    /// Where the holder's keys end — its <c>&gt;&gt;</c>, an <c>endobj</c> or the end of the input —: back inside the value of
+    /// the key, written once, at <paramref name="inside"/>; <paramref name="notFound"/> when the key was not met.
+    /// </summary>
+    private static SignatureBytes Inside(ref PdfLexer lexer, int inside, SignatureBytes notFound)
+    {
+        if (inside < 0)
+        {
+            return notFound;
+        }
+
+        lexer.Position = inside;
+        return new SignatureBytes(SignatureBytesStatus.Located, default, default, -1, false);
     }
 
     /// <summary>
