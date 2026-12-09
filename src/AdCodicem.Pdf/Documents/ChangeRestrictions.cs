@@ -66,12 +66,13 @@ internal sealed class ChangeRestrictions
 
     /// <summary>Tells whether a lock in force forbids changing the field named <paramref name="name"/>.</summary>
     /// <remarks>
-    /// A lock names fully qualified fields; it locks the field it names and the fields below it. A field without a name is
-    /// locked by <c>/All</c> and by <c>/Exclude</c> alone.
+    /// A lock names fully qualified fields; it locks the field it names and the fields below it, and a field above one it
+    /// locks, whose name, value or place the fields below it take: renaming, moving or removing it changes theirs (#759). A
+    /// field without a name is locked by <c>/All</c> and by <c>/Exclude</c> alone.
     /// </remarks>
     public bool Locks(string? name)
     {
-        foreach (var (action, fields, lengths) in _locks)
+        foreach (var (action, fields, lengths, above) in _locks)
         {
             if (action == PdfFieldLockAction.All)
             {
@@ -80,7 +81,8 @@ internal sealed class ChangeRestrictions
 
             var named = name is not null && Named(fields, lengths, name);
 
-            if ((action == PdfFieldLockAction.Include && named) || (action == PdfFieldLockAction.Exclude && !named))
+            if ((action == PdfFieldLockAction.Include && (named || (name is not null && above.Contains(name))))
+                || (action == PdfFieldLockAction.Exclude && !named))
             {
                 return true;
             }
@@ -119,16 +121,23 @@ internal sealed class ChangeRestrictions
     {
         var fields = new HashSet<string>(StringComparer.Ordinal);
         var lengths = new HashSet<int>(SeededComparer.Instance);
+        var above = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var name in fieldLock.Fields)
         {
             fields.Add(name);
             lengths.Add(name.Length);
+
+            // The fields above a named one, each a prefix up to a period: as many as the name has periods, within its length.
+            for (var dot = name.IndexOf('.', StringComparison.Ordinal); dot >= 0; dot = name.IndexOf('.', dot + 1))
+            {
+                above.Add(name[..dot]);
+            }
         }
 
-        _locks.Add(new LockEntry(fieldLock.Action, fields, lengths));
+        _locks.Add(new LockEntry(fieldLock.Action, fields, lengths, above));
     }
 
-    /// <summary>A lock in force: its action, the names it gives, and the lengths of those names.</summary>
-    private readonly record struct LockEntry(PdfFieldLockAction Action, HashSet<string> Fields, HashSet<int> Lengths);
+    /// <summary>A lock in force: its action, the names it gives, their lengths, and the names of the fields above them.</summary>
+    private readonly record struct LockEntry(PdfFieldLockAction Action, HashSet<string> Fields, HashSet<int> Lengths, HashSet<string> Above);
 }

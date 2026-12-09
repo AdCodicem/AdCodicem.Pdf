@@ -268,14 +268,14 @@ internal sealed class ChangeClassifier
                 (name, locked) = NameOf(_newerRoles, classified.Field, names, restrictions, bound);
             }
 
-            // A lock names fields as the signed revision named them: a field it held under a locked name stays locked once a
-            // later revision renames it, moves it or frees it, and the change that takes a locked field out of the form is
-            // the lock's (#759).
+            // A lock names fields as the signed revision named them: a field it held under a locked name — or a part of one, its
+            // /Kids, its appearances — stays locked once a later revision renames it, moves it or frees it, and the change
+            // that takes a locked field out of the form is the lock's (#759).
             if (restrictions.HasLocks)
             {
                 var role = _olderRoles.RoleOf(id.Number);
 
-                if (role.Kind == ChangeRoleKind.Field && NameOf(_olderRoles, role.Field, olderNames, restrictions, bound) is (var older, true))
+                if (role.Field >= 0 && NameOf(_olderRoles, role.Field, olderNames, restrictions, bound) is (var older, true))
                 {
                     name = locked ? name : older;
                     locked = true;
@@ -318,6 +318,10 @@ internal sealed class ChangeClassifier
     /// fields above them, whose <c>/Kids</c> listed them, and the form's <c>/Fields</c> for those at its top. A field is an
     /// indirect object (ISO 32000-2, 12.7.4), known by its number in both forms.
     /// </summary>
+    /// <remarks>
+    /// A kid written direct, which the specification does not allow, is listed by no number: its holder is taken as the
+    /// form's top, and a field above it written direct too is not reached.
+    /// </remarks>
     private RemovedFields RemovedLocked(ChangeRestrictions restrictions, Dictionary<int, (string? Name, bool Locked)> olderNames, int bound)
     {
         var owners = new HashSet<int>(SeededComparer.Instance);
@@ -1060,7 +1064,6 @@ internal sealed class ChangeClassifier
         return reached;
     }
 
-    /// <summary>A class, and the index of the field it concerns in the newest revision's fields; −1 for none.</summary>
     /// <summary>
     /// Where locked fields the newest form no longer holds were listed in the signed revision's: the numbers of the fields
     /// above them, those fields' indexes, and whether one was at the top of the form.
@@ -1078,6 +1081,7 @@ internal sealed class ChangeClassifier
             || (Top && role.Kind is ChangeRoleKind.Catalog or ChangeRoleKind.AcroForm);
     }
 
+    /// <summary>A class, and the index of the field it concerns in the newest revision's fields; −1 for none.</summary>
     private readonly record struct Classified(PdfChangeClass Class, int Field)
     {
         /// <summary>

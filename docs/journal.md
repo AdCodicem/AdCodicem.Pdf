@@ -17,8 +17,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   its `/Fields` — the lock's. Older names are made once a field, under the same `MaxObjectLength` bound as the newest.
 - `ChangeRestrictions.For` skips a placeholder: a signature never made declares no level and no lock in force (ISO
   32000-2, Table 233). A malformed or partial signature was made, and stays in force.
-- Tests: the rename, the fill under a new name, the move, the removal with and without freeing, a lock naming another
-  field, the placeholder; the corpus fixture's rename and removal refused by the save guard.
+- A field above a locked one is locked too: renaming, moving or removing `Client` changes `Client.Name` (review round 1,
+  major); a change of a locked field's parts — its `/Kids`, its appearances — is judged by its older name as well.
+- Tests: the rename, the fill under a new name, the move, the removal with and without freeing, the same of a parent, a
+  widget taken out of a locked field's `/Kids`, a lock naming another field, the placeholder; the corpus fixture's rename
+  and removal refused by the save guard.
 
 ## 2026-12-09 — M04 slice 10 closed: the last acceptance rows, the budgets, the remote run ([#705])
 

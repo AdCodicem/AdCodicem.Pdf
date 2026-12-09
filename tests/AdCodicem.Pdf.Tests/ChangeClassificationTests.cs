@@ -1163,6 +1163,49 @@ public sealed class ChangeClassificationTests
         changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
     }
 
+    [Theory]
+    [InlineData("parent renamed")]
+    [InlineData("parent moved under a new field")]
+    [InlineData("parent removed from the form")]
+    [InlineData("widget taken out of the locked field's kids")]
+    public void A_change_above_or_inside_a_locked_field_is_the_locks(string edit)
+    {
+        // Client.Name is locked; field 10, Client, holds it, and the update changes Client or the list of Name's widgets.
+        // Renaming, moving or removing Client renames, moves or removes Client.Name (#759).
+        var widgets = edit.StartsWith("widget", StringComparison.Ordinal);
+        var signed = SignedHistory.Signed(
+            fieldLock: widgets ? "/Action /Include /Fields [(Client)]" : "/Action /Include /Fields [(Client.Name)]",
+            extraObjects: widgets
+                ? $"""
+                    1: {SignedHistory.Catalog(fields: "[4 0 R 10 0 R]")}
+                    6: << /Type /Annot /Subtype /Widget /Rect [10 10 200 30] /P 3 0 R /Parent 10 0 R >>
+                    10: << /FT /Tx /T (Client) /Kids 12 0 R >>
+                    12: [6 0 R 13 0 R]
+                    13: << /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /Parent 10 0 R >>
+                    """
+                : $"""
+                    1: {SignedHistory.Catalog(fields: "[4 0 R 10 0 R]")}
+                    6: {SignedHistory.TextField("/Parent 10 0 R")}
+                    10: << /T (Client) /Kids [6 0 R] >>
+                    """);
+        var objects = edit switch
+        {
+            "parent renamed" => "10: << /T (Client2) /Kids [6 0 R] >>",
+            "parent moved under a new field" => $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 11 0 R]")}
+                10: << /T (Client) /Kids [6 0 R] /Parent 11 0 R >>
+                11: << /T (Group) /Kids [10 0 R] >>
+                """,
+            "parent removed from the form" => $"1: {SignedHistory.Catalog(fields: "[4 0 R]")}",
+            _ => "12: [6 0 R]",
+        };
+
+        var changes = Classify(SignedHistory.Update(signed, objects));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
     [Fact]
     public void A_field_renamed_under_a_lock_that_names_another_breaks_nothing()
     {
