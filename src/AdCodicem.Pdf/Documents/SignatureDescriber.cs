@@ -47,12 +47,6 @@ internal static class SignatureDescriber
         var id = signature.Reference?.Id;
         var written = signature.Reference ?? signature.Container;
         var place = PlaceOf(reader, written, out var position);
-
-        if (place == SignaturePlace.InFile && form == SignatureRangeForm.Integers)
-        {
-            position = PlaceInSignedRevision(reader, revisions, ranges, written!.Id, position);
-        }
-
         var bytes = place == SignaturePlace.InFile
             ? SignatureBytes.Locate(reader.Source, position, written!.Id, signature.Path, reader.Guard.Bound(PdfLimit.Object))
             : default;
@@ -194,62 +188,6 @@ internal static class SignatureDescriber
             default:
                 return SignaturePlace.Direct;
         }
-    }
-
-    /// <summary>
-    /// Where the revision the range ends in places the object that holds the signature dictionary, when the newest definition,
-    /// at <paramref name="newest"/>, lies past the covered bytes: a later revision rewrote it, which ISO 32000 permits though it
-    /// discourages it, and the signed revision's gap lies over the definition that revision held (#713). The newest otherwise,
-    /// and where no revision ends past the covered bytes, its view cannot be opened, or its index does not place the object
-    /// in the file.
-    /// </summary>
-    /// <remarks>
-    /// The view reads that revision's sections alone, under the listing's token; it is opened only for such a rewrite, which
-    /// no known producer writes.
-    /// </remarks>
-    private static long PlaceInSignedRevision(PdfFileReader reader, RevisionBoundaries revisions, long[] ranges, PdfObjectId id, long newest)
-    {
-        var length = reader.Source.Length;
-
-        if (ranges.Length < 2 || revisions.Revisions is not { } list || ranges[^2] < 0 || ranges[^1] < 0
-            || ranges[^2] > length || ranges[^1] > length - ranges[^2])
-        {
-            return newest;
-        }
-
-        var covered = ranges[^2] + ranges[^1];
-
-        if (newest < covered)
-        {
-            return newest;
-        }
-
-        for (var i = 0; i < revisions.Ends.Count && i < list.Count; i++)
-        {
-            var end = revisions.Ends[i];
-
-            if (end < covered)
-            {
-                continue;
-            }
-
-            try
-            {
-                using var view = list[i].OpenUnder(reader.Monitor);
-                var placed = view.Reader;
-
-                return placed.Index.TryGet(id.Number, out var entry) && entry.Kind == XRefEntryKind.Regular
-                    ? entry.Offset + placed.HeaderOffset
-                    : newest;
-            }
-            catch (Diagnostics.PdfFormatException)
-            {
-                // The revision's own bytes hold no PDF object the view could open: the newest definition is all there is.
-                return newest;
-            }
-        }
-
-        return newest;
     }
 
     /// <summary>The sink that describes each signature as it is found.</summary>

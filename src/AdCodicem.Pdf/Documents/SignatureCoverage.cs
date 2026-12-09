@@ -226,16 +226,12 @@ internal static class SignatureCoverage
             return true;
         }
 
-        // One unsigned comparison bounds the distance both ways before it becomes a window's length: covered bytes past the
-        // end make it negative, which no cast to int may turn into a short window in a file past 4 GiB (#723).
-        var distance = end - covered;
-
-        if ((ulong)distance > LongestLineEnd)
+        if (covered > end || end - covered > LongestLineEnd)
         {
             return false;
         }
 
-        using var window = source.GetWindow(covered, (int)distance);
+        using var window = source.GetWindow(covered, (int)(end - covered));
         return window.Memory.Span switch
         {
             [(byte)'\n'] or [(byte)'\r'] or [(byte)'\r', (byte)'\n'] => true,

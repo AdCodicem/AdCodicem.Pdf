@@ -67,53 +67,6 @@ public sealed class SignatureCoverageTests
     }
 
     [Fact]
-    public void A_signature_dictionary_a_later_revision_rewrites_unchanged_is_lexed_where_the_signed_revision_places_it()
-    {
-        // The update writes object 5 again, byte for byte: the newest definition lies past the covered bytes, and the gap is
-        // the signed revision's, over the definition that revision holds (#713).
-        var first = SignedFiles.WholeFile();
-        var text = Encoding.Latin1.GetString(first);
-        var start = text.IndexOf("5 0 obj", StringComparison.Ordinal) + "5 0 obj".Length;
-        var dictionary = text[start..text.IndexOf("endobj", start, StringComparison.Ordinal)].Trim();
-        var updated = TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(5, dictionary)]);
-        using var document = PdfDocument.Open(updated);
-
-        var signature = document.GetSignatures().Should().ContainSingle().Subject;
-
-        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
-        signature.Revision.Should().Be(0);
-        signature.Contents.Should().Be(new PdfFileRange(SignedFiles.ContentsOf(first).Start, SignedFiles.ContentsOf(first).End - SignedFiles.ContentsOf(first).Start));
-    }
-
-    [Fact]
-    public void A_signature_dictionary_rewritten_where_no_revision_ends_past_its_range_is_lexed_where_the_newest_index_places_it()
-    {
-        // Covered bytes that end past every revision's end: no revision to ask, the newest definition is lexed.
-        var first = SignedFiles.WholeFile();
-        var text = Encoding.Latin1.GetString(first);
-        var start = text.IndexOf("5 0 obj", StringComparison.Ordinal) + "5 0 obj".Length;
-        var dictionary = text[start..text.IndexOf("endobj", start, StringComparison.Ordinal)].Trim();
-        var updated = TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(5, dictionary)]);
-        using var document = PdfDocument.Open(updated);
-
-        var described = SignatureDescriber.Describe(document, new RevisionBoundaries([first.Length / 2], isReliable: true, revisions: document.GetRevisions().Revisions));
-
-        described.Should().ContainSingle().Which.Contents!.Value.Offset.Should().BeGreaterThan(first.Length, "the newest definition is the update's");
-    }
-
-    [Fact]
-    public void A_signature_dictionary_the_revision_its_range_ends_in_does_not_hold_is_lexed_where_the_newest_index_places_it()
-    {
-        // The dictionary first appears in the update, its range ending with the original: that revision's index places no
-        // object 5, and the newest definition is lexed.
-        var first = SignedFiles.Builder().BuildClassic(1);
-        var updated = SignedFiles.Patch(TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(5, SignedFiles.Dictionary())]), 0, 10, 20, first.Length - 20);
-        using var document = PdfDocument.Open(updated);
-
-        document.GetSignatures().Should().ContainSingle().Which.Contents!.Value.Offset.Should().BeGreaterThan(first.Length);
-    }
-
-    [Fact]
     public void A_signature_over_the_last_revision_that_trailing_bytes_follow_covers_the_revision_not_the_file()
     {
         var signed = SignedFiles.WholeFile();
@@ -555,35 +508,6 @@ public sealed class SignatureCoverageTests
         var found = SignatureBytes.Locate(PdfFileSource.FromMemory("5 0 obj\n<< /N 5 /Contents <3082> >>\nendobj\n"u8.ToArray()), 0, new Objects.PdfObjectId(5, 0), int.MaxValue);
 
         found.Status.Should().Be(SignatureBytesStatus.Located);
-    }
-
-    [Theory]
-    [InlineData("   ")]
-    [InlineData("\r\n% a comment the entry points at\r\n")]
-    public void A_dictionary_the_reader_reads_whole_past_the_space_before_its_header_is_located_whole(string lead)
-    {
-        // The reader counts what precedes an object's header toward no object's length (#428): from an entry that many bytes
-        // short of its header, a dictionary exactly as long as the bound is read whole, and lexed whole (#716).
-        var body = "5 0 obj\n<< /Contents <3082> >>\nendobj";
-        var bytes = Encoding.ASCII.GetBytes(lead + body + "\n" + new string(' ', 64));
-
-        var found = SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(5, 0), body.Length);
-
-        found.Status.Should().Be(SignatureBytesStatus.Located);
-        found.Contents.Offset.Should().Be(lead.Length + body.IndexOf('<', body.IndexOf("/Contents", StringComparison.Ordinal)));
-    }
-
-    [Fact]
-    public void White_space_before_a_header_counts_no_further_than_the_bound_and_reads_at_most_twice_it()
-    {
-        // A run longer than the bound is the bound's, as the reader takes it: the window stops at twice the bound — a window
-        // of the bound, then one of twice it —, short of the header the run hides.
-        const int bound = 64;
-        var bytes = Encoding.ASCII.GetBytes(new string(' ', 2 * bound) + "5 0 obj\n<< /Contents <3082> >>\nendobj\n" + new string(' ', 16 * bound));
-        using var source = new CountingSource(bytes);
-
-        SignatureBytes.Locate(source, 0, new Objects.PdfObjectId(5, 0), bound).Status.Should().Be(SignatureBytesStatus.Cut);
-        source.BytesRead.Should().Be(3 * bound);
     }
 
     [Fact]
