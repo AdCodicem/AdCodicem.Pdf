@@ -172,7 +172,7 @@ The thirteen `limit.*` codes report the reader's own limits, not faults of the f
 
 | Code | Raised when |
 |---|---|
-| `revision.end-not-found` | No `%%EOF` follows a revision's last-written cross-reference section closely enough, nor another save's first bytes: the revision's `End` is null, and what rests on it is undecidable. Warning ([`RevisionEndNotFound`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionEndNotFound)) |
+| `revision.end-not-found` | No `%%EOF` follows a revision's last-written cross-reference section past only what a tail holds — keywords, an offset, any white space and comments —, nor another save's first bytes: the revision's `End` is null, and what rests on it is undecidable. Warning ([`RevisionEndNotFound`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionEndNotFound)) |
 | `revision.trailing-bytes` | Bytes lie past the newest revision's end — junk after the last `%%EOF`, an update the chain does not reach —; the message counts them. Information ([`RevisionTrailingBytes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionTrailingBytes)) |
 
 ### Codes a save reports
