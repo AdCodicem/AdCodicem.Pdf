@@ -562,6 +562,70 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
+    public void The_content_bound_is_spent_once_what_was_decoded_reaches_it()
+    {
+        // The bound holds the stream rules' decodings and exactly one pair: the second pair, met with the bound reached, is
+        // refused (#740).
+        var page = SignedHistory.Page(contents: "[7 0 R 11 0 R]");
+        var signed = SignedHistory.Signed(extraObjects: $"""
+            3: {page}
+            7: {SignedHistory.Stream(Hex, "/Filter /ASCIIHexDecode")}
+            11: {SignedHistory.Stream(Hex, "/Filter /ASCIIHexDecode")}
+            """);
+        var bytes = SignedHistory.Update(signed, $"""
+            7: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}
+            11: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}
+            """);
+        var bound = (2 * (SpacedHex.Length + Decoded.Length)) + Hex.Length + SpacedHex.Length + (2 * Decoded.Length);
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } });
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+    }
+
+    [Fact]
+    public void A_content_bound_the_stream_rules_reached_is_reported_once()
+    {
+        // Two streams: the stream rules decode the first, reach the bound and report it; the classification is refused, and
+        // reports nothing more (#740).
+        var page = SignedHistory.Page(contents: "[7 0 R 11 0 R]");
+        var signed = SignedHistory.Signed(extraObjects: $"""
+            3: {page}
+            7: {SignedHistory.Stream(Hex, "/Filter /ASCIIHexDecode")}
+            11: {SignedHistory.Stream(Hex, "/Filter /ASCIIHexDecode")}
+            """);
+        var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 } });
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureCheckedInPart);
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitContentCheck).Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("an encrypted document")]
+    [InlineData("an unreliable history")]
+    public void Classifications_that_compare_nothing_spend_nothing(string what)
+    {
+        // Every signed revision of such a document is not analyzed: none is weighed against a bound of one (#741).
+        var file = what == "an encrypted document"
+            ? SignedHistory.Update(
+                SignRevision(SignedHistory.Signed(), "Second", 20, "[4 0 R 6 0 R 20 0 R]"),
+                "9: << /Producer (Last) >>\n40: " + SecurityRuleTests.Rc4,
+                trailer: "/Info 9 0 R /Encrypt 40 0 R " + SecurityRuleTests.IdEntry)
+            : Unreliable(SignedHistory.Update(SignRevision(SignedHistory.Signed(), "Second", 20, "[4 0 R 6 0 R 20 0 R]"), "9: << /Producer (Last) >>"));
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { ThrowOnEncrypted = false, ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+        var history = document.GetRevisions();
+        (what == "an encrypted document" ? document.IsEncrypted : !history.IsReliable).Should().BeTrue(what);
+
+        var validating = () => new PdfValidator().Validate(document);
+
+        validating.Should().NotThrow(what);
+    }
+
+    [Fact]
     public void Within_the_content_rules_bound_a_recompressed_stream_is_no_change()
     {
         var signed = SignedHistory.Signed("1", extraObjects: $"7: {SignedHistory.Stream("425420285369676E6564207465787429205466204554>", "/Filter /ASCIIHexDecode")}");
@@ -697,6 +761,15 @@ public sealed class SignatureRuleTests
         var bytes = SignedFiles.Builder("/Perms << /UR3 5 0 R >>").WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 0 0 0] /Contents <00> >>").BuildClassic(1);
 
         Only(Validate(bytes), PdfValidationRuleIds.SignatureUnsignedPlaceholder).Message.Should().StartWith("The usage-rights signature is a placeholder");
+    }
+
+    /// <summary>Points the newest startxref past the file's end, so that the index is rebuilt and the history unreliable.</summary>
+    private static byte[] Unreliable(byte[] file)
+    {
+        var text = Encoding.Latin1.GetString(file);
+        var at = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
+        var end = text.IndexOf('\n', at);
+        return Encoding.Latin1.GetBytes(text[..at] + "9" + text[at..end] + text[end..]);
     }
 
     /// <summary>An approval over the first revision, another over the second, then an update that changes the page.</summary>
