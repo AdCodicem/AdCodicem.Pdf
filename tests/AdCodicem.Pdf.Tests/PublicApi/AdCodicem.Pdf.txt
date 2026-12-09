@@ -135,6 +135,9 @@ namespace AdCodicem.Pdf.Diagnostics
     public sealed class PdfSignatureInvalidationException : AdCodicem.Pdf.Diagnostics.PdfException
     {
         public PdfSignatureInvalidationException(string message) { }
+        public PdfSignatureInvalidationException(string message, string? fieldName, AdCodicem.Pdf.Documents.PdfSignaturePermissionKind? permission) { }
+        public string? FieldName { get; }
+        public AdCodicem.Pdf.Documents.PdfSignaturePermissionKind? Permission { get; }
     }
     public sealed class PdfWriteException : AdCodicem.Pdf.Diagnostics.PdfException
     {
@@ -380,6 +383,7 @@ namespace AdCodicem.Pdf.Documents
     public sealed class PdfSignatureInfo
     {
         public System.Collections.Generic.IReadOnlyList<long> ByteRange { get; }
+        public int ByteRangeCount { get; }
         public AdCodicem.Pdf.Documents.PdfFileRange? Contents { get; }
         public AdCodicem.Pdf.Documents.PdfSignatureCoverage Coverage { get; }
         public string? FieldName { get; }

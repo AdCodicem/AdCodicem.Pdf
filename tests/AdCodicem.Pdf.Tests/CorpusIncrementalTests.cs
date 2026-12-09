@@ -131,8 +131,23 @@ public sealed class CorpusIncrementalTests
         var before = ByteRanges(document);
         before.Should().NotBeEmpty($"{entry.Name} is signed");
 
-        var output = Edit(document, out _);
+        var output = Edit(document, out var result);
         using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
+
+        // The /Title edit is a change of the metadata alone, which only a certification forbids: on a file without one, the
+        // write guard lets it through with no report, though these tests insist.
+        var signatures = entry.Expect.Signatures ?? [];
+
+        if (signatures.All(signature => signature.DocMdp is null))
+        {
+            result.Diagnostics.Should().NotContain(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name} holds no certification");
+        }
+        else if (signatures.Any(signature => signature.DocMdp is not null && signature.Revision == signatures.Max(other => other.Revision) && signature.Coverage == "ENTIRE_FILE") && !entry.Expect.Encrypted)
+        {
+            // A certification over the whole file, nothing after it: the edit alone is the change it forbids, written because
+            // these tests insist, and reported.
+            result.Diagnostics.Should().Contain(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name}'s certification forbids a change of its metadata alone");
+        }
 
         ByteRanges(updated).Should().BeEquivalentTo(before, options => options.WithStrictOrdering(), $"each signature of {entry.Name} names the range it named");
 
@@ -201,7 +216,11 @@ public sealed class CorpusIncrementalTests
         CorpusVersionTests.CarriesMetadataInXmp(entry.Name, original, result, updated);
     }
 
-    private static PdfSaveOptions Incremental { get; } = new() { Mode = PdfSaveMode.Incremental };
+    /// <summary>
+    /// An incremental update that insists: what these tests assert is what an update keeps of the file's bytes, not what a
+    /// signature's permissions allow, which the write guard judges (M04 slice 9) and an /Info edit under a certification breaks.
+    /// </summary>
+    private static PdfSaveOptions Incremental { get; } = new() { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true };
 
     /// <summary>Sets <paramref name="document"/>'s <c>/Title</c> to <c>Updated</c>, and saves it as an incremental update.</summary>
     private static byte[] Edit(PdfDocument document, out PdfSaveResult result)

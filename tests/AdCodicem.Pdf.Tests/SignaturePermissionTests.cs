@@ -433,6 +433,20 @@ public sealed class SignaturePermissionTests
     }
 
     [Fact]
+    public void A_lock_of_a_field_naming_the_signature_through_a_reference_to_a_reference_still_locks()
+    {
+        // The second field names object 7, whose value is a reference to the dictionary the first field handed (#717, #725).
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(6, "<< /FT /Sig /T (Two) /V 7 0 R /Lock << /Action /Include /Fields [(a)] >> >>")
+            .WithObject(7, "5 0 R")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Subject.Permissions.Lock!.Fields.Should().Equal("a");
+    }
+
+    [Fact]
     public void Fields_that_name_one_signature_lock_what_all_their_locks_lock()
     {
         var bytes = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R 22 0 R 23 0 R] >>")

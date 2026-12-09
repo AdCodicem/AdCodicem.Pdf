@@ -23,6 +23,66 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Review**: four rounds, stopped at round 4. The blockers were an unbounded row cache (OOM at 14 xref-stream
   revisions), shapes left out, and a quadratic `Fail`; all fixed.
 
+## 2026-12-09 — M04 slice 10, signatures half: a classifying benchmark and the site ([#705])
+
+- `RevisionBenchmarks.ClassifyEach` opens the document, lists its signatures and classifies the changes after each, on a
+  fresh document each time since a classification is kept. ShortRun in a sandbox: EU DSS's 25 signatures 318 ms and
+  73 MB against 0.46 ms to open it, each signature comparing its signed revision with the newest; the United States
+  Code's one signature 16 ms and 1.4 MB; the unsigned journal measures the listing alone.
+- `concepts/revisions-and-signatures.md`: what a signature covers — the byte range read as hostile, the coverage table,
+  the revision it closes —, how permissions are read, and what the library does not claim (covered is not valid, no
+  rendering, no decryption, [#713]'s gap), linking validation and writing for slices 8 and 9.
+- `guides/revisions.md`: listing signatures, their coverage and their permissions.
+- `corpus.md` and the schema already said what M04 asks of `revisions`, `signatures`, `derivedFrom`, the referee and the
+  usage-rights exception; the manifest example gains a real signed, derived entry.
+
+## 2026-12-09 — M04 slice 9: the write guard ([#704])
+
+- **`SignatureGuard`**: before an incremental update, from `DocumentRewriter.Rewrite` ahead of the save's operation (the
+  history and the signatures are operations of their own, which a save refuses inside it), the change set is set against
+  each signature closing a revision — a number the signed view lacks added, one it defines changed or rewritten
+  unchanged, one removed freed, an `/Info` taken out of the trailer freeing the dictionary it named — and classified by
+  slice 7's internal `ChangeClassifier.Classify(signature, older, newer, diff)`, the document itself the newer side.
+  Signatures are read first; the history only where one closes a revision.
+- **Refusal**: `PdfSignatureInvalidationException` with `FieldName` and `Permission` (nullable, null for a full rewrite;
+  a second public constructor) — confirmed by the maintainer. Insisted: one `write.signature-invalidated` a signature and
+  permission, recorded first in the save's diagnostics. Not judged, so not refused: an encrypted document (the save then
+  refuses for encryption), an unreliable history, an undecidable coverage; no report, M04's guard and traps saying none.
+- **ADR 60** amended, *The write guard*, text drafted here and approved by the maintainer on 2026-12-09.
+- **pyHanko**: an `/Info` edit under the GPO certification is refused by the guard and allowed by pyHanko (`LTA_UPDATES`,
+  `DocInfoRule`/`MetadataUpdateRule`), slice 7's recorded `Metadata` disagreement; the integration proof uses a page's
+  `/Rotate` (refused; insisted, pyHanko `SUSPICIOUS`) and a DSS update (allowed; pyHanko `LTA_UPDATES`). M04.md amended.
+- **M03's tests**: `CorpusIncrementalTests` insist (byte preservation, not permission), and hold that no report is made on
+  a file without a certification; an update's progress now opens with the guard's `Enumerating` reports; a cancellation
+  test reads the signatures first so that its cancel lands in the scan.
+- **Review**: round 1 kept a major — the guard read the document before the save's busy check, so a save from a save's
+  reporter or beside a pending `SaveAsync` read and classified before being refused — fixed (busy check and option check
+  first, the guard's exceptions delivered in an asynchronous save's task); minors fixed (a guard the signed view reaches
+  reported in the document's diagnostics, the public overloads' exception docs, the save's progress stages, a false cost
+  claim), and three edges filed as [#738] (an earlier update's change to a touched object counted, metadata judged over
+  the change set alone, the update's own PDF 2.0 metadata unjudged).
+- **Mutation**: 30 mutants over the guard and its wiring — 19 killed by the tests, 5 by tests written for them, 6
+  equivalent (a signature's revision implies a reliable history, a decidable coverage and a known end; an empty diff is
+  intact; an `/Info` replaced is a metadata change either way).
+
+## 2026-12-09 — M04 debt batch A: the signature listing's keys and windows
+
+- [#714]: a direct signature value is known by the indirect object it is written in — where its chain of references
+  ends — and the keys and indexes that lead to it there, the same whichever instance the reader's cache gives; a node
+  holds one step of the path, made into a string only for a value handed. Identity stays the fallback.
+- [#717]: a key on the way to a direct dictionary written twice gives no location (`DuplicateKey`); the holder's keys are
+  read to its `>>`, an `endobj` or the input's end. A reference to a reference is keyed, and handed, by the object its
+  chain ends at, found once a number.
+- [#716]: the lexing window grows past `MaxObjectLength` by the white space and comments before the header, capped at
+  the guard, as the reader allows ([#428]). [#723]: the distance to a revision's end is bounded as a long before its cast.
+- [#715]: `PdfSignatureInfo.ByteRange` keeps the first 64 integers, `ByteRangeCount` how many; the maintainer chose it.
+- [#713] withdrawn: placing a rewritten dictionary through the signed revision's view cost that revision's whole index
+  per signature (round 1, 7.4 s against 0.25 s), then per revision kept alive (round 2, 4.3 GB for a 2.3 MB file). One
+  view at a time still costs revisions × index; a cap would be a new guard. The known gap stays; the issue says why.
+- **Review**: three rounds; round 3 had no blocker nor major, its minors fixed in the final pass (a path built lazily,
+  a chain's last object handed). **Mutation** (ADR 53): see the pull request.
+- No corpus document changes its listing; the full unit suite is green.
+
 ## 2026-12-09 — M04: every lock a signature declares ([#725], [#736], [#728], [#729])
 
 - **[#725], [#736]**: a field that reaches a signature dictionary handed at another field (a kid inheriting `/V`, or
@@ -4040,5 +4100,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#725]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/725
 [#728]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/728
 [#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
+[#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
 [#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736
 [#744]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/744

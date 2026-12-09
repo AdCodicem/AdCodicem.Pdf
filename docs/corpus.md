@@ -148,8 +148,27 @@ a cross-reference stream (`xref-stream`, or `xref-streams`, `hybrid-xref`, `xref
     "indexRebuilt": false,
     "requiredDiagnostics": [],
     "refereeCheckSucceeds": true,        // qpdf --check's verdict, written by build_corpus.py
-    "textContains": ["Facture", "TVA 20", "Total TTC"]
+    "textContains": ["Facture", "TVA 20", "Total TTC"],
+    "revisions": 1                       // pyHanko's count, written by build_corpus.py (M04); no "signatures": it holds none
   }
+}
+```
+
+A signed entry's `signatures`, and a derived one's `derivedFrom` beside `file`, read like this — our contract
+certified at P=2, then a field filled and a countersignature added:
+
+```jsonc
+"file": "documents/signed/pyhanko-contract-certified-p2-filled-countersigned.pdf",
+"derivedFrom": { "file": "documents/contract/chromium-contract-fr.pdf", "transformation": "certify_p2_then_fill_and_countersign" },
+"expect": {
+  "revisions": 4,
+  "signatures": [
+    { "field": "Certification", "kind": "certification", "referee": "pyhanko", "revision": 1,
+      "byteRange": [0, 39369, 47039, 614], "coverage": "ENTIRE_REVISION",
+      "docMdp": 2, "modificationLevel": "FORM_FILLING" },
+    { "field": "Contreseing", "kind": "approval", "referee": "pyhanko", "revision": 3,
+      "byteRange": [0, 49401, 57065, 479], "coverage": "ENTIRE_FILE", "modificationLevel": "NONE" }
+  ]
 }
 ```
 

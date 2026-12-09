@@ -796,7 +796,12 @@ public sealed class UpdateTests
 
         _ = document.Save(new MemoryStream(), Incremental, reports);
 
+        // The write guard reads the history and the signatures first (M04 slice 9): one section, no signature field.
         reports.Reports.Should().Equal(
+            new PdfProgress(PdfProgressStage.Enumerating, 0, -1),
+            new PdfProgress(PdfProgressStage.Enumerating, 1, 1),
+            new PdfProgress(PdfProgressStage.Enumerating, 0, -1),
+            new PdfProgress(PdfProgressStage.Enumerating, 0, 0),
             new PdfProgress(PdfProgressStage.Writing, 0, -1),
             new PdfProgress(PdfProgressStage.Writing, 3, 3),
             new PdfProgress(PdfProgressStage.Copying, 0, input.Length),
