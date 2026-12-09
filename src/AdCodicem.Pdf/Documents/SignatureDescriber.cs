@@ -60,14 +60,14 @@ internal static class SignatureDescriber
             filter,
             subFilter?.Value,
             signingTime,
-            Array.AsReadOnly(ranges),
+            Array.AsReadOnly(ranges.Length <= PdfSignatureInfo.MaxByteRangeKept ? ranges : ranges[..PdfSignatureInfo.MaxByteRangeKept]),
+            ranges.Length,
             bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null,
             coverage,
             revision,
             permissions.Read(signature, dictionary, position),
             id);
     }
-
 
     /// <summary>
     /// The name of the field a signature was found at, when its strings take no more bytes than one object may

@@ -380,6 +380,7 @@ namespace AdCodicem.Pdf.Documents
     public sealed class PdfSignatureInfo
     {
         public System.Collections.Generic.IReadOnlyList<long> ByteRange { get; }
+        public int ByteRangeCount { get; }
         public AdCodicem.Pdf.Documents.PdfFileRange? Contents { get; }
         public AdCodicem.Pdf.Documents.PdfSignatureCoverage Coverage { get; }
         public string? FieldName { get; }

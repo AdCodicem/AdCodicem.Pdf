@@ -43,6 +43,25 @@ public sealed class SignatureCoverageTests
     }
 
     [Fact]
+    public void A_range_that_ends_three_bytes_short_of_a_revision_reads_no_byte_to_tell()
+    {
+        // No line end is three bytes long: the bytes between the range's end and the revision's are not read (#723).
+        var signed = SignedFiles.WholeFile();
+        var bytes = SignedFiles.Cover([.. signed, .. "\r\n\n"u8], signed.Length);
+        using var source = new CountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        _ = Coverage(document, new RevisionBoundaries([signed.Length], isReliable: true));
+
+        var before = source.BytesRead;
+        Coverage(document, new RevisionBoundaries([signed.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.WholeRevision);
+        var exact = source.BytesRead - before;
+        before = source.BytesRead;
+        Coverage(document, new RevisionBoundaries([bytes.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.Partial);
+
+        (source.BytesRead - before).Should().Be(exact);
+    }
+
+    [Fact]
     public void A_range_that_ends_two_bytes_short_of_a_revision_but_not_at_a_line_end_is_partial()
     {
         var bytes = SignedFiles.WholeFile();
@@ -66,6 +85,49 @@ public sealed class SignatureCoverageTests
         signature.Revision.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false, "[0 0 0 0]")]
+    [InlineData(false, "[0 10 20 30]")]
+    [InlineData(true, "[0 10 20 30]")]
+    public void A_listing_reads_a_window_for_each_signature_and_no_index_again(bool rewritten, string range)
+    {
+        // Three hundred signatures over an index of two thousand objects more, the dictionaries rewritten by a later revision
+        // or not: each is lexed where the newest index places it, and no index is read again for any of them.
+        const int Count = 300;
+        var fields = new StringBuilder();
+        var rewrites = new (int Number, string Body)[Count];
+
+        for (var i = 0; i < Count; i++)
+        {
+            rewrites[i] = (10 + i, $"<< /Type /Sig /ByteRange {range} /Contents <3082> >>");
+            fields.Append(CultureInfo.InvariantCulture, $"<< /FT /Sig /T (S{i}) /V {10 + i} 0 R >> ");
+        }
+
+        var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>", "null");
+
+        foreach (var (number, body) in rewrites)
+        {
+            builder.WithObject(number, body);
+        }
+
+        for (var i = 0; i < 2000; i++)
+        {
+            builder.WithObject(1000 + i, "null");
+        }
+
+        var first = builder.BuildClassic(1);
+        var bytes = rewritten ? TestPdfBuilder.AppendIncrementalUpdate(first, 1, rewrites) : first;
+        var source = new CountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        _ = document.GetRevisions();
+        var before = source.BytesRead;
+
+        document.GetSignatures().Should().HaveCount(Count);
+
+        // Each signature's lexing reads its first window, 8 KB, twice at most; the rest, the file twice at most.
+        (source.BytesRead - before).Should().BeLessThan((Count * 2L * 8192) + (2L * bytes.Length));
+    }
+
     [Fact]
     public void A_signature_over_the_last_revision_that_trailing_bytes_follow_covers_the_revision_not_the_file()
     {
@@ -85,6 +147,23 @@ public sealed class SignatureCoverageTests
         var cut = SignedFiles.Cover(bytes, bytes.Length - 20);
 
         Single(cut, cut.Length).Coverage.Should().Be(PdfSignatureCoverage.Partial);
+    }
+
+    [Fact]
+    public void Covered_bytes_past_a_revision_end_by_four_gibibytes_less_one_are_not_taken_for_its_line_end()
+    {
+        // In a file past 4 GiB, a distance of 2^32 - 1 back to the revision's end is one byte once cast to int: bounded as a
+        // long first, it reads nothing, and the line feed every byte of this source holds is not taken for that end (#723).
+        const long Covered = (1L << 32) + 10;
+        using var source = new LineFeeds(Covered + 100);
+        var bytes = new SignatureBytes(SignatureBytesStatus.Located, new PdfFileRange(50, 60), new PdfFileRange(100, 10), 8, AllZero: false);
+
+        var coverage = SignatureCoverage.Decide(
+            SignatureRangeForm.Integers, [0, 100, 110, Covered - 110], SignaturePlace.InFile, bytes, legacyUsageRights: false, source,
+            new RevisionBoundaries([Covered - uint.MaxValue], isReliable: true), out var revision);
+
+        coverage.Should().Be(PdfSignatureCoverage.Partial);
+        revision.Should().BeNull();
     }
 
     [Fact]
@@ -206,8 +285,24 @@ public sealed class SignatureCoverageTests
 
         var signature = Single(bytes, bytes.Length);
 
-        signature.ByteRange.Should().HaveCount(20_000);
+        signature.ByteRangeCount.Should().Be(20_000);
+        signature.ByteRange.Should().HaveCount(64).And.StartWith([0L, 1, 2, 1]);
         signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed, "none of its gaps is the signature's /Contents");
+    }
+
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(64, 64)]
+    [InlineData(66, 64)]
+    public void A_range_keeps_its_first_sixty_four_integers_and_tells_how_many_it_writes(int written, int kept)
+    {
+        var range = string.Join(' ', Enumerable.Range(0, written));
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange [{range}] /Contents <3082ABCD> >>").BuildClassic(1);
+
+        var signature = Single(bytes, bytes.Length);
+
+        signature.ByteRangeCount.Should().Be(written);
+        signature.ByteRange.Should().Equal(Enumerable.Range(0, kept).Select(i => (long)i));
     }
 
     [Theory]
@@ -365,6 +460,51 @@ public sealed class SignatureCoverageTests
     }
 
     [Theory]
+    [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (Signature1) /V << /Contents <3082> >> /V DICT >>")]
+    [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (Signature1) /V DICT /V << >> >>")]
+    [InlineData("/Perms << /UR3 << /Contents <3082> >> /UR3 DICT >>", "<< >>")]
+    [InlineData("/Perms << /UR3 DICT >> /Perms << /UR3 << >> >>", "<< >>")]
+    public void A_key_written_twice_on_the_way_to_a_direct_dictionary_leaves_its_bytes_unknown_and_it_malformed(string catalogEntries, string field)
+    {
+        // The parser keeps one value of a key written twice, the lexer would follow the other: neither is the file's to choose.
+        var dictionary = SignedFiles.Dictionary();
+        var bytes = SignedFiles.Builder(catalogEntries.Replace("DICT", dictionary, StringComparison.Ordinal), field.Replace("DICT", dictionary, StringComparison.Ordinal))
+            .BuildClassic(1);
+        var patched = SignedFiles.Cover(bytes, bytes.Length);
+
+        var signature = Single(patched, patched.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        signature.Contents.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("<< /V << >> /V << /Contents <3082> >> >>", "DuplicateKey", "the key twice")]
+    [InlineData("<< /V << /Contents <3082> /V << >> >> /A << /V 1 >> >>", "Located", "the key again only in nested values")]
+    [InlineData("<< /V << /Contents <3082> >> /A [ endobj ] >>", "Located", "an object's end after the value")]
+    [InlineData("<< /V << /Contents <3082> >> /T (a) endobj", "Located", "a holder the parser closes at its object's end")]
+    [InlineData("<< /V << /Contents <3082> >> 5 /V << >> >>", "NotFound", "a key that is no name, which the parser passes over")]
+    [InlineData("<< /V << /Contents <3082> >> trailer /V << >> >>", "NotFound", "a keyword the parser reads on past")]
+    [InlineData("<< /V << /Contents <3082> >> /T (a)", "Located", "the file's end after the value")]
+    public void The_holders_keys_after_the_value_are_read_before_it_is_located(string body, string status, string because)
+    {
+        var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n{body}");
+
+        SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue)
+            .Status.ToString().Should().Be(status, because);
+    }
+
+    [Fact]
+    public void A_window_that_ends_in_the_holder_past_the_value_grows_to_read_its_other_keys()
+    {
+        // The first window ends in the white space after the value: the key written again past it is read once it grows.
+        var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n<< /V << /Contents <3082> >>{new string(' ', 2 * SignatureBytes.InitialWindow)}/V << >> >>\nendobj\n");
+
+        SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue)
+            .Status.ToString().Should().Be("DuplicateKey");
+    }
+
+    [Theory]
     [InlineData("/V 7 0 R", "a value that is no dictionary")]
     [InlineData("/W << >>", "no such key")]
     [InlineData("/V [<< >>]", "an array")]
@@ -510,6 +650,35 @@ public sealed class SignatureCoverageTests
         found.Status.Should().Be(SignatureBytesStatus.Located);
     }
 
+    [Theory]
+    [InlineData("   ")]
+    [InlineData("\r\n% a comment the entry points at\r\n")]
+    public void A_dictionary_the_reader_reads_whole_past_the_space_before_its_header_is_located_whole(string lead)
+    {
+        // The reader counts what precedes an object's header toward no object's length (#428): from an entry that many bytes
+        // short of its header, a dictionary exactly as long as the bound is read whole, and lexed whole (#716).
+        var body = "5 0 obj\n<< /Contents <3082> >>\nendobj";
+        var bytes = Encoding.ASCII.GetBytes(lead + body + "\n" + new string(' ', 64));
+
+        var found = SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(5, 0), body.Length);
+
+        found.Status.Should().Be(SignatureBytesStatus.Located);
+        found.Contents.Offset.Should().Be(lead.Length + body.IndexOf('<', body.IndexOf("/Contents", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void White_space_before_a_header_counts_no_further_than_the_bound_and_reads_at_most_twice_it()
+    {
+        // A run longer than the bound is the bound's, as the reader takes it: the window stops at twice the bound — a window
+        // of the bound, then one of twice it —, short of the header the run hides.
+        const int bound = 64;
+        var bytes = Encoding.ASCII.GetBytes(new string(' ', 2 * bound) + "5 0 obj\n<< /Contents <3082> >>\nendobj\n" + new string(' ', 16 * bound));
+        using var source = new CountingSource(bytes);
+
+        SignatureBytes.Locate(source, 0, new Objects.PdfObjectId(5, 0), bound).Status.Should().Be(SignatureBytesStatus.Cut);
+        source.BytesRead.Should().Be(3 * bound);
+    }
+
     [Fact]
     public void A_window_that_ends_inside_the_header_is_cut()
     {
@@ -625,6 +794,19 @@ public sealed class SignatureCoverageTests
         using var document = PdfDocument.Open(bytes);
         var signatures = SignatureDescriber.Describe(document, new RevisionBoundaries(ends, isReliable: true));
         return signatures.Should().ContainSingle().Subject;
+    }
+
+    /// <summary>A source of <paramref name="length"/> bytes, each a line feed, that holds none of them.</summary>
+    private sealed class LineFeeds(long length) : PdfFileSource
+    {
+        public override long Length => length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            var count = (int)Math.Clamp(length - offset, 0, buffer.Length);
+            buffer[..count].Fill((byte)'\n');
+            return count;
+        }
     }
 
     private static PdfSignatureCoverage Coverage(PdfDocument document, RevisionBoundaries boundaries) =>

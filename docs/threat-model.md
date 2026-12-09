@@ -580,32 +580,41 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   object that holds it, forgotten once the walk moves on to another. A value written direct is taken at its own field and
   handed down to no kid; an inherited value is a reference. `/Perms` is read first, so that each dictionary found is handed
   to a sink at once and nothing found is kept: what the walk keeps by number is a field's `/FT` name, its `/T` string and
-  what a value is — at most once read for each, a value twice —, and a direct value is known by its identity in a weak
-  table, and a field's `/V` read only where it can matter — a signature field's, or one with kids. A field's qualified
+  what a value is — at most once read for each, a value three times —, a reference known by the object its chain ends at, found once for each number, so
+  that `/Perms` and a field naming one dictionary through an object whose value is a reference list it once ([#717]), and a
+  direct value by the indirect object it is written in, where its chain of references ends, and the keys and indexes that lead to it there, the same whichever
+  instance the reader's cache gives, a node holding one step of that path and a path made into a string only for a value
+  handed, at its depth's cost ([#714]) — by its identity in a weak table only where the walk knows no such object —,
+  and a field's `/V` read only where it can matter — a signature field's, or one with kids. A field's qualified
   name is a chain of links, made into a string each time `PdfSignatureInfo.FieldName` is asked, never kept; one whose
   partial names and periods take more bytes than `MaxObjectLength` — fields sharing one long partial name — is reported under
   `limit.object` as the signatures are listed and left out, weighed as each link is made, before anything is decoded, a
   string several links share decoded once a name. The listing costs what the walk enters and the signatures found; a name
-  costs its own length when asked. Bounded by the fields the file holds, in reads as in entries. Known gap: a direct signature value met
-  again after the reader's cache let its object go is listed twice.
+  costs its own length when asked. Bounded by the fields the file holds, in reads as in entries.
 - **A byte range is weighed against the file before it is used** (`SignatureCoverage`): read in one pass, as long as the
   parser admitted it under `MaxObjectLength`, an array of direct integers or nothing — an indirect range, a reference, a
   real or a name inside it are malformed or a placeholder, never followed —; each offset and length compared with the
   file's length before it is added, so that no sum overflows; no value sizes an allocation, the only allocation the
-  array of integers the parser's count sizes, which the listing keeps. The bytes it reads are the at most two of a line
-  end before a revision's end.
+  array of integers the parser's count sizes, of which the listing keeps the first 64 and the count ([#715]). The bytes it reads are the at most two of a line
+  end before a revision's end, the distance to that end bounded both ways in one unsigned comparison before it sizes the
+  window, so that no cast of a negative distance in a file past 4 GiB gives a window ([#723]).
 - **`/Contents` is located by lexing the dictionary's own bytes** (`SignatureBytes`), at the offset the index gives —
   of the dictionary, or of the object a direct one is written in, the keys that lead to it followed (a field's `/V`; an
   entry of `/Perms`, which LiveCycle writes direct) —, with the M01 lexer, in a window of 8 KB growing eightfold up to
-  `MaxObjectLength`, so that what is read stays within eight times the dictionary: only the dictionary's own keys are
+  `MaxObjectLength` — past it by the white space and comments before the header, as the reader allows ([#428], [#716]), a
+  run longer than the guard being the guard's, so that the largest window is twice the guard at most —, so that what is read stays
+  within eight times the dictionary: only the dictionary's own keys are
   read, nested values passed over by depth and strings by the lexer, names compared as the parser decodes them, so that a
   `/Contents` nested in a `/Reference` or a `>>` inside a `/Reason` is not taken for the dictionary's — never a search for
   a `<` near the gap, which a wrapped signature puts there. A token the window's edge reaches grows the window; `endobj`,
   `obj`, `stream` or a section's keyword at any depth ends the search, so that a dictionary the parser closed at `endobj`
-  is never lexed past its object. A header that is not the object's, a key that is no name, a `/Contents` named twice or
+  is never lexed past its object. The keys that lead to a direct dictionary are read to the end of the object that holds
+  them, so that a key written twice there, of which the parser keeps one value and the lexer would follow the other, gives
+  no location ([#717]); an `endobj` or the file's end met past the value, which close the object for the parser, end them as their `>>` would. A header that is not the object's, a key that is no name, a `/Contents` named twice or
   that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
   direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
-  gap: a signature dictionary a later revision redefines is lexed where the newest index places it.
+  gap ([#713]): a signature dictionary a later revision redefines is lexed where the newest index places it — the listing
+  opens no revision on its own index, which would cost that index for each revision a range ends in.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
   of the few signatures `/Perms` names twice —, an indirect one resolved, nothing
@@ -1335,3 +1344,9 @@ before it writes code.
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
 [#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
+[#713]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/713
+[#716]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/716
+[#723]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/723
+[#714]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/714
+[#717]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/717
+[#715]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/715
