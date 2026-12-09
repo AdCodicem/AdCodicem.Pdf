@@ -1026,14 +1026,14 @@ unreported) and [#761] (the acceptance proofs behind ticked exit criteria). #757
 `ChangeClassifier.cs`. Once they are paid, M04 closes: its exit criteria checked again, the roadmap and `features.json`
 set to done and available.
 
-[#761] is done in its pull request: the revision copies and
-comparisons take every committed document but the one whose password nobody recorded, an encrypted copy opened with its
-recorded password, and assert how many they judged (pikepdf 248 copies, qpdf 249, 60 pairs, every pair of acceptance
-row 2's documents a referee can read), each left-out copy or pair said with its reason; `pdfsig` reads the 14
-`documents/signed/` fixtures as well; pyHanko's `signed_revision` and coverage are checked live against the manifest on
-the 22 signed committed documents; pyHanko's `LTA_UPDATES` on the insisted `/Info` edit is held; the unit tests add the
-gap that holds two objects, 10,000 contiguous pairs placed with the bytes read counted, and a legal but unusual file for
-`signature.gap-not-contents` and `signature.dictionary-in-object-stream`.
+[#761] is done in its pull request: the revision copies and comparisons take every committed document but the one
+whose password nobody recorded, an encrypted copy opened with its recorded password, and assert how many they judged
+(pikepdf 248 copies, qpdf 249, 60 pairs, every pair of acceptance row 2's documents a referee can read), each left-out
+copy or pair said with its reason; `pdfsig` reads the 14 `documents/signed/` fixtures as well; pyHanko's
+`signed_revision` and coverage are checked live against the manifest on the 22 signed committed documents; pyHanko's
+`LTA_UPDATES` on the insisted `/Info` edit is held; the unit tests add the gap that holds two objects, 10,000
+contiguous pairs placed with the bytes read counted, and a legal but unusual file for `signature.gap-not-contents` and
+`signature.dictionary-in-object-stream`.
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), closed on 2026-12-08: the five issues its review filed
 under it, [#666] to [#670], each paid in its pull request, and [#689], which the closing's review filed, paid in [#690];
