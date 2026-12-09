@@ -394,6 +394,28 @@ public sealed class SignatureGuardTests
     }
 
     [Fact]
+    public void A_certification_written_direct_in_the_catalog_is_named_as_a_signature()
+    {
+        // The certification's dictionary is direct in the catalog's /Perms: no field holds it, and it has no number of its own.
+        const string Reference = "/Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P 1 /V /1.2 >> >>]";
+        var bytes = new TestPdfBuilder()
+            .WithObject(1, $"<< /Type /Catalog /Pages 2 0 R /Perms << /DocMDP {SignedFiles.Dictionary(entries: Reference)} >> >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, SignedHistory.Page("[]"))
+            .Stream(7, string.Empty, "BT /F1 12 Tf 72 700 Td (Signed text) Tj ET")
+            .WithObject(8, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(SignedFiles.Cover(bytes, bytes.Length));
+        document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+
+        document.GetSignatures().Should().ContainSingle().Which.Id.Should().BeNull();
+        var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.FieldName.Should().BeNull();
+        refusal.Message.Should().Contain("the DocMDP permission of a signature");
+    }
+
+    [Fact]
     public void An_object_an_earlier_update_broke_the_certification_with_is_not_held_against_an_allowed_edit_of_it()
     {
         // DocMDP 3: revision 1 rotated page 3, which the certification forbids. The caller adds an annotation to page 3, which
