@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: a field lock follows the field the signed revision named ([#759])
+
+- Found by M04's review (R-04 major, R-06 minor). A lock was checked against a changed field's name in the newest
+  revision: renaming a locked field, moving it under another, or taking it out of `/Fields` passed as `AllowedChanges`,
+  reproduced on `pyhanko-contract-locked-field-changed.pdf`.
+- `ChangeClassifier.Judge` now also names a changed field as the signed revision named it, and a locked field the newest
+  form no longer holds makes the change that took it out — the field above it, its `/Kids`, or the catalog, the form and
+  its `/Fields` — the lock's. Older names are made once a field, under the same `MaxObjectLength` bound as the newest.
+- `ChangeRestrictions.For` skips a placeholder: a signature never made declares no level and no lock in force (ISO
+  32000-2, Table 233). A malformed or partial signature was made, and stays in force.
+- A field above a locked one is locked too: renaming, moving or removing `Client` changes `Client.Name` (review round 1,
+  major); a change of a locked field's parts — its `/Kids`, its appearances — is judged by its older name as well.
+- Tests: the rename, the fill under a new name, the move, the removal with and without freeing, the same of a parent, a
+  widget taken out of a locked field's `/Kids`, a lock naming another field, the placeholder; the corpus fixture's rename
+  and removal refused by the save guard.
+- Review (ADR 54): three rounds. Round 2's blocker, the fields above a lock's names made as prefixes, quadratic in a long
+  name, is fixed by an ordinal binary search over the lock's names. Round 3 found an appearance two fields share given to
+  the first alone, which predates this work: [#767]. Mutation (ADR 53): 104 mutants, 96 killed, 8 equivalent.
+
 ## 2026-12-09 — M04: the acceptance proofs behind the ticked boxes ([#761])
 
 - The review of M04 found the copy and diff checks leaving out the 17 committed documents with a recorded password, and
@@ -4267,3 +4286,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#761]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/761
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
+[#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767

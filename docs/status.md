@@ -1024,7 +1024,9 @@ metadata change through a certification), [#759] (a field lock lost when the loc
 [#760] (`Compare` and an early-indexed added object, the 1,024-byte tail window a valid file exceeds, a skipped update
 unreported) and [#761] (the acceptance proofs behind ticked exit criteria). #757, #758 and #759 share
 `ChangeClassifier.cs`. Once they are paid, M04 closes: its exit criteria checked again, the roadmap and `features.json`
-set to done and available.
+set to done and available. [#759] is paid on `claude/m04-signatures`: a lock names fields as the signed revision
+named them, so renaming, moving or removing a locked field, or a field above it, is the lock's, and a placeholder
+declares nothing in force.
 
 [#761] is done in its pull request: the revision copies and comparisons take every committed document but the one
 whose password nobody recorded, an encrypted copy opened with its recorded password, and assert how many they judged
