@@ -29,7 +29,7 @@ object. On first use, `GetRevisions` groups those records into saves:
 - **A linearized pair is one revision.** A section written *after* the newer section whose `/Prev` names it can only
   have been written in the same save.
 - **A hybrid stream belongs to the table that names it.** A table's `/XRefStm` stream was written in the same save
-  as that table.
+  as that table; a stream several tables name is the oldest one's.
 
 pyHanko, the independent tool the corpus is checked against, counts a linearized file's first-page section as a
 revision of its own. On the corpus's linearized files, its count is one more than the library's. The corpus manifest
@@ -38,10 +38,11 @@ section and the main one are one save.
 
 ## Where a revision ends
 
-A revision's `End` is where its bytes stop: just past the `%%EOF` after its last-written section, together with the
-end-of-line that follows. The library finds it in a small window past that section, about a kilobyte. Within that
-window it reads only what may stand between a trailer and its marker, and lexes strings and comments as tokens. A
-marker inside a string therefore ends nothing.
+A revision's [`End`](../reference/api/AdCodicem.Pdf.Documents.PdfRevision.md) is where its bytes stop: just past the
+`%%EOF` after its last-written section, together with the white space that follows it. The library reads that
+section's trailer again and a window of about a kilobyte past it, a few kilobytes a revision. Within that window it
+accepts only what may stand between a trailer and its marker, and lexes strings and comments as tokens. A marker
+inside a string therefore ends nothing.
 
 Some writers end a save without a marker of its own. Word, for instance, appends a table followed by an empty table
 naming it, and writes one `startxref` and one marker after both. In that case the revision ends where the next save's
@@ -54,7 +55,8 @@ Whatever lies past the newest revision's end is counted in `TrailingBytes` and r
 
 ## When the history cannot be relied on
 
-`IsReliable` is false when the chain itself is in doubt:
+[`IsReliable`](../reference/api/AdCodicem.Pdf.Documents.PdfRevisionHistory.md) is false when the chain itself is in
+doubt:
 
 - the chain loops back on a section it has already read;
 - a section is missing;
@@ -62,9 +64,10 @@ Whatever lies past the newest revision's end is counted in `TrailingBytes` and r
 - one of the reader's limits stopped the chain;
 - the index was rebuilt as the document opened.
 
-In the last case, the history comes from the trailers the rebuild's scan met. That is the reader's reconstruction,
-not what the file says: the library gives it, and says so. A history that cannot be relied on is still a history. The
-revisions it lists are real saves; what it cannot vouch for is that it lists all of them, or exactly where each one
+In the last case, the history comes from the trailers and cross-reference streams the rebuild's scan met, each taken as
+a revision of its own. That is the reader's reconstruction, not what the file says: a linearized file's first-page
+section, or a table and its hybrid stream, then show as two revisions for one save. The library gives that history, and
+says it cannot be relied on: what it cannot vouch for is that it lists every save, each once, or exactly where each one
 starts.
 
 ## Opening a revision
@@ -75,12 +78,12 @@ because a change to a past revision means nothing; the document itself takes cha
 
 The view's index is exactly that revision's: its own sections and the older ones. Opening it reads its header, its
 tail, its own index and its catalog, nothing of its pages and nothing of the later revisions. On the 9,302-page
-United States Code, opening revision 0 reads about 570 KB of a file of 37 MB: its cross-reference table, its tail
-and its catalog.
+United States Code, a file of 37 MB, opening revision 0 reads under a megabyte: its cross-reference table of about
+560 KB, read in growing windows, its header, its tail and its catalog.
 
-A revision whose tail holds no `startxref` of its own is opened from its newest section. Its tail then still holds
-the previous revision's `startxref`, which names an older section; validating the view reports it as
-`file.startxref-wrong`. Where even that section's start is unknown, which happens in a history rebuilt from a scan,
+A revision whose tail holds no `startxref` of its own is opened from its newest section. When its tail holds the
+previous revision's `startxref`, which names an older section, validating the view reports it as
+`file.startxref-wrong`; when it holds none, as `file.startxref-missing`. Where even that section's start is unknown, which happens in a history rebuilt from a scan,
 the view rebuilds its index from its own bytes rather than read an older revision's chain.
 
 An encrypted view opens whatever the options say of encryption, so that its structure can be inspected without
@@ -101,10 +104,11 @@ changed. That is what most updates do to most of the objects they touch. Object 
 are never listed themselves: they are containers, compared by the objects they hold. A stream whose data one of the
 reader's limits cut compares as different, because the bytes past the cut may differ; the limit is reported.
 
-Some objects are not listed although a later entry points at them. If the older view does not index an object but the
-object's bytes lie inside the older revision, as with Word's stream that only the next revision names, the object
-was already there; it is not listed as added. One case is not listed at all: an update that only moves an entry back
-to bytes already in the older revision.
+One kind of object is not listed although the newer index gains it. If the older view does not index an object, or
+holds it freed, but the newer entry points into the older revision's bytes, the object is taken as already there and
+is not listed as added: Word writes a stream that only its next revision names. The same rule hides a freed object
+that a later update brings back by pointing at its old bytes. The full rules are those of
+[`PdfRevisionDiff`](../reference/api/AdCodicem.Pdf.Documents.PdfRevisionDiff.md).
 
 ## Signatures and the changes after them
 
@@ -118,12 +122,11 @@ it are classed against the modification level its certification allows.
 
 ## What it costs
 
-Enumerating reads a window of about a kilobyte past each revision's last section: on EU DSS's sheet, 25 signatures in
-48 updates, it adds about a quarter to what opening the document costs. Opening a revision reads its own index and
-catalog. Comparing reads the objects whose entries differ. `RevisionBenchmarks` measures all three, and the figures
-the milestone's budgets hold are in the [project status](/project/status).
+Enumerating reads a few kilobytes past each revision's last section: on EU DSS's sheet of 50 revisions, it adds about
+a quarter to what opening the document costs. Opening a revision reads its own index and catalog. Comparing reads the
+objects whose entries differ. `RevisionBenchmarks` measures all three, and the figures the milestone's budgets hold
+are in the [project status](/project/status).
 
-Every operation takes a cancellation token and reports its progress: enumeration under
-`PdfProgressStage.Enumerating`, a section at a time, and a comparison under `PdfProgressStage.Comparing`, an object number
-whose entry differs at a time ([Cancellation and progress](cancellation-and-progress.md)). The codes they report are in
+Enumerating and comparing take a cancellation token and report their progress, under stages of their own
+([Cancellation and progress](cancellation-and-progress.md)); the codes they report are in
 [Diagnostics](../reference/diagnostics.md).

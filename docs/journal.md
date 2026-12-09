@@ -10,16 +10,20 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 ## 2026-12-09 — M04 slice 10, revisions half: budgets, laziness on remote documents, the site
 
 - **`RevisionBenchmarks`** (`MemoryDiagnoser`): open, open and enumerate, open revision 0, compare the last two — over EU
-  DSS's 48-update sheet and the United States Code where `fetch_remote.py` fetched them (a `ParamsSource` leaves them out
+  DSS's sheet of 50 revisions and the United States Code where `fetch_remote.py` fetched them (a `ParamsSource` leaves them out
   otherwise, so the manual benchmarks workflow never fails on a missing file), and over the committed 1000-page journal after
   an incremental update the setup writes. Classifying the changes after each signature joins as a fourth benchmark once
   slice 7 lands.
 - **`CorpusRevisionTests.Opening_a_revision_reads_only_its_own_index`**: a recording source counts every range read.
-  Opening revision 0 reads nothing past its end, and outside its header window and its own index (from its first section to
-  its end) at most one 16 KB window, its catalog; enumerating reads at most 16 KB a revision. It runs in the remote
+  Opening revision 0 reads nothing past its end, and outside its header window, its tail window and its own index (from its
+  first-written section, a hybrid stream included, to its end) at most one object window, its catalog; enumerating reads
+  nothing outside each revision's sections and a trailer window past its end, 8 KB a revision at most. It runs in the remote
   suite's acceptance step, skipping a remote file not fetched; the journal always runs. A first bound, "no more than
   opening the whole document", failed on the journal, whose update is smaller than the catalog's window: the ranges are
-  the condition, not the totals.
+  the condition, not the totals. The review then found the catalog allowance wide enough to pass EU DSS wherever its reads
+  fell, and enumeration checked by totals alone: both are now held by the ranges read; and corrected the page's figures
+  (the United States Code's revision 0 reads under a megabyte, enumeration a few kilobytes a revision) and its account
+  of what a comparison leaves out (an object the older revision lacks or frees, pointed back into its bytes).
 - **Site**: `concepts/revisions-and-signatures.md` (explanation; its signatures section marked for slices 8 and 9),
   the guide linked to it, `introduction.md`, `docs/architecture.md` §3.1 (views and the comparison). The diagnostics
   reference already listed the two `revision.*` codes.

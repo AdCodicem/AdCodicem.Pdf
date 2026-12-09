@@ -34,8 +34,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `PdfObjectComparer`, under the new stage `Comparing`; the corpus's consecutive revisions agree with pikepdf. The
   revisions half of slice 10 ([#705]) is done in its pull request, which refers to the slice without closing it:
   `RevisionBenchmarks` and `CorpusRevisionTests.Opening_a_revision_reads_only_its_own_index`, which holds opening revision 0
-  of EU DSS's 48-update sheet, the United States Code and the updated 1000-page journal to its header, its own index and
-  its catalog, nothing past its end, and enumerating to 16 KB a revision; the site's `concepts/revisions-and-signatures.md`,
+  of EU DSS's sheet of 50 revisions, the United States Code and the updated 1000-page journal to its header, its own index and
+  its catalog, nothing past its end, and enumerating to each revision's sections and the window past them, 8 KB a
+  revision at most; the site's `concepts/revisions-and-signatures.md`,
   its signatures section left for slices 8 and 9. Its figures, a short job in a sandbox on 2026-12-09: enumerating
   EU DSS's 50 revisions adds 0.12 ms and 25 KB to opening it (0.46 ms, 135 KB); opening its revision 0 takes 0.02 ms and
   14 KB; opening the United States Code's revision 0 takes 4.1 ms and 1.1 MB, as opening the whole file does (3.8 ms), its

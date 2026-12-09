@@ -10,11 +10,12 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The documents are the milestone's: EU DSS's sheet of 25 signatures in 48 updates and the 9,302-page United States Code
+/// The documents are the milestone's: EU DSS's sheet of 25 signatures in 50 revisions and the 9,302-page United States Code
 /// signed in an update, both remote (ADR 32), measured where <c>tests/corpus/build/fetch_remote.py</c> fetched them and left
 /// out of the parameters otherwise, so that a run without them still measures the committed 1000-page journal after an
 /// incremental update the setup writes. The figures the milestone's budgets hold are recorded in <c>docs/status.md</c> from a
-/// run with the remote corpus fetched.
+/// run with the remote corpus fetched. The remote documents are read from their files, the journal from memory, whose
+/// windows are lent rather than copied: figures compare across revisions of one document, not across documents.
 /// </para>
 /// <para>
 /// Enumerating opens the document and reads its history, the history being kept once read: the difference from opening alone
