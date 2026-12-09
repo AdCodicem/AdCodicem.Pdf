@@ -127,6 +127,14 @@ public sealed class ValidationProfile
             new FontEncodingInvalidRule(),
             new FontNotEmbeddedRule(),
             new FontUnicodeUnmappedRule(),
+            new SignatureByteRangeMalformedRule(),
+            new SignatureGapNotContentsRule(),
+            new SignatureRevisionPartiallyCoveredRule(),
+            new SignatureDictionaryInObjectStreamRule(),
+            new SignatureUnsignedPlaceholderRule(),
+            new SignaturePermissionsMalformedRule(),
+            new SignatureForbiddenChangeRule(),
+            new SignatureUnexplainedChangeRule(),
         ]);
 
     /// <summary>Gets the profile's name, as reports carry it.</summary>

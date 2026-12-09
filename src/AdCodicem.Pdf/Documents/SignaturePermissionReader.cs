@@ -119,7 +119,18 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             ? usage.GetDictionary(TransformParams) ?? EmptyParameters
             : null;
 
-        if (level is null && fieldLock is null && referenceLock is null && rights is null && references.Digest is null)
+        // A certification's terms that cannot be read as written — no transform, parameters that are no dictionary, a /P
+        // outside 1 to 3 —, and a DocMDP transform on a signature /Perms does not name, are what signature.permissions-malformed
+        // reports.
+        var docMdpMalformed = signature.IsDocMdp && (docMdpEntry is not { } terms || terms.Get(TransformParams) switch
+        {
+            null or PdfNull => false,
+            PdfDictionary parameters => parameters.Get(Permission) is not (null or PdfNull or PdfInteger { Value: >= 1 and <= 3 }),
+            _ => true,
+        });
+        var declaresDocMdp = references.DocMdpAt >= 0;
+
+        if (level is null && fieldLock is null && referenceLock is null && rights is null && references.Digest is null && !declaresDocMdp)
         {
             return PdfSignaturePermissions.None;
         }
@@ -127,7 +138,11 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         var (union, disagrees) = fieldLock is null || referenceLock is null
             ? (fieldLock ?? referenceLock, false)
             : UnionOf(fieldLock, referenceLock, signature, position);
-        return new PdfSignaturePermissions(level, fieldLock, referenceLock, union, disagrees, rights, references.Digest);
+        return new PdfSignaturePermissions(level, fieldLock, referenceLock, union, disagrees, rights, references.Digest)
+        {
+            DocMdpMalformed = docMdpMalformed,
+            DeclaresDocMdp = declaresDocMdp,
+        };
     }
 
     /// <summary>Whether a <c>/Lock</c> reads as null, which declares none; an indirect one resolved once a listing.</summary>

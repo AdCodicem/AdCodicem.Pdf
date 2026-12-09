@@ -113,6 +113,29 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Lists the signatures as <see cref="GetSignatures"/> does, from inside an operation and a walk already begun — a
+    /// validation's —, under that operation's token: a listing that completes is kept, as a call's is.
+    /// </summary>
+    internal IReadOnlyList<PdfSignatureInfo> ListSignaturesWithin()
+    {
+        if (_signatures is { } listed)
+        {
+            return listed;
+        }
+
+        var revisions = GetRevisionBoundaries();
+        var cuts = _reader.WalkCuts;
+        var found = SignatureDescriber.Describe(this, revisions, out _).AsReadOnly();
+
+        if (_reader.WalkCuts == cuts)
+        {
+            _signatures = found;
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// Gets where each revision of the file ends, which a signature's coverage is placed against: the revision history
     /// (<see cref="GetRevisions"/>), read and kept if no call has, an end it could not find given as -1.
     /// </summary>

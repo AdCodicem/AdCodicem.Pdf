@@ -522,4 +522,54 @@ public static class PdfValidationRuleIds
     /// fonts are left out. <see cref="PdfValidationSeverity.Information"/>.
     /// </summary>
     public const string FontUnicodeUnmapped = "font.unicode-unmapped";
+
+    /// <summary>
+    /// A signature's <c>/ByteRange</c> is absent or not what ISO 32000 requires: not pairs of non-negative integers, two pairs
+    /// or more, starting at 0, ascending, not overlapping and inside the file. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SignatureByteRangeMalformed = "signature.byte-range-malformed";
+
+    /// <summary>
+    /// The bytes a signature's range leaves out are not exactly its own <c>/Contents</c>: something no validator digests sits
+    /// there — the shape of signature wrapping, on which validators disagree. <see cref="PdfValidationSeverity.Error"/>.
+    /// </summary>
+    public const string SignatureGapNotContents = "signature.gap-not-contents";
+
+    /// <summary>
+    /// A signature's covered bytes end before or inside a revision, or leave out bytes beside its <c>/Contents</c>.
+    /// <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SignatureRevisionPartiallyCovered = "signature.revision-partially-covered";
+
+    /// <summary>
+    /// A signature dictionary lies in an object stream, or is written where no key leads to it: no byte range can leave out
+    /// its <c>/Contents</c>. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SignatureDictionaryInObjectStream = "signature.dictionary-in-object-stream";
+
+    /// <summary>
+    /// A signature field's value is a placeholder — names or zeros in its <c>/ByteRange</c>, a <c>/Contents</c> of zeros —:
+    /// nothing is signed yet. <see cref="PdfValidationSeverity.Information"/>.
+    /// </summary>
+    public const string SignatureUnsignedPlaceholder = "signature.unsigned-placeholder";
+
+    /// <summary>
+    /// What signatures declare may change is malformed: two certifications, a DocMDP <c>/P</c> outside 1 to 3 or unreadable, a
+    /// <c>/Perms /DocMDP</c> that names no field's signature, a lock that disagrees with its reference, a certification after
+    /// an approval signature. <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SignaturePermissionsMalformed = "signature.permissions-malformed";
+
+    /// <summary>
+    /// A revision after a signature makes a change its certification or a field lock forbids: some validators notice and some
+    /// do not. A content rule (<see cref="ValidationProfile.ContentRuleIds"/>). <see cref="PdfValidationSeverity.Error"/>.
+    /// </summary>
+    public const string SignatureForbiddenChange = "signature.forbidden-change";
+
+    /// <summary>
+    /// A revision after an approval signature that no permission restricts makes a change of class
+    /// <see cref="Documents.PdfChangeClass.Other"/>: content a viewer shows and no signature covers. A content rule
+    /// (<see cref="ValidationProfile.ContentRuleIds"/>). <see cref="PdfValidationSeverity.Warning"/>.
+    /// </summary>
+    public const string SignatureUnexplainedChange = "signature.unexplained-change";
 }

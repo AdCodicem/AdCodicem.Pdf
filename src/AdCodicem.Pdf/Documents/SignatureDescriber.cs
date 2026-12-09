@@ -52,7 +52,7 @@ internal static class SignatureDescriber
             ? SignatureBytes.Locate(reader.Source, position, written!.Id, signature.Path, reader.Guard.Bound(PdfLimit.Object))
             : default;
         var coverage = SignatureCoverage.Decide(
-            form, ranges, place, bytes, signature.IsLegacyUsageRights && kind == PdfSignatureKind.UsageRights, reader.Source, revisions, out var revision);
+            form, ranges, place, bytes, signature.IsLegacyUsageRights && kind == PdfSignatureKind.UsageRights, reader.Source, revisions, out var revision, out var defect);
 
         return new PdfSignatureInfo(
             encrypted ? null : NameWithin(reader, signature, position),
@@ -65,7 +65,12 @@ internal static class SignatureDescriber
             coverage,
             revision,
             permissions.Read(signature, dictionary, position),
-            id);
+            id)
+        {
+            Defect = defect,
+            Position = position,
+            InField = signature.InField,
+        };
     }
 
 

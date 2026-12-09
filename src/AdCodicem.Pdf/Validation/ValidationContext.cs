@@ -54,6 +54,7 @@ internal sealed class ValidationContext
     private List<JudgedStream>? _judgedStreams;
     private FontCheck? _fonts;
     private NavigationWalk? _navigation;
+    private IReadOnlyList<PdfSignatureInfo>? _signatures;
     private readonly List<PdfValidationFinding> _findings = [];
     private readonly HashSet<string> _ruleIds = new(StringComparer.Ordinal);
     private int _errors;
@@ -119,6 +120,12 @@ internal sealed class ValidationContext
 
     /// <summary>Gets which object streams need themselves to be read, worked out the first time a rule asks for it.</summary>
     public ObjectStreamDependencies ObjectStreams => _objectStreams ??= ObjectStreamDependencies.Run(Document, Room);
+
+    /// <summary>Gets the document's signatures, listed once for every rule of the <c>signature</c> family.</summary>
+    public IReadOnlyList<PdfSignatureInfo> Signatures => _signatures ??= Document.ListSignaturesWithin();
+
+    /// <summary>Gets the changes after <paramref name="signature"/> and their verdict, classified once, the document keeping them.</summary>
+    public PdfSignatureChanges ChangesAfter(PdfSignatureInfo signature) => Document.ClassifyChangesWithin(signature);
 
     /// <summary>
     /// Lists, of the streams the reader read for the document, those it found a length the file did not confirm of, or data

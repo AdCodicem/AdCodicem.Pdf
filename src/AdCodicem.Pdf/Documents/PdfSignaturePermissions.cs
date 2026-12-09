@@ -115,4 +115,13 @@ public sealed class PdfSignaturePermissions
         var names = new HashSet<string>(a.Fields, ReferenceEqualityComparer.Instance);
         return names.SetEquals(b.Fields);
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the certification's terms cannot be read as written — no DocMDP transform, parameters
+    /// that are no dictionary, a <c>/P</c> outside 1 to 3 —, <see cref="DocMdp"/> then reading them as the most restrictive.
+    /// </summary>
+    internal bool DocMdpMalformed { get; init; }
+
+    /// <summary>Gets a value indicating whether the signature's <c>/Reference</c> holds a DocMDP transform, named by <c>/Perms</c> or not.</summary>
+    internal bool DeclaresDocMdp { get; init; }
 }

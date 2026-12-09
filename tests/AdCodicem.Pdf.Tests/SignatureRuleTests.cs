@@ -1,0 +1,353 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.TestSupport;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Tests;
+
+/// <summary>
+/// The <c>signature</c> family of the structural profile (M04 slice 8): each rule on a file that breaks it, a sound file, and
+/// a file that is unusual and legal, read from what the signatures' listing and the change classification already read.
+/// </summary>
+public sealed class SignatureRuleTests
+{
+    public static TheoryData<string, byte[]> SoundFiles => new()
+    {
+        { "an approval over the whole file", SignedFiles.WholeFile() },
+        { "a certification of the second level", SignedHistory.Signed("2") },
+        { "a certification without transform parameters, of the second level by default", SignedHistory.Signed("none") },
+        { "a field filled in under a certification of the second level", SignedHistory.Update(SignedHistory.Signed("2"), "6: " + SignedHistory.TextField("/V (Filled)")) },
+        { "a field outside an exclusion lock filled in", SignedHistory.Update(SignedHistory.Signed(fieldLock: "/Action /Exclude /Fields [(Name)]"), "6: " + SignedHistory.TextField("/V (Filled)")) },
+        { "an approval followed by a revision that writes the page again as it was", SignedHistory.Update(SignedHistory.Signed(), "3: " + SignedHistory.Page()) },
+        { "a signature over its revision that trailing bytes follow", [.. SignedFiles.WholeFile(), .. "junk after the marker\n"u8] },
+        { "the usage rights of PDF 1.5, which carry no range", UsageRightsOfPdf15() },
+        { "an empty signature field", SignedFiles.Builder().BuildClassic(1) },
+    };
+
+    [Theory]
+    [MemberData(nameof(SoundFiles))]
+    public void A_sound_or_legal_but_unusual_signed_file_gives_no_signature_finding(string what, byte[] file)
+    {
+        SignatureFindings(Validate(file)).Should().BeEmpty(what);
+    }
+
+    [Theory]
+    [InlineData("a last length past the file")]
+    [InlineData("no range")]
+    public void A_range_iso_32000_does_not_allow_is_a_warning_at_the_signature(string shape)
+    {
+        var bytes = SignedFiles.WholeFile();
+        var (start, end) = SignedFiles.ContentsOf(bytes);
+        var file = shape == "no range"
+            ? SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /Contents <3082ABCD> >>").BuildClassic(1)
+            : SignedFiles.Patch(bytes, 0, start, end, bytes.Length - end + 1);
+
+        var finding = Only(Validate(file), PdfValidationRuleIds.SignatureByteRangeMalformed);
+
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Location.Object.Should().Be(new PdfObjectId(5, 0));
+        finding.Location.Position.Should().BePositive();
+        finding.Message.Should().StartWith("The signature of field \"Signature1\" has a /ByteRange that is absent");
+        finding.Remedy.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Theory]
+    [InlineData(3, 0)]
+    [InlineData(0, -3)]
+    public void A_gap_that_is_not_exactly_the_contents_is_an_error(int after, int before)
+    {
+        var bytes = SignedFiles.WholeFile();
+        var (start, end) = SignedFiles.ContentsOf(bytes);
+        var wrapped = SignedFiles.Patch(bytes, 0, start + before, end + after, bytes.Length - end - after);
+
+        var finding = Only(Validate(wrapped), PdfValidationRuleIds.SignatureGapNotContents);
+
+        finding.Severity.Should().Be(PdfValidationSeverity.Error);
+        finding.Location.Object.Should().Be(new PdfObjectId(5, 0));
+        finding.Message.Should().Contain("not exactly its own /Contents");
+    }
+
+    [Fact]
+    public void Contents_that_are_no_hexadecimal_string_leave_a_gap_that_is_not_contents()
+    {
+        SignatureFindings(Validate(SignedFiles.WholeFile("(3082ABCD)"))).Should().ContainSingle()
+            .Which.RuleId.Should().Be(PdfValidationRuleIds.SignatureGapNotContents);
+    }
+
+    [Fact]
+    public void Covered_bytes_that_end_inside_the_revision_are_a_partial_coverage()
+    {
+        var bytes = SignedFiles.WholeFile();
+
+        var finding = Only(Validate(SignedFiles.Cover(bytes, bytes.Length - 20)), PdfValidationRuleIds.SignatureRevisionPartiallyCovered);
+
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Message.Should().Contain("covers bytes that end at no revision's end");
+    }
+
+    [Fact]
+    public void A_second_gap_beside_the_contents_is_a_partial_coverage()
+    {
+        var bytes = SignedFiles.Builder()
+            .WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0000000000 0000000000 0000000000 0000000000 0000000000 0000000000] /Contents <3082ABCD> >>")
+            .BuildClassic(1);
+        var (start, end) = SignedFiles.ContentsOf(bytes);
+        var slot = Encoding.Latin1.GetString(bytes).IndexOf("[0000000000", StringComparison.Ordinal);
+        Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"[{0:D10} {10:D10} {20:D10} {start - 20:D10} {end:D10} {bytes.Length - end:D10}]")).CopyTo(bytes, slot);
+
+        Only(Validate(bytes), PdfValidationRuleIds.SignatureRevisionPartiallyCovered).Message.Should().Contain("leaves out bytes beside its own /Contents");
+    }
+
+    [Fact]
+    public void A_signature_over_a_revision_that_later_ones_follow_is_not_partial()
+    {
+        var first = SignedFiles.WholeFile();
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")]);
+
+        Validate(updated).Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureRevisionPartiallyCovered);
+    }
+
+    [Fact]
+    public void A_dictionary_in_an_object_stream_is_a_warning()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, "<< /Type /Sig /ByteRange [0 10 20 30] /Contents <3082ABCD> >>")
+            .BuildWithXRefStream(1, compressedObjects: [5]);
+
+        var finding = Only(Validate(bytes), PdfValidationRuleIds.SignatureDictionaryInObjectStream);
+
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Message.Should().Contain("lies in an object stream");
+    }
+
+    [Fact]
+    public void A_dictionary_written_direct_where_no_key_leads_to_it_has_no_bytes_of_its_own()
+    {
+        var bytes = SignedFiles.Builder(field: $"<< /T (Parent) /Kids [<< /FT /Sig /T (Signature1) /V {SignedFiles.Dictionary()} >>] >>").BuildClassic(1);
+
+        var finding = Only(Validate(SignedFiles.Cover(bytes, bytes.Length)), PdfValidationRuleIds.SignatureDictionaryInObjectStream);
+
+        finding.Message.Should().Contain("is written where no key of the file leads to it");
+        finding.Location.Object.Should().BeNull("a direct dictionary has no object of its own");
+    }
+
+    [Theory]
+    [InlineData("[/Name /Name /Name /Name]")]
+    [InlineData("[0 0 0 0]")]
+    public void A_placeholder_is_information(string range)
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange {range} /Contents <0000> >>").BuildClassic(1);
+
+        var finding = Only(Validate(bytes), PdfValidationRuleIds.SignatureUnsignedPlaceholder);
+
+        finding.Severity.Should().Be(PdfValidationSeverity.Information);
+        finding.Remedy.Should().BeNull();
+        finding.Message.Should().Contain("nothing is signed");
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("4")]
+    [InlineData("/Two")]
+    public void A_certification_whose_level_cannot_be_read_is_a_warning(string level)
+    {
+        var finding = Only(Validate(SignedHistory.Signed(level)), PdfValidationRuleIds.SignaturePermissionsMalformed);
+
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Message.Should().StartWith("The signature of field \"Signature1\" declares terms that cannot be read");
+    }
+
+    [Theory]
+    [InlineData("/Reference [<< /TransformMethod /DocMDP /TransformParams [1] >>]")]
+    [InlineData("/Reference [<< /TransformMethod /FieldMDP >>]")]
+    public void A_certification_without_a_readable_docmdp_transform_is_a_warning(string reference)
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] >> /Perms << /DocMDP 5 0 R >>").WithObject(5, SignedFiles.Dictionary(entries: reference)).BuildClassic(1);
+
+        Only(Validate(SignedFiles.Cover(bytes, bytes.Length)), PdfValidationRuleIds.SignaturePermissionsMalformed).Message.Should().Contain("declares terms that cannot be read");
+    }
+
+    [Fact]
+    public void A_second_docmdp_transform_beside_the_certification_is_a_warning()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >> /Perms << /DocMDP 5 0 R >>")
+            .WithObject(5, SignedFiles.Dictionary(entries: "/Reference [<< /TransformMethod /DocMDP /TransformParams << /P 2 >> >>]"))
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 7 0 R >>")
+            .WithObject(7, "<< /Type /Sig /ByteRange [/A /B] /Contents <00> /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 1 >> >>] >>")
+            .BuildClassic(1);
+
+        // The second signature is a placeholder too: what it declares is read all the same.
+        Of(Validate(SignedFiles.Cover(bytes, bytes.Length)), PdfValidationRuleIds.SignaturePermissionsMalformed).Message
+            .Should().Be("The signature of field \"Second\" holds a DocMDP transform beside the certification /Perms /DocMDP names: a document has one certification at most (ISO 32000-2, 12.8.2.2).");
+    }
+
+    [Fact]
+    public void A_certification_no_field_holds_is_a_warning()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] >> /Perms << /DocMDP 5 0 R >>", "<< /FT /Sig /T (Empty) >>")
+            .WithObject(5, SignedFiles.Dictionary(entries: "/Reference [<< /TransformMethod /DocMDP /TransformParams << /P 2 >> >>]"))
+            .BuildClassic(1);
+
+        Only(Validate(SignedFiles.Cover(bytes, bytes.Length)), PdfValidationRuleIds.SignaturePermissionsMalformed).Message
+            .Should().Be("The certification is named by /Perms /DocMDP and held by no signature field (ISO 32000-2, 12.8.4.4).");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2")]
+    public void A_lock_that_disagrees_with_its_reference_is_a_warning(string? docMdp)
+    {
+        var reference = (docMdp is null ? string.Empty : $"<< /TransformMethod /DocMDP /TransformParams << /P {docMdp} >> >> ")
+            + "<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(b)] >> >>";
+        var perms = docMdp is null ? string.Empty : "/Perms << /DocMDP 5 0 R >>";
+        var bytes = SignedFiles.Builder($"/AcroForm << /Fields [4 0 R] >> {perms}", "<< /FT /Sig /T (Signature1) /V 5 0 R /Lock << /Action /Include /Fields [(a)] >> >>")
+            .WithObject(5, SignedFiles.Dictionary(entries: $"/Reference [{reference}]"))
+            .BuildClassic(1);
+
+        Only(Validate(SignedFiles.Cover(bytes, bytes.Length)), PdfValidationRuleIds.SignaturePermissionsMalformed).Message
+            .Should().Contain("has a field /Lock that disagrees with its FieldMDP reference");
+    }
+
+    [Fact]
+    public void A_certification_after_an_approval_signature_is_a_warning()
+    {
+        var first = SignedHistory.Signed();
+        var update = SignedHistory.Update(first, $"""
+            1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 20 0 R]", entries: "/Perms << /DocMDP 21 0 R >> ")}
+            20: << /FT /Sig /T (Certification) /V 21 0 R >>
+            21: {SignedFiles.Dictionary(entries: "/Reference [<< /TransformMethod /DocMDP /TransformParams << /P 2 >> >>]")}
+            """);
+        var certified = PatchLast(update, first.Length);
+
+        var report = Validate(certified);
+
+        // The catalog's new /Perms is itself a change no class explains, after the approval.
+        Of(report, PdfValidationRuleIds.SignatureUnexplainedChange).Location.Object.Should().Be(new PdfObjectId(5, 0));
+        Of(report, PdfValidationRuleIds.SignaturePermissionsMalformed).Message
+            .Should().Be("The signature of field \"Certification\" closes a later revision than an approval signature, where a certification shall be the document's first signature (ISO 32000-2, 12.8.2.2).");
+    }
+
+    [Fact]
+    public void A_change_a_certification_forbids_is_an_error_naming_the_first_one()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}\n9: << /Producer (Second) >>");
+
+        var finding = Only(Validate(bytes), PdfValidationRuleIds.SignatureForbiddenChange);
+
+        finding.Severity.Should().Be(PdfValidationSeverity.Error);
+        finding.Location.Object.Should().Be(new PdfObjectId(5, 0));
+        finding.Message.Should().Be("The signature of field \"Signature1\" is followed by 2 change(s) its permissions forbid, the first object 7 0 R (Redefined, Other), which breaks DocMdp.");
+    }
+
+    [Fact]
+    public void A_locked_field_changed_is_an_error_naming_the_field()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]"), "6: " + SignedHistory.TextField("/V (Changed)"));
+
+        Only(Validate(bytes), PdfValidationRuleIds.SignatureForbiddenChange).Message.Should().Contain("field \"Name\"").And.Contain("breaks FieldLock");
+    }
+
+    [Fact]
+    public void An_incremental_saving_attack_after_an_approval_signature_is_a_warning()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed(), $"""
+            3: {SignedHistory.Page(contents: "[7 0 R 46 0 R]")}
+            46: {SignedHistory.Stream("BT (Appended) Tj ET")}
+            """);
+
+        var report = Validate(bytes);
+
+        var finding = Only(report, PdfValidationRuleIds.SignatureUnexplainedChange);
+        finding.Severity.Should().Be(PdfValidationSeverity.Warning);
+        finding.Message.Should().Be("The signature of field \"Signature1\" is followed by 2 change(s) no signing, filling in, annotating or archiving explains, the first object 3 0 R (Redefined): content a viewer shows and no signature covers.");
+        report.Findings.Should().NotContain(item => item.RuleId == PdfValidationRuleIds.SignatureForbiddenChange, "an approval alone forbids nothing");
+    }
+
+    [Fact]
+    public void A_forbidden_change_is_not_also_unexplained()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
+
+        SignatureFindings(Validate(bytes)).Select(finding => finding.RuleId).Should().Equal(PdfValidationRuleIds.SignatureForbiddenChange);
+    }
+
+    [Fact]
+    public void The_change_rules_are_content_rules_left_out_on_request()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
+        using var document = PdfDocument.Open(bytes);
+
+        var report = new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false }).Validate(document);
+
+        SignatureFindings(report).Should().BeEmpty();
+        report.SkippedRuleIds.Should().Contain([PdfValidationRuleIds.SignatureForbiddenChange, PdfValidationRuleIds.SignatureUnexplainedChange]);
+    }
+
+    [Fact]
+    public void What_the_rules_read_is_what_the_listing_and_the_classification_read_after_validation()
+    {
+        // The validation lists the signatures and classifies their changes once, and keeps both: the public calls read
+        // nothing more of the file after it.
+        var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
+        using var source = new CountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        new PdfValidator().Validate(document);
+        var read = source.BytesRead;
+
+        var signature = document.GetSignatures().Single();
+        document.ClassifyChanges(signature).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges);
+
+        source.BytesRead.Should().Be(read);
+    }
+
+    [Fact]
+    public void A_signature_named_by_perms_alone_is_named_by_its_kind()
+    {
+        var bytes = SignedFiles.Builder("/Perms << /UR3 5 0 R >>").WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 0 0 0] /Contents <00> >>").BuildClassic(1);
+
+        Only(Validate(bytes), PdfValidationRuleIds.SignatureUnsignedPlaceholder).Message.Should().StartWith("The usage-rights signature is a placeholder");
+    }
+
+    private static byte[] UsageRightsOfPdf15() =>
+        SignedFiles.Builder("/Perms << /UR 5 0 R >>").WithObject(5, "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.sha1 /Contents <3082ABCD> >>").BuildClassic(1);
+
+    /// <summary>Patches the last range slot of <paramref name="bytes"/> to cover the revision that starts at <paramref name="from"/>'s end, up to the file's end.</summary>
+    private static byte[] PatchLast(byte[] bytes, int from)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var slot = text.LastIndexOf("/ByteRange [", StringComparison.Ordinal) + "/ByteRange ".Length;
+        slot.Should().BeGreaterThan(from);
+        var start = text.IndexOf('<', text.IndexOf("/Contents", slot, StringComparison.Ordinal));
+        var end = text.IndexOf('>', start) + 1;
+        var values = string.Create(CultureInfo.InvariantCulture, $"[{0:D10} {start:D10} {end:D10} {bytes.Length - end:D10}]");
+        var patched = (byte[])bytes.Clone();
+        Encoding.ASCII.GetBytes(values).CopyTo(patched, slot);
+        return patched;
+    }
+
+    private static PdfValidationReport Validate(byte[] file)
+    {
+        using var document = PdfDocument.Open(file);
+        return new PdfValidator().Validate(document);
+    }
+
+    private static List<PdfValidationFinding> SignatureFindings(PdfValidationReport report) =>
+        [.. report.Findings.Where(finding => finding.RuleId.StartsWith("signature.", StringComparison.Ordinal))];
+
+    /// <summary>The one finding of <paramref name="ruleId"/> in the report.</summary>
+    private static PdfValidationFinding Of(PdfValidationReport report, string ruleId)
+    {
+        report.Findings.Where(finding => finding.RuleId == ruleId).Should().ContainSingle($"one finding of {ruleId}, among: {string.Join("; ", report.Findings)}");
+        return report.Findings.First(finding => finding.RuleId == ruleId);
+    }
+
+    /// <summary>The one signature finding of the report, of <paramref name="ruleId"/>.</summary>
+    private static PdfValidationFinding Only(PdfValidationReport report, string ruleId)
+    {
+        var findings = SignatureFindings(report);
+        findings.Should().ContainSingle($"one signature finding, of {ruleId}, among: {string.Join("; ", report.Findings)}");
+        findings[0].RuleId.Should().Be(ruleId);
+        return findings[0];
+    }
+}
