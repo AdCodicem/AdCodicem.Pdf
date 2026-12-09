@@ -841,6 +841,39 @@ public sealed class RevisionHistoryTests
     }
 
     [Fact]
+    public void A_stream_revisions_whose_ends_run_out_of_order_all_hold_is_read_for_its_first_byte_once()
+    {
+        // A revision whose /Prev names a section past the newer one's spans much of the file: ends alternate low and high, and
+        // every high revision's bytes hold the one stream its table names, read for the first byte once all the same.
+        const int Padding = 20_000;
+        var file = new RevisionFile();
+        var stream = file.Stream(5, "", tail: "", junk: new string('\0', Padding));
+        var table = file.Table($"/Size 6 /Root 1 0 R /XRefStm {stream}");
+        var length = file.Bytes.Length;
+        using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        const int Revisions = 40;
+        var ends = new long[Revisions];
+        var sections = new IReadOnlyList<PdfXRefSection>[Revisions];
+
+        for (var i = 0; i < Revisions; i++)
+        {
+            ends[i] = i % 2 == 0 ? 1 : length;
+            sections[i] = [new PdfXRefSection(table, PdfXRefSectionKind.HybridTable, stream)];
+        }
+
+        var definitions = new RevisionDefinitions(document.Reader, new RevisionBoundaries(ends, true, ends, sections));
+        source.Reset();
+
+        for (var i = 1; i < Revisions; i++)
+        {
+            _ = definitions.FirstPlacedFrom(i, ends[i - 1], ends[i]);
+        }
+
+        source.BytesRead.Should().BeLessThan(3L * Padding, "the stream and the table are read once, not once a revision");
+    }
+
+    [Fact]
     public void A_gap_only_a_later_revision_indexes_is_no_skipped_update()
     {
         // PDFMaker's layout: before the second save's own objects, an object only the third save's table names.

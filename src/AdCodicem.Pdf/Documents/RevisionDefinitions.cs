@@ -42,6 +42,9 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <summary>The objects asked for, by number: the first lookup of each, the others chained to it.</summary>
     private readonly Dictionary<int, Lookup> _wanted = new(SeededComparer.Instance);
 
+    /// <summary>The sections <see cref="FirstPlacedFrom"/> read, by where they start: each is read once, whatever revisions ask.</summary>
+    private readonly HashSet<long> _placed = new(SeededComparer.Instance);
+
     /// <summary>Every lookup, in the order asked.</summary>
     private readonly List<Lookup> _lookups = [];
 
@@ -128,8 +131,8 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// Gives where the first byte revision <paramref name="revision"/> wrote at or past <paramref name="from"/> lies: the lowest
     /// place its own sections, or an object their in-use rows place, start at; −1 where none does. Its sections are read
     /// as <see cref="Resolve"/> reads one, those alone that lie between <paramref name="from"/> and <paramref name="until"/>, the
-    /// revision's end — a table in windows that stop there —; a section that cannot be read gives the rows it gave before it
-    /// broke off.
+    /// revision's end — a table in windows that stop there — and that no earlier call read; a section that cannot be read gives
+    /// the rows it gave before it broke off.
     /// </summary>
     public long FirstPlacedFrom(int revision, long from, long until)
     {
@@ -144,16 +147,18 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 continue;
             }
 
-            if (section.Kind != PdfXRefSectionKind.Stream && section.Offset >= from && section.Offset < until)
+            if (section.Kind != PdfXRefSectionKind.Stream && section.Offset >= from && section.Offset < until && _placed.Add(section.Offset))
             {
                 sink.Consider(section.Offset);
                 _ = ReadTable(section.Offset, sink, until);
             }
 
-            // Only a stream the revision's own bytes hold is read, so that each is read once whatever number of tables name it:
-            // one an earlier revision's bytes hold — Word's, which only the next revision's /XRefStm names — gives the rows of
-            // what that revision wrote.
-            if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream && stream >= from && stream < until)
+            // Only a stream the revision's own bytes hold is read, and once whatever number of tables name it, by the first
+            // revision asked whose bytes hold it — a revision whose /Prev names a section past the newer one's spans much of the
+            // file —: one an earlier revision's bytes hold, Word's, which only the next revision's /XRefStm names, gives the rows
+            // of what that revision wrote.
+            if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream && stream >= from && stream < until &&
+                _placed.Add(stream))
             {
                 sink.Consider(stream);
                 _ = ReadStream(stream, sink);
