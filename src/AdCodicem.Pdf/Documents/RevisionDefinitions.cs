@@ -1,0 +1,544 @@
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.IO.Filters;
+using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// Finds where a revision placed objects: the entry the revision's own cross-reference sections give each, newest first,
+/// then the sections of each revision before it — the entry the revision's view would read, without opening one (#713).
+/// </summary>
+/// <remarks>
+/// <para>
+/// A listing asks first (<see cref="Want"/>), then <see cref="Resolve"/> reads the sections once, newest revision first,
+/// each at most once and only as far back as an object asked for is not settled: rows are read one by one and only those
+/// of an object asked for are kept, one entry each, so that what the search keeps is the objects asked for, whatever the
+/// sections hold. A classic table is lexed in a window growing eightfold up to
+/// <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a cross-reference stream is the object read at the section's offset,
+/// as the chain read it, decoded under the reader's guards, its rows as long as its data — a decoding a guard cut as far
+/// as it holds —; one window or one decoded stream
+/// is held at a time, and the token is checked once a section and once every 65,536 rows or subsections. Rows a stream's
+/// data lacks are lost, as the chain reads them.
+/// </para>
+/// <para>
+/// As the reader does, a hybrid table's own row — in use or free — stands, its stream giving only the numbers the table
+/// leaves out, and a table whose stream was not found reads as one with none. A section that cannot be read so — missing,
+/// a window the bound cuts, rows that break off, numbering the chain refuses, a stream that is no stream or whose data a
+/// filter left encoded — keeps the rows it gave before it broke off, as the chain does, and settles every other object it
+/// might have defined as not found, as a free row or another generation does: the newest definition is then kept. Nothing
+/// here is reported.
+/// </para>
+/// </remarks>
+/// <param name="reader">The reader of the file.</param>
+/// <param name="revisions">The revisions, with their sections.</param>
+internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundaries revisions)
+{
+    private static readonly PdfName IndexKey = PdfName.Get("Index");
+
+    /// <summary>The rows between two checks of the token as a section is read.</summary>
+    private const int RowsPerCheck = 64 * 1024;
+
+    /// <summary>The objects asked for, by number: the first lookup of each, the others chained to it.</summary>
+    private readonly Dictionary<int, Lookup> _wanted = new(SeededComparer.Instance);
+
+    /// <summary>Every lookup, in the order asked.</summary>
+    private readonly List<Lookup> _lookups = [];
+
+    /// <summary>
+    /// The lookups the sections read so far may settle — those asked for in the revision being read or a later one —, so that
+    /// a section that cannot be read settles them without passing over the others.
+    /// </summary>
+    private readonly List<Lookup> _active = [];
+
+    /// <summary>Asks where revision <paramref name="revision"/> placed <paramref name="id"/>; asked again, nothing changes.</summary>
+    public void Want(PdfObjectId id, int revision)
+    {
+        if (!_wanted.TryGetValue(id.Number, out var first))
+        {
+            var lookup = new Lookup(id.Number, id.Generation, revision);
+            _wanted.Add(id.Number, lookup);
+            _lookups.Add(lookup);
+            return;
+        }
+
+        for (var at = first; ; at = at.Next)
+        {
+            if (at.Generation == id.Generation && at.Revision == revision)
+            {
+                return;
+            }
+
+            if (at.Next is null)
+            {
+                at.Next = new Lookup(id.Number, id.Generation, revision);
+                _lookups.Add(at.Next);
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives the entry revision <paramref name="revision"/> gives <paramref name="id"/>, once <see cref="Resolve"/> ran: false
+    /// where none does, where the newest that does frees it or gives it another generation, and where the section that would
+    /// have given its row could not be read.
+    /// </summary>
+    public bool TryGet(PdfObjectId id, int revision, out XRefEntry entry)
+    {
+        entry = default;
+
+        for (var at = _wanted.GetValueOrDefault(id.Number); at is not null; at = at.Next)
+        {
+            if (at.Generation == id.Generation && at.Revision == revision)
+            {
+                entry = at.Entry;
+                return at.State == LookupState.Found;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Reads the sections the objects asked for need, newest revision first, each once.</summary>
+    public void Resolve()
+    {
+        // Newest revision first: the lookups of a revision join those the sections may settle as its sections come.
+        _lookups.Sort(static (a, b) => b.Revision.CompareTo(a.Revision));
+        var next = 0;
+        var pending = _lookups.Count;
+
+        for (var revision = _lookups.Count == 0 ? -1 : _lookups[0].Revision; revision >= 0 && pending > 0; revision--)
+        {
+            for (; next < _lookups.Count && _lookups[next].Revision >= revision; next++)
+            {
+                _active.Add(_lookups[next]);
+            }
+
+            var sections = revisions.SectionsOf(revision);
+
+            for (var s = 0; s < sections.Count && pending > 0; s++)
+            {
+                reader.Monitor.Check();
+                pending -= ReadSection(sections[s], revision);
+            }
+        }
+    }
+
+    /// <summary>Reads one section for the objects asked for in <paramref name="revision"/> or later; the number it settles.</summary>
+    private int ReadSection(PdfXRefSection section, int revision)
+    {
+        var sink = new Settling(this, revision);
+
+        switch (section.Kind)
+        {
+            case PdfXRefSectionKind.Table:
+                return ReadTable(section.Offset, sink) ? sink.Settled : sink.Fail();
+            case PdfXRefSectionKind.Stream:
+                return ReadStream(section.Offset, sink) ? sink.Settled : sink.Fail();
+            case PdfXRefSectionKind.HybridTable:
+                // The table's rows stand; its stream gives only the numbers the table leaves out, which stay pending.
+                if (!ReadTable(section.Offset, sink))
+                {
+                    return sink.Fail();
+                }
+
+                var hidden = new Settling(this, revision);
+                var read = section.StreamOffset is not { } at || ReadStream(at, hidden);
+                return sink.Settled + (read ? hidden.Settled : hidden.Fail());
+            default:
+                return sink.Fail();
+        }
+    }
+
+    /// <summary>Lexes the classic table whose <c>xref</c> keyword is at <paramref name="at"/> into <paramref name="sink"/>.</summary>
+    private bool ReadTable(long at, RowSink sink)
+    {
+        if (at < 0 || at >= reader.Source.Length)
+        {
+            return false;
+        }
+
+        var bound = reader.Guard.Bound(PdfLimit.XRefSectionLength);
+        var size = Math.Min(PdfFileReader.XRefWindow, bound);
+
+        while (true)
+        {
+            using var window = reader.Source.GetWindow(at, size);
+            var cut = window.Length == size && at + window.Length < reader.Source.Length;
+            var read = ParseTable(window.Memory.Span, cut, reader.HeaderOffset, sink, ref reader.Monitor);
+
+            if (read == TableRead.Cut && size < bound)
+            {
+                sink.Undo();
+                size = (int)Math.Min((long)size * 8, bound);
+                continue;
+            }
+
+            return read == TableRead.Whole;
+        }
+    }
+
+    /// <summary>What lexing a table in one window gave.</summary>
+    internal enum TableRead
+    {
+        /// <summary>The table, up to its <c>trailer</c> keyword.</summary>
+        Whole,
+
+        /// <summary>The window's end cut the table.</summary>
+        Cut,
+
+        /// <summary>No table: no <c>xref</c> keyword, or rows that break off.</summary>
+        Unreadable,
+    }
+
+    /// <summary>
+    /// Lexes a classic table from its <c>xref</c> keyword to its <c>trailer</c> into <paramref name="sink"/>: each
+    /// subsection's first number and count, then its rows, an offset, a generation and <c>n</c> or <c>f</c> each, however many
+    /// bytes a row takes. Offsets are counted from the header, <paramref name="headerOffset"/> added.
+    /// </summary>
+    internal static TableRead ParseTable(ReadOnlySpan<byte> span, bool cut, long headerOffset, RowSink sink, ref OperationMonitor monitor)
+    {
+        var lexer = new PdfLexer(span);
+
+        if (!lexer.Read().IsKeyword("xref"u8))
+        {
+            return TableRead.Unreadable;
+        }
+
+        var rows = 0;
+
+        while (true)
+        {
+            var first = lexer.Read();
+
+            if (first.IsKeyword("trailer"u8))
+            {
+                return TableRead.Whole;
+            }
+
+            var count = lexer.Read();
+
+            if (first.Kind == PdfTokenKind.EndOfInput || count.Kind == PdfTokenKind.EndOfInput)
+            {
+                return cut ? TableRead.Cut : TableRead.Unreadable;
+            }
+
+            // A count the window's edge ends may go on past it: a sign alone lexes as a keyword (#747).
+            if (cut && count.End >= span.Length)
+            {
+                return TableRead.Cut;
+            }
+
+            if (first.Kind != PdfTokenKind.Integer || count.Kind != PdfTokenKind.Integer
+                || first.Integer < 0 || count.Integer < 0 || first.Integer + count.Integer > int.MaxValue)
+            {
+                return TableRead.Unreadable;
+            }
+
+            // A subsection counts as a row toward the checks of the token, so that empty ones are no free run.
+            if (++rows % RowsPerCheck == 0)
+            {
+                monitor.Check();
+            }
+
+            // The rows a count declares are lexed one by one, so that a count the window cannot hold ends at the window.
+            for (var number = (int)first.Integer; number < first.Integer + count.Integer; number++)
+            {
+                var offset = lexer.Read();
+                var generation = lexer.Read();
+                var state = lexer.Read();
+
+                if (state.Kind == PdfTokenKind.EndOfInput || (cut && state.End >= span.Length))
+                {
+                    return cut ? TableRead.Cut : TableRead.Unreadable;
+                }
+
+                if (offset.Kind != PdfTokenKind.Integer || generation.Kind != PdfTokenKind.Integer
+                    || offset.Integer < 0 || generation.Integer is < 0 or > int.MaxValue
+                    || !(state.IsKeyword("n"u8) || state.IsKeyword("f"u8)))
+                {
+                    return TableRead.Unreadable;
+                }
+
+                sink.Offer(
+                    number,
+                    state.IsKeyword("n"u8) && offset.Integer <= long.MaxValue - headerOffset
+                        ? XRefEntry.Regular(offset.Integer + headerOffset, (int)generation.Integer)
+                        : XRefEntry.Free);
+
+                if (++rows % RowsPerCheck == 0)
+                {
+                    monitor.Check();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the cross-reference stream at <paramref name="at"/> into <paramref name="sink"/>: the object whose header is there,
+    /// read where the section is, decoded as far as the guards let it. False when it cannot be read so.
+    /// </summary>
+    private bool ReadStream(long at, RowSink sink)
+    {
+        if (at < 0 || at >= reader.Source.Length)
+        {
+            return false;
+        }
+
+        int number;
+        int generation;
+
+        using (var window = reader.Source.GetWindow(at, PdfFileReader.HeaderNumberReach))
+        {
+            var lexer = new PdfLexer(window.Memory.Span);
+            var first = lexer.Read();
+            var second = lexer.Read();
+
+            if (first.Kind != PdfTokenKind.Integer || second.Kind != PdfTokenKind.Integer || !lexer.Read().IsKeyword("obj"u8)
+                || first.Integer is < 1 or > int.MaxValue || second.Integer is < 0 or > ushort.MaxValue)
+            {
+                return false;
+            }
+
+            (number, generation) = ((int)first.Integer, (int)second.Integer);
+        }
+
+        // Read where the section is, as the chain read it, whatever a later revision made of the number since.
+        if (reader.ReadWhereChainPlaces(number, XRefEntry.Regular(at - reader.HeaderOffset, generation)) is not PdfStream stream)
+        {
+            return false;
+        }
+
+        var data = PdfFilterPipeline.Decode(stream, null, endHidden: false, reachedBefore: false, out var leftEncoded, out _, out var undecoded);
+        // Data a guard cut is read as far as it holds, as the chain reads it: the rows it lacks are lost.
+        return !leftEncoded && !undecoded && ParseStream(stream.Dictionary, data.Span, reader.HeaderOffset, sink, ref reader.Monitor);
+    }
+
+    /// <summary>
+    /// Reads into <paramref name="sink"/> the rows of a cross-reference stream whose dictionary is
+    /// <paramref name="dictionary"/> and whose decoded data is <paramref name="data"/>: its <c>/W</c>, each width at most
+    /// eight bytes, its <c>/Index</c> — pairs of non-negative integers — or <c>[0 /Size]</c>; the rows the data holds. False
+    /// when the widths or the numbering cannot be read, which the opening chain refuses too.
+    /// </summary>
+    internal static bool ParseStream(PdfDictionary dictionary, ReadOnlySpan<byte> data, long headerOffset, RowSink sink, ref OperationMonitor monitor)
+    {
+        if (dictionary.GetArray(PdfName.W) is not { Count: >= 3 } w)
+        {
+            return false;
+        }
+
+        Span<int> widths = stackalloc int[3];
+
+        for (var i = 0; i < 3; i++)
+        {
+            if (w.Resolved(i).AsInteger() is not { } width || width is < 0 or > 8)
+            {
+                return false;
+            }
+
+            widths[i] = (int)width;
+        }
+
+        var row = widths[0] + widths[1] + widths[2];
+        var written = dictionary.Get(IndexKey);
+        var index = written as PdfArray;
+
+        if (row == 0 || (written is not null && written is not PdfNull && index is null) || (index is not null && (index.Count == 0 || index.Count % 2 != 0)))
+        {
+            return false;
+        }
+
+        var size = dictionary.Get(PdfName.Size).AsInteger();
+        var pairs = index is null ? 1 : index.Count / 2;
+
+        // The numbering is checked whole before a row is taken: the chain refuses a section that numbers its rows wrong.
+        for (var p = 0; p < pairs; p++)
+        {
+            if (Pair(index, size, p) is not var (first, declared) || first < 0 || declared < 0 || first + declared > int.MaxValue)
+            {
+                return false;
+            }
+        }
+
+        var cursor = 0;
+        var rows = 0;
+
+        for (var p = 0; p < pairs; p++)
+        {
+            var (first, declared) = Pair(index, size, p)!.Value;
+
+            // Rows the data lacks are lost, as the chain reads them: no older section stands for those numbers.
+            var held = Math.Min(declared, (data.Length - cursor) / row);
+
+            if (held < declared)
+            {
+                sink.Lost(first + held, declared - held);
+            }
+
+            for (var number = first; number < first + held; number++)
+            {
+                var type = widths[0] == 0 ? 1 : Field(data, ref cursor, widths[0]);
+                var second = Field(data, ref cursor, widths[1]);
+                var third = Field(data, ref cursor, widths[2]);
+                sink.Offer((int)number, type switch
+                {
+                    1 when second >= 0 && second <= long.MaxValue - headerOffset && third is >= 0 and <= int.MaxValue
+                        => XRefEntry.Regular(second + headerOffset, (int)third),
+                    2 when second is >= 0 and <= int.MaxValue && third is >= 0 and <= int.MaxValue => XRefEntry.Compressed((int)second, (int)third),
+                    _ => XRefEntry.Free,
+                });
+
+                if (++rows % RowsPerCheck == 0)
+                {
+                    monitor.Check();
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The first number and count of pair <paramref name="p"/> of <paramref name="index"/>, or of <c>[0 /Size]</c>.</summary>
+    private static (long First, long Count)? Pair(PdfArray? index, long? size, int p)
+    {
+        var first = index is null ? 0 : index.Resolved(2 * p).AsInteger();
+        var count = index is null ? size : index.Resolved((2 * p) + 1).AsInteger();
+        return first is { } a && count is { } b ? (a, b) : null;
+    }
+
+    /// <summary>Reads a big-endian field of <paramref name="width"/> bytes, at most eight, at <paramref name="cursor"/>.</summary>
+    private static long Field(ReadOnlySpan<byte> data, ref int cursor, int width)
+    {
+        var value = 0L;
+
+        for (var i = 0; i < width; i++)
+        {
+            value = (value << 8) | data[cursor++];
+        }
+
+        return value;
+    }
+
+    /// <summary>What becomes of an object asked for.</summary>
+    private enum LookupState : byte
+    {
+        /// <summary>No section read has named it yet.</summary>
+        Pending,
+
+        /// <summary>A section placed it, in use, with the generation asked for.</summary>
+        Found,
+
+        /// <summary>A section freed it, gave it another generation, or could not be read.</summary>
+        NotFound,
+    }
+
+    /// <summary>An object asked for: its generation, the revision asked for, and what became of it.</summary>
+    private sealed class Lookup(int number, int generation, int revision)
+    {
+        public int Number { get; } = number;
+
+        public int Generation { get; } = generation;
+
+        public int Revision { get; } = revision;
+
+        public LookupState State { get; set; }
+
+        public XRefEntry Entry { get; set; }
+
+        /// <summary>Gets or sets the next lookup of the same number, asked for in another revision or generation.</summary>
+        public Lookup? Next { get; set; }
+    }
+
+    /// <summary>What takes the rows a section gives, one by one.</summary>
+    internal abstract class RowSink
+    {
+        /// <summary>Takes the row a section gives <paramref name="number"/>.</summary>
+        public abstract void Offer(int number, XRefEntry entry);
+
+        /// <summary>Forgets what the rows taken so far settled: a window the table outgrew is read again.</summary>
+        public virtual void Undo()
+        {
+        }
+
+        /// <summary>Takes the <paramref name="count"/> numbers from <paramref name="first"/> a section declares and whose rows its data lacks.</summary>
+        public virtual void Lost(long first, long count)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Settles, from one section of <paramref name="revision"/>, the objects asked for in it or a later revision that are still
+    /// pending: the first row the section gives a number is its own.
+    /// </summary>
+    private sealed class Settling(RevisionDefinitions owner, int revision) : RowSink
+    {
+        private List<Lookup>? _settled;
+
+        public int Settled => _settled?.Count ?? 0;
+
+        public override void Offer(int number, XRefEntry entry)
+        {
+            for (var lookup = owner._wanted.GetValueOrDefault(number); lookup is not null; lookup = lookup.Next)
+            {
+                if (lookup.State != LookupState.Pending || lookup.Revision < revision)
+                {
+                    continue;
+                }
+
+                var found = entry.Kind switch
+                {
+                    XRefEntryKind.Regular => entry.Generation == lookup.Generation,
+                    XRefEntryKind.Compressed => lookup.Generation == 0,
+                    _ => false,
+                };
+                lookup.State = found ? LookupState.Found : LookupState.NotFound;
+                lookup.Entry = entry;
+                (_settled ??= []).Add(lookup);
+            }
+        }
+
+        public override void Lost(long first, long count)
+        {
+            foreach (var lookup in owner._active)
+            {
+                if (lookup.State == LookupState.Pending && lookup.Number >= first && lookup.Number - first < count)
+                {
+                    lookup.State = LookupState.NotFound;
+                    (_settled ??= []).Add(lookup);
+                }
+            }
+        }
+
+        public override void Undo()
+        {
+            foreach (var lookup in _settled ?? [])
+            {
+                lookup.State = LookupState.Pending;
+            }
+
+            _settled = null;
+        }
+
+        /// <summary>
+        /// Settles as not found every object this section might have defined and has not given a row — as the chain keeps
+        /// the rows a section gave before it broke off —; the number this section settled in all.
+        /// </summary>
+        public int Fail()
+        {
+            var failed = 0;
+
+            foreach (var lookup in owner._active)
+            {
+                if (lookup.State == LookupState.Pending)
+                {
+                    lookup.State = LookupState.NotFound;
+                    failed++;
+                }
+            }
+
+            // Every lookup the sections may settle is settled now: none is left for an older section to pass over.
+            owner._active.Clear();
+            return Settled + failed;
+        }
+    }
+}
