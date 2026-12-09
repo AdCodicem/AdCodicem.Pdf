@@ -32,6 +32,7 @@ internal enum PdfObjectComparison : byte
 internal static class PdfObjectComparer
 {
     private static readonly PdfName LengthKey = PdfName.Get("Length");
+    private static readonly PdfName[] DecodingKeys = [PdfName.Filter, PdfName.Get("DecodeParms")];
 
     /// <summary>Compares <paramref name="older"/> with <paramref name="newer"/>.</summary>
     /// <exception cref="PdfLimitExceededException">
@@ -79,14 +80,16 @@ internal static class PdfObjectComparer
         // Same filters, other bytes: equal decoded data is the same content recompressed. A decoding that reports anything —
         // a fault, a guard's cut — cannot vouch for what it decoded. Within a validation, two streams another classification
         // compared take its verdict, and none is decoded once the content rules' bound is spent: the comparison is then
-        // refused, and the classification that asked is not judged (#740). A verdict is kept by where the two data lie only
-        // when neither dictionary refers to anything: a /Filter, /DecodeParms or /Length written apart may read otherwise in
-        // another revision's view, the same bytes then meaning other data.
-        var keyed = budget is not null && !RefersToAnything(older.Dictionary) && !RefersToAnything(newer.Dictionary);
+        // refused, and the classification that asked is not judged (#740). A verdict is kept by where the two data lie and
+        // how much of them each view read, and only where neither data hides its end and neither /Filter nor /DecodeParms
+        // refers to anything: a filter written apart may read otherwise in another revision's view, the same bytes then
+        // meaning other data.
+        var keyed = budget is not null && !older.Data.EndHidden && !newer.Data.EndHidden
+            && !DecodingRefersToAnything(older.Dictionary) && !DecodingRefersToAnything(newer.Dictionary);
 
         if (budget is not null)
         {
-            if (keyed && budget.TryGetVerdict(older.Data.Position, newer.Data.Position, out var kept))
+            if (keyed && budget.TryGetVerdict(older.Data.Position, olderRaw.Length, newer.Data.Position, newerRaw.Length, out var kept))
             {
                 return kept;
             }
@@ -117,20 +120,27 @@ internal static class PdfObjectComparer
         var verdict = reports.Count == 0 && olderData.Span.SequenceEqual(newerData.Span) ? PdfObjectComparison.RewrittenUnchanged : PdfObjectComparison.Different;
         if (keyed)
         {
-            budget!.KeepVerdict(older.Data.Position, newer.Data.Position, verdict);
+            budget!.KeepVerdict(older.Data.Position, olderRaw.Length, newer.Data.Position, newerRaw.Length, verdict);
         }
 
         return verdict;
     }
 
     /// <summary>
-    /// Tells whether <paramref name="dictionary"/> holds a reference at any depth of its direct values, which the parser
-    /// nests no deeper than <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>.
+    /// Tells whether a stream's <c>/Filter</c> or <c>/DecodeParms</c> holds a reference at any depth of its direct values,
+    /// which the parser nests no deeper than <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>.
     /// </summary>
-    private static bool RefersToAnything(PdfDictionary dictionary)
+    private static bool DecodingRefersToAnything(PdfDictionary dictionary)
     {
         var pending = new Stack<PdfObject>();
-        pending.Push(dictionary);
+
+        foreach (var key in DecodingKeys)
+        {
+            if (dictionary.GetRaw(key) is { } value)
+            {
+                pending.Push(value);
+            }
+        }
 
         while (pending.TryPop(out var value))
         {

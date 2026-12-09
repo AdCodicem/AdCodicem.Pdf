@@ -502,7 +502,14 @@ public sealed class SignatureRuleTests
             SignedHistory.Signed(extraObjects: $"7: {SignedHistory.Stream(Hex, "/Filter /ASCIIHexDecode")}"), "Second", 20, "[4 0 R 6 0 R 20 0 R]");
         var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream(SpacedHex, "/Filter /ASCIIHexDecode")}");
 
-        SignatureFindings(Validate(bytes)).Should().BeEmpty();
+        // The bound holds the stream rules' decoding of the newest stream and one decoding of the pair: the second signature's
+        // classification is served the first's verdict, or it would be refused.
+        var bound = SpacedHex.Length + Decoded.Length + Hex.Length + SpacedHex.Length + (2 * Decoded.Length);
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } });
+        var report = new PdfValidator().Validate(document);
+
+        SignatureFindings(report).Should().BeEmpty();
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitContentCheck);
     }
 
     [Theory]
@@ -532,13 +539,14 @@ public sealed class SignatureRuleTests
         using var document = PdfDocument.Open(rewritten, new PdfReaderOptions
         {
             ThrowOnLimit = throwOnLimit,
-            Limits = PdfReaderLimits.Default with { MaxContentCheckLength = streamRules + 1, MaxSignatureClassifications = 1 },
+            // Thrown, the classifications' own bound would stop the validation first: it is left at its default there.
+            Limits = PdfReaderLimits.Default with { MaxContentCheckLength = streamRules + 1, MaxSignatureClassifications = throwOnLimit ? 100 : 1 },
         });
 
         if (throwOnLimit)
         {
             var validating = () => new PdfValidator().Validate(document);
-            validating.Should().Throw<PdfLimitExceededException>();
+            validating.Should().Throw<PdfLimitExceededException>().Which.LimitName.Should().Be(nameof(PdfReaderLimits.MaxContentCheckLength));
             return;
         }
 
@@ -546,7 +554,9 @@ public sealed class SignatureRuleTests
 
         var limit = document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitContentCheck).Should().ContainSingle().Subject;
         limit.Message.Should().Contain("the change rules did not decode a stream the revisions after a signature rewrite");
-        Of(report, PdfValidationRuleIds.SignatureCheckedInPart).Message.Should().Be(
+        var inPart = Of(report, PdfValidationRuleIds.SignatureCheckedInPart);
+        inPart.Location.Object.Should().Be(new PdfObjectId(5, 0), "the first signature the listing gives");
+        inPart.Message.Should().Be(
             "The change rules did not judge 1 signature closing revisions past the 1 oldest they compared, as many as PdfReaderLimits.MaxSignatureClassifications lets them, nor 2 signatures whose changes they would have told by decoding past PdfReaderLimits.MaxContentCheckLength.");
         report.Findings.Should().NotContain(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange || finding.RuleId == PdfValidationRuleIds.SignatureForbiddenChange);
     }
