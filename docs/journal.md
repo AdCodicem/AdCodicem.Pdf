@@ -7,6 +7,28 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04 slice 8: the signature rules ([#703])
+
+- The eight rules of the `signature` family join the structural profile, each documented in its XML docs and in
+  `validation-rules.md`: byte range malformed, gap not `/Contents`, revision partially covered, dictionary in an object
+  stream, placeholder, permissions malformed, forbidden change, unexplained change. Identifiers and the two change rules
+  as content rules: the maintainer's decision of 2026-12-09.
+- They read nothing the listing and the classification do not: `SignatureCoverage.Decide` keeps why a coverage is
+  malformed or partial (`SignatureCoverageDefect`), the permission reader whether a certification's terms read and whether
+  a signature declares DocMDP; `PdfDocument.ListSignaturesWithin` and `ClassifyChangesWithin` run inside the validation,
+  under its token, reporting no progress of their own. An unsigned document's validation reads no revision history.
+- Messages name a signature by its kind: a field's name is a string of the file, which a message never quotes.
+- A certification no readable field holds is not judged in an encrypted document, whose fields may lie in object
+  streams read only once decrypted: the two LiveCycle certified forms of the remote corpus.
+- **Review**: two rounds. Round 1's blocker: every validation classified every signature and kept every change on the
+  document — a few hundred kilobytes made 175 MB and seconds. Fixed by classifying each signed revision once, keeping a
+  summary per signature, and the guard `MaxSignatureClassifications` (100), the maintainer's option A. Its major: the
+  listing's field walk and history reading corrupted the validation's progress. Round 2 found no blocker and no major.
+- **Corpus**: every signed entry declares its signature findings — the crafted attacks by construction in
+  `build_corpus.py`, the eBOE decree's unexplained change where pyHanko says suspicious, node-signpdf's placeholder.
+  `Well_formed_documents_have_no_errors` leaves out the clean documents that declare an error finding.
+- **Debt**: [#740] (decodings not weighed against `MaxContentCheckLength`), [#741] (the guard's counting and order).
+
 ## 2026-12-09 — M04 slice 6: what each signature lets change after it ([#700])
 
 - `PdfSignatureInfo.Permissions` → `PdfSignaturePermissions` (`DocMdp`, `Lock`, `ReferenceLock`, `FieldLock` as their
@@ -4011,3 +4033,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#725]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/725
 [#728]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/728
 [#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
+[#740]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/740
+[#741]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/741

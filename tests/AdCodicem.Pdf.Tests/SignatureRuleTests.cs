@@ -378,6 +378,38 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
+    public void The_classification_guard_is_reported_once_however_many_signatures_it_leaves()
+    {
+        var file = SignRevision(TwoSignedRevisionsThenAChange(), "Third", 30, "[4 0 R 6 0 R 20 0 R 30 0 R]");
+        file = SignedHistory.Update(file, "9: << /Producer (Last) >>");
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+
+        new PdfValidator().Validate(document);
+
+        document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.LimitSignatureClassification).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_signature_that_closes_no_revision_spends_no_classification()
+    {
+        // A placeholder closes no revision, and is not analyzed whatever the bound: the guard weighs signed revisions alone.
+        var file = SignedHistory.Update(
+            SignedHistory.Signed(),
+            $"""
+            1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 20 0 R]")}
+            20: << /FT /Sig /T (Reserved) /V 21 0 R >>
+            21: << /Type /Sig /ByteRange [0 0 0 0] /Contents <00> >>
+            7: {SignedHistory.Stream("BT (Forged) Tj ET")}
+            """);
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 1 } });
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange);
+        document.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.LimitSignatureClassification);
+    }
+
+    [Fact]
     public void The_classification_guard_throws_when_the_caller_asked_for_it()
     {
         using var document = PdfDocument.Open(
@@ -425,18 +457,18 @@ public sealed class SignatureRuleTests
     }
 
     /// <summary>An approval over the first revision, another over the second, then an update that changes the page.</summary>
-    private static byte[] TwoSignedRevisionsThenAChange()
-    {
-        var first = SignedHistory.Signed();
-        var second = PatchLast(
-            SignedHistory.Update(first, $"""
-                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 20 0 R]")}
-                20: << /FT /Sig /T (Second) /V 21 0 R >>
-                21: {SignedFiles.Dictionary()}
+    private static byte[] TwoSignedRevisionsThenAChange() =>
+        SignedHistory.Update(SignRevision(SignedHistory.Signed(), "Second", 20, "[4 0 R 6 0 R 20 0 R]"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
+
+    /// <summary>Appends a revision that adds field <paramref name="number"/>, signed by the next object over that revision.</summary>
+    private static byte[] SignRevision(byte[] file, string name, int number, string fields) =>
+        PatchLast(
+            SignedHistory.Update(file, $"""
+                1: {SignedHistory.Catalog(fields: fields)}
+                {number}: << /FT /Sig /T ({name}) /V {number + 1} 0 R >>
+                {number + 1}: {SignedFiles.Dictionary()}
                 """),
-            first.Length);
-        return SignedHistory.Update(second, $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
-    }
+            file.Length);
 
     private static byte[] UsageRightsOfPdf15() =>
         SignedFiles.Builder("/Perms << /UR 5 0 R >>").WithObject(5, "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.sha1 /Contents <3082ABCD> >>").BuildClassic(1);

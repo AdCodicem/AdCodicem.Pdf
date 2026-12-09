@@ -50,7 +50,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   attacks, a signature dictionary in an object stream — rebuilt byte for byte by `build_corpus.py --signed` over a test
   PKI derived from a fixed seed, each with pyHanko's verdicts and its `derivedFrom`. [#708] and [#710] are done in their pull request: the seven remote verdicts recorded by a
   dispatch of `Remote corpus` whose new `referee-verdicts` job runs the referees, fully pinned, in `alpine:3.21` without
-  any secret; the schema tests see only the failures that refuse an entry.
+  any secret; the schema tests see only the failures that refuse an entry. Slice 8 ([#703]) is done, reviewed and
+  mutated, in its pull request: the eight `signature.*` rules run in the structural profile on what `GetSignatures` and
+  `ClassifyChanges` read — a coverage defect kept with each signature, the permissions' malformations, each signed
+  revision's changes classified once a validation and summarized, never kept on the document —, the two change rules
+  being content rules; `PdfReaderLimits.MaxSignatureClassifications` (100, `limit.signature-classification`) bounds the
+  revisions a validation classifies, as the maintainer decided on 2026-12-09. Every signed corpus entry declares its
+  signature findings, by construction in `build_corpus.py` and pyHanko's verdicts for the remote ones. Its debt is [#740]
+  and [#741].
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
@@ -1927,3 +1934,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#720]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/720
 [#734]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/734
 [#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736
+[#740]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/740
+[#741]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/741
