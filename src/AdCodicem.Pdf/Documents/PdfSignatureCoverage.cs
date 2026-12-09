@@ -53,7 +53,7 @@ public enum PdfSignatureCoverage
     /// <summary>
     /// The covered bytes cannot be placed against the revisions: the revision history is unreliable — its index rebuilt —, the
     /// end of a revision is unknown, or the signature dictionary runs past what the reader reads of one object
-    /// (<see cref="PdfReaderLimits.MaxObjectLength"/>).
+    /// (<see cref="PdfReaderLimits.MaxObjectLength"/>, past the white space and comments before its header).
     /// </summary>
     Undecidable,
 }

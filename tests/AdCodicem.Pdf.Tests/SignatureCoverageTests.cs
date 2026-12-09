@@ -179,6 +179,23 @@ public sealed class SignatureCoverageTests
     }
 
     [Fact]
+    public void Covered_bytes_past_a_revision_end_by_four_gibibytes_less_one_are_not_taken_for_its_line_end()
+    {
+        // In a file past 4 GiB, a distance of 2^32 - 1 back to the revision's end is one byte once cast to int: bounded as a
+        // long first, it reads nothing, and the line feed every byte of this source holds is not taken for that end (#723).
+        const long Covered = (1L << 32) + 10;
+        using var source = new LineFeeds(Covered + 100);
+        var bytes = new SignatureBytes(SignatureBytesStatus.Located, new PdfFileRange(50, 60), new PdfFileRange(100, 10), 8, AllZero: false);
+
+        var coverage = SignatureCoverage.Decide(
+            SignatureRangeForm.Integers, [0, 100, 110, Covered - 110], SignaturePlace.InFile, bytes, legacyUsageRights: false, source,
+            new RevisionBoundaries([Covered - uint.MaxValue], isReliable: true), out var revision);
+
+        coverage.Should().Be(PdfSignatureCoverage.Partial);
+        revision.Should().BeNull();
+    }
+
+    [Fact]
     public void A_range_that_ends_inside_its_own_dictionary_is_partial()
     {
         var bytes = SignedFiles.WholeFile();
@@ -472,9 +489,9 @@ public sealed class SignatureCoverageTests
     }
 
     [Theory]
-    [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (Signature1) /V << >> /V DICT >>")]
+    [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (Signature1) /V << /Contents <3082> >> /V DICT >>")]
     [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (Signature1) /V DICT /V << >> >>")]
-    [InlineData("/Perms << /UR3 << >> /UR3 DICT >>", "<< >>")]
+    [InlineData("/Perms << /UR3 << /Contents <3082> >> /UR3 DICT >>", "<< >>")]
     [InlineData("/Perms << /UR3 DICT >> /Perms << /UR3 << >> >>", "<< >>")]
     public void A_key_written_twice_on_the_way_to_a_direct_dictionary_leaves_its_bytes_unknown_and_it_malformed(string catalogEntries, string field)
     {
@@ -795,6 +812,19 @@ public sealed class SignatureCoverageTests
         using var document = PdfDocument.Open(bytes);
         var signatures = SignatureDescriber.Describe(document, new RevisionBoundaries(ends, isReliable: true));
         return signatures.Should().ContainSingle().Subject;
+    }
+
+    /// <summary>A source of <paramref name="length"/> bytes, each a line feed, that holds none of them.</summary>
+    private sealed class LineFeeds(long length) : PdfFileSource
+    {
+        public override long Length => length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            var count = (int)Math.Clamp(length - offset, 0, buffer.Length);
+            buffer[..count].Fill((byte)'\n');
+            return count;
+        }
     }
 
     private static PdfSignatureCoverage Coverage(PdfDocument document, RevisionBoundaries boundaries) =>

@@ -167,6 +167,20 @@ public sealed class SignatureTests
         sink.Found[0].Signature.Reference.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("/AcroForm << /Fields [FIELDS] >>", "null")]
+    [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /T (Parent) /Kids [FIELDS] >>")]
+    public void Direct_values_of_two_direct_fields_written_in_one_object_are_each_listed(string catalogEntries, string field)
+    {
+        // Both values are written in the same object, the catalog or the parent: the index of each field tells them apart.
+        var fields = $"<< /FT /Sig /T (One) /V {SignedFiles.Dictionary()} >> << /FT /Sig /T (Two) /V {SignedFiles.Dictionary()} >>";
+        var bytes = SignedFiles.Builder(catalogEntries.Replace("FIELDS", fields, StringComparison.Ordinal), field.Replace("FIELDS", fields, StringComparison.Ordinal))
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Select(signature => signature.FieldName).Should().HaveCount(2).And.OnlyHaveUniqueItems();
+    }
+
     [Fact]
     public void A_direct_value_of_a_field_also_reached_through_an_object_whose_value_is_a_reference_is_listed_once()
     {

@@ -601,7 +601,7 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   of the dictionary, or of the object a direct one is written in, the keys that lead to it followed (a field's `/V`; an
   entry of `/Perms`, which LiveCycle writes direct) —, with the M01 lexer, in a window of 8 KB growing eightfold up to
   `MaxObjectLength` — past it by the white space and comments before the header, as the reader allows ([#428], [#716]), a
-  run longer than the guard being the guard's, so that at most twice the guard is read —, so that what is read stays
+  run longer than the guard being the guard's, so that the largest window is twice the guard at most —, so that what is read stays
   within eight times the dictionary: only the dictionary's own keys are
   read, nested values passed over by depth and strings by the lexer, names compared as the parser decodes them, so that a
   `/Contents` nested in a `/Reference` or a `>>` inside a `/Reason` is not taken for the dictionary's — never a search for
