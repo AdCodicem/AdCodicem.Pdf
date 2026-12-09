@@ -553,6 +553,140 @@ public sealed class SignaturePermissionTests
     }
 
     [Fact]
+    public void A_lock_another_field_writes_as_a_reference_to_null_declares_none()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(20, "<< /FT /Sig /T (f0) /V 5 0 R /Lock << /Action /Include /Fields [(a)] >> >>")
+            .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock 30 0 R >>")
+            .WithObject(30, "null")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        permissions.Lock!.Action.Should().Be(PdfFieldLockAction.Include);
+        permissions.Lock.Fields.Should().Equal("a");
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[(a)]")]
+    public void An_inclusion_and_an_exclusion_over_one_list_of_names_unite_to_locking_every_field(string names)
+    {
+        // The field's lock includes, the transform excludes, the same /Fields object: every field is locked.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (S) /V 5 0 R /Lock << /Action /Include /Fields 29 0 R >> >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Exclude /Fields 29 0 R >> >>] >>")
+            .WithObject(29, names)
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        permissions.FieldLock!.Action.Should().Be(PdfFieldLockAction.Exclude);
+        permissions.FieldLock.Fields.Should().BeEmpty();
+        permissions.LockDisagrees.Should().BeTrue();
+    }
+
+    [Fact]
+    public void An_inclusion_united_with_an_exclusion_over_one_empty_list_excludes_whatever_the_stricter_permission()
+    {
+        // The first field excludes, /P 3; the second includes the same empty /Fields, /P 1: every field is locked, under /P 1.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(20, "<< /FT /Sig /T (f0) /V 5 0 R /Lock << /Action /Exclude /Fields 29 0 R /P 3 >> >>")
+            .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields 29 0 R /P 1 >> >>")
+            .WithObject(29, "[]")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        permissions.Lock!.Action.Should().Be(PdfFieldLockAction.Exclude);
+        permissions.Lock.Permission.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_lock_another_field_adds_that_holds_the_first_keeps_the_stricter_permission()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(20, "<< /FT /Sig /T (f0) /V 5 0 R /Lock << /Action /Include /Fields [(a)] /P 1 >> >>")
+            .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields [(a) (b)] /P 3 >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        permissions.Lock!.Fields.Should().BeEquivalentTo(["a", "b"]);
+        permissions.Lock.Permission.Should().Be(1, "the stricter permission of the locks united is kept");
+    }
+
+    [Theory]
+    [InlineData("/Action /All")]
+    [InlineData("/Action /Include /Fields [(n0) (n1) (n2) (n3) (n4) (n5) (n6) (n7) (n8) (n9)]")]
+    [InlineData("/Action /Exclude /Fields [(n0) (n1) (n2) (n3) (n4)]")]
+    [InlineData("/Action /Exclude /Fields [(n0) (n1) (n2) (n3) (n4) (n5) (n6) (n7) (n8) (n9)]")]
+    [InlineData(null)]
+    public void A_lock_many_fields_add_that_the_first_lock_already_holds_is_weighed_once(string? first)
+    {
+        // The first field's lock — lock 61 itself when none is given — already holds what lock 61 adds from twenty fields
+        // more, the signature's transform locking one name besides: weighed at each, the unions would pass 1,000 bytes.
+        var added = first switch
+        {
+            "/Action /Exclude /Fields [(n0) (n1) (n2) (n3) (n4)]" => "/Action /Exclude /Fields [(n0) (n1) (n2) (n3) (n4) (n5) (n6) (n7) (n8) (n9)]",
+            "/Action /Exclude /Fields [(n0) (n1) (n2) (n3) (n4) (n5) (n6) (n7) (n8) (n9)]" => "/Action /Include /Fields [(x0) (x1) (x2) (x3) (x4) (x5) (x6) (x7) (x8) (x9)]",
+            "/Action /All" => "/Action /Include /Fields [(n0) (n1) (n2) (n3) (n4) (n5) (n6) (n7) (n8) (n9)]",
+            null => "/Action /Include /Fields [(n0) (n1) (n2) (n3) (n4) (n5) (n6) (n7) (n8) (n9)]",
+            _ => "/Action /Include /Fields [(n0) (n1) (n2) (n3) (n4)]",
+        };
+        var fields = string.Join(' ', Enumerable.Range(20, 21).Select(number => $"{number} 0 R"));
+        var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(r)] >> >>] >>")
+            .WithObject(20, $"<< /FT /Sig /T (f20) /V 5 0 R /Lock {(first is null ? "61 0 R" : $"<< {first} >>")} >>")
+            .WithObject(61, $"<< {added} >>");
+
+        foreach (var number in Enumerable.Range(21, 20))
+        {
+            builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V 5 0 R /Lock 61 0 R >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } });
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        permissions.Lock!.Action.Should().Be(first is null || first.Contains("/Include", StringComparison.Ordinal) ? PdfFieldLockAction.Include
+            : first.Contains("/All", StringComparison.Ordinal) ? PdfFieldLockAction.All
+            : PdfFieldLockAction.Exclude);
+    }
+
+    [Fact]
+    public void A_union_another_signature_made_is_not_weighed_again_when_a_lock_another_field_adds_gives_it_back()
+    {
+        // Signature 6 unites lock 33, sixty names, with transform 31; signature 5 unites lock 32, thirty of them, with the
+        // same transform, then with lock 33, which holds lock 32: the union of lock 33 and the transform is known already.
+        // 488 + 248 + 720 bytes keep within 1,500; weighing that union again, 488 bytes more, would not.
+        static string Names(int count) => string.Join(' ', Enumerable.Range(0, count).Select(index => $"(n{index})"));
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R 22 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [31 0 R] >>")
+            .WithObject(6, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [31 0 R] >>")
+            .WithObject(20, "<< /FT /Sig /T (f20) /V 6 0 R /Lock 33 0 R >>")
+            .WithObject(21, "<< /FT /Sig /T (f21) /V 5 0 R /Lock 32 0 R >>")
+            .WithObject(22, "<< /FT /Sig /T (f22) /V 5 0 R /Lock 33 0 R >>")
+            .WithObject(31, "<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(r)] >> >>")
+            .WithObject(32, $"<< /Action /Include /Fields [{Names(30)}] >>")
+            .WithObject(33, $"<< /Action /Include /Fields [{Names(60)}] >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_500 } });
+
+        var signatures = document.GetSignatures();
+
+        signatures.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        signatures.Should().OnlyContain(signature => signature.Permissions.FieldLock!.Fields.Count == 61);
+    }
+
+    [Fact]
     public void Reference_entries_many_signatures_name_in_turn_are_each_read_once()
     {
         var builder = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] /SigFlags 3 >> /Perms << /DocMDP 30 0 R >>")

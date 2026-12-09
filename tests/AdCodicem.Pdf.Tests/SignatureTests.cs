@@ -358,6 +358,32 @@ public sealed class SignatureTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void A_listing_checks_once_more_for_each_lock_another_field_adds_to_a_signature(int locks)
+    {
+        long Checks(bool withLocks)
+        {
+            var fields = string.Join(' ', Enumerable.Range(20, locks + 1).Select(number => $"{number} 0 R"));
+            var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
+                .WithObject(5, SignedFiles.Dictionary())
+                .WithObject(20, "<< /FT /Sig /T (f20) /V 5 0 R >>");
+
+            foreach (var number in Enumerable.Range(21, locks))
+            {
+                var fieldLock = withLocks ? $"/Lock << /Action /Include /Fields [(n{number})] >>" : string.Empty;
+                builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V 5 0 R {fieldLock} >>");
+            }
+
+            using var document = PdfDocument.Open(builder.BuildClassic(1));
+            _ = document.GetSignatures();
+            return document.Reader.LastOperationChecks;
+        }
+
+        Checks(withLocks: true).Should().Be(Checks(withLocks: false) + locks);
+    }
+
     [Fact]
     public void A_listing_is_refused_from_inside_another_and_once_the_document_is_disposed()
     {
