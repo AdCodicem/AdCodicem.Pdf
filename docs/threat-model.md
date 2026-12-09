@@ -652,6 +652,18 @@ does, and walks their structures.
 | An entry given back, in a later section, to bytes the signed revision had freed | The classification counts as added every object the signed revision does not define, whatever bytes its entry points to (`RevisionComparer.Compare`'s `olderBytesAreOlder: false`) | `ChangeClassificationTests` | No |
 | Ciphertext classified as content | An encrypted document's changes are not classified (`PdfNotAnalyzedReason.Encrypted`) | `ChangeClassificationTests` | No |
 
+### The write guard
+
+Before an incremental update, the change set is classified against each signature that closes a revision
+(`SignatureGuard`, the internal `PdfDocument.WouldBreakSignatures`), by the classification above. The change set is the
+caller's; the signatures, the history and the signed revisions are the file's.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A signed file that makes the guard cost more than the save — many signatures, each a revision to open and classify | The signatures are those `GetSignatures` lists, under its walk's bounds; the listing reads the history's boundaries, kept once read, and a revision is opened only for a signature that closes one; each signed revision opens as a view, reading its own index alone, and its classification is bounded as above; the edits are set against it from the change set, one lookup in the view's index each | `SignatureGuardTests`, `CorpusSignatureTests` | No |
+| A file whose history or coverage cannot be judged used to slip a forbidden change through, or to refuse every update | Accepted: a signature the classification cannot judge — encrypted document, history not reliable, coverage undecidable — refuses nothing, since an update moves no signed byte; `ClassifyChanges` reports it not analyzed | `SignatureGuardTests` | No |
+| A guard the signed revision's view reaches — a catalog, a `/Perms`, an object the edits replace, cut — hiding a permission in silence | The view's `limit.*` reports are recorded in the document's diagnostics, as a comparison's are (`RevisionComparer.ReportLimits`) | `SignatureGuardTests` | No |
+
 ## The validator
 
 `PdfValidator.Validate` reads a document the caller opened, under its `PdfReaderOptions`, through the reader, its guards

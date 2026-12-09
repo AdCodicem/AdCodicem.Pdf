@@ -1,19 +1,49 @@
+using AdCodicem.Pdf.Documents;
+
 namespace AdCodicem.Pdf.Diagnostics;
 
 /// <summary>
 /// Thrown when a save would invalidate the document's signatures and the caller did not say it may: a full rewrite of a
-/// signed document, which renumbers and rewrites every byte its signatures cover.
+/// signed document, which renumbers and rewrites every byte its signatures cover; or an incremental update that makes a
+/// change a certification's DocMDP permission or a field lock forbids.
 /// </summary>
 /// <remarks>
-/// An incremental update (<see cref="Documents.PdfSaveMode.Incremental"/>), which appends the changes after the signed
-/// bytes, saves a signed document without invalidating its signatures. <see cref="Documents.PdfSaveOptions.AllowInvalidatingSignatures"/> lets a full rewrite go on,
-/// and the save then reports each loss as <see cref="PdfDiagnosticCodes.WriteSignatureInvalidated"/>.
+/// An incremental update (<see cref="PdfSaveMode.Incremental"/>) appends the changes after the signed bytes; it is refused
+/// only for a change one of the document's signatures forbids, classified as <see cref="PdfDocument.ClassifyChanges"/>
+/// classifies a later revision. <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> lets either save go on, and the
+/// save then reports each loss as <see cref="PdfDiagnosticCodes.WriteSignatureInvalidated"/>.
 /// </remarks>
 public sealed class PdfSignatureInvalidationException : PdfException
 {
-    /// <summary>Initializes a new instance.</summary>
+    /// <summary>Initializes a new instance, naming no field and no permission.</summary>
+    /// <param name="message">The message.</param>
     public PdfSignatureInvalidationException(string message)
         : base(message)
     {
     }
+
+    /// <summary>Initializes a new instance naming the signature field and the permission the save would break.</summary>
+    /// <param name="message">The message.</param>
+    /// <param name="fieldName">The fully qualified name of the signature's field, or null.</param>
+    /// <param name="permission">The permission the save would break, or null for a full rewrite.</param>
+    public PdfSignatureInvalidationException(string message, string? fieldName, PdfSignaturePermissionKind? permission)
+        : base(message)
+    {
+        FieldName = fieldName;
+        Permission = permission;
+    }
+
+    /// <summary>
+    /// Gets the fully qualified name of the field of the signature whose permission an incremental update's first forbidden
+    /// change breaks; null for a full rewrite, which breaks every signature at once and names them in its message, where the
+    /// signature has no field, or where the exception was made without one.
+    /// </summary>
+    public string? FieldName { get; }
+
+    /// <summary>
+    /// Gets the permission the save would break: <see cref="PdfSignaturePermissionKind.DocMdp"/> or
+    /// <see cref="PdfSignaturePermissionKind.FieldLock"/> for an incremental update; null for a full rewrite, which breaks the
+    /// bytes a signature covers rather than a permission it declares.
+    /// </summary>
+    public PdfSignaturePermissionKind? Permission { get; }
 }

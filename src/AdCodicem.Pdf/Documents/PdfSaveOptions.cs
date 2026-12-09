@@ -108,10 +108,10 @@ public sealed record PdfSaveOptions
     public PdfDocumentId? DocumentId { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether a full rewrite that would invalidate the document's signatures goes on, each loss reported as
+    /// Gets a value indicating whether a save that would invalidate the document's signatures goes on, each loss reported as
     /// <see cref="Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated"/>, rather than throwing
-    /// <see cref="Diagnostics.PdfSignatureInvalidationException"/>. Defaults to false. An incremental update, which keeps
-    /// every signature, does not read it.
+    /// <see cref="Diagnostics.PdfSignatureInvalidationException"/>: a full rewrite of a signed document, or an incremental
+    /// update whose changes a signature's DocMDP permission or field lock forbids. Defaults to false.
     /// </summary>
     public bool AllowInvalidatingSignatures { get; init; }
 }
