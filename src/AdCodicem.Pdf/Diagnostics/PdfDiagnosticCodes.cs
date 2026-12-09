@@ -752,9 +752,10 @@ public static class PdfDiagnosticCodes
     /// (<see cref="Documents.PdfSaveOptions.AllowInvalidatingSignatures"/>) (ADR 60). A full rewrite rewrites the bytes the
     /// signature covers: the message names where it stands — the signature field's object, or the catalog's <c>/Perms</c>
     /// entry for one no field holds —, reported once for each signature. An incremental update made a change the signature's
-    /// DocMDP permission or field lock forbids, as <see cref="Documents.PdfDocument.ClassifyChanges"/> classifies it: the
-    /// message names the signature's field, the permission and the first change that breaks it, reported once for each
-    /// signature and permission. A conformance loss.
+    /// DocMDP permission or field lock forbids, by the classifier of <see cref="Documents.PdfDocument.ClassifyChanges"/>, and
+    /// that the same object did not already break before the update: the message names the signature's field, the
+    /// permission and the first change that newly breaks it, reported once for each signature and permission. A further
+    /// change to an object an earlier update broke the same permission with is not reported again. A conformance loss.
     /// </summary>
     public const string WriteSignatureInvalidated = "write.signature-invalidated";
 

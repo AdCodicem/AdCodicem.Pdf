@@ -103,9 +103,13 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// <exception cref="PdfLimitExceededException">
     /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>.
     /// </exception>
+    /// <exception cref="PdfSignatureInvalidationException">
+    /// The revision breaks a signature's permission (<paramref name="guard"/>) and
+    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// </exception>
     /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
-    public static async ValueTask<PdfSaveResult> Update(PdfDocument document, Stream output, PdfSaveOptions options, PdfDiagnostics guarded, bool async, CancellationToken cancellationToken)
+    public static async ValueTask<PdfSaveResult> Update(PdfDocument document, Stream output, PdfSaveOptions options, SignatureGuard.Run? guard, bool async, CancellationToken cancellationToken)
     {
         var reader = document.Reader;
 
@@ -120,7 +124,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         try
         {
-            return await UpdateWalked(document, output, options, guarded, named, buffer, async, cancellationToken).ConfigureAwait(false);
+            return await UpdateWalked(document, output, options, guard, named, buffer, async, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -178,18 +182,12 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     }
 
     private static async ValueTask<PdfSaveResult> UpdateWalked(
-        PdfDocument document, Stream output, PdfSaveOptions options, PdfDiagnostics guarded, NamedNumbers named, byte[] buffer, bool async, CancellationToken cancellationToken)
+        PdfDocument document, Stream output, PdfSaveOptions options, SignatureGuard.Run? guard, NamedNumbers named, byte[] buffer, bool async, CancellationToken cancellationToken)
     {
         var reader = document.Reader;
         var cuts = reader.WalkCuts;
         var source = reader.Source;
         var diagnostics = new PdfDiagnostics();
-
-        // What the write guard let through, as AllowInvalidatingSignatures allowed, is the save's first report.
-        foreach (var report in guarded)
-        {
-            diagnostics.Add(report.Severity, report.Code, report.Message, report.Position);
-        }
         var changes = document.Changes;
         var empty = changes is null || changes.IsEmpty;
         var newest = NewestSection(reader);
@@ -307,6 +305,20 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         // What the update read besides the objects — the trailer's /ID — is read under the guard too.
         DocumentRewriter.ThrowIfCut(reader, cuts);
         writer.FinishRevision(revisionTrailer, newest is null ? -1 : newest.Offset - reader.HeaderOffset, first.Span, second.Span, trailerStreams);
+
+        // The write guard judges the revision built, before a byte goes to the stream: the file followed by it, as the update
+        // leaves it, classified against each signature's permissions (SignatureGuard).
+        if (guard is not null)
+        {
+            guard.Broken = SignatureGuard.Judge(document, guard.Baseline, writer.FinishedRevision, ref reader.Monitor);
+
+            if (guard.JudgeOnly)
+            {
+                return new PdfSaveResult(0, PdfVersionRequirements.Format(version), PdfSaveMode.Incremental, writer.Count, diagnostics);
+            }
+
+            SignatureGuard.Refuse(guard.Broken, options, diagnostics);
+        }
 
         await CopyFile(reader, output, buffer, async, cancellationToken).ConfigureAwait(false);
 

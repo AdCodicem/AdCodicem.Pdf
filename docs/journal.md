@@ -29,6 +29,27 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `Well_formed_documents_have_no_errors` leaves out the clean documents that declare an error finding.
 - **Debt**: [#740] (decodings not weighed against `MaxContentCheckLength`), [#741] (the guard's counting and order).
 
+## 2026-12-09 — M04 debt: the write guard judges the file it leaves ([#738])
+
+- **The redesign**: slice 9's guard set the change set against the newest revision, which missed four edges a review
+  filed — an object an earlier update had already broken a permission with, freed again; a metadata edit judged alone
+  beside an earlier allowed fill; the metadata a plan writes of its own, never judged; containers set against the wrong
+  revision — and a fifth found on the issue, a reporter editing the document while the guard classified. The update now
+  builds its revision whole (`PdfWriter.FinishedRevision`, the held output's bytes), reads the file followed by it
+  (`UpdatedSource`) as a read-only document, and classifies each signature twice, the signed revision against the newest
+  before the update and against that file; a change breaking an (object, permission) pair not broken before is the
+  update's (`SignatureGuard.NewlyBroken`). One classifier, the revision judged the one written.
+- **Review round 1** found one major: a signed file whose index is repaired after opening writes a whole section with no
+  `/Prev`, which read alone holds one revision, so a check on the updated history's count skipped the judgment silently.
+  The signed revisions are now opened from the history read before the update, never from the file written's. Minors:
+  the classification moved inside the save (`Before` only lists, so no reporter runs outside an operation); the internal
+  `WouldBreakSignatures` takes the save's options, so the check judges the revision a save under PDF 2.0 writes; positive
+  controls beside each test whose save is not refused; the docs say the cost (two classifications a signature), that a
+  further change to an object already broken is not told apart, and that a version raised alone is never judged.
+- **Chosen without asking**: item 4 of the issue (a forbidden change hidden behind an earlier break of the same object
+  and permission) is accepted and documented — the verdict is already `ForbiddenChanges`, and only the caller's own edit
+  reaches it. ADR 60's sentence on the guard is corrected as the maintainer approved on 2026-12-09, recorded in M04's decisions.
+
 ## 2026-12-09 — A reentry test that hung the suite ([#746])
 
 - `ReentryTests.A_read_made_while_an_asynchronous_save_runs_on_another_thread_…` held the save's reporter on a pool

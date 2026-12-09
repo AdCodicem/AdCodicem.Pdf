@@ -42,14 +42,16 @@ file back byte for byte, unless the version asked is later than the file's.
 Keeping the bytes is not all a signature asks. A certification declares which changes may follow it — none, filling in
 forms and signing, or annotations too — and a field lock names fields that may not change once signed. An update that
 breaks either leaves every signed byte in place, yet a validator reports the signature invalidated by what came after.
-So before an update writes a byte, its edits are classified as if they were the next revision, by the same
-classification [`ClassifyChanges`](../reference/api/AdCodicem.Pdf.Documents.PdfDocument.md) makes of a later revision
-([Revisions and signatures](revisions-and-signatures.md)), and an edit a signature's permissions forbid refuses the update,
-naming the signature's field and the permission. Only the objects the edits hold are judged, never one an earlier update
-changed that they leave alone, though an object they touch is set against the signed revision, an earlier change to it
-counted with theirs;
-an update the classification cannot judge, of an encrypted file or of a history it cannot rely on, is not refused, since
-it moves no signed byte. The caller may insist, as for a rewrite, and each permission broken is then reported.
+So an update builds its revision whole, and before it writes a byte, reads the file as the revision will leave it and
+classifies each signature's changes there, by the classifier of [`ClassifyChanges`](../reference/api/AdCodicem.Pdf.Documents.PdfDocument.md),
+each signed revision as the file read before the update holds it ([Revisions and signatures](revisions-and-signatures.md)). A permission broken there that
+the same object did not break before the update refuses it, naming the signature's field and the permission, and what the update
+writes of its own — the metadata it brings in step — is judged with the edits. An object an earlier update already broke a
+permission with is not held against the save a second time, even where the edits change it further: the signature's
+verdict says so already. An update with no edit is never refused, even where it
+raises the version; one the classification cannot judge,
+of an encrypted file or of a history it cannot rely on, is not refused either, since it moves no signed byte. The caller
+may insist, as for a rewrite, and each permission broken is then reported.
 
 The two modes answer different needs. A rewrite gives a compact, sound file, and gives up the history and the
 signatures; an update keeps both, and carries whatever the file already held — its unused objects, its old revisions, its

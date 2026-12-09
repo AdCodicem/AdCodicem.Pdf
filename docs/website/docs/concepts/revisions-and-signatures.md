@@ -229,9 +229,9 @@ nothing to compare the later ones with.
 
 ### Saving after a signature
 
-The same classification guards the library's own saves. Before an incremental update writes a byte, its edits are
-classified as if they were the next revision, against each signature that closes a revision; an edit a certification or
-a lock forbids refuses the update, unless the caller insists ([Writing](writing.md)). The guard follows the
+The same classification guards the library's own saves. Before an incremental update writes a byte, the file as the update
+will leave it is classified against each signature that closes a revision; a permission broken there that was not broken
+before the update refuses it, unless the caller insists ([Writing](writing.md)). The guard follows the
 classification where pyHanko does not: an edit of `/Info` alone, which the ISO text counts a change and pyHanko's policy
 allows, is refused under a certification that allows no change.
 
