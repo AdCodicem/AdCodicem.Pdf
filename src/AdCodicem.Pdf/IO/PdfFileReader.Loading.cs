@@ -773,7 +773,7 @@ internal sealed partial class PdfFileReader
     /// starting within it, is the guard's. Each reading reads at most twice the guard, and a run longer than the guard,
     /// which no window holds the end of, is read as far as the guard's window, as before the header was held apart.
     /// </remarks>
-    private static int WindowPast(int bound, long lead) => (int)Math.Min((long)bound + lead, Math.Max(bound, Array.MaxLength));
+    internal static int WindowPast(int bound, long lead) => (int)Math.Min((long)bound + lead, Math.Max(bound, Array.MaxLength));
 
     /// <summary>
     /// Notes in <see cref="_headerCuts"/> that the <paramref name="length"/> bytes from <paramref name="offset"/>, read past a

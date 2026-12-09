@@ -50,7 +50,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   attacks, a signature dictionary in an object stream — rebuilt byte for byte by `build_corpus.py --signed` over a test
   PKI derived from a fixed seed, each with pyHanko's verdicts and its `derivedFrom`. [#708] and [#710] are done in their pull request: the seven remote verdicts recorded by a
   dispatch of `Remote corpus` whose new `referee-verdicts` job runs the referees, fully pinned, in `alpine:3.21` without
-  any secret; the schema tests see only the failures that refuse an entry. Slice 8 ([#703]) is done, reviewed and
+  any secret; the schema tests see only the failures that refuse an entry. M04's debt batch A is done, reviewed, in its pull request:
+  [#714] (a direct signature value known by the object it is written in and its path), [#715] (`ByteRange` keeps 64
+  integers, `ByteRangeCount` added, the maintainer's choice of 2026-12-09), [#716] (the lexing window allows the header's
+  lead), [#717] (a repeated key on the way to a direct dictionary, a reference to a reference), [#723] (the distance to a
+  revision's end bounded before its cast); [#713] was tried and withdrawn — a revision's view costs its whole index for
+  each revision a range ends in — and stays open with the reason. Slice 8 ([#703]) is done, reviewed and
   mutated, in its pull request: the eight `signature.*` rules run in the structural profile on what `GetSignatures` and
   `ClassifyChanges` read — a coverage defect kept with each signature, the permissions' malformations, each signed
   revision's changes classified once a validation and summarized, never kept on the document —, the two change rules

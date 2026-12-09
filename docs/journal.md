@@ -29,6 +29,24 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `Well_formed_documents_have_no_errors` leaves out the clean documents that declare an error finding.
 - **Debt**: [#740] (decodings not weighed against `MaxContentCheckLength`), [#741] (the guard's counting and order).
 
+## 2026-12-09 — M04 debt batch A: the signature listing's keys and windows
+
+- [#714]: a direct signature value is known by the indirect object it is written in — where its chain of references
+  ends — and the keys and indexes that lead to it there, the same whichever instance the reader's cache gives; a node
+  holds one step of the path, made into a string only for a value handed. Identity stays the fallback.
+- [#717]: a key on the way to a direct dictionary written twice gives no location (`DuplicateKey`); the holder's keys are
+  read to its `>>`, an `endobj` or the input's end. A reference to a reference is keyed, and handed, by the object its
+  chain ends at, found once a number.
+- [#716]: the lexing window grows past `MaxObjectLength` by the white space and comments before the header, capped at
+  the guard, as the reader allows ([#428]). [#723]: the distance to a revision's end is bounded as a long before its cast.
+- [#715]: `PdfSignatureInfo.ByteRange` keeps the first 64 integers, `ByteRangeCount` how many; the maintainer chose it.
+- [#713] withdrawn: placing a rewritten dictionary through the signed revision's view cost that revision's whole index
+  per signature (round 1, 7.4 s against 0.25 s), then per revision kept alive (round 2, 4.3 GB for a 2.3 MB file). One
+  view at a time still costs revisions × index; a cap would be a new guard. The known gap stays; the issue says why.
+- **Review**: three rounds; round 3 had no blocker nor major, its minors fixed in the final pass (a path built lazily,
+  a chain's last object handed). **Mutation** (ADR 53): see the pull request.
+- No corpus document changes its listing; the full unit suite is green.
+
 ## 2026-12-09 — M04: every lock a signature declares ([#725], [#736], [#728], [#729])
 
 - **[#725], [#736]**: a field that reaches a signature dictionary handed at another field (a kid inheriting `/V`, or
