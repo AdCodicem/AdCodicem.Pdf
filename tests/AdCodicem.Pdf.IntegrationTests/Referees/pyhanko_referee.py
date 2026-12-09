@@ -7,6 +7,8 @@ it can vouch for —, which is what an incremental update must leave as it was.
 
     coverage PATH      each embedded signature, in the file's order: its field, its byte range, its coverage
     revisions PATH     how many revisions pyHanko's cross-reference reader counts (XRefCache.total_revisions)
+    modifications PATH each embedded signature's field and the level of what follows it under the default difference
+                       policy (evaluate_modifications), or SUSPICIOUS where it finds a change it cannot explain
 """
 
 import json
@@ -36,12 +38,29 @@ def revisions(path):
         return {"revisions": reader.xrefs.total_revisions}
 
 
+def modifications(path):
+    from pyhanko.sign.diff_analysis import DEFAULT_DIFF_POLICY
+    from pyhanko.sign.diff_analysis.policy_api import SuspiciousModification
+
+    with open(path, "rb") as stream:
+        reader = PdfFileReader(stream, strict=False)
+        signatures = []
+        for signature in reader.embedded_signatures:
+            signature.coverage = signature.evaluate_signature_coverage()
+            result = signature.evaluate_modifications(DEFAULT_DIFF_POLICY)
+            level = "SUSPICIOUS" if isinstance(result, SuspiciousModification) else result.modification_level.name
+            signatures.append({"field": signature.field_name, "level": level})
+        return {"signatures": signatures}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "coverage":
         answer = coverage(arguments[1])
     elif command == "revisions":
         answer = revisions(arguments[1])
+    elif command == "modifications":
+        answer = modifications(arguments[1])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

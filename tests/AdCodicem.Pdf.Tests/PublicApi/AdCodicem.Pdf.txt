@@ -143,6 +143,25 @@ namespace AdCodicem.Pdf.Diagnostics
 }
 namespace AdCodicem.Pdf.Documents
 {
+    public enum PdfChangeClass
+    {
+        Unchanged = 0,
+        SecurityStore = 1,
+        DocumentTimestamp = 2,
+        FormFill = 3,
+        NewSignature = 4,
+        Annotation = 5,
+        Metadata = 6,
+        Unreferenced = 7,
+        Other = 8,
+    }
+    public enum PdfChangeVerdict
+    {
+        Intact = 0,
+        AllowedChanges = 1,
+        ForbiddenChanges = 2,
+        NotAnalyzed = 3,
+    }
     public enum PdfCrossReferenceFormat
     {
         Auto = 0,
@@ -162,6 +181,7 @@ namespace AdCodicem.Pdf.Documents
         public string? Version { get; }
         public bool WasRepaired { get; }
         public AdCodicem.Pdf.Objects.PdfReference AddObject(AdCodicem.Pdf.Objects.PdfObject value) { }
+        public AdCodicem.Pdf.Documents.PdfSignatureChanges ClassifyChanges(AdCodicem.Pdf.Documents.PdfSignatureInfo signature, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
         public void Dispose() { }
         public AdCodicem.Pdf.Objects.PdfObject GetObject(AdCodicem.Pdf.Objects.PdfObjectId id) { }
         public AdCodicem.Pdf.Objects.PdfObject GetObject(int number) { }
@@ -211,6 +231,28 @@ namespace AdCodicem.Pdf.Documents
         public long End { get; }
         public long Length { get; init; }
         public long Offset { get; init; }
+    }
+    public enum PdfNotAnalyzedReason
+    {
+        Encrypted = 0,
+        UnreliableHistory = 1,
+        UndecidableCoverage = 2,
+        NoRevisionClosed = 3,
+    }
+    public sealed class PdfObjectChange
+    {
+        public AdCodicem.Pdf.Documents.PdfSignaturePermissionKind? BrokenPermission { get; }
+        public AdCodicem.Pdf.Documents.PdfChangeClass Class { get; }
+        public string? FieldName { get; }
+        public AdCodicem.Pdf.Objects.PdfObjectId Id { get; }
+        public AdCodicem.Pdf.Documents.PdfObjectChangeKind Kind { get; }
+        public override string ToString() { }
+    }
+    public enum PdfObjectChangeKind
+    {
+        Added = 0,
+        Redefined = 1,
+        Freed = 2,
     }
     public enum PdfObjectStreamMode
     {
@@ -318,6 +360,13 @@ namespace AdCodicem.Pdf.Documents
         public int ObjectsWritten { get; }
         public string Version { get; }
     }
+    public sealed class PdfSignatureChanges
+    {
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfObjectChange> Changes { get; }
+        public AdCodicem.Pdf.Documents.PdfNotAnalyzedReason? NotAnalyzedReason { get; }
+        public AdCodicem.Pdf.Documents.PdfSignatureInfo Signature { get; }
+        public AdCodicem.Pdf.Documents.PdfChangeVerdict Verdict { get; }
+    }
     public enum PdfSignatureCoverage
     {
         WholeFile = 0,
@@ -347,6 +396,11 @@ namespace AdCodicem.Pdf.Documents
         Certification = 1,
         DocumentTimestamp = 2,
         UsageRights = 3,
+    }
+    public enum PdfSignaturePermissionKind
+    {
+        DocMdp = 0,
+        FieldLock = 1,
     }
     public sealed class PdfSignaturePermissions
     {
