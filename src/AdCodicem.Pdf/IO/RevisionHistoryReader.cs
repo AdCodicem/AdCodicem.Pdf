@@ -56,8 +56,12 @@ internal static class RevisionHistoryReader
     /// <summary>The white space and comments allowed between a <c>trailer</c> keyword and its dictionary, past the trailer's bound.</summary>
     private const int TrailerLead = 64;
 
-    /// <summary>The window an object's header is lexed in where a gap between two revisions starts: two numbers and a keyword.</summary>
-    private const int HeaderWindow = 64;
+    /// <summary>
+    /// How far a row may place an object from where its header starts and still name it: a writer's row a few bytes off — a
+    /// line end before the header, a byte or two past it —, as the reader finds an object near its entry. Two objects' headers
+    /// lie farther apart: the shortest object, <c>1 0 obj null endobj</c>, takes 19 bytes.
+    /// </summary>
+    private const int NearRow = 16;
 
     /// <summary>The most tokens read in a tail: the keywords and the offset a writer puts there, with room to spare.</summary>
     private const int TailTokens = 16;
@@ -135,7 +139,8 @@ internal static class RevisionHistoryReader
     /// comments: an update the chain skips — a later save whose <c>/Prev</c> names an older section than the one before it —,
     /// which belongs to no revision. Each gap is read once, up to its first such byte; the gaps are disjoint. A gap that starts
     /// where a section of the history does is no skipped update: Word writes the cross-reference stream a later revision's
-    /// <c>/XRefStm</c> names before the next revision's own objects.
+    /// <c>/XRefStm</c> names before the next revision's own objects; nor is one whose first byte a row of the history names.
+    /// Each section is read twice at most: once for the first byte its revision wrote, and once more for every gap together.
     /// </summary>
     private static void ReportUnattributed(PdfFileReader reader, PdfRevision[] revisions, bool reliable, List<PdfDiagnostic> reports)
     {
@@ -161,9 +166,11 @@ internal static class RevisionHistoryReader
             }
         }
 
-        var boundaries = new RevisionBoundaries(ends, reliable, markers, sections);
-        var definitions = new RevisionDefinitions(reader, boundaries);
+        var definitions = new RevisionDefinitions(reader, new RevisionBoundaries(ends, reliable, markers, sections));
+        List<(long Place, int Revision)>? candidates = null;
+        List<long>? firsts = null;
 
+        // Each revision's own sections give the first byte it wrote; the gap before it is read up to its first written byte.
         for (var i = 1; i < revisions.Length; i++)
         {
             if (revisions[i - 1].End is not { } end ||
@@ -172,62 +179,42 @@ internal static class RevisionHistoryReader
                 continue;
             }
 
-            var unattributed = FirstWritten(reader.Source, end, first);
+            var written = FirstWritten(reader.Source, end, first);
 
-            if (unattributed < first && !starts.Contains(unattributed) &&
-                !Indexed(reader, boundaries, revisions.Length, i, revisions[i - 1].MarkerEnd ?? end, unattributed))
+            if (written < first && !starts.Contains(written))
             {
-                reports.Add(new PdfDiagnostic(
-                    PdfDiagnosticSeverity.Warning,
-                    PdfDiagnosticCodes.RevisionUnattributedBytes,
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{CountText.Bytes(first - unattributed)} between the end of revision {i - 1} and the first byte revision {i} wrote belong to no revision: no section of the history indexes the first of them, as for an update the cross-reference chain skips."),
-                    unattributed));
-            }
-        }
-    }
-
-    /// <summary>
-    /// Tells whether an object's header stands at <paramref name="position"/> and revision <paramref name="revision"/> or a
-    /// later one places that object there — its row anywhere from <paramref name="from"/>, the end of the previous revision's
-    /// marker, up to the header, white space only between —: PDFMaker writes, before an update's own objects, an object
-    /// stream only the cross-reference stream a later revision's <c>/XRefStm</c> names indexes, and a writer's row may name
-    /// the line end before a header.
-    /// </summary>
-    private static bool Indexed(PdfFileReader reader, RevisionBoundaries boundaries, int count, int revision, long from, long position)
-    {
-        using var window = reader.Source.GetWindow(position, (int)Math.Min(HeaderWindow, reader.Source.Length - position));
-        var lexer = new PdfLexer(window.Memory.Span);
-        var number = lexer.Read();
-        var generation = lexer.Read();
-
-        if (number.Kind != PdfTokenKind.Integer || generation.Kind != PdfTokenKind.Integer || !lexer.Read().IsKeyword(ObjKeyword) ||
-            number.Integer is <= 0 or > int.MaxValue || generation.Integer is < 0 or > int.MaxValue)
-        {
-            return false;
-        }
-
-        var id = new PdfObjectId((int)number.Integer, (int)generation.Integer);
-        var definitions = new RevisionDefinitions(reader, boundaries);
-
-        for (var later = revision; later < count; later++)
-        {
-            definitions.Want(id, later);
-        }
-
-        definitions.Resolve();
-
-        for (var later = revision; later < count; later++)
-        {
-            if (definitions.TryGet(id, later, out var entry) && entry.Kind == XRefEntryKind.Regular &&
-                reader.PositionOf(entry) is var place && place >= from && place <= position)
-            {
-                return true;
+                (candidates ??= []).Add((written, i));
+                (firsts ??= []).Add(first);
             }
         }
 
-        return false;
+        if (candidates is null)
+        {
+            return;
+        }
+
+        // Every section from the oldest revision a candidate may be named by is read once more, for all of them together: a
+        // row of that revision or a later one a few bytes from a candidate names what starts there — PDFMaker writes, before an
+        // update's own objects, an object stream only the cross-reference stream a later revision's /XRefStm names indexes, and
+        // a writer's row may be a few bytes off.
+        var named = definitions.NamedNear(candidates, NearRow);
+
+        for (var c = 0; c < candidates.Count; c++)
+        {
+            if (named[c])
+            {
+                continue;
+            }
+
+            var (place, revision) = candidates[c];
+            reports.Add(new PdfDiagnostic(
+                PdfDiagnosticSeverity.Warning,
+                PdfDiagnosticCodes.RevisionUnattributedBytes,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{CountText.Bytes(firsts![c] - place)} between the end of revision {revision - 1} and the first byte revision {revision} wrote belong to no revision: no section of the history indexes the first of them, as for an update the cross-reference chain skips."),
+                place));
+        }
     }
 
     /// <summary>

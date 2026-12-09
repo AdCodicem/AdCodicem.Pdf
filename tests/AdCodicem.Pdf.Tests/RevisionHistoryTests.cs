@@ -752,6 +752,76 @@ public sealed class RevisionHistoryTests
     }
 
     [Theory]
+    [InlineData(-3)]
+    [InlineData(-2)]
+    [InlineData(-1)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void An_update_whose_first_row_is_a_few_bytes_off_leaves_no_byte_unattributed(int off)
+    {
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(new)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four + off)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Fact]
+    public void A_gap_only_a_later_revision_indexes_is_no_skipped_update()
+    {
+        // PDFMaker's layout: before the second save's own objects, an object only the third save's table names.
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var seven = file.Position;
+        file.Raw("7 0 obj\n(named later)\nendobj\n");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(second)\nendobj\n");
+        var second = file.Table($"/Size 8 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
+        file.Table($"/Size 8 /Root 1 0 R /Prev {second}", rows: [(7, seven)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(3);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Fact]
+    public void A_history_of_many_skipped_updates_reads_each_section_twice_at_most()
+    {
+        // 400 saves, each glued to a stale /Prev's gap: every gap is reported, and the sections are read twice at most each,
+        // never once a gap.
+        var file = new RevisionFile();
+        var previous = file.Table("/Size 4 /Root 1 0 R");
+        const int Saves = 400;
+
+        for (var save = 0; save < Saves; save++)
+        {
+            file.Raw($"{10 + save} 0 obj\n(orphan)\nendobj\n");
+            var own = file.Position;
+            file.Raw($"4 0 obj\n({save})\nendobj\n");
+            previous = file.Table($"/Size {11 + save} /Root 1 0 R /Prev {previous}", rows: [(4, own)]);
+        }
+
+        using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        source.Reset();
+
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(Saves + 1);
+        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Should().Be(Saves);
+        // A few kilobytes a revision — its trailer and tail read again, its section twice —, where reading every section once a
+        // gap would read about 8 MB.
+        source.BytesRead.Should().BeLessThan((Saves + 1) * 8_192L, "each section is read a bounded number of times, not once a gap");
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("\n\n% a comment between two saves\r\n  \0\n")]
     public void White_space_and_comments_between_two_revisions_are_no_skipped_update(string between)

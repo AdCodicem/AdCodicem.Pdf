@@ -162,6 +162,50 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         return sink.Place;
     }
 
+    /// <summary>
+    /// Tells, for each of <paramref name="places"/> — places in the file, ascending, each with the oldest revision whose rows
+    /// may name it —, whether an in-use row of that revision or a later one places an object within <paramref name="near"/>
+    /// bytes of it. Each section of those revisions is read once, every place judged against each row.
+    /// </summary>
+    public bool[] NamedNear(IReadOnlyList<(long Place, int Revision)> places, long near)
+    {
+        var named = new bool[places.Count];
+        var oldest = int.MaxValue;
+
+        foreach (var (_, revision) in places)
+        {
+            oldest = Math.Min(oldest, revision);
+        }
+
+        for (var revision = oldest; revision < revisions.Ends.Count; revision++)
+        {
+            var sink = new Nearness(reader, places, near, revision, named);
+            var until = revisions.Ends[revision] is >= 0 and var end ? end : long.MaxValue;
+
+            foreach (var section in revisions.SectionsOf(revision))
+            {
+                reader.Monitor.Check();
+
+                if (section.Kind == PdfXRefSectionKind.Missing)
+                {
+                    continue;
+                }
+
+                if (section.Kind != PdfXRefSectionKind.Stream)
+                {
+                    _ = ReadTable(section.Offset, sink, until);
+                }
+
+                if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream)
+                {
+                    _ = ReadStream(stream, sink);
+                }
+            }
+        }
+
+        return named;
+    }
+
     /// <summary>Reads one section for the objects asked for in <paramref name="revision"/> or later; the number it settles.</summary>
     private int ReadSection(PdfXRefSection section, int revision)
     {
@@ -530,6 +574,46 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         /// <summary>Takes the <paramref name="count"/> numbers from <paramref name="first"/> a section declares and whose rows its data lacks.</summary>
         public virtual void Lost(long first, long count)
         {
+        }
+    }
+
+    /// <summary>
+    /// Marks each of <paramref name="places"/> whose oldest revision is <paramref name="revision"/> or earlier that an in-use row
+    /// places an object within <paramref name="near"/> bytes of, in <paramref name="named"/>.
+    /// </summary>
+    private sealed class Nearness(PdfFileReader reader, IReadOnlyList<(long Place, int Revision)> places, long near, int revision, bool[] named) : RowSink
+    {
+        /// <inheritdoc/>
+        public override void Offer(int number, XRefEntry entry)
+        {
+            if (entry.Kind != XRefEntryKind.Regular)
+            {
+                return;
+            }
+
+            var position = reader.PositionOf(entry);
+            var low = 0;
+            var high = places.Count;
+
+            // The first place a row at position may be near: places ascend.
+            while (low < high)
+            {
+                var middle = low + ((high - low) / 2);
+
+                if (places[middle].Place < position - near)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+
+            for (var at = low; at < places.Count && places[at].Place <= position + near; at++)
+            {
+                named[at] |= places[at].Revision <= revision;
+            }
         }
     }
 
