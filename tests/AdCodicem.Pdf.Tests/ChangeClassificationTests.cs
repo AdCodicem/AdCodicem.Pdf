@@ -635,6 +635,32 @@ public sealed class ChangeClassificationTests
     }
 
     [Fact]
+    public void A_lock_shared_by_many_distinct_signatures_is_matched_once()
+    {
+        const int Fields = 2000;
+        var names = string.Join(' ', Enumerable.Range(0, Fields).Select(index => $"(f{index})"));
+        var fields = string.Join(' ', Enumerable.Range(0, Fields).Select(index => $"{200 + index} 0 R"));
+        var objects = new StringBuilder($"10: << /Type /SigFieldLock /Action /Include /Fields [{names} (Name)] >>\n");
+
+        for (var index = 0; index < Fields; index++)
+        {
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: << /FT /Sig /T (s{index}) /V {3000 + index} 0 R /Lock 10 0 R >>\n");
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{3000 + index}: << /Type /Sig /Contents <00> >>\n");
+        }
+
+        objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"1: {SignedHistory.Catalog(fields: $"[4 0 R 6 0 R {fields}]")}\n");
+        var bytes = SignedHistory.Update(SignedHistory.Signed(extraObjects: objects.ToString()), $"6: {SignedHistory.TextField("/V (x)")}");
+        using var document = PdfDocument.Open(bytes);
+        var signature = document.GetSignatures(cancellationToken: Token).Single(candidate => candidate.FieldName == "Signature1");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var changes = document.ClassifyChanges(signature, cancellationToken: Token);
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "the lock the signatures share is matched once");
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "the shared lock includes the field filled");
+    }
+
+    [Fact]
     public void A_lock_shared_by_many_fields_and_a_long_dotted_name_are_matched_in_linear_time()
     {
         const int Fields = 2000;
