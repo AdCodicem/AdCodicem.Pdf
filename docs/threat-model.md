@@ -566,6 +566,49 @@ a revision's tail.
 | Comparing two revisions: an object walked without end, a stream decoded past its bounds, every object of a document read | `PdfObjectComparer` walks two values with an explicit stack, which holds their entries level by level, nested no deeper than the parser allows (`MaxNestingDepth`); a stream's encoded bytes are read under `MaxStreamLength`, and decoded only where they differ under the same filters, under the document's guards, a decoding that reports anything, or data a guard cut, counting as different, the guard's report recorded in the document's diagnostics. `RevisionComparer` reads only the objects whose entries differ between the two views' indexes, the token checked before each | `RevisionCompareTests` | No |
 | A history taken for the file's own when the chain could not be followed | A loop, a missing section, a chain past `MaxXRefSectionCount` or an index rebuilt at opening marks it `IsReliable = false`; a missing section is listed as missing, never merged into the next | `RevisionHistoryTests` | No |
 
+## Signatures
+
+`PdfDocument.GetSignatures` (M04, slice 5) lists the signature dictionaries of the file and reads, of each, its byte
+range and where its `/Contents` lies: values a signer, or an attacker, wrote. It reads the file, the change set aside,
+under a token and a reporter (ADR 61), as one of the reader's walks; what it reads otherwise goes through the reader.
+
+- **The field tree is walked without recursion** (`SignatureFinder`): stacks of its own, `/FT` and `/V` handed down to
+  the kids — both inheritable ([#625]), a `/V` that reads as null being none —, each field and each array of kids entered
+  again only when the walk brings it an inherited `/Sig` or an inherited value it had neither of nor has of its own, so
+  that each is entered three times at most whatever cycles or shared kids the file holds — the corpus holds a widget that
+  is its own `/Parent`. An indirect node is known by its number before it is read; a direct one by its identity within the
+  object that holds it, forgotten once the walk moves on to another. A value written direct is taken at its own field and
+  handed down to no kid; an inherited value is a reference. `/Perms` is read first, so that each dictionary found is handed
+  to a sink at once and nothing found is kept: what the walk keeps by number is a field's `/FT` name, its `/T` string and
+  what a value is — at most once read for each, a value twice —, and a direct value is known by its identity in a weak
+  table, and a field's `/V` read only where it can matter — a signature field's, or one with kids. A field's qualified
+  name is a chain of links, made into a string each time `PdfSignatureInfo.FieldName` is asked, never kept; one whose
+  partial names and periods take more bytes than `MaxObjectLength` — fields sharing one long partial name — is reported under
+  `limit.object` as the signatures are listed and left out, weighed as each link is made, before anything is decoded, a
+  string several links share decoded once a name. The listing costs what the walk enters and the signatures found; a name
+  costs its own length when asked. Bounded by the fields the file holds, in reads as in entries. Known gap: a direct signature value met
+  again after the reader's cache let its object go is listed twice.
+- **A byte range is weighed against the file before it is used** (`SignatureCoverage`): read in one pass, as long as the
+  parser admitted it under `MaxObjectLength`, an array of direct integers or nothing — an indirect range, a reference, a
+  real or a name inside it are malformed or a placeholder, never followed —; each offset and length compared with the
+  file's length before it is added, so that no sum overflows; no value sizes an allocation, the only allocation the
+  array of integers the parser's count sizes, which the listing keeps. The bytes it reads are the at most two of a line
+  end before a revision's end.
+- **`/Contents` is located by lexing the dictionary's own bytes** (`SignatureBytes`), at the offset the index gives —
+  of the dictionary, or of the object a direct one is written in, the keys that lead to it followed (a field's `/V`; an
+  entry of `/Perms`, which LiveCycle writes direct) —, with the M01 lexer, in a window of 8 KB growing eightfold up to
+  `MaxObjectLength`, so that what is read stays within eight times the dictionary: only the dictionary's own keys are
+  read, nested values passed over by depth and strings by the lexer, names compared as the parser decodes them, so that a
+  `/Contents` nested in a `/Reference` or a `>>` inside a `/Reason` is not taken for the dictionary's — never a search for
+  a `<` near the gap, which a wrapped signature puts there. A token the window's edge reaches grows the window; `endobj`,
+  `obj`, `stream` or a section's keyword at any depth ends the search, so that a dictionary the parser closed at `endobj`
+  is never lexed past its object. A header that is not the object's, a key that is no name, a `/Contents` named twice or
+  that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
+  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
+  gap: a signature dictionary a later revision redefines is lexed where the newest index places it.
+- `SignatureTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
+  `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
+
 ## The validator
 
 `PdfValidator.Validate` reads a document the caller opened, under its `PdfReaderOptions`, through the reader, its guards
@@ -721,12 +764,8 @@ the packet edit found only `XmlException` ([#642]). A save as a target is [M23]'
   file cut before its catalog, which the reader opens all the same —, whose output no reader would open; an encrypted
   document (`PdfEncryptedException`); and a
   signed one unless the caller allows it (ADR 60, `SignatureFinder`, reading the file's form whatever the change set
-  holds — a signature being a value whose `/ByteRange` is integers, an even count of four or more ([#667]) —, which walks the field tree with stacks, entering each field and each array of kids twice at most — the corpus
-  holds a widget that is its own `/Parent` —, an indirect one known by its number before it is read, so that a field
-  named again and again past the reader's cache is read twice at most, a direct one by its identity within the object
-  that holds it, forgotten once the walk moves on to another, and each indirect leaf — a field's `/FT`, a signature value, its `/ByteRange`, the range's elements —
-  read once, what it gave kept by its number; bounded by the fields the file holds, in reads as in entries, and read
-  under the save's walk).
+  holds — a signature being a value whose `/ByteRange` is integers, an even count of four or more ([#667]) —, the walk
+  *Signatures* below describes, read under the save's walk).
 - **A PDF/A claim is read from an XMP packet without an XML parser** (`PdfAClaim`): the metadata stream is decoded under
   the document's limits — `MaxDecodedStreamLength` bounds the packet, and a limit reached under `ThrowOnLimit` reads as no
   claim rather than refusing the save —, then scanned as bytes for the prefixes bound to the PDF/A identification
@@ -955,7 +994,7 @@ before it writes code.
 | Surface | Opens in | Decided by | What the specifications decide, and what they leave open |
 |---|---|---|---|
 | XMP packets: M14's model | [M14] | ADR 34 | M03's parser and its settings (*Rewriting a document*: no document type, no resolver, iterative, the stream's guard) are the ones the model adopts; a save's PDF/A claim is scanned as bytes (M03 slice 4). |
-| Signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Byte ranges checked against the file before use, none sizing an allocation; iterative walks. The revision history and a revision's view are written (*Revisions*). |
+| Revisions; signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Iterative walks. The revision history and a revision's view are written (*Revisions*), signature coverage too (*Signatures*). |
 | Repair | [M05] | ADR 22 | Hostile documents end in a report or a typed exception within time and allocation budgets. No bounds table yet. |
 | Copying objects between documents, catalog structures, embedded files, portfolios | [M06], [M07] | ADR 17, 37 | Copies never follow `/Parent`, `/P` or outline links, with an explicit stack; attachments streamed under the source's guards. Open: how a file name from the PDF becomes an output path in the tool's `attachments … extract`, and the depth bound on nested portfolios, whose value is not given. |
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Container parsers in the core, bounded and fuzzed. Open: `PdfImagePageOptions` carries no limits record for a file read outside any document. |
@@ -1250,6 +1289,7 @@ before it writes code.
 [#548]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/548
 [#575]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/575
 [#613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/613
+[#625]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/625
 [#626]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/626
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#647]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/647
