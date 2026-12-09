@@ -379,11 +379,13 @@ internal sealed class ChangeRoles
         }
         else
         {
-            _parts.Push(new Pending(node.GetRaw(Value), ChangeRoleKind.FieldPart, index, number));
+            _parts.Push(new Pending(node.GetRaw(Value), ChangeRoleKind.FieldPart, index, number, number));
         }
 
-        _parts.Push(new Pending(node.GetRaw(Lock), ChangeRoleKind.FieldPart, index, number));
-        _parts.Push(new Pending(node.GetRaw(SeedValue), ChangeRoleKind.FieldPart, index, number));
+        // A value, a lock or seed values are known from what holds them, as appearances are, so that a part two fields share
+        // is known to both (#773).
+        _parts.Push(new Pending(node.GetRaw(Lock), ChangeRoleKind.FieldPart, index, number, number));
+        _parts.Push(new Pending(node.GetRaw(SeedValue), ChangeRoleKind.FieldPart, index, number, number));
     }
 
     private static void ReadSignatureValue(ChangeField field, PdfObject value)

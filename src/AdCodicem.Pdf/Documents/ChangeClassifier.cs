@@ -270,9 +270,14 @@ internal sealed class ChangeClassifier
             FieldNameLink? name = null;
             var locked = false;
 
-            if (classified.Field >= 0)
+            // A field object the classification gave no field — its role changed, it moved — is still that field in the newest
+            // form, named and locked as it is named there (#777).
+            var index = classified.Field >= 0 ? classified.Field
+                : _newerRoles.RoleOf(id.Number) is { Kind: ChangeRoleKind.Field, Field: >= 0 } field ? field.Field : -1;
+
+            if (index >= 0)
             {
-                (name, locked) = NameOf(_newerRoles, classified.Field, names, restrictions, bound);
+                (name, locked) = NameOf(_newerRoles, index, names, restrictions, bound);
             }
 
             // A lock names fields as the signed revision named them: a field it held under a locked name — or a part the walk
@@ -554,7 +559,8 @@ internal sealed class ChangeClassifier
         }
 
         if (role.Kind is ChangeRoleKind.Info or ChangeRoleKind.Metadata or
-                ChangeRoleKind.Annotation or ChangeRoleKind.Appearance or ChangeRoleKind.FormData or ChangeRoleKind.FormResources &&
+                ChangeRoleKind.Annotation or ChangeRoleKind.Appearance or ChangeRoleKind.FormData or ChangeRoleKind.FormResources or
+                ChangeRoleKind.FieldPart &&
             IsPageContentBefore(number, ref monitor))
         {
             return new Classified(PdfChangeClass.Other, role.Field);
@@ -580,6 +586,7 @@ internal sealed class ChangeClassifier
             ChangeRoleKind.FieldList => CompareFieldList(older, newer),
             ChangeRoleKind.Field => CompareField(older, newer, role.Field),
             ChangeRoleKind.Appearance => ClassOfAppearance(role.Field),
+            ChangeRoleKind.FieldPart => ClassOfFieldPart(role.Field),
             _ => new Classified(PdfChangeClass.Other, role.Field),
         };
     }
@@ -593,6 +600,16 @@ internal sealed class ChangeClassifier
 
         return _olderRoles.Fields[before.Field].Number == _newerRoles.Fields[now.Field].Number;
     }
+
+    /// <summary>
+    /// A part of a field rewritten in place — a font or a resource its appearance names, an indirect <c>/V</c> —, or of the
+    /// form's <c>/DR</c> or XFA: a fill (#772). A part of a signature field — its <c>/Lock</c>, its <c>/SV</c>, what its
+    /// appearance names — stays another change: no fill writes them, and a signature that adds its own appearance is new.
+    /// </summary>
+    private Classified ClassOfFieldPart(int index) =>
+        index < 0 || !_newerRoles.Fields[index].IsSignature
+            ? new Classified(PdfChangeClass.FormFill, index)
+            : new Classified(PdfChangeClass.Other, index);
 
     /// <summary>A field's appearance drawn again: a fill, or the appearance a signature field takes as it is signed.</summary>
     private Classified ClassOfAppearance(int index)

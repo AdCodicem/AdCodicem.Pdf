@@ -1726,6 +1726,90 @@ public sealed class ChangeClassificationTests
         reports.Count(item => item == lastBeforeJudging).Should().Be(2);
     }
 
+    [Theory]
+    [InlineData("indirect value", PdfChangeVerdict.AllowedChanges)]
+    [InlineData("font its appearance names", PdfChangeVerdict.AllowedChanges)]
+    [InlineData("signature field's lock", PdfChangeVerdict.ForbiddenChanges)]
+    public void A_fields_part_rewritten_in_place_is_a_fill_under_a_certification_that_allows_filling(string part, PdfChangeVerdict verdict)
+    {
+        // Certification P=2. Text field 6 holds an indirect /V, 20, and an appearance, 21, naming font 22; signature field 4
+        // locks through an indirect /Lock, 23. A fill may rewrite the value or the font in place; nothing fills a lock (#772).
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"""
+                4: << /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R /V 5 0 R /Lock 23 0 R >>
+                6: {SignedHistory.TextField("/V 20 0 R /AP << /N 21 0 R >>")}
+                20: (Ada)
+                21: {SignedHistory.Stream("BT /F1 10 Tf ET", Form + " /Resources << /Font << /F1 22 0 R >> >>")}
+                22: << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+                23: << /Type /SigFieldLock /Action /Include /Fields [(Other)] >>
+                """);
+        var objects = part switch
+        {
+            "indirect value" => "20: (Grace)",
+            "font its appearance names" => "22: << /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
+            _ => "23: << /Type /SigFieldLock /Action /Include /Fields [(Elsewhere)] >>",
+        };
+
+        var changes = Classify(SignedHistory.Update(signed, objects));
+
+        changes.Verdict.Should().Be(verdict, Describe(changes));
+    }
+
+    [Theory]
+    [InlineData("value both fields name")]
+    [InlineData("form a locked value draws")]
+    public void A_part_a_locked_fields_value_shares_with_another_field_is_the_locks(string shape)
+    {
+        // A, locked, and B, met first, share value 20; or A's value, stream 20, names form 13 that B's appearance draws (#773).
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
+        var shared = shape == "value both fields name";
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(A)]",
+            extraObjects: shared
+                ? $"""
+                    1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 10 0 R 11 0 R]")}
+                    10: << /FT /Tx /T (A) /Type /Annot /Subtype /Widget /Rect [10 70 200 90] /P 3 0 R /V 20 0 R >>
+                    11: << /FT /Tx /T (B) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /V 20 0 R >>
+                    20: (Shared)
+                    """
+                : $"""
+                    1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 10 0 R 11 0 R]")}
+                    10: << /FT /Tx /T (A) /Type /Annot /Subtype /Widget /Rect [10 70 200 90] /P 3 0 R /V 20 0 R >>
+                    11: << /FT /Tx /T (B) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /AP << /N 24 0 R >> >>
+                    13: {SignedHistory.Stream("0 0 10 10 re f", Form)}
+                    20: {SignedHistory.Stream("rich", "/Ref 13 0 R")}
+                    24: {SignedHistory.Stream("q /X Do Q", Form + " /Resources << /XObject << /X 13 0 R >> >>")}
+                    """);
+        var objects = shared ? "20: (Changed)" : $"13: {SignedHistory.Stream("0 0 1 rg", Form)}";
+
+        var changes = Classify(SignedHistory.Update(signed, objects));
+
+        changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Fact]
+    public void A_field_moved_under_a_locked_name_is_the_locks_on_itself()
+    {
+        // Lock Group.Name; Name, field 6, moves under the existing Group, field 11: the moved field is named Group.Name in
+        // the newest form, and its change is the lock's, as a rename into the name would be (#777).
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Group.Name)]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 11 0 R]")}
+                11: << /T (Group) /Kids [] >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"""
+            1: {SignedHistory.Catalog(fields: "[4 0 R 11 0 R]")}
+            6: {SignedHistory.TextField("/Parent 11 0 R")}
+            11: << /T (Group) /Kids [6 0 R] >>
+            """));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 6 && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock && change.FieldName == "Group.Name", Describe(changes));
+    }
+
     /// <summary>A checkbox named <paramref name="name"/> at height <paramref name="y"/>, its <c>/Yes</c> appearance stream 12.</summary>
     private static string Checkbox(string name, int y) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<< /FT /Btn /T ({name}) /Type /Annot /Subtype /Widget /Rect [10 {y} 20 {y + 10}] /P 3 0 R /AS /Off /AP << /N << /Yes 12 0 R >> >> >>");

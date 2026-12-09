@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: field parts, shared values and moved fields under a lock ([#772], [#773], [#777])
+
+- **[#772]**: a field's part rewritten in place — an indirect `/V`, a font or resource its appearance names, the form's
+  `/DR` — was `Other`, so a fill that rewrote one broke a DocMDP 2 certification. `ClassOfFieldPart` makes it a fill; a
+  signature field's parts (`/Lock`, `/SV`) stay `Other`, and page content still wins.
+- **[#773]**: a field's `/V`, `/Lock` and `/SV` now keep their container as appearances do, so the locked parts walk of
+  [#771] follows a value two fields share, or a form a locked value names that another field draws.
+- **[#777]**: a field object the classification gave no field index — moved, or put to a new use — is named and locked by
+  its index in the newest form: a field moved under a locked name breaks the lock on itself.
+- Tests: the value, the font and a signature field's lock rewritten under P=2; a value both fields name and a form a
+  locked value draws; a field moved under `Group` locked as `Group.Name`.
+
 ## 2026-12-09 — M04: a lock reaches an appearance its field shares ([#767])
 
 - Found by the review of [#765] (round 3): the change walk entered each object once, crediting it to the first field that
@@ -4344,3 +4356,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
 [#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
+[#771]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/771
+[#772]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/772
+[#773]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/773
+[#777]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/777
