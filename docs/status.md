@@ -1032,9 +1032,7 @@ metadata change through a certification), [#759] (a field lock lost when the loc
 [#760] (`Compare` and an early-indexed added object, the 1,024-byte tail window a valid file exceeds, a skipped update
 unreported) and [#761] (the acceptance proofs behind ticked exit criteria). #757, #758 and #759 share
 `ChangeClassifier.cs`. Once they are paid, M04 closes: its exit criteria checked again, the roadmap and `features.json`
-set to done and available. [#759] is paid on `claude/m04-signatures`: a lock names fields as the signed revision
-named them, so renaming, moving or removing a locked field, or a field above it, is the lock's, and a placeholder
-declares nothing in force.
+set to done and available. [#759] is paid ([#765]); [#767], an appearance two fields share credited to the first alone, is paid on `claude/m04-signatures`: the walk keeps every container an appearance part is reached through, and a change that a locked field's appearance reaches through them is the lock's. [#760] (R-13, R-14, R-16) is done in its pull request: `Compare` judges an added object by where the reader finds its header, the older revision's bytes ending at its marker; a revision's tail is read through any white space and comments, the tails together bounded by the file's length, NUL padding after the last marker the revision's; bytes between two revisions that no section of the history indexes are reported as `revision.unattributed-bytes`.
 
 [#761] is done in its pull request: the revision copies and comparisons take every committed document but the one
 whose password nobody recorded, an encrypted copy opened with its recorded password, and assert how many they judged
@@ -1999,6 +1997,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#740]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/740
 [#741]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/741
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
+[#739]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/739
+[#748]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/748
 [#757]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/757
 [#758]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/758
 [#759]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/759
@@ -2008,3 +2008,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
 [#739]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/739
 [#748]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/748
+[#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
+[#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767

@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Documents;
 /// The history is read from the cross-reference chain the document was opened through: from the section <c>startxref</c>
 /// names, through each <c>/Prev</c>. What the chain leaves out — an update <c>startxref</c> does not reach, junk after the
 /// last <c>%%EOF</c> — is not a revision: what lies past the newest revision's end is counted in <see cref="TrailingBytes"/>,
-/// and an update between two revisions the chain skips belongs to none.
+/// and an update between two revisions the chain skips belongs to none, reported
+/// (<see cref="Diagnostics.PdfDiagnosticCodes.RevisionUnattributedBytes"/>).
 /// </remarks>
 public sealed class PdfRevisionHistory
 {

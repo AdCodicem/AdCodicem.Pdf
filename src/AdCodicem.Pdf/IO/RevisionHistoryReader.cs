@@ -24,9 +24,10 @@ namespace AdCodicem.Pdf.IO;
 /// A revision ends past the <c>%%EOF</c> that follows its last-written section — the one that lies farthest in the file —,
 /// found by reading from that section's end: past a table's trailer dictionary, read again with the lexer so that what its
 /// strings hold is never taken for a marker; past a stream's data, as the chain read it. Between the two, only white space,
-/// comments, the <c>endstream</c>, <c>endobj</c> and <c>startxref</c> keywords and integers may stand, in
-/// <see cref="TailWindow"/> bytes: anything else, or nothing found, leaves the end unknown, reported. Nothing is searched
-/// for by keyword elsewhere in the file: node-signpdf's <c>/Reason</c> holds <c>trailer</c>.
+/// comments, the <c>endstream</c>, <c>endobj</c> and <c>startxref</c> keywords and integers may stand — any amount of white
+/// space and comments, which ISO 32000 allows wherever white space is, read a window of <see cref="TailWindow"/> bytes at a
+/// time —: anything else, or nothing found, leaves the end unknown, reported. Nothing is searched for by keyword elsewhere
+/// in the file: node-signpdf's <c>/Reason</c> holds <c>trailer</c>.
 /// </para>
 /// <para>
 /// Each read is a window the chain's records place; the number of revisions is bounded as the sections are, by
@@ -36,10 +37,17 @@ namespace AdCodicem.Pdf.IO;
 internal static class RevisionHistoryReader
 {
     /// <summary>
-    /// The bytes read past a section's end for the <c>%%EOF</c> that ends its revision. A writer puts a few dozen there —
-    /// <c>endstream</c>, <c>endobj</c>, <c>startxref</c>, an offset of at most 20 digits, line ends —: 1,024 leaves room for
-    /// comments and padding, and what lies past it is no revision end the specification describes.
+    /// The window a section's tail is read in, a window at a time until the <c>%%EOF</c> that ends its revision. A writer
+    /// puts a few dozen bytes there — <c>endstream</c>, <c>endobj</c>, <c>startxref</c>, an offset, line ends —, but white
+    /// space and comments may run on past any window: the read goes on past them, a token a window's edge cuts read again
+    /// from its start in the next.
     /// </summary>
+    /// <remarks>
+    /// What the tails read in all is bounded by the file's length, not by a window: a revision's tail lies between its last
+    /// section and its marker, before the next revision's first byte, so a valid file's tails are disjoint and read the file
+    /// once at most. Only a file whose chain names sections inside another's tail reads more, and its last tails are left
+    /// with no end (invariant 12: no valid file reaches the bound).
+    /// </remarks>
     internal const int TailWindow = 1024;
 
     /// <summary>The first window a table's trailer is read again in, doubled while the dictionary runs past it.</summary>
@@ -47,6 +55,14 @@ internal static class RevisionHistoryReader
 
     /// <summary>The white space and comments allowed between a <c>trailer</c> keyword and its dictionary, past the trailer's bound.</summary>
     private const int TrailerLead = 64;
+
+    /// <summary>
+    /// How far a row may place an object from where its header starts and still name it, past it or before the gap's start:
+    /// a writer's row a byte or two off, into the marker before it or past the header's first digits, as the reader finds an
+    /// object near its entry. Two objects' headers lie farther apart: the shortest object, <c>9 0 obj()endobj</c>, takes 15
+    /// bytes. A row farther past the header, which the reader still relocates, leaves the gap reported.
+    /// </summary>
+    private const int NearRow = 8;
 
     /// <summary>The most tokens read in a tail: the keywords and the offset a writer puts there, with room to spare.</summary>
     private const int TailTokens = 16;
@@ -71,13 +87,14 @@ internal static class RevisionHistoryReader
         monitor.Start(PdfProgressStage.Enumerating, -1);
         var sections = 0L;
         var revisions = new PdfRevision[groups.Count];
+        var tailBudget = reader.Source.Length;
 
         for (var index = 0; index < groups.Count; index++)
         {
             var group = groups[index];
             monitor.Advance(sections);
             sections += group.Sections.Count;
-            var end = FindEnd(reader, group.Last, out var startXRef, out var markerEnd, out var searchedFrom);
+            var end = FindEnd(reader, group.Last, ref tailBudget, out var startXRef, out var markerEnd, out var searchedFrom);
 
             if (end is null && searchedFrom >= 0)
             {
@@ -95,6 +112,12 @@ internal static class RevisionHistoryReader
         }
 
         monitor.End(sections);
+
+        if (structure.ChainRead)
+        {
+            ReportUnattributed(reader, revisions, reliable, reports);
+        }
+
         var trailing = 0L;
 
         if (revisions.Length > 0 && revisions[^1].End is { } last && last < reader.Source.Length)
@@ -110,6 +133,149 @@ internal static class RevisionHistoryReader
         }
 
         return new PdfRevisionHistory(Array.AsReadOnly(revisions), reliable, trailing);
+    }
+
+    /// <summary>
+    /// Reports the bytes between a revision's end and the first byte the next one wrote that are neither white space nor
+    /// comments: an update the chain skips — a later save whose <c>/Prev</c> names an older section than the one before it —,
+    /// which belongs to no revision. Each gap is read once, up to its first such byte, the gaps together at most the file's
+    /// length: a valid file's are disjoint (invariant 12: none reaches the bound). A gap that starts
+    /// where a section of the history does is no skipped update: Word writes the cross-reference stream a later revision's
+    /// <c>/XRefStm</c> names before the next revision's own objects; nor is one whose first byte a row of the history names.
+    /// Each section is read twice at most: once for the first byte its revision wrote, where its revision's bytes hold it, and
+    /// once more for every gap together, under the newest revision that names it.
+    /// </summary>
+    private static void ReportUnattributed(PdfFileReader reader, PdfRevision[] revisions, bool reliable, List<PdfDiagnostic> reports)
+    {
+        var ends = new long[revisions.Length];
+        var markers = new long[revisions.Length];
+        var sections = new IReadOnlyList<PdfXRefSection>[revisions.Length];
+        var starts = new HashSet<long>(SeededComparer.Instance);
+
+        for (var i = 0; i < revisions.Length; i++)
+        {
+            ends[i] = revisions[i].End ?? -1;
+            markers[i] = revisions[i].MarkerEnd ?? -1;
+            sections[i] = revisions[i].Sections;
+
+            foreach (var section in revisions[i].Sections)
+            {
+                starts.Add(section.Offset);
+
+                if (section.StreamOffset is { } stream)
+                {
+                    starts.Add(stream);
+                }
+            }
+        }
+
+        var definitions = new RevisionDefinitions(reader, new RevisionBoundaries(ends, reliable, markers, sections));
+        List<(long Place, long Start, int Revision)>? candidates = null;
+        List<long>? firsts = null;
+
+        // Each revision's own sections give the first byte it wrote; the gap before it is read up to its first written byte.
+        // The gaps together are read up to the file's length: a valid file's are disjoint, and only revisions whose ends run
+        // out of file order, a /Prev naming a section past the newer one, make them overlap.
+        var gapBudget = reader.Source.Length;
+
+        for (var i = 1; i < revisions.Length; i++)
+        {
+            if (revisions[i - 1].End is not { } end ||
+                definitions.FirstPlacedFrom(i, end, revisions[i].End ?? reader.Source.Length) is not (> 0 and var first) || first <= end)
+            {
+                continue;
+            }
+
+            var written = FirstWritten(reader.Source, end, first, ref gapBudget);
+
+            if (written < first && !starts.Contains(written))
+            {
+                // A row may name any byte of the white space before the header, the previous revision's after its marker included.
+                (candidates ??= []).Add((written, revisions[i - 1].MarkerEnd ?? end, i));
+                (firsts ??= []).Add(first);
+            }
+        }
+
+        if (candidates is null)
+        {
+            return;
+        }
+
+        // Every section from the oldest revision a candidate may be named by is read once more, for all of them together: a
+        // row of that revision or a later one in the gap up to a candidate, or a few bytes off it, names what starts there —
+        // PDFMaker writes, before an update's own objects, an object stream only the cross-reference stream a later revision's
+        // /XRefStm names indexes, and a writer's row may name the white space before a header, or be a byte or two off.
+        var named = definitions.NamedNear(candidates, NearRow);
+
+        for (var c = 0; c < candidates.Count; c++)
+        {
+            if (named[c])
+            {
+                continue;
+            }
+
+            var (place, _, revision) = candidates[c];
+            reports.Add(new PdfDiagnostic(
+                PdfDiagnosticSeverity.Warning,
+                PdfDiagnosticCodes.RevisionUnattributedBytes,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{CountText.Bytes(firsts![c] - place)} between the end of revision {revision - 1} and the first byte revision {revision} wrote belong to no revision: no section of the history indexes the first of them, as for an update the cross-reference chain skips."),
+                place));
+        }
+    }
+
+    /// <summary>
+    /// Gives the first byte from <paramref name="from"/> that is neither white space nor in a comment, read a window at a time
+    /// up to <paramref name="limit"/>; <paramref name="limit"/> where there is none, or where <paramref name="budget"/> — what
+    /// the gaps may still read, less what this one read — is spent first, so that nothing is reported.
+    /// </summary>
+    internal static long FirstWritten(PdfFileSource source, long from, long limit, ref long budget)
+    {
+        var bound = from + Math.Min(Math.Max(budget, 0), limit - from);
+        var found = Scan(source, from, bound);
+        budget -= Math.Min(found, bound) - from;
+        return found < bound ? found : limit;
+    }
+
+    /// <summary>Gives the first byte from <paramref name="from"/> up to <paramref name="limit"/> that is neither white space nor in a comment; <paramref name="limit"/> where there is none.</summary>
+    private static long Scan(PdfFileSource source, long from, long limit)
+    {
+        var position = from;
+        var inComment = false;
+
+        while (position < limit)
+        {
+            using var window = source.GetWindow(position, (int)Math.Min(TailWindow, limit - position));
+            var span = window.Memory.Span;
+
+            if (span.Length == 0)
+            {
+                break;
+            }
+
+            for (var at = 0; at < span.Length; at++)
+            {
+                var current = span[at];
+
+                if (inComment)
+                {
+                    inComment = current is not ((byte)'\r' or (byte)'\n');
+                }
+                else if (current == (byte)'%')
+                {
+                    inComment = true;
+                }
+                else if (!PdfCharacters.IsWhitespace(current))
+                {
+                    return position + at;
+                }
+            }
+
+            position += span.Length;
+        }
+
+        return limit;
     }
 
     /// <summary>
@@ -242,10 +408,11 @@ internal static class RevisionHistoryReader
     /// </summary>
     /// <param name="reader">The reader.</param>
     /// <param name="last">The section that lies farthest in the file; null when every section of the revision is missing.</param>
+    /// <param name="budget">What the tails may still read, in bytes, less what this one read (<see cref="TailWindow"/>).</param>
     /// <param name="startXRef">The offset the <c>startxref</c> before the marker gives; null when none was read.</param>
     /// <param name="markerEnd">Where the marker itself ends, or the next save starts; null with the end.</param>
     /// <param name="searchedFrom">Where the search started, in the file; −1 when there was nothing to search from.</param>
-    private static long? FindEnd(PdfFileReader reader, XRefSectionRecord? last, out long? startXRef, out long? markerEnd, out long searchedFrom)
+    private static long? FindEnd(PdfFileReader reader, XRefSectionRecord? last, ref long budget, out long? startXRef, out long? markerEnd, out long searchedFrom)
     {
         startXRef = null;
         markerEnd = null;
@@ -266,7 +433,7 @@ internal static class RevisionHistoryReader
 
             searchedFrom = last.TrailerPosition;
             var past = PastTrailer(reader, last.TrailerPosition);
-            return past < 0 ? null : FindMarker(reader, past, out startXRef, out markerEnd);
+            return past < 0 ? null : FindMarker(reader, past, ref budget, out startXRef, out markerEnd);
         }
 
         if (last.DataEnd < 0)
@@ -277,7 +444,7 @@ internal static class RevisionHistoryReader
         }
 
         searchedFrom = last.DataEnd;
-        return FindMarker(reader, last.DataEnd, out startXRef, out markerEnd);
+        return FindMarker(reader, last.DataEnd, ref budget, out startXRef, out markerEnd);
     }
 
     /// <summary>
@@ -371,119 +538,212 @@ internal static class RevisionHistoryReader
     }
 
     /// <summary>
-    /// Looks, in the <see cref="TailWindow"/> bytes from <paramref name="from"/>, for the <c>%%EOF</c> marker that ends a
-    /// revision, past nothing but white space, comments, the keywords a section's tail holds and integers, and gives where the
-    /// revision ends: past the marker and the white space after it, within the window; null when none is there.
+    /// Looks, from <paramref name="from"/>, for the <c>%%EOF</c> marker that ends a revision, past nothing but white space,
+    /// comments, the keywords a section's tail holds and integers, and gives where the revision ends: past the marker and the
+    /// white space after it; null when none is there, or when <paramref name="budget"/> is spent first.
     /// </summary>
-    private static long? FindMarker(PdfFileReader reader, long from, out long? startXRef, out long? markerEnd)
+    internal static long? FindMarker(PdfFileReader reader, long from, ref long budget, out long? startXRef, out long? markerEnd)
+    {
+        var limit = from + Math.Min(budget, Math.Max(reader.Source.Length - from, 0));
+        var end = ReadTail(reader.Source, from, limit, out startXRef, out markerEnd, out var reached);
+        budget -= reached - from;
+        return end;
+    }
+
+    /// <summary>
+    /// Reads a tail from <paramref name="from"/> up to <paramref name="limit"/>, a window at a time, as
+    /// <see cref="FindMarker"/> says, and gives in <paramref name="reached"/> how far it read.
+    /// </summary>
+    private static long? ReadTail(PdfFileSource source, long from, long limit, out long? startXRef, out long? markerEnd, out long reached)
     {
         startXRef = null;
         markerEnd = null;
-        var source = reader.Source;
-        // The window holds a marker and its line end that start at its last byte.
-        var asked = (int)Math.Min(TailWindow + EofMarker.Length + 2, source.Length - from);
-
-        if (asked <= 0)
-        {
-            return null;
-        }
-
-        using var window = source.GetWindow(from, asked);
-        var span = window.Memory.Span;
-        var position = 0;
+        var length = source.Length;
+        var position = from;
         var tokens = 0;
         var afterStartXRef = false;
+        var inComment = false;
         long? written = null;
 
-        while (position < Math.Min(span.Length, TailWindow) && tokens <= TailTokens)
+        while (position < limit && tokens <= TailTokens)
         {
-            var current = span[position];
+            using var window = source.GetWindow(position, (int)Math.Min(TailWindow, length - position));
+            var span = window.Memory.Span;
+            var endsFile = position + span.Length >= length;
+            var at = 0;
+            var readAgain = false;
 
-            if (PdfCharacters.IsWhitespace(current))
+            while (at < span.Length && position + at < limit && tokens <= TailTokens)
             {
-                position++;
-                continue;
-            }
+                var current = span[at];
 
-            if (current == (byte)'%')
-            {
-                if (span[position..].StartsWith(EofMarker))
+                if (inComment)
                 {
-                    // The white space after the marker — its line end, and whatever blank lines or spaces a writer left —
-                    // is the revision's: a signature may cover it or stop at the marker, and both cover the revision.
-                    var end = position + EofMarker.Length;
-                    markerEnd = from + end;
+                    // A comment runs to the end of its line, whatever window holds it.
+                    inComment = current is not ((byte)'\r' or (byte)'\n');
+                    at++;
+                    continue;
+                }
 
-                    while (end < span.Length && PdfCharacters.IsWhitespace(span[end]))
+                if (PdfCharacters.IsWhitespace(current))
+                {
+                    at++;
+                    continue;
+                }
+
+                if (current == (byte)'%')
+                {
+                    if (span.Length - at < EofMarker.Length && !endsFile)
                     {
-                        end++;
+                        // A marker the window's edge may cut: read again from its first byte.
+                        readAgain = true;
+                        break;
                     }
 
-                    startXRef = written;
-                    return from + end;
+                    if (span[at..].StartsWith(EofMarker))
+                    {
+                        // The white space after the marker — its line end, and whatever blank lines, spaces or NUL padding a
+                        // writer left — is the revision's: a signature may cover it or stop at the marker, and both cover
+                        // the revision.
+                        markerEnd = position + at + EofMarker.Length;
+                        startXRef = written;
+                        reached = PastWhitespace(source, markerEnd.Value, limit);
+                        return reached;
+                    }
+
+                    inComment = true;
+                    at++;
+                    continue;
                 }
 
-                while (position < span.Length && span[position] is not ((byte)'\r' or (byte)'\n'))
+                var lexer = new PdfLexer(span, at);
+                var token = lexer.Read();
+                var header = token.Kind == PdfTokenKind.Integer && !afterStartXRef ? StartsHeader(ref lexer, span.Length, endsFile) : Header.No;
+
+                if ((token.End >= span.Length || header == Header.Cut) && !endsFile)
                 {
-                    position++;
+                    // A token the window's edge may cut, or a header it may cut: read again from its start in the next window.
+                    // One a whole window holds no end of is no token a tail holds.
+                    readAgain = true;
+                    break;
                 }
 
-                continue;
+                tokens++;
+
+                // Another save's first bytes — a section's xref keyword, an object's header — end the revision where they start,
+                // no marker between: Word writes an update's table, then an empty one that names it, the marker after the second
+                // alone; and a section the chain leaves out follows the newest revision's own as bytes past its end.
+                if (token.IsKeyword(XRefKeyword) || header == Header.Yes)
+                {
+                    startXRef = written;
+                    markerEnd = position + token.Start;
+                    reached = markerEnd.Value;
+                    return markerEnd;
+                }
+
+                if (afterStartXRef && token.Kind is PdfTokenKind.Integer or PdfTokenKind.Real)
+                {
+                    // An offset no long holds lexes as a real: it names nothing, but still stands where an offset does.
+                    written = token.Kind == PdfTokenKind.Integer ? token.Integer : null;
+                }
+                else if (token.Kind != PdfTokenKind.Keyword ||
+                    !(token.Text.SequenceEqual(StartXRefKeyword) || token.Text.SequenceEqual(EndStreamKeyword) || token.Text.SequenceEqual(EndObjKeyword)))
+                {
+                    reached = position + token.End;
+                    return null;
+                }
+
+                afterStartXRef = token.Kind == PdfTokenKind.Keyword && token.Text.SequenceEqual(StartXRefKeyword);
+                at = token.End;
             }
 
-            var lexer = new PdfLexer(span, position);
-            var token = lexer.Read();
-            tokens++;
-
-            if (token.End >= span.Length && from + span.Length < source.Length)
+            if (readAgain && at == 0)
             {
-                // A token the window cuts: whatever it is, the marker is not within the window.
+                reached = position + span.Length;
                 return null;
             }
 
-            // Another save's first bytes — a section's xref keyword, an object's header — end the revision where they start,
-            // no marker between: Word writes an update's table, then an empty one that names it, the marker after the second
-            // alone; and a section the chain leaves out follows the newest revision's own as bytes past its end.
-            if (token.IsKeyword(XRefKeyword) || (token.Kind == PdfTokenKind.Integer && !afterStartXRef && StartsHeader(ref lexer, span.Length, from + span.Length >= source.Length)))
+            if (span.Length == 0)
             {
-                startXRef = written;
-                markerEnd = from + token.Start;
-                return from + token.Start;
+                break;
             }
 
-            if (afterStartXRef && token.Kind is PdfTokenKind.Integer or PdfTokenKind.Real)
-            {
-                // An offset no long holds lexes as a real: it names nothing, but still stands where an offset does.
-                written = token.Kind == PdfTokenKind.Integer ? token.Integer : null;
-            }
-            else if (token.Kind != PdfTokenKind.Keyword ||
-                !(token.Text.SequenceEqual(StartXRefKeyword) || token.Text.SequenceEqual(EndStreamKeyword) || token.Text.SequenceEqual(EndObjKeyword)))
-            {
-                return null;
-            }
-
-            afterStartXRef = token.Kind == PdfTokenKind.Keyword && token.Text.SequenceEqual(StartXRefKeyword);
-            position = token.End;
+            position += at;
         }
 
+        reached = Math.Min(position, limit);
         return null;
     }
 
-    /// <summary>Tells whether the integer just read starts an object's header: a generation and the <c>obj</c> keyword follow.</summary>
+    /// <summary>Gives where the white space from <paramref name="from"/> ends, read a window at a time up to <paramref name="limit"/>.</summary>
+    private static long PastWhitespace(PdfFileSource source, long from, long limit)
+    {
+        var position = from;
+
+        while (position < limit)
+        {
+            using var window = source.GetWindow(position, (int)Math.Min(TailWindow, limit - position));
+            var span = window.Memory.Span;
+            var at = 0;
+
+            while (at < span.Length && PdfCharacters.IsWhitespace(span[at]))
+            {
+                at++;
+            }
+
+            position += at;
+
+            if (at < span.Length || span.Length == 0)
+            {
+                break;
+            }
+        }
+
+        return position;
+    }
+
+    /// <summary>
+    /// Tells whether the integer just read starts an object's header — a generation and the <c>obj</c> keyword follow —, or
+    /// whether the window's edge may cut what follows it.
+    /// </summary>
     /// <param name="lexer">The lexer, past the integer.</param>
-    /// <param name="length">The window's length: a keyword that reaches it may be cut — <c>objX</c> read as <c>obj</c>.</param>
+    /// <param name="length">The window's length: a token that reaches it may be cut — <c>objX</c> read as <c>obj</c>.</param>
     /// <param name="endsFile">Whether the window ends the file, where nothing is cut.</param>
-    private static bool StartsHeader(ref PdfLexer lexer, int length, bool endsFile)
+    private static Header StartsHeader(ref PdfLexer lexer, int length, bool endsFile)
     {
         var generation = lexer.Read();
 
+        if (generation.End >= length && !endsFile)
+        {
+            return Header.Cut;
+        }
+
         if (generation.Kind != PdfTokenKind.Integer)
         {
-            return false;
+            return Header.No;
         }
 
         var keyword = lexer.Read();
-        return keyword.IsKeyword(ObjKeyword) && (keyword.End < length || endsFile);
+
+        if (keyword.End >= length && !endsFile)
+        {
+            return Header.Cut;
+        }
+
+        return keyword.IsKeyword(ObjKeyword) ? Header.Yes : Header.No;
+    }
+
+    /// <summary>What follows an integer in a tail: an object's header, none, or what the window's edge may cut.</summary>
+    private enum Header
+    {
+        /// <summary>No header: something else follows the integer.</summary>
+        No,
+
+        /// <summary>A generation and the <c>obj</c> keyword follow the integer.</summary>
+        Yes,
+
+        /// <summary>The window ends before what follows the integer is read whole.</summary>
+        Cut,
     }
 
     /// <summary>The sections of one revision, as they are grouped.</summary>

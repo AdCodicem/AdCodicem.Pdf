@@ -26,6 +26,43 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   (the write guard's two classifications cut apart) and [#776] (a lock's prefixes hashed whole). Mutation (ADR 53): 21
   mutants, 17 killed — four by test rows added for them —, 4 rejected by the compiler.
 
+## 2026-12-09 — M04: a lock reaches an appearance its field shares ([#767])
+
+- Found by the review of [#765] (round 3): the change walk entered each object once, crediting it to the first field that
+  reached it, so an appearance stream a locked checkbox shared with an unlocked one met first could be rewritten as a fill
+  of the unlocked one, `AllowedChanges`.
+- `ChangeRoles` now keeps, for every reference an appearance or a part of one is reached through, its container
+  (`ContainersOf`): the first reach and the later ones, as many as the references read. `ChangeClassifier.LockedParts`
+  walks those containers up from the changed objects to the fields their appearances serve, makes the names of those
+  fields alone, and walks back down from the locked ones, each object once each way; a change it reaches is the lock's.
+- Review round 1: the first design re-walked a shared part for each field and, past a bound, counted every appearance as
+  shared — six checkboxes sharing streams reached it, and any fill under any lock became forbidden; its re-walk was
+  quadratic on a hostile file. Both blockers went with the redesign, which also catches a part an annotation reaches first.
+- Tests: the shared stream and a form it draws, under a lock on either field or on neither; a part five fields share,
+  under a lock on one of them or on an unrelated field; a form a stamp reaches first.
+
+## 2026-12-09 — M04 review finding: revisions' ends, gaps and early rows ([#760])
+
+- **R-13, an added object a row places a few bytes early.** `RevisionComparer.Compare` took an object whose row pointed
+  just before the older revision's end for Word's layout and left it out of `Added`. The object is now read before it is
+  judged, its entry giving where the reader found its header, and the older revision's bytes end at its `%%EOF` marker,
+  not past the white space after it, which the reader reads through to a header. Rows 1 to 3 bytes early or late leave
+  the object added.
+- **R-14, the 1,024-byte tail.** `TailWindow` was an internal constant a valid file exceeds: ISO 32000 allows comments
+  wherever white space is. A tail is now read a window at a time through any white space and comments, a token or a
+  marker a window's edge parts read again in the next; the white space after the marker, NUL padding included, is the
+  revision's. The only bound is internal: the tails together read at most the file's length, which a valid file's
+  disjoint tails cannot exceed (invariant 12). No `PdfReaderLimits` property and no `limit.*` code.
+- **R-16, a skipped update.** A later save whose `/Prev` names an older section leaves the update between in no revision.
+  Each revision's own sections are read again for the first byte it wrote (`RevisionDefinitions.FirstPlacedFrom`), and
+  the gap before it up to its first written byte; one no section of the history indexes is reported as the new
+  `revision.unattributed-bytes`, a Warning, `IsReliable` unchanged since each end stands. The first cut flagged 18 gaps in
+  the corpus, all false: PDFMaker writes an object stream only a later revision's `/XRefStm` indexes before an update's
+  own objects, and Ghostscript's row names the line end before a header; both are now told apart, and the corpus reports
+  none.
+- **Decided by the maintainer** (2026-12-09): the new diagnostic code rather than `IsReliable = false`; R-13 and R-14 with
+  no API change. Recorded in M04's decisions.
+
 ## 2026-12-09 — M04 review: the guard's names and the metadata a version raise hid ([#757], [#758])
 
 - [#757]: the guard's refusal and `write.signature-invalidated` quoted a signature's field name, a string of the file of
@@ -4324,6 +4361,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
+[#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
 [#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
 [#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776

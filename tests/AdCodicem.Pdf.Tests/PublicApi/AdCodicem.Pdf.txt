@@ -44,6 +44,7 @@ namespace AdCodicem.Pdf.Diagnostics
         public const string ObjectStreamUnreadable = "object-stream.unreadable";
         public const string RevisionEndNotFound = "revision.end-not-found";
         public const string RevisionTrailingBytes = "revision.trailing-bytes";
+        public const string RevisionUnattributedBytes = "revision.unattributed-bytes";
         public const string StreamKeywordWhiteSpace = "stream.keyword-whitespace";
         public const string StreamLengthInvalid = "stream.length-invalid";
         public const string StreamSelfReference = "stream.self-reference";
