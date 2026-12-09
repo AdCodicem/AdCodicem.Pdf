@@ -10,6 +10,11 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
     readable PATH      whether qpdf can open PATH at all, and what it said if not
     describe PATH      the header version, the extension level and the XMP packet's properties
     object PATH N G    object N G's value, in qpdf's JSON (version 2), dereferenced one level
+    revision PATH [PASSWORD]
+                       a revision's copy opened on its own: its pages, the object numbers its index holds, what qpdf
+                       repaired
+    differences A B [PASSWORD]
+                       the objects two revisions' copies differ by, both opened with the password
     rewrite SRC DST    qpdf's own full rewrite of SRC into DST, objects renumbered and streams copied as stored: a writer
                        we did not write, whose output the isomorphism must accept where qpdf changes nothing
 """
@@ -35,7 +40,7 @@ def is_null(value):
     return value is None or value._type_code == pikepdf.ObjectType.null
 
 
-def open_saying(path):
+def open_saying(path, password=""):
     """Opens a document, with what qpdf printed on standard error while it opened it.
 
     qpdf says some things about a file through its warnings, which get_warnings() returns, and some on standard error
@@ -46,7 +51,7 @@ def open_saying(path):
         saved = os.dup(2)
         os.dup2(captured.fileno(), 2)
         try:
-            pdf = pikepdf.open(path)
+            pdf = pikepdf.open(path, password=password)
         finally:
             os.dup2(saved, 2)
             os.close(saved)
@@ -217,9 +222,10 @@ def rewrite(source, destination):
     return {"written": destination}
 
 
-def revision(path):
-    """A revision's copy as qpdf opens it on its own: its pages, the numbers its index holds in use, what qpdf repaired."""
-    pdf, said = open_saying(path)
+def revision(path, password=""):
+    """A revision's copy as qpdf opens it on its own, with its password: its pages, the numbers its index holds in use, what
+    qpdf repaired."""
+    pdf, said = open_saying(path, password)
     with pdf:
         numbers = sorted(
             {number for (number, _), entry in pdf.get_xref_table().items() if entry.type in (1, 2) and number > 0}
@@ -257,15 +263,15 @@ def _same(older, newer):
     return _value(older) == _value(newer)
 
 
-def differences(older_path, newer_path):
+def differences(older_path, newer_path, password=""):
     """The objects two revisions' copies differ by: added or changed in the newer, freed from the older.
 
     Containers — object streams, cross-reference streams — are compared by what they hold. An object the newer copy
     indexes inside the older copy's bytes, which the older copy alone does not index — Word's layout, its stream named only
     by the next revision's /XRefStm — makes the older copy no faithful reading of its revision: it is counted in `hidden`.
     """
-    older, said_older = open_saying(older_path)
-    newer, said_newer = open_saying(newer_path)
+    older, said_older = open_saying(older_path, password)
+    newer, said_newer = open_saying(newer_path, password)
     with older, newer:
         older_table = {number: (key, entry) for key, entry in older.get_xref_table().items()
                        for number in [key[0]] if entry.type in (1, 2) and number > 0}
@@ -307,9 +313,9 @@ def main(arguments):
     elif command == "object":
         answer = object_value(arguments[1], int(arguments[2]), int(arguments[3]))
     elif command == "differences":
-        answer = differences(arguments[1], arguments[2])
+        answer = differences(arguments[1], arguments[2], arguments[3] if len(arguments) > 3 else "")
     elif command == "revision":
-        answer = revision(arguments[1])
+        answer = revision(arguments[1], arguments[2] if len(arguments) > 2 else "")
     elif command == "rewrite":
         answer = rewrite(arguments[1], arguments[2])
     else:
