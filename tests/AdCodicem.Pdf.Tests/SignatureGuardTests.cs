@@ -34,7 +34,7 @@ public sealed class SignatureGuardTests
 
         refusal.FieldName.Should().Be("Signature1");
         refusal.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
-        refusal.Message.Should().Contain("DocMDP permission of the signature field \"Signature1\"").And.Contain("Metadata").And.Contain("AllowInvalidatingSignatures");
+        refusal.Message.Should().Contain("DocMDP permission of the signature dictionary 5 0 R").And.Contain("Metadata").And.Contain("AllowInvalidatingSignatures");
         output.Length.Should().Be(0, "the guard refuses before the update writes a byte");
     }
 
@@ -48,7 +48,7 @@ public sealed class SignatureGuardTests
         var result = document.Save(output, Insisting);
 
         result.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
-            .Which.Message.Should().Contain("DocMDP permission of the signature field \"Signature1\"").And.Contain("as PdfSaveOptions.AllowInvalidatingSignatures allowed");
+            .Which.Message.Should().Contain("DocMDP permission of the signature dictionary 5 0 R").And.Contain("as PdfSaveOptions.AllowInvalidatingSignatures allowed");
         using var written = PdfDocument.Open(output.ToArray());
         var signature = written.GetSignatures().Should().ContainSingle().Which;
         written.ClassifyChanges(signature).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "what the guard refused, the classification of the file written forbids");
@@ -104,7 +104,7 @@ public sealed class SignatureGuardTests
 
         refusal.Permission.Should().Be(PdfSignaturePermissionKind.FieldLock);
         refusal.FieldName.Should().Be("Signature1");
-        refusal.Message.Should().Contain("field lock").And.Contain("to the field \"Name\"");
+        refusal.Message.Should().Contain("field lock").And.Contain("object 6 0 R defined again, a change of class FormFill to a form field");
     }
 
     [Fact]
@@ -254,10 +254,11 @@ public sealed class SignatureGuardTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void An_update_with_no_edit_reads_no_signature(bool refusedEdit)
+    public void An_update_with_no_edit_and_no_version_asked_reads_no_signature(bool refusedEdit)
     {
         // An edit refused once the change set exists leaves it empty: AddObject's scan of the numbers the file names meets an
-        // array nested past the depth allowed, and the document throws on a limit.
+        // array nested past the depth allowed, and the document throws on a limit. The update copies the file, writing no
+        // revision, so nothing is judged; one that raises the version is (#758, CorpusSignatureTests).
         using var document = PdfDocument.Open(
             SignedHistory.Signed(docMdp: "1", extraObjects: "10: [[[[[[20 0 R]]]]]]"),
             new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 } });
@@ -270,9 +271,25 @@ public sealed class SignatureGuardTests
 
         var reports = new ProgressRecorder();
 
-        _ = document.Save(new MemoryStream(), Update, reports);
+        var result = document.Save(new MemoryStream(), Update, reports);
 
-        reports.Reports.Should().NotContain(report => report.Stage == PdfProgressStage.Enumerating, "an empty change set is judged without reading anything");
+        reports.Reports.Should().NotContain(report => report.Stage == PdfProgressStage.Enumerating, "nothing is judged");
+        result.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+    }
+
+    [Fact]
+    public void An_update_with_no_edit_under_the_files_own_version_copies_the_file_and_refuses_nothing()
+    {
+        // A version asked that the file already declares writes no revision: the signatures are listed, since only the save
+        // resolves the version, and the file is copied as it is (#758).
+        var signed = SignedHistory.Signed(docMdp: "1");
+        using var document = PdfDocument.Open(signed);
+        using var output = new MemoryStream();
+
+        var result = document.Save(output, Update with { Version = PdfOutputVersion.Pdf17 });
+
+        output.ToArray().Should().Equal(signed);
+        result.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
     }
 
     [Fact]

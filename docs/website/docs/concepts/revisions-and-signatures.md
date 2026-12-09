@@ -212,7 +212,9 @@ an update may have rewritten: the certification its catalog's `/Perms /DocMDP` n
   the form breaks it too.
 - A placeholder, a signature never made, declares nothing in force: neither its certification level nor its lock.
 - *Metadata* is allowed beside another change made after the same signature — the revisions after it are judged
-  together —, since writers touch `/Info` and the XMP with every save; alone, it breaks a certification.
+  together —, since writers touch `/Info` and the XMP with every save; alone, it breaks a certification. A catalog's
+  `/Version` or `/Extensions` raised does not count as that other change; beside a forbidden change, the forbidden change
+  is the one that breaks the permission, and a metadata change beside it breaks nothing more.
 - An approval signature with neither a certification before it nor a lock allows every change, as the specification
   says. Each *other* change after it is still listed: content a viewer shows and no signature covers.
 

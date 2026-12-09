@@ -265,6 +265,72 @@ public sealed class ChangeClassificationTests
         changes.Changes.Should().ContainSingle().Which.Class.Should().Be(PdfChangeClass.Metadata);
     }
 
+    [Theory]
+    [InlineData("1")]
+    [InlineData("2")]
+    public void A_forbidden_change_beside_a_metadata_change_is_what_breaks_a_certification(string docMdp)
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed(docMdp), $"""
+            7: {SignedHistory.Stream("BT (Forged) Tj ET")}
+            9: << /Producer (Edited) >>
+            """);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        changes.Changes.Single(change => change.Id.Number == 7).BrokenPermission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+        changes.Changes.Single(change => change.Id.Number == 9).Should().BeEquivalentTo(
+            new { Class = PdfChangeClass.Metadata, BrokenPermission = (PdfSignaturePermissionKind?)null });
+    }
+
+    [Theory]
+    [InlineData("/Version /2.0")]
+    [InlineData("/Extensions << /ESIC << /BaseVersion /1.7 /ExtensionLevel 1 >> >>")]
+    [InlineData("/Version /2.0 /Extensions << /ESIC << /BaseVersion /1.7 /ExtensionLevel 1 >> >>")]
+    public void A_version_raised_in_the_catalog_does_not_accompany_a_metadata_change(string raised)
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("2"), $"""
+            1: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> " + raised)}
+            9: << /Producer (Edited) >>
+            """);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 1).Should().Be(PdfChangeClass.SecurityStore);
+        changes.Changes.Single(change => change.Id.Number == 9).BrokenPermission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+    }
+
+    [Fact]
+    public void A_security_store_written_in_the_catalog_beside_a_version_accompanies_a_metadata_change()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"""
+            1: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> /Version /2.0 /DSS << /Certs [] >>")}
+            9: << /Producer (Edited) >>
+            """);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 1).Should().Be(PdfChangeClass.SecurityStore);
+        ClassOf(changes, 9).Should().Be(PdfChangeClass.Metadata);
+    }
+
+    [Fact]
+    public void A_catalog_written_again_unchanged_does_not_accompany_a_metadata_change()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("2"), $"""
+            1: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> ")}
+            9: << /Producer (Edited) >>
+            """);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 1).Should().Be(PdfChangeClass.Unchanged);
+        changes.Changes.Single(change => change.Id.Number == 9).BrokenPermission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+    }
+
     [Fact]
     public void A_new_metadata_stream_and_information_dictionary_are_metadata()
     {
