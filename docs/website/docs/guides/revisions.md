@@ -98,16 +98,16 @@ foreach (var signature in document.GetSignatures())
 }
 ```
 
-`Coverage` is `WholeFile` when the signature covers everything but its own `/Contents`, and `WholeRevision` when later
-revisions follow, which it does not cover — see what they changed below. `Partial`, `Malformed` and `Placeholder` are a
-signature that does not cover what a reader shows, does not follow the specification, or was never made; `Undecidable`
-one whose revision cannot be placed. `ByteRange` gives the range's first 64 integers as written and `ByteRangeCount` how
-many it writes; `Contents` is where the signature value lies in the file, null when it could not be located.
+Expect `WholeFile` for the last signature of a file nobody touched since, and `WholeRevision` for one that later
+revisions or bytes follow — see what they changed below; anything else covers less than a reader shows, and
+[`PdfSignatureCoverage`](../reference/api/AdCodicem.Pdf.Documents.PdfSignatureCoverage.md) says why. `ByteRange` gives the
+range's first 64 integers as written and `ByteRangeCount` how many it writes; `Contents` is where the signature value
+lies in the file, null when it could not be located.
 
 What each signature allows after it is in `Permissions`:
 
 ```csharp
-var permissions = signature.Permissions;
+var permissions = document.GetSignatures()[0].Permissions;
 
 if (permissions.DocMdp is { } level)
 {
@@ -121,14 +121,14 @@ if (permissions.FieldLock is { } locked)
 }
 ```
 
-The list is kept for the next call; the first call reports its progress under `PdfProgressStage.Enumerating` and takes a
-cancellation token. Nothing here is cryptographic: a covered signature may still be invalid.
+The list is kept for the next call. `GetSignatures` takes a progress reporter and a cancellation token: the first call
+reports under `PdfProgressStage.Enumerating`. Nothing here is cryptographic: a covered signature may still be invalid.
 
 ## See what changed after a signature
 
 ```csharp
-var signature = document.GetSignatures()[0];
-var changes = document.ClassifyChanges(signature);
+var signed = document.GetSignatures()[0];
+var changes = document.ClassifyChanges(signed);
 
 Console.WriteLine(changes.Verdict); // Intact, AllowedChanges, ForbiddenChanges or NotAnalyzed
 

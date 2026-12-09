@@ -21,7 +21,8 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// Enumerating opens the document and reads its history, the history being kept once read: the difference from opening alone
 /// is what enumerating costs. Opening a revision reads its own index and catalog, nothing past its end. Comparing opens both
 /// revisions as views and reads only the objects whose entries differ. Classifying opens the document, lists its signatures
-/// and classifies the changes after each — EU DSS's 25, compared each with the newest revision —, on a fresh document each
+/// and classifies the changes after each — EU DSS's 25 and the United States Code's one, each compared with the newest
+/// revision —, on a fresh document each
 /// time, since a classification once made is kept: the difference from opening alone is what listing and classifying cost.
 /// The journal holds no signature, and measures the listing alone.
 /// </para>

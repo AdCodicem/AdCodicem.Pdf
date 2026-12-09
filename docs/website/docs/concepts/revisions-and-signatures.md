@@ -116,9 +116,10 @@ that a later update brings back by pointing at its old bytes. The full rules are
 
 A signature does not sign a document: it signs bytes. Its dictionary's `/ByteRange` lists pairs of an offset and a
 length, and everything they name is digested; the one gap between them holds the signature's own `/Contents`, the
-signature value, which cannot sign itself. `GetSignatures` lists every signature dictionary the document holds — each
+signature value, which cannot sign itself. `GetSignatures` lists the signatures a reader checks — each
 signature field's value, `/V` and `/FT` inherited through the field tree as the specification allows, and the
-certification and usage rights `/Perms` names — and says, for each, which bytes it covers. It says what is covered,
+certification and usage rights `/Perms` names; a signature dictionary reached any other way signs nothing a reader
+checks — and says, for each, which bytes it covers. It says what is covered,
 never whether the signature is valid: that is cryptography, which the core does not do.
 
 ### The byte range, read as hostile
@@ -141,16 +142,18 @@ and `Revision` which revision it closes:
 | Coverage | What it means |
 |---|---|
 | *whole file* | The covered bytes end at the last revision's end, and nothing follows. |
-| *whole revision* | They end at an earlier revision's end: later revisions, or bytes past the last one, follow, and the signature covers none of them. |
+| *whole revision* | They end at a revision's end, and later revisions, or bytes past the last one, follow: the signature covers none of them. |
 | *partial* | They end anywhere else, or leave out bytes other than the signature's own `/Contents`: bytes a reader shows that the signature does not cover. |
-| *malformed* | The range or its gap is not what the specification requires, or the dictionary cannot exclude its own `/Contents` — in an object stream, or written direct where no object of the file leads to it. |
+| *malformed* | The range or its gap is not what the specification requires, or the dictionary cannot exclude its own `/Contents` — in an object stream, written direct where no object of the file leads to it, or where a key that leads to it is written twice. |
 | *placeholder* | The signature was never made: names or zeros in the range, or a `/Contents` of zeros, the room a tool reserves before it signs. |
 | *not applicable* | A usage-rights signature of PDF 1.5 with no byte range at all. |
 | *undecidable* | The covered bytes cannot be placed: the history is not reliable, a revision's end is unknown, or the dictionary is longer than the reader reads of one object. |
 
-A *whole revision* coverage is not a warning in itself: a document signed twice has its first signature cover the first
-revision, and archiving adds a security store and a document time stamp after the last. What those later revisions
-changed is the question the next section answers.
+The reference, [`PdfSignatureCoverage`](../reference/api/AdCodicem.Pdf.Documents.PdfSignatureCoverage.md), gives each
+case in full. A *whole revision* coverage is not a warning in itself: in a document signed twice, the first signature
+covers the revision it closes and the second the one after, and archiving adds a security store and a document time
+stamp after the last. What those later revisions changed is the question
+[the changes after them](#signatures-and-the-changes-after-them) answers.
 
 ### What each signature says may change
 
@@ -158,8 +161,8 @@ A signature also declares what may change after it, read as the file declares it
 [`Permissions`](../reference/api/AdCodicem.Pdf.Documents.PdfSignaturePermissions.md):
 
 - a certification's access permission, `/P` 1, 2 or 3, from the DocMDP transform of the signature `/Perms /DocMDP`
-  names — 2 when absent, and 1, the most restrictive, when it is anything else: rejecting by default is the only safe
-  reading;
+  names, read as [`PdfSignaturePermissions`](../reference/api/AdCodicem.Pdf.Documents.PdfSignaturePermissions.md) says —
+  what cannot be read is the most restrictive, since rejecting by default is the only safe reading;
 - the fields a signature locks, declared in two places — the field's `/Lock` and the signature's `/FieldMDP` transform —,
   each kept as read, with their union in force and a flag where the two disagree;
 - the usage rights a `/UR3` or `/UR` signature grants, kept as written for the forms milestone to read;
@@ -226,25 +229,25 @@ nothing to compare the later ones with.
 
 ## What the library does not claim
 
-- **Covered is not valid.** Every name in the API says *covers*. Whether a signature value was made by the key it names,
+- **Covered is not valid.** The API says what a signature *covers*, never that it is valid. Whether a signature value was made by the key it names,
   over the bytes it covers, with a certificate anyone trusts, is cryptography and trust, which the core leaves to the
   signing package.
-- **A change is classified, not rendered.** A form field whose appearance hides signed text is a fill of that field,
-  named; whether it overlaps anything is for a rendering to see.
-- **An encrypted document is not classified.** Its revisions and coverage are computed without the key; what changed is
-  not guessed from ciphertext.
+- **A change is classified, not rendered**, and an encrypted document's changes are not classified at all: see
+  [the attacks it reports](#attacks-it-reports-and-the-ones-only-a-rendering-sees) and
+  [when nothing is classified](#when-nothing-is-classified).
 - **A signature dictionary a later revision redefines** is located where the newest revision places it, so the gap its
   range leaves no longer holds its `/Contents` and the coverage reads *malformed*. ISO 32000 discourages the shape, and
   no known writer produces it ([#713](https://github.com/AdCodicem/AdCodicem.Pdf/issues/713)).
-- **What the findings and the writer do with this** is described elsewhere: the `signature.*` validation rules in
-  [Validation](validation.md), and the refusal of a save that would break a signature in [Writing](writing.md).
+- **No finding and no refusal comes from it yet.** Validation rules for signatures, and the refusal of an incremental
+  save that would break one, are later work of this milestone; [Writing](writing.md) describes the refusal of a full
+  rewrite of a signed document, which exists.
 
 ## What it costs
 
 Enumerating reads a few kilobytes at each revision's last section: on EU DSS's sheet of 50 revisions, it adds about
 a quarter to what opening the document costs. Opening a revision reads its own index and catalog. Comparing reads the
 objects whose entries differ. Listing the signatures walks the field tree once and lexes each dictionary in a window of
-a few kilobytes. Classifying the changes after a signature compares its signed revision with the newest, as comparing
+8 KB, grown eightfold while the dictionary runs past it — 64 KB for a common CAdES signature value. Classifying the changes after a signature compares its signed revision with the newest, as comparing
 does, then walks the newest revision's form, annotations, security store and metadata once. `RevisionBenchmarks`
 measures enumerating, opening, comparing and classifying, and the figures the milestone's budgets hold are in the
 [project status](/project/status).
