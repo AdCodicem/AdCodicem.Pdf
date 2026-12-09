@@ -614,8 +614,9 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   once and compares names by that string's identity, a text hashed once where it is written, so that reading stays linear in the
   file's bytes however its objects are shared. The union of two locks, and whether they disagree, are computed once a
   pair of locks, keeping no copy of a lock the union equals, nor the room a list grew into; what the unions of a listing read, and keep, is bounded by
-  `MaxObjectLength`, a name each unit, reported under `limit.object` past it, the pairs united from then on taken as
-  locking all fields. A value that cannot be read — a `P` out of
+  `MaxObjectLength` bytes, 8 a name — the reference a union keeps —, reported under `limit.object` past it, the pairs united from then on taken as
+  locking all fields. Every `/FieldMDP` transform a signature writes, and the `/Lock` of every field that reaches it,
+  enter those unions, a field's lock added once to each signature it reaches. A value that cannot be read — a `P` out of
   range or of another type, an action that is no `/All`, `/Include` or `/Exclude`, a `/Fields` that is no array, an
   `/Include` name that is no string, a transform's parameters that are no dictionary, a certification with no DocMDP
   transform — is read as the most restrictive; a null `P` is an absent one. Nothing is verified: a legacy object digest's method is

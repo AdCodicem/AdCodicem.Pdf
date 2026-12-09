@@ -16,8 +16,8 @@ namespace AdCodicem.Pdf.Documents;
 /// it pointing at the same string, and an element told from those before it by that string's identity, never by hashing
 /// its text again: every name of a listing comes from one table, so that the sets the unions build compare names by
 /// identity. The union of two locks is computed once a pair of locks, and keeps no copy of either lock it equals; what the
-/// unions of a listing read in all is bounded by <see cref="PdfReaderLimits.MaxObjectLength"/>, a name each unit, reported
-/// under <c>limit.object</c> past it, every pair of locks with names united from then on taken as locking all. The reading
+/// unions of a listing read in all is bounded by <see cref="PdfReaderLimits.MaxObjectLength"/> bytes, a name weighing the
+/// reference a union keeps of it, reported under <c>limit.object</c> past it, every pair of locks with names united from then on taken as locking all. The reading
 /// is linear in the file's bytes; the unions, in that bound.
 /// </remarks>
 /// <param name="encrypted">Whether the document is encrypted, its text strings ciphertext.</param>
@@ -43,6 +43,9 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
     /// <summary>The access permission a certification grants when its transform writes none (ISO 32000-2, Table 257).</summary>
     private const int DefaultDocMdp = 2;
+
+    /// <summary>What a name a union reads or keeps weighs against the unions' bound, in bytes: a reference to its text.</summary>
+    private const int NameWeight = 8;
 
     /// <summary>The most restrictive access permission, which a value that cannot be read is taken as.</summary>
     private const int MostRestrictive = 1;
@@ -87,7 +90,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     public PdfSignaturePermissions Read(FoundSignature signature, PdfDictionary dictionary, long position)
     {
         var written = dictionary.GetRaw(Reference);
-        var references = ReadReferences(written);
+        var references = ReadReferences(written, signature, position);
 
         // What the cache keeps of an entry is where it is, never its dictionary: the few signatures /Perms names — three at
         // most — read theirs again from the array, a second read of one array and one entry each.
@@ -130,6 +133,37 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         return new PdfSignaturePermissions(level, fieldLock, referenceLock, union, disagrees, rights, references.Digest);
     }
 
+    /// <summary>
+    /// Adds to <paramref name="current"/>, the permissions of a signature the walk handed at one field, the <c>/Lock</c> of
+    /// another field that reaches it (<paramref name="written"/>): <see cref="PdfSignaturePermissions.Lock"/> becomes the
+    /// union of both, and what is in force follows.
+    /// </summary>
+    /// <param name="current">The permissions read so far.</param>
+    /// <param name="written">The other field's <c>/Lock</c>, as written.</param>
+    /// <param name="signature">What the walk found of the signature, for a report of the unions' bound.</param>
+    /// <param name="position">Where the signature is, for the same report.</param>
+    public PdfSignaturePermissions AddLock(PdfSignaturePermissions current, PdfObject written, FoundSignature signature, long position)
+    {
+        if (DeclaresNone(written))
+        {
+            return current;
+        }
+
+        var added = ReadLock(written, written: true);
+        var fieldLock = current.Lock is null ? added : UnionOf(current.Lock, added, signature, position).Union;
+
+        if (ReferenceEquals(fieldLock, current.Lock))
+        {
+            return current;
+        }
+
+        var (union, disagrees) = current.ReferenceLock is null
+            ? (fieldLock, false)
+            : UnionOf(fieldLock, current.ReferenceLock, signature, position);
+        return new PdfSignaturePermissions(
+            current.DocMdp, fieldLock, current.ReferenceLock, union, disagrees, current.UsageRights, current.LegacyDigestMethod);
+    }
+
     /// <summary>Whether a <c>/Lock</c> reads as null, which declares none; an indirect one resolved once a listing.</summary>
     private bool DeclaresNone(PdfObject value)
     {
@@ -163,7 +197,8 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             return known;
         }
 
-        var cost = (long)first.Fields.Count + second.Fields.Count;
+        // A name a union reads may be one it keeps, a reference each: the bound weighs those references.
+        var cost = ((long)first.Fields.Count + second.Fields.Count) * NameWeight;
         var budget = _unionBudget ?? guard.Bound(PdfLimit.Object);
 
         if (cost > 0 && cost > budget)
@@ -173,7 +208,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
                 guard.Reach(
                     PdfLimit.Object,
                     null,
-                    string.Create(CultureInfo.InvariantCulture, $"The field locks of {signature.Describe()} and the signatures before it name more fields in all than the {guard.Bound(PdfLimit.Object)} one object may hold: every pair of locks united from here on is taken as locking every field."),
+                    string.Create(CultureInfo.InvariantCulture, $"The field locks of {signature.Describe()} and the signatures before it name more fields in all than the {guard.Bound(PdfLimit.Object)} bytes one object may take hold, at {NameWeight} bytes a name: every pair of locks united from here on is taken as locking every field."),
                     position);
             }
 
@@ -188,26 +223,26 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     }
 
     /// <summary>
-    /// The first <c>/Reference</c> entry of each transform — the <c>/FieldMDP</c> one as the lock it declares — and the first
-    /// digest method, an indirect array read once.
+    /// The first <c>/Reference</c> entry of each transform but <c>/FieldMDP</c>, whose entries are read as the union of the
+    /// locks they declare, and the first digest method; an indirect array read once.
     /// </summary>
-    private References ReadReferences(PdfObject? value)
+    private References ReadReferences(PdfObject? value, FoundSignature signature, long position)
     {
         if (value is not PdfReference shared)
         {
-            return Scan(value.AsArray());
+            return Scan(value.AsArray(), signature, position);
         }
 
         if (!_references.TryGetValue(shared.Id, out var read))
         {
-            read = Scan(value.AsArray());
+            read = Scan(value.AsArray(), signature, position);
             _references.Add(shared.Id, read);
         }
 
         return read;
     }
 
-    private References Scan(PdfArray? references)
+    private References Scan(PdfArray? references, FoundSignature signature, long position)
     {
         var docMdpAt = -1;
         var usageRightsAt = -1;
@@ -222,9 +257,11 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             usageRightsAt = usageRightsAt < 0 && kind == EntryKind.UsageRights ? i : usageRightsAt;
             legacyUsageRightsAt = legacyUsageRightsAt < 0 && kind == EntryKind.LegacyUsageRights ? i : legacyUsageRightsAt;
 
-            if (fieldMdp is null && kind == EntryKind.FieldMdp)
+            // ISO 32000-2 bounds a signature to one DocMDP transform, not to one FieldMDP: every one it writes locks.
+            if (kind == EntryKind.FieldMdp)
             {
-                fieldMdp = TransformLock(references[i]);
+                var declared = TransformLock(references[i]);
+                fieldMdp = fieldMdp is null ? declared : UnionOf(fieldMdp, declared, signature, position).Union;
             }
 
             digest ??= method;

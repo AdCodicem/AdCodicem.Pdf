@@ -371,8 +371,8 @@ public sealed class SignaturePermissionTests
     [InlineData(6, true)]
     public void What_the_unions_of_a_listing_read_is_bounded_by_what_one_object_may_hold(int signatures, bool reached)
     {
-        // Five unions of 400 names reach a bound of 2,000 that every object of the file keeps within.
-        using var document = PdfDocument.Open(Unions(signatures), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2_000 } });
+        // Five unions of 400 names, 8 bytes a name, reach a bound of 16,000 bytes that every object of the file keeps within.
+        using var document = PdfDocument.Open(Unions(signatures), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16_000 } });
         var last = document.GetSignatures()[^1].Permissions;
 
         if (reached)
@@ -408,10 +408,62 @@ public sealed class SignaturePermissionTests
     }
 
     [Fact]
-    public void Only_the_first_fieldmdp_transform_is_read()
+    public void Every_fieldmdp_transform_locks_and_their_union_is_the_references_lock()
     {
         Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(a)] >> >> << /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(b)] >> >>]")
-            .ReferenceLock!.Fields.Should().Equal("a");
+            .ReferenceLock!.Fields.Should().Equal("a", "b");
+        Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(a)] >> >> << /TransformMethod /FieldMDP /TransformParams << /Action /All >> >>]")
+            .ReferenceLock!.Action.Should().Be(PdfFieldLockAction.All);
+    }
+
+    [Fact]
+    public void A_lock_written_on_a_kid_that_inherits_the_signature_still_locks()
+    {
+        // The parent writes /FT /Sig and /V; its terminal kid writes the lock (#725).
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (P) /V 5 0 R /Kids [6 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(6, "<< /Parent 4 0 R /T (K) /Lock << /Action /Include /Fields [(a)] >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        permissions.Lock!.Fields.Should().Equal("a");
+        permissions.FieldLock!.Fields.Should().Equal("a");
+    }
+
+    [Fact]
+    public void Fields_that_name_one_signature_lock_what_all_their_locks_lock()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R 22 0 R 23 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(a)] >> >>] >>")
+            .WithObject(20, "<< /FT /Sig /T (f0) /V 5 0 R >>")
+            .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields [(b)] >> >>")
+            .WithObject(22, "<< /FT /Sig /T (f2) /V 5 0 R /Lock 30 0 R >>")
+            .WithObject(23, "<< /FT /Sig /T (f3) /V 5 0 R /Lock null >>")
+            .WithObject(30, "<< /Action /Include /Fields [(c) (b)] >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        permissions.Lock!.Fields.Should().BeEquivalentTo(["b", "c"]);
+        permissions.FieldLock!.Fields.Should().BeEquivalentTo(["a", "b", "c"]);
+        permissions.LockDisagrees.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_lock_reached_again_through_a_node_the_walk_enters_again_is_added_once()
+    {
+        // Kid 6 is listed twice under the parent, which writes the value: its lock reaches the signature twice.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (P) /V 5 0 R /Kids [6 0 R 6 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(6, "<< /Parent 4 0 R /T (K) /Lock 30 0 R >>")
+            .WithObject(30, "<< /Action /Include /Fields [(a)] >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.Permissions.Lock!.Fields.Should().Equal("a");
     }
 
     [Fact]
@@ -439,7 +491,7 @@ public sealed class SignaturePermissionTests
     public void The_bound_on_what_unions_read_throws_when_the_caller_asked_for_it()
     {
         using var document = PdfDocument.Open(
-            Unions(6), new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxObjectLength = 2_000 } });
+            Unions(6), new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxObjectLength = 16_000 } });
 
         var listing = () => document.GetSignatures();
 
@@ -561,8 +613,8 @@ public sealed class SignaturePermissionTests
     [Fact]
     public void The_unions_bound_is_reached_by_the_first_name_past_it()
     {
-        // Five unions of 400 names read 2,000 names, one past a bound of 1,999.
-        using var document = PdfDocument.Open(Unions(5), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_999 } });
+        // Five unions of 400 names weigh 16,000 bytes, one past a bound of 15,999.
+        using var document = PdfDocument.Open(Unions(5), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 15_999 } });
 
         document.GetSignatures()[^1].Permissions.FieldLock!.Action.Should().Be(PdfFieldLockAction.All);
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
@@ -571,10 +623,11 @@ public sealed class SignaturePermissionTests
     [Fact]
     public void Past_the_unions_bound_every_union_of_names_locks_all_and_is_reported_once()
     {
-        // Six unions of 400 names pass a bound of 2,100 with 100 names left; then a union of no name, and one of a single name.
+        // Six unions of 400 names pass a bound of 16,800 bytes, 2,100 names, with 100 names left; then a union of no name, and
+        // one of a single name.
         using var document = PdfDocument.Open(
             Unions(6, ("/Action /All", "/Action /All"), ("/Action /Include /Fields [(z)]", "/Action /Include /Fields []")),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2_100 } });
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16_800 } });
         var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
 
         permissions[6].FieldLock!.Action.Should().Be(PdfFieldLockAction.All);
