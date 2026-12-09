@@ -213,6 +213,18 @@ namespace AdCodicem.Pdf.Documents
         public static bool operator !=(AdCodicem.Pdf.Documents.PdfDocumentId? left, AdCodicem.Pdf.Documents.PdfDocumentId? right) { }
         public static bool operator ==(AdCodicem.Pdf.Documents.PdfDocumentId? left, AdCodicem.Pdf.Documents.PdfDocumentId? right) { }
     }
+    public sealed class PdfFieldLock
+    {
+        public AdCodicem.Pdf.Documents.PdfFieldLockAction Action { get; }
+        public System.Collections.Generic.IReadOnlyList<string> Fields { get; }
+        public int? Permission { get; }
+    }
+    public enum PdfFieldLockAction
+    {
+        All = 0,
+        Include = 1,
+        Exclude = 2,
+    }
     public readonly struct PdfFileRange : System.IEquatable<AdCodicem.Pdf.Documents.PdfFileRange>
     {
         public PdfFileRange(long Offset, long Length) { }
@@ -373,6 +385,7 @@ namespace AdCodicem.Pdf.Documents
         public string? FieldName { get; }
         public string? Filter { get; }
         public AdCodicem.Pdf.Documents.PdfSignatureKind Kind { get; }
+        public AdCodicem.Pdf.Documents.PdfSignaturePermissions Permissions { get; }
         public int? Revision { get; }
         public string? SigningTime { get; }
         public string? SubFilter { get; }
@@ -388,6 +401,16 @@ namespace AdCodicem.Pdf.Documents
     {
         DocMdp = 0,
         FieldLock = 1,
+    }
+    public sealed class PdfSignaturePermissions
+    {
+        public int? DocMdp { get; }
+        public AdCodicem.Pdf.Documents.PdfFieldLock? FieldLock { get; }
+        public string? LegacyDigestMethod { get; }
+        public AdCodicem.Pdf.Documents.PdfFieldLock? Lock { get; }
+        public bool LockDisagrees { get; }
+        public AdCodicem.Pdf.Documents.PdfFieldLock? ReferenceLock { get; }
+        public AdCodicem.Pdf.Objects.PdfDictionary? UsageRights { get; }
     }
     public readonly struct PdfXRefSection : System.IEquatable<AdCodicem.Pdf.Documents.PdfXRefSection>
     {

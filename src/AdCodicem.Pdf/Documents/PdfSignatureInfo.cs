@@ -32,6 +32,7 @@ public sealed class PdfSignatureInfo
         PdfFileRange? contents,
         PdfSignatureCoverage coverage,
         int? revision,
+        PdfSignaturePermissions permissions,
         PdfObjectId? id)
     {
         _name = name;
@@ -43,6 +44,7 @@ public sealed class PdfSignatureInfo
         Contents = contents;
         Coverage = coverage;
         Revision = revision;
+        Permissions = permissions;
         Id = id;
     }
 
@@ -98,6 +100,12 @@ public sealed class PdfSignatureInfo
     /// null when they end at none.
     /// </summary>
     public int? Revision { get; }
+
+    /// <summary>
+    /// Gets what the signature says may change after it: a certification's access permission, the fields it locks, the usage
+    /// rights it grants, as the file declares them.
+    /// </summary>
+    public PdfSignaturePermissions Permissions { get; }
 
     /// <summary>Gets the signature dictionary's identifier, or null when it is direct.</summary>
     internal PdfObjectId? Id { get; }

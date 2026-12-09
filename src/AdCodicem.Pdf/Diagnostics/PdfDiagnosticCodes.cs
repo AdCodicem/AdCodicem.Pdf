@@ -574,7 +574,10 @@ public static class PdfDiagnosticCodes
     /// in the message. A signature field's qualified name whose partial names and the periods between them take more
     /// bytes than that property allows is reported too, as the signatures are listed, and left out of the signature's description
     /// (<see cref="Documents.PdfSignatureInfo.FieldName"/>): fields sharing one long partial name could make one far longer
-    /// than the file.
+    /// than the file. So are the field locks a listing unites, once their names in all pass that many: signatures sharing
+    /// one long lock could make the unions far longer than the file; the pairs of locks united from then on are taken as
+    /// locking all fields
+    /// (<see cref="Documents.PdfSignaturePermissions.FieldLock"/>).
     /// </summary>
     public const string LimitObject = "limit.object";
 
