@@ -341,6 +341,7 @@
               "limit.nesting-depth",
               "limit.nested-loads",
               "limit.content-check",
+              "limit.signature-classification",
               "write.catalog-version-dropped",
               "write.unreferenced-dropped",
               "write.dangling-reference",
@@ -687,6 +688,12 @@
           "type": "integer",
           "description": "How many bytes a validation's content rules may read and decode across the document.",
           "exclusiveMinimum": 1073741824,
+          "maximum": 2147483647
+        },
+        "maxSignatureClassifications": {
+          "type": "integer",
+          "description": "How many signed revisions a validation may classify the changes after.",
+          "exclusiveMinimum": 100,
           "maximum": 2147483647
         }
       }
