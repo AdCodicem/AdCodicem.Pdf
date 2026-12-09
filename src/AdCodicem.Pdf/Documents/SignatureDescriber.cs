@@ -62,11 +62,12 @@ internal static class SignatureDescriber
         // for now, found once the walk is done, in one reading of the sections every such signature needs.
         revisit = null;
 
-        // Where the newest definition lies — the object, the object that holds it written direct, or the object stream it is
-        // kept in — is past the end of that revision when a later one wrote it.
-        if (written is { } holder && form == SignatureRangeForm.Integers && NewestAt(reader, holder, place, position) is var newest and >= 0
+        // The newest definition — of the object, or of the object that holds it written direct — lies past the end of that
+        // revision when a later one wrote it. One a later revision moved into an object stream stays malformed, as the
+        // crafted fixture of #701 records: no byte range can leave its /Contents out.
+        if (written is { } holder && form == SignatureRangeForm.Integers && place == SignaturePlace.InFile
             && SignatureCoverage.RevisionEnding(ranges, reader.Source, revisions) is { } ending
-            && revisions.Ends[ending] is var end and >= 0 && newest >= end)
+            && revisions.Ends[ending] is var end and >= 0 && position >= end)
         {
             revisit = new Revisit(holder.Id, signature.Path, ranges, legacy);
             definitions.Want(holder.Id, ending);
@@ -214,17 +215,6 @@ internal static class SignatureDescriber
                 return SignaturePlace.Direct;
         }
     }
-
-    /// <summary>
-    /// Where the newest definition of <paramref name="holder"/> lies: its own position in the file, or that of the object
-    /// stream that keeps it; −1 where the index places it nowhere in the file.
-    /// </summary>
-    private static long NewestAt(PdfFileReader reader, PdfReference holder, SignaturePlace place, long position) =>
-        place == SignaturePlace.InFile ? position
-        : place == SignaturePlace.InObjectStream && reader.Index.TryGet(holder.Id.Number, out var kept)
-            && reader.Index.TryGet(kept.ObjectStreamNumber, out var stream) && stream.Kind == XRefEntryKind.Regular
-            ? stream.Offset + reader.HeaderOffset
-            : -1;
 
     /// <summary>What a signature whose dictionary a later revision wrote again needs to be decided where its revision placed it.</summary>
     private readonly record struct Revisit(PdfObjectId Id, string[]? Path, long[] Ranges, bool Legacy);

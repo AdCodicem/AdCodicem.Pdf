@@ -609,7 +609,8 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   (`RevisionDefinitions`): that revision's own sections, then each older one's, newest first, each section read at most
   once a listing for every signature that needs it, only their rows kept — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
   read at its section as the chain read it and decoded whole —, the newest definition kept where
-  none is found.
+  none is found. Known gap: a signature dictionary a later revision moved into an object stream is still read there,
+  and malformed ([#744]).
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
   of the few signatures `/Perms` names twice —, an indirect one resolved, nothing
@@ -1339,3 +1340,4 @@ before it writes code.
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
 [#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
+[#744]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/744
