@@ -15,13 +15,17 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `GetSignatures` and `ClassifyChanges` are methods under ADR 61; a revision opens as a read-only `PdfDocument`
   (`IsReadOnly`); `PdfSignatureInvalidationException` gains `FieldName` and `Permission`. T25 was fixed by M02, so
   slice 1 records the sections only. [#65] moved to M05, the first milestone it unblocks that has not started. Slices 1
-  and 2 ([#695], [#696]) are done, reviewed, in their pull request: opening keeps where each cross-reference stream's
+  and 2 ([#695], [#696]) are done, reviewed, in [#712]: opening keeps where each cross-reference stream's
   data ends and the trailers a rebuild's scan met; `PdfDocument.GetRevisions` groups the chain's sections into
   revisions (a linearized pair one revision, a hybrid stream its oldest naming table's), ends each past the `%%EOF`
   after its last-written section — or where the next save's bytes start —, counts the bytes past the newest
   (`revision.trailing-bytes`), reports an end not found (`revision.end-not-found`), and marks unreliable the history of
   a chain a loop, a missing section or a guard cut, or of an index rebuilt at opening; it reports under the new stage
-  `Enumerating`. pyHanko counts 59 linearized committed files one revision more, the disagreement [#694] records. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
+  `Enumerating`. pyHanko counts 59 linearized committed files one revision more, the disagreement [#694] records. Slice 3
+  ([#697]) is done, reviewed, in its pull request: `PdfRevision.Open` gives a read-only `PdfDocument` (`IsReadOnly`)
+  read from the document's source cut at the revision's end — from its newest section where its tail holds no
+  `startxref` —, sharing the source, refusing every change and a save over the file it reads; `CopyTo` writes the
+  revision's bytes; each copy is held to qpdf and pikepdf in the integration suite. [#721] is its debt. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
   `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
   the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
   `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'
@@ -1893,3 +1897,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
 [#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
 [#65]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/65
+[#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
