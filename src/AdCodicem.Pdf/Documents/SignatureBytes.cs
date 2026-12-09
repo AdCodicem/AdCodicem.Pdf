@@ -21,6 +21,12 @@ internal enum SignatureBytesStatus : byte
     /// <summary>The dictionary names <c>/Contents</c> twice: which one a reader takes is not the file's to decide.</summary>
     DuplicateContents,
 
+    /// <summary>
+    /// A key on the way to a dictionary written direct — a field's <c>/V</c>, <c>/Perms</c>, <c>/UR3</c> — is written twice in
+    /// the object that holds it: which value a reader takes is not the file's to decide.
+    /// </summary>
+    DuplicateKey,
+
     /// <summary>The dictionary's <c>/Contents</c> is something else than a hexadecimal string: a reference, a name, a literal string.</summary>
     NotHexString,
 
@@ -283,12 +289,15 @@ internal readonly record struct SignatureBytes(
 
     /// <summary>
     /// Passes over the keys of the dictionary just opened up to <paramref name="key"/>, and into its value, which must be a
-    /// dictionary: <see cref="SignatureBytesStatus.Located"/> once inside it, the lexer just past its <c>&lt;&lt;</c>.
+    /// dictionary: <see cref="SignatureBytesStatus.Located"/> once inside it, the lexer just past its <c>&lt;&lt;</c>. The rest
+    /// of the dictionary is read to its end first: a key written twice, of which the parser keeps the last value where this
+    /// would follow the first, gives <see cref="SignatureBytesStatus.DuplicateKey"/> and no location (#717).
     /// </summary>
     private static SignatureBytes Descend(ref PdfLexer lexer, ReadOnlySpan<byte> span, string key, bool cut)
     {
         var depth = 1;
         var expectKey = true;
+        var inside = -1;
         var cutAt = new SignatureBytes(SignatureBytesStatus.Cut, default, default, -1, false);
         var notFound = new SignatureBytes(SignatureBytesStatus.NotFound, default, default, -1, false);
 
@@ -313,7 +322,14 @@ internal readonly record struct SignatureBytes(
                 case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
                     if (--depth == 0)
                     {
-                        return notFound;
+                        if (inside < 0)
+                        {
+                            return notFound;
+                        }
+
+                        // The key was written once: back inside its value.
+                        lexer.Position = inside;
+                        return new SignatureBytes(SignatureBytesStatus.Located, default, default, -1, false);
                     }
 
                     expectKey |= depth == 1;
@@ -352,6 +368,11 @@ internal readonly record struct SignatureBytes(
                 continue;
             }
 
+            if (inside >= 0)
+            {
+                return new SignatureBytes(SignatureBytesStatus.DuplicateKey, default, default, -1, false);
+            }
+
             var value = lexer.Read();
 
             if (cut && value.End >= span.Length)
@@ -359,9 +380,15 @@ internal readonly record struct SignatureBytes(
                 return cutAt;
             }
 
-            return value.Kind == PdfTokenKind.DictionaryStart
-                ? new SignatureBytes(SignatureBytesStatus.Located, default, default, -1, false)
-                : notFound;
+            if (value.Kind != PdfTokenKind.DictionaryStart)
+            {
+                return notFound;
+            }
+
+            // Into the value, which the loop passes over by depth, then on with the dictionary's other keys.
+            inside = lexer.Position;
+            depth++;
+            expectKey = false;
         }
     }
 

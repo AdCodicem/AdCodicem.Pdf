@@ -55,6 +55,24 @@ public sealed class SignatureTests
     }
 
     [Theory]
+    [InlineData("/DocMDP 7 0 R", "5 0 R")]
+    [InlineData("/DocMDP 5 0 R", "7 0 R")]
+    public void A_dictionary_named_through_an_object_whose_value_is_a_reference_is_the_one_it_ends_at(string perms, string value)
+    {
+        // /Perms and the field name one dictionary, one of the two through an object that holds only a reference to it.
+        var bytes = SignedFiles.Builder($"/AcroForm << /Fields [4 0 R] >> /Perms << {perms} >>", $"<< /FT /Sig /T (Signature1) /V {value} >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(7, "5 0 R")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        var signature = document.GetSignatures().Should().ContainSingle().Which;
+
+        signature.Kind.Should().Be(PdfSignatureKind.Certification);
+        signature.FieldName.Should().Be("Signature1");
+    }
+
+    [Theory]
     [InlineData("/Type /DocTimeStamp", PdfSignatureKind.DocumentTimestamp)]
     [InlineData("/Type /Sig /SubFilter /ETSI.RFC3161", PdfSignatureKind.DocumentTimestamp)]
     [InlineData("/Type /Sig /SubFilter /ETSI.CAdES.detached", PdfSignatureKind.Approval)]
@@ -147,6 +165,51 @@ public sealed class SignatureTests
         sink.Found.Should().ContainSingle().Which.Dictionary.Should().BeSameAs(shared);
         sink.Found[0].Signature.Describe().Should().Be("a signature field written direct");
         sink.Found[0].Signature.Reference.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_direct_value_under_a_node_entered_again_is_listed_once_whichever_instance_the_reader_gives()
+    {
+        // 10 is entered untyped from /Fields, then again from 11, which brings it /FT /Sig; its direct kid writes a direct
+        // value. The source parses each object anew at every resolution, as a reader whose cache let the object go does.
+        var objects = new Dictionary<int, Func<IPdfObjectSource, PdfObject>>
+        {
+            [10] = source => Node(null, new PdfArray([Kid()])),
+            [11] = source => Node(PdfName.Get("Sig"), new PdfArray([new PdfReference(new PdfObjectId(10, 0), source)])),
+        };
+        var fresh = new FreshSource(objects);
+        var form = new PdfDictionary();
+        form.Set(PdfName.Get("Fields"), new PdfArray([new PdfReference(new PdfObjectId(10, 0), fresh), new PdfReference(new PdfObjectId(11, 0), fresh)]));
+        var catalog = new PdfDictionary();
+        catalog.Set(PdfName.Get("AcroForm"), form);
+        var sink = new CollectingSink();
+
+        SignatureFinder.Search(catalog, sink, monitor: null).Should().BeGreaterThan(4, "10 and its kid are entered twice");
+
+        sink.Found.Should().ContainSingle();
+        fresh.Resolutions.Should().BeGreaterThan(2);
+
+        static PdfDictionary Node(PdfName? type, PdfArray kids)
+        {
+            var node = new PdfDictionary();
+            if (type is not null)
+            {
+                node.Set(PdfName.Get("FT"), type);
+            }
+
+            node.Set(PdfName.Kids, kids);
+            return node;
+        }
+
+        static PdfDictionary Kid()
+        {
+            var value = new PdfDictionary();
+            value.Set(PdfName.Type, PdfName.Get("Sig"));
+            var kid = new PdfDictionary();
+            kid.Set(PdfName.Get("FT"), PdfName.Get("Sig"));
+            kid.Set(PdfName.Get("V"), value);
+            return kid;
+        }
     }
 
     [Theory]
@@ -482,6 +545,18 @@ public sealed class SignatureTests
         public List<(FoundSignature Signature, PdfDictionary Dictionary)> Found { get; } = [];
 
         public override void Take(FoundSignature signature, PdfDictionary dictionary) => Found.Add((signature, dictionary));
+    }
+
+    /// <summary>A source that builds each object anew at every resolution, counting them.</summary>
+    private sealed class FreshSource(Dictionary<int, Func<IPdfObjectSource, PdfObject>> objects) : IPdfObjectSource
+    {
+        public int Resolutions { get; private set; }
+
+        public PdfObject GetObject(PdfObjectId id)
+        {
+            Resolutions++;
+            return objects.TryGetValue(id.Number, out var build) ? build(this) : PdfNull.Instance;
+        }
     }
 
     /// <summary>A reporter that reports on the caller's thread, as <see cref="Progress{T}"/> does not.</summary>

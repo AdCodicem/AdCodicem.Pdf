@@ -412,6 +412,37 @@ public sealed class SignatureCoverageTests
     }
 
     [Theory]
+    [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (Signature1) /V << >> /V DICT >>")]
+    [InlineData("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (Signature1) /V DICT /V << >> >>")]
+    [InlineData("/Perms << /UR3 << >> /UR3 DICT >>", "<< >>")]
+    [InlineData("/Perms << /UR3 DICT >> /Perms << /UR3 << >> >>", "<< >>")]
+    public void A_key_written_twice_on_the_way_to_a_direct_dictionary_leaves_its_bytes_unknown_and_it_malformed(string catalogEntries, string field)
+    {
+        // The parser keeps one value of a key written twice, the lexer would follow the other: neither is the file's to choose.
+        var dictionary = SignedFiles.Dictionary();
+        var bytes = SignedFiles.Builder(catalogEntries.Replace("DICT", dictionary, StringComparison.Ordinal), field.Replace("DICT", dictionary, StringComparison.Ordinal))
+            .BuildClassic(1);
+        var patched = SignedFiles.Cover(bytes, bytes.Length);
+
+        var signature = Single(patched, patched.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        signature.Contents.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("<< /V << >> /V << /Contents <3082> >> >>", "DuplicateKey", "the key twice")]
+    [InlineData("<< /V << /Contents <3082> /V << >> >> /A << /V 1 >> >>", "Located", "the key again only in nested values")]
+    [InlineData("<< /V << /Contents <3082> >> /A [ endobj ] >>", "NotFound", "an object's end after the value")]
+    public void The_holders_keys_after_the_value_are_read_before_it_is_located(string body, string status, string because)
+    {
+        var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n{body}\nendobj\n");
+
+        SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue)
+            .Status.ToString().Should().Be(status, because);
+    }
+
+    [Theory]
     [InlineData("/V 7 0 R", "a value that is no dictionary")]
     [InlineData("/W << >>", "no such key")]
     [InlineData("/V [<< >>]", "an array")]
