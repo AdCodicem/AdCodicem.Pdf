@@ -233,16 +233,25 @@ public sealed class RevisionHistoryTests
         _ = table;
     }
 
-    [Fact]
-    public void A_marker_more_than_the_window_away_is_not_the_revisions_end()
+    [Theory]
+    [InlineData(1100, "")]
+    [InlineData(0, "% a comment of 1,500 bytes ")]
+    [InlineData(3 * RevisionHistoryReader.TailWindow, "% ")]
+    public void A_marker_past_any_amount_of_white_space_and_comments_ends_the_revision(int spaces, string comment)
     {
+        // ISO 32000 allows comments wherever white space is: between startxref's offset and the marker, any amount of either.
         var file = new RevisionFile();
-        file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + new string(' ', RevisionHistoryReader.TailWindow) + "%%EOF\n");
+        var lines = comment.Length == 0 ? string.Empty : comment + new string('c', 1500 - comment.Length) + "\n";
+        var table = file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n" + new string(' ', spaces) + lines + lines + "%%EOF\n");
 
         using var document = PdfDocument.Open(file.Bytes);
+        var revision = document.GetRevisions().Revisions[0];
 
-        document.GetRevisions().Revisions[0].End.Should().BeNull();
+        revision.End.Should().Be(file.Bytes.Length);
+        revision.StartXRef.Should().Be(table);
+        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.RevisionEndNotFound);
     }
+
 
     [Fact]
     public void A_marker_inside_the_trailers_strings_or_a_comment_is_not_taken_for_the_end()
@@ -658,26 +667,57 @@ public sealed class RevisionHistoryTests
         revision.StartXRef.Should().Be(table);
     }
 
-    [Fact]
-    public void A_marker_that_starts_past_the_windows_last_byte_is_not_the_revisions_end()
+    [Theory]
+    [InlineData(-6)]
+    [InlineData(-5)]
+    [InlineData(-4)]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_marker_a_windows_edge_parts_ends_the_revision(int beyond)
     {
+        // The marker starts a few bytes before a window's last byte, at it, or past it: it is read whole in the next window.
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R", tail: "");
-        file.Raw(new string(' ', RevisionHistoryReader.TailWindow - 1) + "%%EOF\r\n");
+        file.Raw(new string(' ', RevisionHistoryReader.TailWindow + beyond) + "%%EOF\r\n");
 
         using var document = PdfDocument.Open(file.Bytes);
 
-        document.GetRevisions().Revisions[0].End.Should().BeNull();
+        document.GetRevisions().Revisions[0].End.Should().Be(file.Bytes.Length);
     }
 
     [Theory]
-    [InlineData(-1, true)]
-    [InlineData(0, false)]
-    [InlineData(1, false)]
-    public void An_object_header_at_the_windows_edge_ends_the_revision_unless_the_window_cuts_it(int beyond, bool ends)
+    [InlineData("")]
+    [InlineData("junk")]
+    public void Padding_after_the_last_marker_is_the_revisions_and_what_follows_it_trails(string after)
     {
-        // An object's header whose obj keyword ends before the window does is read whole, and ends the revision where it
-        // starts; one whose keyword reaches the window's end may be objX cut, and ends nothing.
+        // NUL bytes are white space: a writer padding the file after its last marker leaves nothing past the revision's end.
+        var file = new RevisionFile();
+        file.Table("/Size 4 /Root 1 0 R");
+        var padded = file.Position + 3000;
+        file.Raw(new string('\0', 3000) + after);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions[0].End.Should().Be(padded);
+        history.TrailingBytes.Should().Be(after.Length);
+    }
+
+
+    [Theory]
+    [InlineData(-6)]
+    [InlineData(-5)]
+    [InlineData(-3)]
+    [InlineData(-2)]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(5)]
+    public void An_object_header_a_windows_edge_parts_ends_the_revision_where_it_starts(int beyond)
+    {
+        // An object's header whose obj keyword reaches a window's end, which may be objX cut, or whose generation the edge
+        // parts, is read again whole in the next window, and ends the revision where it starts.
         var file = new RevisionFile();
         file.Table("/Size 4 /Root 1 0 R", tail: "");
         const string Header = "1111 0 obj";
@@ -687,7 +727,486 @@ public sealed class RevisionHistoryTests
 
         using var document = PdfDocument.Open(file.Bytes);
 
-        document.GetRevisions().Revisions[0].End.Should().Be(ends ? header : null);
+        document.GetRevisions().Revisions[0].End.Should().Be(header);
+    }
+
+    [Fact]
+    public void An_update_a_stale_prev_skips_is_reported_as_no_revisions()
+    {
+        // A third save whose /Prev names the first's table: the second save's update lies between two revisions, in neither.
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var skipped = file.Position;
+        file.Raw("4 0 obj\n(skipped)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, skipped)]);
+        var third = file.Position;
+        file.Raw("5 0 obj\n(third)\nendobj\n");
+        file.Table($"/Size 6 /Root 1 0 R /Prev {first}", rows: [(5, third)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(2);
+        history.IsReliable.Should().BeTrue("each revision's end stands");
+        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Subject;
+        report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+        report.Position.Should().Be(skipped);
+        report.Message.Should().Be(
+            $"{third - skipped} bytes between the end of revision 0 and the first byte revision 1 wrote belong to no revision: no section of the history indexes the first of them, as for an update the cross-reference chain skips.");
+    }
+
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(-2)]
+    [InlineData(-1)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(8)]
+    public void An_update_whose_first_row_is_a_few_bytes_off_leaves_no_byte_unattributed(int off)
+    {
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(new)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four + off)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(40)]
+    public void A_row_that_names_the_white_space_before_an_updates_first_header_leaves_no_byte_unattributed(int early)
+    {
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        file.Raw(new string(' ', early));
+        var four = file.Position;
+        file.Raw("4 0 obj\n(new)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four - early)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Fact]
+    public void An_update_written_as_a_cross_reference_stream_leaves_no_byte_unattributed()
+    {
+        var file = new RevisionFile();
+        var original = file.Stream(4, "/Root 1 0 R");
+        file.Raw("5 0 obj\n(update)\nendobj\n");
+        file.Stream(6, $"/Root 1 0 R /Prev {original}");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stream_every_table_names_is_read_a_bounded_number_of_times(bool first)
+    {
+        // Every hybrid table names one padded cross-reference stream, the first revision's or the last's, and each update
+        // leaves an orphan before its own object: the stream is read twice at most, never once a revision.
+        const int Saves = 60;
+        const int Padding = 20_000;
+        var file = new RevisionFile();
+        var named = first ? file.Stream(5, "", tail: "", junk: new string('\0', Padding)).ToString("D8", CultureInfo.InvariantCulture) : "SSSSSSSS";
+        var previous = file.Table($"/Size 6 /Root 1 0 R /XRefStm {named}");
+
+        for (var save = 0; save < Saves; save++)
+        {
+            file.Raw($"{10 + save} 0 obj\n(orphan)\nendobj\n");
+            var own = file.Position;
+            file.Raw($"4 0 obj\n({save})\nendobj\n");
+            previous = file.Table($"/Size {11 + save} /Root 1 0 R /Prev {previous} /XRefStm {named}", rows: [(4, own)]);
+        }
+
+        if (!first)
+        {
+            var stream = file.Stream(5, $"/Prev {previous}", junk: new string('\0', Padding));
+            file.Patch("SSSSSSSS", stream.ToString("D8", CultureInfo.InvariantCulture));
+        }
+
+        using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        source.Reset();
+
+        _ = document.GetRevisions();
+
+        source.BytesRead.Should().BeLessThan(((Saves + 2) * 8_192L) + (4L * Padding), "the stream is read twice at most, not once a revision");
+    }
+
+    [Fact]
+    public void A_stream_revisions_whose_ends_run_out_of_order_all_hold_is_read_for_its_first_byte_once()
+    {
+        // A revision whose /Prev names a section past the newer one's spans much of the file: ends alternate low and high, and
+        // every high revision's bytes hold the one stream its table names, read for the first byte once all the same.
+        const int Padding = 20_000;
+        var file = new RevisionFile();
+        var stream = file.Stream(5, "", tail: "", junk: new string('\0', Padding));
+        var table = file.Table($"/Size 6 /Root 1 0 R /XRefStm {stream}");
+        var length = file.Bytes.Length;
+        using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        const int Revisions = 40;
+        var ends = new long[Revisions];
+        var sections = new IReadOnlyList<PdfXRefSection>[Revisions];
+
+        for (var i = 0; i < Revisions; i++)
+        {
+            ends[i] = i % 2 == 0 ? 1 : length;
+            sections[i] = [new PdfXRefSection(table, PdfXRefSectionKind.HybridTable, stream)];
+        }
+
+        var definitions = new RevisionDefinitions(document.Reader, new RevisionBoundaries(ends, true, ends, sections));
+        source.Reset();
+
+        for (var i = 1; i < Revisions; i++)
+        {
+            _ = definitions.FirstPlacedFrom(i, ends[i - 1], ends[i]);
+        }
+
+        source.BytesRead.Should().BeLessThan(3L * Padding, "the stream and the table are read once, not once a revision");
+    }
+
+    [Fact]
+    public void The_gaps_read_no_more_than_their_budget_and_a_spent_budget_finds_nothing()
+    {
+        // Gaps that overlap, from revisions whose ends run out of file order, are read up to the file's length in all.
+        using var source = IO.PdfFileSource.FromMemory(Encoding.ASCII.GetBytes(new string(' ', 100) + "% comment\n" + new string(' ', 100) + "x"));
+        var budget = 1_000L;
+
+        RevisionHistoryReader.FirstWritten(source, 0, 211, ref budget).Should().Be(210, "the first byte past white space and comments");
+        budget.Should().Be(790);
+
+        budget = 50;
+        RevisionHistoryReader.FirstWritten(source, 0, 211, ref budget).Should().Be(211, "a gap the budget stops before its first byte finds none");
+        budget.Should().Be(0);
+
+        RevisionHistoryReader.FirstWritten(source, 0, 211, ref budget).Should().Be(211, "nothing is read once the budget is spent");
+        budget.Should().Be(0);
+    }
+
+    [Fact]
+    public void Gaps_given_out_of_order_and_overlapping_are_each_named_by_the_first_span_that_reaches_a_row()
+    {
+        // Revisions whose ends run out of file order give gaps out of order; one spans the others.
+        var file = new RevisionFile();
+        var four = file.Position;
+        file.Raw("4 0 obj\n(four)\nendobj\n");
+        var table = file.Table("/Size 5 /Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+        var sections = new IReadOnlyList<PdfXRefSection>[] { [], [new PdfXRefSection(table, PdfXRefSectionKind.Table)] };
+        var definitions = new RevisionDefinitions(document.Reader, new RevisionBoundaries([table - 1, file.Bytes.Length], true, null, sections));
+
+        var named = definitions.NamedNear([(table, 0, 1), (four, four - 5, 1), (four + 100, four + 50, 1)], 8);
+
+        named.Should().Equal(false, true, false);
+    }
+
+    [Fact]
+    public void A_keyword_a_windows_edge_parts_is_read_again_in_the_next()
+    {
+        // startxref starts at a window's last bytes: read again whole, it stands where it may, and the marker after ends the revision.
+        var file = new RevisionFile();
+        var table = file.Table("/Size 4 /Root 1 0 R", tail: new string(' ', RevisionHistoryReader.TailWindow - 4) + "startxref\n{at}\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var revision = document.GetRevisions().Revisions[0];
+
+        revision.End.Should().Be(file.Bytes.Length);
+        revision.StartXRef.Should().Be(table);
+    }
+
+    [Fact]
+    public void The_tails_read_no_more_than_their_budget_and_a_spent_budget_finds_no_end()
+    {
+        // Tails that overlap, of sections a chain names inside another's tail, are read up to the file's length in all.
+        var file = new RevisionFile();
+        file.Table("/Size 4 /Root 1 0 R", tail: "");
+        var from = file.Position;
+        file.Raw("startxref\n9\n" + new string(' ', 3 * RevisionHistoryReader.TailWindow) + "%%EOF\n");
+        using var document = PdfDocument.Open(file.Bytes);
+        var budget = (long)file.Bytes.Length;
+
+        RevisionHistoryReader.FindMarker(document.Reader, from, ref budget, out var startXRef, out _).Should().Be(file.Bytes.Length);
+        startXRef.Should().Be(9);
+        budget.Should().Be(from);
+
+        budget = RevisionHistoryReader.TailWindow + 100;
+        RevisionHistoryReader.FindMarker(document.Reader, from, ref budget, out _, out _).Should().BeNull("the budget runs out in the white space");
+        budget.Should().Be(0);
+
+        RevisionHistoryReader.FindMarker(document.Reader, from, ref budget, out _, out _).Should().BeNull("nothing is read once the budget is spent");
+        budget.Should().Be(0);
+
+        // A marker past the budget but within the window that reaches it is not read either.
+        var near = new RevisionFile();
+        near.Table("/Size 4 /Root 1 0 R", tail: "");
+        var start = near.Position;
+        near.Raw("startxref\n9\n" + new string(' ', 200) + "%%EOF\n");
+        using var nearby = PdfDocument.Open(near.Bytes);
+        budget = 100;
+        RevisionHistoryReader.FindMarker(nearby.Reader, start, ref budget, out _, out _).Should().BeNull("the marker lies past the budget");
+    }
+
+    [Fact]
+    public void A_comment_a_carriage_return_ends_in_a_gap_leaves_what_follows_it_unattributed()
+    {
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        file.Raw("% a comment\r");
+        var junk = file.Position;
+        file.Raw("junk past a row's reach\n");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(update)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        _ = document.GetRevisions();
+
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(junk);
+    }
+
+    [Fact]
+    public void A_row_a_revision_gives_an_older_object_neither_starts_it_nor_names_its_gap()
+    {
+        // The skipped update's gap, and the third save's table naming object 3 where the first save wrote it: that row lies
+        // before the gap, and names neither the gap nor the third save's first byte.
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var three = Encoding.Latin1.GetString(file.Bytes).IndexOf("3 0 obj", StringComparison.Ordinal);
+        var skipped = file.Position;
+        file.Raw("4 0 obj\n(skipped)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, skipped)]);
+        var third = file.Position;
+        file.Raw("5 0 obj\n(third)\nendobj\n");
+        file.Table($"/Size 6 /Root 1 0 R /Prev {first}", rows: [(3, three), (5, third)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        _ = document.GetRevisions();
+
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(skipped);
+    }
+
+    [Fact]
+    public void A_gap_that_starts_where_a_later_revisions_stream_does_is_no_skipped_update()
+    {
+        // Word's layout: before the second save's own object, the stream only the third save's /XRefStm names, which indexes an
+        // object elsewhere and not itself.
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var stream = file.Position;
+        const string Rows = "\u0001\u0000\u0009";
+        file.Raw($"9 0 obj\n<< /Type /XRef /W [1 2 0] /Index [7 1] /Size 10 /Length {Rows.Length} >>\nstream\n{Rows}\nendstream\nendobj\n");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(second)\nendobj\n");
+        var second = file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
+        file.Table($"/Size 10 /Root 1 0 R /Prev {second} /XRefStm {stream}", rows: [], subsections: "0 0\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(3);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Fact]
+    public void A_row_an_earlier_revision_gives_names_no_later_revisions_gap()
+    {
+        // The third save's table names object 11 where the fourth save's skipped bytes later stand: a row of an earlier
+        // revision than the gap's names nothing in it, and both skipped updates are reported.
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var orphan = file.Position;
+        file.Raw("10 0 obj\n(orphan)\nendobj\n");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(second)\nendobj\n");
+        var second = file.Table($"/Size 11 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
+        var five = file.Position;
+        file.Raw("5 0 obj\n(third)\nendobj\n");
+        var third = file.Table($"/Size 12 /Root 1 0 R /Prev {second}", rows: [(5, five), (11, 999_999_999)]);
+        var forward = file.Position;
+        file.Raw("11 0 obj\n(named by the third save)\nendobj\n");
+        var six = file.Position;
+        file.Raw("6 0 obj\n(fourth)\nendobj\n");
+        file.Table($"/Size 12 /Root 1 0 R /Prev {third}", rows: [(6, six)]);
+        file.Patch("0999999999 00000 n", forward.ToString("D10", CultureInfo.InvariantCulture) + " 00000 n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        _ = document.GetRevisions();
+
+        document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Select(d => d.Position).Should().Equal(orphan, forward);
+    }
+
+    [Fact]
+    public void A_table_past_its_revisions_end_gives_nothing_however_far_past_it_lies()
+    {
+        // A table more than 2 GiB past the end it is read against: the distance does not wrap into a window that reads it.
+        var small = new RevisionFile();
+        small.Table("/Size 4 /Root 1 0 R");
+        var far = (long)int.MaxValue + 4096;
+        var table = Encoding.ASCII.GetBytes("xref\n0 2\n0000000000 65535 f \n0000000050 00000 n \ntrailer\n<< /Size 2 >>\n");
+        using var source = new FarSource(small.Bytes, far, table);
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        IReadOnlyList<PdfXRefSection>[] sections = [[], [new PdfXRefSection(far, PdfXRefSectionKind.Table)]];
+        var definitions = new RevisionDefinitions(document.Reader, new RevisionBoundaries([100, far + 200], true, null, sections));
+
+        definitions.FirstPlacedFrom(1, 0, 100).Should().Be(far, "the table lies past the end it is read against: only where it starts counts");
+    }
+
+    /// <summary>A file of a small document, white space, and a table <c>far</c> into it, then the document's tail again.</summary>
+    private sealed class FarSource(byte[] start, long far, byte[] table) : IO.PdfFileSource
+    {
+        private readonly byte[] _tail = start[Encoding.Latin1.GetString(start).LastIndexOf("startxref", StringComparison.Ordinal)..];
+
+        public override long Length => far + table.Length + _tail.Length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            for (var i = 0; i < buffer.Length; i++)
+            {
+                var at = offset + i;
+                buffer[i] = at < start.Length ? start[at]
+                    : at >= far && at < far + table.Length ? table[at - far]
+                    : at >= far + table.Length && at < Length ? _tail[at - far - table.Length]
+                    : (byte)' ';
+            }
+
+            return (int)Math.Max(0, Math.Min(buffer.Length, Length - offset));
+        }
+    }
+
+    [Fact]
+    public void A_gap_a_source_cuts_short_finds_nothing_written()
+    {
+        // The source gives no byte past its first ten, though it claims more: the scan stops there, nothing found.
+        using var source = new ShortSource(Encoding.ASCII.GetBytes("          "), 100);
+        var budget = 1_000L;
+
+        RevisionHistoryReader.FirstWritten(source, 0, 100, ref budget).Should().Be(100);
+    }
+
+    [Fact]
+    public void Two_integers_and_another_keyword_in_a_tail_leave_the_end_unknown()
+    {
+        var file = new RevisionFile();
+        file.Table("/Size 4 /Root 1 0 R", tail: "12 0 R\nstartxref\n{at}\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions[0].End.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_skipped_update_before_a_revision_with_no_end_is_reported_all_the_same()
+    {
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var skipped = file.Position;
+        file.Raw("4 0 obj\n(skipped)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, skipped)]);
+        var third = file.Position;
+        file.Raw("5 0 obj\n(third)\nendobj\n");
+        file.Table($"/Size 6 /Root 1 0 R /Prev {first}", rows: [(5, third)], tail: "startxref\n{at}\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions[^1].End.Should().BeNull();
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(skipped);
+    }
+
+    /// <summary>A source that claims <c>length</c> bytes and gives those of <c>data</c> alone.</summary>
+    private sealed class ShortSource(byte[] data, long length) : IO.PdfFileSource
+    {
+        public override long Length => length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            if (offset >= data.Length)
+            {
+                return 0;
+            }
+
+            var count = (int)Math.Min(buffer.Length, data.Length - offset);
+            data.AsSpan((int)offset, count).CopyTo(buffer);
+            return count;
+        }
+    }
+
+    [Fact]
+    public void A_gap_only_a_later_revision_indexes_is_no_skipped_update()
+    {
+        // PDFMaker's layout: before the second save's own objects, an object only the third save's table names.
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var seven = file.Position;
+        file.Raw("7 0 obj\n(named later)\nendobj\n");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(second)\nendobj\n");
+        var second = file.Table($"/Size 8 /Root 1 0 R /Prev {first}", rows: [(4, four)]);
+        file.Table($"/Size 8 /Root 1 0 R /Prev {second}", rows: [(7, seven)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(3);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Fact]
+    public void A_history_of_many_skipped_updates_reads_each_section_twice_at_most()
+    {
+        // 400 saves, each glued to a stale /Prev's gap: every gap is reported, and the sections are read twice at most each,
+        // never once a gap.
+        var file = new RevisionFile();
+        var previous = file.Table("/Size 4 /Root 1 0 R");
+        const int Saves = 400;
+
+        for (var save = 0; save < Saves; save++)
+        {
+            file.Raw($"{10 + save} 0 obj\n(orphan)\nendobj\n");
+            var own = file.Position;
+            file.Raw($"4 0 obj\n({save})\nendobj\n");
+            previous = file.Table($"/Size {11 + save} /Root 1 0 R /Prev {previous}", rows: [(4, own)]);
+        }
+
+        using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        source.Reset();
+
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(Saves + 1);
+        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Should().Be(Saves);
+        // A few kilobytes a revision — its trailer and tail read again, its section twice —, where reading every section once a
+        // gap would read about 8 MB.
+        source.BytesRead.Should().BeLessThan((Saves + 1) * 8_192L, "each section is read a bounded number of times, not once a gap");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n\n% a comment between two saves\r\n  \0\n")]
+    public void White_space_and_comments_between_two_revisions_are_no_skipped_update(string between)
+    {
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        file.Raw(between);
+        file.Raw("4 0 obj\n(update)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {first}");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
     }
 
     [Fact]

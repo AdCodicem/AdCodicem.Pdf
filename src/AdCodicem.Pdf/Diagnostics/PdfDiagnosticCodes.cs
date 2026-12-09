@@ -821,9 +821,10 @@ public static class PdfDiagnosticCodes
     /// <summary>
     /// A revision's end could not be found (<see cref="Documents.PdfDocument.GetRevisions"/>): no <c>%%EOF</c> marker follows
     /// its last-written cross-reference section within the bytes read after it — its trailer, or a cross-reference stream's
-    /// data, then at most the <c>endstream</c> and <c>endobj</c> keywords, a <c>startxref</c> and its offset, white space and
-    /// comments, in 1,024 bytes —, nor another save's first bytes, which end the revision where they start, unreported; or
-    /// something else stands between them. The revision's <see cref="Documents.PdfRevision.End"/>
+    /// data, then at most the <c>endstream</c> and <c>endobj</c> keywords, a <c>startxref</c> and its offset, and any amount
+    /// of white space and comments —, nor another save's first bytes, which end the revision where they start, unreported; or
+    /// something else stands between them; or the tails read before it reached the file's length, which only a chain naming
+    /// sections inside another's tail does. The revision's <see cref="Documents.PdfRevision.End"/>
     /// is null, and whatever rests on it — a signature's coverage — is undecidable rather than guessed. Warning, placed where the
     /// search started, reported once for each revision by the call that completes.
     /// </summary>
@@ -831,10 +832,26 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// Bytes lie past the newest revision's end (<see cref="Documents.PdfDocument.GetRevisions"/>): junk after the last
-    /// <c>%%EOF</c> and the white space that follows it within the bytes read for it, or an update the cross-reference chain does not reach. They belong to no revision,
+    /// <c>%%EOF</c> and the white space that follows it — NUL padding included, which is the revision's —, or an update the
+    /// cross-reference chain does not reach. They belong to no revision,
     /// and a signature that covers the newest revision covers it whole, not the whole file. The message gives how many,
     /// <see cref="Documents.PdfRevisionHistory.TrailingBytes"/>. Information, placed at the first of them, reported once by the
     /// call that completes.
     /// </summary>
     public const string RevisionTrailingBytes = "revision.trailing-bytes";
+
+    /// <summary>
+    /// Bytes between two revisions belong to neither (<see cref="Documents.PdfDocument.GetRevisions"/>): past one revision's
+    /// end, before the first byte the next one wrote — the lowest place its own cross-reference sections, or an object their
+    /// in-use rows, start at —, something other than white space and comments stands, which starts no section of the history
+    /// and which no row of that revision or a later one names: a row from the previous revision's marker up to it, or a few
+    /// bytes off it, names it — but where revisions whose ends run out of file order give gaps that overlap, which no valid
+    /// file does —, as Word's and PDFMaker's layouts write a stream or an object stream only a later revision's
+    /// <c>/XRefStm</c> indexes before an update's own objects. An update the chain skips writes
+    /// them: a later save whose <c>/Prev</c> names an older section than the one before it, leaving the update between in no
+    /// revision. Each revision's end, and what rests on it, stands; the skipped update's objects are no revision's. The
+    /// message counts the bytes from the first of them. Warning, placed there, reported once for each gap by the call that
+    /// completes.
+    /// </summary>
+    public const string RevisionUnattributedBytes = "revision.unattributed-bytes";
 }
