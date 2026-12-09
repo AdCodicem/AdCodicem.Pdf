@@ -38,7 +38,7 @@ internal enum ChangeRoleKind : byte
 
     /// <summary>
     /// What a field refers to beyond its appearances — its value, its lock, its seed values, an appearance's resources —, at any
-    /// depth; and what the form's <c>/DR</c> and XFA packets refer to, held by no field.
+    /// depth; and, held by no field, what the form's <c>/DR</c> refers to, and the XFA packets other than <c>datasets</c>.
     /// </summary>
     FieldPart,
 

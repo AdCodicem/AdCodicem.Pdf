@@ -507,7 +507,8 @@ internal sealed class ChangeClassifier
     {
         if (role.Field < 0)
         {
-            // The form's default resources and its XFA packets are filled; the signature /Perms /DocMDP names is not replaced.
+            // A part of the form's default resources or XFA added is filled, as long as the form that names it, compared, is a fill
+            // too; one rewritten in place stays another change (ClassOfFieldPart). The signature /Perms /DocMDP names is not replaced.
             return new Classified(role.Kind == ChangeRoleKind.FieldPart ? PdfChangeClass.FormFill : PdfChangeClass.Other, -1);
         }
 

@@ -314,10 +314,18 @@ internal sealed class ChangeRoles
         _structures.Push(new Pending(form.GetRaw(FieldsKey), ChangeRoleKind.FieldList, -1, -1));
         _parts.Push(new Pending(form.GetRaw(Resources), ChangeRoleKind.FormResources, -1, -1));
 
-        if (form.GetRaw(Xfa) is not PdfArray packets)
+        var xfa = form.GetRaw(Xfa);
+
+        if (xfa?.Resolve() is not PdfArray packets)
         {
-            _parts.Push(new Pending(form.GetRaw(Xfa), ChangeRoleKind.FieldPart, -1, -1));
+            _parts.Push(new Pending(xfa, ChangeRoleKind.FieldPart, -1, -1));
             return;
+        }
+
+        // An array written apart is a part of the form itself, entered after its packets, which take their own roles first.
+        if (xfa is PdfReference)
+        {
+            _parts.Push(new Pending(xfa, ChangeRoleKind.FieldPart, -1, -1));
         }
 
         // An XFA array alternates a packet's name and its stream (ISO 32000-2, 12.7.9): filling the form rewrites "datasets".

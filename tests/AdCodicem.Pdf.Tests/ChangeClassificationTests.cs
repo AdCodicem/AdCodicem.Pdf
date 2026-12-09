@@ -1798,6 +1798,25 @@ public sealed class ChangeClassificationTests
         _ => string.Empty,
     };
 
+    [Fact]
+    public void An_xfa_forms_datasets_rewritten_through_an_indirect_array_is_a_fill()
+    {
+        // /XFA names an array written apart, object 32; rewriting its datasets packet is filling the form, which the
+        // certification's P=2 allows, as it is with the array written direct.
+        var signed = SignedHistory.Signed(
+            "2",
+            extraObjects: $"""
+                1: << /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 6 0 R] /SigFlags 3 /XFA 32 0 R >> /Perms << /DocMDP 5 0 R >> >>
+                30: {SignedHistory.Stream("<template/>")}
+                31: {SignedHistory.Stream("<datasets/>")}
+                32: [(template) 30 0 R (datasets) 31 0 R]
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"31: {SignedHistory.Stream("<datasets>Ada</datasets>")}"));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+    }
+
     [Theory]
     [InlineData("value both fields name")]
     [InlineData("form a locked value draws")]
