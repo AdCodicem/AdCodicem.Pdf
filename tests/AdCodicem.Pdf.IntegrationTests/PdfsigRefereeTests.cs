@@ -79,6 +79,11 @@ public class PdfsigRefereeTests(RefereeContainer referee, RefereeOutput output)
         var ours = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken).Where(signature => signature.Kind != PdfSignatureKind.UsageRights).ToList();
         ours.Select(signature => signature.FieldName).Should().Equal(signatures.Select(signature => signature.Field));
         ours.Select(Ranges).Should().Equal(signatures.Select(signature => string.Join(", ", signature.SignedRanges)), $"the ranges of {file} are pdfsig's");
+
+        // pdfsig's "the whole document is signed" — the ranges reach the file's end — is a whole-file coverage of ours, and
+        // no other coverage is.
+        signatures.Zip(ours).Where(pair => pair.First.CoversWholeDocument is not null)
+            .Should().OnlyContain(pair => pair.First.CoversWholeDocument == (pair.Second.Coverage == PdfSignatureCoverage.WholeFile), $"{file}'s whole-document verdicts are pdfsig's");
     }
 
     /// <summary>A signature's byte range as pdfsig prints it: each pair as its first byte and the byte past its last.</summary>

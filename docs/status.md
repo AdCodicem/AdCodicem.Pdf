@@ -44,8 +44,25 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   ([#705]): the fourth benchmark opens the document, lists its signatures and classifies the changes after each — EU
   DSS's 25 take 318 ms and 73 MB, the United States Code's one 16 ms and 1.4 MB (ShortRun, 2026-12-09, a sandbox) —;
   `concepts/revisions-and-signatures.md` says what a signature covers, how its permissions are read and what the library
-  does not claim, `guides/revisions.md` lists signatures, and `corpus.md` shows a signed, derived entry. The budgets and a green `Remote corpus` run are
-  what closes the slice. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
+  does not claim, `guides/revisions.md` lists signatures, and `corpus.md` shows a signed, derived entry. Slice 10's closing pull request ([#705]) adds the
+  acceptance rows still unheld (placeholders and usage rights, the malformed remote signatures, the section outside the
+  chain as trailing bytes, the forgery's coverage, `pdfsig`'s whole-document verdict) and states the **budgets**. The
+  figures, `RevisionBenchmarks` in ShortRun on 2026-12-09 at `16561df` (slices 8 and #713 merged), in a sandbox, and the
+  budget each is held to, about twice the figure: EU DSS's sheet — opening 0.62 ms and 135 KB (budget 1.2 ms, 270 KB),
+  enumerating its 50 revisions 160 KB in all (320 KB), opening revision 0 0.03 ms and 14 KB (0.1 ms, 28 KB), comparing
+  the last two 1.2 ms and 420 KB (2.4 ms, 840 KB), listing and classifying its 25 signatures 260 ms and 73 MB (520 ms,
+  145 MB); the United States Code — opening 3.7 ms and 1.1 MB (7.5 ms, 2.2 MB), opening revision 0 3.8 ms and 1.1 MB
+  (7.5 ms, 2.2 MB), comparing its two revisions 8.6 ms and 2.5 MB (17 ms, 5 MB), classifying its signature 16 ms and
+  1.4 MB (32 ms, 2.7 MB); the updated journal — comparing 0.6 ms and 190 KB (1.2 ms, 375 KB). The hard bounds are the
+  laziness test's, in bytes read: opening revision 0 reads nothing past its end and nothing but its header, its tail, its
+  index and its catalog; enumerating, a window past each revision's last section. Timings are a sandbox's, compared
+  release to release, not across machines. `Remote corpus` run 236, dispatched on `main` at `16561df` on 2026-12-09,
+  failed one test of 22,815: DSS-1872's manifest entry did not declare the `signature.byte-range-malformed` slice 8
+  reports on its range past the file's end; run 237, on `main` at `de8cf69`, was red on that one document only. The
+  correction lives in [#705]'s pull request, so the closing run, 238, was dispatched on its head, `30133b2` (`main`
+  `de8cf69` plus that pull request), on 2026-12-09, and passed: 22,874 tests, 9 skipped, and 9,103 integration tests,
+  166 skipped, by their own conditions, none for a missing document. The next nightly on `main` confirms it once that
+  pull request merges. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
   `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
   the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
   `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'
@@ -996,10 +1013,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M04 — revisions and signature coverage (`docs/milestones/M04.md`), opened on 2026-12-08: slice 1 ([#695]) and the
-corpus's pyHanko expectations ([#694]) first, in parallel; then slices 2 ([#696]), 3 and 4 ([#697], [#698]) beside 5
-and 6 ([#699], [#700]); the crafted fixtures ([#701]) before slice 7 ([#702]); slices 8 and 9 ([#703], [#704]) in
-parallel, then 10 ([#705]) and the review ([#706]).
+M04 — revisions and signature coverage (`docs/milestones/M04.md`): slices 1 to 10 are merged, slice 10 ([#705])
+closing on the green `Remote corpus` run it records. Only slice 11 remains, the milestone's adversarial review ([#706],
+ADR 46), run by a fresh session that worked on none of it, started with `/milestone-review M04` and reading
+`docs/milestone-review.md` rather than this file's list.
 
 M03 — writing and round-trip fidelity (`docs/milestones/M03.md`), closed on 2026-12-08: the five issues its review filed
 under it, [#666] to [#670], each paid in its pull request, and [#689], which the closing's review filed, paid in [#690];

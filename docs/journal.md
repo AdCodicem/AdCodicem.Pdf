@@ -7,6 +7,26 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04 slice 10 closed: the last acceptance rows, the budgets, the remote run ([#705])
+
+- New corpus tests: `CorpusSignatureTests.Placeholders_and_usage_rights_are_described_not_trusted` and
+  `Malformed_signatures_are_reported_never_trusted` (DSS-1872 and Foxit's three, remote), `CorpusRevisionTests.
+  A_section_the_chain_leaves_out_is_reported_as_trailing_bytes`; the attack fixtures' coverage asserted; `pdfsig`'s
+  whole-document verdict held to `WholeFile`.
+- The wrapped fixture's referee note said "partial"; the library returns and documents malformed for a gap holding more
+  than its `/Contents`: corrected in `build_corpus.py` and the manifest. EU DSS's sheet is 50 revisions, 49 updates —
+  "48" corrected in M04, M24, M27 and `corpus-contributions.md`.
+- Budgets in `docs/status.md`, about twice `RevisionBenchmarks`' ShortRun at `16561df`; the laziness test's byte bounds
+  stay the hard ones. Listing and classifying EU DSS's 25 signatures: 260 ms and 73 MB, a revision compared each.
+- `concepts/validation.md` and `introduction.md` name signatures; `concepts/revisions-and-signatures.md` no longer claims
+  #713's gap, and says findings describe the file, never the signer.
+- `Remote corpus` run 236 on `main` at `16561df` failed on DSS-1872's manifest entry alone, which did not declare the
+  `signature.byte-range-malformed` slice 8 reports on it: corrected. Run 238, on this pull request's head `30133b2`,
+  passed. M04's twelve exit criteria are ticked.
+- The reentry test #751 bounded still timed out on this pull request: its reporter blocked the very thread that called
+  `SaveAsync`, the save copying on while a write it had not awaited resumed on the pool, so the caller, started once
+  `SaveAsync` returned, never came. The caller now starts before the save ([#746]).
+
 ## 2026-12-09 — M04: #713's debt — moved, early-indexed and comment-headed signatures ([#752])
 
 - **[#744]**: a signature dictionary a later revision moved into an object stream is placed where the revision its range

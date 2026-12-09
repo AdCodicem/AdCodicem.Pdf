@@ -243,11 +243,10 @@ allows, is refused under a certification that allows no change.
 - **A change is classified, not rendered**, and an encrypted document's changes are not classified at all: see
   [the attacks it reports](#attacks-it-reports-and-the-ones-only-a-rendering-sees) and
   [when nothing is classified](#when-nothing-is-classified).
-- **A signature dictionary a later revision redefines** is located where the newest revision places it, so the gap its
-  range leaves no longer holds its `/Contents` and the coverage reads *malformed*. ISO 32000 discourages the shape, and
-  no known writer produces it ([#713](https://github.com/AdCodicem/AdCodicem.Pdf/issues/713)).
-- **No validation finding comes from it yet.** The validation rules for signatures are later work of this milestone; the
-  refusal of a save that would break a signature is [above](#saving-after-a-signature).
+- **A finding is about the file, not the signer.** The `signature.*` rules of the structural profile
+  ([Validation rules](../reference/validation-rules.md#signatures)) report what the byte ranges, the permissions and the
+  later changes show, as the sections above describe them; none says that a signature is valid, and the refusal of a save
+  that would break one is [above](#saving-after-a-signature).
 
 ## What it costs
 

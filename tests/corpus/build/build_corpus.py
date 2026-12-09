@@ -1099,7 +1099,7 @@ REFEREE_LIMITS = {
         {"modificationLevel": "ANNOTATIONS", "reason": ANNOTATIONS_UNJUDGED},
     (SIGNED_PREFIX + "pyhanko-contract-signature-wrapping.pdf", "Signature1"):
         {"closesNone": True, "notAnalyzed": True,
-         "reason": COVERAGE_UNJUDGED.format(coverage="partial, its gap holding more than its /Contents")},
+         "reason": COVERAGE_UNJUDGED.format(coverage="malformed, its gap holding more than its /Contents")},
     (SIGNED_PREFIX + "pyhanko-contract-universal-signature-forgery.pdf", "Signature1"):
         {"closesNone": True, "notAnalyzed": True,
          "reason": COVERAGE_UNJUDGED.format(coverage="a placeholder, a /ByteRange of zeros")},
