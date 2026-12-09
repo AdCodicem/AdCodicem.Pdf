@@ -259,7 +259,7 @@ internal static class SignatureDescriber
     /// </summary>
     private sealed class RevisionViews : IDisposable
     {
-        private readonly Dictionary<int, PdfDocument?> _opened = [];
+        private readonly Dictionary<int, PdfDocument?> _opened = new(SeededComparer.Instance);
 
         /// <summary>The view of <paramref name="revision"/>, the <paramref name="index"/>th, opened at its first request; null when it cannot be.</summary>
         public PdfFileReader? Get(int index, PdfRevision revision, OperationMonitor monitor)
