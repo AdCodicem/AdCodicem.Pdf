@@ -25,7 +25,14 @@ internal sealed class FieldNameLink
         var above = parent?.Weight ?? 0;
         Weight = partial is null ? above : above + partial.Length + (parent?.HasText == true ? 1 : 0);
         HasText = partial is not null || parent?.HasText == true;
+        Links = (parent?.Links ?? 0) + 1;
     }
+
+    /// <summary>
+    /// Gets the links of the chain, this one included: what making the name walks, whatever its strings weigh — a link
+    /// whose <c>/T</c> is no string adds nothing to <see cref="Weight"/>, and is walked all the same.
+    /// </summary>
+    public long Links { get; }
 
     /// <summary>
     /// Gets the bytes the name's strings and the periods between them take, which bound the characters it decodes to: a

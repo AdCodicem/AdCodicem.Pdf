@@ -262,6 +262,40 @@ public class HostileInputMemoryTests
         }
     }
 
+    [Fact]
+    public void Fields_under_one_long_name_matched_against_a_lock_of_names_make_their_names_within_one_object_in_all()
+    {
+        // A parent field whose /T is a megabyte, 64 text kids under it filled after a signature whose lock names another
+        // field. Matching each kid against the lock made its name, in both revisions: 128 names of a megabyte, decoded and
+        // joined again for each. What the names a classification makes for the lock cost is no more than one object may weigh, 16 MB;
+        // past it, reported, the kids are taken as locked (#768).
+        const int Kids = 64;
+        var longName = new string('n', 1024 * 1024);
+        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(kid => string.Create(CultureInfo.InvariantCulture, $"{100 + kid} 0 R")));
+        var fields = new StringBuilder($"30: << /T ({longName}) /Kids [{kids}] >>\n");
+        var filled = new StringBuilder();
+
+        for (var kid = 0; kid < Kids; kid++)
+        {
+            fields.Append(CultureInfo.InvariantCulture, $"{100 + kid}: << /FT /Tx /T (k{kid}) /Parent 30 0 R >>\n");
+            filled.Append(CultureInfo.InvariantCulture, $"{100 + kid}: << /FT /Tx /T (k{kid}) /Parent 30 0 R /V (x) >>\n");
+        }
+
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Elsewhere)]",
+            extraObjects: "1: " + SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R]") + "\n" + fields);
+        using var document = PdfDocument.Open(SignedHistory.Update(signed, filled.ToString()));
+        var signature = document.GetSignatures().Single();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var changes = document.ClassifyChanges(signature);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        changes.Changes.Should().HaveCount(Kids).And.Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        allocated.Should().BeLessThan(96L * 1024 * 1024, "the names made weigh 16 MB in all, not 128 of a megabyte");
+    }
+
     private static long Retained()
     {
         Collect();

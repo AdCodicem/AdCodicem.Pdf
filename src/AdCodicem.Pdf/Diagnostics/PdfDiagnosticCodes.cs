@@ -577,7 +577,12 @@ public static class PdfDiagnosticCodes
     /// than the file. So are the field locks a listing unites, once their names in all, 8 bytes a name, pass that many: signatures sharing
     /// one long lock could make the unions far longer than the file; the pairs of locks united from then on are taken as
     /// locking all fields
-    /// (<see cref="Documents.PdfSignaturePermissions.FieldLock"/>).
+    /// (<see cref="Documents.PdfSignaturePermissions.FieldLock"/>). So, once for each signature whose later changes are
+    /// classified, are the names of the changed fields a lock that includes or excludes names is matched against, once what
+    /// they cost — their bytes and their links, in both revisions together, once for each lock — passes that property: many
+    /// changed fields under one long partial name, or one long chain of fields, could make that name once each; the changed
+    /// fields matched from then on, a name heavier than that property on its own included, are taken as locked
+    /// (<see cref="Documents.PdfObjectChange.BrokenPermission"/>).
     /// </summary>
     public const string LimitObject = "limit.object";
 
