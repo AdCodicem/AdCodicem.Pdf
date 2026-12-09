@@ -1115,11 +1115,13 @@ internal sealed class ChangeClassifier
                 return restrictions.Locks(null);
             }
 
-            // Each lock reads the name once, and making it walks its links: a lock many signatures declare apart, or a chain
-            // of fields whose /T is no string, costs that much again.
-            var cost = (name.Weight + name.Links) * restrictions.LockCount;
+            // Each lock may read the name once, and making it walks its links: a lock many signatures declare apart, or a
+            // chain of fields whose /T is no string, costs that much again. A name's weight counts a string as often as
+            // fields share it, so that it may pass what the file holds: the cost is compared by division, never multiplied
+            // first. Locks are counted whether or not they read the name, which reaches the guard sooner, never later.
+            var unit = name.Weight + name.Links;
 
-            if (cost > _budget)
+            if (unit > _budget / restrictions.LockCount)
             {
                 if (_budget >= 0)
                 {
@@ -1134,7 +1136,7 @@ internal sealed class ChangeClassifier
                 return true;
             }
 
-            _budget -= cost;
+            _budget -= unit * restrictions.LockCount;
             return restrictions.Locks(name.ToQualifiedName());
         }
     }

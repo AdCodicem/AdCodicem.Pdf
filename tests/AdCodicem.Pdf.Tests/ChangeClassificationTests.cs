@@ -755,11 +755,12 @@ public sealed class ChangeClassificationTests
     }
 
     [Theory]
-    [InlineData("/Action /Include /Fields [(Elsewhere)]", true)]
-    [InlineData("/Action /Exclude /Fields [(Elsewhere)]", true)]
-    [InlineData("/Action /All", false)]
-    [InlineData(null, false)]
-    public void The_names_a_lock_is_matched_against_weigh_no_more_in_all_than_an_object_and_past_it_lock_their_fields(string? fieldLock, bool named)
+    [InlineData("/Action /Include /Fields [(Elsewhere)]", true, false)]
+    [InlineData("/Action /Include /Fields [(Elsewhere)]", true, true)]
+    [InlineData("/Action /Exclude /Fields [(Elsewhere)]", true, false)]
+    [InlineData("/Action /All", false, false)]
+    [InlineData(null, false, false)]
+    public void The_names_a_lock_is_matched_against_weigh_no_more_in_all_than_an_object_and_past_it_lock_their_fields(string? fieldLock, bool named, bool secondLock)
     {
         // Each kid's name repeats its parent's: 64 of them weigh four times what the lowered bound lets the check make.
         const int Kids = 64;
@@ -779,14 +780,17 @@ public sealed class ChangeClassificationTests
             fieldLock: fieldLock,
             root: "50 0 R",
             extraObjects: $"""
-                50: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 100 0 R]")}
+                50: {SignedHistory.Catalog(fields: secondLock ? "[4 0 R 6 0 R 100 0 R 300 0 R]" : "[4 0 R 6 0 R 100 0 R]")}
                 100: << /T ({parent}) /Kids [{kids}] >>
+                300: << /FT /Sig /T (Second) /V 301 0 R /Lock << /Type /SigFieldLock /Action /Include /Fields [(Other)] >> >>
+                301: << /Type /Sig /Contents <00> >>
                 {signedKids}
                 """);
         var bytes = SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R");
         using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
 
-        var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
+        var changes = document.ClassifyChanges(
+            document.GetSignatures(cancellationToken: Token).Single(signature => signature.FieldName == "Signature1"), cancellationToken: Token);
 
         changes.Changes.Should().HaveCount(Kids, Describe(changes));
         document.Diagnostics.Count(report => report.Code == PdfDiagnosticCodes.LimitObject).Should().Be(named ? 1 : 0);
@@ -795,6 +799,7 @@ public sealed class ChangeClassificationTests
             {
                 null => 0,
                 "/Action /All" => Kids,
+                _ when secondLock => Kids - 4,
                 _ when fieldLock.Contains("Include", StringComparison.Ordinal) => Kids - 8,
                 _ => Kids,
             },
