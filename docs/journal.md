@@ -26,7 +26,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   further change to an object already broken is not told apart, and that a version raised alone is never judged.
 - **Chosen without asking**: item 4 of the issue (a forbidden change hidden behind an earlier break of the same object
   and permission) is accepted and documented — the verdict is already `ForbiddenChanges`, and only the caller's own edit
-  reaches it. ADR 60's sentence on the guard awaits the maintainer's wording, relayed by the orchestrator.
+  reaches it. ADR 60's sentence on the guard is corrected as the maintainer approved on 2026-12-09, recorded in M04's decisions.
 
 ## 2026-12-09 — M04 slice 9: the write guard ([#704])
 

@@ -76,9 +76,11 @@ Amended on 2026-12-09 with M04's slice 9 ([#704]):
 
 - Before an incremental update writes a byte, its change set is classified as if it were the next revision, against each
   signature that closes a revision. This is the classification `PdfDocument.ClassifyChanges` makes of a later revision,
-  by the same classifier (`ChangeClassifier`), the edits set against the signed revision's view. A change a
-  certification's DocMDP permission or a field lock forbids refuses the update with `PdfSignatureInvalidationException`,
-  nothing written.
+  by the same classifier (`ChangeClassifier`), applied to the file as the update leaves it — the revision built whole,
+  read after the file's own bytes before any is written —: a permission broken there that the same object did not
+  already break before the update is the update's (amended on 2026-12-09 with [#738]). A change a certification's DocMDP
+  permission or a field lock forbids refuses the update with `PdfSignatureInvalidationException`, nothing written.
+- The objects the update writes of its own — the metadata a plan brings in step — are judged with the edits.
 - The exception names the signature's field and the permission broken (`FieldName`, `Permission`), beside its message. A
   full rewrite leaves both null: it breaks the bytes every signature covers, not a permission.
 - With `AllowInvalidatingSignatures` the update is written, and each permission it breaks is reported as
@@ -120,3 +122,4 @@ The first and third bullets of *Updates* are superseded: an update with changes 
 [#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
 [#709]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/709
 [#704]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/704
+[#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
