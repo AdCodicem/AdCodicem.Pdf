@@ -28,6 +28,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   the guide linked to it, `introduction.md`, `docs/architecture.md` §3.1 (views and the comparison). The diagnostics
   reference already listed the two `revision.*` codes.
 - Figures in `status.md`; the budgets themselves wait for the whole slice.
+- **The remote corpus run locally** for the first time since the revision history landed: one remote file, WordPerfect's
+  linearized NUREG report, failed the revision count. Every offset in it is one byte off, so the library rebuilds its
+  index and takes each trailer as a revision, as pyHanko does: 6, not the linearized pair's 5 the manifest recorded.
+  `build_corpus.py` now joins a linearized pair only where the newest `startxref` names a section, and the entry's
+  disagreement is removed — the one change among the 97 disagreements it recomputes.
 
 ## 2026-12-09 — M04: revision views with no `startxref` of their own (#721)
 

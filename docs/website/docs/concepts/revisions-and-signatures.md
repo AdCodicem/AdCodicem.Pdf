@@ -39,8 +39,9 @@ section and the main one are one save.
 ## Where a revision ends
 
 A revision's [`End`](../reference/api/AdCodicem.Pdf.Documents.PdfRevision.md) is where its bytes stop: just past the
-`%%EOF` after its last-written section, together with the white space that follows it. The library reads that
-section's trailer again and a window of about a kilobyte past it, a few kilobytes a revision. Within that window it
+`%%EOF` after its last-written section, together with the white space that follows it. The library reads a table's
+trailer again, or starts past a stream's data, and reads a window of about a kilobyte past it: a few kilobytes a
+revision at most. Within that window it
 accepts only what may stand between a trailer and its marker, and lexes strings and comments as tokens. A marker
 inside a string therefore ends nothing.
 
@@ -83,7 +84,8 @@ United States Code, a file of 37 MB, opening revision 0 reads under a megabyte: 
 
 A revision whose tail holds no `startxref` of its own is opened from its newest section. When its tail holds the
 previous revision's `startxref`, which names an older section, validating the view reports it as
-`file.startxref-wrong`; when it holds none, as `file.startxref-missing`. Where even that section's start is unknown, which happens in a history rebuilt from a scan,
+`file.startxref-wrong`; when it holds none, as `file.startxref-missing`. Where even that section's start is unknown,
+which happens in a history rebuilt from a scan,
 the view rebuilds its index from its own bytes rather than read an older revision's chain.
 
 An encrypted view opens whatever the options say of encryption, so that its structure can be inspected without
@@ -122,7 +124,7 @@ it are classed against the modification level its certification allows.
 
 ## What it costs
 
-Enumerating reads a few kilobytes past each revision's last section: on EU DSS's sheet of 50 revisions, it adds about
+Enumerating reads a few kilobytes at each revision's last section: on EU DSS's sheet of 50 revisions, it adds about
 a quarter to what opening the document costs. Opening a revision reads its own index and catalog. Comparing reads the
 objects whose entries differ. `RevisionBenchmarks` measures all three, and the figures the milestone's budgets hold
 are in the [project status](/project/status).

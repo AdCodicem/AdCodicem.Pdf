@@ -124,7 +124,8 @@ public sealed class CorpusRevisionTests
     {
         // M04's laziness condition, on EU DSS's sheet of 50 revisions, the 9,302-page United States Code signed in an
         // update, and the committed journal after an update of ours: enumerating reads a window past each revision's last
-        // section, and opening revision 0 reads nothing past its end and nothing but its header, its own index and its catalog.
+        // section, and opening revision 0 reads nothing past its end and nothing but its header, its tail, its own index and its
+        // catalog.
         PdfFileSource inner;
 
         if (file == UpdatedJournal)
@@ -180,7 +181,8 @@ public sealed class CorpusRevisionTests
         source.FurthestRead.Should().BeLessThanOrEqualTo(end, $"opening revision 0 of {file} reads no byte past its end");
 
         // Besides the header's window, the tail's window and its own index — its sections, the first written to its end —,
-        // the view reads its catalog, one object window of the reader's: nothing of the pages, nor of any later revision.
+        // the view reads its catalog, one object window of the reader's, which starts a byte before the object's offset: nothing
+        // of the pages, nor of any later revision.
         List<(long Start, long End)> index = [(0, IO.PdfFileReader.TailSearchLength), (end - IO.PdfFileReader.TailSearchLength, end), (SectionsStart(first), end)];
         BytesOutside(source.Reads, index).Should().BeLessThanOrEqualTo(
             IO.PdfFileReader.InitialObjectWindow + 1, $"opening revision 0 of {file} reads its header, its index and its catalog alone");
