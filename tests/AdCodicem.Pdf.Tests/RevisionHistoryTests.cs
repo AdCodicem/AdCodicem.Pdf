@@ -1086,6 +1086,64 @@ public sealed class RevisionHistoryTests
     }
 
     [Fact]
+    public void A_gap_a_source_cuts_short_finds_nothing_written()
+    {
+        // The source gives no byte past its first ten, though it claims more: the scan stops there, nothing found.
+        using var source = new ShortSource(Encoding.ASCII.GetBytes("          "), 100);
+        var budget = 1_000L;
+
+        RevisionHistoryReader.FirstWritten(source, 0, 100, ref budget).Should().Be(100);
+    }
+
+    [Fact]
+    public void Two_integers_and_another_keyword_in_a_tail_leave_the_end_unknown()
+    {
+        var file = new RevisionFile();
+        file.Table("/Size 4 /Root 1 0 R", tail: "12 0 R\nstartxref\n{at}\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions[0].End.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_skipped_update_before_a_revision_with_no_end_is_reported_all_the_same()
+    {
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var skipped = file.Position;
+        file.Raw("4 0 obj\n(skipped)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, skipped)]);
+        var third = file.Position;
+        file.Raw("5 0 obj\n(third)\nendobj\n");
+        file.Table($"/Size 6 /Root 1 0 R /Prev {first}", rows: [(5, third)], tail: "startxref\n{at}\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions[^1].End.Should().BeNull();
+        document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Which.Position.Should().Be(skipped);
+    }
+
+    /// <summary>A source that claims <c>length</c> bytes and gives those of <c>data</c> alone.</summary>
+    private sealed class ShortSource(byte[] data, long length) : IO.PdfFileSource
+    {
+        public override long Length => length;
+
+        public override int Read(long offset, Span<byte> buffer)
+        {
+            if (offset >= data.Length)
+            {
+                return 0;
+            }
+
+            var count = (int)Math.Min(buffer.Length, data.Length - offset);
+            data.AsSpan((int)offset, count).CopyTo(buffer);
+            return count;
+        }
+    }
+
+    [Fact]
     public void A_gap_only_a_later_revision_indexes_is_no_skipped_update()
     {
         // PDFMaker's layout: before the second save's own objects, an object only the third save's table names.
