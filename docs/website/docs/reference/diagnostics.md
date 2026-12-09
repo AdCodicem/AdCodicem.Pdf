@@ -163,7 +163,7 @@ Codes are stable: they are part of the public contract, because callers filter o
 | `limit.nesting-depth` | An object nests its arrays and dictionaries deeper than `MaxNestingDepth`, or deeper than the thread's stack leaves room for: the container past it reads as null — an array's element, a dictionary's key dropped —, and the object is one a guard cut. Reported once for each place; a cut the stack made says so, and names a larger stack as the remedy ([#163](https://github.com/AdCodicem/AdCodicem.Pdf/issues/163)) |
 | `limit.nested-loads` | An object is loaded while more than `MaxNestedLoads` others are being loaded — an indirect `/Length`, an object stream and what its decoding reads —, or while the thread's stack has no room for another load: it reads as null there, and whole from a shallower place, whatever was read before it. So does an object a read past that bound would load again from where it loaded it before, the cache having let go of what it gave there. Reported once a document; validation reports it once more where its walk of what an object stream's decoding reads runs short of stack ([#163](https://github.com/AdCodicem/AdCodicem.Pdf/issues/163)) |
 
-The thirteen `limit.*` codes report the reader's own limits, not faults of the file; each message names the property of
+The fourteen `limit.*` codes report the reader's own limits, not faults of the file; each message names the property of
 `PdfReaderLimits` that lifts it. They are listed with their defaults in [Reader limits](reader-limits.md).
 
 ### Codes the revision history reports

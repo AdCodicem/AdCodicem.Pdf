@@ -554,7 +554,8 @@ public static class PdfValidationRuleIds
     public const string SignatureUnsignedPlaceholder = "signature.unsigned-placeholder";
 
     /// <summary>
-    /// What signatures declare may change is malformed: two certifications, a DocMDP <c>/P</c> outside 1 to 3 or unreadable, a
+    /// What signatures declare may change is malformed: two certifications, a DocMDP transform no <c>/Perms</c> names as a
+    /// certification, a DocMDP <c>/P</c> outside 1 to 3 or unreadable, a
     /// <c>/Perms /DocMDP</c> that names no field's signature, a lock that disagrees with its reference, a certification after
     /// an approval signature. <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>

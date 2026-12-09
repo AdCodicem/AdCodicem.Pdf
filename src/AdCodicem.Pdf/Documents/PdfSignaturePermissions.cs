@@ -58,6 +58,10 @@ public sealed class PdfSignaturePermissions
     /// Gets the lock the signature field's <c>/Lock</c> declares — the union of the locks of every field that reaches the
     /// signature, a kid that inherits it or another field that names it —, or null when none declares one.
     /// </summary>
+    /// <remarks>
+    /// The field's own declaration alone; the lock a change is judged against is <see cref="FieldLock"/>, which unites it
+    /// with <see cref="ReferenceLock"/>.
+    /// </remarks>
     public PdfFieldLock? Lock { get; }
 
     /// <summary>
@@ -94,6 +98,11 @@ public sealed class PdfSignaturePermissions
     /// the transform writes none that is a dictionary; null for a signature <c>/Perms</c> does not name for usage rights,
     /// or whose <c>/Reference</c> holds neither transform.
     /// </summary>
+    /// <remarks>
+    /// The dictionary is the document's own, as its reader read it, not a copy: a reference it holds is resolved through the
+    /// document when read, so it is read while the document is open. Unlike the rest of the description, it is not computed
+    /// once and for all.
+    /// </remarks>
     public PdfDictionary? UsageRights { get; }
 
     /// <summary>

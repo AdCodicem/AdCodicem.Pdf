@@ -206,8 +206,10 @@ an update may have rewritten: the certification its catalog's `/Perms /DocMDP` n
 - A certification's `/P` 1 allows a security store and invisible document time stamps — ISO 32000-2 counts neither as a
   change —; 2 adds filling in forms and signing; 3 adds annotations. A `/P` outside 1 to 3 is read as 1.
 - A field lock forbids changing the fields it names, from the signature that sets it.
-- *Metadata* is allowed beside another change a save makes, since writers touch `/Info` and the XMP with every save; alone,
-  it breaks a certification.
+- *Metadata* is allowed beside another change made after the same signature — the revisions after it are judged
+  together —, since writers touch `/Info` and the XMP with every save; alone, it breaks a certification. A catalog's
+  `/Version` or `/Extensions` raised does not count as that other change; beside a forbidden change, the forbidden change
+  is the one that breaks the permission, and a metadata change made after it breaks nothing more.
 - An approval signature with neither a certification before it nor a lock allows every change, as the specification
   says. Each *other* change after it is still listed: content a viewer shows and no signature covers.
 

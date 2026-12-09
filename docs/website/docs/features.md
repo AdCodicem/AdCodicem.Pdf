@@ -55,7 +55,7 @@ the next preview.
 | Structural validation with stable, public rule identifiers, a severity, a location and a remedy for each finding | ✅ Available |
 | Object-shape rules generated from the PDF Association's Arlington model, version-aware | ✅ Available |
 | A validation report written as stable JSON under a published schema; the rules that decode content skippable, and their skipping recorded in the report | ✅ Available |
-| Revision history, what each signature covers, and changes made after signing, without cryptography | 📅 Planned — M04 |
+| Revision history, what each signature covers, and changes made after signing, without cryptography | 🚧 In progress — M04 |
 | Repair, conservative (incremental) or full rebuild, with a report of what was changed and what was lost | 📅 Planned — M05 |
 
 ### Writing

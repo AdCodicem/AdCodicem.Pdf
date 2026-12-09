@@ -254,11 +254,11 @@ public sealed class SignatureGuardTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void An_update_with_no_edit_is_judged_and_refuses_nothing(bool refusedEdit)
+    public void An_update_with_no_edit_and_no_version_asked_reads_no_signature(bool refusedEdit)
     {
         // An edit refused once the change set exists leaves it empty: AddObject's scan of the numbers the file names meets an
-        // array nested past the depth allowed, and the document throws on a limit. The update is judged all the same — a
-        // version raise writes objects (#758) — and, changing nothing, breaks nothing.
+        // array nested past the depth allowed, and the document throws on a limit. The update copies the file, writing no
+        // revision, so nothing is judged; one that raises the version is (#758, CorpusSignatureTests).
         using var document = PdfDocument.Open(
             SignedHistory.Signed(docMdp: "1", extraObjects: "10: [[[[[[20 0 R]]]]]]"),
             new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 } });
@@ -273,7 +273,7 @@ public sealed class SignatureGuardTests
 
         var result = document.Save(new MemoryStream(), Update, reports);
 
-        reports.Reports.Should().Contain(report => report.Stage == PdfProgressStage.Enumerating, "the signatures are listed to judge the update");
+        reports.Reports.Should().NotContain(report => report.Stage == PdfProgressStage.Enumerating, "nothing is judged");
         result.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
     }
 

@@ -817,6 +817,7 @@ public static class PdfDiagnosticCodes
     /// what broke it. A conformance loss, reported once for each cause.
     /// </summary>
     public const string WriteConformanceLost = "write.conformance-lost";
+
     /// <summary>
     /// A revision's end could not be found (<see cref="Documents.PdfDocument.GetRevisions"/>): no <c>%%EOF</c> marker follows
     /// its last-written cross-reference section within the bytes read after it — its trailer, or a cross-reference stream's

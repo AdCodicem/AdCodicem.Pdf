@@ -23,8 +23,9 @@ namespace AdCodicem.Pdf.Documents;
 /// plan brings in step —, and whether a metadata change stands alone is judged over every revision after the signature.
 /// </para>
 /// <para>
-/// Every update is judged, one with no edits included: a version raised to PDF 2.0 writes the information dictionary and the
-/// catalog again (#758). A message or a report names a signature by its dictionary's object and a change by its object, never by
+/// Every update that writes a revision is judged, one with no edits included: a version raised to PDF 2.0 writes the
+/// information dictionary and the catalog again (#758); an update with no edit and no version asked copies the file and is
+/// not. A message or a report names a signature by its dictionary's object and a change by its object, never by
 /// a string of the file, which a field's name is (#757). A signature the classification cannot judge — an encrypted document,
 /// a history not reliable, a coverage undecidable — refuses nothing, since an update moves no signed byte, and
 /// <see cref="PdfDocument.ClassifyChanges"/> says why it was not judged. Each signature judged costs two classifications, the
@@ -35,18 +36,21 @@ internal static class SignatureGuard
 {
     /// <summary>
     /// Reads, before an update starts, the signatures that close a revision and the history they close one in: what the
-    /// update is judged against; null where there is nothing to judge — an encrypted document, no signature the classification
-    /// can judge.
+    /// update is judged against; null where there is nothing to judge — an update that copies the file, an encrypted document,
+    /// no signature the classification can judge.
     /// </summary>
     /// <remarks>
     /// Run before the save's operation begins, since listing the signatures or the revisions the first time is an operation of
     /// its own; nothing is classified yet — that is the save's, which no reporter can edit the document under.
     /// </remarks>
     /// <param name="document">The document to update.</param>
+    /// <param name="options">The update's options.</param>
     /// <param name="monitor">The operation's token and reporter.</param>
-    public static Baseline? Before(PdfDocument document, ref OperationMonitor monitor)
+    public static Baseline? Before(PdfDocument document, PdfSaveOptions options, ref OperationMonitor monitor)
     {
-        if (document.IsEncrypted)
+        // An update with no edit and no version asked copies the file as it is (UpdateWriter), writing no revision; one that
+        // raises the version writes the information dictionary and the catalog again, and is judged (#758).
+        if (document.IsEncrypted || (document.Changes is not { IsEmpty: false } && options.Version is null))
         {
             return null;
         }

@@ -187,7 +187,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
             try
             {
                 CrossReferencePlan.Check(options);
-                guard = SignatureGuard.Before(document, ref monitor) is { } baseline ? new SignatureGuard.Run(baseline, JudgeOnly: false) : null;
+                guard = SignatureGuard.Before(document, options, ref monitor) is { } baseline ? new SignatureGuard.Run(baseline, JudgeOnly: false) : null;
             }
             catch (OperationCanceledException canceled) when (async && canceled.CancellationToken.IsCancellationRequested)
             {
@@ -227,8 +227,9 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         var update = (options ?? PdfSaveOptions.Default) with { Mode = PdfSaveMode.Incremental };
         CrossReferencePlan.Check(update);
 
-        // Nothing to judge — an encrypted document, no signature the classification can judge — is nothing broken.
-        if (SignatureGuard.Before(document, ref monitor) is not { } baseline)
+        // Nothing to judge — a copy of the file, an encrypted document, no signature the classification can judge — is nothing
+        // broken.
+        if (SignatureGuard.Before(document, update, ref monitor) is not { } baseline)
         {
             return [];
         }
