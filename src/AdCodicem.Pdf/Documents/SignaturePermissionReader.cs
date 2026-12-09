@@ -488,7 +488,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// </summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<string> Merge(IReadOnlyList<string> first, IReadOnlyList<string> second, bool keep)
     {
-        var other = new HashSet<object>(second, ReferenceEqualityComparer.Instance);
+        var other = new HashSet<string>(second, ReferenceEqualityComparer.Instance);
         var names = new List<string>();
 
         foreach (var name in first)
@@ -501,7 +501,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
         if (keep)
         {
-            var mine = new HashSet<object>(first, ReferenceEqualityComparer.Instance);
+            var mine = new HashSet<string>(first, ReferenceEqualityComparer.Instance);
 
             foreach (var name in second)
             {
@@ -531,7 +531,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// <summary>The names <paramref name="first"/> and <paramref name="second"/> share, in the order of the first.</summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<string> Common(IReadOnlyList<string> first, IReadOnlyList<string> second)
     {
-        var other = new HashSet<object>(second, ReferenceEqualityComparer.Instance);
+        var other = new HashSet<string>(second, ReferenceEqualityComparer.Instance);
         var names = new List<string>();
 
         foreach (var name in first)

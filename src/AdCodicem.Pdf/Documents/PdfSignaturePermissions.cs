@@ -112,7 +112,7 @@ public sealed class PdfSignaturePermissions
         }
 
         // Every name of a listing comes from one table, so names are compared by identity (SignaturePermissionReader).
-        var names = new HashSet<object>(a.Fields, ReferenceEqualityComparer.Instance);
+        var names = new HashSet<string>(a.Fields, ReferenceEqualityComparer.Instance);
         return names.SetEquals(b.Fields);
     }
 }
