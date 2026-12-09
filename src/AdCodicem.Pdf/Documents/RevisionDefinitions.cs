@@ -173,7 +173,8 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// and the oldest revision whose rows may name it —, whether an in-use row of that revision or a later one places
     /// an object from the gap's start to within <paramref name="near"/> bytes past its first byte, or that many before it.
     /// Each section of those revisions is read once, under the newest revision that names it — a stream several hybrid
-    /// tables name included —, every gap judged against each row.
+    /// tables name included —, every gap judged against each row. Gaps that overlap, which only revisions whose ends run out
+    /// of file order give, are clipped each past the one before: a row in a part clipped off names neither.
     /// </summary>
     public bool[] NamedNear(IReadOnlyList<(long Place, long Start, int Revision)> places, long near)
     {

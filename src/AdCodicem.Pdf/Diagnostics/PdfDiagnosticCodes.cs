@@ -844,7 +844,8 @@ public static class PdfDiagnosticCodes
     /// end, before the first byte the next one wrote — the lowest place its own cross-reference sections, or an object their
     /// in-use rows, start at —, something other than white space and comments stands, which starts no section of the history
     /// and which no row of that revision or a later one names: a row from the previous revision's marker up to it, or a few
-    /// bytes off it, names it, as Word's and PDFMaker's layouts write a stream or an object stream only a later revision's
+    /// bytes off it, names it — but where revisions whose ends run out of file order give gaps that overlap, which no valid
+    /// file does —, as Word's and PDFMaker's layouts write a stream or an object stream only a later revision's
     /// <c>/XRefStm</c> indexes before an update's own objects. An update the chain skips writes
     /// them: a later save whose <c>/Prev</c> names an older section than the one before it, leaving the update between in no
     /// revision. Each revision's end, and what rests on it, stands; the skipped update's objects are no revision's. The

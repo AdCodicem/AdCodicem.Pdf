@@ -892,7 +892,7 @@ public sealed class RevisionHistoryTests
     }
 
     [Fact]
-    public void Gaps_given_out_of_order_and_overlapping_are_each_named_by_the_rows_in_their_own_span()
+    public void Gaps_given_out_of_order_and_overlapping_are_each_named_only_by_the_rows_in_their_own_clipped_span()
     {
         // Revisions whose ends run out of file order give gaps out of order; one spans the others.
         var file = new RevisionFile();
