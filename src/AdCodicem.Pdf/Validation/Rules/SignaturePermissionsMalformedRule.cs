@@ -39,6 +39,7 @@ internal sealed class SignaturePermissionsMalformedRule : IValidationRule
         // certification no field the reader could read holds may be held by one it could not.
         var encrypted = context.Document.IsEncrypted;
         var firstApproval = int.MaxValue;
+        var hasCertification = false;
 
         foreach (var signature in signatures)
         {
@@ -46,6 +47,8 @@ internal sealed class SignaturePermissionsMalformedRule : IValidationRule
             {
                 firstApproval = Math.Min(firstApproval, revision);
             }
+
+            hasCertification |= signature.Kind == PdfSignatureKind.Certification;
         }
 
         foreach (var signature in signatures)
@@ -54,14 +57,19 @@ internal sealed class SignaturePermissionsMalformedRule : IValidationRule
 
             if (signature.Kind != PdfSignatureKind.Certification && permissions.DeclaresDocMdp)
             {
-                Report(context, signature, "holds a DocMDP transform beside the certification /Perms /DocMDP names: a document has one certification at most (ISO 32000-2, 12.8.2.2)");
+                Report(
+                    context,
+                    signature,
+                    hasCertification
+                        ? "holds a DocMDP transform beside the certification /Perms /DocMDP names: a document has one certification at most (ISO 32000-2, 12.8.2.2)"
+                        : "holds a DocMDP transform that no /Perms /DocMDP names: it certifies nothing (ISO 32000-2, 12.8.2.2)");
             }
 
             if (signature.Kind != PdfSignatureKind.Certification)
             {
                 if (permissions.LockDisagrees)
                 {
-                    Report(context, signature, "has a field /Lock that disagrees with its FieldMDP reference: the union of what they lock applies");
+                    Report(context, signature, "has a field /Lock that disagrees with its FieldMDP reference: the union of what they lock applies", LockRemedy);
                 }
 
                 continue;
@@ -79,7 +87,7 @@ internal sealed class SignaturePermissionsMalformedRule : IValidationRule
 
             if (permissions.LockDisagrees)
             {
-                Report(context, signature, "has a field /Lock that disagrees with its FieldMDP reference: the union of what they lock applies");
+                Report(context, signature, "has a field /Lock that disagrees with its FieldMDP reference: the union of what they lock applies", LockRemedy);
             }
 
             if (signature.Revision is int certified && certified > firstApproval)
@@ -89,10 +97,11 @@ internal sealed class SignaturePermissionsMalformedRule : IValidationRule
         }
     }
 
-    private void Report(ValidationContext context, PdfSignatureInfo signature, string what) =>
-        context.Report(
-            this,
-            SignatureFindings.LocationOf(signature),
-            $"{SignatureFindings.NameOf(signature)} {what}.",
-            "Certify once, first, with a DocMDP transform whose /P is 1, 2 or 3, its signature held by a field, and a /Lock that matches its FieldMDP reference.");
+    private const string CertificationRemedy =
+        "Certify once, first, with a DocMDP transform whose /P is 1, 2 or 3 that /Perms /DocMDP names, its signature held by a field.";
+
+    private const string LockRemedy = "Sign with a field /Lock that names the fields its FieldMDP reference names.";
+
+    private void Report(ValidationContext context, PdfSignatureInfo signature, string what, string remedy = CertificationRemedy) =>
+        context.Report(this, SignatureFindings.LocationOf(signature), $"{SignatureFindings.NameOf(signature)} {what}.", remedy);
 }

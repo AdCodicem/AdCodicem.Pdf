@@ -3,8 +3,8 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Validation.Rules;
 
 /// <summary>
-/// <see cref="PdfValidationRuleIds.SignatureUnsignedPlaceholder"/>: a signature field's value is a signature, not a
-/// placeholder.
+/// <see cref="PdfValidationRuleIds.SignatureUnsignedPlaceholder"/>: a signature — a field's value, or one <c>/Perms</c>
+/// names — is a signature, not a placeholder.
 /// </summary>
 /// <remarks>
 /// <para>

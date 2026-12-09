@@ -55,6 +55,8 @@ internal sealed class ValidationContext
     private FontCheck? _fonts;
     private NavigationWalk? _navigation;
     private IReadOnlyList<PdfSignatureInfo>? _signatures;
+    private Dictionary<PdfSignatureInfo, SignatureChangeSummary>? _changesAfter;
+    private Dictionary<int, SignatureChangeSummary>? _changesAfterRevision;
     private readonly List<PdfValidationFinding> _findings = [];
     private readonly HashSet<string> _ruleIds = new(StringComparer.Ordinal);
     private int _errors;
@@ -124,8 +126,37 @@ internal sealed class ValidationContext
     /// <summary>Gets the document's signatures, listed once for every rule of the <c>signature</c> family.</summary>
     public IReadOnlyList<PdfSignatureInfo> Signatures => _signatures ??= Document.ListSignaturesWithin();
 
-    /// <summary>Gets the changes after <paramref name="signature"/> and their verdict, classified once, the document keeping them.</summary>
-    public PdfSignatureChanges ChangesAfter(PdfSignatureInfo signature) => Document.ClassifyChangesWithin(signature);
+    /// <summary>
+    /// Gets what the changes after <paramref name="signature"/> come to, classified once a validation for every signature that
+    /// closes the same revision: the classification depends on that revision alone (<see cref="ChangeRestrictions"/>), and
+    /// the validation keeps its summary, never its changes, whether a guard cut it or not.
+    /// </summary>
+    public SignatureChangeSummary ChangesAfter(PdfSignatureInfo signature)
+    {
+        _changesAfter ??= new(ReferenceEqualityComparer.Instance);
+
+        if (_changesAfter.TryGetValue(signature, out var summary))
+        {
+            return summary;
+        }
+
+        // A coverage left undecidable is not analyzed whatever revision it names, and costs nothing to say so.
+        var revision = signature.Coverage == PdfSignatureCoverage.Undecidable ? null : signature.Revision;
+        _changesAfterRevision ??= new(SeededComparer.Instance);
+
+        if (revision is not int closed || !_changesAfterRevision.TryGetValue(closed, out summary))
+        {
+            summary = SignatureChangeSummary.Of(Document.ClassifyChangesWithin(signature));
+
+            if (revision is int key)
+            {
+                _changesAfterRevision[key] = summary;
+            }
+        }
+
+        _changesAfter[signature] = summary;
+        return summary;
+    }
 
     /// <summary>
     /// Lists, of the streams the reader read for the document, those it found a length the file did not confirm of, or data

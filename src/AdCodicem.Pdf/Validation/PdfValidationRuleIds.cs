@@ -548,8 +548,8 @@ public static class PdfValidationRuleIds
     public const string SignatureDictionaryInObjectStream = "signature.dictionary-in-object-stream";
 
     /// <summary>
-    /// A signature field's value is a placeholder — names or zeros in its <c>/ByteRange</c>, a <c>/Contents</c> of zeros —:
-    /// nothing is signed yet. <see cref="PdfValidationSeverity.Information"/>.
+    /// A signature, a field's value or one <c>/Perms</c> names, is a placeholder — names or zeros in its <c>/ByteRange</c>, a
+    /// <c>/Contents</c> of zeros —: nothing is signed yet. <see cref="PdfValidationSeverity.Information"/>.
     /// </summary>
     public const string SignatureUnsignedPlaceholder = "signature.unsigned-placeholder";
 
@@ -567,8 +567,9 @@ public static class PdfValidationRuleIds
     public const string SignatureForbiddenChange = "signature.forbidden-change";
 
     /// <summary>
-    /// A revision after an approval signature that no permission restricts makes a change of class
-    /// <see cref="Documents.PdfChangeClass.Other"/>: content a viewer shows and no signature covers. A content rule
+    /// A revision after a signature makes a change of class <see cref="Documents.PdfChangeClass.Other"/> that no permission
+    /// forbids — after an approval signature, which forbids nothing, most often —: content a viewer shows and no signature
+    /// covers. A content rule
     /// (<see cref="ValidationProfile.ContentRuleIds"/>). <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>
     public const string SignatureUnexplainedChange = "signature.unexplained-change";

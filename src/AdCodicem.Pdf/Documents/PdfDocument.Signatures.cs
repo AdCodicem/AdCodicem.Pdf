@@ -123,8 +123,25 @@ public sealed partial class PdfDocument
             return listed;
         }
 
+        // The field walk advances, and the history's reading starts a stage on, the reader's monitor: the validation's,
+        // whose progress counts its rules. Both run under a copy that reports nothing, its checks counted on.
         var cuts = _reader.WalkCuts;
-        var found = SignatureDescriber.Describe(this, GetRevisionBoundaries).AsReadOnly();
+        var validating = _reader.Monitor;
+        _reader.Monitor = validating.WithoutProgress();
+        List<PdfSignatureInfo> described;
+
+        try
+        {
+            described = SignatureDescriber.Describe(this, GetRevisionBoundaries);
+        }
+        finally
+        {
+            var checks = _reader.Monitor.Checks;
+            _reader.Monitor = validating;
+            _reader.Monitor.CountOn(checks);
+        }
+
+        var found = described.AsReadOnly();
 
         if (_reader.WalkCuts == cuts)
         {

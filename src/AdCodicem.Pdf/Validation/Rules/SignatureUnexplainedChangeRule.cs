@@ -36,30 +36,16 @@ internal sealed class SignatureUnexplainedChangeRule : IValidationRule
     {
         foreach (var signature in context.Signatures)
         {
-            var count = 0;
-            PdfObjectChange? first = null;
-
-            foreach (var change in context.ChangesAfter(signature).Changes)
+            if (context.ChangesAfter(signature) is { FirstUnexplained: { } first } changes)
             {
-                if (change.Class == PdfChangeClass.Other && change.BrokenPermission is null)
-                {
-                    first ??= change;
-                    count++;
-                }
+                context.Report(
+                    this,
+                    SignatureFindings.LocationOf(signature),
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{SignatureFindings.NameOf(signature)} is followed by {changes.Unexplained} change(s) no signing, filling in, annotating or archiving explains, the first object {first.Id} ({first.Kind}): content a viewer shows and no signature covers."),
+                    "Treat what the later revisions changed as unsigned; the revision the signature closes is the one it covers.");
             }
-
-            if (first is null)
-            {
-                continue;
-            }
-
-            context.Report(
-                this,
-                SignatureFindings.LocationOf(signature),
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{SignatureFindings.NameOf(signature)} is followed by {count} change(s) no signing, filling in, annotating or archiving explains, the first object {first.Id} ({first.Kind}): content a viewer shows and no signature covers."),
-                "Treat what the later revisions changed as unsigned; the revision the signature closes is the one it covers.");
         }
     }
 }

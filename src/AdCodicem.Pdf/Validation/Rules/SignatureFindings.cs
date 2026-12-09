@@ -1,4 +1,3 @@
-using System.Globalization;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Validation.Rules;
@@ -12,12 +11,15 @@ internal static class SignatureFindings
         : signature.Position >= 0 ? PdfValidationLocation.AtPosition(signature.Position)
         : default;
 
-    /// <summary>Names <paramref name="signature"/> for a message: by its field, or as <c>/Perms</c> holds it.</summary>
-    public static string NameOf(PdfSignatureInfo signature) => signature switch
+    /// <summary>
+    /// Names <paramref name="signature"/> for a message by its kind, its location naming its object: a field's name is a
+    /// string of the file, content a message never quotes (<see cref="IO.FileQuote"/>).
+    /// </summary>
+    public static string NameOf(PdfSignatureInfo signature) => signature.Kind switch
     {
-        { FieldName: { } name } => string.Create(CultureInfo.InvariantCulture, $"The signature of field \"{name}\""),
-        { Kind: PdfSignatureKind.UsageRights } => "The usage-rights signature",
-        { Kind: PdfSignatureKind.Certification } => "The certification",
-        _ => "A signature",
+        PdfSignatureKind.Certification => "The certification",
+        PdfSignatureKind.UsageRights => "The usage-rights signature",
+        PdfSignatureKind.DocumentTimestamp => "The document time stamp",
+        _ => "The approval signature",
     };
 }

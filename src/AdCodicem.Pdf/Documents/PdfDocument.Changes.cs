@@ -98,7 +98,8 @@ public sealed partial class PdfDocument
 
     /// <summary>
     /// Classifies as <see cref="ClassifyChanges"/> does, from inside an operation already begun — a validation's —, under its
-    /// token and without reporting progress of its own; a classification that completes is kept, as a call's is.
+    /// token and without reporting progress of its own. A classification a call kept is served; one made here is not kept,
+    /// since a validation classifies every signed revision and the changes after each would stay with the document.
     /// </summary>
     internal PdfSignatureChanges ClassifyChangesWithin(PdfSignatureInfo signature)
     {
@@ -108,14 +109,8 @@ public sealed partial class PdfDocument
         }
 
         var monitor = _reader.Monitor.WithoutProgress();
-        var classified = ChangeClassifier.Classify(this, ReadRevisions(), signature, ref monitor, out var complete);
+        var classified = ChangeClassifier.Classify(this, ReadRevisions(), signature, ref monitor, out _);
         _reader.Monitor.CountOn(monitor.Checks);
-
-        if (complete)
-        {
-            (_classifications ??= new(ReferenceEqualityComparer.Instance)).TryAdd(signature, classified);
-        }
-
         return classified;
     }
 

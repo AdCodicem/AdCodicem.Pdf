@@ -49,7 +49,7 @@ public sealed class SignatureRuleTests
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
         finding.Location.Object.Should().Be(new PdfObjectId(5, 0));
         finding.Location.Position.Should().BePositive();
-        finding.Message.Should().StartWith("The signature of field \"Signature1\" has a /ByteRange that is absent");
+        finding.Message.Should().StartWith("The approval signature has a /ByteRange that is absent");
         finding.Remedy.Should().NotBeNullOrWhiteSpace();
     }
 
@@ -155,7 +155,7 @@ public sealed class SignatureRuleTests
         var finding = Only(Validate(SignedHistory.Signed(level)), PdfValidationRuleIds.SignaturePermissionsMalformed);
 
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
-        finding.Message.Should().StartWith("The signature of field \"Signature1\" declares terms that cannot be read");
+        finding.Message.Should().StartWith("The certification declares terms that cannot be read");
     }
 
     [Theory]
@@ -179,7 +179,7 @@ public sealed class SignatureRuleTests
 
         // The second signature is a placeholder too: what it declares is read all the same.
         Of(Validate(SignedFiles.Cover(bytes, bytes.Length)), PdfValidationRuleIds.SignaturePermissionsMalformed).Message
-            .Should().Be("The signature of field \"Second\" holds a DocMDP transform beside the certification /Perms /DocMDP names: a document has one certification at most (ISO 32000-2, 12.8.2.2).");
+            .Should().Be("The approval signature holds a DocMDP transform beside the certification /Perms /DocMDP names: a document has one certification at most (ISO 32000-2, 12.8.2.2).");
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public sealed class SignatureRuleTests
         // The catalog's new /Perms is itself a change no class explains, after the approval.
         Of(report, PdfValidationRuleIds.SignatureUnexplainedChange).Location.Object.Should().Be(new PdfObjectId(5, 0));
         Of(report, PdfValidationRuleIds.SignaturePermissionsMalformed).Message
-            .Should().Be("The signature of field \"Certification\" closes a later revision than an approval signature, where a certification shall be the document's first signature (ISO 32000-2, 12.8.2.2).");
+            .Should().Be("The certification closes a later revision than an approval signature, where a certification shall be the document's first signature (ISO 32000-2, 12.8.2.2).");
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class SignatureRuleTests
 
         finding.Severity.Should().Be(PdfValidationSeverity.Error);
         finding.Location.Object.Should().Be(new PdfObjectId(5, 0));
-        finding.Message.Should().Be("The signature of field \"Signature1\" is followed by 2 change(s) its permissions forbid, the first object 7 0 R (Redefined, Other), which breaks DocMdp.");
+        finding.Message.Should().Be("The certification is followed by 2 change(s) its permissions forbid, the first object 7 0 R (Redefined, Other), which breaks DocMdp.");
     }
 
     [Fact]
@@ -245,7 +245,7 @@ public sealed class SignatureRuleTests
     {
         var bytes = SignedHistory.Update(SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]"), "6: " + SignedHistory.TextField("/V (Changed)"));
 
-        Only(Validate(bytes), PdfValidationRuleIds.SignatureForbiddenChange).Message.Should().Contain("field \"Name\"").And.Contain("breaks FieldLock");
+        Only(Validate(bytes), PdfValidationRuleIds.SignatureForbiddenChange).Message.Should().Contain("(Redefined, FormFill), which breaks FieldLock");
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed class SignatureRuleTests
 
         var finding = Only(report, PdfValidationRuleIds.SignatureUnexplainedChange);
         finding.Severity.Should().Be(PdfValidationSeverity.Warning);
-        finding.Message.Should().Be("The signature of field \"Signature1\" is followed by 2 change(s) no signing, filling in, annotating or archiving explains, the first object 3 0 R (Redefined): content a viewer shows and no signature covers.");
+        finding.Message.Should().Be("The approval signature is followed by 2 change(s) no signing, filling in, annotating or archiving explains, the first object 3 0 R (Redefined): content a viewer shows and no signature covers.");
         report.Findings.Should().NotContain(item => item.RuleId == PdfValidationRuleIds.SignatureForbiddenChange, "an approval alone forbids nothing");
     }
 
@@ -285,10 +285,10 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
-    public void What_the_rules_read_is_what_the_listing_and_the_classification_read_after_validation()
+    public void The_listing_is_kept_and_the_changes_are_not()
     {
-        // The validation lists the signatures and classifies their changes once, and keeps both: the public calls read
-        // nothing more of the file after it.
+        // The validation's listing is the document's, so GetSignatures reads nothing more after it; the classifications are
+        // the validation's alone, so what the document keeps does not grow with the signatures' changes.
         var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
         using var source = new CountingSource(bytes);
         using var document = PdfDocument.Open(source, options: null, ownsSource: false);
@@ -296,9 +296,76 @@ public sealed class SignatureRuleTests
         var read = source.BytesRead;
 
         var signature = document.GetSignatures().Single();
-        document.ClassifyChanges(signature).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges);
+        source.BytesRead.Should().Be(read, "the listing is kept");
 
-        source.BytesRead.Should().Be(read);
+        document.ClassifyChanges(signature).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges);
+        source.BytesRead.Should().BeGreaterThan(read, "the classification is made again");
+    }
+
+    [Fact]
+    public void Signatures_that_close_the_same_revision_are_classified_once()
+    {
+        // Two approvals over the first revision, one change after it: one classification, two findings.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 7 0 R >>")
+            .WithObject(7, SignedFiles.Dictionary())
+            .BuildClassic(1);
+        var signed = PatchLast(SignedFiles.Cover(bytes, bytes.Length), 0);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>")]);
+        using var source = new CountingSource(updated);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Where(finding => finding.RuleId == PdfValidationRuleIds.SignatureUnexplainedChange).Should().HaveCount(2);
+        var once = source.BytesRead;
+        using var again = new CountingSource(updated);
+        using var single = PdfDocument.Open(again, options: null, ownsSource: false);
+        var first = single.GetSignatures()[0];
+        var before = again.BytesRead;
+        single.ClassifyChanges(first);
+        var classification = again.BytesRead - before;
+        classification.Should().BePositive();
+        once.Should().BeLessThan(before + (2 * classification), "the second signature's classification is the first's");
+    }
+
+    [Fact]
+    public void A_validation_of_a_signed_document_or_a_form_reports_its_rules_alone()
+    {
+        // The field walk and the history's reading run on the reader's monitor, which counts the validation's rules.
+        var fields = string.Join(' ', Enumerable.Range(10, 300).Select(number => $"{number} 0 R"));
+        var form = SignedHistory.Update(SignedHistory.Signed("2"), string.Join('\n', Enumerable.Range(10, 300).Select(number => $"{number}: << /FT /Tx /T (F{number}) >>"))
+            + $"\n1: {SignedHistory.Catalog(fields: $"[4 0 R 6 0 R {fields}]", entries: "/Perms << /DocMDP 5 0 R >> ")}");
+        var reports = new ProgressRecorder();
+
+        using (var document = PdfDocument.Open(form))
+        {
+            new PdfValidator().Validate(document, reports);
+        }
+
+        var total = ValidationProfile.Structural.Rules.Count;
+        reports.Reports.Should().OnlyContain(report => report.Stage == PdfProgressStage.Validating && report.Total == total);
+        reports.Reports[^1].Completed.Should().Be(total);
+        reports.Reports.Select(report => report.Completed).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();
+    }
+
+    [Fact]
+    public void A_field_name_the_file_writes_is_never_quoted()
+    {
+        var bytes = SignedFiles.Builder(field: "<< /FT /Sig /T <FEFF00E4000A> /V 5 0 R >>")
+            .WithObject(5, $"<< {SignedFiles.Head} /ByteRange [0 0 0 0] /Contents <00> >>").BuildClassic(1);
+
+        Only(Validate(bytes), PdfValidationRuleIds.SignatureUnsignedPlaceholder).Message.Should().MatchRegex("^[ -~]+$");
+    }
+
+    [Fact]
+    public void A_docmdp_transform_no_perms_names_certifies_nothing()
+    {
+        var bytes = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary(entries: "/Reference [<< /TransformMethod /DocMDP /TransformParams << /P 2 >> >>]")).BuildClassic(1);
+
+        Only(Validate(SignedFiles.Cover(bytes, bytes.Length)), PdfValidationRuleIds.SignaturePermissionsMalformed).Message
+            .Should().Be("The approval signature holds a DocMDP transform that no /Perms /DocMDP names: it certifies nothing (ISO 32000-2, 12.8.2.2).");
     }
 
     [Fact]

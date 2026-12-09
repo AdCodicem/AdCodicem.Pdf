@@ -38,30 +38,16 @@ internal sealed class SignatureForbiddenChangeRule : IValidationRule
         {
             var changes = context.ChangesAfter(signature);
 
-            if (changes.Verdict != PdfChangeVerdict.ForbiddenChanges)
+            if (changes is { Verdict: PdfChangeVerdict.ForbiddenChanges, FirstForbidden: { } first })
             {
-                continue;
+                context.Report(
+                    this,
+                    SignatureFindings.LocationOf(signature),
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{SignatureFindings.NameOf(signature)} is followed by {changes.Forbidden} change(s) its permissions forbid, the first object {first.Id} ({first.Kind}, {first.Class}), which breaks {first.BrokenPermission}."),
+                    "Treat what the later revisions changed as unsigned; the revision the signature closes is the one it covers.");
             }
-
-            var count = 0;
-            PdfObjectChange? first = null;
-
-            foreach (var change in changes.Changes)
-            {
-                if (change.BrokenPermission is not null)
-                {
-                    first ??= change;
-                    count++;
-                }
-            }
-
-            context.Report(
-                this,
-                SignatureFindings.LocationOf(signature),
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{SignatureFindings.NameOf(signature)} is followed by {count} change(s) its permissions forbid, the first object {first!.Id} ({first.Kind}, {first.Class}{(first.FieldName is { } field ? $", field \"{field}\"" : string.Empty)}), which breaks {first.BrokenPermission}."),
-                "Treat what the later revisions changed as unsigned; the revision the signature closes is the one it covers.");
         }
     }
 }
