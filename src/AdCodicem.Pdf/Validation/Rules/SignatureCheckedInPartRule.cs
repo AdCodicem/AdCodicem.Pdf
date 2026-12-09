@@ -73,16 +73,7 @@ internal sealed class SignatureCheckedInPartRule : IValidationRule
     }
 
     /// <summary>Gives whichever of <paramref name="one"/> and <paramref name="other"/> the listing gives first.</summary>
-    private static PdfSignatureInfo FirstListed(IReadOnlyList<PdfSignatureInfo> signatures, PdfSignatureInfo? one, PdfSignatureInfo? other)
-    {
-        foreach (var signature in signatures)
-        {
-            if (ReferenceEquals(signature, one) || ReferenceEquals(signature, other))
-            {
-                return signature;
-            }
-        }
-
-        return (one ?? other)!;
-    }
+    /// <remarks>Both, when given, are of the listing: one of them is found.</remarks>
+    private static PdfSignatureInfo FirstListed(IReadOnlyList<PdfSignatureInfo> signatures, PdfSignatureInfo? one, PdfSignatureInfo? other) =>
+        signatures.First(signature => ReferenceEquals(signature, one) || ReferenceEquals(signature, other));
 }

@@ -722,6 +722,23 @@ public sealed class SignatureRuleTests
             .Select(finding => finding.Location.Object).Should().NotContain(new PdfObjectId(21, 0));
     }
 
+    [Theory]
+    [InlineData("/Filter [/ASCIIHexDecode] /DecodeParms [null]")]
+    [InlineData("/Filter /ASCIIHexDecode /DecodeParms << /Unused [1 2] >>")]
+    public void A_recompressed_stream_whose_decoding_entries_are_written_direct_takes_a_kept_verdict(string entries)
+    {
+        // Filters and parameters written direct, in arrays and dictionaries, refer to nothing: two signed revisions compare
+        // the same pair, and the second takes the first's verdict within a bound that holds one decoding of it (#740).
+        var signed = SignRevision(SignedHistory.Signed(extraObjects: $"7: {SignedHistory.Stream(Hex, entries)}"), "Second", 20, "[4 0 R 6 0 R 20 0 R]");
+        var bytes = SignedHistory.Update(signed, $"7: {SignedHistory.Stream(SpacedHex, entries)}");
+        var bound = SpacedHex.Length + Decoded.Length + Hex.Length + SpacedHex.Length + (2 * Decoded.Length);
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = bound } });
+
+        var report = new PdfValidator().Validate(document);
+
+        SignatureFindings(report).Should().BeEmpty(entries);
+    }
+
     [Fact]
     public void Within_the_content_rules_bound_a_recompressed_stream_is_no_change()
     {
