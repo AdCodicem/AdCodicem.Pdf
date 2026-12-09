@@ -500,11 +500,13 @@ public sealed record PdfReaderLimits
     /// <see cref="int.MaxValue"/> it bounds nothing.
     /// </summary>
     /// <remarks>
-    /// The change rules (<c>signature.forbidden-change</c> and <c>signature.unexplained-change</c>) classify, in the order
-    /// the signatures are listed, the changes after each revision a signature closes, once a revision whatever the signatures
-    /// that close it. Once the bound is spent, the signatures closing a revision not yet classified are not judged: the
-    /// rules say nothing of them. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitSignatureClassification"/>,
-    /// once a validation, at the first such signature's dictionary, or at the file's start where its position is unknown; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
+    /// The change rules (<c>signature.forbidden-change</c> and <c>signature.unexplained-change</c>) classify the changes
+    /// after each revision a signature closes, once a revision whatever the signatures that close it, the oldest first: the
+    /// changes after it hold every later change. Only a classification that compares two revisions is weighed — not one of
+    /// the newest revision, of an encrypted document or of an unreliable history, nor one a call kept. The signatures closing
+    /// the revisions past the bound are not judged: the rules say nothing of them, and <c>signature.checked-in-part</c> gives
+    /// their count. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitSignatureClassification"/>,
+    /// once a validation, at the first such signature in the field tree's order, or at the file's start where its position is unknown; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
     /// validation throws there. A call to <see cref="PdfDocument.ClassifyChanges"/> is one classification, which the caller
     /// asks for: this bound does not weigh it.
     /// </remarks>

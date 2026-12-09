@@ -135,6 +135,7 @@ public sealed class ValidationProfile
             new SignaturePermissionsMalformedRule(),
             new SignatureForbiddenChangeRule(),
             new SignatureUnexplainedChangeRule(),
+            new SignatureCheckedInPartRule(),
         ]);
 
     /// <summary>Gets the profile's name, as reports carry it.</summary>
@@ -154,7 +155,8 @@ public sealed class ValidationProfile
     /// <see cref="PdfValidatorOptions.IncludeContentRules"/> leaves out (ADR 57). The structural profile's are
     /// <c>stream.data-lost</c>, <c>stream.data-malformed</c> and <c>stream.checked-in-part</c>, which decode every reachable
     /// stream, and <c>signature.forbidden-change</c> and <c>signature.unexplained-change</c>, whose classification decodes a
-    /// stream a later revision rewrites under the same filters.
+    /// stream a later revision rewrites under the same filters, with <c>signature.checked-in-part</c>, which says what they
+    /// left.
     /// </summary>
     public IReadOnlyList<string> ContentRuleIds { get; }
 

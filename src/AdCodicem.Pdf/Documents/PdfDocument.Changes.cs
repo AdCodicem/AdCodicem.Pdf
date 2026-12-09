@@ -97,6 +97,13 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Tells, from inside an operation already begun, whether classifying the changes after <paramref name="signature"/>
+    /// would compare two revisions: no classification a call kept serves it, and <see cref="ChangeClassifier.Compares"/>.
+    /// </summary>
+    internal bool ClassificationComparesWithin(PdfSignatureInfo signature) =>
+        (_classifications is null || !_classifications.ContainsKey(signature)) && ChangeClassifier.Compares(this, ReadRevisions(), signature);
+
+    /// <summary>
     /// Classifies as <see cref="ClassifyChanges"/> does, from inside an operation already begun — a validation's —, under its
     /// token and without reporting progress of its own. A classification a call kept is served; one made here is not kept,
     /// since a validation classifies every signed revision and the changes after each would stay with the document.

@@ -83,7 +83,7 @@ An ordered set of rules with a name and a version.
 | `Name` | The profile's name |
 | `Version` | The profile's version |
 | `RuleIds` | The identifiers of its rules, in the order they run |
-| `ContentRuleIds` | The identifiers of its content rules, in the order they run: those that decode stream data, which `IncludeContentRules` leaves out — the structural profile's `stream.data-lost`, `stream.data-malformed`, `stream.checked-in-part`, `signature.forbidden-change` and `signature.unexplained-change` |
+| `ContentRuleIds` | The identifiers of its content rules, in the order they run: those that decode stream data, which `IncludeContentRules` leaves out — the structural profile's `stream.data-lost`, `stream.data-malformed`, `stream.checked-in-part`, `signature.forbidden-change`, `signature.unexplained-change` and `signature.checked-in-part` |
 | `ToString()` | `Name Version`, such as `structural 1` |
 
 The PDF/A and PDF/UA profiles will come with the `AdCodicem.Pdf.Conformance` package. You cannot yet write rules of

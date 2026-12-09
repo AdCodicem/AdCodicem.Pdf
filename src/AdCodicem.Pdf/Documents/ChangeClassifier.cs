@@ -83,6 +83,18 @@ internal sealed class ChangeClassifier
     }
 
     /// <summary>
+    /// Tells whether classifying the changes after <paramref name="signature"/> compares two revisions: the document is not
+    /// encrypted, its history is reliable, and the signature's coverage closes a revision before the newest. Any other
+    /// classification is decided without opening a view.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="history">Its revision history.</param>
+    /// <param name="signature">The signature whose later changes would be classified.</param>
+    public static bool Compares(PdfDocument document, PdfRevisionHistory history, PdfSignatureInfo signature) =>
+        !document.IsEncrypted && history.IsReliable && signature.Coverage != PdfSignatureCoverage.Undecidable &&
+        signature.Revision is int closed && closed < history.Revisions.Count - 1;
+
+    /// <summary>
     /// Classifies the changes after <paramref name="signature"/>, a signature of <paramref name="document"/>, whose history is
     /// <paramref name="history"/>, under <paramref name="monitor"/>.
     /// </summary>

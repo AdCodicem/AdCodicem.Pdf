@@ -191,7 +191,7 @@ confirm, which the rules ask of the streams the walk reached, whatever the calle
 #### What the content rules decode
 
 `stream.data-lost`, `stream.data-malformed` and `stream.checked-in-part` are the profile's content rules, with
-[`signature.forbidden-change` and `signature.unexplained-change`](#signatures) (`ValidationProfile.ContentRuleIds`). The stream rules decode each reachable stream's data once, through every filter but an image
+[`signature.forbidden-change`, `signature.unexplained-change` and `signature.checked-in-part`](#signatures) (`ValidationProfile.ContentRuleIds`). The stream rules decode each reachable stream's data once, through every filter but an image
 filter, which leaves the image encoded as decoding does. `PdfValidatorOptions.IncludeContentRules = false` leaves them
 out: they read no data, and the report names them in `SkippedRuleIds`. Each decoding is judged by what it met, whatever
 an earlier decoding reported in the document's diagnostics, and keeps none of what the stream decodes to but where a
@@ -395,11 +395,11 @@ The signature rules judge what [`GetSignatures`](api/AdCodicem.Pdf.Documents.Pdf
 its permissions, the changes the revisions after it make —, and read nothing those have not read. They verify no
 cryptography: whether a digest matches is M26's. A signature field with no value is an empty field, not judged. Findings
 are located at the signature dictionary's object, or, for one written direct, at the object that holds it, and name a
-signature by its kind: a field's name is a string of the file, which a message does not quote. `signature.forbidden-change` and `signature.unexplained-change` are
+signature by its kind: a field's name is a string of the file, which a message does not quote. `signature.forbidden-change`, `signature.unexplained-change` and `signature.checked-in-part` are
 content rules: classifying a change decodes a stream whose bytes differ between two revisions under the same filters. They
-classify the changes after each signed revision once, whatever the signatures closing it, and at most
-`PdfReaderLimits.MaxSignatureClassifications` revisions a validation (100), past which they say nothing of the rest and
-`limit.signature-classification` is reported.
+classify the changes after each signed revision once, whatever the signatures closing it, the oldest first, and at most
+`PdfReaderLimits.MaxSignatureClassifications` revisions a validation (100), past which they say nothing of the rest,
+`limit.signature-classification` is reported and `signature.checked-in-part` says how many signatures were left.
 
 | Rule | Severity | Meaning | Reads |
 |---|---|---|---|
@@ -411,6 +411,7 @@ classify the changes after each signed revision once, whatever the signatures cl
 | `signature.permissions-malformed` | Warning | A DocMDP transform beside the certification `/Perms /DocMDP` names (two certifications, 12.8.2.2); a certification whose terms cannot be read — no DocMDP transform, parameters that are no dictionary, a `/P` outside 1 to 3 —, read as the most restrictive; a `/Perms /DocMDP` naming no field's signature (12.8.4.4), not judged in an encrypted document, whose fields may lie in object streams read only once decrypted; a field's `/Lock` that disagrees with its signature's FieldMDP reference, their union applying; a certification closing a later revision than an approval signature. One finding per fault. | Each signature's `/Reference`, the field's `/Lock`, the catalog's `/Perms` |
 | `signature.forbidden-change` | Error | A revision after a signature makes a change its certification or a field lock forbids: some validators notice and some do not. One finding per signature, naming its first forbidden change and the permission it breaks. A signature whose changes are not analyzed — an encrypted document, an unreliable history, an undecidable coverage, a coverage closing no revision —, or that closes a revision past `MaxSignatureClassifications`, is not judged. | The objects each later revision changes, classified against the signed revision's permissions |
 | `signature.unexplained-change` | Warning | A revision after a signature makes a change of class `Other` that no permission forbids — content a viewer shows that no signing, filling in, annotating or archiving explains, the shape of an incremental saving attack. It follows an approval signature most often, which forbids nothing (12.8.1). One finding per signature; signatures that close the same revision are classified once. | As `signature.forbidden-change` |
+| `signature.checked-in-part` | Information | The change rules classified the changes after the oldest signed revisions only, as many as `MaxSignatureClassifications` lets them: the signatures closing later ones were not judged. One finding, with their count, at the first of them in the field tree's order. A revision whose classification compares nothing — the newest, an encrypted document, an unreliable history — spends nothing. A content rule, left out with the change rules. | What the change rules classified |
 
 ### Fonts
 
