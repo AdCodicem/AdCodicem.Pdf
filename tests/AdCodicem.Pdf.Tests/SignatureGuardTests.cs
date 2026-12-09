@@ -279,6 +279,74 @@ public sealed class SignatureGuardTests
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfEncryptedException>();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_update_with_no_edit_reads_no_signature(bool refusedEdit)
+    {
+        // An edit refused once the change set exists leaves it empty: AddObject's scan of the numbers the file names meets an
+        // array nested past the depth allowed, and the document throws on a limit.
+        using var document = PdfDocument.Open(
+            SignedHistory.Signed(docMdp: "1", extraObjects: "10: [[[[[[20 0 R]]]]]]"),
+            new PdfReaderOptions { ThrowOnLimit = true, Limits = PdfReaderLimits.Default with { MaxNestingDepth = 4 } });
+
+        if (refusedEdit)
+        {
+            FluentActions.Invoking(() => document.AddObject(new PdfDictionary())).Should().Throw<PdfLimitExceededException>();
+            document.Changes.Should().NotBeNull().And.Match<PdfChangeSet>(changes => changes.IsEmpty);
+        }
+
+        var reports = new ProgressRecorder();
+
+        _ = document.Save(new MemoryStream(), Update, reports);
+
+        reports.Reports.Should().NotContain(report => report.Stage == PdfProgressStage.Enumerating, "an empty change set is judged without reading anything");
+    }
+
+    [Fact]
+    public void An_encrypted_certified_document_is_refused_for_its_encryption_whatever_the_change()
+    {
+        // Canada's IMM 1344 form, certified (DocMDP 2) and encrypted: its page tree replaced is a change the certification
+        // forbids, which the guard does not judge on ciphertext; the save refuses the encryption.
+        const string File = "remote/canada/livecycle-es10-ircc-imm1344-certified-dynamic-xfa.pdf";
+        Assert.SkipUnless(Corpus.Paths.Contains(File), $"{File} is a remote document this machine did not fetch");
+        using var document = PdfDocument.Open(Corpus.PathOf(File), new PdfReaderOptions { ThrowOnEncrypted = false });
+        document.SetObject(((PdfReference)document.Catalog!.GetRaw(PdfName.Pages)!).Id, new PdfDictionary());
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfEncryptedException>();
+    }
+
+    [Fact]
+    public void A_number_the_revision_freed_set_again_is_added_not_changed()
+    {
+        // Revision 1 frees font 8 and writes a new /Info; set against it, 8 set again is added, and /Info taken away frees
+        // the dictionary revision 1 names, edited in the same change set, once.
+        var bytes = SignedHistory.Update(SignedHistory.Signed(), "10: << /Producer (Second) >>", freed: [8], trailer: "/Info 10 0 R");
+        using var document = PdfDocument.Open(bytes);
+        using var older = document.GetRevisions().Revisions[1].Open();
+        document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+        document.SetObject(new PdfObjectId(10, 0), new PdfDictionary());
+        document.SetInfo(null);
+
+        var diff = SignatureGuard.Pending(document.Changes!, older, document);
+
+        diff.Added.Should().Equal(new PdfObjectId(8, 0));
+        diff.Changed.Should().Equal(new PdfObjectId(10, 0));
+        diff.Freed.Should().BeEmpty("the dictionary /Info named is in the change set already");
+    }
+
+    [Fact]
+    public void An_info_the_revision_names_but_freed_is_not_freed_again()
+    {
+        // Revision 1's trailer names /Info 9, which it frees: taking /Info away frees nothing the revision defines.
+        var bytes = SignedHistory.Update(SignedHistory.Signed(), "10: << /Producer (Second) >>", freed: [9]);
+        using var document = PdfDocument.Open(bytes);
+        using var older = document.GetRevisions().Revisions[1].Open();
+        document.SetInfo(null);
+
+        SignatureGuard.Pending(document.Changes!, older, document).Freed.Should().BeEmpty();
+    }
+
     private static void SetProducer(PdfDocument document, string producer)
     {
         var info = document.Info!.Clone();
