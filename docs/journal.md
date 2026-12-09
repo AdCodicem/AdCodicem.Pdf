@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: the names a lock check makes, bounded in all ([#768])
+
+- Found by #766's first review round, pre-existing: the classification made each changed field's qualified name to match
+  it against the signed revision's locks, in both revisions since #759, even where no lock names fields. Many fields
+  under one long partial name made that name once each: a megabyte parent and 64 filled kids made 128 names of a
+  megabyte; a 16 MB parent and 125,000 kids, terabytes.
+- `ChangeClassifier`'s `NameCheck` makes a name only where a lock that includes or excludes names is in force
+  (`ChangeRestrictions.NamesFields`), and what the names one classification makes cost — their bytes and their links,
+  in both revisions, once for each lock — is no more than `MaxObjectLength`. Past it, `limit.object` is reported once, naming the property, and each changed field matched from then on is
+  taken as locked: the bound fails closed, as the lock unions' does, and a valid file reaching it lifts it.
+- Tests: the bound under a lowered `MaxObjectLength` for an include lock, an exclude lock, a lock on every field and no
+  lock; `HostileInputMemoryTests` holds the megabyte parent under an include lock within 96 MB allocated (66 measured).
+- `limit.object`'s reference, `reference/diagnostics.md` and the threat model's names row say so; the row's known gap
+  is gone.
+- Review (ADR 54): three rounds. Round 1's blocker, a chain of fields whose `/T` is no string walked whole at no weight,
+  made a name cost its links too, once a lock; round 2's, the product overflowing, made the check divide. Filed: [#775]
+  (the write guard's two classifications cut apart) and [#776] (a lock's prefixes hashed whole). Mutation (ADR 53): 21
+  mutants, 17 killed — four by test rows added for them —, 4 rejected by the compiler.
+
 ## 2026-12-09 — M04: a lock reaches an appearance its field shares ([#767])
 
 - Found by the review of [#765] (round 3): the change walk entered each object once, crediting it to the first field that
@@ -4344,3 +4363,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
 [#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
+[#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
+[#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776

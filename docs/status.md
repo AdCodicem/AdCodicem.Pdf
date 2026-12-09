@@ -95,6 +95,10 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   field's name, and a change keeps its field's name as shared links made on demand; a catalog's `/Version` or
   `/Extensions` raised no longer lets a lone metadata change through a certification, every update is judged, one
   with no edit included, and beside a forbidden change, that change is the one reported as breaking.
+  [#768], filed by #766's review, is done in its pull request: the names a classification makes to match a field lock
+  are made only where a lock includes or excludes names, and cost no more than `MaxObjectLength` in all — bytes and
+  links, both revisions, once a lock —, past it
+  reported under `limit.object` and the fields taken as locked.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
@@ -2001,6 +2005,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#760]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/760
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
+[#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
 [#739]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/739
 [#748]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/748
 [#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
