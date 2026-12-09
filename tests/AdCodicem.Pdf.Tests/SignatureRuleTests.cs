@@ -412,6 +412,37 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
+    public void The_classification_guard_counts_the_revisions_it_classified()
+    {
+        var file = SignedHistory.Update(SignRevision(TwoSignedRevisionsThenAChange(), "Third", 30, "[4 0 R 6 0 R 20 0 R 30 0 R]"), "9: << /Producer (Last) >>");
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxSignatureClassifications = 2 } });
+
+        new PdfValidator().Validate(document);
+
+        document.Diagnostics.Single(entry => entry.Code == PdfDiagnosticCodes.LimitSignatureClassification).Message
+            .Should().StartWith("The validation classified the changes after 2 signed revisions;");
+    }
+
+    [Fact]
+    public void A_classification_a_call_kept_is_the_one_the_validation_judges()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}");
+        using var source = new CountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        document.ClassifyChanges(document.GetSignatures().Single());
+        var read = source.BytesRead;
+
+        var report = new PdfValidator().Validate(document);
+
+        report.Findings.Should().Contain(finding => finding.RuleId == PdfValidationRuleIds.SignatureForbiddenChange);
+        using var fresh = new CountingSource(bytes);
+        using var other = PdfDocument.Open(fresh, options: null, ownsSource: false);
+        other.GetSignatures();
+        new PdfValidator().Validate(other);
+        (source.BytesRead - read).Should().BeLessThan(fresh.BytesRead, "the validation read no classification again");
+    }
+
+    [Fact]
     public void A_signature_that_closes_no_revision_spends_no_classification()
     {
         // A placeholder closes no revision, and is not analyzed whatever the bound: the guard weighs signed revisions alone.
