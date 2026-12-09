@@ -772,6 +772,74 @@ public sealed class RevisionHistoryTests
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
     }
 
+    [Theory]
+    [InlineData(20)]
+    [InlineData(40)]
+    public void A_row_that_names_the_white_space_before_an_updates_first_header_leaves_no_byte_unattributed(int early)
+    {
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        file.Raw(new string(' ', early));
+        var four = file.Position;
+        file.Raw("4 0 obj\n(new)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four - early)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Fact]
+    public void An_update_written_as_a_cross_reference_stream_leaves_no_byte_unattributed()
+    {
+        var file = new RevisionFile();
+        var original = file.Stream(4, "/Root 1 0 R");
+        file.Raw("5 0 obj\n(update)\nendobj\n");
+        file.Stream(6, $"/Root 1 0 R /Prev {original}");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stream_every_table_names_is_read_a_bounded_number_of_times(bool first)
+    {
+        // Every hybrid table names one padded cross-reference stream, the first revision's or the last's, and each update
+        // leaves an orphan before its own object: the stream is read twice at most, never once a revision.
+        const int Saves = 60;
+        const int Padding = 20_000;
+        var file = new RevisionFile();
+        var named = first ? file.Stream(5, "", tail: "", junk: new string('\0', Padding)).ToString("D8", CultureInfo.InvariantCulture) : "SSSSSSSS";
+        var previous = file.Table($"/Size 6 /Root 1 0 R /XRefStm {named}");
+
+        for (var save = 0; save < Saves; save++)
+        {
+            file.Raw($"{10 + save} 0 obj\n(orphan)\nendobj\n");
+            var own = file.Position;
+            file.Raw($"4 0 obj\n({save})\nendobj\n");
+            previous = file.Table($"/Size {11 + save} /Root 1 0 R /Prev {previous} /XRefStm {named}", rows: [(4, own)]);
+        }
+
+        if (!first)
+        {
+            var stream = file.Stream(5, $"/Prev {previous}", junk: new string('\0', Padding));
+            file.Patch("SSSSSSSS", stream.ToString("D8", CultureInfo.InvariantCulture));
+        }
+
+        using var source = new RecordingSource(IO.PdfFileSource.FromMemory(file.Bytes));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        source.Reset();
+
+        _ = document.GetRevisions();
+
+        source.BytesRead.Should().BeLessThan(((Saves + 2) * 8_192L) + (4L * Padding), "the stream is read twice at most, not once a revision");
+    }
+
     [Fact]
     public void A_gap_only_a_later_revision_indexes_is_no_skipped_update()
     {

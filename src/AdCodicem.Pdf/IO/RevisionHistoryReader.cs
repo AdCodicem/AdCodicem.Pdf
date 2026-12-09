@@ -57,11 +57,12 @@ internal static class RevisionHistoryReader
     private const int TrailerLead = 64;
 
     /// <summary>
-    /// How far a row may place an object from where its header starts and still name it: a writer's row a few bytes off — a
-    /// line end before the header, a byte or two past it —, as the reader finds an object near its entry. Two objects' headers
-    /// lie farther apart: the shortest object, <c>1 0 obj null endobj</c>, takes 19 bytes.
+    /// How far a row may place an object from where its header starts and still name it, past it or before the gap's start:
+    /// a writer's row a byte or two off, into the marker before it or past the header's first digits, as the reader finds an
+    /// object near its entry. Two objects' headers lie farther apart: the shortest object, <c>9 0 obj()endobj</c>, takes 15
+    /// bytes. A row farther past the header, which the reader still relocates, leaves the gap reported.
     /// </summary>
-    private const int NearRow = 16;
+    private const int NearRow = 8;
 
     /// <summary>The most tokens read in a tail: the keywords and the offset a writer puts there, with room to spare.</summary>
     private const int TailTokens = 16;
@@ -140,7 +141,8 @@ internal static class RevisionHistoryReader
     /// which belongs to no revision. Each gap is read once, up to its first such byte; the gaps are disjoint. A gap that starts
     /// where a section of the history does is no skipped update: Word writes the cross-reference stream a later revision's
     /// <c>/XRefStm</c> names before the next revision's own objects; nor is one whose first byte a row of the history names.
-    /// Each section is read twice at most: once for the first byte its revision wrote, and once more for every gap together.
+    /// Each section is read twice at most: once for the first byte its revision wrote, where its revision's bytes hold it, and
+    /// once more for every gap together, under the newest revision that names it.
     /// </summary>
     private static void ReportUnattributed(PdfFileReader reader, PdfRevision[] revisions, bool reliable, List<PdfDiagnostic> reports)
     {
@@ -167,7 +169,7 @@ internal static class RevisionHistoryReader
         }
 
         var definitions = new RevisionDefinitions(reader, new RevisionBoundaries(ends, reliable, markers, sections));
-        List<(long Place, int Revision)>? candidates = null;
+        List<(long Place, long Start, int Revision)>? candidates = null;
         List<long>? firsts = null;
 
         // Each revision's own sections give the first byte it wrote; the gap before it is read up to its first written byte.
@@ -183,7 +185,8 @@ internal static class RevisionHistoryReader
 
             if (written < first && !starts.Contains(written))
             {
-                (candidates ??= []).Add((written, i));
+                // A row may name any byte of the white space before the header, the previous revision's after its marker included.
+                (candidates ??= []).Add((written, revisions[i - 1].MarkerEnd ?? end, i));
                 (firsts ??= []).Add(first);
             }
         }
@@ -194,9 +197,9 @@ internal static class RevisionHistoryReader
         }
 
         // Every section from the oldest revision a candidate may be named by is read once more, for all of them together: a
-        // row of that revision or a later one a few bytes from a candidate names what starts there — PDFMaker writes, before an
-        // update's own objects, an object stream only the cross-reference stream a later revision's /XRefStm names indexes, and
-        // a writer's row may be a few bytes off.
+        // row of that revision or a later one in the gap up to a candidate, or a few bytes off it, names what starts there —
+        // PDFMaker writes, before an update's own objects, an object stream only the cross-reference stream a later revision's
+        // /XRefStm names indexes, and a writer's row may name the white space before a header, or be a byte or two off.
         var named = definitions.NamedNear(candidates, NearRow);
 
         for (var c = 0; c < candidates.Count; c++)
@@ -206,7 +209,7 @@ internal static class RevisionHistoryReader
                 continue;
             }
 
-            var (place, revision) = candidates[c];
+            var (place, _, revision) = candidates[c];
             reports.Add(new PdfDiagnostic(
                 PdfDiagnosticSeverity.Warning,
                 PdfDiagnosticCodes.RevisionUnattributedBytes,

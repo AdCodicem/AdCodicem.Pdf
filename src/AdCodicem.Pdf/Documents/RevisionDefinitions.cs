@@ -127,8 +127,9 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <summary>
     /// Gives where the first byte revision <paramref name="revision"/> wrote at or past <paramref name="from"/> lies: the lowest
     /// place its own sections, or an object their in-use rows place, start at; −1 where none does. Its sections are read
-    /// as <see cref="Resolve"/> reads one, a table in windows that stop at <paramref name="until"/>, the revision's end, which
-    /// it lies before; a section that cannot be read gives the rows it gave before it broke off.
+    /// as <see cref="Resolve"/> reads one, those alone that lie between <paramref name="from"/> and <paramref name="until"/>, the
+    /// revision's end — a table in windows that stop there —; a section that cannot be read gives the rows it gave before it
+    /// broke off.
     /// </summary>
     public long FirstPlacedFrom(int revision, long from, long until)
     {
@@ -143,16 +144,16 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 continue;
             }
 
-            sink.Consider(section.Offset);
-
-            if (section.Kind != PdfXRefSectionKind.Stream)
+            if (section.Kind != PdfXRefSectionKind.Stream && section.Offset >= from && section.Offset < until)
             {
+                sink.Consider(section.Offset);
                 _ = ReadTable(section.Offset, sink, until);
             }
 
-            // A stream an earlier revision's bytes hold — Word's, which only the next revision's /XRefStm names — gives the rows
-            // of what that revision wrote: it is not read.
-            if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream && stream >= from)
+            // Only a stream the revision's own bytes hold is read, so that each is read once whatever number of tables name it:
+            // one an earlier revision's bytes hold — Word's, which only the next revision's /XRefStm names — gives the rows of
+            // what that revision wrote.
+            if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream && stream >= from && stream < until)
             {
                 sink.Consider(stream);
                 _ = ReadStream(stream, sink);
@@ -163,29 +164,29 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     }
 
     /// <summary>
-    /// Tells, for each of <paramref name="places"/> — places in the file, ascending, each with the oldest revision whose rows
-    /// may name it —, whether an in-use row of that revision or a later one places an object within <paramref name="near"/>
-    /// bytes of it. Each section of those revisions is read once, every place judged against each row.
+    /// Tells, for each of <paramref name="places"/> — gaps between revisions, ascending, each its first written byte, where it
+    /// starts and the oldest revision whose rows may name it —, whether an in-use row of that revision or a later one places
+    /// an object from the gap's start to within <paramref name="near"/> bytes past its first byte, or that many before it.
+    /// Each section of those revisions is read once, under the newest revision that names it — a stream several hybrid
+    /// tables name included —, every gap judged against each row.
     /// </summary>
-    public bool[] NamedNear(IReadOnlyList<(long Place, int Revision)> places, long near)
+    public bool[] NamedNear(IReadOnlyList<(long Place, long Start, int Revision)> places, long near)
     {
         var named = new bool[places.Count];
         var oldest = int.MaxValue;
 
-        foreach (var (_, revision) in places)
+        foreach (var (_, _, revision) in places)
         {
             oldest = Math.Min(oldest, revision);
         }
 
+        // Each section once, the newest revision that names it kept: a row a later revision gives names what an earlier one may.
+        var newest = new Dictionary<long, (bool Stream, int Revision)>(SeededComparer.Instance);
+
         for (var revision = oldest; revision < revisions.Ends.Count; revision++)
         {
-            var sink = new Nearness(reader, places, near, revision, named);
-            var until = revisions.Ends[revision] is >= 0 and var end ? end : long.MaxValue;
-
             foreach (var section in revisions.SectionsOf(revision))
             {
-                reader.Monitor.Check();
-
                 if (section.Kind == PdfXRefSectionKind.Missing)
                 {
                     continue;
@@ -193,13 +194,28 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
                 if (section.Kind != PdfXRefSectionKind.Stream)
                 {
-                    _ = ReadTable(section.Offset, sink, until);
+                    newest[section.Offset] = (false, revision);
                 }
 
                 if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream)
                 {
-                    _ = ReadStream(stream, sink);
+                    newest[stream] = (true, revision);
                 }
+            }
+        }
+
+        foreach (var (offset, (stream, revision)) in newest)
+        {
+            reader.Monitor.Check();
+            var sink = new Nearness(reader, places, near, revision, named);
+
+            if (stream)
+            {
+                _ = ReadStream(offset, sink);
+            }
+            else
+            {
+                _ = ReadTable(offset, sink, revisions.Ends[revision] is >= 0 and var end ? end : long.MaxValue);
             }
         }
 
@@ -578,10 +594,11 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     }
 
     /// <summary>
-    /// Marks each of <paramref name="places"/> whose oldest revision is <paramref name="revision"/> or earlier that an in-use row
-    /// places an object within <paramref name="near"/> bytes of, in <paramref name="named"/>.
+    /// Marks in <paramref name="named"/> each of <paramref name="places"/> whose oldest revision is <paramref name="revision"/>
+    /// or earlier that an in-use row places an object in: from its gap's start, or <paramref name="near"/> bytes before its
+    /// first byte where that is earlier, to <paramref name="near"/> bytes past it.
     /// </summary>
-    private sealed class Nearness(PdfFileReader reader, IReadOnlyList<(long Place, int Revision)> places, long near, int revision, bool[] named) : RowSink
+    private sealed class Nearness(PdfFileReader reader, IReadOnlyList<(long Place, long Start, int Revision)> places, long near, int revision, bool[] named) : RowSink
     {
         /// <inheritdoc/>
         public override void Offer(int number, XRefEntry entry)
@@ -595,12 +612,12 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             var low = 0;
             var high = places.Count;
 
-            // The first place a row at position may be near: places ascend.
+            // The first gap whose span reaches the row: the gaps are disjoint and ascend.
             while (low < high)
             {
                 var middle = low + ((high - low) / 2);
 
-                if (places[middle].Place < position - near)
+                if (places[middle].Place + near < position)
                 {
                     low = middle + 1;
                 }
@@ -610,7 +627,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 }
             }
 
-            for (var at = low; at < places.Count && places[at].Place <= position + near; at++)
+            for (var at = low; at < places.Count && Math.Min(places[at].Start, places[at].Place - near) <= position; at++)
             {
                 named[at] |= places[at].Revision <= revision;
             }
