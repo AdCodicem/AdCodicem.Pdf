@@ -47,6 +47,9 @@ if (history.TrailingBytes > 0)
 }
 ```
 
+A file whose index was rebuilt from no section at all — no cross-reference section the reader could find — has a
+history of no revision: `history.Revisions` is empty and `IsReliable` false. Check the count before you index into it.
+
 ## Open the document as it was at a revision
 
 ```csharp
@@ -75,6 +78,11 @@ first.CopyTo(output); // the file's first End bytes, verbatim: a PDF of its own
 ## See what changed between two revisions
 
 ```csharp
+if (history.Revisions.Count < 2)
+{
+    return; // one revision, or none: nothing to compare
+}
+
 var diff = history.Compare(history.Revisions[0], history.Revisions[^1]);
 
 foreach (var id in diff.Changed)
@@ -86,7 +94,8 @@ foreach (var id in diff.Changed)
 
 An object rewritten identical, or recompressed to the same data, is in `RewrittenUnchanged`, not `Changed`; object
 streams and cross-reference streams are never listed, their objects are. `diff.IsEmpty` is true for an update that
-changes nothing. The comparison reports its progress under `PdfProgressStage.Comparing` and takes a cancellation token.
+changes nothing. `Compare` throws `ArgumentException` unless the first revision is older than the second, and
+`InvalidOperationException` for a revision whose `End` is null. The comparison reports its progress under `PdfProgressStage.Comparing` and takes a cancellation token.
 
 ## List the signatures and what each covers
 
@@ -143,7 +152,8 @@ foreach (var change in changes.Changes)
 declares; an approval signature that declares neither allows every change, and still lists each `Other` one. When the
 verdict is `NotAnalyzed`, `changes.NotAnalyzedReason` says why: an encrypted document, an unreliable history, an
 undecidable coverage, or a signature that closes no revision. The result is kept for the next call on the same signature;
-progress is reported under `PdfProgressStage.Comparing`, and a cancellation token is taken.
+progress is reported under `PdfProgressStage.Comparing` — and under `Enumerating` while the history and the signatures are
+first read —, and a cancellation token is taken.
 [Revisions and signatures](../concepts/revisions-and-signatures.md) explains the classes and the permissions.
 
 ## When an end is unknown

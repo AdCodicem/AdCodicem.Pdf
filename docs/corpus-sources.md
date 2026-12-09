@@ -499,7 +499,7 @@ purposes" only was left out.
 | W05, W02, W12 | The Slovak National Security Authority's supervision scheme under its qualified seal, from EU DSS | LGPL-2.1, and no reuse license from the authority | A certification signature (DocMDP P=2 with FieldMDP, MD5 references) saved by Acrobat 11 into a linearized file; a PDF/A-1a claim veraPDF rejects |
 | W05 | Two ETSI plugtest files, from Hungary and France, in EU DSS | LGPL-2.1 | Two qualified seals, RSA then ECDSA, each followed by a document timestamp, and a Producer written as a byte-order mark before single-byte text; a PAdES-EPES signature with claimed roles under SHA-512, then two document timestamps |
 | W05 | A Notepad printout re-signed over seven years, from EU DSS | LGPL-2.1 | A 2013 signature, document timestamps in 2013 and 2019, a 2020 signature in RSASSA-PSS: five incremental updates, two `startxref` one byte early |
-| W05, W11 | An Excel sheet with 24 signatures and a document timestamp, from EU DSS | LGPL-2.1 | 48 incremental updates; a DSS of 31 certificates, 29 OCSP responses and 24 VRI entries. Its 10,112-byte `/VRI` dictionary crosses the reader's 8 KB window, which made it unsupported for T23 until that was fixed on 2026-09-26 |
+| W05, W11 | An Excel sheet with 24 signatures and a document timestamp, from EU DSS | LGPL-2.1 | 49 incremental updates; a DSS of 31 certificates, 29 OCSP responses and 24 VRI entries. Its 10,112-byte `/VRI` dictionary crosses the reader's 8 KB window, which made it unsupported for T23 until that was fixed on 2026-09-26 |
 | W05, W06 | EU DSS's infinite-loop regression file (DSS-1872) | LGPL-2.1, over a chart under CC BY-SA | A signed update nobody can reach: `startxref` past the end of the file, wrong offsets, a signature widget that is its own `/Parent`; it hung xpdf 4.00 |
 | W05, W02 | The Spanish Official State Gazette: a 2015 law, a 2026 royal decree, and a decree re-signed among EU DSS's resources | The BOE's reuse terms add conditions beyond attribution; the third is LGPL-2.1 as well | The gazette's seal — `adbe.pkcs7.sha1`, no signed attributes, an RFC 3161 timestamp as an unsigned attribute — over PDF/A-1a claims veraPDF upholds; the law's 36 structure arrays of about 8.7 KB each cross the reader's 8 KB window, which made it unsupported for T23 until that was fixed on 2026-09-26; the re-signed decree adds a test signature, and veraPDF rejects its claim |
 | W05, W03 | Commercial e-signatures: a DocuSign envelope export (EU DSS), a Maine contract amendment completed in DocuSign, an Adobe Sign test agreement (pdfcpu issue 389), a Yousign-sealed test page (qpdf issue 1469) | LGPL-2.1 over DocuSign's own form; a state work with no reuse statement; two issue attachments | Beside the committed GSA file: DocuSign's seal extended by a DSS and a Czech demo TSA's document timestamp; a Ricoh copier scan on rotated pages sealed through iTextSharp; an ETSI.CAdES.detached certification under AES-128 with an empty user password; a qualified e-seal written by a full rewrite, over read-only fields |
@@ -723,7 +723,7 @@ back nothing —, where the manifest had held the root's `/Count` as `qpdf --sho
   The third pass adds each PAdES baseline level on one page (B-B, B-LT, B-LTA); DocMDP P=1 and P=2 with
   FieldMDP and legacy MD5 object digests; the legacy `adbe.x509.rsa_sha1` and `adbe.pkcs7.sha1`
   subfilters; plugtest seals each followed by a document timestamp; a file re-signed over seven years,
-  ending in RSASSA-PSS; 24 signatures in 48 incremental updates; certified and signed files under AES-128;
+  ending in RSASSA-PSS; 24 signatures in 49 incremental updates; certified and signed files under AES-128;
   and commercial e-signatures — DocuSign (one committed, two remote), Adobe Sign, Yousign's seal written
   by a full rewrite. And files a signer must neither mistake nor break: an unsigned placeholder whose
   `/ByteRange` holds name tokens, a `/Reason` containing the word `trailer`, damage inside a signed byte
@@ -768,7 +768,7 @@ back nothing —, where the manifest had held the root's `/Count` as `qpdf --sho
   two claims veraPDF cannot parse at all, one on a file missing a byte after its header.
 - **M23**: the W11 references above, all three fetched every night — 9,302 pages, one 63 MB page, 125
   JPEG 2000 pages in 147 MB — and beside them a 35,000-pixel square CCITT image that decodes to 153 MB
-  from 10.5 KB, 65,542 objects in one object stream, 48 incremental updates, an 82-page tagged scan of
+  from 10.5 KB, 65,542 objects in one object stream, 49 incremental updates, an 82-page tagged scan of
   10.6 MB; and T24, which ties the bytes read at opening to the number of cross-reference sections.
 
 What the public sources could not provide in a file we may commit — a real invoice or statement from a
