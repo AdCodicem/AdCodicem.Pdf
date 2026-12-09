@@ -93,7 +93,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   appearance kept their class) and three blockers (names and lock matching quadratic, shared locks copied per field,
   a newest revision without `%%EOF` threw); rounds 2 to 4 kept regressions of those fixes (a store renewed in place
   forbidden, a store entry the catalog also reaches allowed, a `/Data` back to the catalog); round 5 none.
-- **Mutation**: 69 mutants over the defenses, 30 killed by the existing tests, 28 by new ones, 11 equivalent.
+- **Mutation**: 69 mutants over the defenses, 30 killed by the existing tests, 28 by new ones, 7 equivalent; the
+  second agent refused 4 equivalences, whose tests found the search for what refers to a new object starting from the
+  trailer alone — fixed, reviewed twice; its last minor, a full walk where a redefined resource refers, is [#734](https://github.com/AdCodicem/AdCodicem.Pdf/issues/734).
 - **Corpus**: `build_corpus.py` reruns pyHanko with its `/VRI` check relaxed where that check alone calls a revision
   suspicious (EU DSS's sheet, NeoOffice, PostSignum, the Czech plugtest), recording the level it then gives; Legilux's
   seal, whose store reuses number 48, joins `REFEREE_LIMITS`.
