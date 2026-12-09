@@ -147,6 +147,22 @@ public sealed class RevisionDefinitionTests
     }
 
     [Fact]
+    public void A_locked_signature_its_signed_revision_keeps_in_an_object_stream_reads_its_lock_and_stays_malformed()
+    {
+        // A second field reaches the dictionary already handed, and its lock is read without a place in the file to read the
+        // dictionary's bytes at.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock << /Action /All >> >>")
+            .BuildWithXRefStream(1, compressedObjects: [5]);
+        using var document = PdfDocument.Open(SignedFiles.Cover(bytes, bytes.Length));
+        var signature = document.GetSignatures().Should().ContainSingle().Subject;
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        signature.Permissions.Lock.Should().NotBeNull();
+    }
+
+    [Fact]
     public void A_signed_revision_whose_table_breaks_off_keeps_the_rows_it_gave_before()
     {
         // The signed revision's table declares one row more than it writes: the rows it gave stand, as the chain keeps them.
