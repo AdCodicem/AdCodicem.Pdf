@@ -1,11 +1,11 @@
 using AdCodicem.Pdf.IO;
-using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// The permissions in force for the changes after a signature, as the revision it closes declares them: the certification its
-/// catalog's <c>/Perms /DocMDP</c> names, and the locks of its signed signature fields (<see cref="ChangeClassifier"/>).
+/// The permissions in force for the changes after a signature, as the revision it closes declares them: the DocMDP level of
+/// its certification and the field locks of its signatures, read by <see cref="PdfDocument.GetSignatures"/> on the signed
+/// revision's view (<see cref="PdfSignatureInfo.Permissions"/>), and what each allows (<see cref="ChangeClassifier"/>).
 /// </summary>
 /// <remarks>
 /// They are read from the signed revision, never from the newest: an update that names another certification in
@@ -15,61 +15,36 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal sealed class ChangeRestrictions
 {
-    private static readonly PdfName Perms = PdfName.Get("Perms");
-    private static readonly PdfName DocMdpKey = PdfName.Get("DocMDP");
-    private static readonly PdfName Reference = PdfName.Get("Reference");
-    private static readonly PdfName TransformMethod = PdfName.Get("TransformMethod");
-    private static readonly PdfName TransformParams = PdfName.Get("TransformParams");
-    private static readonly PdfName DocMdpMethod = PdfName.Get("DocMDP");
-    private static readonly PdfName FieldMdpMethod = PdfName.Get("FieldMDP");
-    private static readonly PdfName Permission = PdfName.Get("P");
-    private static readonly PdfName Action = PdfName.Get("Action");
-    private static readonly PdfName Fields = PdfName.Get("Fields");
-    private static readonly PdfName All = PdfName.Get("All");
-    private static readonly PdfName Include = PdfName.Get("Include");
-    private static readonly PdfName Exclude = PdfName.Get("Exclude");
-
     private readonly List<LockEntry> _locks = [];
 
     /// <summary>Gets the DocMDP permission in force, 1 to 3; null where the signed revision names no certification.</summary>
     public int? DocMdp { get; private set; }
 
-    /// <summary>Gathers the permissions <paramref name="signed"/>, the structures of the signed revision, declares.</summary>
-    public static ChangeRestrictions For(ChangeRoles signed)
+    /// <summary>
+    /// Gathers the permissions <paramref name="signed"/>, the signatures of the signed revision's view, declare: the level
+    /// of its certification, and the lock each signature has in force — the union of its field's <c>/Lock</c> and its
+    /// FieldMDP reference.
+    /// </summary>
+    public static ChangeRestrictions For(IReadOnlyList<PdfSignatureInfo> signed)
     {
         var restrictions = new ChangeRestrictions();
 
-        if (signed.Catalog.GetDictionary(Perms).Get(DocMdpKey) is PdfDictionary certification)
-        {
-            restrictions.DocMdp = PermissionOf(certification);
-        }
+        // A lock many signatures share is one instance of the listing: it is added once, so that a lock of many names many
+        // fields name costs its names once.
+        var seen = new HashSet<PdfFieldLock>(ReferenceEqualityComparer.Instance);
 
-        // A lock many fields name, or a signature dictionary many fields hold, is read once: a lock is a set of names, and
-        // reading it again per field would cost the fields times the names.
-        var seenLocks = new HashSet<int>(SeededComparer.Instance);
-        var seenSignatures = new HashSet<int>(SeededComparer.Instance);
-
-        foreach (var field in signed.Fields)
+        foreach (var signature in signed)
         {
-            if (!field.IsSigned)
+            var permissions = signature.Permissions;
+
+            if (signature.Kind == PdfSignatureKind.Certification && restrictions.DocMdp is null && permissions.DocMdp is int level)
             {
-                continue;
+                restrictions.DocMdp = level;
             }
 
-            if (field.LockNumber < 0 || seenLocks.Add(field.LockNumber))
+            if (permissions.FieldLock is { } fieldLock && seen.Add(fieldLock))
             {
-                restrictions.AddLock(field.Lock);
-            }
-
-            if ((field.SignatureNumber < 0 || seenSignatures.Add(field.SignatureNumber)) && field.Signature?.Get(Reference) is PdfArray references)
-            {
-                foreach (var item in references)
-                {
-                    if (item.Resolve() is PdfDictionary entry && entry.GetName(TransformMethod) == FieldMdpMethod)
-                    {
-                        restrictions.AddLock(entry.Get(TransformParams) ?? new PdfDictionary());
-                    }
-                }
+                restrictions.AddLock(fieldLock);
             }
         }
 
@@ -85,14 +60,14 @@ internal sealed class ChangeRestrictions
     {
         foreach (var (action, fields, lengths) in _locks)
         {
-            if (action == All)
+            if (action == PdfFieldLockAction.All)
             {
                 return true;
             }
 
             var named = name is not null && Named(fields, lengths, name);
 
-            if ((action == Include && named) || (action == Exclude && !named))
+            if ((action == PdfFieldLockAction.Include && named) || (action == PdfFieldLockAction.Exclude && !named))
             {
                 return true;
             }
@@ -127,77 +102,20 @@ internal sealed class ChangeRestrictions
         return false;
     }
 
-    /// <summary>
-    /// Reads the DocMDP permission of a certification's signature dictionary: its DocMDP reference's <c>/P</c>, 2 where it is
-    /// absent; a value outside 1 to 3 is read as 1, the most restrictive, since rejecting by default is the only safe reading.
-    /// </summary>
-    private static int PermissionOf(PdfDictionary? signature)
+    private void AddLock(PdfFieldLock fieldLock)
     {
-        if (signature?.Get(Reference) is PdfArray references)
-        {
-            foreach (var item in references)
-            {
-                if (item.Resolve() is PdfDictionary entry && entry.GetName(TransformMethod) == DocMdpMethod)
-                {
-                    return entry.Get(TransformParams) is PdfDictionary parameters && parameters.GetRaw(Permission) is { } permission
-                        ? permission.AsInteger() is >= 1 and <= 3 and var value ? (int)value : 1
-                        : 2;
-                }
-            }
-        }
-
-        return 2;
-    }
-
-    /// <summary>
-    /// Adds the lock <paramref name="fieldLock"/> declares, a <c>/Lock</c> or a FieldMDP reference's parameters, as
-    /// the signatures' permissions read it: one that cannot be read — no dictionary, an <c>/Action</c> missing
-    /// or unknown, an <c>/Include</c> or <c>/Exclude</c> without an array of names or with a name that is no string — locks
-    /// every field, since rejecting by default is the only safe reading.
-    /// </summary>
-    private void AddLock(PdfObject? fieldLock)
-    {
-        if (fieldLock is null)
-        {
-            return;
-        }
-
         var fields = new HashSet<string>(StringComparer.Ordinal);
-        var action = (fieldLock as PdfDictionary).GetName(Action);
-
-        if (action != Include && action != Exclude)
-        {
-            _locks.Add(new LockEntry(All, fields, new HashSet<int>(SeededComparer.Instance)));
-            return;
-        }
-
-        if ((fieldLock as PdfDictionary).Get(Fields) is not PdfArray names)
-        {
-            _locks.Add(new LockEntry(All, fields, new HashSet<int>(SeededComparer.Instance)));
-            return;
-        }
-
-        foreach (var name in names)
-        {
-            if (name.AsText() is not { } text)
-            {
-                _locks.Add(new LockEntry(All, fields, new HashSet<int>(SeededComparer.Instance)));
-                return;
-            }
-
-            fields.Add(text);
-        }
-
         var lengths = new HashSet<int>(SeededComparer.Instance);
 
-        foreach (var field in fields)
+        foreach (var name in fieldLock.Fields)
         {
-            lengths.Add(field.Length);
+            fields.Add(name);
+            lengths.Add(name.Length);
         }
 
-        _locks.Add(new LockEntry(action, fields, lengths));
+        _locks.Add(new LockEntry(fieldLock.Action, fields, lengths));
     }
 
     /// <summary>A lock in force: its action, the names it gives, and the lengths of those names.</summary>
-    private readonly record struct LockEntry(PdfName Action, HashSet<string> Fields, HashSet<int> Lengths);
+    private readonly record struct LockEntry(PdfFieldLockAction Action, HashSet<string> Fields, HashSet<int> Lengths);
 }

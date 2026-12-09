@@ -1,5 +1,3 @@
-using AdCodicem.Pdf.Objects;
-
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>A field of a revision's form, as the change classification walks it (<see cref="ChangeRoles"/>).</summary>
@@ -28,13 +26,4 @@ internal sealed class ChangeField(FieldNameLink? name, int number, bool isSignat
 
     /// <summary>Gets or sets the number of its signature dictionary; −1 for one written direct, or none.</summary>
     public int SignatureNumber { get; set; } = -1;
-
-    /// <summary>Gets or sets its signature dictionary, or null.</summary>
-    public PdfDictionary? Signature { get; set; }
-
-    /// <summary>Gets or sets its <c>/Lock</c>, resolved, where the field is signed; null where it has none.</summary>
-    public PdfObject? Lock { get; set; }
-
-    /// <summary>Gets or sets the number of its <c>/Lock</c>; −1 for one written direct, or none.</summary>
-    public int LockNumber { get; set; } = -1;
 }

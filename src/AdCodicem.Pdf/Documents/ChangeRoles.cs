@@ -331,7 +331,7 @@ internal sealed class ChangeRoles
 
             if (field.IsSignature && node.GetRaw(Value) is { } value)
             {
-                ReadSignatureValue(field, value, node.GetRaw(Lock));
+                ReadSignatureValue(field, value);
             }
         }
 
@@ -359,7 +359,7 @@ internal sealed class ChangeRoles
         _parts.Push(new Pending(node.GetRaw(SeedValue), ChangeRoleKind.FieldPart, index, number));
     }
 
-    private static void ReadSignatureValue(ChangeField field, PdfObject value, PdfObject? fieldLock)
+    private static void ReadSignatureValue(ChangeField field, PdfObject value)
     {
         if (value.Resolve() is not PdfDictionary signature)
         {
@@ -368,9 +368,6 @@ internal sealed class ChangeRoles
 
         field.IsSigned = true;
         field.SignatureNumber = value is PdfReference reference ? reference.Id.Number : -1;
-        field.Signature = signature;
-        field.Lock = fieldLock?.Resolve() is { } resolved and not PdfNull ? resolved : null;
-        field.LockNumber = fieldLock is PdfReference lockReference ? lockReference.Id.Number : -1;
         field.IsTimestamp = signature.GetName(PdfName.Type) == TimestampType || signature.GetName(SubFilter) == TimestampSubFilter;
     }
 

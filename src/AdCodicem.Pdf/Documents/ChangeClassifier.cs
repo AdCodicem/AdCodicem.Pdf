@@ -163,7 +163,7 @@ internal sealed class ChangeClassifier
 
         var classifier = new ChangeClassifier(
             older, newer, ChangeRoles.Walk(older, ref monitor), ChangeRoles.Walk(newer, ref monitor), defined, redefined);
-        var restrictions = ChangeRestrictions.For(classifier._olderRoles);
+        var restrictions = ChangeRestrictions.For(older.GetSignaturesUnder(monitor));
         var found = new List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)>();
         var total = diff.Added.Count + diff.Changed.Count + diff.RewrittenUnchanged.Count + diff.Freed.Count;
         monitor.Start(PdfProgressStage.Comparing, total);

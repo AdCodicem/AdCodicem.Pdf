@@ -688,7 +688,7 @@ public sealed class ChangeClassificationTests
     [InlineData("/Action /Unknown /Fields [(Other)]", true)]
     [InlineData("/Fields [(Other)]", true)]
     [InlineData("/Action /Include", true)]
-    [InlineData("/Action /Exclude /Fields [(Name) /Other]", true)]
+    [InlineData("/Action /Include /Fields [(Other) /Name]", true)]
     public void A_field_lock_forbids_filling_in_the_fields_it_names_and_one_unreadable_locks_every_field(string fieldLock, bool locked)
     {
         var bytes = SignedHistory.Update(SignedHistory.Signed(fieldLock: fieldLock), $"6: {SignedHistory.TextField("/V (x)")}");
@@ -837,13 +837,15 @@ public sealed class ChangeClassificationTests
     }
 
     [Fact]
-    public void A_certification_whose_signature_names_no_docmdp_reference_allows_a_fill()
+    public void A_certification_whose_signature_names_no_docmdp_reference_allows_no_fill()
     {
+        // The signatures' permissions read a certification without its DocMDP transform as the most restrictive level.
         var signed = SignedHistory.Signed(catalogEntries: "/Perms << /DocMDP 5 0 R >> ");
 
         var changes = Classify(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (x)")}"));
 
-        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        changes.Changes.Single().BrokenPermission.Should().Be(PdfSignaturePermissionKind.DocMdp);
     }
 
     [Fact]
