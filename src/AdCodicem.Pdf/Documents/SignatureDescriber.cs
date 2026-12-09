@@ -197,6 +197,9 @@ internal static class SignatureDescriber
     {
         private readonly SignaturePermissionReader _permissions = new(reader.IsEncrypted, reader.Guard);
 
+        /// <summary>Each indirect signature described, by number: where it is in the list, and what the walk found of it.</summary>
+        private readonly Dictionary<PdfObjectId, (int Index, FoundSignature Signature)> _indirect = [];
+
         public List<PdfSignatureInfo> Described { get; } = [];
 
         public override void Take(FoundSignature signature, PdfDictionary dictionary)
@@ -205,6 +208,31 @@ internal static class SignatureDescriber
             {
                 reader.Monitor.Check();
                 Described.Add(DescribeOne(reader, signature, dictionary, revisions, _permissions));
+
+                if (signature.Reference is { } reference)
+                {
+                    _indirect[reference.Id] = (Described.Count - 1, signature);
+                }
+            }
+        }
+
+        public override void TakeLock(PdfObjectId value, PdfObject fieldLock)
+        {
+            if (!_indirect.TryGetValue(value, out var described))
+            {
+                return;
+            }
+
+            // A lock already held — the same lock reached again, through another field or a node the walk enters again — gives
+            // the permissions back unchanged: the reader keeps an indirect lock and a union it already made.
+            reader.Monitor.Check();
+            var info = Described[described.Index];
+            var position = PlaceOf(reader, described.Signature.Reference, out var at) == SignaturePlace.InFile ? at : -1;
+            var permissions = _permissions.AddLock(info.Permissions, fieldLock, described.Signature, position);
+
+            if (!ReferenceEquals(permissions, info.Permissions))
+            {
+                Described[described.Index] = info.WithPermissions(permissions);
             }
         }
     }

@@ -330,11 +330,13 @@ public sealed class SignatureTests
     [Fact]
     public void A_listing_canceled_at_each_of_its_checks_keeps_nothing_and_the_next_gives_what_an_uninterrupted_one_would()
     {
-        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >> /Perms << /UR3 7 0 R >>")
+        // Field 9 names the first field's signature again, with a lock it adds to it.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R 9 0 R] >> /Perms << /UR3 7 0 R >>")
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(6, "<< /FT /Sig /T (Second) /Kids [8 0 R] >>")
             .WithObject(7, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
             .WithObject(8, "<< /Parent 6 0 R /V 7 0 R >>")
+            .WithObject(9, "<< /FT /Sig /T (Third) /V 5 0 R /Lock << /Action /Include /Fields [(a)] >> >>")
             .BuildClassic(1);
         long checks;
         string expected;
@@ -354,6 +356,32 @@ public sealed class SignatureTests
                 .Should().Throw<OperationCanceledException>($"the listing was canceled at its check {cancelAt}");
             Describe(document.GetSignatures()).Should().Be(expected, $"a listing canceled at check {cancelAt} keeps nothing");
         }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void A_listing_checks_once_more_for_each_lock_another_field_adds_to_a_signature(int locks)
+    {
+        long Checks(bool withLocks)
+        {
+            var fields = string.Join(' ', Enumerable.Range(20, locks + 1).Select(number => $"{number} 0 R"));
+            var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
+                .WithObject(5, SignedFiles.Dictionary())
+                .WithObject(20, "<< /FT /Sig /T (f20) /V 5 0 R >>");
+
+            foreach (var number in Enumerable.Range(21, locks))
+            {
+                var fieldLock = withLocks ? $"/Lock << /Action /Include /Fields [(n{number})] >>" : string.Empty;
+                builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V 5 0 R {fieldLock} >>");
+            }
+
+            using var document = PdfDocument.Open(builder.BuildClassic(1));
+            _ = document.GetSignatures();
+            return document.Reader.LastOperationChecks;
+        }
+
+        Checks(withLocks: true).Should().Be(Checks(withLocks: false) + locks);
     }
 
     [Fact]
@@ -471,6 +499,31 @@ public sealed class SignatureTests
         var catalog = new PdfDictionary();
         catalog.Set(PdfName.Get("AcroForm"), form);
         return catalog;
+    }
+
+    [Fact]
+    public void The_rewrite_refusal_counts_a_signature_two_locked_fields_name_once()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock << /Action /All >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 4 0 R");
+    }
+
+    [Fact]
+    public void A_second_field_whose_lock_reads_as_null_adds_no_lock()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock 7 0 R >>")
+            .WithObject(7, "null")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.Permissions.Lock.Should().BeNull();
     }
 
     private static string Describe(IReadOnlyList<PdfSignatureInfo> signatures) =>

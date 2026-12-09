@@ -11,4 +11,14 @@ internal abstract class SignatureSink
 {
     /// <summary>Takes <paramref name="dictionary"/>, found as <paramref name="signature"/> says.</summary>
     public abstract void Take(FoundSignature signature, PdfDictionary dictionary);
+
+    /// <summary>
+    /// Takes the <c>/Lock</c> of a field that reaches a signature dictionary already handed, <paramref name="value"/> by
+    /// number: a value its kids inherit, or one several fields name.
+    /// </summary>
+    /// <param name="value">The signature dictionary's identifier.</param>
+    /// <param name="fieldLock">The field's <c>/Lock</c>, as written.</param>
+    public virtual void TakeLock(PdfObjectId value, PdfObject fieldLock)
+    {
+    }
 }
