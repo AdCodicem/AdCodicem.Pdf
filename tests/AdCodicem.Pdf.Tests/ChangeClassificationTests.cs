@@ -878,6 +878,39 @@ public sealed class ChangeClassificationTests
     }
 
     [Fact]
+    public void The_prefixes_a_lock_looks_a_name_up_at_count_against_the_names_it_is_matched_against()
+    {
+        // A lock of 100 names of every odd length to 199, none matching, and 4 fields each named a.a.a… of 99 periods, one at
+        // each odd length: each name weighs about 200 bytes, and looking it up hashes 9,801 characters (#776).
+        const int Kids = 4;
+        var lockNames = string.Join(' ', Enumerable.Range(0, 100).Select(index => $"({new string('x', (2 * index) + 1)})"));
+        var prefix = string.Concat(Enumerable.Repeat("a.", 99));
+        var objects = new StringBuilder();
+        var filled = new StringBuilder();
+
+        for (var index = 0; index < Kids; index++)
+        {
+            var field = $"<< /T ({prefix}k{index}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {field} >>\n");
+            filled.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {field} /V (filled) >>\n");
+        }
+
+        var fields = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{200 + index} 0 R"));
+        var signed = SignedHistory.Signed(
+            fieldLock: $"/Action /Include /Fields [{lockNames}]",
+            root: "50 0 R",
+            extraObjects: $"50: {SignedHistory.Catalog(fields: $"[4 0 R 6 0 R {fields}]")}\n{objects}");
+        using var document = PdfDocument.Open(
+            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+
+        var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
+
+        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        changes.Changes.Should().HaveCount(Kids).And.Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Fact]
     public void A_lock_shared_by_many_distinct_signatures_is_matched_once()
     {
         const int Fields = 2000;

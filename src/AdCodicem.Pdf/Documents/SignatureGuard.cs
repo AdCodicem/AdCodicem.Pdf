@@ -111,7 +111,10 @@ internal static class SignatureGuard
 
             if (added.Count > 0)
             {
-                (broken ??= []).Add(new PdfSignatureChanges(signature, PdfChangeVerdict.ForbiddenChanges, null, added.AsReadOnly()));
+                (broken ??= []).Add(new PdfSignatureChanges(signature, PdfChangeVerdict.ForbiddenChanges, null, added.AsReadOnly())
+                {
+                    NameBoundReached = after.NameBoundReached || before?.NameBoundReached == true,
+                });
             }
         }
 
@@ -160,7 +163,7 @@ internal static class SignatureGuard
             throw new PdfSignatureInvalidationException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same."),
+                    $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same.{BoundNote(broken[0])}"),
                 signature.FieldName,
                 change.BrokenPermission);
         }
@@ -176,7 +179,7 @@ internal static class SignatureGuard
                     diagnostics.Add(
                         PdfDiagnosticSeverity.ConformanceLoss,
                         PdfDiagnosticCodes.WriteSignatureInvalidated,
-                        $"The update broke {Describe(judged.Signature, change)}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.");
+                        $"The update broke {Describe(judged.Signature, change)}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.{BoundNote(judged)}");
                 }
             }
         }
@@ -224,6 +227,16 @@ internal static class SignatureGuard
             CultureInfo.InvariantCulture,
             $"the {permission} of {owner}: object {change.Id} {(change.Kind == PdfObjectChangeKind.Freed ? "freed" : change.Kind == PdfObjectChangeKind.Added ? "added" : "defined again")}, a change of class {change.Class}{(change.HasFieldName ? " to a form field" : string.Empty)}");
     }
+
+    /// <summary>
+    /// Says, where the lock check of either classification reached its bound, that the fields past it were taken as locked:
+    /// the two classifications spend it over different changes, so that a field the update never touched may read as broken
+    /// by it (#775).
+    /// </summary>
+    private static string BoundNote(PdfSignatureChanges judged) =>
+        judged.NameBoundReached
+            ? " The names the field lock check made reached PdfReaderLimits.MaxObjectLength, and the changed fields past it were taken as locked, this update's or not: raise it to judge them."
+            : string.Empty;
 
     /// <summary>What <see cref="Before"/> read: each signature the classification can judge, and the history each closes a revision in.</summary>
     /// <param name="Signatures">The signatures that close a revision, their coverage decidable.</param>

@@ -700,4 +700,46 @@ public sealed class SignatureGuardTests
         field.Set(PdfName.Get("V"), new PdfString("Ada"u8.ToArray()));
         document.SetObject(new PdfObjectId(6, 0), field);
     }
+
+    [Fact]
+    public void A_refusal_past_the_lock_checks_name_bound_says_the_fields_past_it_were_taken_as_locked()
+    {
+        // 64 kids under a parent of 1,019 bytes, filled in a revision after the signature, under a lock naming another field:
+        // each kid's name costs 1,024 a revision, so a bound of 16 KB judges 8 kids, the eighth's signed name spending it to the
+        // byte. The update fills field 6, Name, numbered first: its 10 come first, and the eighth kid, which the update never
+        // touches, now reads as locked (#775).
+        const int Kids = 64;
+        var parent = new string('n', 1019);
+        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{200 + index} 0 R"));
+        var signedKids = new StringBuilder();
+        var filledKids = new StringBuilder();
+
+        for (var index = 0; index < Kids; index++)
+        {
+            var kid = $"<< /Parent 100 0 R /T (k{index}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+            signedKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} >>\n");
+            filledKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} /V (filled) >>\n");
+        }
+
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Elsewhere)]",
+            root: "50 0 R",
+            extraObjects: $"""
+                50: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 100 0 R]")}
+                100: << /T ({parent}) /Kids [{kids}] >>
+                {signedKids}
+                """);
+        using var document = PdfDocument.Open(
+            SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        var name = ((PdfDictionary)document.GetObject(6)!).Clone();
+        name.Set(PdfName.Get("V"), new PdfString("Ada"u8.ToArray()));
+        document.SetObject(new PdfObjectId(6, 0), name);
+
+        var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.Message.Should().Contain("object 207 0 R").And.Contain("PdfReaderLimits.MaxObjectLength");
+    }
+
 }

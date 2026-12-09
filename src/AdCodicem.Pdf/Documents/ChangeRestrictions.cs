@@ -104,6 +104,30 @@ internal sealed class ChangeRestrictions
     }
 
     /// <summary>
+    /// Gives what <see cref="Locks"/> hashes to look <paramref name="name"/> up, in characters: the whole name, and each prefix
+    /// up to a period, wherever its length is one a lock gives (#776). Found in one pass of
+    /// the name a lock, hashing nothing.
+    /// </summary>
+    public long LookupCost(string name)
+    {
+        var cost = 0L;
+
+        // A lock on every field gives no names, and so no lengths: it costs nothing.
+        foreach (var (_, _, lengths, _) in _locks)
+        {
+            var text = name.AsSpan();
+            cost += lengths.Contains(text.Length) ? text.Length : 0;
+
+            for (var dot = text.IndexOf('.'); dot >= 0; dot = text.Slice(dot + 1).IndexOf('.') is >= 0 and var next ? dot + 1 + next : -1)
+            {
+                cost += lengths.Contains(dot) ? dot : 0;
+            }
+        }
+
+        return cost;
+    }
+
+    /// <summary>
     /// Tells whether <paramref name="fields"/> names <paramref name="name"/> or a field above it: only the prefixes up to a
     /// period whose length is that of a name in the lock (<paramref name="lengths"/>) are looked up, each as a span of the
     /// one string, so that a name costs its length once, plus the names' lengths, whatever periods it holds.
