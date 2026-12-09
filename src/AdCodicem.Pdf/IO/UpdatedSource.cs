@@ -14,9 +14,6 @@ internal sealed class UpdatedSource(PdfFileSource file, ReadOnlyMemory<byte> rev
     public override long Length => _fileLength + revision.Length;
 
     /// <inheritdoc/>
-    internal override string? FilePath => file.FilePath;
-
-    /// <inheritdoc/>
     public override int Read(long offset, Span<byte> buffer)
     {
         var read = 0;

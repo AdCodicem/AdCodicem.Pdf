@@ -219,7 +219,8 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     {
         document.ThrowIfBusy(PdfDocument.SaveOperation);
 
-        if (SignatureGuard.Before(document, ref monitor) is not { } baseline || document.IsEncrypted)
+        // Nothing to judge — no edit, an encrypted document, no signature the classification can judge — is nothing broken.
+        if (SignatureGuard.Before(document, ref monitor) is not { } baseline)
         {
             return [];
         }
