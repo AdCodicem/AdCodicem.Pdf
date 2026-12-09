@@ -753,6 +753,14 @@ namespace AdCodicem.Pdf.Validation
         public const string SecurityEncryptionInvalid = "security.encryption-invalid";
         public const string SecurityHandlerUnknown = "security.handler-unknown";
         public const string SecurityPermissionsInvalid = "security.permissions-invalid";
+        public const string SignatureByteRangeMalformed = "signature.byte-range-malformed";
+        public const string SignatureDictionaryInObjectStream = "signature.dictionary-in-object-stream";
+        public const string SignatureForbiddenChange = "signature.forbidden-change";
+        public const string SignatureGapNotContents = "signature.gap-not-contents";
+        public const string SignaturePermissionsMalformed = "signature.permissions-malformed";
+        public const string SignatureRevisionPartiallyCovered = "signature.revision-partially-covered";
+        public const string SignatureUnexplainedChange = "signature.unexplained-change";
+        public const string SignatureUnsignedPlaceholder = "signature.unsigned-placeholder";
         public const string StreamCheckedInPart = "stream.checked-in-part";
         public const string StreamDataLost = "stream.data-lost";
         public const string StreamDataMalformed = "stream.data-malformed";
