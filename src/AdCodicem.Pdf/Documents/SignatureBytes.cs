@@ -321,7 +321,8 @@ internal readonly record struct SignatureBytes(
             switch (token.Kind)
             {
                 case PdfTokenKind.EndOfInput:
-                    return inside >= 0 && !cut ? Inside(ref lexer, inside, notFound) : Ended(cut, lexer, span);
+                    // A window's edge is caught above: this is the file's own end, which closes the holder for the parser.
+                    return inside >= 0 ? Inside(ref lexer, inside, notFound) : Ended(cut, lexer, span);
                 case PdfTokenKind.DictionaryEnd or PdfTokenKind.ArrayEnd:
                     if (--depth == 0)
                     {

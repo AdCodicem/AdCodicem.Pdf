@@ -43,6 +43,25 @@ public sealed class SignatureCoverageTests
     }
 
     [Fact]
+    public void A_range_that_ends_three_bytes_short_of_a_revision_reads_no_byte_to_tell()
+    {
+        // No line end is three bytes long: the bytes between the range's end and the revision's are not read (#723).
+        var signed = SignedFiles.WholeFile();
+        var bytes = SignedFiles.Cover([.. signed, .. "\r\n\n"u8], signed.Length);
+        using var source = new CountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        _ = Coverage(document, new RevisionBoundaries([signed.Length], isReliable: true));
+
+        var before = source.BytesRead;
+        Coverage(document, new RevisionBoundaries([signed.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.WholeRevision);
+        var exact = source.BytesRead - before;
+        before = source.BytesRead;
+        Coverage(document, new RevisionBoundaries([bytes.Length], isReliable: true)).Should().Be(PdfSignatureCoverage.Partial);
+
+        (source.BytesRead - before).Should().Be(exact);
+    }
+
+    [Fact]
     public void A_range_that_ends_two_bytes_short_of_a_revision_but_not_at_a_line_end_is_partial()
     {
         var bytes = SignedFiles.WholeFile();
@@ -473,6 +492,16 @@ public sealed class SignatureCoverageTests
 
         SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue)
             .Status.ToString().Should().Be(status, because);
+    }
+
+    [Fact]
+    public void A_window_that_ends_in_the_holder_past_the_value_grows_to_read_its_other_keys()
+    {
+        // The first window ends in the white space after the value: the key written again past it is read once it grows.
+        var bytes = Encoding.ASCII.GetBytes($"4 0 obj\n<< /V << /Contents <3082> >>{new string(' ', 2 * SignatureBytes.InitialWindow)}/V << >> >>\nendobj\n");
+
+        SignatureBytes.Locate(PdfFileSource.FromMemory(bytes), 0, new Objects.PdfObjectId(4, 0), ["V"], int.MaxValue)
+            .Status.ToString().Should().Be("DuplicateKey");
     }
 
     [Theory]
