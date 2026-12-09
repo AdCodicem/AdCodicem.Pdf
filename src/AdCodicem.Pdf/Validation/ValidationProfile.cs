@@ -152,7 +152,9 @@ public sealed class ValidationProfile
     /// <summary>
     /// Gets the identifiers of the profile's content rules, in the order it runs them: those that decode stream data, which
     /// <see cref="PdfValidatorOptions.IncludeContentRules"/> leaves out (ADR 57). The structural profile's are
-    /// <c>stream.data-lost</c>, <c>stream.data-malformed</c> and <c>stream.checked-in-part</c>.
+    /// <c>stream.data-lost</c>, <c>stream.data-malformed</c> and <c>stream.checked-in-part</c>, which decode every reachable
+    /// stream, and <c>signature.forbidden-change</c> and <c>signature.unexplained-change</c>, whose classification decodes a
+    /// stream a later revision rewrites under the same filters.
     /// </summary>
     public IReadOnlyList<string> ContentRuleIds { get; }
 
