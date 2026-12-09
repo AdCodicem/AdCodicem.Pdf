@@ -41,7 +41,9 @@ internal static class SignatureGuard
     /// </summary>
     /// <remarks>
     /// Run before the save's operation begins, since listing the signatures or the revisions the first time is an operation of
-    /// its own; nothing is classified yet — that is the save's, which no reporter can edit the document under.
+    /// its own; nothing is classified yet — that is the save's, which no reporter can edit the document under. An update with
+    /// no edit and a version asked lists them too, though one no later than the file's copies the file: only the save
+    /// resolves the version it writes.
     /// </remarks>
     /// <param name="document">The document to update.</param>
     /// <param name="options">The update's options.</param>

@@ -119,7 +119,8 @@ built and equal by value.
   revision, not the whole file. The revision the update builds is judged first, the
   file it leaves classified as [`ClassifyChanges`](api/AdCodicem.Pdf.Documents.PdfDocument.md) classifies it: a permission
   of a certification's DocMDP or of a field lock broken there, and not before the update, refuses it,
-  `PdfSignatureInvalidationException`, unless `AllowInvalidatingSignatures` is set. An empty change set is never refused.
+  `PdfSignatureInvalidationException`, unless `AllowInvalidatingSignatures` is set. An empty change set that writes the file
+  as it is is never refused; one that raises the version writes a revision, judged as any other.
 - An empty change set writes the file as it is, reporting a declared version ISO 32000 does not define, or
   none declared, `write.version-unknown`, whether `Version` is null or names the version it is read as. A version later than the one the file declares — asked by `Version`, or
   needed by what the change set holds — is raised through the catalog's `/Version`, the catalog written in the revision

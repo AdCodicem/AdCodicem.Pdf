@@ -48,7 +48,7 @@ each signed revision as the file read before the update holds it ([Revisions and
 the same object did not break before the update refuses it, naming the signature and the permission, and what the update
 writes of its own — the metadata it brings in step — is judged with the edits. An object an earlier update already broke a
 permission with is not held against the save a second time, even where the edits change it further: the signature's
-verdict says so already. An update with no edit is judged too: raising the version to 2.0 writes the information
+verdict says so already. An update with no edit that raises the version is judged too: raising it to 2.0 writes the information
 dictionary and the catalog again, a metadata change alone, which a certification refuses. One the classification cannot judge,
 of an encrypted file or of a history it cannot rely on, is not refused either, since it moves no signed byte. The caller
 may insist, as for a rewrite, and each permission broken is then reported.

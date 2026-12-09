@@ -278,6 +278,21 @@ public sealed class SignatureGuardTests
     }
 
     [Fact]
+    public void An_update_with_no_edit_under_the_files_own_version_copies_the_file_and_refuses_nothing()
+    {
+        // A version asked that the file already declares writes no revision: the signatures are listed, since only the save
+        // resolves the version, and the file is copied as it is (#758).
+        var signed = SignedHistory.Signed(docMdp: "1");
+        using var document = PdfDocument.Open(signed);
+        using var output = new MemoryStream();
+
+        var result = document.Save(output, Update with { Version = PdfOutputVersion.Pdf17 });
+
+        output.ToArray().Should().Equal(signed);
+        result.Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+    }
+
+    [Fact]
     public void An_encrypted_certified_document_is_refused_for_its_encryption_whatever_the_change()
     {
         // Canada's IMM 1344 form, certified (DocMDP 2) and encrypted: its page tree replaced is a change the certification
