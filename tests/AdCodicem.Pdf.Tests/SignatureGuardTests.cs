@@ -564,6 +564,30 @@ public sealed class SignatureGuardTests
     }
 
     [Fact]
+    public void A_guard_an_object_the_edits_unlink_reaches_is_reported_in_the_documents_diagnostics()
+    {
+        // Annotation 10, longer than an object may be, is on the signed page; the edit takes it off. The document never reads
+        // it, nor does the file with the revision: the signed revision's view reads it as the guard walks its pages, its reader
+        // cuts it, and the report is the document's.
+        var big = new string('A', 3 * SignatureBytes.InitialWindow);
+        using var document = PdfDocument.Open(
+            SignedHistory.Signed(
+                docMdp: "2",
+                page: SignedHistory.Page("[4 0 R 6 0 R 10 0 R]"),
+                extraObjects: $"10: << /Type /Annot /Subtype /Text /Rect [0 0 10 10] /Big ({big}) >>"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
+        var page = ((PdfDictionary)document.GetObject(3)).Clone();
+        page.Set(PdfName.Get("Annots"), new PdfArray([new PdfReference(new PdfObjectId(4, 0)), new PdfReference(new PdfObjectId(6, 0))]));
+        document.SetObject(new PdfObjectId(3, 0), page);
+        var monitor = default(OperationMonitor);
+
+        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        _ = document.WouldBreakSignatures(null, ref monitor);
+
+        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
     public void The_check_of_an_encrypted_document_finds_nothing_to_judge()
     {
         using var document = PdfDocument.Open(Corpus.PathOf("vendor/pikepdf/livecycle-dod-dd293-aes128-xfa.pdf"), new PdfReaderOptions { ThrowOnEncrypted = false });
