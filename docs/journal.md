@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04 slice 3: opening and extracting a revision
+
+- **`PdfRevision.Open()`** gives the document as it was at the revision: a `PdfDocument` with a public `IsReadOnly`
+  (the maintainer's decision of 2026-12-08), opened over `RevisionSource`, the document's source cut at the revision's
+  end, with the document's options (encryption left to the view's `IsEncrypted`). Its chain is read from the
+  `startxref` in its tail, or, where the tail holds none (Word's table then empty table), from its newest section
+  (`PdfFileReader.StartXRefOverride`), its structure recording no `startxref`, which a validation of the view reports.
+  `SetObject`, `AddObject`, `RemoveObject` and `SetInfo` throw on it; a save over the file it reads is refused.
+- **`CopyTo(Stream)`** writes the first `End` bytes through one pooled buffer.
+- **Proof**: `RevisionOpenTests` (a source that records every read: nothing past the end, no stream data), and the
+  integration suite hands each revision's copy to qpdf (`--check`, `--show-npages`) and pikepdf (pages and object
+  numbers), skipping copies of an unreliable history, without a `startxref`, or that qpdf must repair.
+- **Review**: two rounds — round 1 (two lenses, the corpus's 248 views) found no blocker or major: a view saved over
+  the parent's file, the missing `startxref` unreported, and qpdf's check of a linearized original's copy warning of
+  the producer's hint tables (exit 3) were fixed; round 2 a minor, filed.
+- **Mutation**: 44 mutants, 28 killed by the tests, 8 survivors killed by new tests, 5 equivalent; one survivor shows a
+  view of a rebuilt history reading an older chain, filed with the stale-`startxref` report as [#721].
+
 ## 2026-12-08 — M04 slices 1 and 2: the revision history
 
 - **Slice 1** ([#695]): the chain already recorded each section's place, kind and trailer; opening now keeps where a
@@ -3845,3 +3863,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
 [#718]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/718
 [#720]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/720
+[#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
+[#712]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/712

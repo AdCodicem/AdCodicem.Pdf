@@ -14,8 +14,21 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfRevision
 {
-    internal PdfRevision(int index, long? end, long? markerEnd, long? startXRef, IReadOnlyList<PdfXRefSection> sections, PdfDictionary? trailer)
+    private readonly PdfDocument _document;
+    private readonly long _newest;
+
+    internal PdfRevision(
+        PdfDocument document,
+        int index,
+        long? end,
+        long? markerEnd,
+        long? startXRef,
+        IReadOnlyList<PdfXRefSection> sections,
+        PdfDictionary? trailer,
+        long newest)
     {
+        _document = document;
+        _newest = newest;
         Index = index;
         End = end;
         MarkerEnd = markerEnd;
@@ -61,4 +74,48 @@ public sealed class PdfRevision
     /// section is missing, or when the history was reconstructed from a rebuilt index (<see cref="PdfRevisionHistory.IsReliable"/>).
     /// </summary>
     public PdfDictionary? Trailer { get; }
+
+    /// <summary>Opens the document as it was at this revision, read-only.</summary>
+    /// <returns>
+    /// A <see cref="PdfDocument"/> whose <see cref="PdfDocument.IsReadOnly"/> is true, read from the document's source cut at
+    /// <see cref="End"/>, with the options the document was opened with; the caller disposes of it.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The view is opened as any document is — its chain read from the <c>startxref</c> in the revision's tail, or from its
+    /// newest section where the tail holds none, its objects read lazily —, over the bytes up to the revision's end: nothing
+    /// past it is read, and the view's index is exactly this revision's, its own sections and the earlier ones. An encrypted
+    /// view opens, its <see cref="PdfDocument.IsEncrypted"/> true, whatever the options say of encryption.
+    /// </para>
+    /// <para>
+    /// The view shares the document's source and does not own it: disposing of the view leaves the document as it was, and
+    /// once the document is disposed of, every read of the view that reaches the file throws
+    /// <see cref="ObjectDisposedException"/>; what the view had already read stays readable. Its own
+    /// <see cref="PdfDocument.Diagnostics"/> record its reading.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The revision's end is unknown (<see cref="End"/> is null).</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="Diagnostics.PdfFormatException">No PDF object could be found in the revision's bytes.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// Opening reached one of the document's reader limits, and the document was opened to throw on one.
+    /// </exception>
+    public PdfDocument Open()
+    {
+        var end = End ?? throw new InvalidOperationException($"Revision {Index} cannot be opened: its end is unknown.");
+        return _document.OpenRevision(end, StartXRef is null ? _newest : -1);
+    }
+
+    /// <summary>Writes the revision's bytes — the document's first <see cref="End"/> bytes — to <paramref name="destination"/>, verbatim.</summary>
+    /// <param name="destination">Where the bytes are written, from its current position.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The revision's end is unknown (<see cref="End"/> is null).</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="IOException">The document's source ended before the revision's end, or the destination failed.</exception>
+    public void CopyTo(Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        var end = End ?? throw new InvalidOperationException($"Revision {Index} cannot be copied: its end is unknown.");
+        _document.CopyPrefix(end, destination);
+    }
 }

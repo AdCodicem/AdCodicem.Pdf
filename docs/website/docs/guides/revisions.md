@@ -1,9 +1,9 @@
 ---
-title: List the revisions of a document
-description: Tell how many times a document was saved, where each revision ends, and whether bytes follow the last one.
+title: List, open and extract the revisions of a document
+description: Tell how many times a document was saved, where each revision ends, open the document as it was at one of them, and copy that revision out.
 ---
 
-# List the revisions of a document
+# List, open and extract the revisions of a document
 
 This guide shows how to list the revisions of a document you received — the original file and each incremental update
 appended to it —, where each one ends, and what lies past the newest. It assumes you can open a document; if not, start
@@ -45,6 +45,33 @@ if (history.TrailingBytes > 0)
     // Bytes follow the newest revision — junk after %%EOF, or an update the file's chain does not reach.
 }
 ```
+
+## Open the document as it was at a revision
+
+```csharp
+var first = history.Revisions[0];
+
+using (var original = first.Open())
+{
+    // A read-only PdfDocument over the bytes up to the revision's end: what the file held before any update.
+    Console.WriteLine(original.IsReadOnly); // True
+}
+```
+
+The view reads lazily, nothing past the revision's end, and shares the document's source: dispose of the view when you
+are done, and keep the document open while you use it. `SetObject`, `AddObject`, `RemoveObject` and `SetInfo` throw on
+it.
+
+## Copy a revision out
+
+```csharp
+using var output = File.Create("as-signed.pdf");
+first.CopyTo(output); // the file's first End bytes, verbatim: a PDF of its own
+```
+
+`Open` and `CopyTo` throw `InvalidOperationException` for a revision whose `End` is null.
+
+## When an end is unknown
 
 A revision whose `End` is null has no end the reader could find: a `revision.end-not-found` entry in the document's
 `Diagnostics` says so where its section was read and no `%%EOF` followed; a missing section has none. One
