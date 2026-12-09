@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: every lock a signature declares ([#725], [#736], [#728], [#729])
+
+- **[#725], [#736]**: a field that reaches a signature dictionary handed at another field (a kid inheriting `/V`, or
+  a second field naming it) passes its `/Lock` to the sink (`SignatureSink.TakeLock`). The describing sink adds it with
+  `SignaturePermissionReader.AddLock`: `Lock` is the union of every field's lock, and what is in force follows.
+- **[#729]**: every `/FieldMDP` transform of a `/Reference` is united into `ReferenceLock`.
+- **[#728]**: the unions' bound weighs 8 bytes a name, the reference a union keeps, against `MaxObjectLength`.
+- A union equal to one of its locks gives that lock back (`Kept`), so a lock reached again is a known pair, weighed
+  once. Two locks of one action over one shared `/Fields` unite weighing nothing.
+- **Review**: two rounds, stopped at round 2. Round 1's blocker was the bound charged again for a lock shared by
+  1,100 kids, or by a repeated FieldMDP entry, which made a 106 KB file report `limit.object`. Round 2 found a minor
+  (locks written apart over one list) and nits, all fixed.
+
 ## 2026-12-09 — M04 slice 6: what each signature lets change after it ([#700])
 
 - `PdfSignatureInfo.Permissions` → `PdfSignaturePermissions` (`DocMdp`, `Lock`, `ReferenceLock`, `FieldLock` as their
@@ -3983,3 +3996,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#725]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/725
 [#728]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/728
 [#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
+[#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736
