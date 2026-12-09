@@ -230,6 +230,28 @@ public sealed class SignatureRuleTests
     }
 
     [Fact]
+    public void A_lock_a_second_field_adds_keeps_what_the_rules_read_of_the_signature()
+    {
+        // Field 6 hands signature 5 again with a /Lock, which the listing adds to the permissions it read through field 4:
+        // the coverage's defect, the dictionary's place and the certification's unreadable terms stay with it.
+        var built = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >> /Perms << /DocMDP 5 0 R >>")
+            .WithObject(5, SignedFiles.Dictionary(entries: "/Reference [<< /TransformMethod /DocMDP /TransformParams << /P 5 >> >>]"))
+            .WithObject(6, "<< /FT /Sig /T (Again) /V 5 0 R /Lock << /Action /All >> >>")
+            .BuildClassic(1);
+        var (start, end) = SignedFiles.ContentsOf(built);
+        var file = SignedFiles.Patch(built, 0, start, end, built.Length - end + 1);
+        using var document = PdfDocument.Open(file);
+        document.GetSignatures().Single().Permissions.Lock.Should().NotBeNull("the second field's lock was added");
+
+        var report = Validate(file);
+
+        var findings = SignatureFindings(report);
+        findings.Select(finding => finding.RuleId).Should().BeEquivalentTo([PdfValidationRuleIds.SignatureByteRangeMalformed, PdfValidationRuleIds.SignaturePermissionsMalformed]);
+        findings.Should().OnlyContain(finding => finding.Location.Object == new PdfObjectId(5, 0) && finding.Location.Position > 0);
+        Of(report, PdfValidationRuleIds.SignaturePermissionsMalformed).Message.Should().Contain("declares terms that cannot be read");
+    }
+
+    [Fact]
     public void A_change_a_certification_forbids_is_an_error_naming_the_first_one()
     {
         var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}\n9: << /Producer (Second) >>");

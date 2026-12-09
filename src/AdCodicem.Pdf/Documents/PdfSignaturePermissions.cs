@@ -54,12 +54,15 @@ public sealed class PdfSignaturePermissions
     /// </summary>
     public int? DocMdp { get; }
 
-    /// <summary>Gets the lock the signature field's <c>/Lock</c> declares, or null when it declares none.</summary>
+    /// <summary>
+    /// Gets the lock the signature field's <c>/Lock</c> declares — the union of the locks of every field that reaches the
+    /// signature, a kid that inherits it or another field that names it —, or null when none declares one.
+    /// </summary>
     public PdfFieldLock? Lock { get; }
 
     /// <summary>
-    /// Gets the lock the signature's <c>/Reference</c> declares through its first <c>/FieldMDP</c> transform, or null when it
-    /// declares none.
+    /// Gets the lock the signature's <c>/Reference</c> declares through its <c>/FieldMDP</c> transforms — the union of all
+    /// it writes —, or null when it declares none.
     /// </summary>
     public PdfFieldLock? ReferenceLock { get; }
 
@@ -71,7 +74,8 @@ public sealed class PdfSignaturePermissions
     /// </summary>
     /// <remarks>
     /// The listing computes a union once a pair of locks, and bounds what its unions read in all by
-    /// <see cref="PdfReaderLimits.MaxObjectLength"/>, a name each unit: past it, reported under <c>limit.object</c>, the
+    /// <see cref="PdfReaderLimits.MaxObjectLength"/> bytes, 8 a name, the reference a union keeps of it: past it, reported
+    /// under <c>limit.object</c>, the
     /// pairs of locks with names united from then on are taken as locking all fields, and as disagreeing.
     /// </remarks>
     public PdfFieldLock? FieldLock { get; }
