@@ -1,6 +1,6 @@
 ---
 title: List, open, extract and compare the revisions of a document
-description: Tell how many times a document was saved, where each revision ends, open the document as it was at one of them, copy that revision out, and see what changed between two.
+description: Tell how many times a document was saved, where each revision ends, open the document as it was at one of them, copy that revision out, see what changed between two, and read what each signature covers and what changed after it.
 ---
 
 # List, open, extract and compare the revisions of a document
@@ -87,6 +87,42 @@ foreach (var id in diff.Changed)
 An object rewritten identical, or recompressed to the same data, is in `RewrittenUnchanged`, not `Changed`; object
 streams and cross-reference streams are never listed, their objects are. `diff.IsEmpty` is true for an update that
 changes nothing. The comparison reports its progress under `PdfProgressStage.Comparing` and takes a cancellation token.
+
+## List the signatures and what each covers
+
+```csharp
+foreach (var signature in document.GetSignatures())
+{
+    // Who signed is cryptography; what is covered is not: the field, the kind, the bytes covered and the revision closed.
+    Console.WriteLine($"{signature.FieldName}: {signature.Kind}, {signature.Coverage}, closes revision {signature.Revision?.ToString() ?? "none"}");
+}
+```
+
+`Coverage` is `WholeFile` when the signature covers everything but its own `/Contents`, and `WholeRevision` when later
+revisions follow, which it does not cover — see what they changed below. `Partial`, `Malformed` and `Placeholder` are a
+signature that does not cover what a reader shows, does not follow the specification, or was never made; `Undecidable`
+one whose revision cannot be placed. `ByteRange` gives the range's first 64 integers as written and `ByteRangeCount` how
+many it writes; `Contents` is where the signature value lies in the file, null when it could not be located.
+
+What each signature allows after it is in `Permissions`:
+
+```csharp
+var permissions = signature.Permissions;
+
+if (permissions.DocMdp is { } level)
+{
+    // A certification: 1, nothing but a security store and document time stamps; 2, form filling and signing too; 3, annotations too.
+}
+
+if (permissions.FieldLock is { } locked)
+{
+    // The fields the signature locks: All, or the names Include lists or Exclude leaves out.
+    Console.WriteLine($"{locked.Action}: {string.Join(", ", locked.Fields)}");
+}
+```
+
+The list is kept for the next call; the first call reports its progress under `PdfProgressStage.Enumerating` and takes a
+cancellation token. Nothing here is cryptographic: a covered signature may still be invalid.
 
 ## See what changed after a signature
 
