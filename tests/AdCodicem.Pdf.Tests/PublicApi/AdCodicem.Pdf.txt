@@ -229,7 +229,7 @@ namespace AdCodicem.Pdf.Documents
     }
     public sealed class PdfObjectChange
     {
-        public AdCodicem.Pdf.Documents.PdfSignaturePermission? BrokenPermission { get; }
+        public AdCodicem.Pdf.Documents.PdfSignaturePermissionKind? BrokenPermission { get; }
         public AdCodicem.Pdf.Documents.PdfChangeClass Class { get; }
         public string? FieldName { get; }
         public AdCodicem.Pdf.Objects.PdfObjectId Id { get; }
@@ -384,7 +384,7 @@ namespace AdCodicem.Pdf.Documents
         DocumentTimestamp = 2,
         UsageRights = 3,
     }
-    public enum PdfSignaturePermission
+    public enum PdfSignaturePermissionKind
     {
         DocMdp = 0,
         FieldLock = 1,

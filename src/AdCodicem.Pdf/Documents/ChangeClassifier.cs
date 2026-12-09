@@ -266,19 +266,19 @@ internal sealed class ChangeClassifier
         return new PdfSignatureChanges(signature, verdict, null, changes.AsReadOnly());
     }
 
-    private static PdfSignaturePermission? BrokenPermission(PdfChangeClass changeClass, bool locked, ChangeRestrictions restrictions, bool accompanied)
+    private static PdfSignaturePermissionKind? BrokenPermission(PdfChangeClass changeClass, bool locked, ChangeRestrictions restrictions, bool accompanied)
     {
         var docMdp = restrictions.DocMdp;
 
         return changeClass switch
         {
-            PdfChangeClass.Metadata when docMdp is not null && !accompanied => PdfSignaturePermission.DocMdp,
-            PdfChangeClass.FormFill when docMdp == 1 => PdfSignaturePermission.DocMdp,
-            PdfChangeClass.FormFill when locked => PdfSignaturePermission.FieldLock,
-            PdfChangeClass.NewSignature when docMdp == 1 => PdfSignaturePermission.DocMdp,
-            PdfChangeClass.Annotation when docMdp is 1 or 2 => PdfSignaturePermission.DocMdp,
-            PdfChangeClass.Other when docMdp is not null => PdfSignaturePermission.DocMdp,
-            PdfChangeClass.Other when locked => PdfSignaturePermission.FieldLock,
+            PdfChangeClass.Metadata when docMdp is not null && !accompanied => PdfSignaturePermissionKind.DocMdp,
+            PdfChangeClass.FormFill when docMdp == 1 => PdfSignaturePermissionKind.DocMdp,
+            PdfChangeClass.FormFill when locked => PdfSignaturePermissionKind.FieldLock,
+            PdfChangeClass.NewSignature when docMdp == 1 => PdfSignaturePermissionKind.DocMdp,
+            PdfChangeClass.Annotation when docMdp is 1 or 2 => PdfSignaturePermissionKind.DocMdp,
+            PdfChangeClass.Other when docMdp is not null => PdfSignaturePermissionKind.DocMdp,
+            PdfChangeClass.Other when locked => PdfSignaturePermissionKind.FieldLock,
             _ => null,
         };
     }

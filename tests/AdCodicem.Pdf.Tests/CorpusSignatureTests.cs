@@ -115,18 +115,18 @@ public sealed class CorpusSignatureTests
     /// What the library must say of each crafted fixture of <c>documents/signed/</c> (#701): its verdict, and the class and
     /// broken permission of the change that decides it.
     /// </summary>
-    public static TheoryData<string, string, PdfChangeVerdict, PdfChangeClass?, PdfSignaturePermission?> CraftedChanges => new()
+    public static TheoryData<string, string, PdfChangeVerdict, PdfChangeClass?, PdfSignaturePermissionKind?> CraftedChanges => new()
     {
         { "pyhanko-contract-certified-p2-filled-countersigned.pdf", "Certification", PdfChangeVerdict.AllowedChanges, PdfChangeClass.FormFill, null },
         { "pyhanko-contract-certified-p2-filled-countersigned.pdf", "Contreseing", PdfChangeVerdict.Intact, null, null },
         { "pyhanko-contract-certified-p1-dss-doc-timestamp.pdf", "Certification", PdfChangeVerdict.AllowedChanges, PdfChangeClass.DocumentTimestamp, null },
-        { "pyhanko-contract-certified-p2-annotated.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Annotation, PdfSignaturePermission.DocMdp },
+        { "pyhanko-contract-certified-p2-annotated.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Annotation, PdfSignaturePermissionKind.DocMdp },
         { "pyhanko-contract-certified-p3-annotated.pdf", "Certification", PdfChangeVerdict.AllowedChanges, PdfChangeClass.Annotation, null },
-        { "pyhanko-contract-locked-field-changed.pdf", "Signature1", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.FormFill, PdfSignaturePermission.FieldLock },
-        { "pyhanko-contract-shadow-hide.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermission.DocMdp },
-        { "pyhanko-contract-shadow-replace-font.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermission.DocMdp },
+        { "pyhanko-contract-locked-field-changed.pdf", "Signature1", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.FormFill, PdfSignaturePermissionKind.FieldLock },
+        { "pyhanko-contract-shadow-hide.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermissionKind.DocMdp },
+        { "pyhanko-contract-shadow-replace-font.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermissionKind.DocMdp },
         { "pyhanko-contract-shadow-replace-field.pdf", "Certification", PdfChangeVerdict.AllowedChanges, PdfChangeClass.FormFill, null },
-        { "pyhanko-contract-shadow-hide-and-replace.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermission.DocMdp },
+        { "pyhanko-contract-shadow-hide-and-replace.pdf", "Certification", PdfChangeVerdict.ForbiddenChanges, PdfChangeClass.Other, PdfSignaturePermissionKind.DocMdp },
         { "pyhanko-contract-incremental-saving-attack.pdf", "Signature1", PdfChangeVerdict.AllowedChanges, PdfChangeClass.Other, null },
         { "pyhanko-contract-signature-wrapping.pdf", "Signature1", PdfChangeVerdict.NotAnalyzed, null, null },
         { "pyhanko-contract-universal-signature-forgery.pdf", "Signature1", PdfChangeVerdict.NotAnalyzed, null, null },
@@ -136,7 +136,7 @@ public sealed class CorpusSignatureTests
     [Theory]
     [MemberData(nameof(CraftedChanges))]
     public void Shadow_attacks_and_forbidden_changes_are_reported(
-        string name, string field, PdfChangeVerdict verdict, PdfChangeClass? deciding, PdfSignaturePermission? broken)
+        string name, string field, PdfChangeVerdict verdict, PdfChangeClass? deciding, PdfSignaturePermissionKind? broken)
     {
         var file = "documents/signed/" + name;
         var entry = Corpus.Get(file);
@@ -184,7 +184,7 @@ public sealed class CorpusSignatureTests
         var changes = document.ClassifyChanges(signature, cancellationToken: TestContext.Current.CancellationToken);
 
         var fills = changes.Changes.Where(change => change.Class == PdfChangeClass.FormFill).ToList();
-        fills.Should().Contain(change => change.BrokenPermission == PdfSignaturePermission.FieldLock && change.FieldName == "Client");
+        fills.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock && change.FieldName == "Client");
         fills.Should().Contain(change => change.BrokenPermission == null && change.FieldName != "Client");
     }
 

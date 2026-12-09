@@ -37,7 +37,7 @@ public sealed class ChangeClassificationTests
 
         changes.Verdict.Should().Be(PdfChangeVerdict.Intact);
         changes.Changes.Should().ContainSingle().Which.Should().BeEquivalentTo(
-            new { Id = new PdfObjectId(3, 0), Kind = PdfObjectChangeKind.Redefined, Class = PdfChangeClass.Unchanged, BrokenPermission = (PdfSignaturePermission?)null });
+            new { Id = new PdfObjectId(3, 0), Kind = PdfObjectChangeKind.Redefined, Class = PdfChangeClass.Unchanged, BrokenPermission = (PdfSignaturePermissionKind?)null });
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class ChangeClassificationTests
         changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges);
         ClassOf(changes, 22).Should().Be(PdfChangeClass.NewSignature);
         ClassOf(changes, 24).Should().Be(PdfChangeClass.NewSignature);
-        changes.Changes.Single(change => change.Id.Number == 24).BrokenPermission.Should().Be(PdfSignaturePermission.DocMdp);
+        changes.Changes.Single(change => change.Id.Number == 24).BrokenPermission.Should().Be(PdfSignaturePermissionKind.DocMdp);
     }
 
     [Theory]
@@ -123,7 +123,7 @@ public sealed class ChangeClassificationTests
 
         changes.Verdict.Should().Be(verdict, Describe(changes));
         changes.Changes.Should().OnlyContain(change => change.Class == PdfChangeClass.FormFill && change.FieldName == "Name");
-        changes.Changes.Should().OnlyContain(change => change.BrokenPermission == (verdict == PdfChangeVerdict.ForbiddenChanges ? PdfSignaturePermission.DocMdp : null));
+        changes.Changes.Should().OnlyContain(change => change.BrokenPermission == (verdict == PdfChangeVerdict.ForbiddenChanges ? PdfSignaturePermissionKind.DocMdp : null));
     }
 
     [Theory]
@@ -267,7 +267,7 @@ public sealed class ChangeClassificationTests
 
         changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges);
         changes.Changes.Should().ContainSingle().Which.Should().BeEquivalentTo(
-            new { Kind = PdfObjectChangeKind.Added, Class = PdfChangeClass.Unreferenced, BrokenPermission = (PdfSignaturePermission?)null });
+            new { Kind = PdfObjectChangeKind.Added, Class = PdfChangeClass.Unreferenced, BrokenPermission = (PdfSignaturePermissionKind?)null });
     }
 
     [Fact]
@@ -281,9 +281,9 @@ public sealed class ChangeClassificationTests
     }
 
     [Theory]
-    [InlineData("1", PdfSignaturePermission.DocMdp)]
+    [InlineData("1", PdfSignaturePermissionKind.DocMdp)]
     [InlineData(null, null)]
-    public void A_content_stream_redefined_is_another_change_a_certification_forbids_and_an_approval_lists(string? docMdp, PdfSignaturePermission? broken)
+    public void A_content_stream_redefined_is_another_change_a_certification_forbids_and_an_approval_lists(string? docMdp, PdfSignaturePermissionKind? broken)
     {
         var changes = Classify(SignedHistory.Update(SignedHistory.Signed(docMdp), $"7: {SignedHistory.Stream("BT (Forged) Tj ET")}"));
 
@@ -334,7 +334,7 @@ public sealed class ChangeClassificationTests
         var changes = Classify(SignedHistory.Update(signed, update));
 
         changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, $"{attack}: {Describe(changes)}");
-        changes.Changes.Should().Contain(change => change.Class == PdfChangeClass.Other && change.BrokenPermission == PdfSignaturePermission.DocMdp, attack);
+        changes.Changes.Should().Contain(change => change.Class == PdfChangeClass.Other && change.BrokenPermission == PdfSignaturePermissionKind.DocMdp, attack);
     }
 
     [Fact]
@@ -696,7 +696,7 @@ public sealed class ChangeClassificationTests
         var changes = Classify(bytes);
 
         changes.Verdict.Should().Be(locked ? PdfChangeVerdict.ForbiddenChanges : PdfChangeVerdict.AllowedChanges);
-        changes.Changes.Single().BrokenPermission.Should().Be(locked ? PdfSignaturePermission.FieldLock : null);
+        changes.Changes.Single().BrokenPermission.Should().Be(locked ? PdfSignaturePermissionKind.FieldLock : null);
     }
 
     [Theory]
@@ -735,7 +735,7 @@ public sealed class ChangeClassificationTests
 
         var changes = Classify(bytes);
 
-        changes.Changes.Single().Should().BeEquivalentTo(new { Class = PdfChangeClass.Other, BrokenPermission = PdfSignaturePermission.FieldLock, FieldName = "Name" });
+        changes.Changes.Single().Should().BeEquivalentTo(new { Class = PdfChangeClass.Other, BrokenPermission = PdfSignaturePermissionKind.FieldLock, FieldName = "Name" });
     }
 
     [Theory]
@@ -833,7 +833,7 @@ public sealed class ChangeClassificationTests
         var changes = Classify(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (x)")}"));
 
         changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
-        changes.Changes.Single().BrokenPermission.Should().Be(PdfSignaturePermission.FieldLock);
+        changes.Changes.Single().BrokenPermission.Should().Be(PdfSignaturePermissionKind.FieldLock);
     }
 
     [Fact]

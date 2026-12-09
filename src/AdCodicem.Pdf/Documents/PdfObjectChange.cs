@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Documents;
 public sealed class PdfObjectChange
 {
     internal PdfObjectChange(
-        PdfObjectId id, PdfObjectChangeKind kind, PdfChangeClass changeClass, PdfSignaturePermission? brokenPermission, string? fieldName)
+        PdfObjectId id, PdfObjectChangeKind kind, PdfChangeClass changeClass, PdfSignaturePermissionKind? brokenPermission, string? fieldName)
     {
         Id = id;
         Kind = kind;
@@ -28,7 +28,7 @@ public sealed class PdfObjectChange
     /// Gets the permission the change breaks, or null where the permissions in force allow it — or declare none, as an
     /// approval signature without a lock does, whatever its class.
     /// </summary>
-    public PdfSignaturePermission? BrokenPermission { get; }
+    public PdfSignaturePermissionKind? BrokenPermission { get; }
 
     /// <summary>Gets the fully qualified name of the form field the change concerns, or null where it concerns none.</summary>
     public string? FieldName { get; }

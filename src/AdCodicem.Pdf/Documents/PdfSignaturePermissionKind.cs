@@ -1,13 +1,7 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>A permission a signature declares, which a change can break (<see cref="PdfObjectChange.BrokenPermission"/>).</summary>
-[SuppressMessage(
-    "Naming",
-    "CA1711:Identifiers should not have incorrect suffix",
-    Justification = "ISO 32000-2 names these the permissions a signature declares (DocMDP's /P, the FieldMDP lock); the suffix guards code-access-security permission types, which this enum is not.")]
-public enum PdfSignaturePermission
+public enum PdfSignaturePermissionKind
 {
     /// <summary>
     /// A certification's DocMDP permission, its <c>/P</c>: 1 allows no change but a security store and document time
