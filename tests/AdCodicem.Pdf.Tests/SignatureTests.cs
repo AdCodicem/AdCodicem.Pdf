@@ -475,6 +475,31 @@ public sealed class SignatureTests
         return catalog;
     }
 
+    [Fact]
+    public void The_rewrite_refusal_counts_a_signature_two_locked_fields_name_once()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock << /Action /All >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        SignatureFinder.Find(document.Catalog).Should().Equal("the signature field 4 0 R");
+    }
+
+    [Fact]
+    public void A_second_field_whose_lock_reads_as_null_adds_no_lock()
+    {
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock 7 0 R >>")
+            .WithObject(7, "null")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.Permissions.Lock.Should().BeNull();
+    }
+
     private static string Describe(IReadOnlyList<PdfSignatureInfo> signatures) =>
         string.Join("; ", signatures.Select(signature => $"{signature.FieldName} {signature.Kind} {signature.Coverage} {string.Join(',', signature.ByteRange)} {signature.Contents}"));
 
