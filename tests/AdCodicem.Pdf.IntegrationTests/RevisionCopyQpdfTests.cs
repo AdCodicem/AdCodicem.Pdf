@@ -4,7 +4,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// Each revision's copy handed to qpdf, run in a container (M04 slice 3): the copy of a revision of a document qpdf checks
 /// clean has no error either, and has the page count our read-only view of the revision reports. A linearized original,
 /// which a later update made the file no longer linearized, is checked as linearized again in its copy, its producer's hint
-/// tables with it: qpdf warns of them (exit 3), which says nothing of the copy's bytes.
+/// tables with it: qpdf warns of them (exit 3), which says nothing of the copy's bytes; such a copy qpdf rewrites, unlinearized,
+/// without a warning, into a file that checks clean.
 /// </summary>
 [Collection(RefereeCollection.Name)]
 public class RevisionCopyQpdfTests(RefereeContainer referee, RefereeOutput output)
@@ -24,12 +25,19 @@ public class RevisionCopyQpdfTests(RefereeContainer referee, RefereeOutput outpu
             var path = referee.Map(copy.Path);
             var (check, said, complained) = await referee.RunAsync("qpdf", "--check", path);
 
-            if (sound)
+            if (sound && check != 0)
             {
-                // Clean, or warning only of the linearization the update had broken in the file and the copy has again.
-                var warnings = (said + complained).Split('\n').Where(line => line.Contains("WARNING", StringComparison.OrdinalIgnoreCase)).ToList();
-                (check == 0 || (check == 3 && warnings.TrueForAll(line => line.Contains("lineariz", StringComparison.OrdinalIgnoreCase) || line.Contains("hint", StringComparison.OrdinalIgnoreCase))))
-                    .Should().BeTrue($"qpdf checks revision {copy.Index} of {file} clean, as it checks the file, but for its linearization:\n{said}{complained}");
+                // A copy qpdf finds linearized is checked against its producer's hint tables, which the update had broken in
+                // the file and the copy has again: qpdf's warnings of them say nothing of the copy's bytes. Such a copy is
+                // sound when qpdf rewrites it, every object read through its index, without a warning, into a file that
+                // checks clean.
+                var linearized = said.Contains("File is linearized", StringComparison.Ordinal);
+                var plain = path + ".plain.pdf";
+                var (rewritten, rewriteSaid, rewriteComplained) = linearized ? await referee.RunAsync("qpdf", path, plain) : ((long?)-1, "", "");
+                var (plainCheck, plainSaid, plainComplained) = rewritten == 0 ? await referee.RunAsync("qpdf", "--check", plain) : ((long?)-1, "", "");
+
+                (check == 3 && rewritten == 0 && plainCheck == 0).Should().BeTrue(
+                    $"qpdf checks revision {copy.Index} of {file} clean, as it checks the file, but for its linearization:\n{said}{complained}\n{rewriteSaid}{rewriteComplained}\n{plainSaid}{plainComplained}");
             }
 
             var (counted, pages, _) = await referee.RunAsync("qpdf", "--show-npages", path);
