@@ -1015,6 +1015,9 @@ public sealed partial class PdfDocument : IDisposable
     /// </summary>
     internal PdfChangeSet? Changes => _changes;
 
+    /// <summary>Gets the options the document was opened with.</summary>
+    internal PdfReaderOptions Options => _options;
+
     /// <summary>The source every reference read from the document, or given by <see cref="AddObject"/>, resolves through.</summary>
     internal IPdfObjectSource ObjectSource => _objectSource;
 
