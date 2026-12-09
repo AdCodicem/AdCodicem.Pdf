@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Text;
 using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -15,8 +15,10 @@ namespace AdCodicem.Pdf.Documents;
 /// A signature field is a field whose <c>/FT</c>, its own or the nearest ancestor's, is <c>/Sig</c>; its value is its
 /// <c>/V</c>, its own or the nearest ancestor's — both are inheritable (ISO 32000-1, 12.7.3.1, Table 220; #625). A <c>/V</c>
 /// that is <c>null</c>, or a reference to nothing, is no value (7.3.9, 7.3.10). A value that is a dictionary is found once,
-/// however many fields or <c>/Perms</c> entries name it — by its number when it is indirect; by its identity while the
-/// reader keeps it when it is direct, a value written direct being taken at its own field and handed down to no kid.
+/// however many fields or <c>/Perms</c> entries name it — by the number its chain of references ends at when it is
+/// indirect; when it is direct, by the indirect object it is written in and the keys and indexes that lead to it there,
+/// by its identity only where the walk knows no such object, a value written direct being taken at its own field and
+/// handed down to no kid.
 /// <c>/Perms</c> is read before the fields, so that each dictionary is handed to the sink, with what <c>/Perms</c> says of
 /// it, as soon as it is found, and nothing found is kept.
 /// </para>
@@ -28,7 +30,8 @@ namespace AdCodicem.Pdf.Documents;
 /// through two parents takes — a shape only a tree that is not one has. Each node is entered three times at most, whatever
 /// the tree. An indirect node is known by its number before it is read, so that reaching it again costs no read; an
 /// indirect leaf — a field's <c>/FT</c> or <c>/T</c> — is read once, the name or string it gave kept by its number, and a
-/// value twice at most: once to know what it is, once when it is found.
+/// value three times at most: once to find the object its chain of references ends at, once to know what it is, once when
+/// it is found.
 /// </para>
 /// </remarks>
 internal static class SignatureFinder
@@ -87,7 +90,7 @@ internal static class SignatureFinder
             // Where a direct /Fields is written, which a direct field's value is known by (#714): an indirect /AcroForm, or
             // the catalog.
             var form = catalog.GetRaw(AcroForm) as PdfReference;
-            walk.Run(fields, form ?? catalogReference, form is not null ? "/Fields" : "/AcroForm/Fields");
+            walk.Run(fields, form ?? catalogReference, new PathLink(null, -1, form is not null ? "/Fields" : "/AcroForm/Fields"));
         }
 
         walk.TakePermissions(perms);
@@ -276,7 +279,7 @@ internal static class SignatureFinder
 
             foreach (var (key, value) in perms)
             {
-                Take(value, field: null, name: null, inField: false, fieldLock: null, directKey: key, PermsContainer, key.Value);
+                Take(value, field: null, name: null, inField: false, fieldLock: null, directKey: key, PermsContainer, new PathLink(null, -1, key.Value));
             }
         }
 
@@ -284,7 +287,7 @@ internal static class SignatureFinder
         /// Walks the tree from <paramref name="fields"/>, the form's <c>/Fields</c>, written in <paramref name="holder"/> at
         /// <paramref name="path"/> when it is direct.
         /// </summary>
-        public void Run(PdfObject fields, PdfReference? holder = null, string path = "")
+        public void Run(PdfObject fields, PdfReference? holder = null, PathLink? path = null)
         {
             Push(new Pending(fields, IsField: false, Typed: false, Value: null, Name: null, holder, path));
             Drain();
@@ -374,7 +377,7 @@ internal static class SignatureFinder
 
             // The indirect object a direct node is written in, and where in it: what a direct value is known by (#714).
             var holder = at ?? item.Holder;
-            var path = at is not null ? string.Empty : item.Path;
+            var path = at is not null ? null : item.Path;
 
             if (!item.IsField)
             {
@@ -394,7 +397,7 @@ internal static class SignatureFinder
                         Node = kid,
                         IsField = true,
                         Holder = holder,
-                        Path = kid is PdfReference ? string.Empty : string.Create(CultureInfo.InvariantCulture, $"{path}[{i}]"),
+                        Path = kid is PdfReference ? null : new PathLink(path, i, null),
                     });
                 }
 
@@ -425,12 +428,12 @@ internal static class SignatureFinder
 
             if (signature && inherited is not null)
             {
-                Take(inherited, at, name, inField: true, field.GetRaw(Lock), directKey: null, holder, path + "/V");
+                Take(inherited, at, name, inField: true, field.GetRaw(Lock), directKey: null, holder, new PathLink(path, -1, "/V"));
             }
 
             if (children is not null)
             {
-                Push(new Pending(children, IsField: false, signature, handedDown, name, holder, path + "/Kids"));
+                Push(new Pending(children, IsField: false, signature, handedDown, name, holder, new PathLink(path, -1, "/Kids")));
             }
         }
 
@@ -453,9 +456,10 @@ internal static class SignatureFinder
             PdfObject? fieldLock,
             PdfName? directKey,
             PdfReference? holder,
-            string at)
+            PathLink at)
         {
             PdfDictionary dictionary;
+            var written = value as PdfReference;
             var first = directKey;
             var keys = directKey is null ? PermissionKeys.None : KeysOf(directKey);
 
@@ -478,6 +482,9 @@ internal static class SignatureFinder
 
                 _values[id] = Handed;
                 dictionary = resolved;
+
+                // Handed as the object the chain ends at, which holds the dictionary's bytes: a link holds only a reference.
+                written = id == reference.Id ? reference : new PdfReference(id, reference.Source);
                 (first, keys) = _permissions.TryGetValue(id, out var permission) ? permission : (null, PermissionKeys.None);
             }
             else
@@ -495,7 +502,7 @@ internal static class SignatureFinder
             var (container, path) = value is PdfReference ? (null, null)
                 : directKey is null ? (field, field is null ? null : new[] { "V" })
                 : PermsInCatalog ? (PermsContainer, new[] { "Perms", directKey.Value }) : (PermsContainer, new[] { directKey.Value });
-            sink.Take(new FoundSignature(value as PdfReference, field, name, inField, fieldLock, first, keys, container, path), dictionary);
+            sink.Take(new FoundSignature(written, field, name, inField, fieldLock, first, keys, container, path), dictionary);
         }
 
         /// <summary>
@@ -503,11 +510,11 @@ internal static class SignatureFinder
         /// written in, <paramref name="holder"/>, and the path of keys and indexes from it, <paramref name="path"/>, where the
         /// walk knows them; by its identity otherwise.
         /// </summary>
-        private bool FirstHanding(PdfObject value, PdfReference? holder, string path)
+        private bool FirstHanding(PdfObject value, PdfReference? holder, PathLink path)
         {
             if (holder is not null)
             {
-                return _handedAt.Add((EndOf(holder), path));
+                return _handedAt.Add((EndOf(holder), path.ToPath()));
             }
 
             if (_handedDirect.TryGetValue(value, out _))
@@ -619,7 +626,38 @@ internal static class SignatureFinder
     /// <param name="Holder">The indirect object a direct node is written in, or null when the walk knows none.</param>
     /// <param name="Path">Where in <paramref name="Holder"/> a direct node is written: its keys and indexes.</param>
     private readonly record struct Pending(
-        PdfObject Node, bool IsField, bool Typed, PdfReference? Value, FieldNameLink? Name, PdfReference? Holder = null, string Path = "");
+        PdfObject Node, bool IsField, bool Typed, PdfReference? Value, FieldNameLink? Name, PdfReference? Holder = null, PathLink? Path = null);
+
+    /// <summary>
+    /// A step of the path from an indirect object to a direct node written in it — a key, or an index in an array —, linked to
+    /// the step before: a node costs one step however deep, and a path is made into a string only for a direct value handed
+    /// to the sink, at a cost of its depth (#714).
+    /// </summary>
+    /// <param name="Parent">The step before, or null for the first.</param>
+    /// <param name="Index">The index in an array, or −1 for a key.</param>
+    /// <param name="Key">The key, with its slash, when <paramref name="Index"/> is −1.</param>
+    private sealed record PathLink(PathLink? Parent, int Index, string? Key)
+    {
+        /// <summary>Makes the path into a string, its first step first.</summary>
+        public string ToPath()
+        {
+            var steps = new List<PathLink>();
+
+            for (var step = this; step is not null; step = step.Parent)
+            {
+                steps.Add(step);
+            }
+
+            var text = new StringBuilder();
+
+            for (var i = steps.Count - 1; i >= 0; i--)
+            {
+                _ = steps[i].Key is { } key ? text.Append(key) : text.Append('[').Append(steps[i].Index).Append(']');
+            }
+
+            return text.ToString();
+        }
+    }
 
     /// <summary>What a node's entries brought it so far.</summary>
     /// <param name="Flags">Entered, and what is settled: <see cref="FieldWalk"/>'s flags.</param>

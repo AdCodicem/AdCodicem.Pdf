@@ -70,6 +70,8 @@ public sealed class SignatureTests
 
         signature.Kind.Should().Be(PdfSignatureKind.Certification);
         signature.FieldName.Should().Be("Signature1");
+        signature.Id.Should().Be(new PdfObjectId(5, 0), "the dictionary's bytes are object 5's");
+        signature.Contents.Should().NotBeNull();
     }
 
     [Theory]

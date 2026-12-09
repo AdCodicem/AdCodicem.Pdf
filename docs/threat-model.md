@@ -580,10 +580,11 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   object that holds it, forgotten once the walk moves on to another. A value written direct is taken at its own field and
   handed down to no kid; an inherited value is a reference. `/Perms` is read first, so that each dictionary found is handed
   to a sink at once and nothing found is kept: what the walk keeps by number is a field's `/FT` name, its `/T` string and
-  what a value is — at most once read for each, a value twice —, a reference known by the object its chain ends at, found once for each number, so
+  what a value is — at most once read for each, a value three times —, a reference known by the object its chain ends at, found once for each number, so
   that `/Perms` and a field naming one dictionary through an object whose value is a reference list it once ([#717]), and a
   direct value by the indirect object it is written in, where its chain of references ends, and the keys and indexes that lead to it there, the same whichever
-  instance the reader's cache gives ([#714]) — by its identity in a weak table only where the walk knows no such object —,
+  instance the reader's cache gives, a node holding one step of that path and a path made into a string only for a value
+  handed, at its depth's cost ([#714]) — by its identity in a weak table only where the walk knows no such object —,
   and a field's `/V` read only where it can matter — a signature field's, or one with kids. A field's qualified
   name is a chain of links, made into a string each time `PdfSignatureInfo.FieldName` is asked, never kept; one whose
   partial names and periods take more bytes than `MaxObjectLength` — fields sharing one long partial name — is reported under

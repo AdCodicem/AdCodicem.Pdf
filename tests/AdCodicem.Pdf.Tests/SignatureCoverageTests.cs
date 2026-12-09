@@ -70,11 +70,10 @@ public sealed class SignatureCoverageTests
     [InlineData(false, "[0 0 0 0]")]
     [InlineData(false, "[0 10 20 30]")]
     [InlineData(true, "[0 10 20 30]")]
-    public void Signatures_whose_ranges_end_in_an_earlier_revision_read_no_revisions_index(bool rewritten, string range)
+    public void A_listing_reads_a_window_for_each_signature_and_no_index_again(bool rewritten, string range)
     {
-        // Three hundred signatures whose ranges end in the original, over an index of two thousand objects more, the
-        // dictionaries rewritten by a later revision or not: the listing lexes each where the newest index places it, and
-        // opens no revision on its own index, which would cost that index for each revision a range ends in (#713).
+        // Three hundred signatures over an index of two thousand objects more, the dictionaries rewritten by a later revision
+        // or not: each is lexed where the newest index places it, and no index is read again for any of them.
         const int Count = 300;
         var fields = new StringBuilder();
         var rewrites = new (int Number, string Body)[Count];
