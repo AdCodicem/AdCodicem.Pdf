@@ -32,6 +32,7 @@ internal enum PdfObjectComparison : byte
 internal static class PdfObjectComparer
 {
     private static readonly PdfName LengthKey = PdfName.Get("Length");
+    private static readonly PdfName[] DecodingKeys = [PdfName.Filter, PdfName.Get("DecodeParms")];
 
     /// <summary>Compares <paramref name="older"/> with <paramref name="newer"/>.</summary>
     /// <exception cref="PdfLimitExceededException">
@@ -40,17 +41,21 @@ internal static class PdfObjectComparer
     /// <param name="older">The older definition.</param>
     /// <param name="newer">The newer definition.</param>
     /// <param name="limits">Where a guard a stream's decoding reaches is reported, under its own code; null for nowhere.</param>
-    public static PdfObjectComparison Compare(PdfObject older, PdfObject newer, PdfDiagnostics? limits = null)
+    /// <param name="budget">
+    /// What a validation's content rules may still decode, weighed before two streams are decoded and spent by what they
+    /// read and decode; its kept verdict serves the same two streams again. Null outside a validation.
+    /// </param>
+    public static PdfObjectComparison Compare(PdfObject older, PdfObject newer, PdfDiagnostics? limits = null, IO.ContentBudget? budget = null)
     {
         if (older is PdfStream olderStream && newer is PdfStream newerStream)
         {
-            return CompareStreams(olderStream, newerStream, limits);
+            return CompareStreams(olderStream, newerStream, limits, budget);
         }
 
         return DirectEqual(older, newer, skipLength: false) ? PdfObjectComparison.Identical : PdfObjectComparison.Different;
     }
 
-    private static PdfObjectComparison CompareStreams(PdfStream older, PdfStream newer, PdfDiagnostics? limits)
+    private static PdfObjectComparison CompareStreams(PdfStream older, PdfStream newer, PdfDiagnostics? limits, IO.ContentBudget? budget)
     {
         if (!DirectEqual(older.Dictionary, newer.Dictionary, skipLength: true))
         {
@@ -73,10 +78,33 @@ internal static class PdfObjectComparer
         }
 
         // Same filters, other bytes: equal decoded data is the same content recompressed. A decoding that reports anything —
-        // a fault, a guard's cut — cannot vouch for what it decoded.
+        // a fault, a guard's cut — cannot vouch for what it decoded. Within a validation, two streams another classification
+        // compared take its verdict, and none is decoded once the content rules' bound is spent: the comparison is then
+        // refused, and the classification that asked is not judged (#740). A verdict is kept by where the two data lie and
+        // how much of them each view read, and only where neither data hides its end and neither /Filter nor /DecodeParms
+        // refers to anything: a filter written apart may read otherwise in another revision's view, the same bytes then
+        // meaning other data.
+        var keyed = budget is not null && !older.Data.EndHidden && !newer.Data.EndHidden
+            && !DecodingRefersToAnything(older.Dictionary) && !DecodingRefersToAnything(newer.Dictionary);
+
+        if (budget is not null)
+        {
+            if (keyed && budget.TryGetVerdict(older.Data.Position, olderRaw.Length, newer.Data.Position, newerRaw.Length, out var kept))
+            {
+                return kept;
+            }
+
+            if (budget.IsSpent)
+            {
+                budget.Refused = true;
+                return PdfObjectComparison.Different;
+            }
+        }
+
         var reports = new PdfDiagnostics();
         var olderData = older.Decode(reports);
         var newerData = newer.Decode(reports);
+        budget?.Spend((long)olderRaw.Length + newerRaw.Length + olderData.Length + newerData.Length);
 
         if (limits is not null)
         {
@@ -89,7 +117,55 @@ internal static class PdfObjectComparer
             }
         }
 
-        return reports.Count == 0 && olderData.Span.SequenceEqual(newerData.Span) ? PdfObjectComparison.RewrittenUnchanged : PdfObjectComparison.Different;
+        var verdict = reports.Count == 0 && olderData.Span.SequenceEqual(newerData.Span) ? PdfObjectComparison.RewrittenUnchanged : PdfObjectComparison.Different;
+        if (keyed)
+        {
+            budget!.KeepVerdict(older.Data.Position, olderRaw.Length, newer.Data.Position, newerRaw.Length, verdict);
+        }
+
+        return verdict;
+    }
+
+    /// <summary>
+    /// Tells whether a stream's <c>/Filter</c> or <c>/DecodeParms</c> holds a reference at any depth of its direct values,
+    /// which the parser nests no deeper than <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>.
+    /// </summary>
+    private static bool DecodingRefersToAnything(PdfDictionary dictionary)
+    {
+        var pending = new Stack<PdfObject>();
+
+        foreach (var key in DecodingKeys)
+        {
+            if (dictionary.GetRaw(key) is { } value)
+            {
+                pending.Push(value);
+            }
+        }
+
+        while (pending.TryPop(out var value))
+        {
+            switch (value)
+            {
+                case PdfReference:
+                    return true;
+                case PdfDictionary entries:
+                    foreach (var (_, entry) in entries)
+                    {
+                        pending.Push(entry);
+                    }
+
+                    break;
+                case PdfArray items:
+                    foreach (var item in items)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

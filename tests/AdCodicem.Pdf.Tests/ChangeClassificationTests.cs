@@ -465,6 +465,36 @@ public sealed class ChangeClassificationTests
         ClassOf(changes, 31).Should().Be(PdfChangeClass.Unreferenced);
     }
 
+    [Theory]
+    [InlineData("a page's resources", "40: << /Font << /F1 8 0 R /F2 41 0 R >> >>")]
+    [InlineData("the catalog's names", "50: << /Dests 41 0 R >>")]
+    public void An_object_only_a_redefined_structure_without_a_role_refers_to_is_found_without_walking_the_revision(string where, string update)
+    {
+        // Object 72, too long for an object, hangs from a catalog key no structure walk follows: only a walk of the whole
+        // revision would read it. The page
+        // and the catalog are untouched, and what the update redefines — the page's resources, the catalog's /Names — has
+        // no role; the object it adds is found from the newest catalog and pages all the same (#734).
+        var heavy = "<< /Pad (" + new string('x', 3000) + ") >>";
+        var page = SignedHistory.Page().Replace("/Resources << /Font << /F1 8 0 R >> >>", "/Resources 40 0 R", StringComparison.Ordinal);
+        var signed = SignedHistory.Signed(
+            catalogEntries: "/Names 50 0 R /Extra 72 0 R ",
+            extraObjects: $"""
+                3: {page}
+                40: << /Font << /F1 8 0 R >> >>
+                50: << >>
+                72: {heavy}
+                """);
+        var bytes = SignedHistory.Update(signed, $"{update}\n41: << /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } });
+        var signature = document.GetSignatures(cancellationToken: Token).Single();
+
+        var first = document.ClassifyChanges(signature, cancellationToken: Token);
+
+        ClassOf(first, 41).Should().Be(PdfChangeClass.Other, where);
+        document.Diagnostics.Should().BeEmpty("nothing read object 72");
+        document.ClassifyChanges(signature, cancellationToken: Token).Should().BeSameAs(first, "no guard cut a walk of the whole revision");
+    }
+
     [Fact]
     public void An_object_found_among_the_later_objects_reads_nothing_more_of_the_file()
     {

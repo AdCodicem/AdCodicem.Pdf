@@ -45,8 +45,15 @@ internal static class RevisionComparer
     /// gives back an entry to bytes the signed revision had freed is seen.
     /// </param>
     /// <param name="monitor">The operation's token and reporter.</param>
+    /// <param name="budget">What a validation's content rules may still decode (<see cref="PdfObjectComparer.Compare"/>); null outside one.</param>
     public static PdfRevisionDiff Compare(
-        PdfDocument document, PdfDocument olderView, long? olderEnd, PdfDocument newerView, bool olderBytesAreOlder, ref OperationMonitor monitor)
+        PdfDocument document,
+        PdfDocument olderView,
+        long? olderEnd,
+        PdfDocument newerView,
+        bool olderBytesAreOlder,
+        ref OperationMonitor monitor,
+        ContentBudget? budget = null)
     {
         var decodingLimits = new PdfDiagnostics();
         var olderIndex = olderView.Reader.Index;
@@ -133,7 +140,7 @@ internal static class RevisionComparer
                 continue;
             }
 
-            var comparison = before.Generation != entry.Generation ? PdfObjectComparison.Different : PdfObjectComparer.Compare(previous, value, decodingLimits);
+            var comparison = before.Generation != entry.Generation ? PdfObjectComparison.Different : PdfObjectComparer.Compare(previous, value, decodingLimits, budget);
             (comparison == PdfObjectComparison.Different ? changed : unchanged).Add(id);
         }
 

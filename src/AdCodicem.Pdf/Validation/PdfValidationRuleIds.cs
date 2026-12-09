@@ -573,4 +573,12 @@ public static class PdfValidationRuleIds
     /// (<see cref="ValidationProfile.ContentRuleIds"/>). <see cref="PdfValidationSeverity.Warning"/>.
     /// </summary>
     public const string SignatureUnexplainedChange = "signature.unexplained-change";
+
+    /// <summary>
+    /// The change rules judged the signatures closing only the oldest signed revisions,
+    /// <see cref="Documents.PdfReaderLimits.MaxSignatureClassifications"/> of them: the signatures closing later ones were
+    /// not judged. One finding gives their count. A content rule (<see cref="ValidationProfile.ContentRuleIds"/>).
+    /// <see cref="PdfValidationSeverity.Information"/>.
+    /// </summary>
+    public const string SignatureCheckedInPart = "signature.checked-in-part";
 }

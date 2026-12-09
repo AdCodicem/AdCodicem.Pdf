@@ -97,11 +97,24 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Tells, from inside an operation already begun, whether classifying the changes after <paramref name="signature"/>
+    /// would compare two revisions: no classification a call kept serves it, and <see cref="ChangeClassifier.Compares"/>.
+    /// </summary>
+    internal bool ClassificationComparesWithin(PdfSignatureInfo signature) =>
+        !ClassificationKept(signature) && ChangeClassifier.Compares(this, ReadRevisions(), signature);
+
+    /// <summary>Tells whether a call kept the classification of <paramref name="signature"/>'s later changes.</summary>
+    internal bool ClassificationKept(PdfSignatureInfo signature) =>
+        _classifications is not null && _classifications.ContainsKey(signature);
+
+    /// <summary>
     /// Classifies as <see cref="ClassifyChanges"/> does, from inside an operation already begun — a validation's —, under its
     /// token and without reporting progress of its own. A classification a call kept is served; one made here is not kept,
     /// since a validation classifies every signed revision and the changes after each would stay with the document.
     /// </summary>
-    internal PdfSignatureChanges ClassifyChangesWithin(PdfSignatureInfo signature)
+    /// <param name="signature">The signature whose later changes are classified.</param>
+    /// <param name="budget">What the validation's content rules may still decode, which the comparison weighs and spends.</param>
+    internal PdfSignatureChanges ClassifyChangesWithin(PdfSignatureInfo signature, ContentBudget? budget = null)
     {
         if (_classifications is not null && _classifications.TryGetValue(signature, out var kept))
         {
@@ -109,7 +122,7 @@ public sealed partial class PdfDocument
         }
 
         var monitor = _reader.Monitor.WithoutProgress();
-        var classified = ChangeClassifier.Classify(this, ReadRevisions(), signature, ref monitor, out _);
+        var classified = ChangeClassifier.Classify(this, ReadRevisions(), signature, ref monitor, out _, budget);
         _reader.Monitor.CountOn(monitor.Checks);
         return classified;
     }

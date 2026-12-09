@@ -66,6 +66,7 @@ internal sealed class ChangeClassifier
     private readonly HashSet<int> _defined;
     private readonly List<int> _redefined;
     private HashSet<int>? _referencedByLater;
+    private HashSet<int>? _referencedFromStructures;
     private HashSet<int>? _reachableNow;
     private HashSet<int>? _reachableBefore;
     private HashSet<int>? _pageContentBefore;
@@ -82,6 +83,18 @@ internal sealed class ChangeClassifier
     }
 
     /// <summary>
+    /// Tells whether classifying the changes after <paramref name="signature"/> compares two revisions: the document is not
+    /// encrypted, its history is reliable, and the signature's coverage closes a revision before the newest. Any other
+    /// classification is decided without opening a view.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="history">Its revision history.</param>
+    /// <param name="signature">The signature whose later changes would be classified.</param>
+    public static bool Compares(PdfDocument document, PdfRevisionHistory history, PdfSignatureInfo signature) =>
+        !document.IsEncrypted && history.IsReliable && signature.Coverage != PdfSignatureCoverage.Undecidable &&
+        signature.Revision is int closed && closed < history.Revisions.Count - 1;
+
+    /// <summary>
     /// Classifies the changes after <paramref name="signature"/>, a signature of <paramref name="document"/>, whose history is
     /// <paramref name="history"/>, under <paramref name="monitor"/>.
     /// </summary>
@@ -90,12 +103,14 @@ internal sealed class ChangeClassifier
     /// <param name="signature">The signature whose later changes are classified.</param>
     /// <param name="monitor">The operation's token and reporter.</param>
     /// <param name="complete">Set to false where a guard cut a read of either view, the result then not to be kept.</param>
+    /// <param name="budget">What a validation's content rules may still decode; null outside one.</param>
     public static PdfSignatureChanges Classify(
         PdfDocument document,
         PdfRevisionHistory history,
         PdfSignatureInfo signature,
         ref OperationMonitor monitor,
-        out bool complete)
+        out bool complete,
+        ContentBudget? budget = null)
     {
         complete = true;
 
@@ -129,7 +144,7 @@ internal sealed class ChangeClassifier
         monitor.CountOn(older.Reader.LastOperationChecks);
         using var newer = history.Revisions[^1].OpenNewestUnder(monitor);
         monitor.CountOn(newer.Reader.LastOperationChecks);
-        var diff = RevisionComparer.Compare(document, older, signed.End, newer, olderBytesAreOlder: false, ref monitor);
+        var diff = RevisionComparer.Compare(document, older, signed.End, newer, olderBytesAreOlder: false, ref monitor, budget);
         var changes = Classify(signature, older, newer, diff, ref monitor);
 
         // The roles, the reach and the signed revision's signatures read the views after the comparison reported what its
@@ -818,8 +833,45 @@ internal sealed class ChangeClassifier
             _referencedByLater = Reach(roots, _defined, ref monitor);
         }
 
-
         if (_referencedByLater.Contains(number))
+        {
+            return true;
+        }
+
+        if (_referencedFromStructures is null)
+        {
+            // Then from what the structure walk reached without giving it a role — the newest catalog, each page's resources
+            // and contents, read one level down where they are written apart —, so that a redefined font, form or resource
+            // dictionary they name, or the catalog's /Names or /Outlines, is searched without walking the whole revision
+            // (#734).
+            // A dictionary many pages share is entered once: each number is resolved once, whatever names it.
+            var roots = new List<PdfObject>();
+            var resolved = new HashSet<int>(SeededComparer.Instance);
+
+            if (_newerRoles.Catalog is { } catalog)
+            {
+                roots.Add(catalog);
+            }
+
+            foreach (var root in _newerRoles.ContentRoots)
+            {
+                // A root the later revisions define is reached through its reference, which marks its number; an untouched
+                // one is read one level down, once.
+                if (root is not PdfReference written || _defined.Contains(written.Id.Number))
+                {
+                    roots.Add(root);
+                }
+                else if (resolved.Add(written.Id.Number))
+                {
+                    monitor.Check();
+                    roots.Add(written.Resolve());
+                }
+            }
+
+            _referencedFromStructures = Reach(roots, _defined, ref monitor);
+        }
+
+        if (_referencedFromStructures.Contains(number))
         {
             return true;
         }
