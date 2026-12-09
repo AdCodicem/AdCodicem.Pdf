@@ -142,7 +142,7 @@ internal static class RevisionHistoryReader
         var ends = new long[revisions.Length];
         var markers = new long[revisions.Length];
         var sections = new IReadOnlyList<PdfXRefSection>[revisions.Length];
-        var starts = new HashSet<long>();
+        var starts = new HashSet<long>(SeededComparer.Instance);
 
         for (var i = 0; i < revisions.Length; i++)
         {
