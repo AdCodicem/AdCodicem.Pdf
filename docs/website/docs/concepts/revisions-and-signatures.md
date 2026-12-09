@@ -119,7 +119,7 @@ it are classed against the modification level its certification allows.
 ## What it costs
 
 Enumerating reads a window of about a kilobyte past each revision's last section: on EU DSS's sheet, 25 signatures in
-48 updates, it reads a few kilobytes per revision on top of opening. Opening a revision reads its own index and
+48 updates, it adds about a quarter to what opening the document costs. Opening a revision reads its own index and
 catalog. Comparing reads the objects whose entries differ. `RevisionBenchmarks` measures all three, and the figures
 the milestone's budgets hold are in the [project status](/project/status).
 
