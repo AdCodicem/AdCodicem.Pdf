@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: a lock reaches an appearance its field shares ([#767])
+
+- Found by the review of [#765] (round 3): the change walk entered each object once, crediting it to the first field that
+  reached it, so an appearance stream a locked checkbox shared with an unlocked one met first could be rewritten as a fill
+  of the unlocked one, `AllowedChanges`.
+- `ChangeRoles` now records, when another field's appearance reaches an object already entered as an appearance or a part
+  of one, that field too (`SharersOf`), and walks the object's parts for it, each object once a field. The pairs are
+  bounded by the objects and fields entered; past that, every appearance and part counts as shared (`SharesCut`), which
+  only makes a verdict stricter.
+- `ChangeClassifier.Judge` holds a change to such an object to the lock of any field sharing it, in either revision.
+- Tests: the shared stream and a form it draws, under a lock on either field or on neither, and the bound reached.
+
 ## 2026-12-09 — M04: a field lock follows the field the signed revision named ([#759])
 
 - Found by M04's review (R-04 major, R-06 minor). A lock was checked against a changed field's name in the newest
@@ -4287,3 +4299,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
+[#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765

@@ -1024,9 +1024,7 @@ metadata change through a certification), [#759] (a field lock lost when the loc
 [#760] (`Compare` and an early-indexed added object, the 1,024-byte tail window a valid file exceeds, a skipped update
 unreported) and [#761] (the acceptance proofs behind ticked exit criteria). #757, #758 and #759 share
 `ChangeClassifier.cs`. Once they are paid, M04 closes: its exit criteria checked again, the roadmap and `features.json`
-set to done and available. [#759] is paid on `claude/m04-signatures`: a lock names fields as the signed revision
-named them, so renaming, moving or removing a locked field, or a field above it, is the lock's, and a placeholder
-declares nothing in force.
+set to done and available. [#759] is paid ([#765]); [#767], an appearance two fields share credited to the first alone, is paid on `claude/m04-signatures`: the walk records every field whose appearance reaches a part, and a change to it is the lock of any of them.
 
 [#761] is done in its pull request: the revision copies and comparisons take every committed document but the one
 whose password nobody recorded, an encrypted copy opened with its recorded password, and assert how many they judged
@@ -1999,3 +1997,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
 [#739]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/739
 [#748]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/748
+[#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
+[#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767

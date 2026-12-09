@@ -270,8 +270,8 @@ internal sealed class ChangeClassifier
 
             // A lock names fields as the signed revision named them: a field it held under a locked name — or a part the walk
             // gave it, its /Kids, its appearances — stays locked once a later revision renames it, moves it or frees it, and
-            // the change that takes a locked field out of the form is the lock's (#759). A part two fields share is given to
-            // the first the walk met (#767).
+            // the change that takes a locked field out of the form is the lock's (#759); so is a change to an appearance, or a
+            // part of one, a locked field shares with another (#767).
             if (restrictions.HasLocks)
             {
                 var role = _olderRoles.RoleOf(id.Number);
@@ -282,7 +282,9 @@ internal sealed class ChangeClassifier
                     locked = true;
                 }
 
-                locked |= removed.Holds(role, id.Number);
+                locked |= removed.Holds(role, id.Number)
+                    || SharedWithLocked(_olderRoles, id.Number, olderNames, restrictions, bound)
+                    || SharedWithLocked(_newerRoles, id.Number, names, restrictions, bound);
             }
 
             var broken = BrokenPermission(classified.Class, locked, restrictions, accompanied);
@@ -312,6 +314,30 @@ internal sealed class ChangeClassifier
         }
 
         return known;
+    }
+
+    /// <summary>
+    /// Tells whether the object <paramref name="number"/> is an appearance, or a part of one, that a locked field of
+    /// <paramref name="roles"/> shares with the field the walk gave it first (#767): a change to it changes the locked field's
+    /// appearance too. Past what the walk records of shared appearances, any appearance or part of one is taken as shared.
+    /// </summary>
+    private static bool SharedWithLocked(
+        ChangeRoles roles, int number, Dictionary<int, (string? Name, bool Locked)> names, ChangeRestrictions restrictions, int bound)
+    {
+        if (roles.SharesCut && roles.RoleOf(number) is { Field: >= 0, Kind: ChangeRoleKind.Appearance or ChangeRoleKind.FieldPart })
+        {
+            return true;
+        }
+
+        foreach (var field in roles.SharersOf(number))
+        {
+            if (NameOf(roles, field, names, restrictions, bound).Locked)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

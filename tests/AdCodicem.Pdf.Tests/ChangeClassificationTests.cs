@@ -1251,6 +1251,62 @@ public sealed class ChangeClassificationTests
         changes.Changes.Should().OnlyContain(change => change.BrokenPermission == null, Describe(changes));
     }
 
+    [Theory]
+    [InlineData("(A)", 12, true)]
+    [InlineData("(A)", 13, true)]
+    [InlineData("(C)", 12, false)]
+    [InlineData("(B)", 12, true)]
+    public void An_appearance_two_fields_share_is_the_lock_of_either(string locked, int changed, bool forbidden)
+    {
+        // Checkboxes B, met first, and A share their /Yes appearance, stream 12, which draws stream 13: rewriting either
+        // changes A's appearance as much as B's (#767).
+        var signed = SignedHistory.Signed(
+            fieldLock: $"/Action /Include /Fields [{locked}]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 11 0 R 10 0 R]")}
+                10: {Checkbox("A", 70)}
+                11: {Checkbox("B", 40)}
+                12: {SignedHistory.Stream("q /X Do Q", "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /X 13 0 R >> >>")}
+                13: {SignedHistory.Stream("0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 10 10]")}
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"{changed}: {SignedHistory.Stream("0 0 1 rg 0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 10 10]")}"));
+
+        changes.Changes.Any(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(forbidden, Describe(changes));
+    }
+
+    [Fact]
+    public void Appearances_shared_past_what_the_walk_records_count_as_shared_with_every_field()
+    {
+        // Five checkboxes share one appearance drawing six forms: the pairs of a field and a shared object outgrow the objects
+        // and fields entered, and a change to one of those forms counts as a locked field's whichever field the lock names.
+        var forms = string.Concat(Enumerable.Range(20, 6).Select(number => $"/X{number} {number} 0 R "));
+        var objects = new StringBuilder();
+        objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R 31 0 R 32 0 R 33 0 R 34 0 R]")}\n");
+
+        for (var field = 30; field < 35; field++)
+        {
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{field}: {Checkbox($"Box{field}", 10 + field)}\n").Replace("12 0 R", "19 0 R");
+        }
+
+        objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"19: {SignedHistory.Stream("q Q", $"/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << {forms}>> >>")}\n");
+
+        for (var form = 20; form < 26; form++)
+        {
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{form}: {SignedHistory.Stream("q Q", "/Type /XObject /Subtype /Form /BBox [0 0 10 10]")}\n");
+        }
+
+        var signed = SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]", extraObjects: objects.ToString());
+
+        var changes = Classify(SignedHistory.Update(signed, $"25: {SignedHistory.Stream("0 0 1 rg", "/Type /XObject /Subtype /Form /BBox [0 0 10 10]")}"));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 25 && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    /// <summary>A checkbox named <paramref name="name"/> at height <paramref name="y"/>, its <c>/Yes</c> appearance stream 12.</summary>
+    private static string Checkbox(string name, int y) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<< /FT /Btn /T ({name}) /Type /Annot /Subtype /Widget /Rect [10 {y} 20 {y + 10}] /P 3 0 R /AS /Off /AP << /N << /Yes 12 0 R >> >> >>");
+
     [Fact]
     public void A_field_renamed_under_a_lock_that_names_another_breaks_nothing()
     {

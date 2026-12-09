@@ -12,7 +12,9 @@ namespace AdCodicem.Pdf.Documents;
 /// The walk follows only the structures a later revision may legitimately change — the catalog, the page tree and each page's
 /// <c>/Annots</c>, the annotations' pop-ups and appearances, the form's field tree with its widgets, appearances, values and
 /// locks, <c>/Perms</c>, the document security store, <c>/Info</c> and the metadata stream —, never a page's contents or
-/// resources. Each object number is entered once, by the first structure that reaches it; the structures themselves are
+/// resources. Each object number is entered once, by the first structure that reaches it — an appearance, or a part of one,
+/// that another field's appearance reaches too is walked again for that field, which it records (<see cref="SharersOf"/>);
+/// the structures themselves are
 /// walked before what their appearances, values and stores refer to at any depth, so that a resource no structure claims
 /// first cannot claim a page or a field.
 /// </para>
@@ -59,6 +61,8 @@ internal sealed class ChangeRoles
     private readonly Dictionary<int, ChangeRole> _roles = new(SeededComparer.Instance);
     private readonly Dictionary<int, int> _fieldsByNumber = new(SeededComparer.Instance);
     private readonly List<ChangeField> _fields = [];
+    private readonly Dictionary<int, List<int>> _sharers = new(SeededComparer.Instance);
+    private readonly HashSet<long> _shares = new(SeededComparer.Instance);
     private readonly Stack<Pending> _structures = new();
     private readonly Stack<Pending> _parts = new();
     private readonly List<PdfObject> _contentRoots = [];
@@ -96,6 +100,18 @@ internal sealed class ChangeRoles
         return roles;
     }
 
+    /// <summary>
+    /// Gets the other fields whose appearance reaches the object <paramref name="number"/>, an appearance or a part of one the
+    /// first field to reach it holds by its role: their indexes in <see cref="Fields"/>, none where no other field does.
+    /// </summary>
+    public IReadOnlyList<int> SharersOf(int number) => _sharers.TryGetValue(number, out var fields) ? fields : [];
+
+    /// <summary>
+    /// Gets a value indicating whether the fields sharing appearances outgrew what the walk records — as many as the objects
+    /// and fields it entered —, past which every appearance and part of one counts as shared with any field.
+    /// </summary>
+    public bool SharesCut { get; private set; }
+
     /// <summary>Gets the role of the object <paramref name="number"/>, <see cref="ChangeRoleKind.None"/> where nothing reached it.</summary>
     public ChangeRole RoleOf(int number) =>
         _roles.TryGetValue(number, out var role) ? role : new ChangeRole(ChangeRoleKind.None, -1, -1);
@@ -128,8 +144,14 @@ internal sealed class ChangeRoles
         {
             number = reference.Id.Number;
 
-            if (number <= 0 || _roles.ContainsKey(number))
+            if (number <= 0)
             {
+                return;
+            }
+
+            if (_roles.TryGetValue(number, out var known))
+            {
+                ShareIfPart(known, number, reference, item, ref monitor);
                 return;
             }
 
@@ -369,6 +391,53 @@ internal sealed class ChangeRoles
         field.IsSigned = true;
         field.SignatureNumber = value is PdfReference reference ? reference.Id.Number : -1;
         field.IsTimestamp = signature.GetName(PdfName.Type) == TimestampType || signature.GetName(SubFilter) == TimestampSubFilter;
+    }
+
+    /// <summary>
+    /// Records that the field of <paramref name="item"/> reaches, through its appearance, the object <paramref name="number"/>
+    /// another field's appearance reached first, and walks its parts for that field too: a change to it changes both fields'
+    /// appearances (#767). Each object is entered once a field, so that a cycle ends, and the pairs are bounded by the objects
+    /// and fields the walk entered; past that bound, every appearance and part of one counts as shared (<see cref="SharesCut"/>).
+    /// </summary>
+    private void ShareIfPart(ChangeRole known, int number, PdfReference reference, Pending item, ref OperationMonitor monitor)
+    {
+        if (item.Field < 0 || known.Field < 0 || known.Field == item.Field
+            || item.Kind is not (ChangeRoleKind.Appearance or ChangeRoleKind.FieldPart)
+            || known.Kind is not (ChangeRoleKind.Appearance or ChangeRoleKind.FieldPart))
+        {
+            return;
+        }
+
+        if (_shares.Count >= _roles.Count + _fields.Count)
+        {
+            SharesCut = true;
+            return;
+        }
+
+        if (!_shares.Add(((long)number << 32) | (uint)item.Field))
+        {
+            return;
+        }
+
+        monitor.Check();
+
+        if (!_sharers.TryGetValue(number, out var fields))
+        {
+            fields = [];
+            _sharers.Add(number, fields);
+        }
+
+        fields.Add(item.Field);
+        var value = reference.Resolve();
+
+        if (item.Kind == ChangeRoleKind.Appearance)
+        {
+            EnterAppearance(value, item);
+        }
+        else
+        {
+            PushParts(value, item);
+        }
     }
 
     private void EnterAppearance(PdfObject? value, Pending item)
