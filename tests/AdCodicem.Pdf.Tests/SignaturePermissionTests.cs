@@ -452,6 +452,36 @@ public sealed class SignaturePermissionTests
         permissions.LockDisagrees.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("kids")]
+    [InlineData("transforms")]
+    public void A_lock_reached_many_times_is_weighed_against_the_unions_bound_once(string shape)
+    {
+        // One lock of ten names, 80 bytes against the bound, reached twenty times: weighed each time, it would pass the
+        // bound of 1,000 bytes that every object of the file keeps within.
+        var names = string.Join(' ', Enumerable.Range(0, 10).Select(index => $"(n{index})"));
+        var kids = string.Join(' ', Enumerable.Range(40, 20).Select(number => $"{number} 0 R"));
+        var builder = SignedFiles.Builder(
+                "/AcroForm << /Fields [4 0 R] >>",
+                shape == "kids" ? $"<< /FT /Sig /T (P) /V 5 0 R /Kids [{kids}] >>" : "<< /FT /Sig /T (P) /V 5 0 R >>")
+            .WithObject(30, $"<< /Action /Include /Fields [{names}] >>")
+            .WithObject(31, "<< /TransformMethod /FieldMDP /TransformParams 30 0 R >>")
+            .WithObject(5, shape == "kids"
+                ? "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>"
+                : $"<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [{string.Join(' ', Enumerable.Repeat("31 0 R", 20))}] >>");
+
+        foreach (var number in Enumerable.Range(40, 20))
+        {
+            builder.WithObject(number, $"<< /Parent 4 0 R /T (k{number}) /Lock 30 0 R >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } });
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        (shape == "kids" ? permissions.Lock : permissions.ReferenceLock)!.Fields.Should().HaveCount(10);
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+    }
+
     [Fact]
     public void A_lock_reached_again_through_a_node_the_walk_enters_again_is_added_once()
     {

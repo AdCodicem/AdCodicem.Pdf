@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
 /// Reads what a signature says may change after it (<see cref="PdfSignaturePermissions"/>): its <c>/Reference</c> entries,
-/// and the <c>/Lock</c> of the field it was found at.
+/// and the <c>/Lock</c> of every field that reaches it.
 /// </summary>
 /// <remarks>
 /// <c>/Reference</c> and <c>/Fields</c> are arrays as long as the parser admitted them; each element is read once, an
@@ -208,7 +208,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
                 guard.Reach(
                     PdfLimit.Object,
                     null,
-                    string.Create(CultureInfo.InvariantCulture, $"The field locks of {signature.Describe()} and the signatures before it name more fields in all than the {guard.Bound(PdfLimit.Object)} bytes one object may take hold, at {NameWeight} bytes a name: every pair of locks united from here on is taken as locking every field."),
+                    string.Create(CultureInfo.InvariantCulture, $"The field locks of {signature.Describe()} and the signatures before it name more fields in all, at {NameWeight} bytes a name, than the {guard.Bound(PdfLimit.Object)} bytes one object may take: every pair of locks united from here on is taken as locking every field."),
                     position);
             }
 
@@ -477,7 +477,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
     /// <summary>
     /// What a signature's permissions read of its <c>/Reference</c>: where its DocMDP and usage-rights entries are, -1 for
-    /// none, the lock its first FieldMDP entry declares, its first digest method.
+    /// none, the union of the locks its FieldMDP entries declare, its first digest method.
     /// </summary>
     private readonly record struct References(int DocMdpAt, PdfFieldLock? FieldMdp, int UsageRightsAt, int LegacyUsageRightsAt, string? Digest);
 
@@ -499,24 +499,34 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
         if (first.Action == PdfFieldLockAction.All || second.Action == PdfFieldLockAction.All)
         {
-            return new PdfFieldLock(PdfFieldLockAction.All, [], permission);
+            return Kept(first, second, PdfFieldLockAction.All, first.Action == PdfFieldLockAction.All ? first.Fields : second.Fields, permission);
         }
 
         if (first.Action == PdfFieldLockAction.Include && second.Action == PdfFieldLockAction.Include)
         {
-            return new PdfFieldLock(PdfFieldLockAction.Include, Merge(first.Fields, second.Fields, keep: true), permission);
+            return Kept(first, second, PdfFieldLockAction.Include, Merge(first.Fields, second.Fields, keep: true), permission);
         }
 
         if (first.Action == PdfFieldLockAction.Exclude && second.Action == PdfFieldLockAction.Exclude)
         {
             // Unlocked are the fields both leave out.
-            return new PdfFieldLock(PdfFieldLockAction.Exclude, Common(first.Fields, second.Fields), permission);
+            return Kept(first, second, PdfFieldLockAction.Exclude, Common(first.Fields, second.Fields), permission);
         }
 
         // One includes, one excludes: unlocked are the fields the exclusion leaves out and the inclusion does not lock.
         var (included, excluded) = first.Action == PdfFieldLockAction.Include ? (first, second) : (second, first);
-        return new PdfFieldLock(PdfFieldLockAction.Exclude, Merge(excluded.Fields, included.Fields, keep: false), permission);
+        return Kept(first, second, PdfFieldLockAction.Exclude, Merge(excluded.Fields, included.Fields, keep: false), permission);
     }
+
+    /// <summary>
+    /// The union <paramref name="action"/>, <paramref name="fields"/> and <paramref name="permission"/> make: either lock
+    /// itself when it is that union, so that uniting a lock with one it already holds gives it back — a pair the listing
+    /// then knows — and nothing new is weighed again.
+    /// </summary>
+    private static PdfFieldLock Kept(PdfFieldLock first, PdfFieldLock second, PdfFieldLockAction action, IReadOnlyList<string> fields, int? permission) =>
+        first.Action == action && ReferenceEquals(first.Fields, fields) && first.Permission == permission ? first
+        : second.Action == action && ReferenceEquals(second.Fields, fields) && second.Permission == permission ? second
+        : new PdfFieldLock(action, fields, permission);
 
     /// <summary>
     /// The names of <paramref name="first"/>, in order, followed by those of <paramref name="second"/> it lacks when

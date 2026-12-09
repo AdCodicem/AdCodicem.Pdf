@@ -330,11 +330,13 @@ public sealed class SignatureTests
     [Fact]
     public void A_listing_canceled_at_each_of_its_checks_keeps_nothing_and_the_next_gives_what_an_uninterrupted_one_would()
     {
-        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >> /Perms << /UR3 7 0 R >>")
+        // Field 9 names the first field's signature again, with a lock it adds to it.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R 9 0 R] >> /Perms << /UR3 7 0 R >>")
             .WithObject(5, SignedFiles.Dictionary())
             .WithObject(6, "<< /FT /Sig /T (Second) /Kids [8 0 R] >>")
             .WithObject(7, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
             .WithObject(8, "<< /Parent 6 0 R /V 7 0 R >>")
+            .WithObject(9, "<< /FT /Sig /T (Third) /V 5 0 R /Lock << /Action /Include /Fields [(a)] >> >>")
             .BuildClassic(1);
         long checks;
         string expected;
