@@ -205,6 +205,59 @@ public sealed class CorpusSignatureTests
         fills.Should().Contain(change => change.BrokenPermission == null && change.FieldName != "Client");
     }
 
+    [Theory]
+    [InlineData("renamed")]
+    [InlineData("removed")]
+    public void A_locked_field_renamed_or_taken_out_of_the_form_after_signing_is_refused_for_the_lock(string edit)
+    {
+        // The signed revision of the fixture locks Client: an update that renames it, or takes it out of /Fields, is the
+        // lock's, as a fill of it is (#759).
+        const string File = "documents/signed/pyhanko-contract-locked-field-changed.pdf";
+        var token = TestContext.Current.CancellationToken;
+        var bytes = System.IO.File.ReadAllBytes(Corpus.PathOf(File));
+        long end;
+
+        using (var full = PdfDocument.Open(bytes))
+        {
+            var closed = full.GetSignatures(cancellationToken: token).Single().Revision!.Value;
+            end = full.GetRevisions(cancellationToken: token).Revisions[closed].End!.Value;
+        }
+
+        using var document = PdfDocument.Open(bytes.AsSpan(0, (int)end).ToArray());
+        var acroForm = PdfName.Get("AcroForm");
+        var fieldsKey = PdfName.Get("Fields");
+        var catalog = document.Catalog!;
+        var form = (PdfDictionary)catalog.Get(acroForm)!;
+        var fields = (PdfArray)form.Get(fieldsKey)!;
+        var client = fields.OfType<PdfReference>().Single(item => document.GetObject(item.Id.Number) is PdfDictionary field && field.GetText(PdfName.Get("T")) == "Client");
+
+        if (edit == "renamed")
+        {
+            var renamed = ((PdfDictionary)document.GetObject(client.Id.Number)).Clone();
+            renamed.Set(PdfName.Get("T"), new PdfString("Client2"u8.ToArray()));
+            document.SetObject(client.Id, renamed);
+        }
+        else
+        {
+            var kept = form.Clone();
+            kept.Set(fieldsKey, new PdfArray(fields.Where(item => !ReferenceEquals(item, client))));
+
+            if (catalog.GetRaw(acroForm) is PdfReference holder)
+            {
+                document.SetObject(holder.Id, kept);
+            }
+            else
+            {
+                var edited = catalog.Clone();
+                edited.Set(acroForm, kept);
+                document.SetObject(((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id, edited);
+            }
+        }
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental }))
+            .Should().Throw<PdfSignatureInvalidationException>().Which.Permission.Should().Be(PdfSignaturePermissionKind.FieldLock);
+    }
+
     [Fact]
     public void A_field_whose_appearance_lies_over_signed_text_is_a_fill_of_the_named_field()
     {
