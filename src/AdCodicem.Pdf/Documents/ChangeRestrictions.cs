@@ -16,6 +16,7 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class ChangeRestrictions
 {
     private readonly List<LockEntry> _locks = [];
+    private bool _all;
 
     /// <summary>Gets the DocMDP permission in force, 1 to 3; null where the signed revision names no certification.</summary>
     public int? DocMdp { get; private set; }
@@ -63,6 +64,12 @@ internal sealed class ChangeRestrictions
 
     /// <summary>Gets a value indicating whether any lock is in force.</summary>
     public bool HasLocks => _locks.Count > 0;
+
+    /// <summary>
+    /// Gets a value indicating whether what <see cref="Locks"/> tells depends on a field's name: a lock that includes or
+    /// excludes names is in force, and none on every field, which locks each field whatever its name.
+    /// </summary>
+    public bool NamesFields { get; private set; }
 
     /// <summary>Tells whether a lock in force forbids changing the field named <paramref name="name"/>.</summary>
     /// <remarks>
@@ -179,6 +186,8 @@ internal sealed class ChangeRestrictions
         fields.CopyTo(sorted);
         Array.Sort(sorted, StringComparer.Ordinal);
         _locks.Add(new LockEntry(fieldLock.Action, fields, lengths, sorted));
+        _all |= fieldLock.Action == PdfFieldLockAction.All;
+        NamesFields = !_all;
     }
 
     /// <summary>A lock in force: its action, the names it gives, their lengths, and the names in ordinal order.</summary>

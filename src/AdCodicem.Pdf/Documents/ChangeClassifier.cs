@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -258,7 +259,8 @@ internal sealed class ChangeClassifier
         var names = new Dictionary<int, (FieldNameLink? Name, bool Locked)>(SeededComparer.Instance);
         var olderNames = new Dictionary<int, (FieldNameLink? Name, bool Locked)>(SeededComparer.Instance);
         var bound = _newer.Reader.Guard.Bound(PdfLimit.Object);
-        var removed = restrictions.HasLocks ? RemovedLocked(restrictions, olderNames, bound) : default;
+        var check = new NameCheck(restrictions, bound, signature.Position);
+        var removed = restrictions.HasLocks ? RemovedLocked(check, olderNames) : default;
 
         for (var i = 0; i < changes.Length; i++)
         {
@@ -268,7 +270,7 @@ internal sealed class ChangeClassifier
 
             if (classified.Field >= 0)
             {
-                (name, locked) = NameOf(_newerRoles, classified.Field, names, restrictions, bound);
+                (name, locked) = NameOf(_newerRoles, classified.Field, names, check);
             }
 
             // A lock names fields as the signed revision named them: a field it held under a locked name — or a part the walk
@@ -279,7 +281,7 @@ internal sealed class ChangeClassifier
             {
                 var role = _olderRoles.RoleOf(id.Number);
 
-                if (role.Field >= 0 && NameOf(_olderRoles, role.Field, olderNames, restrictions, bound) is (var older, true))
+                if (role.Field >= 0 && NameOf(_olderRoles, role.Field, olderNames, check) is (var older, true))
                 {
                     name = locked ? name : older;
                     locked = true;
@@ -299,19 +301,19 @@ internal sealed class ChangeClassifier
 
     /// <summary>
     /// The name of field <paramref name="index"/> of <paramref name="roles"/>, and whether a lock in force names it: matched
-    /// once a field, in <paramref name="names"/>, and only within <paramref name="bound"/>, what one object may weigh —
-    /// fields that share a long partial name could otherwise make names far longer than the file. Past it, the name is left
-    /// out, and only a lock on every field, or one that excludes names, locks the field. The change keeps the field's link,
-    /// which the fields of one tree share, never the name made (#757).
+    /// once a field, in <paramref name="names"/>, and only within what one object may weigh — fields that share a long
+    /// partial name could otherwise make names far longer than the file. Past it, the name is left out, and only a lock on
+    /// every field, or one that excludes names, locks the field. The change keeps the field's link, which the fields of one
+    /// tree share, never the name made (#757); the name is made only for <paramref name="check"/>, within its budget (#768).
     /// </summary>
-    private static (FieldNameLink? Name, bool Locked) NameOf(
-        ChangeRoles roles, int index, Dictionary<int, (FieldNameLink? Name, bool Locked)> names, ChangeRestrictions restrictions, int bound)
+    private (FieldNameLink? Name, bool Locked) NameOf(
+        ChangeRoles roles, int index, Dictionary<int, (FieldNameLink? Name, bool Locked)> names, NameCheck check)
     {
         if (!names.TryGetValue(index, out var known))
         {
             var link = roles.Fields[index].Name;
-            var kept = link is not null && link.Weight <= bound ? link : null;
-            known = (kept, restrictions.Locks(kept?.ToQualifiedName()));
+            var kept = link is not null && link.Weight <= check.Bound ? link : null;
+            known = (kept, check.Locks(kept, _newer.Reader.Guard));
             names.Add(index, known);
         }
 
@@ -327,7 +329,7 @@ internal sealed class ChangeClassifier
     /// A kid written direct, which the specification does not allow, is listed by no number: its holder is taken as the
     /// form's top, and a field above it written direct too is not reached.
     /// </remarks>
-    private RemovedFields RemovedLocked(ChangeRestrictions restrictions, Dictionary<int, (FieldNameLink? Name, bool Locked)> olderNames, int bound)
+    private RemovedFields RemovedLocked(NameCheck check, Dictionary<int, (FieldNameLink? Name, bool Locked)> olderNames)
     {
         var owners = new HashSet<int>(SeededComparer.Instance);
         var ownerFields = new HashSet<int>(SeededComparer.Instance);
@@ -338,7 +340,7 @@ internal sealed class ChangeClassifier
         {
             var number = fields[index].Number;
 
-            if (number <= 0 || _newerRoles.IndexOf(number) >= 0 || !NameOf(_olderRoles, index, olderNames, restrictions, bound).Locked)
+            if (number <= 0 || _newerRoles.IndexOf(number) >= 0 || !NameOf(_olderRoles, index, olderNames, check).Locked)
             {
                 continue;
             }
@@ -1088,6 +1090,48 @@ internal sealed class ChangeClassifier
             Owners?.Contains(number) == true
             || (role.Kind == ChangeRoleKind.FieldList && (role.Field >= 0 ? OwnerFields!.Contains(role.Field) : Top))
             || (Top && role.Kind is ChangeRoleKind.Catalog or ChangeRoleKind.AcroForm);
+    }
+
+    /// <summary>
+    /// The lock check of one classification: a field's name is made only where a lock in force names fields, and the names
+    /// it makes weigh, in all, no more than one object may (<see cref="PdfReaderLimits.MaxObjectLength"/>) — many changed
+    /// fields under one long partial name would otherwise make that name once each, a time no file bounds (#768). Past the
+    /// guard, it is reported once, and every field it would have named is taken as locked.
+    /// </summary>
+    private sealed class NameCheck(ChangeRestrictions restrictions, int bound, long position)
+    {
+        private long _budget = bound;
+
+        /// <summary>Gets what one name may weigh, in bytes.</summary>
+        public int Bound => bound;
+
+        /// <summary>Tells whether a lock in force forbids changing the field named <paramref name="name"/>.</summary>
+        /// <exception cref="Diagnostics.PdfLimitExceededException">The guard was reached and the document opened to throw on one.</exception>
+        public bool Locks(FieldNameLink? name, PdfLimitGuard guard)
+        {
+            if (name is null || !restrictions.NamesFields)
+            {
+                return restrictions.Locks(null);
+            }
+
+            if (name.Weight > _budget)
+            {
+                if (_budget >= 0)
+                {
+                    _budget = -1;
+                    guard.Reach(
+                        PdfLimit.Object,
+                        null,
+                        string.Create(CultureInfo.InvariantCulture, $"The names of the changed fields a field lock is matched against weigh more in all than the {bound} bytes one object may take: every changed field from here on is taken as locked."),
+                        position);
+                }
+
+                return true;
+            }
+
+            _budget -= name.Weight;
+            return restrictions.Locks(name.ToQualifiedName());
+        }
     }
 
     /// <summary>

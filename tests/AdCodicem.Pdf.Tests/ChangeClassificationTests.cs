@@ -1,4 +1,5 @@
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -751,6 +752,53 @@ public sealed class ChangeClassificationTests
 
         changes.Changes.Where(change => change.Id.Number >= 100).Should().Contain(change => change.FieldName == null);
         changes.Changes.Where(change => change.FieldName != null).Should().OnlyContain(change => change.FieldName!.Length <= 64 * 1024);
+    }
+
+    [Theory]
+    [InlineData("/Action /Include /Fields [(Elsewhere)]", true)]
+    [InlineData("/Action /Exclude /Fields [(Elsewhere)]", true)]
+    [InlineData("/Action /All", false)]
+    [InlineData(null, false)]
+    public void The_names_a_lock_is_matched_against_weigh_no_more_in_all_than_an_object_and_past_it_lock_their_fields(string? fieldLock, bool named)
+    {
+        // Each kid's name repeats its parent's: 64 of them weigh four times what the lowered bound lets the check make.
+        const int Kids = 64;
+        var parent = new string('n', 1000);
+        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{200 + index} 0 R"));
+        var signedKids = new StringBuilder();
+        var filledKids = new StringBuilder();
+
+        for (var index = 0; index < Kids; index++)
+        {
+            var kid = $"<< /Parent 100 0 R /T (k{index}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+            signedKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} >>\n");
+            filledKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} /V (filled) >>\n");
+        }
+
+        var signed = SignedHistory.Signed(
+            fieldLock: fieldLock,
+            root: "50 0 R",
+            extraObjects: $"""
+                50: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 100 0 R]")}
+                100: << /T ({parent}) /Kids [{kids}] >>
+                {signedKids}
+                """);
+        var bytes = SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+
+        var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
+
+        changes.Changes.Should().HaveCount(Kids, Describe(changes));
+        document.Diagnostics.Count(report => report.Code == PdfDiagnosticCodes.LimitObject).Should().Be(named ? 1 : 0);
+        changes.Changes.Count(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(
+            fieldLock switch
+            {
+                null => 0,
+                "/Action /All" => Kids,
+                _ when fieldLock.Contains("Include", StringComparison.Ordinal) => Kids - 8,
+                _ => Kids,
+            },
+            Describe(changes));
     }
 
     [Fact]
