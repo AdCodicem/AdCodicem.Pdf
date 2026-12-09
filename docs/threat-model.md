@@ -607,8 +607,8 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. A
   signature dictionary a later revision wrote again is lexed where the revision its range ends with placed it
   (`RevisionDefinitions`): that revision's own sections, then each older one's, newest first, each section read at most
-  once a listing — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
-  decoded under the reader's guards when the index places its object at the section —, the newest definition kept where
+  once a listing for every signature that needs it, only their rows kept — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
+  read at its section as the chain read it and decoded whole —, the newest definition kept where
   none is found.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
@@ -627,7 +627,7 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   `/Include` name that is no string, a transform's parameters that are no dictionary, a certification with no DocMDP
   transform — is read as the most restrictive; a null `P` is an absent one. Nothing is verified: a legacy object digest's method is
   recorded as a name. `SignaturePermissionTests` holds it; not fuzzed.
-- `SignatureTests`, `SignaturePermissionTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
+- `SignatureTests`, `SignaturePermissionTests`, `RevisionDefinitionTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
   `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
 
 ### Change classification

@@ -15,16 +15,16 @@ namespace AdCodicem.Pdf.Documents;
 /// each at most once and only as far back as an object asked for is not settled: rows are read one by one and only those
 /// of an object asked for are kept, one entry each, so that what the search keeps is the objects asked for, whatever the
 /// sections hold. A classic table is lexed in a window growing eightfold up to
-/// <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a cross-reference stream is the object the reader's index places at
-/// the section's offset, decoded under the reader's guards, its rows as long as its data; one window or one decoded stream
+/// <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a cross-reference stream is the object read at the section's offset,
+/// as the chain read it, decoded whole under the reader's guards, its rows as long as its data; one window or one decoded stream
 /// is held at a time, and the token is checked once a section and once every 65,536 rows.
 /// </para>
 /// <para>
 /// As the reader does, a hybrid table's own row — in use or free — stands, its stream giving only the numbers the table
-/// leaves out. A section that cannot be read so — missing, a window the bound cuts, rows that break off, numbering the
-/// chain refuses, a stream the index does not place at its section — settles every object it might have defined as not
-/// found, as a free row or another generation does: the newest definition is then kept. The opening chain has reported
-/// what is wrong with such a section; nothing here is reported.
+/// leaves out, and a table whose stream was not found reads as one with none. A section that cannot be read so — missing,
+/// a window the bound cuts, rows that break off, numbering the chain refuses, a stream that is no stream or whose data is
+/// not decoded whole — settles every object it might have defined as not found, those its rows settled before it broke
+/// off included, as a free row or another generation does: the newest definition is then kept. Nothing here is reported.
 /// </para>
 /// </remarks>
 /// <param name="reader">The reader of the file.</param>
@@ -60,7 +60,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     {
         entry = default;
 
-        if (!_wanted.TryGetValue(id.Number, out var lookup) || lookup.State != LookupState.Found)
+        if (!_wanted.TryGetValue(id.Number, out var lookup) || lookup.State != LookupState.Found || lookup.Generation != id.Generation)
         {
             return false;
         }
@@ -226,7 +226,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
     /// <summary>
     /// Reads the cross-reference stream at <paramref name="at"/> into <paramref name="sink"/>: the object whose header is there,
-    /// when the reader's index places it there, decoded. False when it cannot be read so.
+    /// read where the section is, decoded whole. False when it cannot be read so.
     /// </summary>
     private bool ReadStream(long at, RowSink sink)
     {
@@ -253,14 +253,15 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             (number, generation) = ((int)first.Integer, (int)second.Integer);
         }
 
-        if (!reader.Index.TryGet(number, out var placed) || placed.Kind != XRefEntryKind.Regular
-            || placed.Offset + reader.HeaderOffset != at
-            || reader.GetObject(new PdfObjectId(number, generation)) is not PdfStream stream)
+        // Read where the section is, as the chain read it, whatever a later revision made of the number since.
+        if (reader.ReadWhereChainPlaces(number, XRefEntry.Regular(at - reader.HeaderOffset, generation)) is not PdfStream stream)
         {
             return false;
         }
 
-        return ParseStream(stream.Dictionary, PdfFilterPipeline.Decode(stream, null, reader.Guard).Span, reader.HeaderOffset, sink, ref reader.Monitor);
+        // Data left encoded, or cut by a guard, is no section the chain read whole.
+        var data = PdfFilterPipeline.Decode(stream, null, out var leftEncoded, out var cutByGuard);
+        return !leftEncoded && !cutByGuard && ParseStream(stream.Dictionary, data.Span, reader.HeaderOffset, sink, ref reader.Monitor);
     }
 
     /// <summary>
@@ -289,9 +290,10 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         }
 
         var row = widths[0] + widths[1] + widths[2];
-        var index = dictionary.GetArray(IndexKey);
+        var written = dictionary.Get(IndexKey);
+        var index = written as PdfArray;
 
-        if (row == 0 || (index is not null && index.Count % 2 != 0))
+        if (row == 0 || (written is not null && written is not PdfNull && index is null) || (index is not null && (index.Count == 0 || index.Count % 2 != 0)))
         {
             return false;
         }

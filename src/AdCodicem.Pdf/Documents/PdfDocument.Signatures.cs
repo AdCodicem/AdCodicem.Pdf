@@ -40,7 +40,7 @@ public sealed partial class PdfDocument
     /// tree, and <see cref="PdfProgressStage.Rebuilding"/> when a rebuild of the index is still due), or null. It is called
     /// on the listing's thread, in the middle of the work, and must not touch the document.
     /// </param>
-    /// <param name="cancellationToken">The token checked once a node of the field tree, once a signature, and once a lock another field adds to one.</param>
+    /// <param name="cancellationToken">The token checked once a node of the field tree, once a signature, once a lock another field adds to one, and once a cross-reference section, and every 65,536 rows, read to find where a revision placed a signature a later one wrote again.</param>
     /// <returns>The signatures, in the order found; empty when the document holds none.</returns>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">

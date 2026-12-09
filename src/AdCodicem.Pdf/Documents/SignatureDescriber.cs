@@ -62,12 +62,14 @@ internal static class SignatureDescriber
         // for now, found once the walk is done, in one reading of the sections every such signature needs.
         revisit = null;
 
-        if (place == SignaturePlace.InFile && signature.Reference is { } reference && form == SignatureRangeForm.Integers
+        // Where the newest definition lies — the object, the object that holds it written direct, or the object stream it is
+        // kept in — is past the end of that revision when a later one wrote it.
+        if (written is { } holder && form == SignatureRangeForm.Integers && NewestAt(reader, holder, place, position) is var newest and >= 0
             && SignatureCoverage.RevisionEnding(ranges, reader.Source, revisions) is { } ending
-            && revisions.Ends[ending] is var end and >= 0 && position >= end)
+            && revisions.Ends[ending] is var end and >= 0 && newest >= end)
         {
-            revisit = new Revisit(reference.Id, ranges, legacy);
-            definitions.Want(reference.Id, ending);
+            revisit = new Revisit(holder.Id, signature.Path, ranges, legacy);
+            definitions.Want(holder.Id, ending);
         }
 
         var bytes = place == SignaturePlace.InFile
@@ -213,8 +215,19 @@ internal static class SignatureDescriber
         }
     }
 
+    /// <summary>
+    /// Where the newest definition of <paramref name="holder"/> lies: its own position in the file, or that of the object
+    /// stream that keeps it; −1 where the index places it nowhere in the file.
+    /// </summary>
+    private static long NewestAt(PdfFileReader reader, PdfReference holder, SignaturePlace place, long position) =>
+        place == SignaturePlace.InFile ? position
+        : place == SignaturePlace.InObjectStream && reader.Index.TryGet(holder.Id.Number, out var kept)
+            && reader.Index.TryGet(kept.ObjectStreamNumber, out var stream) && stream.Kind == XRefEntryKind.Regular
+            ? stream.Offset + reader.HeaderOffset
+            : -1;
+
     /// <summary>What a signature whose dictionary a later revision wrote again needs to be decided where its revision placed it.</summary>
-    private readonly record struct Revisit(PdfObjectId Id, long[] Ranges, bool Legacy);
+    private readonly record struct Revisit(PdfObjectId Id, string[]? Path, long[] Ranges, bool Legacy);
 
     /// <summary>The sink that describes each signature as it is found.</summary>
     private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink
@@ -248,7 +261,9 @@ internal static class SignatureDescriber
 
                 var (place, position) = entry.Kind == XRefEntryKind.Regular ? (SignaturePlace.InFile, entry.Offset) : (SignaturePlace.InObjectStream, -1L);
                 var bytes = place == SignaturePlace.InFile
-                    ? SignatureBytes.Locate(reader.Source, position, revisit.Id, reader.Guard.Bound(PdfLimit.Object))
+                    ? revisit.Path is { } path
+                        ? SignatureBytes.Locate(reader.Source, position, revisit.Id, path, reader.Guard.Bound(PdfLimit.Object))
+                        : SignatureBytes.Locate(reader.Source, position, revisit.Id, reader.Guard.Bound(PdfLimit.Object))
                     : default;
                 var coverage = SignatureCoverage.Decide(SignatureRangeForm.Integers, revisit.Ranges, place, bytes, revisit.Legacy, reader.Source, revisions, out var revision);
                 Described[index] = Described[index].WithCoverage(bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null, coverage, revision);

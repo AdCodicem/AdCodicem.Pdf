@@ -127,6 +127,67 @@ public sealed class RevisionDefinitionTests
         document.GetSignatures().Should().ContainSingle().Which.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
     }
 
+    [Fact]
+    public void Usage_rights_written_direct_in_a_catalog_a_later_revision_writes_again_cover_the_revision_they_signed()
+    {
+        // LiveCycle writes /UR3 direct in /Perms; an incremental save writes the catalog again, unchanged.
+        var bytes = SignedFiles.Builder($"/AcroForm << /Fields [] >> /Perms << /UR3 {SignedFiles.Dictionary()} >>").BuildClassic(1);
+        var signed = SignedFiles.Cover(bytes, bytes.Length);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(1, ObjectBody(signed, 1))]);
+        using var document = PdfDocument.Open(updated);
+
+        var signature = document.GetSignatures().Should().ContainSingle().Subject;
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
+        signature.Revision.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_signed_revision_whose_table_cannot_be_read_reaches_no_older_definition()
+    {
+        // Revision 0 writes object 5 as another dictionary, whose /Contents lies where the signed range's gap would; revision
+        // 1 writes the signature, signed over it, under a table that declares a row more than it writes; revision 2 writes
+        // the signature again. The unread table settles object 5: revision 0's definition is not lexed.
+        var older = SignedFiles.Builder().WithObject(5, "<< /Contents <00> >>").BuildClassic(1);
+        var signature = SignedFiles.Dictionary();
+        var withSignature = TestPdfBuilder.AppendIncrementalUpdate(older, 1, [(5, signature)]);
+        var text = Encoding.Latin1.GetString(withSignature);
+        var table = text.LastIndexOf("\nxref", StringComparison.Ordinal) + 1;
+        var subsection = text.IndexOf('\n', table) + 1;
+        var line = text[subsection..text.IndexOf('\n', subsection)];
+        var parts = line.Split(' ');
+        var broken = Encoding.Latin1.GetBytes(text[..subsection] + $"{parts[0]} {int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) + 1}" + text[(subsection + line.Length)..]);
+        var signed = SignedFiles.Cover(broken, broken.Length);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]);
+        using var document = PdfDocument.Open(updated);
+
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().NotBe(ContentsOf(older), "revision 0's /Contents is not the signature's");
+    }
+
+    [Fact]
+    public void Two_signatures_rewritten_later_are_each_placed_in_the_revision_they_signed()
+    {
+        // Signature 5 signs revision 0; signature 6, added in revision 1, signs it; revision 2 writes both again.
+        var first = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 7 0 R] >>").WithObject(5, SignedFiles.Dictionary()).WithObject(7, "<< /FT /Sig /T (Second) >>").BuildClassic(1);
+        var signedOnce = SignedFiles.Cover(first, first.Length);
+        var second = TestPdfBuilder.AppendIncrementalUpdate(
+            signedOnce, 1, [(6, SignedFiles.Dictionary("<3082EFEF>")), (7, "<< /FT /Sig /T (Second) /V 6 0 R >>")]);
+        var text = Encoding.Latin1.GetString(second);
+        var slot = text.LastIndexOf("/ByteRange [", StringComparison.Ordinal);
+        var start = text.IndexOf('<', text.IndexOf("/Contents", slot, StringComparison.Ordinal));
+        var end = text.IndexOf('>', start) + 1;
+        var values = System.FormattableString.Invariant($"[{0:D10} {start:D10} {end:D10} {second.Length - end:D10}]");
+        var signedTwice = Encoding.Latin1.GetBytes(text[..(slot + "/ByteRange ".Length)] + values + text[(slot + "/ByteRange ".Length + values.Length)..]);
+        var bodies = Encoding.Latin1.GetString(signedTwice);
+        var five = BodyOf(signedTwice);
+        var six = bodies[bodies.LastIndexOf("<< /Type /Sig", StringComparison.Ordinal)..(bodies.IndexOf(">>", bodies.LastIndexOf("/Contents", StringComparison.Ordinal), StringComparison.Ordinal) + 2)];
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(signedTwice, 1, [(5, five), (6, six)]);
+        using var document = PdfDocument.Open(updated);
+
+        document.GetSignatures().Select(item => (item.Coverage, item.Revision)).Should().BeEquivalentTo(
+            [(PdfSignatureCoverage.WholeRevision, (int?)0), (PdfSignatureCoverage.WholeRevision, (int?)1)]);
+    }
+
     [Theory]
     [InlineData("xref\n0 2\n0000000000 65535 f \n0000000017 00000 n \ntrailer", "Whole", 2)]
     [InlineData("xref\n0 1\n0000000000 65535 f\r\n3 1\n0000000099 00002 n\r\ntrailer", "Whole", 2)]
@@ -219,6 +280,23 @@ public sealed class RevisionDefinitionTests
         rows[1].Should().Be(XRefEntry.Regular(20, 2));
         rows[2].Should().Be(XRefEntry.Compressed(9, 3));
         rows[3].Kind.Should().Be(XRefEntryKind.Free, "a type the specification does not define frees nothing it names");
+    }
+
+    /// <summary>The body of object <paramref name="number"/> as <paramref name="bytes"/> first write it.</summary>
+    private static string ObjectBody(byte[] bytes, int number)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var header = $"{number} 0 obj\n";
+        var start = text.IndexOf(header, StringComparison.Ordinal) + header.Length;
+        return text[start..text.IndexOf("\nendobj", start, StringComparison.Ordinal)];
+    }
+
+    /// <summary>Where the first <c>/Contents</c> string of <paramref name="bytes"/> lies.</summary>
+    private static PdfFileRange ContentsOf(byte[] bytes)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var start = text.IndexOf('<', text.IndexOf("/Contents", StringComparison.Ordinal));
+        return new PdfFileRange(start, text.IndexOf('>', start) + 1 - start);
     }
 
     /// <summary>A sink that keeps the first row each number is given.</summary>
