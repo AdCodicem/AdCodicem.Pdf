@@ -740,6 +740,23 @@ public sealed class SignatureGuardTests
             .Should().Throw<PdfSignatureInvalidationException>().Which;
 
         refusal.Message.Should().Contain("object 207 0 R").And.Contain("PdfReaderLimits.MaxObjectLength");
+        var insisted = document.Save(new MemoryStream(), Insisting);
+        insisted.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+            .Which.Message.Should().Contain("PdfReaderLimits.MaxObjectLength");
+    }
+
+    [Fact]
+    public void A_refusal_within_the_lock_checks_name_bound_says_nothing_of_it()
+    {
+        using var document = PdfDocument.Open(SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]"));
+        var name = ((PdfDictionary)document.GetObject(6)!).Clone();
+        name.Set(PdfName.Get("V"), new PdfString("Ada"u8.ToArray()));
+        document.SetObject(new PdfObjectId(6, 0), name);
+
+        var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.Message.Should().Contain("field lock").And.NotContain("MaxObjectLength");
     }
 
 }

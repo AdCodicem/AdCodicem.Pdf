@@ -113,7 +113,9 @@ internal static class SignatureGuard
             {
                 (broken ??= []).Add(new PdfSignatureChanges(signature, PdfChangeVerdict.ForbiddenChanges, null, added.AsReadOnly())
                 {
-                    NameBoundReached = after.NameBoundReached || before?.NameBoundReached == true,
+                    // The bound reached before the update can only add to what was broken already, and so take nothing from
+                    // what the update breaks: only the bound reached after it can make a change read as newly broken.
+                    NameBoundReached = after.NameBoundReached,
                 });
             }
         }
@@ -163,7 +165,7 @@ internal static class SignatureGuard
             throw new PdfSignatureInvalidationException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same.{BoundNote(broken[0])}"),
+                    $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same.{(Noted(broken) ? BoundNote : string.Empty)}"),
                 signature.FieldName,
                 change.BrokenPermission);
         }
@@ -179,7 +181,7 @@ internal static class SignatureGuard
                     diagnostics.Add(
                         PdfDiagnosticSeverity.ConformanceLoss,
                         PdfDiagnosticCodes.WriteSignatureInvalidated,
-                        $"The update broke {Describe(judged.Signature, change)}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.{BoundNote(judged)}");
+                        $"The update broke {Describe(judged.Signature, change)}, as PdfSaveOptions.AllowInvalidatingSignatures allowed.{(judged.NameBoundReached && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock ? BoundNote : string.Empty)}");
                 }
             }
         }
@@ -229,14 +231,31 @@ internal static class SignatureGuard
     }
 
     /// <summary>
-    /// Says, where the lock check of either classification reached its bound, that the fields past it were taken as locked:
-    /// the two classifications spend it over different changes, so that a field the update never touched may read as broken
-    /// by it (#775).
+    /// What a refusal or a report adds where the lock check after the update reached its bound and a field lock reads as
+    /// broken: the two classifications spend it over different changes, so that a field the update never touched may read
+    /// as broken by it (#775).
     /// </summary>
-    private static string BoundNote(PdfSignatureChanges judged) =>
-        judged.NameBoundReached
-            ? " The names the field lock check made reached PdfReaderLimits.MaxObjectLength, and the changed fields past it were taken as locked, this update's or not: raise it to judge them."
-            : string.Empty;
+    private const string BoundNote = " The names the field lock check made reached PdfReaderLimits.MaxObjectLength, and the changed fields past it were taken as locked, this update's or not: raise it to judge them.";
+
+    /// <summary>Tells whether a field lock of <paramref name="broken"/> reads as broken past the lock check's bound.</summary>
+    private static bool Noted(IReadOnlyList<PdfSignatureChanges> broken)
+    {
+        foreach (var judged in broken)
+        {
+            if (judged.NameBoundReached)
+            {
+                foreach (var change in judged.Changes)
+                {
+                    if (change.BrokenPermission == PdfSignaturePermissionKind.FieldLock)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>What <see cref="Before"/> read: each signature the classification can judge, and the history each closes a revision in.</summary>
     /// <param name="Signatures">The signatures that close a revision, their coverage decidable.</param>

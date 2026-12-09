@@ -1187,7 +1187,7 @@ internal sealed class ChangeClassifier
     /// names it makes cost, in both revisions together, is no more than one object may weigh
     /// (<see cref="PdfReaderLimits.MaxObjectLength"/>) — many changed fields under one long partial name, or one long chain
     /// of fields, would otherwise make that name once each, a time no file bounds (#768). A name costs its bytes and its
-    /// links, once for each lock it may be matched against. Past the guard, it is reported once, and every field it would
+    /// links, once for each lock it may be matched against, and the prefixes the locks look it up at (#776). Past the guard, it is reported once, and every field it would
     /// have named is taken as locked.
     /// </summary>
     private sealed class NameCheck(ChangeRestrictions restrictions, int bound, long position)

@@ -105,8 +105,8 @@ internal sealed class ChangeRestrictions
 
     /// <summary>
     /// Gives what <see cref="Locks"/> hashes to look <paramref name="name"/> up, in characters: the whole name, and each prefix
-    /// up to a period, wherever its length is one a lock gives (#776). Found in one pass of
-    /// the name a lock, hashing nothing.
+    /// up to a period, wherever its length is one a lock gives (#776). Found in one pass over
+    /// the name for each lock, hashing nothing.
     /// </summary>
     public long LookupCost(string name)
     {
