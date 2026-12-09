@@ -251,16 +251,15 @@ internal static class SignatureDescriber
 
     /// <summary>
     /// Where object stream <paramref name="objectStream"/> is written in the file, the header's offset added, past the white
-    /// space and comments the reader passes over before its header (#749) as far as one header's reach; −1 when the index
-    /// places it nowhere in the file.
+    /// space and comments the reader passes over before its header (#749) as far as one header's reach.
     /// </summary>
+    /// <remarks>
+    /// A stream the index places nowhere in the file — free, compressed or absent, its entry's offset 0 — lies at the header,
+    /// before every revision's end: no object in it can be read, and none is placed past a signed revision.
+    /// </remarks>
     private static long ObjectStreamPosition(PdfFileReader reader, int objectStream)
     {
-        if (!reader.Index.TryGet(objectStream, out var stream) || stream.Kind != XRefEntryKind.Regular)
-        {
-            return -1;
-        }
-
+        _ = reader.Index.TryGet(objectStream, out var stream);
         var position = stream.Offset + reader.HeaderOffset;
         using var window = reader.Source.GetWindow(position, PdfFileReader.HeaderNumberReach);
         return position + new PdfLexer(window.Memory.Span).Read().Start;
