@@ -26,9 +26,9 @@ internal static class SignedHistory
     /// <summary>
     /// The first revision, its signature over the whole of it: an approval signature, or, with <paramref name="docMdp"/>, a
     /// certification of that <c>/P</c> (<c>none</c> for one without <c>/TransformParams</c>), its field locking what
-    /// <paramref name="fieldLock"/> says.
+    /// <paramref name="fieldLock"/> says; its page <paramref name="page"/>, or <see cref="Page"/>'s.
     /// </summary>
-    public static byte[] Signed(string? docMdp = null, string? fieldLock = null, string extraObjects = "", string catalogEntries = "", string contents = "<3082ABCD>", string? root = null)
+    public static byte[] Signed(string? docMdp = null, string? fieldLock = null, string extraObjects = "", string catalogEntries = "", string contents = "<3082ABCD>", string? root = null, string? page = null)
     {
         var reference = docMdp switch
         {
@@ -41,7 +41,7 @@ internal static class SignedHistory
         var builder = new TestPdfBuilder()
             .WithObject(1, Catalog(entries: perms + catalogEntries))
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-            .WithObject(3, Page())
+            .WithObject(3, page ?? Page())
             .WithObject(4, $"<< /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 3 0 R /V 5 0 R {lockEntry}>>")
             .WithObject(5, SignedFiles.Dictionary(contents, reference))
             .WithObject(6, TextField())

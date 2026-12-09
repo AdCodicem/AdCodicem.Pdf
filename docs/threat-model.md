@@ -659,15 +659,16 @@ does, and walks their structures.
 
 ### The write guard
 
-Before an incremental update, the change set is classified against each signature that closes a revision
-(`SignatureGuard`, the internal `PdfDocument.WouldBreakSignatures`), by the classification above. The change set is the
-caller's; the signatures, the history and the signed revisions are the file's.
+Before an incremental update writes a byte, the file followed by the revision it built is read as the update leaves it
+(`UpdatedSource`) and each signature that closes a revision is classified there, by the classification above, against what
+it was before the update (`SignatureGuard`, the internal `PdfDocument.WouldBreakSignatures`). The change set is the
+caller's; the signatures, the history, the signed revisions and the bytes the update copies are the file's.
 
 | Threat | Defense | Held by | Fuzzed |
 |---|---|---|---|
-| A signed file that makes the guard cost more than the save — many signatures, each a revision to open and classify | The signatures are those `GetSignatures` lists, under its walk's bounds; the listing reads the history's boundaries, kept once read, and a revision is opened only for a signature that closes one; each signed revision opens as a view, reading its own index alone, and its classification is bounded as above; the edits are set against it from the change set, one lookup in the view's index each | `SignatureGuardTests`, `CorpusSignatureTests` | No |
+| A signed file that makes the guard cost more than the save — many signatures, each a revision to open and classify | The signatures are those `GetSignatures` lists, under its walk's bounds; the listing reads the history's boundaries, kept once read, and a revision is opened only for a signature that closes one; each signature is classified twice inside the save, the signed revision's view opened from the history read before the update and set against the newest revision and against the file with the revision, each classification bounded as above; the file with the revision is read as any file is, under the document's limits, the revision from the memory the update built it in | `SignatureGuardTests`, `CorpusSignatureTests` | No |
 | A file whose history or coverage cannot be judged used to slip a forbidden change through, or to refuse every update | Accepted: a signature the classification cannot judge — encrypted document, history not reliable, coverage undecidable — refuses nothing, since an update moves no signed byte; `ClassifyChanges` reports it not analyzed | `SignatureGuardTests` | No |
-| A guard the signed revision's view reaches — a catalog, a `/Perms`, an object the edits replace, cut — hiding a permission in silence | The view's `limit.*` reports are recorded in the document's diagnostics, as a comparison's are (`RevisionComparer.ReportLimits`) | `SignatureGuardTests` | No |
+| A guard the file read with the revision reaches — a catalog, a `/Perms`, an object the edits replace, cut — hiding a permission in silence | Its `limit.*` reports are recorded in the document's diagnostics, as a comparison's are (`RevisionComparer.ReportLimits`) | `SignatureGuardTests` | No |
 
 ## The validator
 

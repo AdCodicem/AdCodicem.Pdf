@@ -989,6 +989,21 @@ internal sealed class PdfWriter : IDisposable
         return _output.FlushAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Gets the bytes of a finished revision not yet given to the stream — the line feed that may go first included —: what the
+    /// file will hold past its own bytes once committed, valid until <see cref="Commit"/> or <see cref="Dispose"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The writer writes a whole file, or the revision is not finished, or was given already.</exception>
+    /// <exception cref="ObjectDisposedException">The writer is disposed of.</exception>
+    public ReadOnlyMemory<byte> FinishedRevision
+    {
+        get
+        {
+            CheckCommit();
+            return _output.HeldBytes;
+        }
+    }
+
     /// <summary>Gets how many bytes the writer has written, those it holds included.</summary>
     public long BytesWritten => _output.Position;
 
