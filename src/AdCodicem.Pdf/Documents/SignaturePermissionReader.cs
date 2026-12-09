@@ -48,8 +48,8 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// <summary>The most restrictive access permission, which a value that cannot be read is taken as.</summary>
     private const int MostRestrictive = 1;
 
-    /// <summary>What the indirect <c>/Reference</c> entries give.</summary>
-    private readonly Dictionary<PdfObjectId, (EntryKind Kind, PdfDictionary? Reference, string? Digest)> _entries = [];
+    /// <summary>What the indirect <c>/Reference</c> entries give: their transform and digest method, never their dictionary.</summary>
+    private readonly Dictionary<PdfObjectId, (EntryKind Kind, string? Digest)> _entries = [];
 
     /// <summary>The <c>/FieldMDP</c> locks of indirect <c>/Reference</c> entries.</summary>
     private readonly Dictionary<PdfObjectId, PdfFieldLock> _transforms = [];
@@ -81,12 +81,20 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// <param name="position">Where the signature is, for a report of the unions' bound.</param>
     public PdfSignaturePermissions Read(FoundSignature signature, PdfDictionary dictionary, long position)
     {
-        var references = ReadReferences(dictionary.GetRaw(Reference));
+        var written = dictionary.GetRaw(Reference);
+        var references = ReadReferences(written);
+
+        // What the cache keeps of an entry is where it is, never its dictionary: the few signatures /Perms names read theirs
+        // again from the array, which the reader's cache holds.
+        var docMdpEntry = !signature.IsDocMdp || references.DocMdpAt < 0 ? null : written.AsArray()?[references.DocMdpAt].AsDictionary();
+        var usageEntry = !(signature.IsUsageRights || signature.IsLegacyUsageRights) || references.UsageRightsAt < 0
+            ? null
+            : written.AsArray()?[references.UsageRightsAt].AsDictionary();
 
         // A certification whose terms are not in the file — no DocMDP transform, or parameters that are no dictionary —
         // grants the least.
         int? level = !signature.IsDocMdp ? null
-            : references.DocMdp is not { } docMdp ? MostRestrictive
+            : docMdpEntry is not { } docMdp ? MostRestrictive
             : docMdp.Get(TransformParams) switch
             {
                 null or PdfNull => DefaultDocMdp,
@@ -102,7 +110,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
         // Usage rights are only those of the signature /Perms names for them; one whose transform writes no parameters
         // that can be read still grants them, an empty dictionary standing for what it does not say.
-        var rights = (signature.IsUsageRights || signature.IsLegacyUsageRights) && references.UsageRights is { } usage
+        var rights = usageEntry is { } usage
             ? usage.GetDictionary(TransformParams) ?? EmptyParameters
             : null;
 
@@ -174,34 +182,26 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
     private References Scan(PdfArray? references)
     {
-        PdfDictionary? docMdp = null;
-        PdfDictionary? fieldMdp = null;
-        PdfDictionary? usageRights = null;
+        var docMdpAt = -1;
+        var usageRightsAt = -1;
+        PdfFieldLock? fieldMdp = null;
         string? digest = null;
-
-        PdfObject? fieldMdpEntry = null;
 
         for (var i = 0; references is not null && i < references.Count; i++)
         {
-            var (kind, reference, method) = EntryOf(references[i]);
-
-            if (kind == EntryKind.None)
-            {
-                continue;
-            }
-
-            docMdp ??= kind == EntryKind.DocMdp ? reference : null;
+            var (kind, method) = EntryOf(references[i]);
+            docMdpAt = docMdpAt < 0 && kind == EntryKind.DocMdp ? i : docMdpAt;
+            usageRightsAt = usageRightsAt < 0 && kind == EntryKind.UsageRights ? i : usageRightsAt;
 
             if (fieldMdp is null && kind == EntryKind.FieldMdp)
             {
-                (fieldMdp, fieldMdpEntry) = (reference, references[i]);
+                fieldMdp = TransformLock(references[i]);
             }
 
-            usageRights ??= kind == EntryKind.UsageRights ? reference : null;
             digest ??= method;
         }
 
-        return new References(docMdp, fieldMdp is null ? null : TransformLock(fieldMdp, fieldMdpEntry!), usageRights, digest);
+        return new References(docMdpAt, fieldMdp, usageRightsAt, digest);
     }
 
     /// <summary>
@@ -209,14 +209,14 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// permissions read —, an indirect entry read once a listing: an array naming many entries in turn is then read in time
     /// linear in its length, whatever the reader's cache has let go.
     /// </summary>
-    private (EntryKind Kind, PdfDictionary? Reference, string? Digest) EntryOf(PdfObject element)
+    private (EntryKind Kind, string? Digest) EntryOf(PdfObject element)
     {
         if (element is PdfReference shared && _entries.TryGetValue(shared.Id, out var known))
         {
             return known;
         }
 
-        var read = element.AsDictionary() is not { } reference ? (EntryKind.None, (PdfDictionary?)null, (string?)null) : Classify(reference);
+        var read = element.AsDictionary() is not { } reference ? (EntryKind.None, (string?)null) : Classify(reference);
 
         if (element is PdfReference id)
         {
@@ -226,27 +226,27 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         return read;
     }
 
-    private static (EntryKind Kind, PdfDictionary? Reference, string? Digest) Classify(PdfDictionary reference)
+    private static (EntryKind Kind, string? Digest) Classify(PdfDictionary reference)
     {
         var method = reference.GetName(TransformMethod);
         var kind = DocMdp.Equals(method) ? EntryKind.DocMdp
             : FieldMdp.Equals(method) ? EntryKind.FieldMdp
             : UsageRights.Equals(method) || LegacyUsageRights.Equals(method) ? EntryKind.UsageRights
             : EntryKind.Other;
-        return (kind, kind == EntryKind.Other ? null : reference, reference.GetName(DigestMethod)?.Value);
+        return (kind, reference.GetName(DigestMethod)?.Value);
     }
 
     /// <summary>The lock a <c>/FieldMDP</c> entry declares, an indirect entry read once, whatever its parameters are written as.</summary>
-    private PdfFieldLock TransformLock(PdfDictionary entry, PdfObject written)
+    private PdfFieldLock TransformLock(PdfObject written)
     {
         if (written is not PdfReference shared)
         {
-            return ReadLock(entry.GetRaw(TransformParams), written: false);
+            return ReadLock(written.AsDictionary()!.GetRaw(TransformParams), written: false);
         }
 
         if (!_transforms.TryGetValue(shared.Id, out var read))
         {
-            read = ReadLock(entry.GetRaw(TransformParams), written: false);
+            read = ReadLock(written.AsDictionary()!.GetRaw(TransformParams), written: false);
             _transforms.Add(shared.Id, read);
         }
 
@@ -417,8 +417,11 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Item1), RuntimeHelpers.GetHashCode(obj.Item2));
     }
 
-    /// <summary>The <c>/Reference</c> entries a signature's permissions are read from.</summary>
-    private readonly record struct References(PdfDictionary? DocMdp, PdfFieldLock? FieldMdp, PdfDictionary? UsageRights, string? Digest);
+    /// <summary>
+    /// What a signature's permissions read of its <c>/Reference</c>: where its DocMDP and usage-rights entries are, -1 for
+    /// none, the lock its first FieldMDP entry declares, its first digest method.
+    /// </summary>
+    private readonly record struct References(int DocMdpAt, PdfFieldLock? FieldMdp, int UsageRightsAt, string? Digest);
 
     /// <summary>The names of a <c>/Fields</c> array, and whether one of its elements is no string.</summary>
     private readonly record struct Names(System.Collections.ObjectModel.ReadOnlyCollection<string>? List, bool Unreadable);
