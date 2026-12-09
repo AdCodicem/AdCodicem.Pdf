@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
@@ -105,5 +106,106 @@ public sealed class CorpusRevisionTests
                     break;
             }
         }
+    }
+
+    /// <summary>The committed 1000-page journal after an incremental update the test writes (M03): its history has two revisions.</summary>
+    private const string UpdatedJournal = "documents/stress/reportlab-journal-1000-pages.pdf";
+
+    public static TheoryData<string> LargeHistories =>
+    [
+        "remote/eu-dss/excel365-nowina-25-signatures-dss-vri.pdf",
+        "remote/govinfo/us-code-2023-title42.pdf",
+        UpdatedJournal,
+    ];
+
+    [Theory]
+    [MemberData(nameof(LargeHistories))]
+    public void Opening_a_revision_reads_only_its_own_index(string file)
+    {
+        // M04's laziness condition, on the 48 updates of EU DSS's sheet, the 9,302-page United States Code signed in an
+        // update, and the committed journal after an update of ours: enumerating reads a window past each revision's last
+        // section, and opening revision 0 reads nothing past its end and nothing but its header, its own index and its catalog.
+        PdfFileSource inner;
+
+        if (file == UpdatedJournal)
+        {
+            inner = PdfFileSource.FromMemory(Updated(Corpus.PathOf(file)));
+        }
+        else
+        {
+            Assert.SkipUnless(Corpus.Paths.Contains(file), $"{file} is a remote document this machine did not fetch");
+            inner = PdfFileSource.FromFile(Corpus.PathOf(file));
+        }
+
+        using var source = new RecordingSource(inner);
+        using var document = PdfDocument.Open(source, CorpusReadingTests.OptionsFor(Corpus.Get(file)), ownsSource: false);
+        var opened = source.BytesRead;
+        source.Reset();
+
+        var history = document.GetRevisions(cancellationToken: TestContext.Current.CancellationToken);
+
+        var enumerated = source.BytesRead;
+        history.IsReliable.Should().BeTrue();
+        history.Revisions.Should().HaveCountGreaterThan(1);
+        enumerated.Should().BeLessThanOrEqualTo(
+            history.Revisions.Count * EnumerationBytesPerRevision,
+            $"enumerating the {history.Revisions.Count} revisions of {file} reads a window past each one's last section");
+
+        var first = history.Revisions[0];
+        source.Reset();
+
+        using (var view = first.Open())
+        {
+            view.Catalog.Should().NotBeNull();
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"{file}: {history.Revisions.Count} revisions; opening the document read {opened} bytes, enumerating its history {enumerated} bytes, opening revision 0 {source.BytesRead} bytes up to {source.FurthestRead} of its {first.End} bytes.");
+        source.FurthestRead.Should().BeLessThanOrEqualTo(first.End!.Value, $"opening revision 0 of {file} reads no byte past its end");
+
+        // Besides the header's window and its own index — its sections, from the first to its end, the tail included —, the
+        // view reads its catalog, one window of the reader's: nothing of the pages, nor of any later revision.
+        var index = (Start: first.Sections.Min(section => section.Offset), End: first.End.Value);
+        BytesOutside(source.Reads, (0, HeaderWindow), index).Should().BeLessThanOrEqualTo(
+            CatalogWindow, $"opening revision 0 of {file} reads its header, its index and its catalog alone");
+    }
+
+    /// <summary>The window the reader looks for the header in, the file's first 4,096 bytes.</summary>
+    private const long HeaderWindow = 4_096;
+
+    /// <summary>What reading the catalog may read: the window of 8 KB the reader reads an object through, twice over.</summary>
+    private const long CatalogWindow = 16_384;
+
+    /// <summary>Counts the bytes <paramref name="reads"/> read outside both ranges.</summary>
+    private static long BytesOutside(IReadOnlyList<(long Start, long End)> reads, (long Start, long End) first, (long Start, long End) second)
+    {
+        var outside = 0L;
+
+        foreach (var (start, end) in reads)
+        {
+            var inFirst = Math.Max(0, Math.Min(end, first.End) - Math.Max(start, first.Start));
+            var inSecond = Math.Max(0, Math.Min(end, second.End) - Math.Max(start, second.Start));
+            var inBoth = Math.Max(0, Math.Min(Math.Min(end, first.End), second.End) - Math.Max(Math.Max(start, first.Start), second.Start));
+            outside += end - start - inFirst - inSecond + inBoth;
+        }
+
+        return outside;
+    }
+
+    /// <summary>
+    /// What enumerating may read for a revision: the window past its last section where its <c>%%EOF</c> lies, 1,031 bytes,
+    /// read through the reader's windows of a few kilobytes.
+    /// </summary>
+    private const long EnumerationBytesPerRevision = 16_384;
+
+    private static byte[] Updated(string path)
+    {
+        using var document = PdfDocument.Open(path);
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Title"), new PdfString("Updated"u8.ToArray()));
+        document.SetInfo(info);
+        using var output = new MemoryStream();
+        document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        return output.ToArray();
     }
 }

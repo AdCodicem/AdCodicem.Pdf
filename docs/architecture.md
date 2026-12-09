@@ -92,7 +92,11 @@ separate types, separate severity scales, and vocabularies that never share a co
    revision history (M04): each section's place, kind and trailer, where a cross-reference stream's data ends, and, for an
    index rebuilt as the document opens, where the trailers its scan met lie. `PdfDocument.GetRevisions` groups those records
    into revisions on first use and reads, for each, a window past its last-written section, where its `%%EOF` lies
-   (`RevisionHistoryReader`); opening reads nothing more for it.
+   (`RevisionHistoryReader`); opening reads nothing more for it. A revision opens as a read-only `PdfDocument` over
+   `RevisionSource`, the document's source cut at the revision's end and shared, not owned: the view's reader indexes it
+   as any file, from its own tail's `startxref`, from its newest section where its tail holds none of its own, or by a
+   rebuild where that section's start is unknown. `PdfRevisionHistory.Compare` opens two such views and reads only the
+   numbers whose entries differ between their indexes, compared by `PdfObjectComparer` without recursion.
 2. **Repair** — if `startxref` is wrong, the table missing, or an offset does not point at the object it
    claims, fall back to scanning the whole file for `N G obj` headers and taking in the object streams among them,
    keeping the definition of each number the file writes last — an object stream's members counting where the stream
