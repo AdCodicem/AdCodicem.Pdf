@@ -108,7 +108,7 @@ public sealed class PdfSignatureInfo
     /// or a key that leads to it is written twice. A dictionary written direct in a field's <c>/V</c> or in an entry of
     /// <c>/Perms</c> is lexed in the object that holds it.
     /// A dictionary — or the object holding it — that a revision later than the one <see cref="ByteRange"/> ends with wrote
-    /// again in the file is lexed where that revision placed it, the definition it signed, and its <see cref="Coverage"/>
+    /// again, in the file or in an object stream, is lexed where that revision placed it, the definition it signed, and its <see cref="Coverage"/>
     /// and <see cref="Revision"/> decided there; the other members are read from the newest definition, which is kept
     /// whole where that revision gives no entry in use or none whose bytes can be lexed.
     /// </summary>
@@ -134,18 +134,20 @@ public sealed class PdfSignatureInfo
         new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, ByteRangeCount, Contents, Coverage, Revision, permissions, Id)
         {
             Defect = Defect,
+            PlaceDefect = PlaceDefect,
             Position = Position,
             InField = InField,
         };
 
     /// <summary>
     /// A copy of this description with <paramref name="contents"/>, <paramref name="coverage"/>, <paramref name="revision"/>,
-    /// <paramref name="defect"/> and <paramref name="position"/> in place of its own.
+    /// <paramref name="defect"/> and <paramref name="position"/> in place of its own; the newest definition's place stays.
     /// </summary>
     internal PdfSignatureInfo WithCoverage(PdfFileRange? contents, PdfSignatureCoverage coverage, int? revision, SignatureCoverageDefect defect, long position) =>
         new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, ByteRangeCount, contents, coverage, revision, Permissions, Id)
         {
             Defect = defect,
+            PlaceDefect = PlaceDefect,
             Position = position,
             InField = InField,
         };
@@ -155,6 +157,13 @@ public sealed class PdfSignatureInfo
 
     /// <summary>Gets why the coverage is malformed or partial, which the <c>signature.*</c> rules report.</summary>
     internal SignatureCoverageDefect Defect { get; init; }
+
+    /// <summary>
+    /// Gets whether the newest definition of the signature dictionary has no bytes of its own — in an object stream, or written
+    /// where no key leads to it —, which <c>signature.dictionary-in-object-stream</c> reports: kept when the coverage is
+    /// decided where the signed revision placed the dictionary instead (#744).
+    /// </summary>
+    internal SignatureCoverageDefect PlaceDefect { get; init; }
 
     /// <summary>Gets where the signature dictionary, or the object it is written in, lies in the file; −1 where unknown.</summary>
     internal long Position { get; init; } = -1;

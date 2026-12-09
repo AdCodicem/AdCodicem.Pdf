@@ -7,6 +7,22 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: #713's debt — moved, early-indexed and comment-headed signatures ([#752])
+
+- **[#744]**: a signature dictionary a later revision moved into an object stream is placed where the revision its range
+  ends with wrote it. The object-stream fixture now closes its signed revision (`WholeRevision`, level `LTA_UPDATES`),
+  recorded as a disagreement with pyHanko through a new `coverage` field of the manifest's signature disagreement.
+  Slice 8's `signature.dictionary-in-object-stream` still reports it, from the newest definition's place (`PlaceDefect`),
+  as the orchestrator chose.
+- **[#749]**: a later definition is told by where its dictionary was lexed, or where its object stream's header is, past
+  the white space the reader passes over; a row a byte early no longer leaves the signature `Malformed`.
+- **[#750]**: a cross-reference stream's header is lexed as the chain's probe lexes it, up to `MaxTrailerLength`; a stream
+  a guard left encoded loses the rows it declares instead of failing its section.
+- The patch coverage #747 left at 92.1% is filled in by direct tests of `RevisionDefinitions` and `RevisionBoundaries`.
+- **Review** (ADR 54): one round, no blocker or major; its minors and nits fixed. **Mutation** (ADR 53): 100 mutants,
+  49 killed, 49 equivalent, 2 survivors that showed the object-stream row one byte early, fixed.
+- The concept page's limits are left to slice 10, which rewrites them; the PR body says what remains true.
+
 ## 2026-12-09 — M04: slice 8's debt — classification cost, guard and content budget ([#734], [#740], [#741])
 
 - **[#734]**: when the search for what refers to an added object misses, a second limited search starts from the newest
@@ -4183,3 +4199,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#749]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/749
 [#750]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/750
 [#734]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/734
+[#752]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/752

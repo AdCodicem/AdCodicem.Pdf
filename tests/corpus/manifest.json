@@ -1277,9 +1277,10 @@
             "modificationLevel": "SUSPICIOUS",
             "modificationNote": "Nonstandard signature coverage level",
             "disagreement": {
-              "closesNone": true,
-              "notAnalyzed": true,
-              "reason": "pyHanko's revision is the last that defines the signature's dictionary, and its SUSPICIOUS refuses a nonstandard coverage rather than judges a change; the coverage is malformed, its dictionary lying in an object stream, which closes no revision and leaves nothing to compare"
+              "revision": 1,
+              "coverage": "ENTIRE_REVISION",
+              "modificationLevel": "LTA_UPDATES",
+              "reason": "pyHanko's revision is the last that defines the signature's dictionary, an object stream no byte range can leave the /Contents out of; the library lexes the dictionary where the revision its range ends with placed it, which the range covers whole; the update that follows redefines it unchanged in an object stream, level LTA_UPDATES (#744)"
             }
           }
         ]

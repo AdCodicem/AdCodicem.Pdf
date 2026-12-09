@@ -189,6 +189,11 @@ public class CorpusManifestSchemaTests
                 {
                     level.Should().NotBe(signature.ModificationLevel, $"{document.File}: {signature.Field} disagrees with pyHanko");
                 }
+
+                if (signature.Disagreement?.Coverage is { } coverage)
+                {
+                    coverage.Should().NotBe(signature.Coverage, $"{document.File}: {signature.Field} disagrees with pyHanko");
+                }
             }
         }
     }
