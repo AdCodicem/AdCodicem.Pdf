@@ -607,7 +607,8 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
   gap: a signature dictionary a later revision redefines is lexed where the newest index places it.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
-  a lock's `/Fields`, arrays as long as the parser admitted, each element read once, an indirect one resolved, nothing
+  a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
+  of the few signatures `/Perms` names twice —, an indirect one resolved, nothing
   recursed into. One reader serves a listing and reads what the file shares once — an indirect `/Reference` array, an
   indirect entry of one (its transform and digest method, never its dictionary) and the lock its `/FieldMDP` declares, a signature's indirect `/Lock`, an indirect `/Fields` array, an indirect name —, keeps each name's text
   once and compares names by that string's identity, a text hashed once where it is written, so that reading stays linear in the

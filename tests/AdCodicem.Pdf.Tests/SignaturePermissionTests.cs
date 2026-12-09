@@ -193,6 +193,8 @@ public sealed class SignaturePermissionTests
     [InlineData("/UR3", "/UR3", true)]
     [InlineData("/UR", "/UR", true)]
     [InlineData("/UR3", "", false)]
+    [InlineData("/UR", "/UR3", false)]
+    [InlineData("/UR3", "/UR", false)]
     public void Usage_rights_are_those_of_the_signature_perms_names_for_them(string method, string permsKey, bool granted)
     {
         var perms = permsKey.Length == 0 ? string.Empty : $"/Perms << {permsKey} 5 0 R >>";
@@ -287,7 +289,7 @@ public sealed class SignaturePermissionTests
 
         var fieldLock = document.GetSignatures().Should().ContainSingle().Subject.Permissions.Lock!;
 
-        fieldLock.Action.Should().Be(PdfFieldLockAction.Include);
+        fieldLock.Action.Should().Be(PdfFieldLockAction.All, "the fields an encrypted lock includes are unknown until they are decrypted");
         fieldLock.Fields.Should().BeEmpty();
     }
 
@@ -436,6 +438,20 @@ public sealed class SignaturePermissionTests
         }
 
         return builder.BuildClassic(1);
+    }
+
+    [Fact]
+    public void Usage_rights_are_read_from_the_transform_of_their_own_kind()
+    {
+        Read("/Reference [<< /TransformMethod /UR /TransformParams << /Legacy true >> >> << /TransformMethod /UR3 /TransformParams << /Form [/Add] >> >>]", "/Perms << /UR3 5 0 R >>")
+            .UsageRights!.ContainsKey(PdfName.Get("Form")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_certification_read_through_an_indirect_reference_array_finds_its_entry_again()
+    {
+        Read("/Reference 11 0 R", "/Perms << /DocMDP 5 0 R >>", objects: (11, "[<< /TransformMethod /Other >> << /TransformMethod /DocMDP /TransformParams << /P 3 >> >>]"))
+            .DocMdp.Should().Be(3);
     }
 
     /// <summary>The permissions of a signature, object 5, whose dictionary holds <paramref name="entries"/>.</summary>

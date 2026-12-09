@@ -84,12 +84,12 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         var written = dictionary.GetRaw(Reference);
         var references = ReadReferences(written);
 
-        // What the cache keeps of an entry is where it is, never its dictionary: the few signatures /Perms names read theirs
-        // again from the array, which the reader's cache holds.
+        // What the cache keeps of an entry is where it is, never its dictionary: the few signatures /Perms names — three at
+        // most — read theirs again from the array, a second read of one array and one entry each.
         var docMdpEntry = !signature.IsDocMdp || references.DocMdpAt < 0 ? null : written.AsArray()?[references.DocMdpAt].AsDictionary();
-        var usageEntry = !(signature.IsUsageRights || signature.IsLegacyUsageRights) || references.UsageRightsAt < 0
-            ? null
-            : written.AsArray()?[references.UsageRightsAt].AsDictionary();
+        // Usage rights /Perms /UR3 names are read from a /UR3 transform, legacy ones /Perms /UR names from a /UR transform.
+        var usageAt = signature.IsUsageRights ? references.UsageRightsAt : signature.IsLegacyUsageRights ? references.LegacyUsageRightsAt : -1;
+        var usageEntry = usageAt < 0 ? null : written.AsArray()?[usageAt].AsDictionary();
 
         // A certification whose terms are not in the file — no DocMDP transform, or parameters that are no dictionary —
         // grants the least.
@@ -184,6 +184,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     {
         var docMdpAt = -1;
         var usageRightsAt = -1;
+        var legacyUsageRightsAt = -1;
         PdfFieldLock? fieldMdp = null;
         string? digest = null;
 
@@ -192,6 +193,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             var (kind, method) = EntryOf(references[i]);
             docMdpAt = docMdpAt < 0 && kind == EntryKind.DocMdp ? i : docMdpAt;
             usageRightsAt = usageRightsAt < 0 && kind == EntryKind.UsageRights ? i : usageRightsAt;
+            legacyUsageRightsAt = legacyUsageRightsAt < 0 && kind == EntryKind.LegacyUsageRights ? i : legacyUsageRightsAt;
 
             if (fieldMdp is null && kind == EntryKind.FieldMdp)
             {
@@ -201,12 +203,11 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             digest ??= method;
         }
 
-        return new References(docMdpAt, fieldMdp, usageRightsAt, digest);
+        return new References(docMdpAt, fieldMdp, usageRightsAt, legacyUsageRightsAt, digest);
     }
 
     /// <summary>
-    /// What a <c>/Reference</c> entry gives — its transform, its digest method, the entry itself when its transform is one the
-    /// permissions read —, an indirect entry read once a listing: an array naming many entries in turn is then read in time
+    /// What a <c>/Reference</c> entry gives — its transform and its digest method —, an indirect entry read once a listing: an array naming many entries in turn is then read in time
     /// linear in its length, whatever the reader's cache has let go.
     /// </summary>
     private (EntryKind Kind, string? Digest) EntryOf(PdfObject element)
@@ -231,7 +232,8 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         var method = reference.GetName(TransformMethod);
         var kind = DocMdp.Equals(method) ? EntryKind.DocMdp
             : FieldMdp.Equals(method) ? EntryKind.FieldMdp
-            : UsageRights.Equals(method) || LegacyUsageRights.Equals(method) ? EntryKind.UsageRights
+            : UsageRights.Equals(method) ? EntryKind.UsageRights
+            : LegacyUsageRights.Equals(method) ? EntryKind.LegacyUsageRights
             : EntryKind.Other;
         return (kind, reference.GetName(DigestMethod)?.Value);
     }
@@ -331,7 +333,8 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
 
         if (encrypted)
         {
-            return new Names([], Unreadable: false);
+            // The names are ciphertext: an /Include of names unknown locks all, as one that cannot be read does.
+            return new Names([], Unreadable: true);
         }
 
         var fields = new List<string>();
@@ -401,8 +404,11 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         /// <summary><c>/FieldMDP</c>.</summary>
         FieldMdp,
 
-        /// <summary><c>/UR3</c> or <c>/UR</c>.</summary>
+        /// <summary><c>/UR3</c>.</summary>
         UsageRights,
+
+        /// <summary><c>/UR</c>, the legacy usage rights.</summary>
+        LegacyUsageRights,
     }
 
     /// <summary>Tells pairs of locks apart by the identity of each.</summary>
@@ -421,7 +427,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// What a signature's permissions read of its <c>/Reference</c>: where its DocMDP and usage-rights entries are, -1 for
     /// none, the lock its first FieldMDP entry declares, its first digest method.
     /// </summary>
-    private readonly record struct References(int DocMdpAt, PdfFieldLock? FieldMdp, int UsageRightsAt, string? Digest);
+    private readonly record struct References(int DocMdpAt, PdfFieldLock? FieldMdp, int UsageRightsAt, int LegacyUsageRightsAt, string? Digest);
 
     /// <summary>The names of a <c>/Fields</c> array, and whether one of its elements is no string.</summary>
     private readonly record struct Names(System.Collections.ObjectModel.ReadOnlyCollection<string>? List, bool Unreadable);
