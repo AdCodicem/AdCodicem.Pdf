@@ -16,8 +16,9 @@ namespace AdCodicem.Pdf.Documents;
 /// revision is read as the file the update leaves (<see cref="UpdatedSource"/>), and each signature's changes are classified
 /// twice, the signed revision set against the newest one before the update and against that file (<see cref="Judge"/>). A
 /// permission a change breaks there that the same object did not already break before the update is the update's: an earlier
-/// update's change is never held against it, whether the edits touch its object or not, and a further forbidden change to an
-/// object an earlier update already broke the same permission with is not told apart from it — the signature's verdict is
+/// update's change is held against it only where the file it leaves breaks a permission anew — a metadata change an edit leaves
+/// standing alone, say —, and a further forbidden change to an object an earlier update already broke the same permission
+/// with is not told apart from it — the signature's verdict is
 /// already that. The revision judged is the one written, the objects the update writes of its own included — the metadata a
 /// plan brings in step —, and whether a metadata change stands alone is judged over every revision after the signature.
 /// </para>

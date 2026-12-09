@@ -508,6 +508,54 @@ public sealed class SignatureGuardTests
         refused.Should().BeOfType<InvalidOperationException>();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_guarded_update_canceled_at_each_of_its_checks_throws_and_the_next_writes_what_an_uninterrupted_one_writes(bool async)
+    {
+        // A signature below the newest revision: the guard classifies before the update and after it, each check swept.
+        var input = SignedHistory.Update(SignedHistory.Signed(docMdp: "2"), $"6: {SignedHistory.TextField("/V (Ada) ")}");
+        byte[] expected;
+        long checks;
+
+        using (var document = Edited(input))
+        {
+            expected = await Save(document, default, async);
+            checks = document.Reader.LastOperationChecks;
+        }
+
+        for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
+        {
+            using var document = Edited(input);
+            await FluentActions.Awaiting(async () => await Save(document, new OperationMonitor(null, default, cancelAt), async))
+                .Should().ThrowAsync<OperationCanceledException>($"the update was canceled at its check {cancelAt}");
+            (await Save(document, default, async)).Should().Equal(expected, $"an update canceled at check {cancelAt} leaves the document as it was");
+        }
+
+        static PdfDocument Edited(byte[] input)
+        {
+            var document = PdfDocument.Open(input);
+            document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+            return document;
+        }
+
+        static async Task<byte[]> Save(PdfDocument document, OperationMonitor monitor, bool async)
+        {
+            using var output = new MemoryStream();
+
+            if (async)
+            {
+                _ = await document.SaveUnderAsync(output, Insisting, monitor, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                _ = document.SaveUnder(output, Insisting, monitor);
+            }
+
+            return output.ToArray();
+        }
+    }
+
     /// <summary>The positive control of a test whose save is not refused: the font redefined in the same file is.</summary>
     private static void ShouldRefuseFont(byte[] file)
     {

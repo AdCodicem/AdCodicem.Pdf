@@ -103,6 +103,10 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// <exception cref="PdfLimitExceededException">
     /// The save decoded again the object streams the reader let go past <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/>.
     /// </exception>
+    /// <exception cref="PdfSignatureInvalidationException">
+    /// The revision breaks a signature's permission (<paramref name="guard"/>) and
+    /// <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
+    /// </exception>
     /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
     public static async ValueTask<PdfSaveResult> Update(PdfDocument document, Stream output, PdfSaveOptions options, SignatureGuard.Run? guard, bool async, CancellationToken cancellationToken)

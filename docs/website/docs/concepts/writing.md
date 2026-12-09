@@ -45,10 +45,10 @@ breaks either leaves every signed byte in place, yet a validator reports the sig
 So an update builds its revision whole, and before it writes a byte, reads the file as the revision will leave it and
 classifies each signature's changes there, by the classifier of [`ClassifyChanges`](../reference/api/AdCodicem.Pdf.Documents.PdfDocument.md),
 each signed revision as the file read before the update holds it ([Revisions and signatures](revisions-and-signatures.md)). A permission broken there that
-the same object did not break before the update refuses it, naming the signature's field and the permission: what an
-earlier update already broke is never held against the save, and what the update writes of its own — the metadata it
-brings in step — is judged with the edits. An object an earlier update already broke a permission with is not held against the save a second time, even where the
-edits change it further: the signature's verdict says so already. An update with no edit is never refused, even where it
+the same object did not break before the update refuses it, naming the signature's field and the permission, and what the update
+writes of its own — the metadata it brings in step — is judged with the edits. An object an earlier update already broke a
+permission with is not held against the save a second time, even where the edits change it further: the signature's
+verdict says so already. An update with no edit is never refused, even where it
 raises the version; one the classification cannot judge,
 of an encrypted file or of a history it cannot rely on, is not refused either, since it moves no signed byte. The caller
 may insist, as for a rewrite, and each permission broken is then reported.

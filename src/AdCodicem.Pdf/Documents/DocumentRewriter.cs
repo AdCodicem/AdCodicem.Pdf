@@ -219,6 +219,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     /// <exception cref="InvalidOperationException">Another operation runs on the document, or it is reading an object or rebuilding its index.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> ask for a section of another kind than an incremental update writes.</exception>
     /// <exception cref="PdfWriteException">As <see cref="UpdateWriter.Update"/> says: the update could not be written.</exception>
+    /// <exception cref="IOException">The source ended before a stream's data: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
     public static IReadOnlyList<PdfSignatureChanges> JudgeUpdate(PdfDocument document, PdfSaveOptions? options, ref OperationMonitor monitor)
     {

@@ -14,6 +14,7 @@ public sealed partial class PdfDocument
     /// <exception cref="InvalidOperationException">Another operation runs on the document, or it is reading an object or rebuilding its index.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> ask for a section of another kind than an incremental update writes.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The update could not be written, as a save of it would throw.</exception>
+    /// <exception cref="System.IO.IOException">The source ended before a stream's data: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
     internal IReadOnlyList<PdfSignatureChanges> WouldBreakSignatures(PdfSaveOptions? options, ref OperationMonitor monitor) =>
         DocumentRewriter.JudgeUpdate(this, options, ref monitor);
