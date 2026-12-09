@@ -56,6 +56,9 @@ internal static class RevisionHistoryReader
     /// <summary>The white space and comments allowed between a <c>trailer</c> keyword and its dictionary, past the trailer's bound.</summary>
     private const int TrailerLead = 64;
 
+    /// <summary>The window an object's header is lexed in where a gap between two revisions starts: two numbers and a keyword.</summary>
+    private const int HeaderWindow = 64;
+
     /// <summary>The most tokens read in a tail: the keywords and the offset a writer puts there, with room to spare.</summary>
     private const int TailTokens = 16;
 
@@ -104,6 +107,12 @@ internal static class RevisionHistoryReader
         }
 
         monitor.End(sections);
+
+        if (structure.ChainRead)
+        {
+            ReportUnattributed(reader, revisions, reliable, reports);
+        }
+
         var trailing = 0L;
 
         if (revisions.Length > 0 && revisions[^1].End is { } last && last < reader.Source.Length)
@@ -119,6 +128,149 @@ internal static class RevisionHistoryReader
         }
 
         return new PdfRevisionHistory(Array.AsReadOnly(revisions), reliable, trailing);
+    }
+
+    /// <summary>
+    /// Reports the bytes between a revision's end and the first byte the next one wrote that are neither white space nor
+    /// comments: an update the chain skips — a later save whose <c>/Prev</c> names an older section than the one before it —,
+    /// which belongs to no revision. Each gap is read once, up to its first such byte; the gaps are disjoint. A gap that starts
+    /// where a section of the history does is no skipped update: Word writes the cross-reference stream a later revision's
+    /// <c>/XRefStm</c> names before the next revision's own objects.
+    /// </summary>
+    private static void ReportUnattributed(PdfFileReader reader, PdfRevision[] revisions, bool reliable, List<PdfDiagnostic> reports)
+    {
+        var ends = new long[revisions.Length];
+        var markers = new long[revisions.Length];
+        var sections = new IReadOnlyList<PdfXRefSection>[revisions.Length];
+        var starts = new HashSet<long>();
+
+        for (var i = 0; i < revisions.Length; i++)
+        {
+            ends[i] = revisions[i].End ?? -1;
+            markers[i] = revisions[i].MarkerEnd ?? -1;
+            sections[i] = revisions[i].Sections;
+
+            foreach (var section in revisions[i].Sections)
+            {
+                starts.Add(section.Offset);
+
+                if (section.StreamOffset is { } stream)
+                {
+                    starts.Add(stream);
+                }
+            }
+        }
+
+        var boundaries = new RevisionBoundaries(ends, reliable, markers, sections);
+        var definitions = new RevisionDefinitions(reader, boundaries);
+
+        for (var i = 1; i < revisions.Length; i++)
+        {
+            if (revisions[i - 1].End is not { } end ||
+                definitions.FirstPlacedFrom(i, end, revisions[i].End ?? reader.Source.Length) is not (> 0 and var first) || first <= end)
+            {
+                continue;
+            }
+
+            var unattributed = FirstWritten(reader.Source, end, first);
+
+            if (unattributed < first && !starts.Contains(unattributed) &&
+                !Indexed(reader, boundaries, revisions.Length, i, revisions[i - 1].MarkerEnd ?? end, unattributed))
+            {
+                reports.Add(new PdfDiagnostic(
+                    PdfDiagnosticSeverity.Warning,
+                    PdfDiagnosticCodes.RevisionUnattributedBytes,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{CountText.Bytes(first - unattributed)} between the end of revision {i - 1} and the first byte revision {i} wrote belong to no revision: no section of the history indexes the first of them, as for an update the cross-reference chain skips."),
+                    unattributed));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tells whether an object's header stands at <paramref name="position"/> and revision <paramref name="revision"/> or a
+    /// later one places that object there — its row anywhere from <paramref name="from"/>, the end of the previous revision's
+    /// marker, up to the header, white space only between —: PDFMaker writes, before an update's own objects, an object
+    /// stream only the cross-reference stream a later revision's <c>/XRefStm</c> names indexes, and a writer's row may name
+    /// the line end before a header.
+    /// </summary>
+    private static bool Indexed(PdfFileReader reader, RevisionBoundaries boundaries, int count, int revision, long from, long position)
+    {
+        using var window = reader.Source.GetWindow(position, (int)Math.Min(HeaderWindow, reader.Source.Length - position));
+        var lexer = new PdfLexer(window.Memory.Span);
+        var number = lexer.Read();
+        var generation = lexer.Read();
+
+        if (number.Kind != PdfTokenKind.Integer || generation.Kind != PdfTokenKind.Integer || !lexer.Read().IsKeyword(ObjKeyword) ||
+            number.Integer is <= 0 or > int.MaxValue || generation.Integer is < 0 or > int.MaxValue)
+        {
+            return false;
+        }
+
+        var id = new PdfObjectId((int)number.Integer, (int)generation.Integer);
+        var definitions = new RevisionDefinitions(reader, boundaries);
+
+        for (var later = revision; later < count; later++)
+        {
+            definitions.Want(id, later);
+        }
+
+        definitions.Resolve();
+
+        for (var later = revision; later < count; later++)
+        {
+            if (definitions.TryGet(id, later, out var entry) && entry.Kind == XRefEntryKind.Regular &&
+                reader.PositionOf(entry) is var place && place >= from && place <= position)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gives the first byte from <paramref name="from"/> that is neither white space nor in a comment, read a window at a time
+    /// up to <paramref name="limit"/>; <paramref name="limit"/> where there is none.
+    /// </summary>
+    private static long FirstWritten(PdfFileSource source, long from, long limit)
+    {
+        var position = from;
+        var inComment = false;
+
+        while (position < limit)
+        {
+            using var window = source.GetWindow(position, (int)Math.Min(TailWindow, limit - position));
+            var span = window.Memory.Span;
+
+            if (span.Length == 0)
+            {
+                break;
+            }
+
+            for (var at = 0; at < span.Length; at++)
+            {
+                var current = span[at];
+
+                if (inComment)
+                {
+                    inComment = current is not ((byte)'\r' or (byte)'\n');
+                }
+                else if (current == (byte)'%')
+                {
+                    inComment = true;
+                }
+                else if (!PdfCharacters.IsWhitespace(current))
+                {
+                    return position + at;
+                }
+            }
+
+            position += span.Length;
+        }
+
+        return limit;
     }
 
     /// <summary>

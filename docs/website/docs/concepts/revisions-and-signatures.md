@@ -53,6 +53,8 @@ is unknown cannot be copied or opened.
 
 Whatever lies past the newest revision's end is counted in `TrailingBytes` and reported once as
 `revision.trailing-bytes`. It may be junk after the last marker, or an update that the file's own chain does not reach.
+An update between two revisions that the chain skips — a later save whose `/Prev` names an older section than the one
+before it — belongs to no revision either, and is reported as `revision.unattributed-bytes`.
 
 ## When the history cannot be relied on
 

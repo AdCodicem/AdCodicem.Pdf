@@ -124,6 +124,44 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         }
     }
 
+    /// <summary>
+    /// Gives where the first byte revision <paramref name="revision"/> wrote at or past <paramref name="from"/> lies: the lowest
+    /// place its own sections, or an object their in-use rows place, start at; −1 where none does. Its sections are read
+    /// as <see cref="Resolve"/> reads one, a table in windows that stop at <paramref name="until"/>, the revision's end, which
+    /// it lies before; a section that cannot be read gives the rows it gave before it broke off.
+    /// </summary>
+    public long FirstPlacedFrom(int revision, long from, long until)
+    {
+        var sink = new Lowest(reader, from);
+
+        foreach (var section in revisions.SectionsOf(revision))
+        {
+            reader.Monitor.Check();
+
+            if (section.Kind == PdfXRefSectionKind.Missing)
+            {
+                continue;
+            }
+
+            sink.Consider(section.Offset);
+
+            if (section.Kind != PdfXRefSectionKind.Stream)
+            {
+                _ = ReadTable(section.Offset, sink, until);
+            }
+
+            // A stream an earlier revision's bytes hold — Word's, which only the next revision's /XRefStm names — gives the rows
+            // of what that revision wrote: it is not read.
+            if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream && stream >= from)
+            {
+                sink.Consider(stream);
+                _ = ReadStream(stream, sink);
+            }
+        }
+
+        return sink.Place;
+    }
+
     /// <summary>Reads one section for the objects asked for in <paramref name="revision"/> or later; the number it settles.</summary>
     private int ReadSection(PdfXRefSection section, int revision)
     {
@@ -150,21 +188,26 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         }
     }
 
-    /// <summary>Lexes the classic table whose <c>xref</c> keyword is at <paramref name="at"/> into <paramref name="sink"/>.</summary>
-    private bool ReadTable(long at, RowSink sink)
+    /// <summary>
+    /// Lexes the classic table whose <c>xref</c> keyword is at <paramref name="at"/> into <paramref name="sink"/>, reading
+    /// nothing past <paramref name="until"/>, or the file's end where it is not given.
+    /// </summary>
+    private bool ReadTable(long at, RowSink sink, long until = long.MaxValue)
     {
-        if (at < 0 || at >= reader.Source.Length)
+        var end = Math.Min(until, reader.Source.Length);
+
+        if (at < 0 || at >= end)
         {
             return false;
         }
 
-        var bound = reader.Guard.Bound(PdfLimit.XRefSectionLength);
+        var bound = (int)Math.Min(reader.Guard.Bound(PdfLimit.XRefSectionLength), end - at);
         var size = Math.Min(PdfFileReader.XRefWindow, bound);
 
         while (true)
         {
             using var window = reader.Source.GetWindow(at, size);
-            var cut = window.Length == size && at + window.Length < reader.Source.Length;
+            var cut = window.Length == size && at + window.Length < end;
             var read = ParseTable(window.Memory.Span, cut, reader.HeaderOffset, sink, ref reader.Monitor);
 
             if (read == TableRead.Cut && size < bound)
@@ -487,6 +530,31 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         /// <summary>Takes the <paramref name="count"/> numbers from <paramref name="first"/> a section declares and whose rows its data lacks.</summary>
         public virtual void Lost(long first, long count)
         {
+        }
+    }
+
+    /// <summary>Keeps the lowest place at or past <paramref name="from"/> a section or an in-use row gives.</summary>
+    private sealed class Lowest(PdfFileReader reader, long from) : RowSink
+    {
+        /// <summary>Gets the lowest place found; −1 while none is.</summary>
+        public long Place { get; private set; } = -1;
+
+        /// <summary>Takes <paramref name="place"/>, a position in the file, where it lies at or past <c>from</c>.</summary>
+        public void Consider(long place)
+        {
+            if (place >= from && (Place < 0 || place < Place))
+            {
+                Place = place;
+            }
+        }
+
+        /// <inheritdoc/>
+        public override void Offer(int number, XRefEntry entry)
+        {
+            if (entry.Kind == XRefEntryKind.Regular)
+            {
+                Consider(reader.PositionOf(entry));
+            }
         }
     }
 

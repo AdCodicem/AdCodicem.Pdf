@@ -174,6 +174,7 @@ The thirteen `limit.*` codes report the reader's own limits, not faults of the f
 |---|---|
 | `revision.end-not-found` | No `%%EOF` follows a revision's last-written cross-reference section past only what a tail holds — keywords, an offset, any white space and comments —, nor another save's first bytes: the revision's `End` is null, and what rests on it is undecidable. Warning ([`RevisionEndNotFound`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionEndNotFound)) |
 | `revision.trailing-bytes` | Bytes lie past the newest revision's end — junk after the last `%%EOF`, an update the chain does not reach —; the message counts them. Information ([`RevisionTrailingBytes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionTrailingBytes)) |
+| `revision.unattributed-bytes` | Between one revision's end and the first byte the next wrote stands something other than white space and comments: an update the chain skips, a later save's `/Prev` naming an older section. Those bytes belong to no revision; the message counts them. Warning ([`RevisionUnattributedBytes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionUnattributedBytes)) |
 
 ### Codes a save reports
 

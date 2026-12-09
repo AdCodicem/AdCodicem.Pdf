@@ -727,6 +727,48 @@ public sealed class RevisionHistoryTests
     }
 
     [Fact]
+    public void An_update_a_stale_prev_skips_is_reported_as_no_revisions()
+    {
+        // A third save whose /Prev names the first's table: the second save's update lies between two revisions, in neither.
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        var skipped = file.Position;
+        file.Raw("4 0 obj\n(skipped)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {first}", rows: [(4, skipped)]);
+        var third = file.Position;
+        file.Raw("5 0 obj\n(third)\nendobj\n");
+        file.Table($"/Size 6 /Root 1 0 R /Prev {first}", rows: [(5, third)]);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(2);
+        history.IsReliable.Should().BeTrue("each revision's end stands");
+        var report = document.Diagnostics.Should().ContainSingle(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes).Subject;
+        report.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+        report.Position.Should().Be(skipped);
+        report.Message.Should().Be(
+            $"{third - skipped} bytes between the end of revision 0 and the first byte revision 1 wrote belong to no revision: no section of the history indexes the first of them, as for an update the cross-reference chain skips.");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n\n% a comment between two saves\r\n  \0\n")]
+    public void White_space_and_comments_between_two_revisions_are_no_skipped_update(string between)
+    {
+        var file = new RevisionFile();
+        var first = file.Table("/Size 4 /Root 1 0 R");
+        file.Raw(between);
+        file.Raw("4 0 obj\n(update)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {first}");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionUnattributedBytes);
+    }
+
+    [Fact]
     public void A_comment_a_carriage_return_ends_is_skipped_to_the_marker_on_the_next_line()
     {
         var file = new RevisionFile();

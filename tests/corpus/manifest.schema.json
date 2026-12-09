@@ -355,7 +355,8 @@
               "write.metadata-not-moved",
               "write.metadata-synchronized",
               "revision.end-not-found",
-              "revision.trailing-bytes"
+              "revision.trailing-bytes",
+              "revision.unattributed-bytes"
             ]
           },
           "uniqueItems": true
