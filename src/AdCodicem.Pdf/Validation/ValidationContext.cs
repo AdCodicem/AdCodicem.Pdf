@@ -58,7 +58,12 @@ internal sealed class ValidationContext
     private IReadOnlyList<PdfSignatureInfo>? _signatures;
     private Dictionary<PdfSignatureInfo, SignatureChangeSummary>? _changesAfter;
     private Dictionary<int, SignatureChangeSummary>? _changesAfterRevision;
-    private bool _classificationsSpent;
+    private HashSet<int>? _classifiedRevisions;
+    private HashSet<int>? _refusedRevisions;
+    private ContentBudget? _contentBudget;
+    private int _refused;
+    private PdfSignatureInfo? _firstRefused;
+    private (int Classified, int Unjudged, PdfSignatureInfo? First) _shortfall;
     private readonly List<PdfValidationFinding> _findings = [];
     private readonly HashSet<string> _ruleIds = new(StringComparer.Ordinal);
     private int _errors;
@@ -102,7 +107,13 @@ internal sealed class ValidationContext
     /// Gets what decoding the data of every stream reachable from the trailer found, made the first time a content rule asks
     /// for it (ADR 57).
     /// </summary>
-    public StreamDataCheck StreamData => _streamData ??= StreamDataCheck.Run(Document, Graph, Room);
+    public StreamDataCheck StreamData => _streamData ??= StreamDataCheck.Run(Document, Graph, Room, ContentBudget);
+
+    /// <summary>
+    /// Gets what the content rules may read and decode across the document, shared by the stream rules and the change rules'
+    /// classifications (<see cref="PdfReaderLimits.MaxContentCheckLength"/>).
+    /// </summary>
+    public ContentBudget ContentBudget => _contentBudget ??= new ContentBudget(Document.Reader.Guard);
 
     /// <summary>
     /// Gets the streams the stream rules that read no data judge, those the reader found something of, worked out the first
@@ -129,12 +140,28 @@ internal sealed class ValidationContext
     public IReadOnlyList<PdfSignatureInfo> Signatures => _signatures ??= Document.ListSignaturesWithin();
 
     /// <summary>
+    /// Gets what the change rules judged in part: how many signed revisions they classified the changes after, how many
+    /// signatures closing others they left, and the first of those in the listing's order; made the first time a change rule
+    /// asks.
+    /// </summary>
+    public (int Classified, int Unjudged, PdfSignatureInfo? First) ClassificationShortfall
+    {
+        get
+        {
+            PlanClassifications();
+            return _shortfall;
+        }
+    }
+
+    /// <summary>
     /// Gets what the changes after <paramref name="signature"/> come to, classified once a validation for every signature that
     /// closes the same revision: the classification depends on that revision alone (<see cref="ChangeRestrictions"/>), and
-    /// the validation keeps its summary, never its changes, whether a guard cut it or not.
+    /// the validation keeps its summary, never its changes, whether a guard cut it or not. A signature closing a revision
+    /// <see cref="PdfReaderLimits.MaxSignatureClassifications"/> leaves out gives the default summary, which no rule reports.
     /// </summary>
     public SignatureChangeSummary ChangesAfter(PdfSignatureInfo signature)
     {
+        PlanClassifications();
         _changesAfter ??= new(ReferenceEqualityComparer.Instance);
 
         if (_changesAfter.TryGetValue(signature, out var summary))
@@ -142,25 +169,40 @@ internal sealed class ValidationContext
             return summary;
         }
 
+        if (IsLeftOut(signature))
+        {
+            _changesAfter[signature] = default;
+            return default;
+        }
+
         // A coverage left undecidable is not analyzed whatever revision it names, and costs nothing to say so.
         var revision = signature.Coverage == PdfSignatureCoverage.Undecidable ? null : signature.Revision;
         _changesAfterRevision ??= new(SeededComparer.Instance);
 
+        if (revision is int refused && _refusedRevisions is not null && _refusedRevisions.Contains(refused))
+        {
+            return LeaveRefused(signature);
+        }
+
         if (revision is not int closed || !_changesAfterRevision.TryGetValue(closed, out summary))
         {
-            if (revision is int && _changesAfterRevision.Count >= Document.Reader.Guard.Bound(PdfLimit.SignatureClassifications))
-            {
-                summary = default;
-                LeaveUnclassified(signature);
-            }
-            else
-            {
-                summary = SignatureChangeSummary.Of(Document.ClassifyChangesWithin(signature));
+            // A classification the content rules' bound stops before a stream is decoded is not judged: a change it could
+            // not tell from a recompression would be read as one (#740).
+            var budget = ContentBudget;
+            budget.Refused = false;
+            var classified = Document.ClassifyChangesWithin(signature, budget);
 
-                if (revision is int key)
-                {
-                    _changesAfterRevision[key] = summary;
-                }
+            if (budget.Refused && revision is int stopped)
+            {
+                (_refusedRevisions ??= new(SeededComparer.Instance)).Add(stopped);
+                return LeaveRefused(signature);
+            }
+
+            summary = SignatureChangeSummary.Of(classified);
+
+            if (revision is int key)
+            {
+                _changesAfterRevision[key] = summary;
             }
         }
 
@@ -169,26 +211,127 @@ internal sealed class ValidationContext
     }
 
     /// <summary>
-    /// Reports, at the first signature that closes a revision past <see cref="PdfReaderLimits.MaxSignatureClassifications"/>,
-    /// that the change rules judge none of those signatures.
+    /// Chooses, once a validation, the signed revisions the change rules classify the changes after: of those whose
+    /// classification compares two revisions, the oldest first, as many as
+    /// <see cref="PdfReaderLimits.MaxSignatureClassifications"/> lets them; a revision one of whose signatures a classification
+    /// a call kept serves costs nothing, and is summarized from it. Reports, at the first signature in the listing's order
+    /// that closes a revision left out, that the change rules judge none of those.
     /// </summary>
-    private void LeaveUnclassified(PdfSignatureInfo signature)
+    private void PlanClassifications()
     {
-        if (_classificationsSpent)
+        if (_classifiedRevisions is not null)
         {
             return;
         }
 
-        _classificationsSpent = true;
-        var count = _changesAfterRevision!.Count;
-        Document.Reader.Guard.Reach(
-            PdfLimit.SignatureClassifications,
-            diagnostics: null,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"The validation classified the changes after {count} signed {(count == 1 ? "revision" : "revisions")}; the signatures closing the others, from this one on, were not judged by the change rules."),
-            Math.Max(signature.Position, 0));
+        var compared = new List<int>();
+        var seen = new HashSet<int>(SeededComparer.Instance);
+        _changesAfterRevision ??= new(SeededComparer.Instance);
+
+        foreach (var signature in Signatures)
+        {
+            if (signature.Revision is not int revision || signature.Coverage == PdfSignatureCoverage.Undecidable)
+            {
+                continue;
+            }
+
+            if (!Document.ClassificationComparesWithin(signature))
+            {
+                // Served from a classification a call kept, or decided without comparing: what serves one signature of the
+                // revision serves them all.
+                if (!_changesAfterRevision.ContainsKey(revision) && Document.ClassificationKept(signature))
+                {
+                    _changesAfterRevision[revision] = SignatureChangeSummary.Of(Document.ClassifyChangesWithin(signature));
+                }
+            }
+            else if (seen.Add(revision))
+            {
+                compared.Add(revision);
+            }
+        }
+
+        compared.Sort();
+        _classifiedRevisions = new HashSet<int>(SeededComparer.Instance);
+        var classified = 0;
+
+        foreach (var revision in compared)
+        {
+            if (_changesAfterRevision.ContainsKey(revision))
+            {
+                continue;
+            }
+
+            if (classified == Document.Reader.Guard.Bound(PdfLimit.SignatureClassifications))
+            {
+                break;
+            }
+
+            _classifiedRevisions.Add(revision);
+            classified++;
+        }
+
+        var unjudged = 0;
+        PdfSignatureInfo? first = null;
+
+        foreach (var signature in Signatures)
+        {
+            if (IsLeftOut(signature))
+            {
+                first ??= signature;
+                unjudged++;
+            }
+        }
+
+        _shortfall = (classified, unjudged, first);
+
+        if (first is not null)
+        {
+            Document.Reader.Guard.Reach(
+                PdfLimit.SignatureClassifications,
+                diagnostics: null,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The validation classifies the changes after {classified} signed {(classified == 1 ? "revision" : "revisions")}, the oldest it must compare; the change rules do not judge {CountText.Of(unjudged, "signature", "signatures")} closing later ones, from this one on in the field tree's order."),
+                Math.Max(first.Position, 0));
+        }
     }
+
+    /// <summary>Tells whether the change rules leave <paramref name="signature"/> out, its revision past the bound.</summary>
+    private bool IsLeftOut(PdfSignatureInfo signature) =>
+        signature.Revision is int revision && signature.Coverage != PdfSignatureCoverage.Undecidable &&
+        !_classifiedRevisions!.Contains(revision) && !_changesAfterRevision!.ContainsKey(revision) &&
+        Document.ClassificationComparesWithin(signature);
+
+    /// <summary>
+    /// Leaves <paramref name="signature"/> unjudged, its classification stopped by the content rules' bound, and reports the
+    /// bound once a validation, at the first such signature, where the stream rules did not report it already.
+    /// </summary>
+    private SignatureChangeSummary LeaveRefused(PdfSignatureInfo signature)
+    {
+        _changesAfter![signature] = default;
+        _firstRefused ??= signature;
+        _refused++;
+        var budget = ContentBudget;
+
+        if (!budget.Reported)
+        {
+            budget.Reported = true;
+            budget.Guard.Reach(
+                PdfLimit.ContentCheck,
+                diagnostics: null,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The validation's content rules read and decoded {CountText.Bytes(budget.Weighed)} of the document's streams; the change rules did not decode a stream the revisions after a signature rewrite, and judged none of the signatures whose changes they would tell."),
+                Math.Max(signature.Position, 0));
+        }
+
+        return default;
+    }
+
+    /// <summary>
+    /// Gets the signatures the change rules' classifications left unjudged for the content rules' bound, and the first of them.
+    /// </summary>
+    public (int Count, PdfSignatureInfo? First) ContentShortfall => (_refused, _firstRefused);
 
     /// <summary>
     /// Lists, of the streams the reader read for the document, those it found a length the file did not confirm of, or data

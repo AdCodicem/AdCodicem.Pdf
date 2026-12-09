@@ -448,7 +448,8 @@
               "signature.unsigned-placeholder",
               "signature.permissions-malformed",
               "signature.forbidden-change",
-              "signature.unexplained-change"
+              "signature.unexplained-change",
+              "signature.checked-in-part"
             ]
           },
           "uniqueItems": true

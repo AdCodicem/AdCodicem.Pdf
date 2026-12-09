@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: slice 8's debt — classification cost, guard and content budget ([#734], [#740], [#741])
+
+- **[#734]**: when the search for what refers to an added object misses, a second limited search starts from the newest
+  catalog and each page's resources and contents, each number resolved once, before the whole-revision walk.
+  `ClassificationBenchmarks`: `shadow-replace-font` 1.34 → 0.67 ms.
+- **[#741]**: `MaxSignatureClassifications` counts only classifications that compare two revisions — not the newest, an
+  encrypted document, an unreliable history, nor one a call kept, which serves every signature of its revision —, and
+  spends itself on the oldest revisions first. `signature.checked-in-part` (Information, a content rule: the maintainer's
+  choice of 2026-12-09) gives the count of signatures left.
+- **[#740]**: `ContentBudget` shares `MaxContentCheckLength` between the stream rules and the classifications; a
+  rewritten pair is weighed before it is decoded, its verdict kept by where and how much each view read, where neither
+  `/Filter` nor `/DecodeParms` refers to anything and no end is hidden; a classification the bound stops is not judged,
+  never read as a change.
+- **Review**: three rounds. Round 1's major: the second search walked a dictionary many pages share once per page.
+  Round 2's: a kept verdict reused for another revision's view where an indirect `/Filter` read otherwise. Round 3 found
+  no blocker nor major; its minors — a verdict keyed on what each view read — fixed in the pull request.
+- **Mutation**: 21 mutants; 16 killed, 6 by tests written for them — a verdict read at another length, or with an end one view hides, among them; 5 equivalent, checked by a second agent.
+
 ## 2026-12-09 — M04 slice 8: the signature rules ([#703])
 
 - The eight rules of the `signature` family join the structural profile, each documented in its XML docs and in
@@ -4161,7 +4179,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
 [#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736
 [#746]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/746
-
 [#744]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/744
 [#749]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/749
 [#750]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/750
+[#734]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/734

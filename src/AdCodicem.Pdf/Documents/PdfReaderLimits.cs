@@ -477,8 +477,12 @@ public sealed record PdfReaderLimits
     /// once it is spent, the streams left are not checked, which the validator says as information
     /// (<c>stream.checked-in-part</c>), naming the first of them. A stream begun within the bound is checked whole, under
     /// <see cref="MaxDecodedStreamLength"/>, so that what a validation decodes stays within this bound and a few times that one: the filters before the last share one, the last keeps its own, and data whose end a guard hides is decoded again to tell where it ends.
+    /// The change rules spend what is left (#740): telling a stream a later revision rewrites under the same filters from a
+    /// recompression decodes both definitions, weighed before and counted after, the verdict kept for the classifications that
+    /// compare them again; one the bound stops is not judged, and <c>signature.checked-in-part</c> says how many.
     /// Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitContentCheck"/>, once a validation, where the data
-    /// of the first stream left unchecked starts; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
+    /// of the first stream left unchecked starts, or, where the change rules reach it first, at the first signature whose
+    /// classification it stops; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
     /// there (ADR 57).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
@@ -500,11 +504,14 @@ public sealed record PdfReaderLimits
     /// <see cref="int.MaxValue"/> it bounds nothing.
     /// </summary>
     /// <remarks>
-    /// The change rules (<c>signature.forbidden-change</c> and <c>signature.unexplained-change</c>) classify, in the order
-    /// the signatures are listed, the changes after each revision a signature closes, once a revision whatever the signatures
-    /// that close it. Once the bound is spent, the signatures closing a revision not yet classified are not judged: the
-    /// rules say nothing of them. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitSignatureClassification"/>,
-    /// once a validation, at the first such signature's dictionary, or at the file's start where its position is unknown; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
+    /// The change rules (<c>signature.forbidden-change</c> and <c>signature.unexplained-change</c>) classify the changes
+    /// after each revision a signature closes, once a revision whatever the signatures that close it, the oldest first: the
+    /// changes after it hold every later change, though not the locks a later signature sets, which are judged only for the
+    /// revisions classified. Only a classification that compares two revisions is weighed — not one of
+    /// the newest revision, of an encrypted document or of an unreliable history, nor one a call kept. The signatures closing
+    /// the revisions past the bound are not judged: the rules say nothing of them, and <c>signature.checked-in-part</c> gives
+    /// their count. Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitSignatureClassification"/>,
+    /// once a validation, at the first such signature in the field tree's order, or at the file's start where its position is unknown; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the
     /// validation throws there. A call to <see cref="PdfDocument.ClassifyChanges"/> is one classification, which the caller
     /// asks for: this bound does not weigh it.
     /// </remarks>

@@ -131,7 +131,8 @@ public class ValidatorTests
             PdfValidationRuleIds.SignatureUnsignedPlaceholder,
             PdfValidationRuleIds.SignaturePermissionsMalformed,
             PdfValidationRuleIds.SignatureForbiddenChange,
-            PdfValidationRuleIds.SignatureUnexplainedChange);
+            PdfValidationRuleIds.SignatureUnexplainedChange,
+            PdfValidationRuleIds.SignatureCheckedInPart);
         ValidationProfile.Structural.ToString().Should().Be("structural 1");
     }
 

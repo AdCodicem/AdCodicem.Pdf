@@ -65,8 +65,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   revision's changes classified once a validation and summarized, never kept on the document —, the two change rules
   being content rules; `PdfReaderLimits.MaxSignatureClassifications` (100, `limit.signature-classification`) bounds the
   revisions a validation classifies, as the maintainer decided on 2026-12-09. Every signed corpus entry declares its
-  signature findings, by construction in `build_corpus.py` and pyHanko's verdicts for the remote ones. Its debt is [#740]
-  and [#741].
+  signature findings, by construction in `build_corpus.py` and pyHanko's verdicts for the remote ones. Its debt,
+  [#740] and [#741], is paid with [#734] in the debt pull request that follows it: the search for what refers to an
+  added object widens to the newest catalog and pages before any whole-revision walk; `MaxSignatureClassifications`
+  weighs only classifications that compare two revisions, the oldest first, and `signature.checked-in-part` (the
+  maintainer's choice of 2026-12-09) says what the change rules left; their decodings share `MaxContentCheckLength`
+  with the stream rules, a verdict kept for the classifications that compare the same data again.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices

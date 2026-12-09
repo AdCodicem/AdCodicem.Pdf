@@ -35,11 +35,13 @@ internal sealed class StreamDataCheck
 {
     private readonly PdfDocument _document;
     private readonly ObjectGraph _graph;
+    private readonly ContentBudget _budget;
 
-    private StreamDataCheck(PdfDocument document, ObjectGraph graph, int room)
+    private StreamDataCheck(PdfDocument document, ObjectGraph graph, int room, ContentBudget budget)
     {
         _document = document;
         _graph = graph;
+        _budget = budget;
         Lost = new(room);
         Malformed = new(room);
         CheckedInPart = new(room);
@@ -55,19 +57,23 @@ internal sealed class StreamDataCheck
     public ProbeFindings CheckedInPart { get; }
 
     /// <summary>Gets how many bytes the checks read and decoded, which <see cref="PdfReaderLimits.MaxContentCheckLength"/> bounds.</summary>
-    internal long Weighed { get; private set; }
+    internal long Weighed => _budget.Weighed;
 
     /// <summary>
     /// Checks the data of the streams <paramref name="graph"/> walked, writing of each kind of finding the first
     /// <paramref name="room"/> and counting the rest.
     /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="graph">The walk of its object graph, whose streams are checked.</param>
+    /// <param name="room">How many findings of each kind are written.</param>
+    /// <param name="budget">What the content rules may read and decode across the document, which the change rules spend after.</param>
     /// <exception cref="PdfLimitExceededException">
     /// A decoding, or the check's bound, reached one of the document's guards, and the document was opened with
     /// <see cref="PdfReaderOptions.ThrowOnLimit"/>.
     /// </exception>
-    public static StreamDataCheck Run(PdfDocument document, ObjectGraph graph, int room)
+    public static StreamDataCheck Run(PdfDocument document, ObjectGraph graph, int room, ContentBudget budget)
     {
-        var check = new StreamDataCheck(document, graph, room);
+        var check = new StreamDataCheck(document, graph, room, budget);
         check.CheckAll();
         return check;
     }
@@ -139,7 +145,7 @@ internal sealed class StreamDataCheck
     {
         var diagnostics = new PdfDiagnostics { Capacity = int.MaxValue };
         var decoded = PdfFilterPipeline.Check(stream, diagnostics, out var leftEncoded, out var cutByGuard);
-        Weighed += Math.Min(stream.Data.Length, stream.Data.LimitGuard.Bound(PdfLimit.StreamLength)) + decoded;
+        _budget.Spend(Math.Min(stream.Data.Length, stream.Data.LimitGuard.Bound(PdfLimit.StreamLength)) + decoded);
 
         PdfDiagnostic? lost = null;
         PdfDiagnostic? malformed = null;
@@ -190,6 +196,7 @@ internal sealed class StreamDataCheck
     private void LeaveRest(PdfLimitGuard guard, PdfObjectId id, PdfStream stream, int left)
     {
         var position = Math.Max(stream.Data.Position, 0);
+        _budget.Reported = true;
         guard.Reach(
             PdfLimit.ContentCheck,
             diagnostics: null,
