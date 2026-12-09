@@ -55,20 +55,34 @@ internal sealed class SignatureCheckedInPartRule : IValidationRule
         {
             reasons.Add(string.Create(
                 CultureInfo.InvariantCulture,
-                $"{CountText.Of(unjudged, "signature", "signatures")} closing revisions past the {classified} oldest it compared, as many as PdfReaderLimits.MaxSignatureClassifications lets it"));
+                $"{CountText.Of(unjudged, "signature", "signatures")} closing revisions past the {classified} oldest they compared, as many as PdfReaderLimits.MaxSignatureClassifications lets them"));
         }
 
         if (refused > 0)
         {
             reasons.Add(string.Create(
                 CultureInfo.InvariantCulture,
-                $"{CountText.Of(refused, "signature", "signatures")} whose changes it would have told by decoding past PdfReaderLimits.MaxContentCheckLength"));
+                $"{CountText.Of(refused, "signature", "signatures")} whose changes they would have told by decoding past PdfReaderLimits.MaxContentCheckLength"));
         }
 
         context.Report(
             this,
-            SignatureFindings.LocationOf(first ?? firstRefused!),
+            SignatureFindings.LocationOf(FirstListed(context.Signatures, first, firstRefused)),
             $"The change rules did not judge {string.Join(", nor ", reasons)}.",
             "Raise PdfReaderLimits.MaxSignatureClassifications or PdfReaderLimits.MaxContentCheckLength to judge them.");
+    }
+
+    /// <summary>Gives whichever of <paramref name="one"/> and <paramref name="other"/> the listing gives first.</summary>
+    private static PdfSignatureInfo FirstListed(IReadOnlyList<PdfSignatureInfo> signatures, PdfSignatureInfo? one, PdfSignatureInfo? other)
+    {
+        foreach (var signature in signatures)
+        {
+            if (ReferenceEquals(signature, one) || ReferenceEquals(signature, other))
+            {
+                return signature;
+            }
+        }
+
+        return (one ?? other)!;
     }
 }

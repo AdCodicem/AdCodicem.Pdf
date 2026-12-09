@@ -79,10 +79,14 @@ internal static class PdfObjectComparer
         // Same filters, other bytes: equal decoded data is the same content recompressed. A decoding that reports anything —
         // a fault, a guard's cut — cannot vouch for what it decoded. Within a validation, two streams another classification
         // compared take its verdict, and none is decoded once the content rules' bound is spent: the comparison is then
-        // refused, and the classification that asked is not judged (#740).
+        // refused, and the classification that asked is not judged (#740). A verdict is kept by where the two data lie only
+        // when neither dictionary refers to anything: a /Filter, /DecodeParms or /Length written apart may read otherwise in
+        // another revision's view, the same bytes then meaning other data.
+        var keyed = budget is not null && !RefersToAnything(older.Dictionary) && !RefersToAnything(newer.Dictionary);
+
         if (budget is not null)
         {
-            if (budget.TryGetVerdict(older.Data.Position, newer.Data.Position, out var kept))
+            if (keyed && budget.TryGetVerdict(older.Data.Position, newer.Data.Position, out var kept))
             {
                 return kept;
             }
@@ -111,8 +115,47 @@ internal static class PdfObjectComparer
         }
 
         var verdict = reports.Count == 0 && olderData.Span.SequenceEqual(newerData.Span) ? PdfObjectComparison.RewrittenUnchanged : PdfObjectComparison.Different;
-        budget?.KeepVerdict(older.Data.Position, newer.Data.Position, verdict);
+        if (keyed)
+        {
+            budget!.KeepVerdict(older.Data.Position, newer.Data.Position, verdict);
+        }
+
         return verdict;
+    }
+
+    /// <summary>
+    /// Tells whether <paramref name="dictionary"/> holds a reference at any depth of its direct values, which the parser
+    /// nests no deeper than <see cref="Documents.PdfReaderLimits.MaxNestingDepth"/>.
+    /// </summary>
+    private static bool RefersToAnything(PdfDictionary dictionary)
+    {
+        var pending = new Stack<PdfObject>();
+        pending.Push(dictionary);
+
+        while (pending.TryPop(out var value))
+        {
+            switch (value)
+            {
+                case PdfReference:
+                    return true;
+                case PdfDictionary entries:
+                    foreach (var (_, entry) in entries)
+                    {
+                        pending.Push(entry);
+                    }
+
+                    break;
+                case PdfArray items:
+                    foreach (var item in items)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

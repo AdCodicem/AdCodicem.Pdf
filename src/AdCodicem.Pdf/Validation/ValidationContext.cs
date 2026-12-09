@@ -321,7 +321,7 @@ internal sealed class ValidationContext
                 diagnostics: null,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The validation's content rules read and decoded {CountText.Bytes(budget.Weighed)} of the document's streams; the change rules did not decode a stream the revisions after a signature rewrite, and judged none of the signatures whose changes it would tell."),
+                    $"The validation's content rules read and decoded {CountText.Bytes(budget.Weighed)} of the document's streams; the change rules did not decode a stream the revisions after a signature rewrite, and judged none of the signatures whose changes they would tell."),
                 Math.Max(signature.Position, 0));
         }
 

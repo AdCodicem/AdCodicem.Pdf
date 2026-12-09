@@ -481,7 +481,8 @@ public sealed record PdfReaderLimits
     /// recompression decodes both definitions, weighed before and counted after, the verdict kept for the classifications that
     /// compare them again; one the bound stops is not judged, and <c>signature.checked-in-part</c> says how many.
     /// Reaching it reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitContentCheck"/>, once a validation, where the data
-    /// of the first stream left unchecked starts; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
+    /// of the first stream left unchecked starts, or, where the change rules reach it first, at the first signature they leave
+    /// unjudged; with <see cref="PdfReaderOptions.ThrowOnLimit"/> the validation throws
     /// there (ADR 57).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
