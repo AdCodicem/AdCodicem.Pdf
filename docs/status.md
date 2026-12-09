@@ -40,7 +40,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   its signatures section left for slices 8 and 9. Its figures, a short job in a sandbox on 2026-12-09: enumerating
   EU DSS's 50 revisions adds 0.12 ms and 25 KB to opening it (0.46 ms, 135 KB); opening its revision 0 takes 0.02 ms and
   14 KB; opening the United States Code's revision 0 takes 4.1 ms and 1.1 MB, as opening the whole file does (3.8 ms), its
-  index being revision 0's; comparing its two revisions 8.0 ms and 2.5 MB. The budgets and a green `Remote corpus` run are
+  index being revision 0's; comparing its two revisions 8.0 ms and 2.5 MB. The signatures half is done, in its pull request
+  ([#705]): the fourth benchmark opens the document, lists its signatures and classifies the changes after each — EU
+  DSS's 25 take 318 ms and 73 MB, the United States Code's one 16 ms and 1.4 MB (ShortRun, 2026-12-09, a sandbox) —;
+  `concepts/revisions-and-signatures.md` says what a signature covers, how its permissions are read and what the library
+  does not claim, `guides/revisions.md` lists signatures, and `corpus.md` shows a signed, derived entry. The budgets and a green `Remote corpus` run are
   what closes the slice. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
   `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
   the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
