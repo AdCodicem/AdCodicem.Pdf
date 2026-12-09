@@ -612,9 +612,14 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   them, so that a key written twice there, of which the parser keeps one value and the lexer would follow the other, gives
   no location ([#717]); an `endobj` or the file's end met past the value, which close the object for the parser, end them as their `>>` would. A header that is not the object's, a key that is no name, a `/Contents` named twice or
   that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
-  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
-  gap ([#713]): a signature dictionary a later revision redefines is lexed where the newest index places it — the listing
-  opens no revision on its own index, which would cost that index for each revision a range ends in.
+  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. A
+  signature dictionary a later revision wrote again is lexed where the revision its range ends with placed it
+  (`RevisionDefinitions`): that revision's own sections, then each older one's, newest first, every signature that needs it
+  asked for first, then each section read at most once a listing, only their rows kept — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
+  read at its section as the chain read it and decoded as far as the guards let it —, the newest definition kept where
+  none is found. A dictionary written direct is placed through the object that holds it. Known gaps: a
+  signature dictionary a later revision moved into an object stream is still read there, and malformed ([#744]); one a
+  later revision points back at bytes before the signed revision's end is lexed there, and no lookup is made.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
   of the few signatures `/Perms` names twice —, an indirect one resolved, nothing
@@ -632,7 +637,7 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   `/Include` name that is no string, a transform's parameters that are no dictionary, a certification with no DocMDP
   transform — is read as the most restrictive; a null `P` is an absent one. Nothing is verified: a legacy object digest's method is
   recorded as a name. `SignaturePermissionTests` holds it; not fuzzed.
-- `SignatureTests`, `SignaturePermissionTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
+- `SignatureTests`, `SignaturePermissionTests`, `RevisionDefinitionTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
   `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
 
 ### Change classification
@@ -1361,6 +1366,7 @@ before it writes code.
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
 [#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
+[#744]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/744
 [#713]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/713
 [#716]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/716
 [#723]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/723
