@@ -608,11 +608,12 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   gap: a signature dictionary a later revision redefines is lexed where the newest index places it.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once, an indirect one resolved, nothing
-  recursed into. One reader serves a listing and reads what the file shares once — an indirect `/Reference` array with the
+  recursed into. One reader serves a listing and reads what the file shares once — an indirect `/Reference` array, an indirect entry of one with the
   lock its `/FieldMDP` declares, an indirect lock, an indirect `/Fields` array, an indirect name —, keeps each name's text
   once and tells an element from those before it by that string's identity, so that what a listing does stays linear in
-  the file's bytes however its objects are shared. The union of two locks, and whether they disagree, are computed on a
-  caller's first read, in time linear in their names, never by the listing. A value that cannot be read — a `P` out of
+  the file's bytes however its objects are shared. The union of two locks, and whether they disagree, are computed once
+  a pair of locks; what the unions of a listing read in all is bounded by `MaxObjectLength`, a name each unit, reported
+  under `limit.object` past it, the locks left taken as locking all fields. A value that cannot be read — a `P` out of
   range or of another type, an action that is no `/All`, `/Include` or `/Exclude`, a `/Fields` that is no array, an
   `/Include` name that is no string, a transform's parameters that are no dictionary, a certification with no DocMDP
   transform — is read as the most restrictive; a null `P` is an absent one. Nothing is verified: a legacy object digest's method is

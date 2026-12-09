@@ -343,20 +343,20 @@ public sealed class SignaturePermissionTests
     }
 
     [Theory]
-    [InlineData(3, false)]
-    [InlineData(4, true)]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
     public void What_the_unions_of_a_listing_read_is_bounded_by_what_one_object_may_hold(int signatures, bool reached)
     {
-        // Each signature unites a lock of its own, 300 names, with a transform all share, 300 others: 600 names a union,
-        // against a bound of 2,000 that every object of the file keeps within.
-        static string Names(string prefix) => string.Join(' ', Enumerable.Range(0, 300).Select(index => $"({prefix}{index})"));
+        // Each signature unites a lock of its own, 200 names, with a transform all share, 200 others: 400 names a union,
+        // five unions reaching a bound of 2,000 that every object of the file keeps within.
+        static string Names(string prefix) => string.Join(' ', Enumerable.Range(0, 200).Select(index => $"({prefix}{index})"));
         var fields = string.Join(' ', Enumerable.Range(20, signatures).Select(number => $"{number} 0 R"));
         var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
             .WithObject(12, $"<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [{Names("b")}] >> >>");
 
         for (var i = 0; i < signatures; i++)
         {
-            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {40 + i} 0 R /Lock << /Action /Include /Fields [{Names($"{i}")}] /P 3 >> >>")
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {40 + i} 0 R /Lock << /P 3 /Action /Include /Fields [{Names($"{i}_")}] >> >>")
                 .WithObject(40 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [12 0 R] >>");
         }
 
@@ -372,7 +372,7 @@ public sealed class SignaturePermissionTests
         }
         else
         {
-            last.FieldLock!.Fields.Should().HaveCount(600);
+            last.FieldLock!.Fields.Should().HaveCount(400);
             document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
         }
     }
