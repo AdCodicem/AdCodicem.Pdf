@@ -66,6 +66,7 @@ internal sealed class ChangeClassifier
     private readonly HashSet<int> _defined;
     private readonly List<int> _redefined;
     private HashSet<int>? _referencedByLater;
+    private HashSet<int>? _referencedFromStructures;
     private HashSet<int>? _reachableNow;
     private HashSet<int>? _reachableBefore;
     private HashSet<int>? _pageContentBefore;
@@ -803,11 +804,33 @@ internal sealed class ChangeClassifier
         {
             // From the trailer and from every object of the signed revision a later one redefined that a structure still
             // reaches, as pyHanko finds orphans: an untouched object of the signed revision refers to no number it did not
-            // define, and a redefined one nothing reaches refers to nothing shown. The newest catalog and each page's
-            // resources and contents, which the structure walk reached without giving them a role, are roots too, read one
-            // level down where they are written apart: a redefined font, form or resource dictionary they name, or the
-            // catalog's /Names or /Outlines, is then searched without walking the whole revision (#734).
+            // define, and a redefined one nothing reaches refers to nothing shown.
             var roots = new List<PdfObject> { _newer.Trailer };
+
+            foreach (var redefined in _redefined)
+            {
+                if (_newerRoles.RoleOf(redefined).Kind != ChangeRoleKind.None)
+                {
+                    monitor.Check();
+                    roots.Add(_newer.GetObject(redefined));
+                }
+            }
+
+            _referencedByLater = Reach(roots, _defined, ref monitor);
+        }
+
+        if (_referencedByLater.Contains(number))
+        {
+            return true;
+        }
+
+        if (_referencedFromStructures is null)
+        {
+            // Then from what the structure walk reached without giving it a role — the newest catalog, each page's resources
+            // and contents, read one level down where they are written apart —, so that a redefined font, form or resource
+            // dictionary they name, or the catalog's /Names or /Outlines, is searched without walking the whole revision
+            // (#734).
+            var roots = new List<PdfObject>();
 
             if (_newerRoles.Catalog is { } catalog)
             {
@@ -825,20 +848,10 @@ internal sealed class ChangeClassifier
                 }
             }
 
-            foreach (var redefined in _redefined)
-            {
-                if (_newerRoles.RoleOf(redefined).Kind != ChangeRoleKind.None)
-                {
-                    monitor.Check();
-                    roots.Add(_newer.GetObject(redefined));
-                }
-            }
-
-            _referencedByLater = Reach(roots, _defined, ref monitor);
+            _referencedFromStructures = Reach(roots, _defined, ref monitor);
         }
 
-
-        if (_referencedByLater.Contains(number))
+        if (_referencedFromStructures.Contains(number))
         {
             return true;
         }
