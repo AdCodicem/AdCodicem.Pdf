@@ -10,11 +10,13 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// <para>
 /// A byte range leaves out the signature's <c>/Contents</c> by offset, which only a dictionary written in the file's own bytes
 /// has: one in an object stream, compressed with others, or written direct where no key leads to it from an object of the
-/// file is reported (ISO 32000-2, 12.8.1: the signature dictionary shall be an indirect object written in the file).
+/// file is reported (ISO 32000-2, 12.8.1: the signature dictionary shall be an indirect object written in the file). The
+/// newest definition is judged, which every reader takes: one a later revision moved into an object stream is reported though
+/// the coverage is decided where the signed revision wrote it (#744).
 /// </para>
 /// <para>
-/// The document reads as written; no byte range can cover what the signature means to, and its coverage is malformed: a
-/// warning (ADR 45).
+/// The document reads as written; no byte range can cover what the signature means to, and a reader of the newest definition
+/// takes its coverage as malformed: a warning (ADR 45).
 /// </para>
 /// </remarks>
 internal sealed class SignatureDictionaryInObjectStreamRule : IValidationRule
@@ -30,7 +32,7 @@ internal sealed class SignatureDictionaryInObjectStreamRule : IValidationRule
     {
         foreach (var signature in context.Signatures)
         {
-            var where = signature.Defect switch
+            var where = signature.PlaceDefect switch
             {
                 SignatureCoverageDefect.InObjectStream => "lies in an object stream",
                 SignatureCoverageDefect.WrittenApart => "is written where no key of the file leads to it",

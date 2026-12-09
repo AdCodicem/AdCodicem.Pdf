@@ -243,9 +243,6 @@ allows, is refused under a certification that allows no change.
 - **A change is classified, not rendered**, and an encrypted document's changes are not classified at all: see
   [the attacks it reports](#attacks-it-reports-and-the-ones-only-a-rendering-sees) and
   [when nothing is classified](#when-nothing-is-classified).
-- **A signature dictionary a later revision moves into an object stream** is still read there, where no byte range can
-  exclude its `/Contents`, so its coverage reads *malformed*; one a later revision rewrites in the file's own bytes is
-  placed where its signed revision wrote it ([#744](https://github.com/AdCodicem/AdCodicem.Pdf/issues/744)).
 - **A finding is about the file, not the signer.** The `signature.*` rules of the structural profile
   ([Validation rules](../reference/validation-rules.md#signatures)) report what the byte ranges, the permissions and the
   later changes show, as the sections above describe them; none says that a signature is valid, and the refusal of a save

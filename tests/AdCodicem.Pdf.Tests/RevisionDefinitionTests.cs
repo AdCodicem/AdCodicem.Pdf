@@ -81,6 +81,88 @@ public sealed class RevisionDefinitionTests
     }
 
     [Fact]
+    public void A_signature_a_later_revision_moves_into_an_object_stream_is_placed_in_the_revision_it_signed()
+    {
+        // Revision 1 writes the signature dictionary again, unchanged, in object stream 20, indexed by stream 21 (#744).
+        var signed = SignedFiles.WholeFile();
+        var text = Encoding.Latin1.GetString(signed);
+        var prev = StartXRef(text);
+        var member = "5 0 " + BodyOf(signed) + "\n";
+        var holder = text.Length;
+        text += $"20 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length {member.Length} >>\nstream\n{member}endstream\nendobj\n";
+        var at = text.Length;
+        var rows = Row(2, 20, 0) + Row(1, holder, 0) + Row(1, at, 0);
+        text += $"21 0 obj\n<< /Type /XRef /Size 22 /W [1 4 1] /Index [5 1 20 2] /Root 1 0 R /Prev {prev} /Length {rows.Length} >>\n"
+            + $"stream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n";
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text));
+        var signature = document.GetSignatures().Should().ContainSingle().Subject;
+
+        (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 0, ContentsOf(signed)));
+    }
+
+    [Theory]
+    [InlineData("", 6, 8, 0)]
+    [InlineData("junk before the header\n", 20, 21, 0)]
+    [InlineData("", 6, 8, 1)]
+    public void A_signature_a_later_revision_moves_into_an_object_stream_is_placed_where_that_stream_is_written(string junk, int holder, int index, int early)
+    {
+        // Object stream 6 has no 7 after it, the index 8; junk before the header shifts every offset the file gives (#744). A
+        // row one byte early, on the signed revision's last end-of-line, still names a stream written past it.
+        var (file, signed) = MovedIntoObjectStream(junk, holder, index, early);
+        using var document = PdfDocument.Open(file);
+        var signature = document.GetSignatures().Should().ContainSingle().Subject;
+
+        (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 0, signed));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_signature_whose_newest_row_points_a_few_bytes_before_its_header_is_placed_in_the_revision_it_signed(int early)
+    {
+        // The newest row of object 5 points back into the signed revision's last line: on its end-of-line, the reader reads the
+        // object there; on its %%EOF, it moves the offset. Either way the definition lies past the signed revision (#749).
+        var signed = SignedFiles.WholeFile();
+        var text = Encoding.Latin1.GetString(TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, BodyOf(signed))]));
+        var row = text.LastIndexOf("\n5 1\n", StringComparison.Ordinal) + 5;
+        var offset = long.Parse(text.AsSpan(row, 10), System.Globalization.CultureInfo.InvariantCulture);
+        var moved = text[..row] + (offset - early).ToString("D10", System.Globalization.CultureInfo.InvariantCulture) + text[(row + 10)..];
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(moved));
+        var signature = document.GetSignatures().Should().ContainSingle().Subject;
+
+        (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 0, ContentsOf(signed)));
+    }
+
+    [Fact]
+    public void A_signature_whose_newest_dictionary_cannot_be_lexed_is_placed_in_the_revision_it_signed()
+    {
+        // Revision 1 writes object 5 again with a key that is no name, which the parser passes over and the lexing of its bytes
+        // does not: no dictionary is lexed there, and the row's offset, past the signed revision, tells the definition a later one's.
+        var signed = SignedFiles.WholeFile();
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(signed, 1, [(5, "<< 1 " + BodyOf(signed)[3..])]);
+        using var document = PdfDocument.Open(updated);
+        var signature = document.GetSignatures().Should().ContainSingle().Subject;
+
+        (signature.Coverage, signature.Revision, signature.Contents).Should().Be((PdfSignatureCoverage.WholeRevision, 0, ContentsOf(signed)));
+    }
+
+    [Fact]
+    public void A_locked_signature_its_signed_revision_keeps_in_an_object_stream_reads_its_lock_and_stays_malformed()
+    {
+        // A second field reaches the dictionary already handed, and its lock is read without a place in the file to read the
+        // dictionary's bytes at.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R 6 0 R] >>")
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /FT /Sig /T (Second) /V 5 0 R /Lock << /Action /All >> >>")
+            .BuildWithXRefStream(1, compressedObjects: [5]);
+        using var document = PdfDocument.Open(SignedFiles.Cover(bytes, bytes.Length));
+        var signature = document.GetSignatures().Should().ContainSingle().Subject;
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        signature.Permissions.Lock.Should().NotBeNull();
+    }
+
+    [Fact]
     public void A_signed_revision_whose_table_breaks_off_keeps_the_rows_it_gave_before()
     {
         // The signed revision's table declares one row more than it writes: the rows it gave stand, as the chain keeps them.
@@ -203,6 +285,117 @@ public sealed class RevisionDefinitionTests
         using var document = PdfDocument.Open(updated);
 
         document.GetSignatures().Should().ContainSingle().Which.Contents.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void An_object_asked_for_twice_is_settled_once_and_one_never_asked_for_is_not_found()
+    {
+        var file = SignedFiles.WholeFile();
+        using var document = PdfDocument.Open(file);
+        var definitions = new RevisionDefinitions(document.Reader, Boundaries(file, new PdfXRefSection(XRefAt(file), PdfXRefSectionKind.Table)));
+
+        definitions.Want(new PdfObjectId(5, 0), 0);
+        definitions.Want(new PdfObjectId(5, 0), 0);
+        definitions.Want(new PdfObjectId(5, 1), 0);
+        definitions.Want(new PdfObjectId(5, 2), 0);
+        definitions.Resolve();
+
+        definitions.TryGet(new PdfObjectId(5, 0), 0, out var entry).Should().BeTrue();
+        entry.Offset.Should().Be(Encoding.Latin1.GetString(file).IndexOf("5 0 obj", StringComparison.Ordinal));
+        definitions.TryGet(new PdfObjectId(5, 2), 0, out _).Should().BeFalse();
+        definitions.TryGet(new PdfObjectId(5, 0), 1, out _).Should().BeFalse();
+        definitions.TryGet(new PdfObjectId(9, 0), 0, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_hybrid_tables_unreadable_stream_settles_what_the_table_leaves_out_not_found()
+    {
+        var file = SignedFiles.WholeFile();
+        using var document = PdfDocument.Open(file);
+        var definitions = new RevisionDefinitions(
+            document.Reader, Boundaries(file, new PdfXRefSection(XRefAt(file), PdfXRefSectionKind.HybridTable, StreamOffset: -1)));
+
+        definitions.Want(new PdfObjectId(5, 0), 0);
+        definitions.Want(new PdfObjectId(90, 0), 0);
+        definitions.Resolve();
+
+        definitions.TryGet(new PdfObjectId(5, 0), 0, out _).Should().BeTrue();
+        definitions.TryGet(new PdfObjectId(90, 0), 0, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Nothing_asked_for_reads_no_section()
+    {
+        var file = SignedFiles.WholeFile();
+        using var document = PdfDocument.Open(file);
+        var definitions = new RevisionDefinitions(document.Reader, Boundaries(file, new PdfXRefSection(-1, PdfXRefSectionKind.Table)));
+
+        definitions.Resolve();
+
+        definitions.TryGet(new PdfObjectId(5, 0), 0, out _).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("missing", "")]
+    [InlineData("table", "before the file")]
+    [InlineData("table", "past the file")]
+    [InlineData("stream", "before the file")]
+    [InlineData("stream", "past the file")]
+    [InlineData("stream", "trailer")]
+    [InlineData("stream", "1 x obj")]
+    [InlineData("stream", "1 0 objx")]
+    [InlineData("stream", "0 0 obj")]
+    [InlineData("stream", "2147483648 0 obj")]
+    [InlineData("stream", "1 -1 obj")]
+    [InlineData("stream", "1 65536 obj")]
+    [InlineData("stream", "1 0 obj")]
+    public void A_section_that_cannot_be_read_where_it_is_said_to_be_settles_nothing_found(string kind, string at)
+    {
+        // Text past the file's end, which the reader never reads, gives each section an offset to be read at.
+        var tail = "\n0 0 obj\n2147483648 0 obj\n1 x obj\n1 0 objx\n1 -1 obj\n1 65536 obj\n";
+        var file = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SignedFiles.WholeFile()) + tail);
+        var text = Encoding.Latin1.GetString(file);
+        var offset = at switch
+        {
+            "" => 0,
+            "before the file" => -1,
+            "past the file" => file.Length,
+            "trailer" => text.IndexOf("trailer", StringComparison.Ordinal),
+            "1 0 obj" => text.IndexOf("1 0 obj", StringComparison.Ordinal),
+            _ => text.IndexOf("\n" + at, StringComparison.Ordinal) + 1,
+        };
+        var section = kind switch
+        {
+            "missing" => new PdfXRefSection(offset, PdfXRefSectionKind.Missing),
+            "table" => new PdfXRefSection(offset, PdfXRefSectionKind.Table),
+            _ => new PdfXRefSection(offset, PdfXRefSectionKind.Stream),
+        };
+        using var document = PdfDocument.Open(file);
+        var definitions = new RevisionDefinitions(document.Reader, Boundaries(file, section));
+
+        definitions.Want(new PdfObjectId(5, 0), 0);
+        definitions.Resolve();
+
+        definitions.TryGet(new PdfObjectId(5, 0), 0, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_sink_that_keeps_only_rows_forgets_and_loses_nothing()
+    {
+        var sink = new OfferingSink();
+        var monitor = default(OperationMonitor);
+
+        sink.Undo();
+        RevisionDefinitions.ParseStream(Dictionary("/W [1 2 1] /Index [5 3]"), [1, 0, 17, 0], headerOffset: 0, sink, ref monitor).Should().BeTrue();
+
+        sink.Rows.Should().Equal(5);
+    }
+
+    [Fact]
+    public void Boundaries_with_no_sections_give_none()
+    {
+        new RevisionBoundaries([10], isReliable: true).SectionsOf(0).Should().BeEmpty();
+        new RevisionBoundaries([10], isReliable: true, sections: [[]]).SectionsOf(1).Should().BeEmpty();
     }
 
     [Fact]
@@ -409,23 +602,33 @@ public sealed class RevisionDefinitionTests
     }
 
     [Fact]
-    public void A_signed_revisions_stream_whose_header_a_comment_spreads_keeps_the_newest_definition()
+    public void A_signed_revisions_stream_whose_header_a_comment_spreads_still_places_the_signature()
     {
-        // The chain lexes the header past its comment; this does not, and the newest definition stays (#750).
+        // The header's comment runs past the first window: it is lexed again in a larger one, as the chain lexes it (#750).
         var file = Decoyed("stream whose header a comment spreads");
         using var document = PdfDocument.Open(file);
 
-        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, "newest"));
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, "signed"));
     }
 
     [Fact]
-    public void A_signed_revisions_stream_left_encoded_with_no_row_keeps_the_newest_definition()
+    public void A_signed_revisions_stream_whose_header_a_comment_spreads_places_the_signature_under_the_largest_guard()
     {
-        // The chain declares nothing lost and reads on to revision 0; this fails the section, and the newest stays (#750).
+        // The windows grow up to the largest array, which the guard and the bytes of a header past it overrun.
+        var file = Decoyed("stream whose header a comment spreads");
+        using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxTrailerLength = int.MaxValue } });
+
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, "signed"));
+    }
+
+    [Fact]
+    public void A_signed_revisions_stream_left_encoded_with_no_row_passes_the_signature_to_an_older_revision()
+    {
+        // A guard leaves the stream encoded, and it declares no row: the chain loses none and reads on to revision 0 (#750).
         var file = Decoyed("stream left encoded with no row");
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxFilterChainLength = 1 } });
 
-        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, "newest"));
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().Be(Where(file, "older"));
     }
 
     [Fact]
@@ -724,6 +927,27 @@ public sealed class RevisionDefinitionTests
         }
     }
 
+    /// <summary>
+    /// A signed file, <paramref name="junk"/> before its header, whose revision 1 writes the signature dictionary again,
+    /// unchanged, in object stream <paramref name="holder"/>, indexed by stream <paramref name="index"/>. Gives the file and
+    /// where the signed <c>/Contents</c> lies. The object stream's row points <paramref name="early"/> bytes before its header.
+    /// </summary>
+    private static (byte[] File, PdfFileRange Signed) MovedIntoObjectStream(string junk, int holder, int index, int early)
+    {
+        var unsigned = Encoding.Latin1.GetBytes(junk + Encoding.Latin1.GetString(SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).BuildClassic(1)));
+        var signed = SignedFiles.Cover(unsigned, unsigned.Length);
+        var text = Encoding.Latin1.GetString(signed);
+        var member = "5 0 " + BodyOf(signed) + "\n";
+        var stream = text.Length;
+        text += $"{holder} 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length {member.Length} >>\nstream\n{member}endstream\nendobj\n";
+        var at = text.Length;
+        var rows = Row(2, holder, 0) + Row(1, stream - junk.Length - early, 0) + Row(1, at - junk.Length, 0);
+        text += $"{index} 0 obj\n<< /Type /XRef /Size {index + 1} /W [1 4 1] /Index [5 1 {holder} 1 {index} 1] /Root 1 0 R /Prev {StartXRef(text)} /Length {rows.Length} >>\n"
+            + $"stream\n{rows}\nendstream\nendobj\nstartxref\n{at - junk.Length}\n%%EOF\n";
+        var start = text.IndexOf('<', text.IndexOf("/Contents", StringComparison.Ordinal));
+        return (Encoding.Latin1.GetBytes(text), new PdfFileRange(start, text.IndexOf('>', start) + 1 - start));
+    }
+
     /// <summary>The <c>startxref</c> offset of the newest revision of <paramref name="text"/>.</summary>
     private static long StartXRef(string text)
     {
@@ -851,6 +1075,21 @@ public sealed class RevisionDefinitionTests
         var start = text.IndexOf('<', text.IndexOf("/Contents", StringComparison.Ordinal));
         return new PdfFileRange(start, text.IndexOf('>', start) + 1 - start);
     }
+
+    /// <summary>A sink that takes the rows offered, and keeps the base's forgetting and losing.</summary>
+    private sealed class OfferingSink : RevisionDefinitions.RowSink
+    {
+        public List<int> Rows { get; } = [];
+
+        public override void Offer(int number, XRefEntry entry) => Rows.Add(number);
+    }
+
+    /// <summary>Boundaries of <paramref name="file"/>'s one revision, read from <paramref name="section"/> alone.</summary>
+    private static RevisionBoundaries Boundaries(byte[] file, PdfXRefSection section) =>
+        new([file.Length], isReliable: true, sections: [[section]]);
+
+    /// <summary>Where <paramref name="file"/>'s first <c>xref</c> keyword is.</summary>
+    private static long XRefAt(byte[] file) => Encoding.Latin1.GetString(file).IndexOf("\nxref", StringComparison.Ordinal) + 1;
 
     /// <summary>A sink that keeps the first row each number is given.</summary>
     private sealed class CollectingSink : RevisionDefinitions.RowSink

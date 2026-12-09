@@ -1081,7 +1081,8 @@ SIGNED_DOCUMENTS = (
 )
 
 # Where pyHanko's answer on a signature is a limit of the referee rather than a verdict, by file and field: what the
-# library answers instead — the level of what follows (`modificationLevel`), no revision closed (`closesNone`), no level
+# library answers instead — the coverage and revision it places the signature in where pyHanko reads a later definition
+# (`coverage`, `revision`), the level of what follows (`modificationLevel`), no revision closed (`closesNone`), no level
 # because its coverage leaves nothing to compare (`notAnalyzed`) — and why. record_signatures writes it as the
 # signature's disagreement.
 ANNOTATIONS_UNJUDGED = (
@@ -1103,8 +1104,11 @@ REFEREE_LIMITS = {
         {"closesNone": True, "notAnalyzed": True,
          "reason": COVERAGE_UNJUDGED.format(coverage="a placeholder, a /ByteRange of zeros")},
     (SIGNED_PREFIX + "pyhanko-contract-signature-in-object-stream.pdf", "Signature1"):
-        {"closesNone": True, "notAnalyzed": True,
-         "reason": COVERAGE_UNJUDGED.format(coverage="malformed, its dictionary lying in an object stream")},
+        {"revision": 1, "coverage": "ENTIRE_REVISION", "modificationLevel": "LTA_UPDATES",
+         "reason": "pyHanko's revision is the last that defines the signature's dictionary, an object stream no byte range can "
+                   "leave the /Contents out of; the library lexes the dictionary where the revision its range ends with "
+                   "placed it, which the range covers whole; the update that follows redefines it unchanged in an object "
+                   "stream, level LTA_UPDATES (#744)"},
     ("vendor/lu-legilux/antenna-house-legilux-memorial-pades-lta.pdf", "Signature1"):
         {"modificationLevel": "FORM_FILLING",
          "reason": "pyHanko calls the update that writes the security store as object 48 a clobbering, since 48 lies below "
