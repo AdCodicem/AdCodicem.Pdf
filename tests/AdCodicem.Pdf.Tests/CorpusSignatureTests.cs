@@ -58,11 +58,11 @@ public sealed class CorpusSignatureTests
             }
             else if (signature.ByteRange is null)
             {
-                // Legacy usage rights may write no range at all, which the milestone calls not applicable.
-                PdfSignatureCoverage[] allowed = signature.PermsKey == "UR"
-                    ? [PdfSignatureCoverage.NotApplicable, PdfSignatureCoverage.Placeholder, PdfSignatureCoverage.Malformed]
+                // The usage rights of PDF 1.5, /Perms /UR, need no byte range: none is not applicable (M04, the coverage table).
+                PdfSignatureCoverage[] uncovered = signature.PermsKey == "UR"
+                    ? [PdfSignatureCoverage.NotApplicable]
                     : [PdfSignatureCoverage.Placeholder, PdfSignatureCoverage.Malformed];
-                match!.Coverage.Should().BeOneOf(allowed, because);
+                match!.Coverage.Should().BeOneOf(uncovered, because);
             }
 
             // A range of integers pyHanko evaluates nothing of — a CMS it cannot parse — leaves no coverage to compare: the

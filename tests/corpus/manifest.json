@@ -16854,10 +16854,6 @@
         ],
         "refereeCheckSucceeds": false,
         "revisions": 6,
-        "revisionsDisagreement": {
-          "revisions": 5,
-          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
-        },
         "signaturesNotListed": "pyHanko cannot read the catalog: PdfReadError: Expected object ID (241 0) does not match actual (41 0)."
       }
     },

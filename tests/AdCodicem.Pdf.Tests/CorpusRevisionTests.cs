@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Tests;
@@ -105,5 +106,144 @@ public sealed class CorpusRevisionTests
                     break;
             }
         }
+    }
+
+    /// <summary>The committed 1000-page journal after an incremental update the test writes (M03): its history has two revisions.</summary>
+    private const string UpdatedJournal = "documents/stress/reportlab-journal-1000-pages.pdf";
+
+    public static TheoryData<string> LargeHistories =>
+    [
+        "remote/eu-dss/excel365-nowina-25-signatures-dss-vri.pdf",
+        "remote/govinfo/us-code-2023-title42.pdf",
+        UpdatedJournal,
+    ];
+
+    [Theory]
+    [MemberData(nameof(LargeHistories))]
+    public void Opening_a_revision_reads_only_its_own_index(string file)
+    {
+        // M04's laziness condition, on EU DSS's sheet of 50 revisions, the 9,302-page United States Code signed in an
+        // update, and the committed journal after an update of ours: enumerating reads a window past each revision's last
+        // section, and opening revision 0 reads nothing past its end and nothing but its header, its tail, its own index and its
+        // catalog.
+        PdfFileSource inner;
+
+        if (file == UpdatedJournal)
+        {
+            inner = PdfFileSource.FromMemory(Updated(Corpus.PathOf(file)));
+        }
+        else
+        {
+            Assert.SkipUnless(Corpus.Paths.Contains(file), $"{file} is a remote document this machine did not fetch");
+            inner = PdfFileSource.FromFile(Corpus.PathOf(file));
+        }
+
+        using var source = new RecordingSource(inner);
+        using var document = PdfDocument.Open(source, CorpusReadingTests.OptionsFor(Corpus.Get(file)), ownsSource: false);
+        var opened = source.BytesRead;
+        source.Reset();
+
+        var history = document.GetRevisions(cancellationToken: TestContext.Current.CancellationToken);
+
+        var enumerated = source.BytesRead;
+        history.IsReliable.Should().BeTrue();
+        history.Revisions.Should().HaveCountGreaterThan(1);
+
+        // Enumerating reads each revision's last section again for its trailer, in a window of 4 KB from the trailer keyword, and
+        // the window past the trailer where its %%EOF lies: nothing farther than a window past a revision's end, about 5 KB a
+        // revision on EU DSS's sheet.
+        var sections = new List<(long Start, long End)>();
+
+        foreach (var revision in history.Revisions)
+        {
+            var start = SectionsStart(revision);
+            sections.Add((start, (revision.End ?? start) + TrailerWindow));
+        }
+
+        BytesOutside(source.Reads, sections).Should().Be(0, $"enumerating the revisions of {file} reads their sections and what follows each alone");
+        enumerated.Should().BeLessThanOrEqualTo(
+            history.Revisions.Count * EnumerationBytesPerRevision,
+            $"enumerating the {history.Revisions.Count} revisions of {file} reads a few kilobytes for each");
+
+        var first = history.Revisions[0];
+        source.Reset();
+
+        using (var view = first.Open())
+        {
+            view.Catalog.Should().NotBeNull();
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"{file}: {history.Revisions.Count} revisions; opening the document read {opened} bytes, enumerating its history {enumerated} bytes, opening revision 0 {source.BytesRead} bytes up to {source.FurthestRead} of its {first.End} bytes.");
+
+        // The view's source is cut at the revision's end; what this holds is that nothing reads around the cut.
+        var end = first.End!.Value;
+        source.FurthestRead.Should().BeLessThanOrEqualTo(end, $"opening revision 0 of {file} reads no byte past its end");
+
+        // Besides the header's window, the tail's window and its own index — its sections, the first written to its end —,
+        // the view reads its catalog, one object window of the reader's, which starts a byte before the object's offset: nothing
+        // of the pages, nor of any later revision.
+        List<(long Start, long End)> index = [(0, IO.PdfFileReader.TailSearchLength), (end - IO.PdfFileReader.TailSearchLength, end), (SectionsStart(first), end)];
+        BytesOutside(source.Reads, index).Should().BeLessThanOrEqualTo(
+            IO.PdfFileReader.InitialObjectWindow + 1, $"opening revision 0 of {file} reads its header, its index and its catalog alone");
+    }
+
+    /// <summary>
+    /// What enumerating may read for a revision: its last section's trailer again, in a window of 4 KB, and the 1,031 bytes
+    /// past it where its <c>%%EOF</c> lies.
+    /// </summary>
+    private const long EnumerationBytesPerRevision = 8_192;
+
+    /// <summary>The window enumerating reads a trailer through, from its keyword: 4 KB, which may reach past the revision's end.</summary>
+    private const long TrailerWindow = 4_096;
+
+    /// <summary>Gives where the first-written of a revision's sections starts: a hybrid stream may precede its table.</summary>
+    private static long SectionsStart(PdfRevision revision) =>
+        revision.Sections.Min(section => Math.Min(section.Offset, section.StreamOffset ?? section.Offset));
+
+    /// <summary>Counts the bytes <paramref name="reads"/> read outside every range of <paramref name="allowed"/>.</summary>
+    private static long BytesOutside(IReadOnlyList<(long Start, long End)> reads, List<(long Start, long End)> allowed)
+    {
+        allowed.Sort();
+        var merged = new List<(long Start, long End)>();
+
+        foreach (var range in allowed)
+        {
+            if (merged.Count > 0 && range.Start <= merged[^1].End)
+            {
+                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, range.End));
+            }
+            else
+            {
+                merged.Add(range);
+            }
+        }
+
+        var outside = 0L;
+
+        foreach (var (start, end) in reads)
+        {
+            var inside = 0L;
+
+            foreach (var range in merged)
+            {
+                inside += Math.Max(0, Math.Min(end, range.End) - Math.Max(start, range.Start));
+            }
+
+            outside += end - start - inside;
+        }
+
+        return outside;
+    }
+
+    private static byte[] Updated(string path)
+    {
+        using var document = PdfDocument.Open(path);
+        var info = new PdfDictionary();
+        info.Set(PdfName.Get("Title"), new PdfString("Updated"u8.ToArray()));
+        document.SetInfo(info);
+        using var output = new MemoryStream();
+        document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+        return output.ToArray();
     }
 }
