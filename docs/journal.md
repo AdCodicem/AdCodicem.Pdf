@@ -28,6 +28,16 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   and permission) is accepted and documented — the verdict is already `ForbiddenChanges`, and only the caller's own edit
   reaches it. ADR 60's sentence on the guard is corrected as the maintainer approved on 2026-12-09, recorded in M04's decisions.
 
+## 2026-12-09 — A reentry test that hung the suite ([#746])
+
+- `ReentryTests.A_read_made_while_an_asynchronous_save_runs_on_another_thread_…` held the save's reporter on a pool
+  thread until the caller, also on the pool, read and released it. The caller's `Task.Run(WaitAny)` was queued from the
+  very thread the save then resumed on, into that thread's local queue: once the reporter held it, only a steal could run
+  the item, and a saturated pool steals nothing. Reproduced at 3 hangs in 640 concurrent runs; the CI's 45-minute timeouts
+  on #743 and #745 were this.
+- The caller now runs on a thread of its own, and both sides wait under a two-minute deadline: 0 hangs in 1,280. The
+  library already awaits with `ConfigureAwait(false)`; nothing in `src/` changes. No other test blocks a thread on a save.
+
 ## 2026-12-09 — M04: a rewritten signature placed in the revision it signed ([#713])
 
 - Batch A tried revision views and backed out: R×K. `RevisionDefinitions` looks an object number up in a revision's
@@ -4126,6 +4136,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
 [#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736
+[#746]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/746
+
 [#744]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/744
 [#749]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/749
 [#750]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/750
