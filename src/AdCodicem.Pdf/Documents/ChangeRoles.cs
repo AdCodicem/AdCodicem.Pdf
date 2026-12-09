@@ -56,8 +56,8 @@ internal sealed class ChangeRoles
     private static readonly PdfName PageResources = PdfName.Get("Resources");
     private static readonly PdfName ValidationIndex = PdfName.Get("VRI");
 
-    private readonly Dictionary<int, ChangeRole> _roles = [];
-    private readonly Dictionary<int, int> _fieldsByNumber = [];
+    private readonly Dictionary<int, ChangeRole> _roles = new(SeededComparer.Instance);
+    private readonly Dictionary<int, int> _fieldsByNumber = new(SeededComparer.Instance);
     private readonly List<ChangeField> _fields = [];
     private readonly Stack<Pending> _structures = new();
     private readonly Stack<Pending> _parts = new();

@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -28,7 +29,7 @@ internal sealed class ChangeRestrictions
     private static readonly PdfName Include = PdfName.Get("Include");
     private static readonly PdfName Exclude = PdfName.Get("Exclude");
 
-    private readonly List<(PdfName Action, HashSet<string> Fields, HashSet<int> Lengths)> _locks = [];
+    private readonly List<LockEntry> _locks = [];
 
     /// <summary>Gets the DocMDP permission in force, 1 to 3; null where the signed revision names no certification.</summary>
     public int? DocMdp { get; private set; }
@@ -45,8 +46,8 @@ internal sealed class ChangeRestrictions
 
         // A lock many fields name, or a signature dictionary many fields hold, is read once: a lock is a set of names, and
         // reading it again per field would cost the fields times the names.
-        var seenLocks = new HashSet<int>();
-        var seenSignatures = new HashSet<int>();
+        var seenLocks = new HashSet<int>(SeededComparer.Instance);
+        var seenSignatures = new HashSet<int>(SeededComparer.Instance);
 
         foreach (var field in signed.Fields)
         {
@@ -166,13 +167,13 @@ internal sealed class ChangeRestrictions
 
         if (action != Include && action != Exclude)
         {
-            _locks.Add((All, fields, []));
+            _locks.Add(new LockEntry(All, fields, new HashSet<int>(SeededComparer.Instance)));
             return;
         }
 
         if ((fieldLock as PdfDictionary).Get(Fields) is not PdfArray names)
         {
-            _locks.Add((All, fields, []));
+            _locks.Add(new LockEntry(All, fields, new HashSet<int>(SeededComparer.Instance)));
             return;
         }
 
@@ -180,20 +181,23 @@ internal sealed class ChangeRestrictions
         {
             if (name.AsText() is not { } text)
             {
-                _locks.Add((All, fields, []));
+                _locks.Add(new LockEntry(All, fields, new HashSet<int>(SeededComparer.Instance)));
                 return;
             }
 
             fields.Add(text);
         }
 
-        var lengths = new HashSet<int>();
+        var lengths = new HashSet<int>(SeededComparer.Instance);
 
         foreach (var field in fields)
         {
             lengths.Add(field.Length);
         }
 
-        _locks.Add((action, fields, lengths));
+        _locks.Add(new LockEntry(action, fields, lengths));
     }
+
+    /// <summary>A lock in force: its action, the names it gives, and the lengths of those names.</summary>
+    private readonly record struct LockEntry(PdfName Action, HashSet<string> Fields, HashSet<int> Lengths);
 }

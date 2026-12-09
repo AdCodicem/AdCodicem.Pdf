@@ -147,7 +147,7 @@ internal sealed class ChangeClassifier
     internal static PdfSignatureChanges Classify(
         PdfSignatureInfo signature, PdfDocument older, PdfDocument newer, PdfRevisionDiff diff, ref OperationMonitor monitor)
     {
-        var defined = new HashSet<int>();
+        var defined = new HashSet<int>(SeededComparer.Instance);
         var redefined = new List<int>();
 
         foreach (var id in diff.Added)
@@ -232,7 +232,7 @@ internal sealed class ChangeClassifier
 
         var changes = new PdfObjectChange[found.Count];
         var forbidden = false;
-        var names = new Dictionary<int, (string? Name, bool Locked)>();
+        var names = new Dictionary<int, (string? Name, bool Locked)>(SeededComparer.Instance);
         var bound = _newer.Reader.Guard.Bound(PdfLimit.Object);
 
         for (var i = 0; i < changes.Length; i++)
@@ -741,7 +741,7 @@ internal sealed class ChangeClassifier
 
     private static HashSet<int> NumbersOf(PdfArray items, out List<PdfObject> direct)
     {
-        var numbers = new HashSet<int>();
+        var numbers = new HashSet<int>(SeededComparer.Instance);
         direct = [];
 
         foreach (var item in items)
@@ -888,7 +888,7 @@ internal sealed class ChangeClassifier
     /// <summary>Gives the numbers reached from <paramref name="roots"/> as <see cref="Reach(PdfDocument, HashSet{int}?, ref OperationMonitor)"/> does.</summary>
     private static HashSet<int> Reach(IReadOnlyList<PdfObject> roots, HashSet<int>? through, ref OperationMonitor monitor, int skipped = -1)
     {
-        var reached = new HashSet<int>();
+        var reached = new HashSet<int>(SeededComparer.Instance);
 
         if (skipped > 0)
         {
