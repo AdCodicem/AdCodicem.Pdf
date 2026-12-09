@@ -88,6 +88,28 @@ An object rewritten identical, or recompressed to the same data, is in `Rewritte
 streams and cross-reference streams are never listed, their objects are. `diff.IsEmpty` is true for an update that
 changes nothing. The comparison reports its progress under `PdfProgressStage.Comparing` and takes a cancellation token.
 
+## See what changed after a signature
+
+```csharp
+var signature = document.GetSignatures()[0];
+var changes = document.ClassifyChanges(signature);
+
+Console.WriteLine(changes.Verdict); // Intact, AllowedChanges, ForbiddenChanges or NotAnalyzed
+
+foreach (var change in changes.Changes)
+{
+    // Each object a later revision added, defined again or freed, its class, and the permission it breaks, if any.
+    Console.WriteLine($"{change.Id} {change.Kind} {change.Class} {change.BrokenPermission} {change.FieldName}");
+}
+```
+
+`ForbiddenChanges` means a change breaks the certification's DocMDP permission or a field lock the signed revision
+declares; an approval signature that declares neither allows every change, and still lists each `Other` one. When the
+verdict is `NotAnalyzed`, `changes.NotAnalyzedReason` says why: an encrypted document, an unreliable history, an
+undecidable coverage, or a signature that closes no revision. The result is kept for the next call on the same signature;
+progress is reported under `PdfProgressStage.Comparing`, and a cancellation token is taken.
+[Revisions and signatures](../concepts/revisions-and-signatures.md) explains the classes and the permissions.
+
 ## When an end is unknown
 
 A revision whose `End` is null has no end the reader could find: a `revision.end-not-found` entry in the document's

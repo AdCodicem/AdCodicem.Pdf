@@ -621,16 +621,36 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   recursed into. One reader serves a listing and reads what the file shares once — an indirect `/Reference` array, an
   indirect entry of one (its transform and digest method, never its dictionary) and the lock its `/FieldMDP` declares, a signature's indirect `/Lock`, an indirect `/Fields` array, an indirect name —, keeps each name's text
   once and compares names by that string's identity, a text hashed once where it is written, so that reading stays linear in the
-  file's bytes however its objects are shared. The union of two locks, and whether they disagree, are computed once a
-  pair of locks, keeping no copy of a lock the union equals, nor the room a list grew into; what the unions of a listing read, and keep, is bounded by
-  `MaxObjectLength`, a name each unit, reported under `limit.object` past it, the pairs united from then on taken as
-  locking all fields. A value that cannot be read — a `P` out of
+  file's bytes however its objects are shared. The union of two locks, and whether they disagree, are computed once an
+  ordered pair of locks, keeping no copy of a lock the union equals, nor the room a list grew into; what the unions of a listing read, and keep, is bounded by
+  `MaxObjectLength` bytes, 8 a name — the reference a union keeps —, reported under `limit.object` past it, the pairs united from then on taken as
+  locking all fields. Every `/FieldMDP` transform a signature writes, and the `/Lock` of every field that reaches it,
+  enter those unions; a lock a union already holds — reached again through another field or a repeated entry — gives
+  it back unchanged, the pair known, nothing weighed twice, and two locks of one action over one shared `/Fields` unite
+  weighing nothing. A value that cannot be read — a `P` out of
   range or of another type, an action that is no `/All`, `/Include` or `/Exclude`, a `/Fields` that is no array, an
   `/Include` name that is no string, a transform's parameters that are no dictionary, a certification with no DocMDP
   transform — is read as the most restrictive; a null `P` is an absent one. Nothing is verified: a legacy object digest's method is
   recorded as a name. `SignaturePermissionTests` holds it; not fuzzed.
 - `SignatureTests`, `SignaturePermissionTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
   `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
+
+### Change classification
+
+What each change after a signature is given, and against which permissions, is in the XML documentation of
+`PdfDocument.ClassifyChanges`, `PdfChangeClass` and `ChangeClassifier`. It reads two revisions' views, as comparing them
+does, and walks their structures.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A field tree, a page tree or an appearance chain walked without end — a cycle, a widget that is its own parent, a tree 100,000 kids deep | `ChangeRoles` walks each view iteratively, over two explicit stacks, each object number entered once whatever reaches it again, so that the walk is bounded by the view's index; the token is checked once an object entered. Values written direct are nested no deeper than the parser allows (`MaxNestingDepth`) | `ChangeClassificationTests` | No |
+| An object no structure reaches, asked whether anything refers to it, read without end | `ChangeClassifier.Reach` walks from the trailer with an explicit stack and a visited set, each object read once, first through the objects the later revisions define alone, then the whole newest revision only when one remains unreached; the signed revision is walked whole only when an object no structure reached in it is put to a structure's use | `ChangeClassificationTests` | No |
+| A name or a lock that costs more than the file — fields sharing a long partial name, a name of a million periods, a lock many fields name | A field's qualified name is made once a field, and only within `MaxObjectLength` (`FieldNameLink.Weight`), left out past it; a lock is read once by the signatures' permissions on the signed revision's view (`SignaturePermissionReader`) and added once per instance the listing gives (`ChangeRestrictions.For`); a name is matched against a lock at the prefix lengths of the lock's own names alone (`ChangeRestrictions.Named`), as spans, so that it costs its length once a lock | `ChangeClassificationTests` | No |
+| Page content changed through a structure that also names it — the store, the metadata, an appearance, an entry the catalog reaches listed in the store | A redefined or freed object keeps a structure's class only where the signed revision's pages do not draw it (`IsPageContentBefore`, from each page's `/Contents` and each node's `/Resources`), and a store entry only where nothing but the store reaches it in the signed revision (`IsReachedOutsideTheStoreBefore`, the catalog entered once, without `/DSS`); each walk is made once, when first asked | `ChangeClassificationTests` | No |
+| An update that weakens what was signed — another certification named in `/Perms`, a lock or a signature dictionary rewritten — so that its changes are judged against permissions it chose | The permissions are those `GetSignatures` reads on the signed revision's view (`PdfSignatureInfo.Permissions`, `ChangeRestrictions.For`): its certification's level and its signatures' locks, what cannot be read taken as the most restrictive | `ChangeClassificationTests` | No |
+| A structure's legitimate path used to change what the signed revision showed — a page's font named by a field's appearance and redefined there, a content stream turned into an annotation | An object the signed revision defined keeps a structure's class only where the signed revision held it in the same structure, under the same holder and field; what lies below a structure's own object keeps its class only when added; the rest is `Other` | `ChangeClassificationTests` | No |
+| An entry given back, in a later section, to bytes the signed revision had freed | The classification counts as added every object the signed revision does not define, whatever bytes its entry points to (`RevisionComparer.Compare`'s `olderBytesAreOlder: false`) | `ChangeClassificationTests` | No |
+| Ciphertext classified as content | An encrypted document's changes are not classified (`PdfNotAnalyzedReason.Encrypted`) | `ChangeClassificationTests` | No |
 
 ## The validator
 

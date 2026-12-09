@@ -471,6 +471,12 @@ internal static class SignatureFinder
 
                 if (_values.TryGetValue(id, out var known) && known != Dictionary)
                 {
+                    // A field that reaches a dictionary handed at another still locks what its /Lock names (#725).
+                    if (known == Handed && inField && fieldLock is not null)
+                    {
+                        sink.TakeLock(id, fieldLock);
+                    }
+
                     return;
                 }
 

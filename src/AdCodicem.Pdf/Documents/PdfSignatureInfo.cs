@@ -125,6 +125,10 @@ public sealed class PdfSignatureInfo
     /// </summary>
     public PdfSignaturePermissions Permissions { get; }
 
+    /// <summary>A copy of this description with <paramref name="permissions"/> in place of its own.</summary>
+    internal PdfSignatureInfo WithPermissions(PdfSignaturePermissions permissions) =>
+        new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, ByteRangeCount, Contents, Coverage, Revision, permissions, Id);
+
     /// <summary>Gets the signature dictionary's identifier, or null when it is direct.</summary>
     internal PdfObjectId? Id { get; }
 }

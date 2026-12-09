@@ -1,0 +1,38 @@
+namespace AdCodicem.Pdf.Documents;
+
+/// <summary>
+/// The changes the revisions after a signature made, each with its class, and their verdict against the permissions in force
+/// (<see cref="PdfDocument.ClassifyChanges"/>).
+/// </summary>
+/// <remarks>
+/// The changes are those between the revision the signature closes and the newest, set against each other as
+/// <see cref="PdfRevisionHistory.Compare"/> sets them — object streams and cross-reference streams compared object by
+/// object, never listed —, with one difference: an object the signed revision does not define is added, even where its
+/// entry points to bytes before the signed revision's end. A verdict describes changes, never whether a signature is valid.
+/// </remarks>
+public sealed class PdfSignatureChanges
+{
+    internal PdfSignatureChanges(
+        PdfSignatureInfo signature, PdfChangeVerdict verdict, PdfNotAnalyzedReason? notAnalyzedReason, IReadOnlyList<PdfObjectChange> changes)
+    {
+        Signature = signature;
+        Verdict = verdict;
+        NotAnalyzedReason = notAnalyzedReason;
+        Changes = changes;
+    }
+
+    /// <summary>Gets the signature whose later changes these are.</summary>
+    public PdfSignatureInfo Signature { get; }
+
+    /// <summary>Gets what the changes amount to.</summary>
+    public PdfChangeVerdict Verdict { get; }
+
+    /// <summary>Gets why the changes were not classified; null unless <see cref="Verdict"/> is <see cref="PdfChangeVerdict.NotAnalyzed"/>.</summary>
+    public PdfNotAnalyzedReason? NotAnalyzedReason { get; }
+
+    /// <summary>
+    /// Gets the changes, by object number; empty where the verdict is <see cref="PdfChangeVerdict.NotAnalyzed"/>, and where
+    /// nothing came after the signature.
+    /// </summary>
+    public IReadOnlyList<PdfObjectChange> Changes { get; }
+}

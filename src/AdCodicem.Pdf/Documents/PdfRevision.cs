@@ -116,6 +116,13 @@ public sealed class PdfRevision
         return _document.OpenRevision(end, startXRef, monitor);
     }
 
+    /// <summary>
+    /// Opens the newest revision's view whatever its end: where no <c>%%EOF</c> ends it, the view reads the document's source
+    /// whole, the chain read from the same <c>startxref</c> the document was opened through (the change classification).
+    /// </summary>
+    internal PdfDocument OpenNewestUnder(IO.OperationMonitor monitor) =>
+        _document.OpenRevision(End ?? _document.Reader.Source.Length, StartXRef is null ? _newest : -1, monitor);
+
     /// <summary>Writes the revision's bytes — the document's first <see cref="End"/> bytes — to <paramref name="destination"/>, verbatim.</summary>
     /// <param name="destination">Where the bytes are written, from its current position.</param>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
