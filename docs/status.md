@@ -35,7 +35,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
   the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
   `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'
-  keyword matching [#710]. Slice 5 ([#699], with [#625]) is done, reviewed and mutated, in [#709]: `PdfDocument.GetSignatures` lists every signature dictionary (fields with `/FT` and `/V` inherited, `/Perms /DocMDP`, `/UR3`, `/UR`) with its byte range, its `/Contents` located by lexing the dictionary's own bytes, and its coverage placed against slice 2's history; the committed signed documents agree with pyHanko and `pdfsig`; its debt is [#713] to [#717] and [#723]. Slice 6 ([#700]) is under review on `claude/m04-permissions`, to open once [#709] merges. [#701] is done in its pull request: fourteen signed variants of the contract under `documents/signed/` — the signed
+  keyword matching [#710]. Slice 5 ([#699], with [#625]) is merged ([#709]): `PdfDocument.GetSignatures` lists every signature dictionary (fields with `/FT` and `/V` inherited, `/Perms /DocMDP`, `/UR3`, `/UR`) with its byte range, its `/Contents` located by lexing the dictionary's own bytes, and its coverage placed against slice 2's history; the committed signed documents agree with pyHanko and `pdfsig`; its debt is [#713] to [#717] and [#723]. Slice 6 ([#700]) is done and reviewed, in [#732]: `PdfSignatureInfo.Permissions` reads the certification's access permission, the field's `/Lock` and the `/FieldMDP` transform with their union, and the usage rights' parameters, taking what cannot be read as the most restrictive; one reader a listing reads what the file shares once, its unions bounded under `limit.object`; the committed documents agree with pyHanko's `docMdp` and `fieldMdp`; its debt is [#724] (M16), [#725], [#728] and [#729]. [#701] is done in its pull request: fourteen signed variants of the contract under `documents/signed/` — the signed
   twin, certifications followed by allowed and forbidden changes, the shadow, incremental saving, wrapping and forgery
   attacks, a signature dictionary in an object stream — rebuilt byte for byte by `build_corpus.py --signed` over a test
   PKI derived from a fixed seed, each with pyHanko's verdicts and its `derivedFrom`. [#708] and [#710] are done in their pull request: the seven remote verdicts recorded by a
@@ -1910,3 +1910,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#717]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/717
 [#723]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/723
 [#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
+[#724]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/724
+[#725]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/725
+[#728]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/728
+[#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
