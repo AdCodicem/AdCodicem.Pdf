@@ -611,7 +611,21 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   dictionary a later revision rewrote is lexed where the revision its range ends in places it ([#713]): that revision's
   view, opened under the listing's token, reads its sections alone, and only for such a rewrite — the newest definition
   lying past the covered bytes, the range's end weighed against the file's length first.
-- `SignatureTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
+- **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
+  a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
+  of the few signatures `/Perms` names twice —, an indirect one resolved, nothing
+  recursed into. One reader serves a listing and reads what the file shares once — an indirect `/Reference` array, an
+  indirect entry of one (its transform and digest method, never its dictionary) and the lock its `/FieldMDP` declares, a signature's indirect `/Lock`, an indirect `/Fields` array, an indirect name —, keeps each name's text
+  once and compares names by that string's identity, a text hashed once where it is written, so that reading stays linear in the
+  file's bytes however its objects are shared. The union of two locks, and whether they disagree, are computed once a
+  pair of locks, keeping no copy of a lock the union equals, nor the room a list grew into; what the unions of a listing read, and keep, is bounded by
+  `MaxObjectLength`, a name each unit, reported under `limit.object` past it, the pairs united from then on taken as
+  locking all fields. A value that cannot be read — a `P` out of
+  range or of another type, an action that is no `/All`, `/Include` or `/Exclude`, a `/Fields` that is no array, an
+  `/Include` name that is no string, a transform's parameters that are no dictionary, a certification with no DocMDP
+  transform — is read as the most restrictive; a null `P` is an absent one. Nothing is verified: a legacy object digest's method is
+  recorded as a name. `SignaturePermissionTests` holds it; not fuzzed.
+- `SignatureTests`, `SignaturePermissionTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
   `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
 
 ## The validator

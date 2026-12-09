@@ -7,6 +7,27 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04 slice 6: what each signature lets change after it ([#700])
+
+- `PdfSignatureInfo.Permissions` → `PdfSignaturePermissions` (`DocMdp`, `Lock`, `ReferenceLock`, `FieldLock` as their
+  union, `LockDisagrees`, `UsageRights`, `LegacyDigestMethod`), with `PdfFieldLock` and `PdfFieldLockAction`: the shape
+  the maintainer decided on 2026-12-08.
+- Readings: DocMDP `/P` is 2 when absent or null. A value that cannot be read is the most restrictive: 1 for an
+  access permission; All for a lock with an unknown action, a `/Fields` that is no array, an `/Include` name that is
+  no string, FieldMDP parameters or a `/Lock` that are no dictionary, or an encrypted `/Include`. Usage rights come
+  from a transform of their own kind first.
+- `SignaturePermissionReader` serves a whole listing and reads what the file shares once, by object id. It caches
+  indirect `/Reference` arrays and entries (kind and digest only), FieldMDP locks, locks, `/Fields` arrays and names.
+  Names are kept once and compared by identity; unions are memoized per pair and bounded listing-wide by
+  `MaxObjectLength` names under `limit.object`.
+- **Review**: eight rounds, the cap. Each round's blocker was a hand-made shape whose time or memory grew past the
+  file: a shared lock decoded per signature, a long shared name hashed per element, per-signature unions, reference
+  entries reparsed after eviction, reference dictionaries kept by the caches. The spec findings were a null `/P`,
+  usage rights read from any signature, and an encrypted inclusion read as locking nothing.
+- **Corpus**: `CorpusSignaturePermissionTests` holds the committed signed documents to pyHanko's `docMdp` and
+  `fieldMdp`.
+- **Debt**: [#724] (M16), [#725], [#728], [#729].
+
 ## 2026-12-09 — M04 slice 10, revisions half: budgets, laziness on remote documents, the site
 
 - **`RevisionBenchmarks`** (`MemoryDiagnoser`): open, open and enumerate, open revision 0, compare the last two — over EU
@@ -3958,3 +3979,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 
 [#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
 [#712]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/712
+[#724]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/724
+[#725]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/725
+[#728]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/728
+[#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
