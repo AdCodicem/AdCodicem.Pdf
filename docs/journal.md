@@ -7,6 +7,33 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04 slice 10, revisions half: budgets, laziness on remote documents, the site
+
+- **`RevisionBenchmarks`** (`MemoryDiagnoser`): open, open and enumerate, open revision 0, compare the last two — over EU
+  DSS's sheet of 50 revisions and the United States Code where `fetch_remote.py` fetched them (a `ParamsSource` leaves them out
+  otherwise, so the manual benchmarks workflow never fails on a missing file), and over the committed 1000-page journal after
+  an incremental update the setup writes. Classifying the changes after each signature joins as a fourth benchmark once
+  slice 7 lands.
+- **`CorpusRevisionTests.Opening_a_revision_reads_only_its_own_index`**: a recording source counts every range read.
+  Opening revision 0 reads nothing past its end, and outside its header window, its tail window and its own index (from its
+  first-written section, a hybrid stream included, to its end) at most one object window, its catalog; enumerating reads
+  nothing outside each revision's sections and a trailer window past its end, 8 KB a revision at most. It runs in the remote
+  suite's acceptance step, skipping a remote file not fetched; the journal always runs. A first bound, "no more than
+  opening the whole document", failed on the journal, whose update is smaller than the catalog's window: the ranges are
+  the condition, not the totals. The review then found the catalog allowance wide enough to pass EU DSS wherever its reads
+  fell, and enumeration checked by totals alone: both are now held by the ranges read; and corrected the page's figures
+  (the United States Code's revision 0 reads under a megabyte, enumeration a few kilobytes a revision) and its account
+  of what a comparison leaves out (an object the older revision lacks or frees, pointed back into its bytes).
+- **Site**: `concepts/revisions-and-signatures.md` (explanation; its signatures section marked for slices 8 and 9),
+  the guide linked to it, `introduction.md`, `docs/architecture.md` §3.1 (views and the comparison). The diagnostics
+  reference already listed the two `revision.*` codes.
+- Figures in `status.md`; the budgets themselves wait for the whole slice.
+- **The remote corpus run locally** for the first time since the revision history landed: one remote file, WordPerfect's
+  linearized NUREG report, failed the revision count. Every offset in it is one byte off, so the library rebuilds its
+  index and takes each trailer as a revision, as pyHanko does: 6, not the linearized pair's 5 the manifest recorded.
+  `build_corpus.py` now joins a linearized pair only where the newest `startxref` names a section, and the entry's
+  disagreement is removed — the one change among the 97 disagreements it recomputes.
+
 ## 2026-12-09 — M04 slice 5: signatures and their coverage ([#699], [#625])
 
 - `PdfDocument.GetSignatures(progress, token)` → `PdfSignatureInfo` (`FieldName`, `Kind`, `Filter`, `SubFilter`,

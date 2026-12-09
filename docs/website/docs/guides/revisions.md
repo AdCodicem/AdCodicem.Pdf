@@ -7,7 +7,8 @@ description: Tell how many times a document was saved, where each revision ends,
 
 This guide shows how to list the revisions of a document you received — the original file and each incremental update
 appended to it —, where each one ends, and what lies past the newest. It assumes you can open a document; if not, start
-with the [tutorial](../tutorials/first-steps.md).
+with the [tutorial](../tutorials/first-steps.md). [Revisions and signatures](../concepts/revisions-and-signatures.md)
+explains what a revision is and how the library finds where each one ends.
 
 ## List the revisions
 

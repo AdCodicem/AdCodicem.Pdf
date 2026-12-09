@@ -78,6 +78,7 @@ const sidebars = {
         'concepts/writing',
         'concepts/the-change-set',
         'concepts/pdf-versions',
+        'concepts/revisions-and-signatures',
       ],
     },
   ],
