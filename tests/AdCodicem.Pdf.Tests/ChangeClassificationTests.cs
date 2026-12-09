@@ -1276,6 +1276,36 @@ public sealed class ChangeClassificationTests
     }
 
     [Theory]
+    [InlineData("widget kid")]
+    [InlineData("shared appearance dictionary")]
+    public void A_locked_fields_appearance_is_followed_through_its_widgets_and_appearance_dictionaries(string shape)
+    {
+        // A, locked, draws stream 12 through a widget kid without /T, or through an /AP dictionary B, met first, names too.
+        var a = shape == "widget kid"
+            ? """
+                10: << /FT /Btn /T (A) /Kids [16 0 R] >>
+                16: << /Type /Annot /Subtype /Widget /Rect [10 70 20 80] /P 3 0 R /Parent 10 0 R /AS /Off /AP << /N << /Yes 12 0 R >> >> >>
+                """
+            : $"""
+                10: {Checkbox("A", 70).Replace("/AP << /N << /Yes 12 0 R >> >>", "/AP 17 0 R", StringComparison.Ordinal)}
+                17: << /N << /Yes 12 0 R >> >>
+                """;
+        var b = shape == "widget kid" ? Checkbox("B", 40) : Checkbox("B", 40).Replace("/AP << /N << /Yes 12 0 R >> >>", "/AP 17 0 R", StringComparison.Ordinal);
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(A)]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 11 0 R 10 0 R]")}
+                {a.Trim()}
+                11: {b}
+                12: {SignedHistory.Stream("0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 10 10]")}
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"12: {SignedHistory.Stream("0 0 1 rg 0 0 10 10 re f", "/Type /XObject /Subtype /Form /BBox [0 0 10 10]")}"));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 12 && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Theory]
     [InlineData("(Name)", false)]
     [InlineData("(Box33)", true)]
     public void A_part_many_fields_share_is_the_lock_of_a_locked_one_alone(string locked, bool forbidden)

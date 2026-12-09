@@ -14,9 +14,8 @@ namespace AdCodicem.Pdf.Documents;
 /// locks, <c>/Perms</c>, the document security store, <c>/Info</c> and the metadata stream —, never a page's contents or
 /// resources. Each object number is entered once, by the first structure that reaches it — every object an appearance or a
 /// part of one reaches it from is kept (<see cref="ContainersOf"/>), so that a part two fields share is known to both —; the
-/// structures themselves are
-/// walked before what their appearances, values and stores refer to at any depth, so that a resource no structure claims
-/// first cannot claim a page or a field.
+/// structures themselves are walked before what their appearances, values and stores refer to at any depth, so that a
+/// resource no structure claims first cannot claim a page or a field.
 /// </para>
 /// <para>
 /// The walk is iterative, over two stacks, so that a field tree as deep as the file allows costs no recursion; each object
@@ -101,8 +100,8 @@ internal sealed class ChangeRoles
 
     /// <summary>
     /// Gets the objects from which an appearance, or a part of one, reaches the object <paramref name="number"/> — a field or
-    /// an annotation for its <c>/AP</c>, an appearance stream for what it draws —, each time the walk met it: one entry a
-    /// reference, so that they are as many as the references the walk read.
+    /// an annotation for its <c>/AP</c>, an appearance dictionary for its states, an appearance stream or any part for what it
+    /// names —, each time the walk met it: one entry a reference, so that they are as many as the references the walk read.
     /// </summary>
     public IReadOnlyList<int> ContainersOf(int number) => _containers.TryGetValue(number, out var containers) ? containers : [];
 

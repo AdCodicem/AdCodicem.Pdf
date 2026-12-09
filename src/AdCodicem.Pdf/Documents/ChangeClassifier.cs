@@ -351,8 +351,12 @@ internal sealed class ChangeClassifier
                 fields.Add(number);
             }
 
-            foreach (var container in roles.ContainersOf(number))
+            var containers = roles.ContainersOf(number);
+
+            for (var i = 0; i < containers.Count; i++)
             {
+                var container = containers[i];
+
                 if (!below.TryGetValue(container, out var parts))
                 {
                     parts = [];
@@ -387,8 +391,10 @@ internal sealed class ChangeClassifier
                 continue;
             }
 
-            foreach (var part in parts)
+            for (var i = 0; i < parts.Count; i++)
             {
+                var part = parts[i];
+
                 if (marked.Add(part))
                 {
                     pending.Push(part);
