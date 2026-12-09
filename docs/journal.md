@@ -14,8 +14,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   under one long partial name made that name once each: a megabyte parent and 64 filled kids made 128 names of a
   megabyte; a 16 MB parent and 125,000 kids, terabytes.
 - `ChangeClassifier`'s `NameCheck` makes a name only where a lock that includes or excludes names is in force
-  (`ChangeRestrictions.NamesFields`), and the names one classification makes weigh no more than `MaxObjectLength` in
-  all. Past it, `limit.object` is reported once, naming the property, and each changed field matched from then on is
+  (`ChangeRestrictions.NamesFields`), and what the names one classification makes cost — their bytes and their links,
+  in both revisions, once for each lock — is no more than `MaxObjectLength`. Past it, `limit.object` is reported once, naming the property, and each changed field matched from then on is
   taken as locked: the bound fails closed, as the lock unions' does, and a valid file reaching it lifts it.
 - Tests: the bound under a lowered `MaxObjectLength` for an include lock, an exclude lock, a lock on every field and no
   lock; `HostileInputMemoryTests` holds the megabyte parent under an include lock within 96 MB allocated (66 measured).

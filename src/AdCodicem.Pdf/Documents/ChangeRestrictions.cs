@@ -71,6 +71,9 @@ internal sealed class ChangeRestrictions
     /// </summary>
     public bool NamesFields { get; private set; }
 
+    /// <summary>Gets the locks in force, each of which <see cref="Locks"/> may match a name against once.</summary>
+    public int LockCount => _locks.Count;
+
     /// <summary>Tells whether a lock in force forbids changing the field named <paramref name="name"/>.</summary>
     /// <remarks>
     /// A lock names fully qualified fields; it locks the field it names and the fields below it, and a field above one it

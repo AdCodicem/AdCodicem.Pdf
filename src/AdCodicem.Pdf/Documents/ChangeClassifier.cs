@@ -301,10 +301,9 @@ internal sealed class ChangeClassifier
 
     /// <summary>
     /// The name of field <paramref name="index"/> of <paramref name="roles"/>, and whether a lock in force names it: matched
-    /// once a field, in <paramref name="names"/>, and only within what one object may weigh — fields that share a long
-    /// partial name could otherwise make names far longer than the file. Past it, the name is left out, and only a lock on
-    /// every field, or one that excludes names, locks the field. The change keeps the field's link, which the fields of one
-    /// tree share, never the name made (#757); the name is made only for <paramref name="check"/>, within its budget (#768).
+    /// once a field, in <paramref name="names"/>, by <paramref name="check"/>, within its budget (#768). The change keeps the
+    /// field's link, which the fields of one tree share, never the name made (#757), and only within what one object may
+    /// weigh: fields that share a long partial name could otherwise make names far longer than the file.
     /// </summary>
     private (FieldNameLink? Name, bool Locked) NameOf(
         ChangeRoles roles, int index, Dictionary<int, (FieldNameLink? Name, bool Locked)> names, NameCheck check)
@@ -313,7 +312,7 @@ internal sealed class ChangeClassifier
         {
             var link = roles.Fields[index].Name;
             var kept = link is not null && link.Weight <= check.Bound ? link : null;
-            known = (kept, check.Locks(kept, _newer.Reader.Guard));
+            known = (kept, check.Locks(link, _newer.Reader.Guard));
             names.Add(index, known);
         }
 
@@ -1093,10 +1092,12 @@ internal sealed class ChangeClassifier
     }
 
     /// <summary>
-    /// The lock check of one classification: a field's name is made only where a lock in force names fields, and the names
-    /// it makes weigh, in all, no more than one object may (<see cref="PdfReaderLimits.MaxObjectLength"/>) — many changed
-    /// fields under one long partial name would otherwise make that name once each, a time no file bounds (#768). Past the
-    /// guard, it is reported once, and every field it would have named is taken as locked.
+    /// The lock check of one classification: a field's name is made only where a lock in force names fields, and what the
+    /// names it makes cost, in both revisions together, is no more than one object may weigh
+    /// (<see cref="PdfReaderLimits.MaxObjectLength"/>) — many changed fields under one long partial name, or one long chain
+    /// of fields, would otherwise make that name once each, a time no file bounds (#768). A name costs its bytes and its
+    /// links, once for each lock it may be matched against. Past the guard, it is reported once, and every field it would
+    /// have named is taken as locked.
     /// </summary>
     private sealed class NameCheck(ChangeRestrictions restrictions, int bound, long position)
     {
@@ -1114,7 +1115,11 @@ internal sealed class ChangeClassifier
                 return restrictions.Locks(null);
             }
 
-            if (name.Weight > _budget)
+            // Each lock reads the name once, and making it walks its links: a lock many signatures declare apart, or a chain
+            // of fields whose /T is no string, costs that much again.
+            var cost = (name.Weight + name.Links) * restrictions.LockCount;
+
+            if (cost > _budget)
             {
                 if (_budget >= 0)
                 {
@@ -1122,14 +1127,14 @@ internal sealed class ChangeClassifier
                     guard.Reach(
                         PdfLimit.Object,
                         null,
-                        string.Create(CultureInfo.InvariantCulture, $"The names of the changed fields a field lock is matched against weigh more in all than the {bound} bytes one object may take: every changed field from here on is taken as locked."),
+                        string.Create(CultureInfo.InvariantCulture, $"The names of the changed fields the field locks are matched against cost more in all, in bytes and links once for each lock, than the {bound} bytes one object may take: every changed field from here on is taken as locked."),
                         position);
                 }
 
                 return true;
             }
 
-            _budget -= name.Weight;
+            _budget -= cost;
             return restrictions.Locks(name.ToQualifiedName());
         }
     }

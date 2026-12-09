@@ -728,7 +728,7 @@ public sealed class ChangeClassificationTests
     }
 
     [Fact]
-    public void A_qualified_name_heavier_than_an_object_is_left_out_and_locked_only_by_a_lock_on_every_field()
+    public void A_qualified_name_heavier_than_an_object_is_left_out_of_the_changes()
     {
         // Each field of the chain shares the partial name 99: their qualified names would grow with the square of the chain.
         var chain = new StringBuilder();
@@ -799,6 +799,77 @@ public sealed class ChangeClassificationTests
                 _ => Kids,
             },
             Describe(changes));
+    }
+
+    [Fact]
+    public void The_links_of_a_chain_of_fields_without_a_string_name_count_against_the_names_a_lock_is_matched_against()
+    {
+        // A field named a, a chain of 2,000 fields whose /T is a number below it, and 16 kids filled at its end: each name
+        // weighs a few bytes, and making it walks the whole chain.
+        const int Chain = 2000;
+        const int Kids = 16;
+        var objects = new StringBuilder("100: << /T (a) /Kids [101 0 R] >>\n");
+        var filled = new StringBuilder();
+
+        for (var link = 1; link < Chain; link++)
+        {
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{100 + link}: << /T 0 /Parent {99 + link} 0 R /Kids [{101 + link} 0 R] >>\n");
+        }
+
+        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{5000 + index} 0 R"));
+        objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{100 + Chain}: << /T 0 /Parent {99 + Chain} 0 R /Kids [{kids}] >>\n");
+
+        for (var index = 0; index < Kids; index++)
+        {
+            var kid = $"<< /Parent {100 + Chain} 0 R /T (k{index}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{5000 + index}: {kid} >>\n");
+            filled.Append(System.Globalization.CultureInfo.InvariantCulture, $"{5000 + index}: {kid} /V (filled) >>\n");
+        }
+
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Elsewhere)]",
+            root: "50 0 R",
+            extraObjects: $"50: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 100 0 R]")}\n{objects}");
+        using var document = PdfDocument.Open(
+            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+
+        var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
+
+        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        changes.Changes.Should().HaveCount(Kids).And.Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_name_heavier_than_an_object_on_its_own_is_reported_and_its_field_taken_as_locked(bool throwOnLimit)
+    {
+        // Two partial names of 10 KB, each object within the lowered bound, the name they make past it.
+        var part = new string('n', 10 * 1024);
+        var kid = $"<< /Parent 99 0 R /T ({part}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+        var signed = SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Elsewhere)]", extraObjects: $"""
+            1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 99 0 R]")}
+            99: << /T ({part}) /Kids [100 0 R] >>
+            100: {kid} >>
+            """);
+        var bytes = SignedHistory.Update(signed, $"100: {kid} /V (x) >>");
+        using var document = PdfDocument.Open(
+            bytes, new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        var signature = document.GetSignatures(cancellationToken: Token).Single();
+
+        if (throwOnLimit)
+        {
+            FluentActions.Invoking(() => document.ClassifyChanges(signature, cancellationToken: Token))
+                .Should().Throw<PdfLimitExceededException>().Which.Message.Should().Contain("MaxObjectLength");
+            return;
+        }
+
+        var changes = document.ClassifyChanges(signature, cancellationToken: Token);
+
+        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        changes.Changes.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new { FieldName = (string?)null, BrokenPermission = (PdfSignaturePermissionKind?)PdfSignaturePermissionKind.FieldLock });
     }
 
     [Fact]

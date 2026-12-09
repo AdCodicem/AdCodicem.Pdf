@@ -267,7 +267,7 @@ public class HostileInputMemoryTests
     {
         // A parent field whose /T is a megabyte, 64 text kids under it filled after a signature whose lock names another
         // field. Matching each kid against the lock made its name, in both revisions: 128 names of a megabyte, decoded and
-        // joined again for each. The names a classification makes for the lock weigh no more than one object may, 16 MB;
+        // joined again for each. What the names a classification makes for the lock cost is no more than one object may weigh, 16 MB;
         // past it, reported, the kids are taken as locked (#768).
         const int Kids = 64;
         var longName = new string('n', 1024 * 1024);
