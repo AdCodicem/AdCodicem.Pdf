@@ -97,6 +97,24 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    /// Classifies as <see cref="ClassifyChanges"/> does, from inside an operation already begun — a validation's —, under its
+    /// token and without reporting progress of its own. A classification a call kept is served; one made here is not kept,
+    /// since a validation classifies every signed revision and the changes after each would stay with the document.
+    /// </summary>
+    internal PdfSignatureChanges ClassifyChangesWithin(PdfSignatureInfo signature)
+    {
+        if (_classifications is not null && _classifications.TryGetValue(signature, out var kept))
+        {
+            return kept;
+        }
+
+        var monitor = _reader.Monitor.WithoutProgress();
+        var classified = ChangeClassifier.Classify(this, ReadRevisions(), signature, ref monitor, out _);
+        _reader.Monitor.CountOn(monitor.Checks);
+        return classified;
+    }
+
+    /// <summary>
     /// Tells whether <paramref name="signatures"/>, a listing of this document's, holds <paramref name="signature"/>: the same
     /// instance, or, where a listing a guard cut is not kept and each call makes its own, the same dictionary closing the
     /// same revision.

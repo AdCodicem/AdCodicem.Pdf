@@ -40,6 +40,29 @@ public sealed class ChangeClassificationTests
             new { Id = new PdfObjectId(3, 0), Kind = PdfObjectChangeKind.Redefined, Class = PdfChangeClass.Unchanged, BrokenPermission = (PdfSignaturePermissionKind?)null });
     }
 
+    [Theory]
+    [InlineData("[4 0 R 6 0 R 50 0 R]", "[4 0 R 6 0 R]", "the signed revision's walk alone")]
+    [InlineData("[4 0 R 6 0 R]", "[4 0 R 6 0 R 50 0 R]", "the newest revision's walk alone")]
+    [InlineData("[4 0 R 6 0 R 50 0 R]", "[4 0 R 6 0 R 50 0 R 51 0 R]", "both walks")]
+    public void A_guard_the_structure_walks_reach_after_the_comparison_is_reported_in_the_documents_diagnostics(string before, string after, string which)
+    {
+        // Annotation 50 is untouched, so the comparison never reads it; the walk of a view whose page lists it does, and its
+        // nesting cut must outlive the view that met it.
+        var deep = new string('[', 40) + new string(']', 40);
+        var signed = SignedHistory.Signed(extraObjects: $"""
+            3: {SignedHistory.Page(before)}
+            50: << /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Deep {deep} >>
+            51: << /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>
+            """);
+        var bytes = SignedHistory.Update(signed, $"3: {SignedHistory.Page(after)}");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxNestingDepth = 16 } });
+        var signature = document.GetSignatures(cancellationToken: Token).Single();
+
+        document.ClassifyChanges(signature, cancellationToken: Token);
+
+        document.Diagnostics.Should().Contain(entry => entry.Code == "limit.nesting-depth", which);
+    }
+
     [Fact]
     public void An_empty_update_leaves_the_signature_intact()
     {

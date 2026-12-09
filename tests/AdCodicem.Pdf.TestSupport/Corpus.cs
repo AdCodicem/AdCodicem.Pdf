@@ -171,6 +171,9 @@ public sealed record CorpusReaderLimits
 
     /// <summary>How many bytes a validation's content rules may read and decode across the document.</summary>
     public int? MaxContentCheckLength { get; init; }
+
+    /// <summary>How many signed revisions a validation may classify the changes after.</summary>
+    public int? MaxSignatureClassifications { get; init; }
 }
 
 /// <summary>One entry of the corpus manifest.</summary>
