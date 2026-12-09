@@ -76,6 +76,7 @@ public sealed class SignaturePermissionTests
     [InlineData("/TransformParams null", 2)]
     [InlineData("/TransformParams 9 0 R", 1)]
     [InlineData("/TransformParams (x)", 1)]
+    [InlineData("/TransformParams 13 0 R", 2)]
     public void A_docmdp_transform_whose_parameters_are_no_dictionary_grants_the_least(string parameters, int expected)
     {
         Read($"/Reference [<< /TransformMethod /DocMDP {parameters} >>]", "/Perms << /DocMDP 5 0 R >>").DocMdp.Should().Be(expected);
@@ -162,6 +163,10 @@ public sealed class SignaturePermissionTests
     [InlineData("/Action /Exclude /Fields [(a) (b)]", "/Action /Include /Fields [(a)]", PdfFieldLockAction.Exclude, "b", true)]
     [InlineData("/Action /Include /Fields [(a) (b)]", "/Action /Include /Fields [(b) (a)]", PdfFieldLockAction.Include, "a,b", false)]
     [InlineData("/Action /All", "/Action /All", PdfFieldLockAction.All, "", false)]
+    [InlineData("/Action /Include /Fields [(a)]", "/Action /All", PdfFieldLockAction.All, "", true)]
+    [InlineData("/Action /Exclude /Fields [(a)]", "/Action /All", PdfFieldLockAction.All, "", true)]
+    [InlineData("/Action /Include /Fields [(c)]", "/Action /Exclude /Fields [(a)]", PdfFieldLockAction.Exclude, "a", true)]
+    [InlineData("/Action /Include /Fields [(a) (x)]", "/Action /Exclude /Fields [(a) (b) (c)]", PdfFieldLockAction.Exclude, "b,c", true)]
     public void Where_lock_and_reference_disagree_the_union_of_what_they_lock_applies(
         string fieldLock, string referenceLock, PdfFieldLockAction action, string fields, bool disagree)
     {
@@ -178,6 +183,7 @@ public sealed class SignaturePermissionTests
         Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /All >> >>]", field: "/Lock << /Action /All /P 2 >>")
             .FieldLock!.Permission.Should().Be(2);
         Read(string.Empty, field: "/Lock << /Action /All /P 3 >>").FieldLock!.Permission.Should().Be(3);
+        Read(string.Empty, field: "/Lock << /Action /All /P 3 >>").LockDisagrees.Should().BeFalse("a lock declared once disagrees with none");
     }
 
     [Fact]
@@ -396,6 +402,9 @@ public sealed class SignaturePermissionTests
 
         var common = Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Exclude /Fields [(a)] >> >>]", field: "/Lock << /Action /Exclude /Fields [(a) (b)] >>");
         common.FieldLock!.Fields.Should().BeSameAs(common.ReferenceLock!.Fields);
+
+        var shared = Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Exclude /Fields [(a) (b)] >> >>]", field: "/Lock << /Action /Exclude /Fields [(a)] >>");
+        shared.FieldLock!.Fields.Should().BeSameAs(shared.Lock!.Fields);
     }
 
     [Fact]
@@ -439,12 +448,13 @@ public sealed class SignaturePermissionTests
 
     /// <summary>
     /// A file of <paramref name="signatures"/> signatures, each uniting a lock of its own, 200 names, with a transform all
-    /// share, 200 others: 400 names a union.
+    /// share, 200 others: 400 names a union; then one signature for each of <paramref name="after"/>, uniting its field's
+    /// lock with its own transform's.
     /// </summary>
-    private static byte[] Unions(int signatures)
+    private static byte[] Unions(int signatures, params (string Lock, string Transform)[] after)
     {
         static string Names(string prefix) => string.Join(' ', Enumerable.Range(0, 200).Select(index => $"({prefix}{index})"));
-        var fields = string.Join(' ', Enumerable.Range(20, signatures).Select(number => $"{number} 0 R"));
+        var fields = string.Join(' ', Enumerable.Range(20, signatures + after.Length).Select(number => $"{number} 0 R"));
         var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
             .WithObject(12, $"<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [{Names("b")}] >> >>");
 
@@ -452,6 +462,13 @@ public sealed class SignaturePermissionTests
         {
             builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {40 + i} 0 R /Lock << /P 3 /Action /Include /Fields [{Names($"{i}_")}] >> >>")
                 .WithObject(40 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [12 0 R] >>");
+        }
+
+        for (var i = signatures; i < signatures + after.Length; i++)
+        {
+            var (fieldLock, transform) = after[i - signatures];
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {40 + i} 0 R /Lock << {fieldLock} >> >>")
+                .WithObject(40 + i, $"<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [<< /TransformMethod /FieldMDP /TransformParams << {transform} >> >>] >>");
         }
 
         return builder.BuildClassic(1);
@@ -469,6 +486,198 @@ public sealed class SignaturePermissionTests
     {
         Read("/Reference 11 0 R", "/Perms << /DocMDP 5 0 R >>", objects: (11, "[<< /TransformMethod /Other >> << /TransformMethod /DocMDP /TransformParams << /P 3 >> >>]"))
             .DocMdp.Should().Be(3);
+    }
+
+    [Fact]
+    public void A_certification_whose_reference_holds_no_docmdp_transform_grants_the_least()
+    {
+        Read("/Reference [<< /TransformMethod /Other >>]", "/Perms << /DocMDP 5 0 R >>").DocMdp.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("/DocMDP", "/DocMDP")]
+    [InlineData("/UR3", "/UR3")]
+    [InlineData("/UR", "/UR")]
+    public void Only_the_first_entry_of_a_transform_is_read(string method, string permsKey)
+    {
+        var permissions = Read(
+            $"/Reference [<< /TransformMethod {method} /TransformParams << /P 3 /First true >> >> << /TransformMethod {method} /TransformParams << /P 1 /Second true >> >>]",
+            $"/Perms << {permsKey} 5 0 R >>");
+
+        if (method == "/DocMDP")
+        {
+            permissions.DocMdp.Should().Be(3);
+        }
+        else
+        {
+            permissions.UsageRights!.ContainsKey(PdfName.Get("First")).Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public void A_reference_that_only_records_a_legacy_digest_is_kept()
+    {
+        Read("/Reference [<< /TransformMethod /Other /DigestMethod /MD5 >>]").LegacyDigestMethod.Should().Be("MD5");
+    }
+
+    [Fact]
+    public void An_indirect_fieldmdp_entry_carries_no_access_permission()
+    {
+        Read("/Reference [11 0 R]", objects: (11, "<< /TransformMethod /FieldMDP /TransformParams << /Action /All /P 1 >> >>"))
+            .ReferenceLock!.Permission.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_null_object_read_as_a_transforms_parameters_still_declares_no_lock()
+    {
+        var permissions = Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams 13 0 R >>]", field: "/Lock 13 0 R");
+
+        permissions.ReferenceLock!.Action.Should().Be(PdfFieldLockAction.All);
+        permissions.Lock.Should().BeNull();
+    }
+
+    [Fact]
+    public void Signatures_that_read_one_dictionary_as_a_lock_and_as_parameters_each_keep_the_permission_only_as_a_lock()
+    {
+        var builder = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(11, "<< /Action /All /P 2 >>");
+
+        for (var i = 0; i < 2; i++)
+        {
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {30 + i} 0 R /Lock 11 0 R >>")
+                .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [<< /TransformMethod /FieldMDP /TransformParams 11 0 R >>] >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
+
+        permissions.Should().HaveCount(2).And.AllSatisfy(item =>
+        {
+            item.Lock!.Permission.Should().Be(2);
+            item.ReferenceLock!.Permission.Should().BeNull();
+        });
+    }
+
+    [Fact]
+    public void The_unions_bound_is_reached_by_the_first_name_past_it()
+    {
+        // Five unions of 400 names read 2,000 names, one past a bound of 1,999.
+        using var document = PdfDocument.Open(Unions(5), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_999 } });
+
+        document.GetSignatures()[^1].Permissions.FieldLock!.Action.Should().Be(PdfFieldLockAction.All);
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public void Past_the_unions_bound_every_union_of_names_locks_all_and_is_reported_once()
+    {
+        // Six unions of 400 names pass a bound of 2,100 with 100 names left; then a union of no name, and one of a single name.
+        using var document = PdfDocument.Open(
+            Unions(6, ("/Action /All", "/Action /All"), ("/Action /Include /Fields [(z)]", "/Action /Include /Fields []")),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2_100 } });
+        var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
+
+        permissions[6].FieldLock!.Action.Should().Be(PdfFieldLockAction.All);
+        permissions[6].LockDisagrees.Should().BeFalse("two locks of all fields read no name, and are united past the bound");
+        permissions[7].FieldLock!.Action.Should().Be(PdfFieldLockAction.All, "past the bound a union of names locks every field");
+        permissions[7].LockDisagrees.Should().BeTrue();
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Theory]
+    [InlineData("entries")]
+    [InlineData("names")]
+    [InlineData("null locks")]
+    [InlineData("reference arrays")]
+    public void What_signatures_share_is_read_once_a_listing_whatever_the_reader_let_go(string shared)
+    {
+        // Object 14 lies in one object stream, the 195 fillers between its uses in the other: read again once the reader's
+        // cache let go of it, it would decode its stream again, past a guard of one pass, three times over.
+        static string Fillers(int from) => string.Join(' ', Enumerable.Range(0, 65).Select(index => $"{from + (2 * index)} 0 R"));
+        var members = new List<(int Number, string Body)>();
+        string catalog;
+
+        for (var index = 0; index < 195; index++)
+        {
+            members.Add((101 + (2 * index), shared is "names" or "reference arrays" ? $"(f{index})" : "1"));
+        }
+
+        switch (shared)
+        {
+            case "entries":
+                members.Add((14, "<< /TransformMethod /Other /DigestMethod /MD5 >>"));
+                members.Add((12, $"<< /FT /Sig /T (S) /V << /Type /Sig /Reference [14 0 R {Fillers(101)} 14 0 R {Fillers(231)} 14 0 R {Fillers(361)} 14 0 R] >> >>"));
+                catalog = "/AcroForm << /Fields [12 0 R] >>";
+                break;
+            case "names":
+                members.Add((14, "(a)"));
+                members.Add((12, $"<< /FT /Sig /T (S) /V << /Type /Sig >> /Lock << /Action /Exclude /Fields [14 0 R {Fillers(101)} 14 0 R {Fillers(231)} 14 0 R {Fillers(361)} 14 0 R] >> >>"));
+                catalog = "/AcroForm << /Fields [12 0 R] >>";
+                break;
+            case "reference arrays":
+                // A certification's entry is read again from its array; an approval's is not read at all.
+                members.Add((14, "[<< /TransformMethod /DocMDP /TransformParams << /P 2 >> >>]"));
+
+                for (var field = 0; field < 3; field++)
+                {
+                    members.Add((13 + (2 * field), $"<< /FT /Sig /T (f{field}) /V << /Type /Sig /Reference 14 0 R >> /Lock << /Action /Exclude /Fields [{Fillers(101 + (130 * field))}] >> >>"));
+                }
+
+                catalog = "/AcroForm << /Fields [13 0 R 15 0 R 17 0 R] >>";
+                break;
+            default:
+                members.Add((14, "null"));
+
+                for (var field = 0; field < 3; field++)
+                {
+                    members.Add((13 + (2 * field), $"<< /FT /Sig /T (f{field}) /V << /Type /Sig /Reference [{Fillers(101 + (130 * field))}] >> /Lock 14 0 R >>"));
+                }
+
+                catalog = "/AcroForm << /Fields [13 0 R 15 0 R 17 0 R] >>";
+                break;
+        }
+
+        using var document = PdfDocument.Open(
+            Interleaved(catalog, [.. members]),
+            new PdfReaderOptions { ObjectCacheCapacity = 0, Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } });
+
+        var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
+
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObjectStreamDecodes);
+        permissions.Should().NotBeEmpty();
+    }
+
+    /// <summary>
+    /// A file whose catalog, object 1, holds <paramref name="catalogEntries"/>, and whose <paramref name="members"/>, numbered
+    /// 3 to 999, lie in turn in two object streams of 17 MB each, which the reader cannot keep together — an odd number in
+    /// one, an even number in the other: a walk that read an object again once the reader let go of its stream would
+    /// decode that stream again.
+    /// </summary>
+    private static byte[] Interleaved(string catalogEntries, (int Number, string Body)[] members)
+    {
+        const int Decoded = 17 * 1024 * 1024;
+        var file = new HandWrittenFile(version: "1.5");
+        var catalog = file.Object(1, $"<< /Type /Catalog /Pages 2 0 R {catalogEntries} >>");
+        var tree = file.Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        var odd = members.Where(member => member.Number % 2 == 1).ToArray();
+        var even = members.Where(member => member.Number % 2 == 0).ToArray();
+        var oddAt = file.PaddedObjectStream(1001, odd, Decoded);
+        var evenAt = file.PaddedObjectStream(1002, even, Decoded);
+        file.CompressedCrossReferenceStream(
+            1003,
+            1004,
+            number => number switch
+            {
+                1 => (1, catalog, 0),
+                2 => (1, tree, 0),
+                1001 => (1, oddAt, 0),
+                1002 => (1, evenAt, 0),
+                _ when Array.FindIndex(odd, member => member.Number == number) is >= 0 and var at => (2, 1001, at),
+                _ when Array.FindIndex(even, member => member.Number == number) is >= 0 and var at => (2, 1002, at),
+                _ => (0, 0, 0),
+            },
+            "/Root 1 0 R");
+        return file.Bytes;
     }
 
     /// <summary>The permissions of a signature, object 5, whose dictionary holds <paramref name="entries"/>.</summary>
