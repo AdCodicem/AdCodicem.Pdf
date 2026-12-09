@@ -32,7 +32,4 @@ internal sealed class RevisionBoundaries(
 
     /// <summary>Gets revision <paramref name="index"/>'s sections, newest first, or none when they are not known.</summary>
     public IReadOnlyList<PdfXRefSection> SectionsOf(int index) => sections is not null && index < sections.Count ? sections[index] : [];
-
-    /// <summary>Gets a value indicating whether each revision's sections are known.</summary>
-    public bool KnowsSections => sections is not null;
 }

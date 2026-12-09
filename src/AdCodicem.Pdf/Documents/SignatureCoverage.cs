@@ -176,7 +176,6 @@ internal static class SignatureCoverage
         return (gaps, contentsGap);
     }
 
-    /// <summary>Places the end of the covered bytes against the revisions' ends.</summary>
     /// <summary>
     /// The revision a byte range of direct integers ends with, when it is well formed: the one <see cref="Decide"/> places it
     /// against, its gaps aside; null otherwise.
@@ -192,6 +191,7 @@ internal static class SignatureCoverage
         return revision;
     }
 
+    /// <summary>Places the end of the covered bytes against the revisions' ends.</summary>
     private static PdfSignatureCoverage Place(long covered, PdfFileSource source, RevisionBoundaries revisions, out int? revision)
     {
         revision = null;

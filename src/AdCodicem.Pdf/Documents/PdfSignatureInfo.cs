@@ -111,6 +111,10 @@ public sealed class PdfSignatureInfo
     internal PdfSignatureInfo WithPermissions(PdfSignaturePermissions permissions) =>
         new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, Contents, Coverage, Revision, permissions, Id);
 
+    /// <summary>A copy of this description with <paramref name="contents"/>, <paramref name="coverage"/> and <paramref name="revision"/> in place of its own.</summary>
+    internal PdfSignatureInfo WithCoverage(PdfFileRange? contents, PdfSignatureCoverage coverage, int? revision) =>
+        new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, contents, coverage, revision, Permissions, Id);
+
     /// <summary>Gets the signature dictionary's identifier, or null when it is direct.</summary>
     internal PdfObjectId? Id { get; }
 }

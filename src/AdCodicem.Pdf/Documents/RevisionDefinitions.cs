@@ -6,16 +6,26 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Finds where a revision placed an object: the entry the revision's own cross-reference sections give it, newest first,
-/// then the sections of each revision before it — what the revision's view would read, without opening one (#713).
+/// Finds where a revision placed objects: the entry the revision's own cross-reference sections give each, newest first,
+/// then the sections of each revision before it — the entry the revision's view would read, without opening one (#713).
 /// </summary>
 /// <remarks>
-/// One finder serves a listing: each section is read at most once, its rows kept while the listing lasts, so that a file
-/// read for many signatures costs its sections once. A classic table is lexed in a window growing eightfold up to
+/// <para>
+/// A listing asks first (<see cref="Want"/>), then <see cref="Resolve"/> reads the sections once, newest revision first,
+/// each at most once and only as far back as an object asked for is not settled: rows are read one by one and only those
+/// of an object asked for are kept, one entry each, so that what the search keeps is the objects asked for, whatever the
+/// sections hold. A classic table is lexed in a window growing eightfold up to
 /// <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a cross-reference stream is the object the reader's index places at
-/// the section's offset, decoded under the reader's guards, its rows as long as its data. A section that cannot be read so
-/// — a window the bound cuts, rows that break off, a stream a later revision rewrote — gives no row, and the search goes on
-/// to the older ones: the opening chain has reported what is wrong with it. Nothing here is reported.
+/// the section's offset, decoded under the reader's guards, its rows as long as its data; one window or one decoded stream
+/// is held at a time, and the token is checked once a section and once every 65,536 rows.
+/// </para>
+/// <para>
+/// As the reader does, a hybrid table's own row — in use or free — stands, its stream giving only the numbers the table
+/// leaves out. A section that cannot be read so — missing, a window the bound cuts, rows that break off, numbering the
+/// chain refuses, a stream the index does not place at its section — settles every object it might have defined as not
+/// found, as a free row or another generation does: the newest definition is then kept. The opening chain has reported
+/// what is wrong with such a section; nothing here is reported.
+/// </para>
 /// </remarks>
 /// <param name="reader">The reader of the file.</param>
 /// <param name="revisions">The revisions, with their sections.</param>
@@ -23,91 +33,91 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 {
     private static readonly PdfName IndexKey = PdfName.Get("Index");
 
-    /// <summary>The rows of each section read, by the section's offset; null for one that could not be read.</summary>
-    private readonly Dictionary<long, Dictionary<int, XRefEntry>?> _rows = new(SeededComparer.Instance);
+    /// <summary>The rows between two checks of the token as a section is read.</summary>
+    private const int RowsPerCheck = 64 * 1024;
 
-    /// <summary>
-    /// Finds the entry revision <paramref name="revision"/> gives <paramref name="id"/>: the one of its newest section, or of
-    /// an older revision's, that names its number. False when none does, when the newest that does frees it or gives it
-    /// another generation, and when the revision's sections are not known.
-    /// </summary>
-    public bool TryFind(PdfObjectId id, int revision, out XRefEntry entry)
+    /// <summary>The objects asked for, by number.</summary>
+    private readonly Dictionary<int, Lookup> _wanted = new(SeededComparer.Instance);
+
+    /// <summary>The newest revision an object was asked for in, −1 for none.</summary>
+    private int _newest = -1;
+
+    /// <summary>Asks where revision <paramref name="revision"/> placed <paramref name="id"/>, an object asked for once.</summary>
+    public void Want(PdfObjectId id, int revision)
     {
-        for (var i = revision; i >= 0; i--)
+        if (_wanted.TryAdd(id.Number, new Lookup(id.Generation, revision)))
         {
-            var sections = revisions.SectionsOf(i);
-
-            for (var s = 0; s < sections.Count; s++)
-            {
-                var section = sections[s];
-
-                if (!TryRowOf(section, id.Number, out entry))
-                {
-                    continue;
-                }
-
-                return entry.Kind == XRefEntryKind.Compressed
-                    || (entry.Kind == XRefEntryKind.Regular && entry.Generation == id.Generation);
-            }
+            _newest = Math.Max(_newest, revision);
         }
-
-        entry = default;
-        return false;
     }
 
     /// <summary>
-    /// The row <paramref name="section"/> gives <paramref name="number"/>: a hybrid table's own row in use first, its
-    /// stream's otherwise, which defines what the table hides from older readers.
+    /// Gives the entry the revision asked for gives <paramref name="id"/>, once <see cref="Resolve"/> ran: false where none
+    /// does, where the newest that does frees it or gives it another generation, and where a section that might have defined
+    /// it could not be read.
     /// </summary>
-    private bool TryRowOf(PdfXRefSection section, int number, out XRefEntry entry)
+    public bool TryGet(PdfObjectId id, out XRefEntry entry)
     {
         entry = default;
+
+        if (!_wanted.TryGetValue(id.Number, out var lookup) || lookup.State != LookupState.Found)
+        {
+            return false;
+        }
+
+        entry = lookup.Entry;
+        return true;
+    }
+
+    /// <summary>Reads the sections the objects asked for need, newest revision first, each once.</summary>
+    public void Resolve()
+    {
+        var pending = _wanted.Count;
+
+        for (var revision = _newest; revision >= 0 && pending > 0; revision--)
+        {
+            var sections = revisions.SectionsOf(revision);
+
+            for (var s = 0; s < sections.Count && pending > 0; s++)
+            {
+                reader.Monitor.Check();
+                pending -= ReadSection(sections[s], revision);
+            }
+        }
+    }
+
+    /// <summary>Reads one section for the objects asked for in <paramref name="revision"/> or later; the number it settles.</summary>
+    private int ReadSection(PdfXRefSection section, int revision)
+    {
+        var sink = new Settling(this, revision);
 
         switch (section.Kind)
         {
             case PdfXRefSectionKind.Table:
-                return Rows(section.Offset, stream: false)?.TryGetValue(number, out entry) == true;
+                return ReadTable(section.Offset, sink) ? sink.Settled : sink.Fail();
             case PdfXRefSectionKind.Stream:
-                return Rows(section.Offset, stream: true)?.TryGetValue(number, out entry) == true;
+                return ReadStream(section.Offset, sink) ? sink.Settled : sink.Fail();
             case PdfXRefSectionKind.HybridTable:
-                var inTable = Rows(section.Offset, stream: false)?.TryGetValue(number, out entry) == true;
-
-                if (inTable && entry.Kind != XRefEntryKind.Free)
+                // The table's rows stand; its stream gives only the numbers the table leaves out, which stay pending.
+                if (!ReadTable(section.Offset, sink))
                 {
-                    return true;
+                    return sink.Fail();
                 }
 
-                if (section.StreamOffset is { } at && Rows(at, stream: true) is { } hidden && hidden.TryGetValue(number, out var defined))
-                {
-                    entry = defined;
-                    return true;
-                }
-
-                return inTable;
+                var hidden = new Settling(this, revision);
+                var read = section.StreamOffset is not { } at || ReadStream(at, hidden);
+                return sink.Settled + (read ? hidden.Settled : hidden.Fail());
             default:
-                return false;
+                return sink.Fail();
         }
     }
 
-    /// <summary>The rows of the section at <paramref name="at"/>, read once a listing.</summary>
-    private Dictionary<int, XRefEntry>? Rows(long at, bool stream)
-    {
-        if (!_rows.TryGetValue(at, out var rows))
-        {
-            reader.Monitor.Check();
-            rows = stream ? ReadStream(at) : ReadTable(at);
-            _rows.Add(at, rows);
-        }
-
-        return rows;
-    }
-
-    /// <summary>The rows of the classic table whose <c>xref</c> keyword is at <paramref name="at"/>, or null.</summary>
-    private Dictionary<int, XRefEntry>? ReadTable(long at)
+    /// <summary>Lexes the classic table whose <c>xref</c> keyword is at <paramref name="at"/> into <paramref name="sink"/>.</summary>
+    private bool ReadTable(long at, RowSink sink)
     {
         if (at < 0 || at >= reader.Source.Length)
         {
-            return null;
+            return false;
         }
 
         var bound = reader.Guard.Bound(PdfLimit.XRefSectionLength);
@@ -117,17 +127,16 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         {
             using var window = reader.Source.GetWindow(at, size);
             var cut = window.Length == size && at + window.Length < reader.Source.Length;
+            var read = ParseTable(window.Memory.Span, cut, reader.HeaderOffset, sink, ref reader.Monitor);
 
-            switch (ParseTable(window.Memory.Span, cut, reader.HeaderOffset, out var rows))
+            if (read == TableRead.Cut && size < bound)
             {
-                case TableRead.Whole:
-                    return rows;
-                case TableRead.Cut when size < bound:
-                    size = (int)Math.Min((long)size * 8, bound);
-                    continue;
-                default:
-                    return null;
+                sink.Undo();
+                size = (int)Math.Min((long)size * 8, bound);
+                continue;
             }
+
+            return read == TableRead.Whole;
         }
     }
 
@@ -145,13 +154,12 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     }
 
     /// <summary>
-    /// Lexes a classic table from its <c>xref</c> keyword to its <c>trailer</c>: each subsection's first number and count,
-    /// then its rows, an offset, a generation and <c>n</c> or <c>f</c> each, however many bytes a row takes; the first row a
-    /// number has is its own. Offsets are counted from the header, <paramref name="headerOffset"/> added.
+    /// Lexes a classic table from its <c>xref</c> keyword to its <c>trailer</c> into <paramref name="sink"/>: each
+    /// subsection's first number and count, then its rows, an offset, a generation and <c>n</c> or <c>f</c> each, however many
+    /// bytes a row takes. Offsets are counted from the header, <paramref name="headerOffset"/> added.
     /// </summary>
-    internal static TableRead ParseTable(ReadOnlySpan<byte> span, bool cut, long headerOffset, out Dictionary<int, XRefEntry>? rows)
+    internal static TableRead ParseTable(ReadOnlySpan<byte> span, bool cut, long headerOffset, RowSink sink, ref OperationMonitor monitor)
     {
-        rows = null;
         var lexer = new PdfLexer(span);
 
         if (!lexer.Read().IsKeyword("xref"u8))
@@ -159,7 +167,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             return TableRead.Unreadable;
         }
 
-        var read = new Dictionary<int, XRefEntry>(SeededComparer.Instance);
+        var rows = 0;
 
         while (true)
         {
@@ -167,7 +175,6 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
             if (first.IsKeyword("trailer"u8))
             {
-                rows = read;
                 return TableRead.Whole;
             }
 
@@ -197,34 +204,35 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 }
 
                 if (offset.Kind != PdfTokenKind.Integer || generation.Kind != PdfTokenKind.Integer
-                    || offset.Integer < 0 || generation.Integer is < 0 or > int.MaxValue)
+                    || offset.Integer < 0 || generation.Integer is < 0 or > int.MaxValue
+                    || !(state.IsKeyword("n"u8) || state.IsKeyword("f"u8)))
                 {
                     return TableRead.Unreadable;
                 }
 
-                var entry = state.IsKeyword("n"u8) && offset.Integer <= long.MaxValue - headerOffset
-                    ? XRefEntry.Regular(offset.Integer + headerOffset, (int)generation.Integer)
-                    : state.IsKeyword("f"u8) || state.IsKeyword("n"u8) ? XRefEntry.Free : (XRefEntry?)null;
+                sink.Offer(
+                    number,
+                    state.IsKeyword("n"u8) && offset.Integer <= long.MaxValue - headerOffset
+                        ? XRefEntry.Regular(offset.Integer + headerOffset, (int)generation.Integer)
+                        : XRefEntry.Free);
 
-                if (entry is not { } taken)
+                if (++rows % RowsPerCheck == 0)
                 {
-                    return TableRead.Unreadable;
+                    monitor.Check();
                 }
-
-                read.TryAdd(number, taken);
             }
         }
     }
 
     /// <summary>
-    /// The rows of the cross-reference stream at <paramref name="at"/>: the object whose header is there, when the reader's
-    /// index places it there, decoded; null otherwise.
+    /// Reads the cross-reference stream at <paramref name="at"/> into <paramref name="sink"/>: the object whose header is there,
+    /// when the reader's index places it there, decoded. False when it cannot be read so.
     /// </summary>
-    private Dictionary<int, XRefEntry>? ReadStream(long at)
+    private bool ReadStream(long at, RowSink sink)
     {
         if (at < 0 || at >= reader.Source.Length)
         {
-            return null;
+            return false;
         }
 
         int number;
@@ -239,7 +247,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             if (first.Kind != PdfTokenKind.Integer || second.Kind != PdfTokenKind.Integer || !lexer.Read().IsKeyword("obj"u8)
                 || first.Integer is < 1 or > int.MaxValue || second.Integer is < 0 or > ushort.MaxValue)
             {
-                return null;
+                return false;
             }
 
             (number, generation) = ((int)first.Integer, (int)second.Integer);
@@ -249,22 +257,23 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             || placed.Offset + reader.HeaderOffset != at
             || reader.GetObject(new PdfObjectId(number, generation)) is not PdfStream stream)
         {
-            return null;
+            return false;
         }
 
-        return ParseStream(stream.Dictionary, PdfFilterPipeline.Decode(stream, null, reader.Guard).Span, reader.HeaderOffset);
+        return ParseStream(stream.Dictionary, PdfFilterPipeline.Decode(stream, null, reader.Guard).Span, reader.HeaderOffset, sink, ref reader.Monitor);
     }
 
     /// <summary>
-    /// The rows of a cross-reference stream whose dictionary is <paramref name="dictionary"/> and whose decoded data is
-    /// <paramref name="data"/>: its <c>/W</c>, each width at most eight bytes, its <c>/Index</c> or <c>[0 /Size]</c>; the rows
-    /// the data holds, the first a number has its own; null when the widths cannot be read.
+    /// Reads into <paramref name="sink"/> the rows of a cross-reference stream whose dictionary is
+    /// <paramref name="dictionary"/> and whose decoded data is <paramref name="data"/>: its <c>/W</c>, each width at most
+    /// eight bytes, its <c>/Index</c> — pairs of non-negative integers — or <c>[0 /Size]</c>; the rows the data holds. False
+    /// when the widths or the numbering cannot be read, which the opening chain refuses too.
     /// </summary>
-    internal static Dictionary<int, XRefEntry>? ParseStream(PdfDictionary dictionary, ReadOnlySpan<byte> data, long headerOffset)
+    internal static bool ParseStream(PdfDictionary dictionary, ReadOnlySpan<byte> data, long headerOffset, RowSink sink, ref OperationMonitor monitor)
     {
         if (dictionary.GetArray(PdfName.W) is not { Count: >= 3 } w)
         {
-            return null;
+            return false;
         }
 
         Span<int> widths = stackalloc int[3];
@@ -273,51 +282,68 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         {
             if (w.Resolved(i).AsInteger() is not { } width || width is < 0 or > 8)
             {
-                return null;
+                return false;
             }
 
             widths[i] = (int)width;
         }
 
         var row = widths[0] + widths[1] + widths[2];
+        var index = dictionary.GetArray(IndexKey);
 
-        if (row == 0)
+        if (row == 0 || (index is not null && index.Count % 2 != 0))
         {
-            return null;
+            return false;
         }
 
-        var index = dictionary.GetArray(IndexKey);
         var size = dictionary.Get(PdfName.Size).AsInteger();
-        var rows = new Dictionary<int, XRefEntry>(SeededComparer.Instance);
-        var cursor = 0;
         var pairs = index is null ? 1 : index.Count / 2;
+
+        // The numbering is checked whole before a row is taken: the chain refuses a section that numbers its rows wrong.
+        for (var p = 0; p < pairs; p++)
+        {
+            if (Pair(index, size, p) is not var (first, declared) || first < 0 || declared < 0 || first + declared > int.MaxValue)
+            {
+                return false;
+            }
+        }
+
+        var cursor = 0;
+        var rows = 0;
 
         for (var p = 0; p < pairs && cursor + row <= data.Length; p++)
         {
-            var start = index is null ? 0 : index.Resolved(2 * p).AsInteger();
-            var count = index is null ? size : index.Resolved((2 * p) + 1).AsInteger();
+            var (first, declared) = Pair(index, size, p)!.Value;
 
-            if (start is not { } first || count is not { } rowsDeclared || first < 0 || rowsDeclared < 0 || first + rowsDeclared > int.MaxValue)
-            {
-                return rows;
-            }
-
-            for (var number = first; number < first + rowsDeclared && cursor + row <= data.Length; number++)
+            for (var number = first; number < first + declared && cursor + row <= data.Length; number++)
             {
                 var type = widths[0] == 0 ? 1 : Field(data, ref cursor, widths[0]);
                 var second = Field(data, ref cursor, widths[1]);
                 var third = Field(data, ref cursor, widths[2]);
-                var entry = type switch
+                sink.Offer((int)number, type switch
                 {
-                    1 when second >= 0 && second <= long.MaxValue - headerOffset && third is >= 0 and <= int.MaxValue => XRefEntry.Regular(second + headerOffset, (int)third),
+                    1 when second >= 0 && second <= long.MaxValue - headerOffset && third is >= 0 and <= int.MaxValue
+                        => XRefEntry.Regular(second + headerOffset, (int)third),
                     2 when second is >= 0 and <= int.MaxValue && third is >= 0 and <= int.MaxValue => XRefEntry.Compressed((int)second, (int)third),
                     _ => XRefEntry.Free,
-                };
-                rows.TryAdd((int)number, entry);
+                });
+
+                if (++rows % RowsPerCheck == 0)
+                {
+                    monitor.Check();
+                }
             }
         }
 
-        return rows;
+        return true;
+    }
+
+    /// <summary>The first number and count of pair <paramref name="p"/> of <paramref name="index"/>, or of <c>[0 /Size]</c>.</summary>
+    private static (long First, long Count)? Pair(PdfArray? index, long? size, int p)
+    {
+        var first = index is null ? 0 : index.Resolved(2 * p).AsInteger();
+        var count = index is null ? size : index.Resolved((2 * p) + 1).AsInteger();
+        return first is { } a && count is { } b ? (a, b) : null;
     }
 
     /// <summary>Reads a big-endian field of <paramref name="width"/> bytes, at most eight, at <paramref name="cursor"/>.</summary>
@@ -331,5 +357,102 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         }
 
         return value;
+    }
+
+    /// <summary>What becomes of an object asked for.</summary>
+    private enum LookupState : byte
+    {
+        /// <summary>No section read has named it yet.</summary>
+        Pending,
+
+        /// <summary>A section placed it, in use, with the generation asked for.</summary>
+        Found,
+
+        /// <summary>A section freed it, gave it another generation, or could not be read.</summary>
+        NotFound,
+    }
+
+    /// <summary>An object asked for: its generation, the revision asked for, and what became of it.</summary>
+    private sealed class Lookup(int generation, int revision)
+    {
+        public int Generation { get; } = generation;
+
+        public int Revision { get; } = revision;
+
+        public LookupState State { get; set; }
+
+        public XRefEntry Entry { get; set; }
+    }
+
+    /// <summary>What takes the rows a section gives, one by one.</summary>
+    internal abstract class RowSink
+    {
+        /// <summary>Takes the row a section gives <paramref name="number"/>.</summary>
+        public abstract void Offer(int number, XRefEntry entry);
+
+        /// <summary>Forgets what the rows taken so far settled: a window the table outgrew is read again.</summary>
+        public virtual void Undo()
+        {
+        }
+    }
+
+    /// <summary>
+    /// Settles, from one section of <paramref name="revision"/>, the objects asked for in it or a later revision that are still
+    /// pending: the first row the section gives a number is its own.
+    /// </summary>
+    private sealed class Settling(RevisionDefinitions owner, int revision) : RowSink
+    {
+        private List<Lookup>? _settled;
+
+        public int Settled => _settled?.Count ?? 0;
+
+        public override void Offer(int number, XRefEntry entry)
+        {
+            if (!owner._wanted.TryGetValue(number, out var lookup) || lookup.State != LookupState.Pending || lookup.Revision < revision)
+            {
+                return;
+            }
+
+            var found = entry.Kind switch
+            {
+                XRefEntryKind.Regular => entry.Generation == lookup.Generation,
+                XRefEntryKind.Compressed => lookup.Generation == 0,
+                _ => false,
+            };
+            lookup.State = found ? LookupState.Found : LookupState.NotFound;
+            lookup.Entry = entry;
+            (_settled ??= []).Add(lookup);
+        }
+
+        public override void Undo()
+        {
+            foreach (var lookup in _settled ?? [])
+            {
+                lookup.State = LookupState.Pending;
+            }
+
+            _settled = null;
+        }
+
+        /// <summary>
+        /// Settles as not found every object this section might have defined, those its rows read before it broke off
+        /// included; the number settled.
+        /// </summary>
+        public int Fail()
+        {
+            Undo();
+            var failed = 0;
+
+            foreach (var lookup in owner._wanted.Values)
+            {
+                if (lookup.State == LookupState.Pending && lookup.Revision >= revision)
+                {
+                    lookup.State = LookupState.NotFound;
+                    failed++;
+                }
+            }
+
+            return failed;
+        }
     }
 }
