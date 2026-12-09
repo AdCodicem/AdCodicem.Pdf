@@ -187,6 +187,11 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 CrossReferencePlan.Check(options);
                 guarded = SignatureGuard.Check(document, options, ref monitor);
             }
+            catch (OperationCanceledException canceled) when (async)
+            {
+                // Canceled, as a cancellation anywhere later in the save ends the task.
+                return ValueTask.FromCanceled<PdfSaveResult>(canceled.CancellationToken);
+            }
             catch (Exception exception) when (async)
             {
                 return ValueTask.FromException<PdfSaveResult>(exception);

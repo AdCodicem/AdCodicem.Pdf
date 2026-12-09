@@ -413,6 +413,20 @@ public sealed class SignatureGuardTests
         public void Report(PdfProgress value) => report(value.Stage);
     }
 
+    [Fact]
+    public async Task An_asynchronous_save_canceled_in_the_guard_ends_canceled()
+    {
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        SetProducer(document, "Edited");
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        var save = document.SaveAsync(new MemoryStream(), Update, cancellationToken: cancellation.Token);
+
+        save.IsCanceled.Should().BeTrue();
+        await FluentActions.Awaiting(() => save.AsTask()).Should().ThrowAsync<OperationCanceledException>();
+    }
+
     private static void SetProducer(PdfDocument document, string producer)
     {
         var info = document.Info!.Clone();
