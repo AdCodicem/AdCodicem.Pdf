@@ -176,6 +176,21 @@ internal static class SignatureCoverage
         return (gaps, contentsGap);
     }
 
+    /// <summary>
+    /// The revision a byte range of direct integers ends with, when it is well formed: the one <see cref="Decide"/> places it
+    /// against, its gaps aside; null otherwise.
+    /// </summary>
+    internal static int? RevisionEnding(ReadOnlySpan<long> ranges, PdfFileSource source, RevisionBoundaries revisions)
+    {
+        if (!IsWellFormed(ranges, source.Length))
+        {
+            return null;
+        }
+
+        _ = Place(ranges[^2] + ranges[^1], source, revisions, out var revision);
+        return revision;
+    }
+
     /// <summary>Places the end of the covered bytes against the revisions' ends.</summary>
     private static PdfSignatureCoverage Place(long covered, PdfFileSource source, RevisionBoundaries revisions, out int? revision)
     {

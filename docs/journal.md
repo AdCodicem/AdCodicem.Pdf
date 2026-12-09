@@ -7,6 +7,25 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: a rewritten signature placed in the revision it signed ([#713])
+
+- Batch A tried revision views and backed out: R×K. `RevisionDefinitions` looks an object number up in a revision's
+  own cross-reference sections, then older ones', newest first, without opening a view.
+- Two phases: the walk asks for each signature whose newest in-file definition (of the signature, or of the object
+  holding it direct) lies past the end of the revision its range ends with. `DescribingSink.Finish` then reads each
+  section once for all of them, streaming rows and keeping only those asked for, and decides those signatures again.
+- A table is lexed in a window growing ×8 up to `MaxXRefSectionLength`. A stream is read at its section as the chain
+  read it (`ReadWhereChainPlaces`) and decoded whole. A hybrid table's rows stand. A broken section keeps its rows and
+  settles the rest not found; rows a stream's data lacks are lost. A definition that cannot be lexed leaves the
+  newest's description.
+- Left: a signature a later revision moved into an object stream stays `Malformed`, as the crafted fixture of [#701]
+  records ([#744]).
+- **Review**: four rounds, stopped at round 4. The blockers were an unbounded row cache (OOM at 14 xref-stream
+  revisions), shapes left out, and a quadratic `Fail`; all fixed.
+- **Mutation** (ADR 53): 248 mutants, 45 claimed equivalent; the second agent disagreed on 10, which showed a count the
+  window cut read as unreadable and a guard-cut stream refused — both fixed — and two narrower gaps filed as [#750]; a
+  revisit placed by the row offset, not the header, is [#749].
+
 ## 2026-12-09 — M04 slice 10, signatures half: a classifying benchmark and the site ([#705])
 
 - `RevisionBenchmarks.ClassifyEach` opens the document, lists its signatures and classifies the changes after each, on a
@@ -4086,3 +4105,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
 [#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736
+[#744]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/744
+[#749]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/749
+[#750]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/750
