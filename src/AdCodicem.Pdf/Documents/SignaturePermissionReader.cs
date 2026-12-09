@@ -15,7 +15,7 @@ namespace AdCodicem.Pdf.Documents;
 /// whatever the number of signatures, locks or elements that name them; a name's text is kept once, every list that holds
 /// it pointing at the same string, and an element told from those before it by that string's identity, never by hashing
 /// its text again: every name of a listing comes from one table, so that the sets the unions build compare names by
-/// identity. The union of two locks is computed once a pair of locks, and keeps no copy of either lock it equals; what the
+/// identity. The union of two locks is computed once an ordered pair of locks, and keeps no copy of either lock it equals; what the
 /// unions of a listing read in all is bounded by <see cref="PdfReaderLimits.MaxObjectLength"/> bytes, a name weighing the
 /// reference a union keeps of it, reported under <c>limit.object</c> past it, every pair of locks with names united from then on taken as locking all. The reading
 /// is linear in the file's bytes; the unions, in that bound.
@@ -65,7 +65,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// </summary>
     private readonly Dictionary<(PdfFieldLock, PdfFieldLock), (PdfFieldLock Union, bool Disagrees)> _unions = [];
 
-    /// <summary>The names the unions may still read, null until the first.</summary>
+    /// <summary>The bytes the unions may still weigh, null until the first, -1 once the bound is reached.</summary>
     private long? _unionBudget;
 
     /// <summary>The indirect <c>/Reference</c> arrays read.</summary>
@@ -197,8 +197,10 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             return known;
         }
 
-        // A name a union reads may be one it keeps, a reference each: the bound weighs those references.
-        var cost = ((long)first.Fields.Count + second.Fields.Count) * NameWeight;
+        // A name a union reads may be one it keeps, a reference each: the bound weighs those references. Two locks of one
+        // action over one list of names — locks written apart that share their /Fields — unite to either, reading nothing.
+        var same = first.Action == second.Action && ReferenceEquals(first.Fields, second.Fields);
+        var cost = same ? 0 : ((long)first.Fields.Count + second.Fields.Count) * NameWeight;
         var budget = _unionBudget ?? guard.Bound(PdfLimit.Object);
 
         if (cost > 0 && cost > budget)
@@ -208,7 +210,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
                 guard.Reach(
                     PdfLimit.Object,
                     null,
-                    string.Create(CultureInfo.InvariantCulture, $"The field locks of {signature.Describe()} and the signatures before it name more fields in all, at {NameWeight} bytes a name, than the {guard.Bound(PdfLimit.Object)} bytes one object may take: every pair of locks united from here on is taken as locking every field."),
+                    string.Create(CultureInfo.InvariantCulture, $"The field locks the listing unites, reaching {signature.Describe()}, name more fields in all, at {NameWeight} bytes a name, than the {guard.Bound(PdfLimit.Object)} bytes one object may take: every pair of locks united from here on is taken as locking every field."),
                     position);
             }
 
@@ -217,7 +219,9 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         }
 
         _unionBudget = budget - cost;
-        known = (Union(first, second)!, !PdfSignaturePermissions.SameFields(first, second));
+        known = same
+            ? (Kept(first, second, first.Action, first.Fields, Stricter(first.Permission, second.Permission)), false)
+            : (Union(first, second)!, !PdfSignaturePermissions.SameFields(first, second));
         _unions.Add((first, second), known);
         return known;
     }

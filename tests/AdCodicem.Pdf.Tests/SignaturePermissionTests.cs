@@ -483,9 +483,65 @@ public sealed class SignaturePermissionTests
     }
 
     [Fact]
-    public void A_lock_reached_again_through_a_node_the_walk_enters_again_is_added_once()
+    public void Locks_written_apart_over_one_list_of_names_unite_weighing_nothing()
     {
-        // Kid 6 is listed twice under the parent, which writes the value: its lock reaches the signature twice.
+        // Twenty locks, each its own object, share one /Fields of ten names: their unions read nothing new.
+        var names = string.Join(' ', Enumerable.Range(0, 10).Select(index => $"(n{index})"));
+        var fields = string.Join(' ', Enumerable.Range(40, 20).Select(number => $"{number} 0 R"));
+        var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(29, $"[{names}]");
+
+        foreach (var number in Enumerable.Range(40, 20))
+        {
+            var permission = number == 45 ? " /P 1" : string.Empty;
+            builder.WithObject(number, $"<< /FT /Sig /T (f{number}) /V 5 0 R /Lock {number + 20} 0 R >>")
+                .WithObject(number + 20, $"<< /Action /Include /Fields 29 0 R{permission} >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 1_000 } });
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        permissions.Lock!.Fields.Should().HaveCount(10);
+        permissions.Lock.Permission.Should().Be(1, "the stricter permission of the locks united is kept");
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public void A_lock_another_field_adds_can_settle_a_disagreement()
+    {
+        // The first field locks a; the transform locks a and b; the second field's lock of b makes the two agree.
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(a) (b)] >> >>] >>")
+            .WithObject(20, "<< /FT /Sig /T (f0) /V 5 0 R /Lock << /Action /Include /Fields [(a)] >> >>")
+            .WithObject(21, "<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields [(b)] >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetSignatures().Should().ContainSingle().Which.Permissions.LockDisagrees.Should().BeFalse();
+    }
+
+    [Fact]
+    public void The_unions_bound_reached_through_a_lock_another_field_adds_is_reported()
+    {
+        var names = string.Join(' ', Enumerable.Range(0, 60).Select(index => $"(n{index})"));
+        var bytes = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(20, $"<< /FT /Sig /T (f0) /V 5 0 R /Lock << /Action /Include /Fields [(a) {names}] >> >>")
+            .WithObject(21, $"<< /FT /Sig /T (f1) /V 5 0 R /Lock << /Action /Include /Fields [(b) {names}] >> >>")
+            .BuildClassic(1);
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 900 } });
+
+        var permissions = document.GetSignatures().Should().ContainSingle().Subject.Permissions;
+
+        permissions.Lock!.Action.Should().Be(PdfFieldLockAction.All, "past the bound what the locks lock is unknown");
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public void A_kid_listed_twice_under_the_field_that_writes_the_signature_locks_once()
+    {
+        // Kid 6 is listed twice under the parent, which writes the value; the walk enters it once.
         var bytes = SignedFiles.Builder("/AcroForm << /Fields [4 0 R] >>", "<< /FT /Sig /T (P) /V 5 0 R /Kids [6 0 R 6 0 R] >>")
             .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
             .WithObject(6, "<< /Parent 4 0 R /T (K) /Lock 30 0 R >>")

@@ -612,12 +612,13 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   recursed into. One reader serves a listing and reads what the file shares once — an indirect `/Reference` array, an
   indirect entry of one (its transform and digest method, never its dictionary) and the lock its `/FieldMDP` declares, a signature's indirect `/Lock`, an indirect `/Fields` array, an indirect name —, keeps each name's text
   once and compares names by that string's identity, a text hashed once where it is written, so that reading stays linear in the
-  file's bytes however its objects are shared. The union of two locks, and whether they disagree, are computed once a
-  pair of locks, keeping no copy of a lock the union equals, nor the room a list grew into; what the unions of a listing read, and keep, is bounded by
+  file's bytes however its objects are shared. The union of two locks, and whether they disagree, are computed once an
+  ordered pair of locks, keeping no copy of a lock the union equals, nor the room a list grew into; what the unions of a listing read, and keep, is bounded by
   `MaxObjectLength` bytes, 8 a name — the reference a union keeps —, reported under `limit.object` past it, the pairs united from then on taken as
   locking all fields. Every `/FieldMDP` transform a signature writes, and the `/Lock` of every field that reaches it,
   enter those unions; a lock a union already holds — reached again through another field or a repeated entry — gives
-  it back unchanged, the pair known, nothing weighed twice. A value that cannot be read — a `P` out of
+  it back unchanged, the pair known, nothing weighed twice, and two locks of one action over one shared `/Fields` unite
+  weighing nothing. A value that cannot be read — a `P` out of
   range or of another type, an action that is no `/All`, `/Include` or `/Exclude`, a `/Fields` that is no array, an
   `/Include` name that is no string, a transform's parameters that are no dictionary, a certification with no DocMDP
   transform — is read as the most restrictive; a null `P` is an absent one. Nothing is verified: a legacy object digest's method is
