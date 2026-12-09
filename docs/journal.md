@@ -26,7 +26,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   the corpus, all false: PDFMaker writes an object stream only a later revision's `/XRefStm` indexes before an update's
   own objects, and Ghostscript's row names the line end before a header; both are now told apart, and the corpus reports
   none.
-- **Chosen pending the orchestrator's answer**: the diagnostic over `IsReliable = false` (question sent with options).
+- **Decided by the maintainer** (2026-12-09): the new diagnostic code rather than `IsReliable = false`; R-13 and R-14 with
+  no API change. Recorded in M04's decisions.
 
 ## 2026-12-09 — M04 slice 10 closed: the last acceptance rows, the budgets, the remote run ([#705])
 
