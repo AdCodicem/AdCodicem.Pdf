@@ -542,7 +542,7 @@ internal static class RevisionHistoryReader
     /// comments, the keywords a section's tail holds and integers, and gives where the revision ends: past the marker and the
     /// white space after it; null when none is there, or when <paramref name="budget"/> is spent first.
     /// </summary>
-    private static long? FindMarker(PdfFileReader reader, long from, ref long budget, out long? startXRef, out long? markerEnd)
+    internal static long? FindMarker(PdfFileReader reader, long from, ref long budget, out long? startXRef, out long? markerEnd)
     {
         var limit = from + Math.Min(budget, Math.Max(reader.Source.Length - from, 0));
         var end = ReadTail(reader.Source, from, limit, out startXRef, out markerEnd, out var reached);

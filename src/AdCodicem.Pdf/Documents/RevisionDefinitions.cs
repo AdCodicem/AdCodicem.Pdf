@@ -42,7 +42,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <summary>The objects asked for, by number: the first lookup of each, the others chained to it.</summary>
     private readonly Dictionary<int, Lookup> _wanted = new(SeededComparer.Instance);
 
-    /// <summary>The sections <see cref="FirstPlacedFrom"/> read, by where they start: each is read once, whatever revisions ask.</summary>
+    /// <summary>The streams <see cref="FirstPlacedFrom"/> read, by where they start: each is read once, whatever revisions ask.</summary>
     private readonly HashSet<long> _placed = new(SeededComparer.Instance);
 
     /// <summary>Every lookup, in the order asked.</summary>
@@ -130,35 +130,31 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <summary>
     /// Gives where the first byte revision <paramref name="revision"/> wrote at or past <paramref name="from"/> lies: the lowest
     /// place its own sections, or an object their in-use rows place, start at; −1 where none does. Its sections are read
-    /// as <see cref="Resolve"/> reads one, those alone that lie between <paramref name="from"/> and <paramref name="until"/>, the
-    /// revision's end — a table in windows that stop there — and that no earlier call read; a section that cannot be read gives
-    /// the rows it gave before it broke off.
+    /// as <see cref="Resolve"/> reads one, a table in windows that stop at <paramref name="until"/>, the revision's end, and a
+    /// stream only where it lies at or past <paramref name="from"/> and no earlier call read it; a section that cannot be read
+    /// gives the rows it gave before it broke off.
     /// </summary>
     public long FirstPlacedFrom(int revision, long from, long until)
     {
         var sink = new Lowest(reader, from);
 
+        // A missing section ends the chain, so that it is revision 0's, which is never asked: every section here was found.
         foreach (var section in revisions.SectionsOf(revision))
         {
             reader.Monitor.Check();
 
-            if (section.Kind == PdfXRefSectionKind.Missing)
-            {
-                continue;
-            }
-
-            if (section.Kind != PdfXRefSectionKind.Stream && section.Offset >= from && section.Offset < until && _placed.Add(section.Offset))
+            // A table is one revision's alone, asked once; one past the revision's end, of a revision whose /Prev names a
+            // section past the newer one's, gives nothing.
+            if (section.Kind != PdfXRefSectionKind.Stream)
             {
                 sink.Consider(section.Offset);
                 _ = ReadTable(section.Offset, sink, until);
             }
 
-            // Only a stream the revision's own bytes hold is read, and once whatever number of tables name it, by the first
-            // revision asked whose bytes hold it — a revision whose /Prev names a section past the newer one's spans much of the
-            // file —: one an earlier revision's bytes hold, Word's, which only the next revision's /XRefStm names, gives the rows
-            // of what that revision wrote.
-            if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream && stream >= from && stream < until &&
-                _placed.Add(stream))
+            // A stream several hybrid tables name is read once, by the first revision asked: one an earlier revision's bytes
+            // hold, Word's, which only the next revision's /XRefStm names, gives the rows of what that revision wrote, and is
+            // not read.
+            if ((section.Kind == PdfXRefSectionKind.Stream ? section.Offset : section.StreamOffset) is { } stream && stream >= from && _placed.Add(stream))
             {
                 sink.Consider(stream);
                 _ = ReadStream(stream, sink);
@@ -173,8 +169,8 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// and the oldest revision whose rows may name it —, whether an in-use row of that revision or a later one places
     /// an object from the gap's start to within <paramref name="near"/> bytes past its first byte, or that many before it.
     /// Each section of those revisions is read once, under the newest revision that names it — a stream several hybrid
-    /// tables name included —, every gap judged against each row. Gaps that overlap, which only revisions whose ends run out
-    /// of file order give, are clipped each past the one before: a row in a part clipped off names neither.
+    /// tables name included —, every gap judged against each row. Of gaps that overlap, which only revisions whose ends run
+    /// out of file order give, the first by first byte that reaches a row alone is judged against it.
     /// </summary>
     public bool[] NamedNear(IReadOnlyList<(long Place, long Start, int Revision)> places, long near)
     {
@@ -189,15 +185,10 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             spans[i] = new Span(place, Math.Min(start, place - near), place + near, revision, i);
         }
 
-        // Sorted by first byte and each span clipped past the one before it, the spans are disjoint and ascend, so that each row
-        // is judged against one or two: a valid file's gaps are disjoint already, but revisions whose ends run out of file order
-        // may give gaps that overlap.
+        // Sorted by first byte, the spans' ends ascend, and a row is judged by the first span that reaches it alone: a valid
+        // file's gaps are disjoint, but revisions whose ends run out of file order may give gaps that overlap, of which the
+        // first by first byte takes the row.
         Array.Sort(spans, static (a, b) => a.Place.CompareTo(b.Place));
-
-        for (var i = 1; i < spans.Length; i++)
-        {
-            spans[i] = spans[i] with { Low = Math.Max(spans[i].Low, spans[i - 1].High + 1) };
-        }
 
         // Each section once, the newest revision that names it kept: a row a later revision gives names what an earlier one may.
         var newest = new Dictionary<long, (bool Stream, int Revision)>(SeededComparer.Instance);
@@ -206,11 +197,6 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         {
             foreach (var section in revisions.SectionsOf(revision))
             {
-                if (section.Kind == PdfXRefSectionKind.Missing)
-                {
-                    continue;
-                }
-
                 if (section.Kind != PdfXRefSectionKind.Stream)
                 {
                     newest[section.Offset] = (false, revision);
@@ -619,7 +605,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     private readonly record struct Span(long Place, long Low, long High, int Revision, int Index);
 
     /// <summary>
-    /// Marks in <paramref name="named"/> each gap of <paramref name="spans"/> — disjoint, ascending — whose oldest revision is
+    /// Marks in <paramref name="named"/> the gap of <paramref name="spans"/> — sorted by first byte — whose oldest revision is
     /// <paramref name="revision"/> or earlier and whose span holds the place an in-use row gives.
     /// </summary>
     private sealed class Nearness(PdfFileReader reader, Span[] spans, int revision, bool[] named) : RowSink
@@ -636,7 +622,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             var low = 0;
             var high = spans.Length;
 
-            // The first span that does not end before the row: the spans are disjoint and ascend, so it alone may hold it.
+            // The first span that does not end before the row: the spans' ends ascend, and it alone is judged.
             while (low < high)
             {
                 var middle = low + ((high - low) / 2);

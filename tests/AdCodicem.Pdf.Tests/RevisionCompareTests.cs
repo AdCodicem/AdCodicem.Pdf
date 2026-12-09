@@ -485,6 +485,22 @@ public sealed class RevisionCompareTests
         history.Compare(history.Revisions[0], history.Revisions[2]).IsEmpty.Should().BeTrue();
     }
 
+    [Fact]
+    public void An_object_glued_to_the_older_revisions_marker_whose_row_points_into_it_is_added()
+    {
+        // No line end after the marker: the object's header starts where the marker ends, and its row two bytes before.
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R", tail: "startxref\n{at}\n%%EOF");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(new)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four - 2)], subsections: null);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        history.Compare(history.Revisions[0], history.Revisions[1]).Added.Should().Equal(new PdfObjectId(4, 0));
+    }
+
     [Theory]
     [InlineData(-3)]
     [InlineData(-2)]
