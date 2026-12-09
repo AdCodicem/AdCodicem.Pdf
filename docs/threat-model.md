@@ -593,19 +593,24 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   real or a name inside it are malformed or a placeholder, never followed —; each offset and length compared with the
   file's length before it is added, so that no sum overflows; no value sizes an allocation, the only allocation the
   array of integers the parser's count sizes, which the listing keeps. The bytes it reads are the at most two of a line
-  end before a revision's end.
+  end before a revision's end, the distance to that end bounded both ways in one unsigned comparison before it sizes the
+  window, so that no cast of a negative distance in a file past 4 GiB gives a window ([#723]).
 - **`/Contents` is located by lexing the dictionary's own bytes** (`SignatureBytes`), at the offset the index gives —
   of the dictionary, or of the object a direct one is written in, the keys that lead to it followed (a field's `/V`; an
   entry of `/Perms`, which LiveCycle writes direct) —, with the M01 lexer, in a window of 8 KB growing eightfold up to
-  `MaxObjectLength`, so that what is read stays within eight times the dictionary: only the dictionary's own keys are
+  `MaxObjectLength` — past it by the white space and comments before the header, as the reader allows ([#428], [#716]), a
+  run longer than the guard being the guard's, so that at most twice the guard is read —, so that what is read stays
+  within eight times the dictionary: only the dictionary's own keys are
   read, nested values passed over by depth and strings by the lexer, names compared as the parser decodes them, so that a
   `/Contents` nested in a `/Reference` or a `>>` inside a `/Reason` is not taken for the dictionary's — never a search for
   a `<` near the gap, which a wrapped signature puts there. A token the window's edge reaches grows the window; `endobj`,
   `obj`, `stream` or a section's keyword at any depth ends the search, so that a dictionary the parser closed at `endobj`
   is never lexed past its object. A header that is not the object's, a key that is no name, a `/Contents` named twice or
   that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
-  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
-  gap: a signature dictionary a later revision redefines is lexed where the newest index places it.
+  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. A
+  dictionary a later revision rewrote is lexed where the revision its range ends in places it ([#713]): that revision's
+  view, opened under the listing's token, reads its sections alone, and only for such a rewrite — the newest definition
+  lying past the covered bytes, the range's end weighed against the file's length first.
 - `SignatureTests`, `SignatureCoverageTests` (every hostile range and `/Contents` of the milestone), `SaveTests` and
   `HostileInputMemoryTests` (the direct fields the walk holds) hold each; not fuzzed.
 
@@ -1301,3 +1306,6 @@ before it writes code.
 [#642]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/642
 [#666]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/666
 [#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
+[#713]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/713
+[#716]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/716
+[#723]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/723

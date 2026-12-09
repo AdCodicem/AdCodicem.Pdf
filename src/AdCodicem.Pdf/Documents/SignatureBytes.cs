@@ -65,6 +65,11 @@ internal readonly record struct SignatureBytes(
     /// does, for a dictionary written direct in it: the one its keys <paramref name="path"/> lead to, each the value of the
     /// previous one's key — <c>/V</c> in a field, <c>/Perms</c> then <c>/UR3</c> in a catalog.
     /// </summary>
+    /// <remarks>
+    /// The white space and comments before the object's header count toward no object's length, as the reader counts them
+    /// (#428): the window may grow past <paramref name="bound"/> by as many bytes, so that a dictionary the reader reads whole
+    /// from an entry a few bytes short of its header is lexed whole here too (#716).
+    /// </remarks>
     public static SignatureBytes Locate(PdfFileSource source, long position, PdfObjectId id, string[] path, int bound)
     {
         var size = Math.Min(InitialWindow, bound);
@@ -73,22 +78,29 @@ internal readonly record struct SignatureBytes(
         {
             using var window = source.GetWindow(position, size);
             var cut = window.Length == size && position + size < source.Length;
-            var found = Lex(window.Memory.Span, window.Offset, id, path, cut);
+            var found = Lex(window.Memory.Span, window.Offset, id, path, cut, out var lead);
+            // A run of white space longer than the bound is the bound's, as the reader takes it: at most twice the bound read.
+            var limit = PdfFileReader.WindowPast(bound, Math.Min(lead, bound));
 
-            if (found.Status != SignatureBytesStatus.Cut || !cut || size >= bound)
+            if (found.Status != SignatureBytesStatus.Cut || !cut || size >= limit)
             {
                 return found;
             }
 
-            size = (int)Math.Min((long)size * 8, bound);
+            size = (int)Math.Min((long)size * 8, limit);
         }
     }
 
-    /// <summary>Lexes one window; <see cref="SignatureBytesStatus.Cut"/> when its edge, not the file's end, stopped it.</summary>
-    private static SignatureBytes Lex(ReadOnlySpan<byte> span, long offset, PdfObjectId id, string[] path, bool cut)
+    /// <summary>
+    /// Lexes one window; <see cref="SignatureBytesStatus.Cut"/> when its edge, not the file's end, stopped it.
+    /// <paramref name="lead"/> gives the white space and comments before the header's first token: the whole window when it
+    /// holds none.
+    /// </summary>
+    private static SignatureBytes Lex(ReadOnlySpan<byte> span, long offset, PdfObjectId id, string[] path, bool cut, out long lead)
     {
         var lexer = new PdfLexer(span);
         var number = lexer.Read();
+        lead = number.Kind == PdfTokenKind.EndOfInput ? span.Length : number.Start;
         var generation = lexer.Read();
         var keyword = lexer.Read();
 
