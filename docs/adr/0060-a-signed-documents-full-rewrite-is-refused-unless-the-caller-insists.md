@@ -13,7 +13,8 @@ settled with the API sketch of `docs/milestones/M03.md`, *The public API settled
 *Ranges of more pairs*, below. Amended on 2026-12-08 by M04's slice 5 ([#709]), on the maintainer's decision: the
 refusal, the option and the exception stand as decided; which fields and dictionaries count as signatures is written
 once, in the XML documentation of `PdfDocument.GetSignatures`, whose walk the refusal uses, and its defenses in
-`docs/threat-model.md` (*Signatures*), no longer here.
+`docs/threat-model.md` (*Signatures*), no longer here. Amended on 2026-12-09 by M04's slice 9 ([#704]), on the
+maintainer's decision of 2026-12-08 that the refusal names what it breaks: *The write guard*, below.
 
 ## Context
 
@@ -53,7 +54,7 @@ Amended on 2026-12-07 with `PdfSaveMode.Incremental` ([#604]):
   rewrite all the same.
 - Whether the revision's changes are ones a signature's `DocMDP` or `FieldMDP` permissions allow is not judged: M04
   classifies them, and adds that guard to the update. Until then an update may make a change a certification forbids,
-  which a validator reports, never a signed byte it moves.
+  which a validator reports, never a signed byte it moves. (Superseded by *The write guard*, 2026-12-09.)
 
 ## Ranges of more pairs
 
@@ -68,6 +69,28 @@ for M03 — take the recommended option where several are open — chose it; it 
   integer — still signs nothing: a placeholder, or a range no validator could check.
 - No known file holds a range of more pairs; the rule follows the specification, not the corpus. Each element is read
   once, an indirect one kept by its number, as before: the count the parser read bounds the reads.
+
+## The write guard
+
+Amended on 2026-12-09 with M04's slice 9 ([#704]):
+
+- Before an incremental update writes a byte, its change set is classified as if it were the next revision, against each
+  signature that closes a revision. This is the classification `PdfDocument.ClassifyChanges` makes of a later revision,
+  by the same classifier (`ChangeClassifier`), the edits set against the signed revision's view. A change a
+  certification's DocMDP permission or a field lock forbids refuses the update with `PdfSignatureInvalidationException`,
+  nothing written.
+- The exception names the signature's field and the permission broken (`FieldName`, `Permission`), beside its message. A
+  full rewrite leaves both null: it breaks the bytes every signature covers, not a permission.
+- With `AllowInvalidatingSignatures` the update is written, and each permission it breaks is reported as
+  `write.signature-invalidated`, a conformance loss, one report per signature and permission.
+- Only what the update would append is judged: a change an earlier revision made is not this save's. An empty change set
+  is never refused. A signature the classification cannot judge refuses nothing: the document encrypted, its history not
+  reliable, or the signature's coverage undecidable. An update moves no signed byte, and `ClassifyChanges` says why it
+  did not judge.
+- The check is the internal `PdfDocument.WouldBreakSignatures`, which M05, M06 and M09 make before they write.
+
+The first and third bullets of *Updates* are superseded: an update with changes now looks for signatures, and
+`AllowInvalidatingSignatures` concerns it.
 
 ## Rejected alternatives
 
@@ -96,3 +119,4 @@ for M03 — take the recommended option where several are open — chose it; it 
 [#604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/604
 [#667]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/667
 [#709]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/709
+[#704]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/704

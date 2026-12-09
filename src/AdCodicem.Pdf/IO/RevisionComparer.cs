@@ -185,7 +185,7 @@ internal static class RevisionComparer
     }
 
     /// <summary>Records in <paramref name="document"/>'s diagnostics the guards <paramref name="reports"/> hold that it does not hold already.</summary>
-    private static void ReportLimits(PdfDiagnostics reports, PdfDocument document)
+    internal static void ReportLimits(PdfDiagnostics reports, PdfDocument document)
     {
         foreach (var report in reports)
         {
@@ -205,6 +205,6 @@ internal static class RevisionComparer
         : index.TryGet(entry.ObjectStreamNumber, out var stream) && stream.Kind == XRefEntryKind.Regular ? reader.PositionOf(stream) : -1;
 
     /// <summary>Tells whether <paramref name="value"/> is an object stream or a cross-reference stream, a container compared by its objects.</summary>
-    private static bool IsContainer(PdfObject value) =>
+    internal static bool IsContainer(PdfObject value) =>
         value is PdfStream stream && (stream.Dictionary.IsOfType(ObjectStreamType) || stream.Dictionary.IsOfType(PdfName.XRef));
 }

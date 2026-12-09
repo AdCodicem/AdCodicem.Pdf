@@ -227,10 +227,18 @@ vectors, so two encryptions of the same value differ, and decryption comes later
 reliable, when the signature's coverage is undecidable, and when it closes no revision: with no signed revision there is
 nothing to compare the later ones with.
 
+### Saving after a signature
+
+The same classification guards the library's own saves. Before an incremental update writes a byte, its edits are
+classified as if they were the next revision, against each signature that closes a revision; an edit a certification or
+a lock forbids refuses the update, unless the caller insists ([Writing](writing.md)). The guard follows the
+classification where pyHanko does not: an edit of `/Info` alone, which the ISO text counts a change and pyHanko's policy
+allows, is refused under a certification that allows no change.
+
 ## What the library does not claim
 
-- **Covered is not valid.** The API says what a signature *covers*, never that it is valid. Whether a signature value was made by the key it names,
-  over the bytes it covers, with a certificate anyone trusts, is cryptography and trust, which the core leaves to the
+- **Covered is not valid.** The API says what a signature *covers*, never that it is valid. Whether a signature value was made by
+  the key it names, over the bytes it covers, with a certificate anyone trusts, is cryptography and trust, which the core leaves to the
   signing package.
 - **A change is classified, not rendered**, and an encrypted document's changes are not classified at all: see
   [the attacks it reports](#attacks-it-reports-and-the-ones-only-a-rendering-sees) and
@@ -238,9 +246,8 @@ nothing to compare the later ones with.
 - **A signature dictionary a later revision redefines** is located where the newest revision places it, so the gap its
   range leaves no longer holds its `/Contents` and the coverage reads *malformed*. ISO 32000 discourages the shape, and
   no known writer produces it ([#713](https://github.com/AdCodicem/AdCodicem.Pdf/issues/713)).
-- **No finding and no refusal comes from it yet.** Validation rules for signatures, and the refusal of an incremental
-  save that would break one, are later work of this milestone; [Writing](writing.md) describes the refusal of a full
-  rewrite of a signed document, which exists.
+- **No validation finding comes from it yet.** The validation rules for signatures are later work of this milestone; the
+  refusal of a save that would break a signature is [above](#saving-after-a-signature).
 
 ## What it costs
 
