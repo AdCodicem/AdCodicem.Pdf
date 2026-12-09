@@ -1733,6 +1733,8 @@ public sealed class ChangeClassificationTests
     [InlineData("action a link also runs", PdfChangeVerdict.ForbiddenChanges)]
     [InlineData("font the page draws", PdfChangeVerdict.ForbiddenChanges)]
     [InlineData("XFA template", PdfChangeVerdict.ForbiddenChanges)]
+    [InlineData("font a signature's appearance shares", PdfChangeVerdict.ForbiddenChanges)]
+    [InlineData("font a stamp's appearance shares", PdfChangeVerdict.ForbiddenChanges)]
     public void A_fields_part_rewritten_in_place_is_a_fill_under_a_certification_that_allows_filling(string part, PdfChangeVerdict verdict)
     {
         // Certification P=2. Text field 6 holds an indirect /V, 20, and an appearance, 21, naming font 22; signature field 4
@@ -1756,6 +1758,7 @@ public sealed class ChangeClassificationTests
             "action a link also runs" => "51: << /S /URI /URI (https://example.org/other) >>",
             "font the page draws" => "8: << /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
             "XFA template" => $"30: {SignedHistory.Stream("<template>changed</template>")}",
+            "font a signature's appearance shares" or "font a stamp's appearance shares" => "22: << /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
             _ => "23: << /Type /SigFieldLock /Action /Include /Fields [(Elsewhere)] >>",
         };
 
@@ -1782,6 +1785,15 @@ public sealed class ChangeClassificationTests
             1: << /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 6 0 R] /SigFlags 3 /XFA [(template) 30 0 R (datasets) 31 0 R] >> /Perms << /DocMDP 5 0 R >> >>
             30: {SignedHistory.Stream("<template/>")}
             31: {SignedHistory.Stream("<datasets/>")}
+            """,
+        "font a signature's appearance shares" => $"""
+            4: << /FT /Sig /T (Signature1) /Type /Annot /Subtype /Widget /Rect [0 0 50 20] /P 3 0 R /V 5 0 R /Lock 23 0 R /AP << /N 52 0 R >> >>
+            52: {SignedHistory.Stream("BT /F1 10 Tf ET", "/Type /XObject /Subtype /Form /BBox [0 0 50 20] /Resources << /Font << /F1 22 0 R >> >>")}
+            """,
+        "font a stamp's appearance shares" => $"""
+            3: {SignedHistory.Page("[4 0 R 6 0 R 53 0 R]")}
+            53: << /Type /Annot /Subtype /Stamp /Rect [300 300 350 320] /P 3 0 R /AP << /N 54 0 R >> >>
+            54: {SignedHistory.Stream("BT /F1 10 Tf ET", "/Type /XObject /Subtype /Form /BBox [0 0 50 20] /Resources << /Font << /F1 22 0 R >> >>")}
             """,
         _ => string.Empty,
     };

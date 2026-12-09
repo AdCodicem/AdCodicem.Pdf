@@ -9,8 +9,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 
 ## 2026-12-09 — M04: field parts, shared values and moved fields under a lock ([#772], [#773], [#777])
 
-- **[#772]**: a field's part rewritten in place — an indirect `/V`, a font or resource its appearance names, the form's
-  `/DR` — was `Other`, so a fill that rewrote one broke a DocMDP 2 certification. `ClassOfFieldPart` makes it a fill; a
+- **[#772]**: a field's part rewritten in place — an indirect `/V`, a font or resource its appearance names — was `Other`, so a fill that rewrote one broke a DocMDP 2 certification. `ClassOfFieldPart` makes it a fill; a
   signature field's parts (`/Lock`, `/SV`) stay `Other`, and page content still wins.
 - **[#773]**: a field's `/V`, `/Lock` and `/SV` now keep their container as appearances do, so the locked parts walk of
   [#771] follows a value two fields share, or a form a locked value names that another field draws.
@@ -18,7 +17,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   its index in the newest form: a field moved under a locked name breaks the lock on itself.
 - Review round 1, two blockers: a field part anything else reached too — a link's action, a name tree — became a fill,
   and so did an XFA template. A field part is now a fill only where the signed revision reached it through its form alone
-  (`IsReachedOutsideTheFormBefore`), and a part of no field — `/DR`, XFA — stays `Other`.
+  (`IsReachedOutsideTheFormBefore`), and a part of no field — `/DR`, XFA — stays `Other`. Round 2: that walk enters
+  signature fields, so a part a signed signature's appearance shares stays `Other` too.
 - Tests: the value, the font and a signature field's lock rewritten under P=2, a link's action and a page's font named
   by an appearance, an XFA template; a value both fields name and a form a locked value draws; a field moved under `Group`
   locked as `Group.Name`, and an object put to use as a field under a locked name.

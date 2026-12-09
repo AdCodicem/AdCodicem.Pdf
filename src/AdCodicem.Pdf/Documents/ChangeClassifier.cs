@@ -21,7 +21,7 @@ namespace AdCodicem.Pdf.Documents;
 /// structure, under the same holder: an object put to another use — a content stream turned into an annotation, a font a
 /// page uses redefined through the appearance that also names it — is <see cref="PdfChangeClass.Other"/>. What a field's
 /// appearance or value refers to below the structures themselves, redefined, is a fill only where the signed revision
-/// reached it through its form alone (#772); what the security store or anything else refers to keeps its class only when
+/// reached it through fields alone, signature fields aside (#772); what the security store or anything else refers to keeps its class only when
 /// added: one redefined is <see cref="PdfChangeClass.Other"/>, since the page contents the walk does not follow may use it.
 /// </para>
 /// <para>
@@ -605,8 +605,9 @@ internal sealed class ChangeClassifier
 
     /// <summary>
     /// A part of a field rewritten in place — a font or a resource its appearance names, an indirect <c>/V</c> — that the
-    /// signed revision reached through its form alone: a fill (#772). A part anything else reached too — an action, a name
-    /// tree, an outline, a page's resources — stays another change, for rewriting it changes that too; so does a part of a
+    /// signed revision reached through fields alone, signature fields aside: a fill (#772). A part anything else reached
+    /// too — an action, a name tree, an outline, a page's resources, a signature field's appearance — stays another change,
+    /// for rewriting it changes that too; so does a part of a
     /// signature field — its <c>/Lock</c>, its <c>/SV</c>, what its appearance names —, which no fill writes, and a part of
     /// no field, the form's <c>/DR</c> or an XFA packet, whose template is what a dynamic form shows.
     /// </summary>
@@ -617,8 +618,8 @@ internal sealed class ChangeClassifier
 
     /// <summary>
     /// Tells whether the signed revision reaches <paramref name="number"/> otherwise than through its form: from its trailer,
-    /// and from every entry of its catalog but <c>/AcroForm</c>, entering no field — a widget a page lists is entered by the
-    /// form's walk, not by the page's — walked once, when first asked.
+    /// and from every entry of its catalog but <c>/AcroForm</c>, entering no field but a signature field — a widget a page
+    /// lists is entered by the form's walk, not by the page's — walked once, when first asked.
     /// </summary>
     private bool IsReachedOutsideTheFormBefore(int number, ref OperationMonitor monitor)
     {
@@ -1169,7 +1170,10 @@ internal sealed class ChangeClassifier
         Reach([view.Trailer], through, ref monitor);
 
     /// <summary>Gives the numbers reached from <paramref name="roots"/> as <see cref="Reach(PdfDocument, HashSet{int}?, ref OperationMonitor)"/> does.</summary>
-    /// <remarks>Where <paramref name="fields"/> is given, an object it holds as a field is reached but not entered.</remarks>
+    /// <remarks>
+    /// Where <paramref name="fields"/> is given, an object it holds as a field other than a signature field is reached but not
+    /// entered: a signature field's appearance and lock are no form's to fill.
+    /// </remarks>
     private static HashSet<int> Reach(
         IReadOnlyList<PdfObject> roots, HashSet<int>? through, ref OperationMonitor monitor, int skipped = -1, ChangeRoles? fields = null)
     {
@@ -1195,7 +1199,7 @@ internal sealed class ChangeClassifier
                     var number = reference.Id.Number;
 
                     if (reached.Add(number) && (through is null || through.Contains(number))
-                        && (fields is null || fields.RoleOf(number).Kind != ChangeRoleKind.Field))
+                        && (fields is null || !IsFormField(fields, number)))
                     {
                         monitor.Check();
                         pending.Push(reference.Resolve());
@@ -1224,6 +1228,10 @@ internal sealed class ChangeClassifier
 
         return reached;
     }
+
+    /// <summary>Tells whether <paramref name="roles"/> holds the object <paramref name="number"/> as a field that is no signature field.</summary>
+    private static bool IsFormField(ChangeRoles roles, int number) =>
+        roles.RoleOf(number) is { Kind: ChangeRoleKind.Field, Field: >= 0 } role && !roles.Fields[role.Field].IsSignature;
 
     /// <summary>
     /// Where locked fields the newest form no longer holds were listed in the signed revision's: the numbers of the fields
