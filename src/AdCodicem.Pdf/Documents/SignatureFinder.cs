@@ -1,276 +1,113 @@
+using System.Runtime.CompilerServices;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Counts the signatures a document holds, for the save that would invalidate them (ADR 60): the signature fields that are
-/// signed, and the signature dictionaries the catalog's <c>/Perms</c> names.
+/// Finds the signature dictionaries a document holds: the values of its signature fields, and the dictionaries the catalog's
+/// <c>/Perms</c> names — for <see cref="PdfDocument.GetSignatures"/>, and for the full rewrite that would invalidate them
+/// (ADR 60).
 /// </summary>
 /// <remarks>
-/// A signature field is a field whose <c>/FT</c>, its own or the nearest ancestor's (ISO 32000-1, 12.7.3.1), is
-/// <c>/Sig</c>, and it is signed when its <c>/V</c> is a signature dictionary whose <c>/ByteRange</c> is pairs of integers,
-/// two pairs or more — an array of pairs, ISO 32000-1 Table 252, which a signature over two ranges or more gives —
-/// (12.8.1): a field without a value, or one whose value says no range yet — the placeholder a signing tool fills —, signs
-/// nothing a rewrite could invalidate. <c>/Perms</c> names the signatures of the document's MDP and usage rights (12.8.4),
-/// which are fields' values too in a conforming file: a signature dictionary already counted — through a field, or named
-/// twice — is not counted again. The field tree is the file's, hence hostile: it is walked with stacks of its own, never by recursion. A field or an array
-/// of kids reached again — a cycle, or a node two parents name — is entered again only when it was first entered not
-/// inheriting <c>/Sig</c>, has no type of its own, and now inherits <c>/Sig</c>, so that the order of the walk decides
-/// nothing; an indirect node is known by its number before it is read, so that each is read twice at most however many
-/// references name it, and the walk ends whatever the tree. An indirect leaf — a field's <c>/FT</c>, a signature value, its
-/// <c>/ByteRange</c>, the range's elements — is read once, what it gave kept by its number. A field's own <c>/V</c> is read, not one inherited from a
-/// parent, which no signing tool writes (#625).
+/// <para>
+/// A signature field is a field whose <c>/FT</c>, its own or the nearest ancestor's, is <c>/Sig</c>; its value is its
+/// <c>/V</c>, its own or the nearest ancestor's — both are inheritable (ISO 32000-1, 12.7.3.1, Table 220; #625). A <c>/V</c>
+/// that is <c>null</c>, or a reference to nothing, is no value (7.3.9, 7.3.10). A value that is a dictionary is found once,
+/// however many fields or <c>/Perms</c> entries name it — by its number when it is indirect; by its identity while the
+/// reader keeps it when it is direct, a value written direct being taken at its own field and handed down to no kid.
+/// <c>/Perms</c> is read before the fields, so that each dictionary is handed to the sink, with what <c>/Perms</c> says of
+/// it, as soon as it is found, and nothing found is kept.
+/// </para>
+/// <para>
+/// The field tree is the file's, hence hostile: it is walked with stacks of its own, never by recursion. A field or an array
+/// of kids reached again — a cycle, or a node two parents name — is entered again only when the walk now brings it what no
+/// earlier entry did and it has not of its own: an inherited <c>/Sig</c>, or an inherited value; it is then entered with what
+/// the entries brought, so that the order of the walk decides nothing but which of two inherited values a node reached
+/// through two parents takes — a shape only a tree that is not one has. Each node is entered three times at most, whatever
+/// the tree. An indirect node is known by its number before it is read, so that reaching it again costs no read; an
+/// indirect leaf — a field's <c>/FT</c> or <c>/T</c> — is read once, the name or string it gave kept by its number, and a
+/// value twice at most: once to know what it is, once when it is found.
+/// </para>
 /// </remarks>
 internal static class SignatureFinder
 {
     private static readonly PdfName AcroForm = PdfName.Get("AcroForm");
     private static readonly PdfName Fields = PdfName.Get("Fields");
-    private static readonly PdfName FieldType = PdfName.Get("FT");
-    private static readonly PdfName Signature = PdfName.Get("Sig");
-    private static readonly PdfName Value = PdfName.Get("V");
     private static readonly PdfName Perms = PdfName.Get("Perms");
     private static readonly PdfName ByteRange = PdfName.Get("ByteRange");
+    private static readonly PdfName FieldType = PdfName.Get("FT");
+    private static readonly PdfName SignatureType = PdfName.Get("Sig");
+    private static readonly PdfName Value = PdfName.Get("V");
+    private static readonly PdfName PartialName = PdfName.Get("T");
+    private static readonly PdfName Lock = PdfName.Get("Lock");
 
     /// <summary>
-    /// Returns where each signature <paramref name="catalog"/> holds stands, in the order met — the fields in the order of
-    /// the tree, then <c>/Perms</c>'s entries —, for a message: <c>the signature field 4 0 R</c>, <c>/Perms /UR3</c>.
+    /// Returns where each signature <paramref name="catalog"/> holds that signed bytes stands, in the order met — the fields
+    /// in the order of the tree, then <c>/Perms</c>'s entries —, for a message: <c>the signature field 4 0 R</c>,
+    /// <c>/Perms /UR3</c>.
     /// </summary>
+    /// <remarks>
+    /// A dictionary signed bytes when its <c>/ByteRange</c> is pairs of integers, two pairs or more (12.8.1, Table 252; ADR
+    /// 60): a field without a value, or one whose value says no range yet — the placeholder a signing tool fills —, signs
+    /// nothing a rewrite could invalidate. Every entry of <c>/Perms</c> counts, whatever its key.
+    /// </remarks>
     public static List<string> Find(PdfDictionary? catalog)
     {
-        var found = new List<string>();
+        var sink = new SignedSink();
+        _ = Search(catalog, sink, monitor: null);
+        return sink.Found;
+    }
 
+    /// <summary>
+    /// Hands <paramref name="sink"/> each signature dictionary <paramref name="catalog"/> holds, once, in the order met: the
+    /// fields' values in the order of the tree, then what <c>/Perms</c> alone names, in its order.
+    /// </summary>
+    /// <param name="catalog">The catalog, or null.</param>
+    /// <param name="sink">What takes each dictionary found.</param>
+    /// <param name="monitor">The reader whose monitor is advanced once a node entered, or null for none.</param>
+    /// <param name="catalogReference">The reference that names the catalog, which a direct entry of a direct <c>/Perms</c> is written in; null when unknown.</param>
+    /// <returns>The nodes of the field tree entered.</returns>
+    public static long Search(PdfDictionary? catalog, SignatureSink sink, PdfFileReader? monitor, PdfReference? catalogReference = null)
+    {
         if (catalog is null)
         {
-            return found;
+            return 0;
         }
 
-        var walk = new FieldWalk(found);
+        var walk = new FieldWalk(sink, monitor);
+        var perms = catalog.GetDictionary(Perms);
+        walk.PermsContainer = catalog.GetRaw(Perms) as PdfReference ?? catalogReference;
+        walk.PermsInCatalog = catalog.GetRaw(Perms) is not PdfReference;
+        walk.ReadPermissions(perms);
 
         if (catalog.GetDictionary(AcroForm).GetRaw(Fields) is { } fields)
         {
             walk.Run(fields);
         }
 
-        if (catalog.GetDictionary(Perms) is { } perms)
-        {
-            foreach (var (key, permission) in perms)
-            {
-                if (walk.IsNewSignature(permission))
-                {
-                    found.Add($"/Perms {key}");
-                }
-            }
-        }
-
-        return found;
+        walk.TakePermissions(perms);
+        return walk.Entered;
     }
 
-    /// <summary>
-    /// The walk of the field tree. An indirect field or array of kids is an entry, decided by its number before the object is
-    /// read, so that reaching it again costs no read: entered once, or a second time where it was first entered not
-    /// inheriting <c>/Sig</c> and is reached inheriting it. The direct fields and arrays an entry holds are walked with it,
-    /// before any other entry, known within it by their identity; in the second entry, a direct field with a type of its
-    /// own is passed over, its inheritance owing nothing to the entry's and already walked in the first.
-    /// </summary>
-    private sealed class FieldWalk(List<string> found)
+    /// <summary>The sink of <see cref="Find"/>: where each dictionary that signed bytes stands.</summary>
+    private sealed class SignedSink : SignatureSink
     {
-        /// <summary>Entered not inheriting <c>/Sig</c>, with no type of its own: entered again if it is reached inheriting it.</summary>
-        private const byte Untyped = 1;
-
-        /// <summary>Entered for good: inheriting <c>/Sig</c>, with a type of its own, or neither a field nor an array.</summary>
-        private const byte Final = 2;
-
-        /// <summary>The direct nodes an entry may meet before its table is made anew rather than cleared.</summary>
-        private const int DirectTableReuse = 256;
-
-        private readonly Dictionary<PdfObjectId, byte> _fields = [];
-        private readonly Dictionary<PdfObjectId, byte> _arrays = [];
-        private readonly Stack<(PdfReference Node, bool IsField, bool Typed)> _pending = new();
-        private readonly Stack<(PdfObject Node, bool IsField, bool Typed)> _direct = new();
-        private Dictionary<PdfObject, byte> _directStates = new(ReferenceEqualityComparer.Instance);
-
-        /// <summary>The signature dictionaries counted, by number: one that fields or <c>/Perms</c> name again is counted once.</summary>
-        private readonly HashSet<PdfObjectId> _counted = [];
-
-        /// <summary>
-        /// What each indirect leaf the walk reads gave, by number — a field's <c>/FT</c>, here, then a signature value, its
-        /// <c>/ByteRange</c> and the range's elements —, so that each is read once however many fields name it.
-        /// </summary>
-        private readonly Dictionary<PdfObjectId, PdfName?> _types = [];
-
-        private readonly Dictionary<PdfObjectId, bool> _signed = [];
         private readonly Dictionary<PdfObjectId, bool> _ranges = [];
         private readonly Dictionary<PdfObjectId, bool> _integers = [];
 
-        /// <summary>Walks the tree from <paramref name="fields"/>, the form's <c>/Fields</c>.</summary>
-        public void Run(PdfObject fields)
+        public List<string> Found { get; } = [];
+
+        public override void Take(FoundSignature signature, PdfDictionary dictionary)
         {
-            Push(fields, isField: false, typed: false);
-            Drain(again: false);
-
-            while (_pending.TryPop(out var item))
+            if (IsSigned(dictionary))
             {
-                var (node, isField, typed) = item;
-                var states = isField ? _fields : _arrays;
-                _ = states.TryGetValue(node.Id, out var state);
-
-                if (state == Final || (state == Untyped && !typed))
-                {
-                    continue;
-                }
-
-                // A table that once held many direct nodes is made anew, so that clearing it costs what an entry holds.
-                if (_directStates.Count > DirectTableReuse)
-                {
-                    _directStates = new Dictionary<PdfObject, byte>(ReferenceEqualityComparer.Instance);
-                }
-                else
-                {
-                    _directStates.Clear();
-                }
-
-                var again = state == Untyped;
-                Enter(node.Resolve(), node, isField, typed, again, states);
-                Drain(again);
+                Found.Add(signature.Describe());
             }
         }
 
-        private void Push(PdfObject node, bool isField, bool typed)
+        private bool IsSigned(PdfDictionary signature)
         {
-            if (node is PdfReference reference)
-            {
-                _pending.Push((reference, isField, typed));
-            }
-            else
-            {
-                _direct.Push((node, isField, typed));
-            }
-        }
-
-        /// <summary>Walks the direct nodes the current entry holds.</summary>
-        private void Drain(bool again)
-        {
-            while (_direct.TryPop(out var item))
-            {
-                var (node, isField, typed) = item;
-                _ = _directStates.TryGetValue(node, out var state);
-
-                if (state == Final || (state == Untyped && !typed))
-                {
-                    continue;
-                }
-
-                Enter(node, null, isField, typed, again, null);
-            }
-        }
-
-        /// <summary>
-        /// Enters <paramref name="value"/>, the object <paramref name="at"/> names, or a direct one when it is null, as a field
-        /// or an array of kids, inheriting <c>/Sig</c> or not.
-        /// </summary>
-        private void Enter(PdfObject value, PdfReference? at, bool isField, bool typed, bool again, Dictionary<PdfObjectId, byte>? states)
-        {
-            if (!isField)
-            {
-                if (value is not PdfArray kids)
-                {
-                    Mark(at, value, Final, states);
-                    return;
-                }
-
-                Mark(at, value, typed ? Final : Untyped, states);
-
-                for (var i = kids.Count - 1; i >= 0; i--)
-                {
-                    Push(kids[i], isField: true, typed);
-                }
-
-                return;
-            }
-
-            if (value is not PdfDictionary field)
-            {
-                Mark(at, value, Final, states);
-                return;
-            }
-
-            var own = TypeOf(field);
-            Mark(at, value, own is not null || typed ? Final : Untyped, states);
-
-            if (again && own is not null)
-            {
-                return;
-            }
-
-            var signature = own is not null ? Signature.Equals(own) : typed;
-            var signed = field.GetRaw(Value);
-
-            if (signature && IsNewSignature(signed))
-            {
-                found.Add(at is not null ? $"the signature field {at.Id}" : "a signature field written direct");
-            }
-
-            if (field.GetRaw(PdfName.Kids) is { } children)
-            {
-                Push(children, isField: false, signature);
-            }
-        }
-
-        /// <summary>
-        /// Whether <paramref name="value"/> is a signature dictionary that signed bytes, not counted yet: one named by a
-        /// number counted already — a value two fields share, or one <c>/Perms</c> names too — is not counted again.
-        /// </summary>
-        public bool IsNewSignature(PdfObject? value)
-        {
-            if (value is not PdfReference reference)
-            {
-                return IsSignature(value);
-            }
-
-            if (_counted.Contains(reference.Id))
-            {
-                return false;
-            }
-
-            if (!_signed.TryGetValue(reference.Id, out var signed))
-            {
-                signed = IsSignature(reference.Resolve());
-                _signed.Add(reference.Id, signed);
-            }
-
-            return signed && _counted.Add(reference.Id);
-        }
-
-        /// <summary>The name <paramref name="field"/>'s own <c>/FT</c> gives, or null.</summary>
-        private PdfName? TypeOf(PdfDictionary field)
-        {
-            var type = field.GetRaw(FieldType);
-
-            if (type is not PdfReference reference)
-            {
-                return type as PdfName;
-            }
-
-            if (!_types.TryGetValue(reference.Id, out var name))
-            {
-                name = reference.Resolve() as PdfName;
-                _types.Add(reference.Id, name);
-            }
-
-            return name;
-        }
-
-        /// <summary>
-        /// Whether <paramref name="value"/> is a signature dictionary that signed bytes: its <c>/ByteRange</c> is integers, an
-        /// even count of four or more.
-        /// </summary>
-        private bool IsSignature(PdfObject? value)
-        {
-            if (value is not PdfDictionary signature)
-            {
-                return false;
-            }
-
             var range = signature.GetRaw(ByteRange);
 
             if (range is not PdfReference reference)
@@ -324,8 +161,362 @@ internal static class SignatureFinder
 
             return integer;
         }
+    }
 
-        private void Mark(PdfReference? at, PdfObject value, byte state, Dictionary<PdfObjectId, byte>? states)
+    /// <summary>
+    /// The walk of the field tree. An indirect field or array of kids is an entry, decided by its number before the object is
+    /// read, so that reaching it again costs no read. The direct fields and arrays an entry holds are walked with it, before
+    /// any other entry, known within it by their identity.
+    /// </summary>
+    private sealed class FieldWalk(SignatureSink sink, PdfFileReader? monitor)
+    {
+        /// <summary>Entered once at least.</summary>
+        private const byte EnteredFlag = 1;
+
+        /// <summary>Its type settled: a type of its own, entered inheriting <c>/Sig</c>, or neither a field nor an array.</summary>
+        private const byte TypeSettled = 2;
+
+        /// <summary>Its value settled: a value of its own, entered inheriting one, or neither a field nor an array.</summary>
+        private const byte ValueSettled = 4;
+
+        /// <summary>What <see cref="_values"/> says of a value: it reads as null.</summary>
+        private const byte Nothing = 0;
+
+        /// <summary>What <see cref="_values"/> says of a value: an object that is no dictionary.</summary>
+        private const byte Other = 1;
+
+        /// <summary>What <see cref="_values"/> says of a value: a dictionary not handed to the sink yet.</summary>
+        private const byte Dictionary = 2;
+
+        /// <summary>What <see cref="_values"/> says of a value: a dictionary handed to the sink.</summary>
+        private const byte Handed = 3;
+
+        /// <summary>The direct nodes an entry may meet before its table is made anew rather than cleared.</summary>
+        private const int DirectTableReuse = 256;
+
+        private readonly Dictionary<PdfObjectId, NodeState> _fields = [];
+        private readonly Dictionary<PdfObjectId, NodeState> _arrays = [];
+        private readonly Stack<Pending> _pending = new();
+        private readonly Stack<Pending> _direct = new();
+        private Dictionary<PdfObject, NodeState> _directStates = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>What each indirect value read gave, by number: <see cref="Nothing"/> to <see cref="Handed"/>.</summary>
+        private readonly Dictionary<PdfObjectId, byte> _values = [];
+
+        /// <summary>
+        /// The direct values handed to the sink, by identity, held weakly: a direct value lives as long as the reader keeps the
+        /// object that holds it, which the walk does not prolong.
+        /// </summary>
+        private readonly ConditionalWeakTable<PdfObject, object> _handedDirect = [];
+
+        /// <summary>What each indirect <c>/FT</c> read gave, by number.</summary>
+        private readonly Dictionary<PdfObjectId, PdfName?> _types = [];
+
+        /// <summary>What each indirect <c>/T</c> read gave, by number.</summary>
+        private readonly Dictionary<PdfObjectId, PdfString?> _names = [];
+
+        /// <summary>What <c>/Perms</c> says of each indirect dictionary it names, by number: its first key, and its keys.</summary>
+        private readonly Dictionary<PdfObjectId, (PdfName First, PermissionKeys Keys)> _permissions = [];
+
+        /// <summary>Gets the nodes entered so far.</summary>
+        public long Entered { get; private set; }
+
+        /// <summary>Gets or sets the indirect object <c>/Perms</c>'s direct entries are written in: <c>/Perms</c>, or the catalog.</summary>
+        public PdfReference? PermsContainer { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether <c>/Perms</c> is written direct in the catalog.</summary>
+        public bool PermsInCatalog { get; set; }
+
+        /// <summary>Records what <paramref name="perms"/>, the catalog's <c>/Perms</c>, says of each indirect dictionary it names.</summary>
+        public void ReadPermissions(PdfDictionary? perms)
+        {
+            if (perms is null)
+            {
+                return;
+            }
+
+            foreach (var (key, value) in perms)
+            {
+                if (value is PdfReference reference)
+                {
+                    _permissions[reference.Id] = _permissions.TryGetValue(reference.Id, out var known)
+                        ? (known.First, known.Keys | KeysOf(key))
+                        : (key, KeysOf(key));
+                }
+            }
+        }
+
+        /// <summary>Hands the sink each dictionary <paramref name="perms"/> names that no field held, in its order.</summary>
+        public void TakePermissions(PdfDictionary? perms)
+        {
+            if (perms is null)
+            {
+                return;
+            }
+
+            foreach (var (key, value) in perms)
+            {
+                Take(value, field: null, name: null, inField: false, fieldLock: null, directKey: key);
+            }
+        }
+
+        /// <summary>Walks the tree from <paramref name="fields"/>, the form's <c>/Fields</c>.</summary>
+        public void Run(PdfObject fields)
+        {
+            Push(new Pending(fields, IsField: false, Typed: false, Value: null, Name: null));
+            Drain();
+
+            while (_pending.TryPop(out var item))
+            {
+                var node = (PdfReference)item.Node;
+                var states = item.IsField ? _fields : _arrays;
+                _ = states.TryGetValue(node.Id, out var state);
+
+                if (!Brings(state, item))
+                {
+                    continue;
+                }
+
+                // A table that once held many direct nodes is made anew, so that clearing it costs what an entry holds.
+                if (_directStates.Count > DirectTableReuse)
+                {
+                    _directStates = new Dictionary<PdfObject, NodeState>(ReferenceEqualityComparer.Instance);
+                }
+                else
+                {
+                    _directStates.Clear();
+                }
+
+                Enter(node.Resolve(), node, Union(state, item), state, states);
+                Drain();
+            }
+        }
+
+        private static PermissionKeys KeysOf(PdfName key) => key.Value switch
+        {
+            "DocMDP" => PermissionKeys.DocMdp,
+            "UR3" => PermissionKeys.UsageRights,
+            "UR" => PermissionKeys.LegacyUsageRights,
+            _ => PermissionKeys.Other,
+        };
+
+        /// <summary>Whether entering <paramref name="item"/> brings the node what no earlier entry did and it lacks.</summary>
+        private static bool Brings(NodeState state, Pending item) =>
+            (state.Flags & EnteredFlag) == 0
+            || (item.Typed && (state.Flags & TypeSettled) == 0)
+            || (item.Value is not null && (state.Flags & ValueSettled) == 0);
+
+        /// <summary>What the entries brought: an inherited <c>/Sig</c> from any, this one's value or the one kept, this one's name.</summary>
+        private static Pending Union(NodeState state, Pending item) =>
+            item with { Typed = item.Typed || state.Typed, Value = item.Value ?? state.Value };
+
+        private void Push(Pending item)
+        {
+            if (item.Node is PdfReference)
+            {
+                _pending.Push(item);
+            }
+            else
+            {
+                _direct.Push(item);
+            }
+        }
+
+        /// <summary>Walks the direct nodes the current entry holds.</summary>
+        private void Drain()
+        {
+            while (_direct.TryPop(out var item))
+            {
+                _ = _directStates.TryGetValue(item.Node, out var state);
+
+                if (!Brings(state, item))
+                {
+                    continue;
+                }
+
+                Enter(item.Node, null, Union(state, item), state, null);
+            }
+        }
+
+        /// <summary>
+        /// Enters <paramref name="value"/>, the object <paramref name="at"/> names, or a direct one when it is null, as a field
+        /// or an array of kids, with what <paramref name="item"/> brings.
+        /// </summary>
+        private void Enter(PdfObject value, PdfReference? at, Pending item, NodeState before, Dictionary<PdfObjectId, NodeState>? states)
+        {
+            // Counted whether a monitor is there or not: a null-conditional call evaluates no argument.
+            var completed = Entered++;
+            monitor?.Monitor.Advance(completed);
+            var state = new NodeState((byte)(before.Flags | EnteredFlag), item.Typed, item.Value);
+
+            if (!item.IsField)
+            {
+                if (value is not PdfArray kids)
+                {
+                    Mark(at, value, state with { Flags = EnteredFlag | TypeSettled | ValueSettled }, states);
+                    return;
+                }
+
+                Mark(at, value, Settle(state, item.Typed, item.Value is not null), states);
+
+                for (var i = kids.Count - 1; i >= 0; i--)
+                {
+                    Push(item with { Node = kids[i], IsField = true });
+                }
+
+                return;
+            }
+
+            if (value is not PdfDictionary field)
+            {
+                Mark(at, value, state with { Flags = EnteredFlag | TypeSettled | ValueSettled }, states);
+                return;
+            }
+
+            var own = TypeOf(field.GetRaw(FieldType));
+            var signature = own is not null ? SignatureType.Equals(own) : item.Typed;
+            var children = field.GetRaw(PdfName.Kids);
+
+            // A value is read only where it can matter: a signature field's, or one its kids may inherit.
+            var ownValue = signature || children is not null ? ValueOf(field.GetRaw(Value)) : null;
+            Mark(at, value, Settle(state, own is not null || item.Typed, ownValue is not null || item.Value is not null), states);
+
+            var inherited = ownValue ?? item.Value;
+
+            // A value written direct is taken where it is written, and handed down to no kid: ISO 32000-1 wants a signature
+            // field's value indirect (12.7.4.5, Table 232), and carrying a direct one down would keep its field's content alive
+            // for as long as the walk holds a node under it.
+            var handedDown = ownValue is null ? item.Value : ownValue as PdfReference;
+            var name = field.GetRaw(PartialName) is { } partial ? new FieldNameLink(NameOf(partial), item.Name) : item.Name;
+
+            if (signature && inherited is not null)
+            {
+                Take(inherited, at, name, inField: true, field.GetRaw(Lock), directKey: null);
+            }
+
+            if (children is not null)
+            {
+                Push(new Pending(children, IsField: false, signature, handedDown, name));
+            }
+        }
+
+        private static NodeState Settle(NodeState state, bool type, bool value) => state with
+        {
+            Flags = (byte)(state.Flags | (type ? TypeSettled : 0) | (value ? ValueSettled : 0)),
+        };
+
+        /// <summary>
+        /// Hands the sink <paramref name="value"/> when it is a dictionary not handed yet, with what <c>/Perms</c> says of it:
+        /// by number for an indirect one, by <paramref name="directKey"/>, the entry of <c>/Perms</c> that holds it, for a
+        /// direct one.
+        /// </summary>
+        private void Take(PdfObject value, PdfReference? field, FieldNameLink? name, bool inField, PdfObject? fieldLock, PdfName? directKey)
+        {
+            PdfDictionary dictionary;
+            var first = directKey;
+            var keys = directKey is null ? PermissionKeys.None : KeysOf(directKey);
+
+            if (value is PdfReference reference)
+            {
+                if (_values.TryGetValue(reference.Id, out var known) && known != Dictionary)
+                {
+                    return;
+                }
+
+                if (reference.Resolve() is not PdfDictionary resolved)
+                {
+                    _values[reference.Id] = Other;
+                    return;
+                }
+
+                _values[reference.Id] = Handed;
+                dictionary = resolved;
+                (first, keys) = _permissions.TryGetValue(reference.Id, out var permission) ? permission : (null, PermissionKeys.None);
+            }
+            else
+            {
+                // A direct dictionary met again — a node entered again, or a value direct fields share — was handed already.
+                if (value is not PdfDictionary direct || _handedDirect.TryGetValue(value, out _))
+                {
+                    return;
+                }
+
+                _handedDirect.Add(value, value);
+                dictionary = direct;
+            }
+
+            // A direct dictionary is written in a field's own /V, or in an entry of /Perms: its bytes are found from there.
+            var (container, path) = value is PdfReference ? (null, null)
+                : directKey is null ? (field, field is null ? null : new[] { "V" })
+                : PermsInCatalog ? (PermsContainer, new[] { "Perms", directKey.Value }) : (PermsContainer, new[] { directKey.Value });
+            sink.Take(new FoundSignature(value as PdfReference, field, name, inField, fieldLock, first, keys, container, path), dictionary);
+        }
+
+        /// <summary>
+        /// The value a <c>/V</c> written as <paramref name="value"/> gives: null for none — absent, <c>null</c>, or a reference
+        /// that reads as null —, the value as written otherwise. An indirect one is read once to know it, by its number.
+        /// </summary>
+        private PdfObject? ValueOf(PdfObject? value)
+        {
+            if (value is null or PdfNull)
+            {
+                return null;
+            }
+
+            if (value is not PdfReference reference)
+            {
+                return value;
+            }
+
+            if (!_values.TryGetValue(reference.Id, out var known))
+            {
+                known = reference.Resolve() switch
+                {
+                    PdfNull => Nothing,
+                    PdfDictionary => Dictionary,
+                    _ => Other,
+                };
+                _values.Add(reference.Id, known);
+            }
+
+            return known == Nothing ? null : value;
+        }
+
+        /// <summary>The name a field's <c>/FT</c> written as <paramref name="value"/> gives, an indirect one read once; null for none.</summary>
+        private PdfName? TypeOf(PdfObject? value)
+        {
+            if (value is not PdfReference reference)
+            {
+                return value as PdfName;
+            }
+
+            if (!_types.TryGetValue(reference.Id, out var name))
+            {
+                name = reference.Resolve() as PdfName;
+                _types.Add(reference.Id, name);
+            }
+
+            return name;
+        }
+
+        /// <summary>The string a field's <c>/T</c> written as <paramref name="value"/> gives, an indirect one read once; null for none.</summary>
+        private PdfString? NameOf(PdfObject value)
+        {
+            if (value is not PdfReference reference)
+            {
+                return value as PdfString;
+            }
+
+            if (!_names.TryGetValue(reference.Id, out var text))
+            {
+                text = reference.Resolve() as PdfString;
+                _names.Add(reference.Id, text);
+            }
+
+            return text;
+        }
+
+        private void Mark(PdfReference? at, PdfObject value, NodeState state, Dictionary<PdfObjectId, NodeState>? states)
         {
             if (at is not null)
             {
@@ -337,4 +528,18 @@ internal static class SignatureFinder
             }
         }
     }
+
+    /// <summary>A node waiting to be entered, with what its parent hands it down.</summary>
+    /// <param name="Node">The field or array of kids, or a reference to it.</param>
+    /// <param name="IsField">Whether it is entered as a field rather than as an array of kids.</param>
+    /// <param name="Typed">Whether it inherits <c>/FT /Sig</c>.</param>
+    /// <param name="Value">The <c>/V</c> it inherits — a reference, a direct one being handed down to no kid —, or null.</param>
+    /// <param name="Name">The partial names of the fields above it, the nearest first, or null.</param>
+    private readonly record struct Pending(PdfObject Node, bool IsField, bool Typed, PdfReference? Value, FieldNameLink? Name);
+
+    /// <summary>What a node's entries brought it so far.</summary>
+    /// <param name="Flags">Entered, and what is settled: <see cref="FieldWalk"/>'s flags.</param>
+    /// <param name="Typed">Whether an entry brought it an inherited <c>/Sig</c>.</param>
+    /// <param name="Value">An inherited value an entry brought it, or null.</param>
+    private readonly record struct NodeState(byte Flags, bool Typed, PdfReference? Value);
 }

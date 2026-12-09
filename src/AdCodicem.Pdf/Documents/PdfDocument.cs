@@ -1075,6 +1075,7 @@ public sealed partial class PdfDocument : IDisposable
     {
         SaveOperation => "a save is under way — the call came before its task completed, or from its progress reporter, its output stream or the caller's source —",
         ValidationOperation => "a validation is under way — the call came from its progress reporter or the caller's source —",
+        SignaturesOperation => "a listing of the signatures is under way — the call came from its progress reporter or the caller's source —",
         RevisionsOperation => "the revision history is being read — the call came from its progress reporter or the caller's source —",
         _ => "a read of the document is under way — the call came from the caller's source —",
     };

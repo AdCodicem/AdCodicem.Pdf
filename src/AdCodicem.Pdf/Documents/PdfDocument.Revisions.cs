@@ -116,20 +116,34 @@ public sealed partial class PdfDocument
 
         try
         {
-            var reports = new List<PdfDiagnostic>();
-            revisions = RevisionHistoryReader.Read(this, _reader, reports);
-
-            foreach (var report in reports)
-            {
-                Diagnostics.Record(report.Severity, report.Code, report.Message, report.Position);
-            }
-
-            return _revisions = revisions;
+            return ReadRevisions();
         }
         finally
         {
             _reader.EndOperation();
             EndOperation();
         }
+    }
+
+    /// <summary>
+    /// Reads the revision history, its reports recorded, and keeps it; from inside an operation already begun — a listing of
+    /// the history or of the signatures.
+    /// </summary>
+    private PdfRevisionHistory ReadRevisions()
+    {
+        if (_revisions is { } kept)
+        {
+            return kept;
+        }
+
+        var reports = new List<PdfDiagnostic>();
+        var revisions = RevisionHistoryReader.Read(this, _reader, reports);
+
+        foreach (var report in reports)
+        {
+            Diagnostics.Record(report.Severity, report.Code, report.Message, report.Position);
+        }
+
+        return _revisions = revisions;
     }
 }

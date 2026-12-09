@@ -34,6 +34,30 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `build_corpus.py` now joins a linearized pair only where the newest `startxref` names a section, and the entry's
   disagreement is removed — the one change among the 97 disagreements it recomputes.
 
+## 2026-12-09 — M04 slice 5: signatures and their coverage ([#699], [#625])
+
+- `PdfDocument.GetSignatures(progress, token)` → `PdfSignatureInfo` (`FieldName`, `Kind`, `Filter`, `SubFilter`,
+  `SigningTime`, `ByteRange`, `Contents` as a `PdfFileRange`, `Coverage`, `Revision`), under ADR 61, cached once a call
+  completes and kept only when no walk guard cut it; the members, `Enumerating` and the listing of placeholders are the
+  maintainer's decisions of 2026-12-08.
+- The walk is M03's, generalized: `/FT` and `/V` both inherited ([#625]), a node entered again only when an entry
+  brings what none did, three entries at most; each signature dictionary handed to a sink as found, nothing kept by
+  the walk. M03's full-rewrite refusal runs on it; ADR 60 got the minimal amendment the maintainer chose.
+- `/Contents` is found by lexing the dictionary's own bytes with the M01 lexer, in a window growing eightfold up to
+  `MaxObjectLength`, stopping at any object or section keyword; a direct `/UR3` (LiveCycle's cerfa 14880) is lexed in
+  its holder along the keys that lead to it.
+- Coverage weighs every range value against the file's length before use and holds the gap to exactly `/Contents`;
+  the end is placed against slice 2's history, a revision covered by an end anywhere from just past its `%%EOF` to its
+  end (white space and NUL included).
+- **Review**: five rounds, stopped at round 5. The blockers were a direct `/UR3` in a real file, a lexing run past
+  `endobj`, retention, a qualified name blown up by a shared `/T` (now bounded under `limit.object`) and a quadratic
+  name weight.
+- **Mutation**: 101 mutants. All killed or equivalent (checked by a second agent), except C22, which only a file over
+  2 GB tells apart: [#723].
+- **Corpus**: `CorpusSignatureTests` holds every committed signed document to pyHanko's byte range, coverage and
+  revision. `PdfsigRefereeTests` holds the ranges to `pdfsig`'s.
+- **Debt**: [#713] to [#717], [#723], all under M04.
+
 ## 2026-12-09 — M04: revision views with no `startxref` of their own (#721)
 
 - **The stale `startxref`**: the reader now looks for the tail's `startxref` even where a revision's view reads its
@@ -3925,5 +3949,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
 [#718]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/718
 [#720]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/720
+[#713]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/713
+[#714]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/714
+[#715]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/715
+[#716]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/716
+[#717]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/717
+[#723]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/723
+
 [#721]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/721
 [#712]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/712
