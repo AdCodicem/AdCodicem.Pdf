@@ -28,7 +28,7 @@ internal static class SignatureDescriber
     /// <param name="nodes">The nodes of the field tree entered.</param>
     public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions, out long nodes)
     {
-        var sink = new DescribingSink(document.Reader, revisions);
+        var sink = new DescribingSink(document.Reader, () => revisions);
         nodes = SignatureFinder.Search(document.Catalog, sink, document.Reader, document.Trailer.GetRaw(PdfName.Root) as PdfReference);
         sink.Finish();
         return sink.Described;
@@ -36,6 +36,20 @@ internal static class SignatureDescriber
 
     /// <inheritdoc cref="Describe(PdfDocument, RevisionBoundaries, out long)"/>
     public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions) => Describe(document, revisions, out _);
+
+    /// <summary>
+    /// Describes the signatures as <see cref="Describe(PdfDocument, RevisionBoundaries, out long)"/> does, reading where the
+    /// revisions end only when a first signature is found: a validation of an unsigned document reads no history.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="revisions">Reads where each revision of its file ends; called once at most.</param>
+    public static List<PdfSignatureInfo> Describe(PdfDocument document, Func<RevisionBoundaries> revisions)
+    {
+        var sink = new DescribingSink(document.Reader, revisions);
+        SignatureFinder.Search(document.Catalog, sink, document.Reader, document.Trailer.GetRaw(PdfName.Root) as PdfReference);
+        sink.Finish();
+        return sink.Described;
+    }
 
     private static PdfSignatureInfo DescribeOne(
         PdfFileReader reader,
@@ -76,7 +90,7 @@ internal static class SignatureDescriber
         var bytes = place == SignaturePlace.InFile
             ? SignatureBytes.Locate(reader.Source, position, written!.Id, signature.Path, reader.Guard.Bound(PdfLimit.Object))
             : default;
-        var coverage = SignatureCoverage.Decide(form, ranges, place, bytes, legacy, reader.Source, revisions, out var revision);
+        var coverage = SignatureCoverage.Decide(form, ranges, place, bytes, legacy, reader.Source, revisions, out var revision, out var defect);
 
         return new PdfSignatureInfo(
             encrypted ? null : NameWithin(reader, signature, position),
@@ -90,7 +104,12 @@ internal static class SignatureDescriber
             coverage,
             revision,
             permissions.Read(signature, dictionary, position),
-            id);
+            id)
+        {
+            Defect = defect,
+            Position = position,
+            InField = signature.InField,
+        };
     }
 
     /// <summary>
@@ -220,11 +239,17 @@ internal static class SignatureDescriber
     private readonly record struct Revisit(PdfObjectId Id, string[] Path, long[] Ranges, bool Legacy, int Ending);
 
     /// <summary>The sink that describes each signature as it is found.</summary>
-    private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink
+    private sealed class DescribingSink(PdfFileReader reader, Func<RevisionBoundaries> revisions) : SignatureSink
     {
         private readonly SignaturePermissionReader _permissions = new(reader.IsEncrypted, reader.Guard);
+        private RevisionBoundaries? _revisions;
+        private RevisionDefinitions? _definitions;
 
-        private readonly RevisionDefinitions _definitions = new(reader, revisions);
+        /// <summary>Gets where each revision ends, read when a first signature asks.</summary>
+        private RevisionBoundaries Revisions => _revisions ??= revisions();
+
+        /// <summary>Gets the definitions the signatures a later revision wrote again need, made when a first signature asks.</summary>
+        private RevisionDefinitions Definitions => _definitions ??= new(reader, Revisions);
 
         /// <summary>The signatures whose dictionary a later revision wrote again, where they are in the list.</summary>
         private readonly List<(int Index, Revisit Revisit)> _revisits = [];
@@ -240,13 +265,13 @@ internal static class SignatureDescriber
                 return;
             }
 
-            _definitions.Resolve();
+            Definitions.Resolve();
 
             foreach (var (index, revisit) in _revisits)
             {
                 reader.Monitor.Check();
 
-                if (!_definitions.TryGet(revisit.Id, revisit.Ending, out var entry))
+                if (!Definitions.TryGet(revisit.Id, revisit.Ending, out var entry))
                 {
                     continue;
                 }
@@ -262,8 +287,10 @@ internal static class SignatureDescriber
                     continue;
                 }
 
-                var coverage = SignatureCoverage.Decide(SignatureRangeForm.Integers, revisit.Ranges, place, bytes, revisit.Legacy, reader.Source, revisions, out var revision);
-                Described[index] = Described[index].WithCoverage(bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null, coverage, revision);
+                var coverage = SignatureCoverage.Decide(
+                    SignatureRangeForm.Integers, revisit.Ranges, place, bytes, revisit.Legacy, reader.Source, Revisions, out var revision, out var defect);
+                Described[index] = Described[index].WithCoverage(
+                    bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null, coverage, revision, defect, position);
             }
         }
 
@@ -277,7 +304,7 @@ internal static class SignatureDescriber
             if (signature.InField || signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights)
             {
                 reader.Monitor.Check();
-                Described.Add(DescribeOne(reader, signature, dictionary, revisions, _permissions, _definitions, out var revisit));
+                Described.Add(DescribeOne(reader, signature, dictionary, Revisions, _permissions, Definitions, out var revisit));
 
                 if (revisit is { } asked)
                 {

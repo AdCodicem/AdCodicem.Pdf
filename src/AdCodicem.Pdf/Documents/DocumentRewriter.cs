@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
@@ -175,17 +176,18 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         // A save begun from inside another operation, or while one is pending, is refused at the call, before the write guard
         // reads anything.
         document.ThrowIfBusy(PdfDocument.SaveOperation);
-        PdfDiagnostics? guarded = null;
+        SignatureGuard.Run? guard = null;
 
         if (options.Mode == PdfSaveMode.Incremental)
         {
-            // The write guard: an update's change set is classified against the signatures before the save starts, the history
-            // and the signatures read under the save's token and reporter as operations of their own, which a save would refuse
-            // inside it. What it throws, as what the save throws, an asynchronous save delivers in its task.
+            // The write guard: the signatures and the history they close revisions in are read before the save starts, under
+            // the save's token and reporter, as operations of their own, which a save would refuse inside it; the classification
+            // runs inside the save once the revision is built, where no reporter can edit the document. What it throws, as what the save throws, an
+            // asynchronous save delivers in its task.
             try
             {
                 CrossReferencePlan.Check(options);
-                guarded = SignatureGuard.Check(document, options, ref monitor);
+                guard = SignatureGuard.Before(document, ref monitor) is { } baseline ? new SignatureGuard.Run(baseline, JudgeOnly: false) : null;
             }
             catch (OperationCanceledException canceled) when (async && canceled.CancellationToken.IsCancellationRequested)
             {
@@ -203,12 +205,45 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
         document.BeginOperation(PdfDocument.SaveOperation);
 
         // Asynchronous, the save hands the caller its pending task only while a write waits: the document is not read then.
-        return RewriteStarted(document, async ? new SaveOutputStream(output, document) : output, options, guarded, monitor, async, cancellationToken);
+        return RewriteStarted(document, async ? new SaveOutputStream(output, document) : output, options, guard, monitor, async, cancellationToken);
+    }
+
+    /// <summary>
+    /// Gives the signatures whose permissions an incremental update of <paramref name="document"/>'s change set under
+    /// <paramref name="options"/> would break: the update's revision built in memory and judged as a save judges it, nothing
+    /// written (<see cref="PdfDocument.WouldBreakSignatures"/>).
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="options">The save's options, its mode taken as incremental; null for the defaults.</param>
+    /// <param name="monitor">The operation's token and reporter.</param>
+    /// <exception cref="InvalidOperationException">Another operation runs on the document, or it is reading an object or rebuilding its index.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options"/> ask for object streams, or for a section of another kind than an incremental update writes.</exception>
+    /// <exception cref="PdfWriteException">As <see cref="UpdateWriter.Update"/> says: the update could not be written.</exception>
+    /// <exception cref="IOException">The source ended before a stream's data: the file changed since it was read.</exception>
+    /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
+    public static IReadOnlyList<PdfSignatureChanges> JudgeUpdate(PdfDocument document, PdfSaveOptions? options, ref OperationMonitor monitor)
+    {
+        document.ThrowIfBusy(PdfDocument.SaveOperation);
+        var update = (options ?? PdfSaveOptions.Default) with { Mode = PdfSaveMode.Incremental };
+        CrossReferencePlan.Check(update);
+
+        // Nothing to judge — no edit, an encrypted document, no signature the classification can judge — is nothing broken.
+        if (SignatureGuard.Before(document, ref monitor) is not { } baseline)
+        {
+            return [];
+        }
+
+        var guard = new SignatureGuard.Run(baseline, JudgeOnly: true);
+        document.BeginOperation(PdfDocument.SaveOperation);
+        var task = RewriteStarted(document, Stream.Null, update, guard, monitor, async: false, default);
+        Debug.Assert(task.IsCompleted, "A synchronous update completes before it returns.");
+        _ = task.GetAwaiter().GetResult();
+        return guard.Broken;
     }
 
     /// <summary>Writes the document, its save started, as <see cref="Rewrite"/> says, and ends the save.</summary>
     private static async ValueTask<PdfSaveResult> RewriteStarted(
-        PdfDocument document, Stream output, PdfSaveOptions options, PdfDiagnostics? guarded, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
+        PdfDocument document, Stream output, PdfSaveOptions options, SignatureGuard.Run? guard, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
         // The save's own reads, wherever its frames resume; the monitor is this save's alone.
         document.EnterSave(monitor);
@@ -235,7 +270,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 // saves of one document, whatever was read between them, see the same index.
                 reader.SettleIndex();
                 return options.Mode == PdfSaveMode.Incremental
-                    ? await UpdateWriter.Update(document, output, options, guarded!, async, cancellationToken).ConfigureAwait(false)
+                    ? await UpdateWriter.Update(document, output, options, guard, async, cancellationToken).ConfigureAwait(false)
                     : await RewriteSettled(document, output, options, async, cancellationToken).ConfigureAwait(false);
             }
             finally

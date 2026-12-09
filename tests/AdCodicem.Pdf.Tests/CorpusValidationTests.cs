@@ -20,7 +20,12 @@ public class CorpusValidationTests
 {
     public static TheoryData<string> AllDocuments => Theory(Corpus.Paths);
 
-    public static TheoryData<string> WellFormedDocuments => Theory(Corpus.PathsWhere(document => document.Expect.Clean));
+    /// <summary>
+    /// The documents the reader reads cleanly, but those that declare an error finding: a signed file the reader reads as
+    /// written may still carry a change its certification forbids, or signature wrapping (M04 slice 8).
+    /// </summary>
+    public static TheoryData<string> WellFormedDocuments =>
+        Theory(Corpus.PathsWhere(document => document.Expect.Clean && !document.Expect.Findings.Any(DeclaresError)));
 
     public static TheoryData<string> ConformanceFailures =>
         Theory(Corpus.PathsWhere(document => document.Expect.ConformanceValid == false));
@@ -444,4 +449,7 @@ public class CorpusValidationTests
 
         return data;
     }
+
+    private static bool DeclaresError(string ruleId) =>
+        ValidationProfile.Structural.Rules.Any(rule => rule.Id == ruleId && rule.Severity == PdfValidationSeverity.Error);
 }

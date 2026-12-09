@@ -53,6 +53,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.NestingDepth => limits.MaxNestingDepth,
         PdfLimit.NestedLoads => limits.MaxNestedLoads,
         PdfLimit.ContentCheck => limits.MaxContentCheckLength,
+        PdfLimit.SignatureClassifications => limits.MaxSignatureClassifications,
         _ => limits.MaxTrailerLength,
     };
 
@@ -78,6 +79,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         var name = Name(limit);
         var ceiling = limit is PdfLimit.XRefSectionCount or PdfLimit.IndexEntries or PdfLimit.FilterChain or PdfLimit.RebuildReads
             or PdfLimit.ObjectStreamDecodes or PdfLimit.NestingDepth or PdfLimit.NestedLoads or PdfLimit.ContentCheck
+            or PdfLimit.SignatureClassifications
             ? int.MaxValue
             : Array.MaxLength;
         return Bound(limit) >= ceiling
@@ -160,6 +162,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.NestingDepth => PdfDiagnosticCodes.LimitNestingDepth,
         PdfLimit.NestedLoads => PdfDiagnosticCodes.LimitNestedLoads,
         PdfLimit.ContentCheck => PdfDiagnosticCodes.LimitContentCheck,
+        PdfLimit.SignatureClassifications => PdfDiagnosticCodes.LimitSignatureClassification,
         _ => PdfDiagnosticCodes.LimitTrailer,
     };
 
@@ -177,6 +180,7 @@ internal sealed class PdfLimitGuard(PdfReaderLimits limits, bool throwOnLimit, P
         PdfLimit.NestingDepth => nameof(PdfReaderLimits.MaxNestingDepth),
         PdfLimit.NestedLoads => nameof(PdfReaderLimits.MaxNestedLoads),
         PdfLimit.ContentCheck => nameof(PdfReaderLimits.MaxContentCheckLength),
+        PdfLimit.SignatureClassifications => nameof(PdfReaderLimits.MaxSignatureClassifications),
         _ => nameof(PdfReaderLimits.MaxTrailerLength),
     };
 }

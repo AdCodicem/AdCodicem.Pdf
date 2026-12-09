@@ -37,7 +37,8 @@ public sealed partial class PdfDocument
     /// trailer keeps the previous one's entries, names that section in <c>/Prev</c>, counts <c>/Size</c> from the numbers the
     /// sections define, and keeps the permanent identifier. A file whose index the reader rebuilt has no section to name: the
     /// revision's section then lists every object where the reader found it. Nothing the file holds moves, so its signatures
-    /// still cover the bytes they signed, and a signed document is not refused. An empty change set writes the file as it is,
+    /// still cover the bytes they signed; an update is refused only where its changes break a permission a signature declares
+    /// (<see cref="PdfSignatureInvalidationException"/>). An empty change set writes the file as it is,
     /// unless <see cref="PdfSaveOptions.Version"/> asks a later version than it declares, which an update raises through the
     /// catalog's <c>/Version</c>, the header being among the bytes it copies; either way it reports a declared version ISO
     /// 32000 does not define, or none declared (<see cref="PdfDiagnosticCodes.WriteVersionUnknown"/>). The revision is built whole before a
@@ -56,20 +57,24 @@ public sealed partial class PdfDocument
     /// <param name="output">The stream to write to.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
     /// <param name="progress">
-    /// Where the save reports how far it has gone, or null: for an incremental update with edits, the write guard's
-    /// <see cref="PdfProgressStage.Enumerating"/> while it reads the history and the signatures not yet kept, and
-    /// <see cref="PdfProgressStage.Comparing"/> for each signature whose revision the edits change; <see cref="PdfProgressStage.Rebuilding"/>
-    /// when it rebuilds the index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object of the document — not the object
-    /// streams and cross-reference stream the save adds, which <see cref="PdfSaveResult.ObjectsWritten"/> counts —, their
-    /// number known once the last is written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte,
-    /// one unit a byte; an incremental update then reports the copy of the file as <see cref="PdfProgressStage.Copying"/>, one
-    /// unit a byte. It is called in the middle of the work — on the save's thread; for <c>SaveAsync</c>, on whichever thread
+    /// Where the save reports how far it has gone, or null: <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the
+    /// index before it writes; for an incremental update with edits, the write guard's
+    /// <see cref="PdfProgressStage.Enumerating"/> while it reads the history and the signatures not yet kept; then
+    /// <see cref="PdfProgressStage.Writing"/>, one unit an object of the document — not the object streams and cross-reference
+    /// stream the save adds, which <see cref="PdfSaveResult.ObjectsWritten"/> counts —, their number known once the last is
+    /// written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte, one unit a
+    /// byte; for an incremental update of a signed document, once the revision is built, the guard's
+    /// <see cref="PdfProgressStage.Indexing"/> as it reads the file with the revision, <see cref="PdfProgressStage.Rebuilding"/>
+    /// where that file's index must be rebuilt, and <see cref="PdfProgressStage.Enumerating"/> and
+    /// <see cref="PdfProgressStage.Comparing"/> as it classifies each signature's changes before the update and after it; an
+    /// incremental update then reports the copy of the file as <see cref="PdfProgressStage.Copying"/>, one unit a byte. It is called in the middle of the work — on the save's thread; for <c>SaveAsync</c>, on whichever thread
     /// the save goes on after a write the stream completed later —, and must not touch the document.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the save, checked before each object written, each megabyte of a stream's data past the first, each
     /// megabyte of the file an incremental update copies, each megabyte of a rebuild's scan, and, for an incremental update
-    /// with edits, as the write guard reads the history and the signatures and compares each signed revision.
+    /// with edits of a signed document, as the write guard reads the history, the signatures and the file with the revision
+    /// built, and classifies each signature's changes.
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">

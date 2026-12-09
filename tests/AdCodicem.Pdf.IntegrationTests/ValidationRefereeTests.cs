@@ -96,8 +96,10 @@ public class ValidationRefereeTests(RefereeContainer referee)
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
         var entry = Corpus.Get(file);
+        // A signature's errors — a change its certification forbids, a gap that is not its /Contents — leave the structure
+        // sound: qpdf judges structure, and pyHanko is their referee (CorpusSignatureTests, ClassificationRefereeTests).
         var errors = Validate(entry).Findings
-            .Where(finding => finding.Severity == PdfValidationSeverity.Error)
+            .Where(finding => finding.Severity == PdfValidationSeverity.Error && !finding.RuleId.StartsWith("signature.", StringComparison.Ordinal))
             .Select(finding => finding.ToString())
             .ToList();
 

@@ -127,6 +127,7 @@ public class ReaderLimitsTests
             MaxNestingDepth = int.MaxValue,
             MaxNestedLoads = int.MaxValue,
             MaxContentCheckLength = int.MaxValue,
+            MaxSignatureClassifications = int.MaxValue,
         };
 
         limits.Should().Be(PdfReaderLimits.Unbounded);

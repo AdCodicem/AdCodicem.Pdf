@@ -28,6 +28,7 @@ internal static class SignatureCoverage
     /// <param name="source">The file, whose length bounds the range and whose bytes say where a line end lies.</param>
     /// <param name="revisions">Where each revision ends.</param>
     /// <param name="revision">The index of the revision the covered bytes end with, or null.</param>
+    /// <param name="defect">Why the coverage is malformed or partial; <see cref="SignatureCoverageDefect.None"/> otherwise.</param>
     public static PdfSignatureCoverage Decide(
         SignatureRangeForm form,
         ReadOnlySpan<long> ranges,
@@ -36,17 +37,20 @@ internal static class SignatureCoverage
         bool legacyUsageRights,
         PdfFileSource source,
         RevisionBoundaries revisions,
-        out int? revision)
+        out int? revision,
+        out SignatureCoverageDefect defect)
     {
         revision = null;
+        defect = SignatureCoverageDefect.None;
 
         switch (form)
         {
-            case SignatureRangeForm.Absent:
-                return legacyUsageRights ? PdfSignatureCoverage.NotApplicable : PdfSignatureCoverage.Malformed;
+            case SignatureRangeForm.Absent when legacyUsageRights:
+                return PdfSignatureCoverage.NotApplicable;
             case SignatureRangeForm.HoldsName:
                 return PdfSignatureCoverage.Placeholder;
-            case SignatureRangeForm.Other:
+            case SignatureRangeForm.Absent or SignatureRangeForm.Other:
+                defect = SignatureCoverageDefect.RangeMalformed;
                 return PdfSignatureCoverage.Malformed;
         }
 
@@ -58,6 +62,7 @@ internal static class SignatureCoverage
         // A dictionary outside the file's own bytes has no bytes of its own a range could leave out.
         if (place != SignaturePlace.InFile)
         {
+            defect = place == SignaturePlace.InObjectStream ? SignatureCoverageDefect.InObjectStream : SignatureCoverageDefect.WrittenApart;
             return PdfSignatureCoverage.Malformed;
         }
 
@@ -69,6 +74,7 @@ internal static class SignatureCoverage
 
         if (!IsWellFormed(ranges, source.Length))
         {
+            defect = SignatureCoverageDefect.RangeMalformed;
             return PdfSignatureCoverage.Malformed;
         }
 
@@ -79,6 +85,7 @@ internal static class SignatureCoverage
             case SignatureBytesStatus.Located when bytes.Digits > 0 && bytes.Digits % 2 == 0:
                 break;
             default:
+                defect = SignatureCoverageDefect.GapNotContents;
                 return PdfSignatureCoverage.Malformed;
         }
 
@@ -86,6 +93,7 @@ internal static class SignatureCoverage
 
         if (!contentsGap)
         {
+            defect = SignatureCoverageDefect.GapNotContents;
             return PdfSignatureCoverage.Malformed;
         }
 
@@ -94,10 +102,13 @@ internal static class SignatureCoverage
         // Bytes other than the signature's own /Contents left out: another gap, or the dictionary's end past the range's.
         if (gaps > 1 || bytes.Dictionary.End > covered)
         {
+            defect = SignatureCoverageDefect.BytesLeftOut;
             return PdfSignatureCoverage.Partial;
         }
 
-        return Place(covered, source, revisions, out revision);
+        var placed = Place(covered, source, revisions, out revision);
+        defect = placed == PdfSignatureCoverage.Partial ? SignatureCoverageDefect.EndsInsideRevision : SignatureCoverageDefect.None;
+        return placed;
     }
 
     /// <summary>

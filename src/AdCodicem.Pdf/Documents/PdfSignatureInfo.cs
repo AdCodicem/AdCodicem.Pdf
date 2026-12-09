@@ -131,12 +131,34 @@ public sealed class PdfSignatureInfo
 
     /// <summary>A copy of this description with <paramref name="permissions"/> in place of its own.</summary>
     internal PdfSignatureInfo WithPermissions(PdfSignaturePermissions permissions) =>
-        new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, ByteRangeCount, Contents, Coverage, Revision, permissions, Id);
+        new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, ByteRangeCount, Contents, Coverage, Revision, permissions, Id)
+        {
+            Defect = Defect,
+            Position = Position,
+            InField = InField,
+        };
 
-    /// <summary>A copy of this description with <paramref name="contents"/>, <paramref name="coverage"/> and <paramref name="revision"/> in place of its own.</summary>
-    internal PdfSignatureInfo WithCoverage(PdfFileRange? contents, PdfSignatureCoverage coverage, int? revision) =>
-        new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, ByteRangeCount, contents, coverage, revision, Permissions, Id);
+    /// <summary>
+    /// A copy of this description with <paramref name="contents"/>, <paramref name="coverage"/>, <paramref name="revision"/>,
+    /// <paramref name="defect"/> and <paramref name="position"/> in place of its own.
+    /// </summary>
+    internal PdfSignatureInfo WithCoverage(PdfFileRange? contents, PdfSignatureCoverage coverage, int? revision, SignatureCoverageDefect defect, long position) =>
+        new(_name, Kind, Filter, SubFilter, SigningTime, ByteRange, ByteRangeCount, contents, coverage, revision, Permissions, Id)
+        {
+            Defect = defect,
+            Position = position,
+            InField = InField,
+        };
 
     /// <summary>Gets the signature dictionary's identifier, or null when it is direct.</summary>
     internal PdfObjectId? Id { get; }
+
+    /// <summary>Gets why the coverage is malformed or partial, which the <c>signature.*</c> rules report.</summary>
+    internal SignatureCoverageDefect Defect { get; init; }
+
+    /// <summary>Gets where the signature dictionary, or the object it is written in, lies in the file; −1 where unknown.</summary>
+    internal long Position { get; init; } = -1;
+
+    /// <summary>Gets a value indicating whether a signature field holds the signature, not <c>/Perms</c> alone.</summary>
+    internal bool InField { get; init; } = true;
 }

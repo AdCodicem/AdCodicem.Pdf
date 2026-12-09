@@ -190,8 +190,8 @@ confirm, which the rules ask of the streams the walk reached, whatever the calle
 
 #### What the content rules decode
 
-`stream.data-lost`, `stream.data-malformed` and `stream.checked-in-part` are the profile's content rules
-(`ValidationProfile.ContentRuleIds`): they decode each reachable stream's data once, through every filter but an image
+`stream.data-lost`, `stream.data-malformed` and `stream.checked-in-part` are the profile's content rules, with
+[`signature.forbidden-change` and `signature.unexplained-change`](#signatures) (`ValidationProfile.ContentRuleIds`). The stream rules decode each reachable stream's data once, through every filter but an image
 filter, which leaves the image encoded as decoding does. `PdfValidatorOptions.IncludeContentRules = false` leaves them
 out: they read no data, and the report names them in `SkippedRuleIds`. Each decoding is judged by what it met, whatever
 an earlier decoding reported in the document's diagnostics, and keeps none of what the stream decodes to but where a
@@ -388,6 +388,30 @@ right type say. Findings are located at the encryption dictionary's object, or a
 | `security.permissions-invalid` | Warning | The standard handler's `/P` does not set the bits Table 22 reserves as it writes them — bits 1 and 2 clear, bits 7 and 8 and 13 to 32 set, bit 1 the low-order one —, judged as written for every revision, or is an integer no 32-bit quantity holds. `/P` is read by its low 32 bits, written signed, `-4`, or unsigned, `4294967292`. A writer of 16-bit integers leaves bits 17 to 32 clear, as the corpus's IRS form of 1996 shows. The permissions the other bits give read all the same. | The standard handler's `/P` |
 | `security.handler-unknown` | Information | The encryption dictionary names a security handler ISO 32000 does not define: neither the standard one, `/Filter /Standard`, nor the public-key one, told by its `/SubFilter` — `/adbe.pkcs7.s3`, `/adbe.pkcs7.s4` or `/adbe.pkcs7.s5` — whatever its `/Filter` (7.6.4). The document is legal, and only a reader that has the handler decrypts it. Its dictionary is judged by Table 20 alone. | The dictionary's `/Filter` and `/SubFilter` |
 
+### Signatures
+
+The signature rules judge what [`GetSignatures`](api/AdCodicem.Pdf.Documents.PdfDocument.md) and
+[`ClassifyChanges`](api/AdCodicem.Pdf.Documents.PdfDocument.md) read — each signature's coverage,
+its permissions, the changes the revisions after it make —, and read nothing those have not read. They verify no
+cryptography: whether a digest matches is M26's. A signature field with no value is an empty field, not judged. Findings
+are located at the signature dictionary's object, or, for one written direct, at the object that holds it, and name a
+signature by its kind: a field's name is a string of the file, which a message does not quote. `signature.forbidden-change` and `signature.unexplained-change` are
+content rules: classifying a change decodes a stream whose bytes differ between two revisions under the same filters. They
+classify the changes after each signed revision once, whatever the signatures closing it, and at most
+`PdfReaderLimits.MaxSignatureClassifications` revisions a validation (100), past which they say nothing of the rest and
+`limit.signature-classification` is reported.
+
+| Rule | Severity | Meaning | Reads |
+|---|---|---|---|
+| `signature.byte-range-malformed` | Warning | A `/ByteRange` that is absent, not pairs of non-negative integers, not starting at 0, not ascending, overlapping or past the file (ISO 32000-2, 12.8.1): what the signature covers cannot be told. A range of names or zeros is a placeholder; the legacy usage rights of PDF 1.5 carry none and are not judged. | Each signature's `/ByteRange` |
+| `signature.gap-not-contents` | Error | The bytes a well-formed range leaves out are not exactly the signature's own `/Contents` string of hexadecimal digits, located by lexing the dictionary: whatever sits there is digested by no validator — the shape of signature wrapping, on which validators disagree. | Each signature's range and dictionary bytes |
+| `signature.revision-partially-covered` | Warning | The covered bytes end at no revision's end — just past its `%%EOF`, with its line end or without —, leave a second gap, or stop before the dictionary's end: part of what a viewer shows of the revision is unsigned. A coverage the history cannot place is not judged. | As `signature.gap-not-contents`, and the revision boundaries |
+| `signature.dictionary-in-object-stream` | Warning | The signature dictionary sits in an object stream, or is written direct where no key leads to it, so no byte range can leave its `/Contents` out (12.8.1). | Where each signature dictionary is written |
+| `signature.unsigned-placeholder` | Information | A signature — a field's value, or one `/Perms` names — is a placeholder — names or zeros in its `/ByteRange`, or a `/Contents` of zeros —: nothing is signed. | As `signature.byte-range-malformed` |
+| `signature.permissions-malformed` | Warning | A DocMDP transform beside the certification `/Perms /DocMDP` names (two certifications, 12.8.2.2); a certification whose terms cannot be read — no DocMDP transform, parameters that are no dictionary, a `/P` outside 1 to 3 —, read as the most restrictive; a `/Perms /DocMDP` naming no field's signature (12.8.4.4), not judged in an encrypted document, whose fields may lie in object streams read only once decrypted; a field's `/Lock` that disagrees with its signature's FieldMDP reference, their union applying; a certification closing a later revision than an approval signature. One finding per fault. | Each signature's `/Reference`, the field's `/Lock`, the catalog's `/Perms` |
+| `signature.forbidden-change` | Error | A revision after a signature makes a change its certification or a field lock forbids: some validators notice and some do not. One finding per signature, naming its first forbidden change and the permission it breaks. A signature whose changes are not analyzed — an encrypted document, an unreliable history, an undecidable coverage, a coverage closing no revision —, or that closes a revision past `MaxSignatureClassifications`, is not judged. | The objects each later revision changes, classified against the signed revision's permissions |
+| `signature.unexplained-change` | Warning | A revision after a signature makes a change of class `Other` that no permission forbids — content a viewer shows that no signing, filling in, annotating or archiving explains, the shape of an incremental saving attack. It follows an approval signature most often, which forbids nothing (12.8.1). One finding per signature; signatures that close the same revision are classified once. | As `signature.forbidden-change` |
+
 ### Fonts
 
 | Rule | Severity | Meaning | Reads |
@@ -471,7 +495,7 @@ worth its noise:
 ## Families
 
 The structural profile's rules take one of these families: `file`, `xref`, `object`, `page-tree`, `stream`, `font`,
-`annotation`, `destination`, `metadata`, `security`, and `resource`, which holds no rule until M15's interpreter reads
+`annotation`, `destination`, `metadata`, `security`, `signature`, and `resource`, which holds no rule until M15's interpreter reads
 content streams. The PDF/A and PDF/UA profiles of the `AdCodicem.Pdf.Conformance` package (M20) take families of their
 own.
 

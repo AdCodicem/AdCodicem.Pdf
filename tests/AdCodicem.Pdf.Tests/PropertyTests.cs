@@ -733,7 +733,8 @@ public class PropertyTests
                     && Refused(() => PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxNestingDepth = value })
                     && Refused(() => PdfReaderLimits.Default with { MaxNestedLoads = value })
-                    && Refused(() => PdfReaderLimits.Default with { MaxContentCheckLength = value });
+                    && Refused(() => PdfReaderLimits.Default with { MaxContentCheckLength = value })
+                    && Refused(() => PdfReaderLimits.Default with { MaxSignatureClassifications = value });
             }
 
             var length = Math.Min(value, Array.MaxLength);
@@ -751,13 +752,15 @@ public class PropertyTests
                 MaxNestingDepth = value,
                 MaxNestedLoads = value,
                 MaxContentCheckLength = value,
+                MaxSignatureClassifications = value,
             };
 
             return limits.MaxDecodedStreamLength == length && limits.MaxObjectLength == length
                 && limits.MaxXRefSectionLength == length && limits.MaxXRefSectionCount == value
                 && limits.MaxTrailerLength == length && limits.MaxIndexEntries == value && limits.MaxFilterChainLength == value
                 && limits.MaxRebuildReadPasses == value && limits.MaxObjectStreamDecodePasses == value
-                && limits.MaxNestingDepth == value && limits.MaxNestedLoads == value && limits.MaxContentCheckLength == value;
+                && limits.MaxNestingDepth == value && limits.MaxNestedLoads == value && limits.MaxContentCheckLength == value
+                && limits.MaxSignatureClassifications == value;
         }));
 
         static bool Refused(Func<PdfReaderLimits> setting)

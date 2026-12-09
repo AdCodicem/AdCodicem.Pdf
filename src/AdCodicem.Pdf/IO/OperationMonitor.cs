@@ -42,6 +42,12 @@ internal struct OperationMonitor
     public long Checks { get; private set; }
 
     /// <summary>
+    /// Gives a copy that checks the same token, and cancels at the same check, but reports no progress: work an operation does
+    /// inside another's stage — a validation's rule that classifies changes — reports none of its own.
+    /// </summary>
+    public readonly OperationMonitor WithoutProgress() => new(null, _cancellationToken, _cancelAtCheck) { Checks = Checks };
+
+    /// <summary>
     /// Takes up the count of checks a stage run under a copy of this monitor reached — a revision's view opened within a
     /// comparison —, so that the checks after it are counted on from there.
     /// </summary>

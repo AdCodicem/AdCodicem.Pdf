@@ -2,6 +2,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
+using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -154,6 +155,12 @@ public sealed class CorpusSignatureTests
         var changes = document.ClassifyChanges(signature, cancellationToken: token);
 
         changes.Verdict.Should().Be(verdict, $"{name}: {Describe(changes)}");
+
+        // The change rules report what the classification says, and nothing for an allowed change a class explains: the
+        // manifest's findings, which the validation produces exactly (CorpusValidationTests).
+        entry.Expect.Findings.Contains(PdfValidationRuleIds.SignatureForbiddenChange).Should().Be(verdict == PdfChangeVerdict.ForbiddenChanges, name);
+        entry.Expect.Findings.Contains(PdfValidationRuleIds.SignatureUnexplainedChange)
+            .Should().Be(changes.Changes.Any(change => change.Class == PdfChangeClass.Other && change.BrokenPermission == null), name);
 
         if (verdict == PdfChangeVerdict.NotAnalyzed)
         {
@@ -334,6 +341,85 @@ public sealed class CorpusSignatureTests
 
     /// <summary>The GPO's certification of the United States Code, DocMDP 1: no change but a security store or a time stamp.</summary>
     private const string GpoCertification = "vendor/us-federal/itext-govinfo-us-code-certified.pdf";
+
+    [Theory]
+    [MemberData(nameof(SignedDocuments))]
+    public void The_guard_finds_what_the_classification_of_the_file_written_adds(string file)
+    {
+        // An /Info edit of each signed document: each (signature, object, permission) the guard holds against the update is
+        // one the classification of the file written finds that the classification of the file read did not.
+        var token = TestContext.Current.CancellationToken;
+        var entry = Corpus.Get(file);
+        Assert.SkipWhen(entry.Expect.Encrypted, $"{entry.Name}: an encrypted document is refused for its encryption, not judged");
+        var options = CorpusReadingTests.OptionsFor(entry);
+        using var document = PdfDocument.Open(Corpus.PathOf(file), options, cancellationToken: token);
+
+        var info = document.Info?.Clone() ?? new PdfDictionary();
+        info.Set(PdfName.Get("Producer"), new PdfString("Edited"u8.ToArray()));
+        document.SetInfo(info);
+        var monitor = new IO.OperationMonitor(null, token);
+        var held = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var broken in document.WouldBreakSignatures(null, ref monitor))
+        {
+            var at = IndexOf(document.GetSignatures(), broken.Signature);
+
+            foreach (var change in broken.Changes)
+            {
+                held.Add($"{at} {change.Id} {change.BrokenPermission}");
+            }
+        }
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true }, cancellationToken: token);
+        using var written = PdfDocument.Open(output.ToArray(), options, cancellationToken: token);
+        var read = document.GetSignatures();
+        var listed = written.GetSignatures();
+        var added = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var at = 0; at < read.Count; at++)
+        {
+            var before = Pairs(document.ClassifyChanges(read[at]));
+
+            foreach (var pair in Pairs(written.ClassifyChanges(listed[at])))
+            {
+                if (!before.Contains(pair))
+                {
+                    added.Add($"{at} {pair}");
+                }
+            }
+        }
+
+        held.Should().BeEquivalentTo(added);
+
+        static HashSet<string> Pairs(PdfSignatureChanges changes)
+        {
+            var pairs = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var change in changes.Changes)
+            {
+                if (change.BrokenPermission is { } permission)
+                {
+                    pairs.Add($"{change.Id} {permission}");
+                }
+            }
+
+            return pairs;
+        }
+
+        static int IndexOf(IReadOnlyList<PdfSignatureInfo> signatures, PdfSignatureInfo signature)
+        {
+            for (var at = 0; at < signatures.Count; at++)
+            {
+                if (ReferenceEquals(signatures[at], signature) || signatures[at].Id == signature.Id)
+                {
+                    return at;
+                }
+            }
+
+            return -1;
+        }
+    }
 
     [Fact]
     public void A_save_that_would_void_a_certification_is_refused()

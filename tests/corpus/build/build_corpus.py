@@ -1113,6 +1113,30 @@ REFEREE_LIMITS = {
 }
 
 
+# The signature family's findings each crafted variant earns by construction (M04 slice 8): what its transformation
+# breaks, and nothing an allowed change explains. Where a change is forbidden, pyHanko's difference analysis reports a
+# level the permission does not allow (CorpusSignatureTests checks it); where it is unexplained, a suspicious one.
+SIGNATURE_FINDINGS = {
+    # An annotation added under P=2, which allows filling in and signing alone.
+    "certify_p2_then_annotate": ["signature.forbidden-change"],
+    # The locked field filled in beside the free one.
+    "lock_field_then_fill_both": ["signature.forbidden-change"],
+    # The shadow attacks under a certification of P=2: page content shown that the signed revision did not show. The
+    # replacement through a field's appearance is a fill of the named field, which P=2 allows.
+    "shadow_hide": ["signature.forbidden-change"],
+    "shadow_replace_font": ["signature.forbidden-change"],
+    "shadow_hide_and_replace": ["signature.forbidden-change"],
+    # A clause drawn on the page after an approval signature, which forbids nothing.
+    "incremental_saving_attack": ["signature.unexplained-change"],
+    # The gap reaches past the /Contents string.
+    "signature_wrapping": ["signature.gap-not-contents"],
+    # A range of zeros: the forgery covers nothing.
+    "universal_signature_forgery": ["signature.unsigned-placeholder"],
+    # The signature dictionary compressed in an object stream.
+    "signature_in_object_stream": ["signature.dictionary-in-object-stream"],
+}
+
+
 def qpdf_finds_size_wrong(path: Path) -> bool:
     """
     Whether qpdf warns that the last trailer's /Size is not one past the highest object number — what pyHanko writes
@@ -1148,6 +1172,7 @@ def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dic
             # By construction: the shadow variants carry a copy of the first page outside the page tree (and after
             # hide-and-replace, the first page itself is the one left out).
             findings.append("page-tree.page-orphaned")
+        findings += SIGNATURE_FINDINGS.get(transformation.__name__, [])
         if findings:
             expect["findings"] = findings
         entries.append(make_entry(
