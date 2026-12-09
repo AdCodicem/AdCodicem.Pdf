@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Validation.Rules;
 /// <para>
 /// Reported, each from what <see cref="PdfSignatureInfo.Permissions"/> reads: a signature whose <c>/Reference</c> holds a
 /// DocMDP transform beside the certification <c>/Perms /DocMDP</c> names — two certifications, where a document has one at
-/// most (12.8.2.2); a certification whose terms cannot be read — no DocMDP transform, parameters that are no dictionary, a
+/// most (12.8.2.2), or, with no certification, one that certifies nothing; a certification whose terms cannot be read — no DocMDP transform, parameters that are no dictionary, a
 /// <c>/P</c> outside 1 to 3 —, read as the most restrictive level; a <c>/Perms /DocMDP</c> that names no field's signature
 /// (12.8.4.4), but in an encrypted document, whose fields may lie in object streams read only once decrypted; a field's
 /// <c>/Lock</c> that disagrees with its signature's FieldMDP reference

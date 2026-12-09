@@ -29,6 +29,28 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Decided by the maintainer** (2026-12-09): the new diagnostic code rather than `IsReliable = false`; R-13 and R-14 with
   no API change. Recorded in M04's decisions.
 
+## 2026-12-09 — M04's adversarial review ([#706])
+
+- Run by a session that worked on none of M04, as `docs/milestone-review.md` describes, over `852c5d8`..`2347550` (25
+  pull requests). Report: `docs/reviews/M04.md`.
+- Pass 1, blind, by five critics and the session: 60 candidates. Pass 2 dropped 3 as justified, raised 3 (a debt,
+  [#738], closed on a synthetic proof; [#734] paid one level deep; `status.md` describing the replaced guard) and merged
+  10 more. Five refuters settled 45: none refuted whole, 26 narrowed. One refuter measured R-22 into a blocker and found
+  R-46. 46 kept.
+- The worst: the write guard quotes field names raw and the classification keeps one per changed field, with no total
+  bound — 1 GB of diagnostics, 1.8 GB of names, from a 15 MB hand-made file ([#757]); a version raise to PDF 2.0 lets an
+  `/Info` edit through the GPO's P=1 certification, `/Version` counting as accompanying the metadata ([#758]); a lock
+  lost when the locked field is renamed or removed ([#759]); `Compare` dropping an added object indexed a few bytes
+  early, and `TailWindow`, an internal constant a valid file exceeds ([#760]).
+- The maintainer's triage of 2026-12-09, through the orchestrating session: approved as proposed — 22 fixed in the
+  review's pull request, 17 filed under M04 in [#757] to [#761], 7 under M23 in [#762] and [#763]. R-32: the code kept,
+  `signature.unexplained-change` after any signature, the specification aligned.
+- Fixed here: the specification (nine rules, grouping by position, `Compare`'s Word rule and memory, `Undecidable`, the
+  time stamp's "or", the internal guard call), the threat model's Fuzzed column and two false claims, ADR 50 and the
+  validation concept page on #741's exception, progress stages, content rules, counts, M27, the guide's comparison on
+  one revision, `UsageRights`' lifetime, and `features.json` in progress.
+- M04 now waits on [#757] to [#761].
+
 ## 2026-12-09 — M04 slice 10 closed: the last acceptance rows, the budgets, the remote run ([#705])
 
 - New corpus tests: `CorpusSignatureTests.Placeholders_and_usage_rights_are_described_not_trusted` and
@@ -4242,4 +4264,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#750]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/750
 [#734]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/734
 [#752]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/752
+[#757]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/757
+[#758]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/758
+[#759]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/759
 [#760]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/760
+[#761]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/761
+[#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
+[#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763

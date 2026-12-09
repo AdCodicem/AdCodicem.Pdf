@@ -17,7 +17,10 @@ public sealed class PdfRevisionHistory
         TrailingBytes = trailingBytes;
     }
 
-    /// <summary>Gets the revisions, oldest first: the original file's at index 0, the newest last.</summary>
+    /// <summary>
+    /// Gets the revisions, oldest first: the original file's at index 0, the newest last; none for a file whose index was
+    /// rebuilt from no cross-reference section at all, whose history is then not reliable.
+    /// </summary>
     public IReadOnlyList<PdfRevision> Revisions { get; }
 
     /// <summary>
