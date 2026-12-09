@@ -243,6 +243,8 @@ allows, is refused under a certification that allows no change.
 - **A change is classified, not rendered**, and an encrypted document's changes are not classified at all: see
   [the attacks it reports](#attacks-it-reports-and-the-ones-only-a-rendering-sees) and
   [when nothing is classified](#when-nothing-is-classified).
+- **A signature dictionary a later revision points back at bytes inside the signed revision** is lexed there: what the
+  signed revision itself wrote at those bytes is not looked up.
 - **No validation finding comes from it yet.** The validation rules for signatures are later work of this milestone; the
   refusal of a save that would break a signature is [above](#saving-after-a-signature).
 

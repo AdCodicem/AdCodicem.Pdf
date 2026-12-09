@@ -17,8 +17,9 @@ namespace AdCodicem.Pdf.Documents;
 /// sections hold. A classic table is lexed in a window growing eightfold up to
 /// <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a cross-reference stream is the object read at the section's offset,
 /// its header lexed as the chain lexes it, decoded under the reader's guards, its rows as long as its data — a decoding a
-/// guard cut as far as it holds, one a guard left encoded not at all —; one window or one decoded stream is held at a time, and the token is checked once a section and once every 65,536 rows or subsections. Rows a stream's
-/// data lacks are lost, as the chain reads them.
+/// guard cut as far as it holds, one a guard left encoded not at all —; one window or one decoded stream is held at a time,
+/// and the token is checked once a section and once every 65,536 rows or subsections. Rows a stream's data lacks are lost,
+/// as the chain reads them.
 /// </para>
 /// <para>
 /// As the reader does, a hybrid table's own row — in use or free — stands, its stream giving only the numbers the table
@@ -303,13 +304,15 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
     /// <summary>
     /// The number and generation of the object whose header is at <paramref name="at"/>, lexed as the chain lexes a
-    /// cross-reference stream's: past white space and comments, in a window growing eightfold up to
-    /// <see cref="PdfReaderLimits.MaxTrailerLength"/>. Null where no header of an object the chain can number is there.
+    /// cross-reference stream's: past white space and comments that start no further than
+    /// <see cref="PdfReaderLimits.MaxTrailerLength"/> bytes in, in a window growing eightfold up to that bound and as many
+    /// bytes past it as hold a header. Null where no header of an object the chain can number is there.
     /// </summary>
     private (int Number, int Generation)? HeaderAt(long at)
     {
         var bound = reader.Guard.Bound(PdfLimit.Trailer);
-        var size = Math.Min(PdfFileReader.HeaderNumberReach, bound);
+        var reach = (int)Math.Min((long)bound + PdfFileReader.HeaderNumberReach, Array.MaxLength);
+        var size = PdfFileReader.HeaderNumberReach;
 
         while (true)
         {
@@ -321,13 +324,14 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
             var keyword = lexer.Read();
 
             // A header the window's edge may have cut is lexed again in a larger window, as far as the guard allows.
-            if (edge && keyword.End >= window.Length && size < bound)
+            if (edge && keyword.End >= window.Length && size < reach)
             {
-                size = (int)Math.Min((long)size * 8, bound);
+                size = (int)Math.Min((long)size * 8, reach);
                 continue;
             }
 
-            return first.Kind == PdfTokenKind.Integer && second.Kind == PdfTokenKind.Integer && keyword.IsKeyword("obj"u8)
+            // A first token past the guard's run of white space is the guard's, as the chain's probe takes it.
+            return first.Start <= bound && first.Kind == PdfTokenKind.Integer && second.Kind == PdfTokenKind.Integer && keyword.IsKeyword("obj"u8)
                 && first.Integer is >= 1 and <= int.MaxValue && second.Integer is >= 0 and <= ushort.MaxValue
                 ? ((int)first.Integer, (int)second.Integer)
                 : null;

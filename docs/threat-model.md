@@ -616,7 +616,7 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   signature dictionary a later revision wrote again is lexed where the revision its range ends with placed it
   (`RevisionDefinitions`): that revision's own sections, then each older one's, newest first, every signature that needs it
   asked for first, then each section read at most once a listing, only their rows kept — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
-  read at its section as the chain read it and decoded as far as the guards let it —, the newest definition kept where
+  read at its section as the chain read it, its header lexed in a window growing eightfold from 64 bytes past at most `MaxTrailerLength` of white space, and decoded as far as the guards let it, data a guard left encoded read as none —, the newest definition kept where
   none is found. A dictionary written direct is placed through the object that holds it. A later definition is told by
   where its dictionary was lexed, past what the reader passes over before a header, or by where the object stream that
   holds it lies ([#744], [#749]). Known gap: a dictionary a later revision points back at bytes before the signed

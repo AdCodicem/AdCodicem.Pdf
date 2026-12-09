@@ -1001,7 +1001,6 @@ public sealed class RevisionDefinitionTests
         return new PdfFileRange(start, text.IndexOf('>', start) + 1 - start);
     }
 
-    /// <summary>A sink that keeps the first row each number is given.</summary>
     /// <summary>A sink that takes the rows offered, and keeps the base's forgetting and losing.</summary>
     private sealed class OfferingSink : RevisionDefinitions.RowSink
     {
@@ -1017,6 +1016,7 @@ public sealed class RevisionDefinitionTests
     /// <summary>Where <paramref name="file"/>'s first <c>xref</c> keyword is.</summary>
     private static long XRefAt(byte[] file) => Encoding.Latin1.GetString(file).IndexOf("\nxref", StringComparison.Ordinal) + 1;
 
+    /// <summary>A sink that keeps the first row each number is given.</summary>
     private sealed class CollectingSink : RevisionDefinitions.RowSink
     {
         public Dictionary<int, XRefEntry> Rows { get; } = [];
