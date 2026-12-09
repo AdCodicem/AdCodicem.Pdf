@@ -22,6 +22,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   records ([#744]).
 - **Review**: four rounds, stopped at round 4. The blockers were an unbounded row cache (OOM at 14 xref-stream
   revisions), shapes left out, and a quadratic `Fail`; all fixed.
+- **Mutation** (ADR 53): 248 mutants, 45 claimed equivalent; the second agent disagreed on 10, which showed a count the
+  window cut read as unreadable and a guard-cut stream refused — both fixed — and two narrower gaps filed as [#750]; a
+  revisit placed by the row offset, not the header, is [#749].
 
 ## 2026-12-09 — M04 slice 10, signatures half: a classifying benchmark and the site ([#705])
 
@@ -4103,3 +4106,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
 [#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736
 [#744]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/744
+[#749]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/749
+[#750]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/750
