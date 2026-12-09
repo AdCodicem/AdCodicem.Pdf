@@ -7637,7 +7637,8 @@
           "xref.section-missing"
         ],
         "findings": [
-          "file.startxref-wrong"
+          "file.startxref-wrong",
+          "signature.byte-range-malformed"
         ],
         "hasExtractableText": true,
         "textContains": [

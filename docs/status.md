@@ -56,8 +56,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   1.4 MB (32 ms, 2.7 MB); the updated journal — comparing 0.6 ms and 190 KB (1.2 ms, 375 KB). The hard bounds are the
   laziness test's, in bytes read: opening revision 0 reads nothing past its end and nothing but its header, its tail, its
   index and its catalog; enumerating, a window past each revision's last section. Timings are a sandbox's, compared
-  release to release, not across machines. `Remote corpus` run 236, dispatched on `main` at `16561df` on 2026-12-09, is
-  the slice's run. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
+  release to release, not across machines. `Remote corpus` run 236, dispatched on `main` at `16561df` on 2026-12-09, failed
+  one test of 22,815: DSS-1872's manifest entry did not declare the `signature.byte-range-malformed` slice 8 reports on
+  its range past the file's end, corrected here; every other remote document fetched here (235 of 242) produces exactly
+  its declared findings, and the seven this sandbox cannot fetch match committed analogues that produce none. The
+  closing run follows on `main` once the open debt batches have merged. [#694] is done, reviewed, in its pull request: the manifest carries pyHanko's
   `revisions` and `signatures` for every committed entry and 235 of the 242 remote ones, with `revisionsDisagreement` on
   the 59 linearized files whose first-page section pyHanko counts as a revision, and `derivedFrom` on the 9 variants
   `build_corpus.py` derives; the seven remote files this sandbox could not fetch are [#708], and the schema tests'
