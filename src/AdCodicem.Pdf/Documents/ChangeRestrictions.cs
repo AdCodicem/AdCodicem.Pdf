@@ -72,7 +72,7 @@ internal sealed class ChangeRestrictions
     /// </remarks>
     public bool Locks(string? name)
     {
-        foreach (var (action, fields, lengths, above) in _locks)
+        foreach (var (action, fields, lengths, sorted) in _locks)
         {
             if (action == PdfFieldLockAction.All)
             {
@@ -81,7 +81,7 @@ internal sealed class ChangeRestrictions
 
             var named = name is not null && Named(fields, lengths, name);
 
-            if ((action == PdfFieldLockAction.Include && (named || (name is not null && above.Contains(name))))
+            if ((action == PdfFieldLockAction.Include && (named || (name is not null && Above(sorted, name))))
                 || (action == PdfFieldLockAction.Exclude && !named))
             {
                 return true;
@@ -117,27 +117,68 @@ internal sealed class ChangeRestrictions
         return false;
     }
 
+    /// <summary>
+    /// Tells whether <paramref name="sorted"/>, a lock's names in ordinal order, names a field below <paramref name="name"/>:
+    /// one that starts with it and a period. Those sort together, from the first name not before <c>name.</c>, which a
+    /// binary search finds comparing spans: a lookup costs the name's length times the logarithm of the names' count, and
+    /// allocates nothing.
+    /// </summary>
+    private static bool Above(string[] sorted, string name)
+    {
+        var low = 0;
+        var high = sorted.Length;
+
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+
+            if (Before(sorted[middle], name))
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low < sorted.Length && sorted[low].Length > name.Length && sorted[low][name.Length] == '.'
+            && sorted[low].AsSpan().StartsWith(name, StringComparison.Ordinal);
+    }
+
+    /// <summary>Tells whether <paramref name="entry"/> sorts, ordinally, before <paramref name="name"/> followed by a period.</summary>
+    private static bool Before(string entry, string name)
+    {
+        var common = Math.Min(entry.Length, name.Length);
+        var order = entry.AsSpan(0, common).SequenceCompareTo(name.AsSpan(0, common));
+
+        if (order != 0)
+        {
+            return order < 0;
+        }
+
+        // A name that entry starts, or equals, sorts before the name and its period; a longer one, by its next character.
+        return entry.Length <= name.Length || entry[name.Length] < '.';
+    }
+
     private void AddLock(PdfFieldLock fieldLock)
     {
         var fields = new HashSet<string>(StringComparer.Ordinal);
         var lengths = new HashSet<int>(SeededComparer.Instance);
-        var above = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var name in fieldLock.Fields)
         {
             fields.Add(name);
             lengths.Add(name.Length);
-
-            // The fields above a named one, each a prefix up to a period: as many as the name has periods, within its length.
-            for (var dot = name.IndexOf('.', StringComparison.Ordinal); dot >= 0; dot = name.IndexOf('.', dot + 1))
-            {
-                above.Add(name[..dot]);
-            }
         }
 
-        _locks.Add(new LockEntry(fieldLock.Action, fields, lengths, above));
+        // The names in ordinal order, for the fields above them: no prefix is made, whatever periods a name holds.
+        var sorted = new string[fields.Count];
+        fields.CopyTo(sorted);
+        Array.Sort(sorted, StringComparer.Ordinal);
+        _locks.Add(new LockEntry(fieldLock.Action, fields, lengths, sorted));
     }
 
-    /// <summary>A lock in force: its action, the names it gives, their lengths, and the names of the fields above them.</summary>
-    private readonly record struct LockEntry(PdfFieldLockAction Action, HashSet<string> Fields, HashSet<int> Lengths, HashSet<string> Above);
+    /// <summary>A lock in force: its action, the names it gives, their lengths, and the names in ordinal order.</summary>
+    private readonly record struct LockEntry(PdfFieldLockAction Action, HashSet<string> Fields, HashSet<int> Lengths, string[] Sorted);
 }

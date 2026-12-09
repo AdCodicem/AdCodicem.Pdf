@@ -1206,6 +1206,49 @@ public sealed class ChangeClassificationTests
         changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
     }
 
+    [Theory]
+    [InlineData("/Action /Include /Fields [(Client.Name)]", "Client.Address", false)]
+    [InlineData("/Action /Include /Fields [(ClientX.Name)]", "Client", false)]
+    [InlineData("/Action /Include /Fields [(Client.Name.First)]", "Client", true)]
+    [InlineData("/Action /Exclude /Fields [(Client.Name)]", "Client", true)]
+    [InlineData("/Action /Exclude /Fields [(Client)]", "Client.Address", false)]
+    public void A_field_is_locked_by_a_name_it_starts_up_to_a_period_alone(string fieldLock, string filled, bool locked)
+    {
+        // Fields Client, Client.Name and Client.Address: the fill of one is the lock's where a lock names it, a field above
+        // it — under /Include, a name that starts with it and a period —, or, under /Exclude, any field it does not exclude.
+        var signed = SignedHistory.Signed(
+            fieldLock: fieldLock,
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 10 0 R]")}
+                6: {SignedHistory.TextField("/Parent 10 0 R")}
+                10: << /T (Client) /Kids [6 0 R 11 0 R] >>
+                11: << /FT /Tx /T (Address) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /Parent 10 0 R >>
+                """);
+        var objects = filled == "Client"
+            ? "10: << /T (Client) /Kids [6 0 R 11 0 R] /V (Changed) >>"
+            : "11: << /FT /Tx /T (Address) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /Parent 10 0 R /V (Ada) >>";
+
+        var changes = Classify(SignedHistory.Update(signed, objects));
+
+        changes.Changes.Any(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(locked, Describe(changes));
+    }
+
+    [Fact]
+    public void A_lock_naming_a_long_run_of_periods_is_read_in_time_and_memory_its_length_holds()
+    {
+        // A name of 200,000 characters, a period every other one: a field above it is looked up without making the names of
+        // the fields above, which would weigh the square of its length.
+        var name = string.Concat(Enumerable.Repeat("a.", 100_000)) + "b";
+        var signed = SignedHistory.Signed(fieldLock: $"/Action /Include /Fields [({name})]");
+        var bytes = SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Ada)")}");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var changes = Classify(bytes);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(64L * 1024 * 1024);
+        changes.Changes.Should().OnlyContain(change => change.BrokenPermission == null, Describe(changes));
+    }
+
     [Fact]
     public void A_field_renamed_under_a_lock_that_names_another_breaks_nothing()
     {

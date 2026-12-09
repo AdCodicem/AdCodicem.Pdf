@@ -38,8 +38,7 @@ public sealed partial class PdfDocument
     /// signing; 3 adds annotations. A metadata change is allowed beside another change a save makes, and breaks DocMDP alone.
     /// A lock forbids filling in, or otherwise changing, the fields it names, named as the signed revision names them: renaming
     /// a locked field or a field above it, moving either under another, or taking either out of the form, breaks the lock
-    /// too. A placeholder, a signature
-    /// never made, declares nothing in force. A signature without a certification before it,
+    /// too. A placeholder, a signature never made, declares nothing in force. A signature without a certification before it,
     /// nor a lock, allows every change, and each <see cref="PdfChangeClass.Other"/> is still listed: content a viewer shows
     /// and no signature covers, the shape of an incremental saving attack.
     /// </para>
