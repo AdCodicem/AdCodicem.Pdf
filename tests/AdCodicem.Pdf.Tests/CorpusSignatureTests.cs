@@ -43,8 +43,8 @@ public sealed class CorpusSignatureTests
                 match!.ByteRange.Should().Equal(range, because);
             }
 
-            // A signature pyHanko evaluates no coverage of — a placeholder, a range it cannot read — closes no revision of
-            // ours to compare.
+            // A signature with no range of integers — a placeholder, a range pyHanko cannot read — closes no revision of ours
+            // to compare.
             if (signature.Disagreement is { ClosesNone: true })
             {
                 // pyHanko names a coverage the library holds closes no revision: a placeholder, a malformed range, a part.
@@ -56,10 +56,13 @@ public sealed class CorpusSignatureTests
                 match!.Coverage.Should().Be(Coverage(coverage), because);
                 match.Revision.Should().Be(signature.ExpectedRevision, because);
             }
-            else
+            else if (signature.ByteRange is null)
             {
                 match!.Coverage.Should().BeOneOf([PdfSignatureCoverage.Placeholder, PdfSignatureCoverage.Malformed], because);
             }
+
+            // A range of integers pyHanko evaluates nothing of — a CMS it cannot parse — leaves no coverage to compare: the
+            // range itself is held above.
         }
     }
 
