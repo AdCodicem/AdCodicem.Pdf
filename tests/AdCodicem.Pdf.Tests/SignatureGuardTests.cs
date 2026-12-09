@@ -508,6 +508,68 @@ public sealed class SignatureGuardTests
         refused.Should().BeOfType<InvalidOperationException>();
     }
 
+    [Fact]
+    public void A_guard_the_file_with_the_revision_reaches_is_reported_in_the_documents_diagnostics()
+    {
+        // The edit adds an object longer than an object may be: written from memory, it is read back only from the file with
+        // the revision, whose reader cuts it as the guard classifies it, and the report is the document's.
+        using var document = PdfDocument.Open(
+            SignedHistory.Signed(docMdp: "2"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
+        var big = new PdfDictionary();
+        big.Set(PdfName.Get("Big"), new PdfString(Encoding.ASCII.GetBytes(new string('A', 3 * SignatureBytes.InitialWindow))));
+        _ = document.AddObject(big);
+        var monitor = default(OperationMonitor);
+
+        _ = document.WouldBreakSignatures(null, ref monitor);
+
+        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public void A_guard_the_signed_revision_reaches_as_it_classifies_a_freed_object_is_reported_in_the_documents_diagnostics()
+    {
+        // Object 10, longer than an object may be, is freed: no comparison reads it, but its class is read from the signed
+        // revision's view, whose reader cuts it, and the report is the document's.
+        var big = new string('A', 3 * SignatureBytes.InitialWindow);
+        using var document = PdfDocument.Open(
+            SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Big ({big}) >>"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
+        document.RemoveObject(new PdfObjectId(10, 0));
+        var monitor = default(OperationMonitor);
+
+        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        _ = document.WouldBreakSignatures(null, ref monitor);
+
+        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public void The_check_of_an_encrypted_document_finds_nothing_to_judge()
+    {
+        using var document = PdfDocument.Open(Corpus.PathOf("vendor/pikepdf/livecycle-dod-dd293-aes128-xfa.pdf"), new PdfReaderOptions { ThrowOnEncrypted = false });
+        _ = document.AddObject(new PdfDictionary());
+        var monitor = default(OperationMonitor);
+
+        document.WouldBreakSignatures(null, ref monitor).Should().BeEmpty("an encrypted document is refused for its encryption, not judged");
+    }
+
+    [Fact]
+    public void The_check_refuses_options_no_update_can_be_written_under_whatever_the_document()
+    {
+        // No signature to judge: the options are refused all the same, as a save under them would be.
+        using var document = PdfDocument.Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>")
+            .BuildClassic(1));
+        _ = document.AddObject(new PdfDictionary());
+        var monitor = default(OperationMonitor);
+
+        FluentActions.Invoking(() => document.WouldBreakSignatures(new PdfSaveOptions { ObjectStreams = PdfObjectStreamMode.Generate }, ref monitor))
+            .Should().Throw<ArgumentException>();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

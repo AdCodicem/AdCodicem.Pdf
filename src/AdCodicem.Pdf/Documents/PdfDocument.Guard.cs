@@ -12,7 +12,7 @@ public sealed partial class PdfDocument
     /// <param name="options">The options the update would be saved under, its mode taken as incremental; null for the defaults.</param>
     /// <param name="monitor">The operation's token and reporter.</param>
     /// <exception cref="InvalidOperationException">Another operation runs on the document, or it is reading an object or rebuilding its index.</exception>
-    /// <exception cref="ArgumentException"><paramref name="options"/> ask for a section of another kind than an incremental update writes.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options"/> ask for object streams, or for a section of another kind than an incremental update writes.</exception>
     /// <exception cref="Diagnostics.PdfWriteException">The update could not be written, as a save of it would throw.</exception>
     /// <exception cref="System.IO.IOException">The source ended before a stream's data: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
