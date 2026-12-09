@@ -185,7 +185,7 @@ internal static class RevisionComparer
     }
 
     /// <summary>Records in <paramref name="document"/>'s diagnostics the guards <paramref name="reports"/> hold that it does not hold already.</summary>
-    private static void ReportLimits(PdfDiagnostics reports, PdfDocument document)
+    internal static void ReportLimits(PdfDiagnostics reports, PdfDocument document)
     {
         foreach (var report in reports)
         {

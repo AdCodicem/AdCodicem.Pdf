@@ -347,6 +347,72 @@ public sealed class SignatureGuardTests
         SignatureGuard.Pending(document.Changes!, older, document).Freed.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_guard_the_signed_revision_reaches_is_reported_in_the_documents_diagnostics(bool differs)
+    {
+        // Object 10 is longer than an object may be: the guard reads the signed revision's copy to compare the edit with it,
+        // the view's reader cuts it, and the report is the document's.
+        var big = new string('A', 3 * SignatureBytes.InitialWindow);
+        using var document = PdfDocument.Open(
+            SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Big ({big}) >>"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
+        var edit = new PdfDictionary();
+
+        if (differs)
+        {
+            // Unlike what the cut copy reads as: the edit is classified, and the report made after.
+            edit.Set(PdfName.Get("Other"), PdfInteger.Create(1));
+        }
+
+        document.SetObject(new PdfObjectId(10, 0), edit);
+        var monitor = default(OperationMonitor);
+
+        _ = document.WouldBreakSignatures(document.Changes, ref monitor);
+
+        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public async Task An_asynchronous_save_delivers_the_refusal_in_its_task()
+    {
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        SetProducer(document, "Edited");
+
+        var save = document.SaveAsync(new MemoryStream(), Update, cancellationToken: TestContext.Current.CancellationToken);
+
+        save.IsFaulted.Should().BeTrue("the refusal is the task's, not thrown at the call");
+        await FluentActions.Awaiting(() => save.AsTask()).Should().ThrowAsync<PdfSignatureInvalidationException>();
+    }
+
+    [Fact]
+    public void A_save_started_from_a_saves_reporter_is_refused_before_the_guard_reads_anything()
+    {
+        // The history and the signatures are read and kept first, so that the save started while the first writes finds them
+        // without an operation of their own that would refuse it: the save's own check must.
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        SetProducer(document, "Edited");
+        _ = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken);
+        Exception? refused = null;
+        var reporter = new CallbackProgress(stage =>
+        {
+            if (refused is null && stage == PdfProgressStage.Writing)
+            {
+                refused = Record.Exception(() => document.Save(new MemoryStream(), Update));
+            }
+        });
+
+        _ = document.Save(new MemoryStream(), Insisting, reporter);
+
+        refused.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("cannot start while");
+    }
+
+    private sealed class CallbackProgress(Action<PdfProgressStage> report) : IProgress<PdfProgress>
+    {
+        public void Report(PdfProgress value) => report(value.Stage);
+    }
+
     private static void SetProducer(PdfDocument document, string producer)
     {
         var info = document.Info!.Clone();

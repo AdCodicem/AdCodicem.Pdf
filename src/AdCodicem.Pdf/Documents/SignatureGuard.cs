@@ -14,8 +14,10 @@ namespace AdCodicem.Pdf.Documents;
 /// For each signature that closes a revision, the edits are set against that revision's view: a number the view does not
 /// define is added, one it defines is changed — or rewritten unchanged where its value compares the same —, one removed is
 /// freed, and a trailer whose <c>/Info</c> the change set took away frees the dictionary it named. The classifier then reads
-/// the document itself, whose objects the change set serves, as the newest revision. Only what the update would append is
-/// judged: what earlier updates changed is no business of this save. A signature the classifier cannot judge — an encrypted
+/// the document itself, whose objects the change set serves, as the newest revision. Only the objects the change set holds
+/// are judged — an object it does not touch that an earlier update changed is no business of this save; one it touches is
+/// set against the signed revision, an earlier update's change to it counted with the caller's —, and the objects the
+/// update writes of its own, the metadata a PDF 2.0 plan moves, are not. A signature the classifier cannot judge — an encrypted
 /// document, a history not reliable, a coverage undecidable — is not grounds for refusing: an update moves no signed byte,
 /// and <see cref="PdfDocument.ClassifyChanges"/> says why it was not judged.
 /// </remarks>
@@ -35,8 +37,9 @@ internal static class SignatureGuard
             return [];
         }
 
-        // The signatures first, a walk of the form and /Perms: a document that holds none that closes a revision, as most
-        // updated documents do, has its history left unread.
+        // The signatures first, a walk of the form and /Perms — which reads the history's boundaries, kept for the next call —:
+        // a document that holds none that closes a revision, as most updated documents do, opens no revision and classifies
+        // nothing.
         var signatures = document.GetSignaturesUnder(monitor);
 
         if (!ClosesARevision(signatures))
@@ -67,10 +70,17 @@ internal static class SignatureGuard
 
             if (pending.IsEmpty)
             {
+                // A guard the view reached setting the edits against it — an object it cut, read as what the edit holds — is
+                // the document's report, as a comparison's is.
+                RevisionComparer.ReportLimits(older.Diagnostics, document);
                 continue;
             }
 
             var judged = ChangeClassifier.Classify(signature, older, document, pending, ref monitor);
+
+            // A guard the signed revision's view reached is the document's report, as a comparison's is: what it cut — a
+            // catalog, a /Perms — may hide a permission, never silently.
+            RevisionComparer.ReportLimits(older.Diagnostics, document);
 
             if (judged.Verdict == PdfChangeVerdict.ForbiddenChanges)
             {

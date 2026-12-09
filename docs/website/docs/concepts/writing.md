@@ -45,7 +45,9 @@ breaks either leaves every signed byte in place, yet a validator reports the sig
 So before an update writes a byte, its edits are classified as if they were the next revision, by the same
 classification [`ClassifyChanges`](../reference/api/AdCodicem.Pdf.Documents.PdfDocument.md) makes of a later revision
 ([Revisions and signatures](revisions-and-signatures.md)), and an edit a signature's permissions forbid refuses the update,
-naming the signature's field and the permission. Only what the update appends is judged, never what earlier updates did;
+naming the signature's field and the permission. Only the objects the edits hold are judged, never one an earlier update
+changed that they leave alone, though an object they touch is set against the signed revision, an earlier change to it
+counted with theirs;
 an update the classification cannot judge, of an encrypted file or of a history it cannot rely on, is not refused, since
 it moves no signed byte. The caller may insist, as for a rewrite, and each permission broken is then reported.
 

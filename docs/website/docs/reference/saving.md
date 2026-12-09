@@ -19,7 +19,8 @@ to do with the result, is in [Save a document](../guides/save-a-document.md).
 Each returns a `PdfSaveResult`. The progress and the token follow
 [the library's convention](../concepts/cancellation-and-progress.md): the token is checked before each object written and
 each megabyte of a stream's data past the first; the stages reported are `Rebuilding` when the save settles a damaged
-index first, `Writing`, one unit an object, and within it `Copying` for each stream whose data runs past a megabyte, one
+index first; for an incremental update with edits, `Enumerating` while the write guard reads the history and the
+signatures, then `Comparing` for each signature whose revision it opens; `Writing`, one unit an object, and within it `Copying` for each stream whose data runs past a megabyte, one
 unit a byte; an incremental update then reports the copy of the file as `Copying`, one unit a byte, checking the token
 before each megabyte. A canceled save throws `OperationCanceledException` and leaves the document as it was. A save reads
 the document as it writes it, and leaves it open and as it was. `Mode` chooses a full rewrite or an

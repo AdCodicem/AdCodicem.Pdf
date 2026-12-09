@@ -85,8 +85,8 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
-    /// set.
+    /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
@@ -154,8 +154,8 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
-    /// set.
+    /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
@@ -248,8 +248,8 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
-    /// set.
+    /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
@@ -324,8 +324,8 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
-    /// set.
+    /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be

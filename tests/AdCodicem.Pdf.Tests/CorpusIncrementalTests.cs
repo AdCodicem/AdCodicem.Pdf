@@ -131,8 +131,15 @@ public sealed class CorpusIncrementalTests
         var before = ByteRanges(document);
         before.Should().NotBeEmpty($"{entry.Name} is signed");
 
-        var output = Edit(document, out _);
+        var output = Edit(document, out var result);
         using var updated = PdfDocument.Open(output, CorpusReadingTests.OptionsFor(entry));
+
+        // The /Title edit is a change of the metadata alone, which only a certification forbids: on a file without one, the
+        // write guard lets it through with no report, though these tests insist.
+        if (entry.Expect.Signatures is { } signatures && signatures.All(signature => signature.DocMdp is null))
+        {
+            result.Diagnostics.Should().NotContain(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name} holds no certification");
+        }
 
         ByteRanges(updated).Should().BeEquivalentTo(before, options => options.WithStrictOrdering(), $"each signature of {entry.Name} names the range it named");
 

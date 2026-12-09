@@ -172,9 +172,26 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
     public static ValueTask<PdfSaveResult> Rewrite(
         PdfDocument document, Stream output, PdfSaveOptions options, OperationMonitor monitor, bool async, CancellationToken cancellationToken)
     {
-        // The write guard: an update's change set is classified against the signatures before the save starts, the history and
-        // the signatures read under the save's token and reporter as operations of their own, which a save would refuse inside it.
-        var guarded = options.Mode == PdfSaveMode.Incremental ? SignatureGuard.Check(document, options, ref monitor) : null;
+        // A save begun from inside another operation, or while one is pending, is refused at the call, before the write guard
+        // reads anything.
+        document.ThrowIfBusy(PdfDocument.SaveOperation);
+        PdfDiagnostics? guarded = null;
+
+        if (options.Mode == PdfSaveMode.Incremental)
+        {
+            // The write guard: an update's change set is classified against the signatures before the save starts, the history
+            // and the signatures read under the save's token and reporter as operations of their own, which a save would refuse
+            // inside it. What it throws, as what the save throws, an asynchronous save delivers in its task.
+            try
+            {
+                CrossReferencePlan.Check(options);
+                guarded = SignatureGuard.Check(document, options, ref monitor);
+            }
+            catch (Exception exception) when (async)
+            {
+                return ValueTask.FromException<PdfSaveResult>(exception);
+            }
+        }
 
         // Started before the task exists, so that a save begun from inside another operation is refused at the call; the task
         // ends it, however it ends.

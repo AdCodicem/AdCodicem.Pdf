@@ -23,8 +23,18 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **pyHanko**: an `/Info` edit under the GPO certification is refused by the guard and allowed by pyHanko (`LTA_UPDATES`,
   `DocInfoRule`/`MetadataUpdateRule`), slice 7's recorded `Metadata` disagreement; the integration proof uses a page's
   `/Rotate` (refused; insisted, pyHanko `SUSPICIOUS`) and a DSS update (allowed; pyHanko `LTA_UPDATES`). M04.md amended.
-- **M03's tests**: `CorpusIncrementalTests` insist (byte preservation, not permission); an update's progress now opens
-  with the guard's `Enumerating` reports; a cancellation test reads the signatures first so that its cancel lands in the scan.
+- **M03's tests**: `CorpusIncrementalTests` insist (byte preservation, not permission), and hold that no report is made on
+  a file without a certification; an update's progress now opens with the guard's `Enumerating` reports; a cancellation
+  test reads the signatures first so that its cancel lands in the scan.
+- **Review**: round 1 kept a major — the guard read the document before the save's busy check, so a save from a save's
+  reporter or beside a pending `SaveAsync` read and classified before being refused — fixed (busy check and option check
+  first, the guard's exceptions delivered in an asynchronous save's task); minors fixed (a guard the signed view reaches
+  reported in the document's diagnostics, the public overloads' exception docs, the save's progress stages, a false cost
+  claim), and three edges filed as [#738] (an earlier update's change to a touched object counted, metadata judged over
+  the change set alone, the update's own PDF 2.0 metadata unjudged).
+- **Mutation**: 30 mutants over the guard and its wiring — 19 killed by the tests, 5 by tests written for them, 6
+  equivalent (a signature's revision implies a reliable history, a decidable coverage and a known end; an empty diff is
+  intact; an `/Info` replaced is a metadata change either way).
 
 ## 2026-12-09 — M04 slice 6: what each signature lets change after it ([#700])
 
@@ -4030,3 +4040,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#725]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/725
 [#728]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/728
 [#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
+[#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
