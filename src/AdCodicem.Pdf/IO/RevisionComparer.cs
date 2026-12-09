@@ -27,16 +27,20 @@ internal static class RevisionComparer
         monitor.CountOn(olderView.Reader.LastOperationChecks);
         using var newerView = newer.OpenUnder(monitor);
         monitor.CountOn(newerView.Reader.LastOperationChecks);
-        return Compare(older.Document, olderView, older.End, newerView, olderBytesAreOlder: true, ref monitor);
+        // The white space after the older revision's %%EOF holds no object of it: an object found there is a later save's.
+        return Compare(older.Document, olderView, older.MarkerEnd, newerView, olderBytesAreOlder: true, ref monitor);
     }
 
     /// <summary>
-    /// Compares the views of two revisions already open, <paramref name="olderView"/> ending at <paramref name="olderEnd"/>,
+    /// Compares the views of two revisions already open, <paramref name="olderView"/>'s bytes ending at <paramref name="olderEnd"/>,
     /// under <paramref name="monitor"/>, the guards they reach reported in <paramref name="document"/>'s diagnostics.
     /// </summary>
     /// <param name="document">The document both revisions belong to.</param>
     /// <param name="olderView">The older revision's view.</param>
-    /// <param name="olderEnd">Where the older revision ends, or null where it is unknown.</param>
+    /// <param name="olderEnd">
+    /// Where the older revision's bytes end — past its <c>%%EOF</c> marker, without the white space after it —, or null where
+    /// it is unknown.
+    /// </param>
     /// <param name="newerView">The newer revision's view.</param>
     /// <param name="olderBytesAreOlder">
     /// Whether an object the older view does not define, but whose bytes lie before <paramref name="olderEnd"/>, belongs to
@@ -60,6 +64,7 @@ internal static class RevisionComparer
         var newerIndex = newerView.Reader.Index;
         var redefined = new List<int>();
         var released = new List<int>();
+        List<int>? placedBefore = null;
 
         foreach (var (number, entry) in newerIndex)
         {
@@ -82,13 +87,25 @@ internal static class RevisionComparer
 
             // An object the older view does not index but whose bytes lie inside the older revision was written by a save no
             // later than it: Word writes a revision's cross-reference stream, then its tables, the stream named only by the
-            // next revision's /XRefStm, so that the older revision read alone does not see what it wrote.
+            // next revision's /XRefStm, so that the older revision read alone does not see what it wrote. Where its row places it
+            // there, the object is read once the index is walked, so that its entry gives where its header was found: a row a
+            // few bytes early, the object written past the older revision's marker, does not make it the older revision's; nor
+            // does a row in the white space after the marker, which the reader reads through to the header.
             if (!had && olderBytesAreOlder && PlaceOf(newerView.Reader, newerIndex, entry) is >= 0 and var place && place < olderEnd)
             {
+                (placedBefore ??= []).Add(number);
                 continue;
             }
 
             if (!had || !SamePlace(olderView.Reader, olderIndex, before, newerView.Reader, newerIndex, entry))
+            {
+                redefined.Add(number);
+            }
+        }
+
+        foreach (var number in placedBefore ?? [])
+        {
+            if (!FoundBefore(newerView, newerIndex, number, olderEnd))
             {
                 redefined.Add(number);
             }
@@ -201,6 +218,18 @@ internal static class RevisionComparer
                 document.Diagnostics.Record(report.Severity, report.Code, report.Message, report.Position);
             }
         }
+    }
+
+    /// <summary>
+    /// Tells whether the object <paramref name="number"/>, whose row places it before <paramref name="olderEnd"/> in
+    /// <paramref name="newerView"/>, lies there once read: the load relocates an entry whose row is off by a few bytes, and the
+    /// object stream that holds a member, and the place its header was found at is what is judged.
+    /// </summary>
+    private static bool FoundBefore(PdfDocument newerView, PdfXRefTable newerIndex, int number, long? olderEnd)
+    {
+        _ = newerView.GetObject(number);
+        return newerIndex.TryGet(number, out var read) && read.Kind != XRefEntryKind.Free &&
+            PlaceOf(newerView.Reader, newerIndex, read) is >= 0 and var found && found < olderEnd;
     }
 
     /// <summary>

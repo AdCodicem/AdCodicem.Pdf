@@ -25,7 +25,8 @@ public sealed class PdfRevisionDiff
     /// Gets the objects a revision after the older one defines where the older revision defines none — or a container, an
     /// object stream or a cross-reference stream —, under the newer one's identifiers. An object the older revision's own
     /// index does not name but whose bytes lie inside it — Word's revision whose cross-reference stream only the next
-    /// revision names — was written by the older revision, and is not added.
+    /// revision names — was written by the older revision, and is not added. Where the object's bytes lie is where the reader
+    /// finds its header: a row a few bytes early, the object written past the older revision's end, leaves it added.
     /// </summary>
     public IReadOnlyList<PdfObjectId> Added { get; }
 

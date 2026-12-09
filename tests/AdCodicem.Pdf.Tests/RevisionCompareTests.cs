@@ -485,6 +485,31 @@ public sealed class RevisionCompareTests
         history.Compare(history.Revisions[0], history.Revisions[2]).IsEmpty.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(-2)]
+    [InlineData(-1)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void An_object_an_update_adds_whose_row_is_a_few_bytes_off_is_added(int off)
+    {
+        // The update's first object: its row points into the older revision's %%EOF line, or into its own header. The reader
+        // finds the object past the older revision's end, where the update wrote it.
+        var file = new RevisionFile();
+        var original = file.Table("/Size 4 /Root 1 0 R");
+        var four = file.Position;
+        file.Raw("4 0 obj\n(new)\nendobj\n");
+        file.Table($"/Size 5 /Root 1 0 R /Prev {original}", rows: [(4, four + off)], subsections: null);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+        var diff = history.Compare(history.Revisions[0], history.Revisions[1]);
+
+        diff.Added.Should().Equal(new PdfObjectId(4, 0));
+        document.GetObject(4).Should().BeOfType<PdfString>();
+    }
+
     [Fact]
     public void An_object_written_inside_the_older_revision_that_only_the_newer_table_names_is_not_added()
     {
