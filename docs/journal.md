@@ -22,6 +22,24 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - Tests: the shared stream and a form it draws, under a lock on either field or on neither; a part five fields share,
   under a lock on one of them or on an unrelated field; a form a stamp reaches first.
 
+## 2026-12-09 — M04 review: the guard's names and the metadata a version raise hid ([#757], [#758])
+
+- [#757]: the guard's refusal and `write.signature-invalidated` quoted a signature's field name, a string of the file of
+  up to 16 MB, and each `PdfObjectChange` kept its field's qualified name as a string. Messages now name the signature
+  by its dictionary's object and the change by its object and class; a change keeps the shared `FieldNameLink` and
+  makes `FieldName` when asked. No public signature changed. `HostileInputMemoryTests` holds 64 fields under a 1 MB
+  parent name: under 8 MB kept (134 MB before), every message under 1 KB.
+- [#758]: a catalog's `/Version` or `/Extensions` change, a security store's class, counted as accompanying a metadata
+  change, so the GPO's certification let an `/Info` edit through once saved under 2.0. That change now keeps its class
+  and accompanies nothing; `Other` and the forbidden classes do accompany, so the forbidden change, not the metadata,
+  is the one reported as breaking. The guard's shortcut for an update with no edit went: under 2.0 it writes `/Info`
+  and the catalog, and is now refused under P=1.
+- `M04.md`'s catalog sentence, `concepts/writing.md`, `ClassifyChanges` and the diagnostic's documentation, and the
+  threat model's classification and guard tables say so.
+- Review (ADR 54): two rounds, no blocker or major; round 1 filed [#768], the name made for the lock check. Mutation
+  (ADR 53): 18 mutants, 17 killed — four by three tests added for them —, 1 equivalent (the catalog's class check
+  before `VersionOnly`, which only a change of no key, `Unchanged`, could reach).
+
 ## 2026-12-09 — M04: a field lock follows the field the signed revision named ([#759])
 
 - Found by M04's review (R-04 major, R-06 minor). A lock was checked against a changed field's name in the newest
@@ -4303,3 +4321,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
 [#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
+[#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
