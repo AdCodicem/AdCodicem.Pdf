@@ -609,14 +609,11 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   `obj`, `stream` or a section's keyword at any depth ends the search, so that a dictionary the parser closed at `endobj`
   is never lexed past its object. The keys that lead to a direct dictionary are read to the end of the object that holds
   them, so that a key written twice there, of which the parser keeps one value and the lexer would follow the other, gives
-  no location ([#717]); damage the parser closes the object at, met past the value, ends them as their `>>` would. A header that is not the object's, a key that is no name, a `/Contents` named twice or
+  no location ([#717]); an `endobj` or the file's end met past the value, which close the object for the parser, end them as their `>>` would. A header that is not the object's, a key that is no name, a `/Contents` named twice or
   that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
-  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. A
-  dictionary a later revision rewrote is lexed where the revision its range ends in places it ([#713]): that revision's
-  view, opened under the listing's token, reads its sections alone, and only for such a rewrite — the newest definition
-  lying past the end of the revision the range ends in, the range's end weighed against the file's length first —, and once
-  a listing for each revision, so that a listing reads each revision's index once at most, however many signatures name
-  it.
+  direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. Known
+  gap ([#713]): a signature dictionary a later revision redefines is lexed where the newest index places it — the listing
+  opens no revision on its own index, which would cost that index for each revision a range ends in.
 - **Permissions are read from what the parser bounded** (`SignaturePermissionReader`): the signature's `/Reference` and
   a lock's `/Fields`, arrays as long as the parser admitted, each element read once — the DocMDP and usage-rights entries
   of the few signatures `/Perms` names twice —, an indirect one resolved, nothing

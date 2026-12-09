@@ -106,8 +106,7 @@ public sealed class PdfSignatureInfo
     /// by lexing the dictionary's own bytes; null when it is not a hexadecimal string the dictionary holds once, the
     /// dictionary has no bytes of its own to lex — in an object stream, or written direct in a field itself written direct —,
     /// or a key that leads to it is written twice. A dictionary written direct in a field's <c>/V</c> or in an entry of
-    /// <c>/Perms</c> is lexed in the object that holds it; one a later revision rewrote, where the revision its range ends
-    /// in wrote it.
+    /// <c>/Perms</c> is lexed in the object that holds it.
     /// </summary>
     public PdfFileRange? Contents { get; }
 

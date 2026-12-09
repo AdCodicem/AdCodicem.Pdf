@@ -28,7 +28,7 @@ internal static class SignatureDescriber
     /// <param name="nodes">The nodes of the field tree entered.</param>
     public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions, out long nodes)
     {
-        using var sink = new DescribingSink(document.Reader, revisions);
+        var sink = new DescribingSink(document.Reader, revisions);
         nodes = SignatureFinder.Search(document.Catalog, sink, document.Reader, document.Trailer.GetRaw(PdfName.Root) as PdfReference);
         return sink.Described;
     }
@@ -37,12 +37,7 @@ internal static class SignatureDescriber
     public static List<PdfSignatureInfo> Describe(PdfDocument document, RevisionBoundaries revisions) => Describe(document, revisions, out _);
 
     private static PdfSignatureInfo DescribeOne(
-        PdfFileReader reader,
-        FoundSignature signature,
-        PdfDictionary dictionary,
-        RevisionBoundaries revisions,
-        SignaturePermissionReader permissions,
-        RevisionViews views)
+        PdfFileReader reader, FoundSignature signature, PdfDictionary dictionary, RevisionBoundaries revisions, SignaturePermissionReader permissions)
     {
         var encrypted = reader.IsEncrypted;
         var filter = dictionary.GetName(PdfName.Filter)?.Value;
@@ -53,12 +48,6 @@ internal static class SignatureDescriber
         var id = signature.Reference?.Id;
         var written = signature.Reference ?? signature.Container;
         var place = PlaceOf(reader, written, out var position);
-
-        if (place == SignaturePlace.InFile && form == SignatureRangeForm.Integers)
-        {
-            position = PlaceInSignedRevision(reader, revisions, views, ranges, written!.Id, position);
-        }
-
         var bytes = place == SignaturePlace.InFile
             ? SignatureBytes.Locate(reader.Source, position, written!.Id, signature.Path, reader.Guard.Bound(PdfLimit.Object))
             : default;
@@ -79,7 +68,6 @@ internal static class SignatureDescriber
             permissions.Read(signature, dictionary, position),
             id);
     }
-
 
     /// <summary>
     /// The name of the field a signature was found at, when its strings take no more bytes than one object may
@@ -204,98 +192,10 @@ internal static class SignatureDescriber
         }
     }
 
-    /// <summary>
-    /// Where the revision the range ends in places the object that holds the signature dictionary, when the newest definition,
-    /// at <paramref name="newest"/>, lies past that revision's end: a later revision rewrote it, which ISO 32000 permits though
-    /// it discourages it, and the signed revision's gap lies over the definition that revision held (#713). The newest
-    /// otherwise, and where no revision ends past the covered bytes, its view cannot be opened, or its index does not place
-    /// the object in the file.
-    /// </summary>
-    /// <remarks>
-    /// The view reads that revision's sections alone, under the listing's token; it is opened only for such a rewrite, which
-    /// no known producer writes, and once a listing for each revision (<paramref name="views"/>), so that the listing costs
-    /// each revision's index once at most, however many signatures its ranges end in.
-    /// </remarks>
-    private static long PlaceInSignedRevision(
-        PdfFileReader reader, RevisionBoundaries revisions, RevisionViews views, long[] ranges, PdfObjectId id, long newest)
-    {
-        var length = reader.Source.Length;
-
-        if (ranges.Length < 2 || revisions.Revisions is not { } list || ranges[^2] < 0 || ranges[^1] < 0
-            || ranges[^2] > length || ranges[^1] > length - ranges[^2])
-        {
-            return newest;
-        }
-
-        var covered = ranges[^2] + ranges[^1];
-
-        for (var i = 0; i < revisions.Ends.Count && i < list.Count; i++)
-        {
-            var end = revisions.Ends[i];
-
-            if (end < covered)
-            {
-                continue;
-            }
-
-            // The newest definition lies within the revision the range ends in: no later revision rewrote it.
-            if (newest < end)
-            {
-                return newest;
-            }
-
-            return views.Get(i, list[i], reader.Monitor) is { } placed
-                && placed.Index.TryGet(id.Number, out var entry) && entry.Kind == XRefEntryKind.Regular
-                ? entry.Offset + placed.HeaderOffset
-                : newest;
-        }
-
-        return newest;
-    }
-
-    /// <summary>
-    /// The views of the revisions a listing opened, each opened once and disposed of with the listing: a revision whose view
-    /// could not be opened is not tried again.
-    /// </summary>
-    private sealed class RevisionViews : IDisposable
-    {
-        private readonly Dictionary<int, PdfDocument?> _opened = new(SeededComparer.Instance);
-
-        /// <summary>The view of <paramref name="revision"/>, the <paramref name="index"/>th, opened at its first request; null when it cannot be.</summary>
-        public PdfFileReader? Get(int index, PdfRevision revision, OperationMonitor monitor)
-        {
-            if (!_opened.TryGetValue(index, out var view))
-            {
-                try
-                {
-                    view = revision.OpenUnder(monitor);
-                }
-                catch (Diagnostics.PdfFormatException)
-                {
-                    // The revision's own bytes hold no PDF object the view could open: the newest definition is all there is.
-                    view = null;
-                }
-
-                _opened.Add(index, view);
-            }
-
-            return view?.Reader;
-        }
-
-        public void Dispose()
-        {
-            foreach (var view in _opened.Values)
-            {
-                view?.Dispose();
-            }
-        }
-    }
-
     /// <summary>The sink that describes each signature as it is found.</summary>
-    private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink, IDisposable
+    private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink
     {
         private readonly SignaturePermissionReader _permissions = new(reader.IsEncrypted, reader.Guard);
-        private readonly RevisionViews _views = new();
 
         public List<PdfSignatureInfo> Described { get; } = [];
 
@@ -304,10 +204,8 @@ internal static class SignatureDescriber
             if (signature.InField || signature.IsDocMdp || signature.IsUsageRights || signature.IsLegacyUsageRights)
             {
                 reader.Monitor.Check();
-                Described.Add(DescribeOne(reader, signature, dictionary, revisions, _permissions, _views));
+                Described.Add(DescribeOne(reader, signature, dictionary, revisions, _permissions));
             }
         }
-
-        public void Dispose() => _views.Dispose();
     }
 }

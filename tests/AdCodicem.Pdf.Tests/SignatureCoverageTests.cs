@@ -66,62 +66,15 @@ public sealed class SignatureCoverageTests
         signature.Revision.Should().Be(0);
     }
 
-    [Fact]
-    public void A_signature_dictionary_a_later_revision_rewrites_unchanged_is_lexed_where_the_signed_revision_places_it()
-    {
-        // The update writes object 5 again, byte for byte: the newest definition lies past the covered bytes, and the gap is
-        // the signed revision's, over the definition that revision holds (#713).
-        var first = SignedFiles.WholeFile();
-        var text = Encoding.Latin1.GetString(first);
-        var start = text.IndexOf("5 0 obj", StringComparison.Ordinal) + "5 0 obj".Length;
-        var dictionary = text[start..text.IndexOf("endobj", start, StringComparison.Ordinal)].Trim();
-        var updated = TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(5, dictionary)]);
-        using var document = PdfDocument.Open(updated);
-
-        var signature = document.GetSignatures().Should().ContainSingle().Subject;
-
-        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision);
-        signature.Revision.Should().Be(0);
-        signature.Contents.Should().Be(new PdfFileRange(SignedFiles.ContentsOf(first).Start, SignedFiles.ContentsOf(first).End - SignedFiles.ContentsOf(first).Start));
-    }
-
-    [Fact]
-    public void A_signature_dictionary_rewritten_where_no_revision_ends_past_its_range_is_lexed_where_the_newest_index_places_it()
-    {
-        // Covered bytes that end past every revision's end: no revision to ask, the newest definition is lexed.
-        var first = SignedFiles.WholeFile();
-        var text = Encoding.Latin1.GetString(first);
-        var start = text.IndexOf("5 0 obj", StringComparison.Ordinal) + "5 0 obj".Length;
-        var dictionary = text[start..text.IndexOf("endobj", start, StringComparison.Ordinal)].Trim();
-        var updated = TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(5, dictionary)]);
-        using var document = PdfDocument.Open(updated);
-
-        var described = SignatureDescriber.Describe(document, new RevisionBoundaries([first.Length / 2], isReliable: true, revisions: document.GetRevisions().Revisions));
-
-        described.Should().ContainSingle().Which.Contents!.Value.Offset.Should().BeGreaterThan(first.Length, "the newest definition is the update's");
-    }
-
-    [Fact]
-    public void A_signature_dictionary_the_revision_its_range_ends_in_does_not_hold_is_lexed_where_the_newest_index_places_it()
-    {
-        // The dictionary first appears in the update, its range ending with the original: that revision's index places no
-        // object 5, and the newest definition is lexed.
-        var first = SignedFiles.Builder().BuildClassic(1);
-        var updated = SignedFiles.Patch(TestPdfBuilder.AppendIncrementalUpdate(first, 1, [(5, SignedFiles.Dictionary())]), 0, 10, 20, first.Length - 20);
-        using var document = PdfDocument.Open(updated);
-
-        document.GetSignatures().Should().ContainSingle().Which.Contents!.Value.Offset.Should().BeGreaterThan(first.Length);
-    }
-
     [Theory]
     [InlineData(false, "[0 0 0 0]")]
     [InlineData(false, "[0 10 20 30]")]
     [InlineData(true, "[0 10 20 30]")]
-    public void Signatures_whose_ranges_end_in_one_revision_read_its_index_once_at_most(bool rewritten, string range)
+    public void Signatures_whose_ranges_end_in_an_earlier_revision_read_no_revisions_index(bool rewritten, string range)
     {
-        // Three hundred signatures whose ranges end in the original, over an index of two thousand objects more: a placeholder
-        // range or a range that ends early asks no revision, and a later revision rewriting every dictionary has the
-        // original's view opened once for the listing, not once a signature.
+        // Three hundred signatures whose ranges end in the original, over an index of two thousand objects more, the
+        // dictionaries rewritten by a later revision or not: the listing lexes each where the newest index places it, and
+        // opens no revision on its own index, which would cost that index for each revision a range ends in (#713).
         const int Count = 300;
         var fields = new StringBuilder();
         var rewrites = new (int Number, string Body)[Count];
@@ -153,7 +106,7 @@ public sealed class SignatureCoverageTests
 
         document.GetSignatures().Should().HaveCount(Count);
 
-        // Each signature's lexing reads its first window, 8 KB, twice at most; the original's index, the file twice at most.
+        // Each signature's lexing reads its first window, 8 KB, twice at most; the rest, the file twice at most.
         (source.BytesRead - before).Should().BeLessThan((Count * 2L * 8192) + (2L * bytes.Length));
     }
 
@@ -512,7 +465,8 @@ public sealed class SignatureCoverageTests
     [InlineData("<< /V << /Contents <3082> /V << >> >> /A << /V 1 >> >>", "Located", "the key again only in nested values")]
     [InlineData("<< /V << /Contents <3082> >> /A [ endobj ] >>", "Located", "an object's end after the value")]
     [InlineData("<< /V << /Contents <3082> >> /T (a) endobj", "Located", "a holder the parser closes at its object's end")]
-    [InlineData("<< /V << /Contents <3082> >> 5 /V << >> >>", "Located", "a key that is no name after the value")]
+    [InlineData("<< /V << /Contents <3082> >> 5 /V << >> >>", "NotFound", "a key that is no name, which the parser passes over")]
+    [InlineData("<< /V << /Contents <3082> >> trailer /V << >> >>", "NotFound", "a keyword the parser reads on past")]
     [InlineData("<< /V << /Contents <3082> >> /T (a)", "Located", "the file's end after the value")]
     public void The_holders_keys_after_the_value_are_read_before_it_is_located(string body, string status, string because)
     {

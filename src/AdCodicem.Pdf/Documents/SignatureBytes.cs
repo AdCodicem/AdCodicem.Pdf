@@ -291,8 +291,9 @@ internal readonly record struct SignatureBytes(
     /// Passes over the keys of the dictionary just opened up to <paramref name="key"/>, and into its value, which must be a
     /// dictionary: <see cref="SignatureBytesStatus.Located"/> once inside it, the lexer just past its <c>&lt;&lt;</c>. The rest
     /// of the dictionary is read to its end first: a key written twice, of which the parser keeps the last value where this
-    /// would follow the first, gives <see cref="SignatureBytesStatus.DuplicateKey"/> and no location (#717); damage the parser
-    /// closes the holder at, met past the value, ends its keys as its <c>&gt;&gt;</c> would.
+    /// would follow the first, gives <see cref="SignatureBytesStatus.DuplicateKey"/> and no location (#717); an <c>endobj</c>
+    /// or the end of the input, met past the value, which close the holder for the parser, end its keys as its
+    /// <c>&gt;&gt;</c> would.
     /// </summary>
     private static SignatureBytes Descend(ref PdfLexer lexer, ReadOnlySpan<byte> span, string key, bool cut)
     {
@@ -313,7 +314,8 @@ internal readonly record struct SignatureBytes(
 
             if (token.Kind == PdfTokenKind.Keyword && IsStructural(token))
             {
-                return Inside(ref lexer, inside, notFound);
+                // Only an endobj closes the holder for the parser, which reads on past any other keyword.
+                return token.IsKeyword("endobj"u8) ? Inside(ref lexer, inside, notFound) : notFound;
             }
 
             switch (token.Kind)
@@ -353,7 +355,8 @@ internal readonly record struct SignatureBytes(
 
             if (token.Kind != PdfTokenKind.Name)
             {
-                return Inside(ref lexer, inside, notFound);
+                // The parser passes over a key that is no name and reads on: a key written again after it would be its.
+                return notFound;
             }
 
             if (!IsKey(token.Text, key))
@@ -386,9 +389,8 @@ internal readonly record struct SignatureBytes(
         }
     }
 
-
     /// <summary>
-    /// Where the holder's keys end — its <c>&gt;&gt;</c>, or damage the parser closes the object at —: back inside the value of
+    /// Where the holder's keys end — its <c>&gt;&gt;</c>, an <c>endobj</c> or the end of the input —: back inside the value of
     /// the key, written once, at <paramref name="inside"/>; <paramref name="notFound"/> when the key was not met.
     /// </summary>
     private static SignatureBytes Inside(ref PdfLexer lexer, int inside, SignatureBytes notFound)
