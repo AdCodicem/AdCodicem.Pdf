@@ -26,21 +26,26 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 public sealed class PdfSignaturePermissions
 {
-    private PdfFieldLock? _fieldLock;
-    private int _disagrees;
-
     internal PdfSignaturePermissions(
-        int? docMdp, PdfFieldLock? @lock, PdfFieldLock? referenceLock, PdfDictionary? usageRights, string? legacyDigestMethod)
+        int? docMdp,
+        PdfFieldLock? @lock,
+        PdfFieldLock? referenceLock,
+        PdfFieldLock? fieldLock,
+        bool lockDisagrees,
+        PdfDictionary? usageRights,
+        string? legacyDigestMethod)
     {
         DocMdp = docMdp;
         Lock = @lock;
         ReferenceLock = referenceLock;
+        FieldLock = fieldLock;
+        LockDisagrees = lockDisagrees;
         UsageRights = usageRights;
         LegacyDigestMethod = legacyDigestMethod;
     }
 
     /// <summary>Gets permissions that restrict nothing: an approval signature with no lock.</summary>
-    internal static PdfSignaturePermissions None { get; } = new(null, null, null, null, null);
+    internal static PdfSignaturePermissions None { get; } = new(null, null, null, null, false, null, null);
 
     /// <summary>
     /// Gets the access permission of a certification — 1, no change but a document time stamp and a security store; 2,
@@ -65,30 +70,18 @@ public sealed class PdfSignaturePermissions
     /// null when neither is declared.
     /// </summary>
     /// <remarks>
-    /// The union is computed on first use, in time linear in the names of both locks, and kept: a listing does not pay for
-    /// the unions no caller reads, which a file sharing one long lock among many signatures would multiply.
+    /// The listing computes a union once a pair of locks, and bounds what its unions read in all by
+    /// <see cref="PdfReaderLimits.MaxObjectLength"/>, a name each unit: past it, reported under <c>limit.object</c>, the
+    /// locks of the signatures left are taken as locking all fields, and as disagreeing.
     /// </remarks>
-    public PdfFieldLock? FieldLock => Lock is null || ReferenceLock is null
-        ? Lock ?? ReferenceLock
-        : _fieldLock ??= SignaturePermissionReader.Union(Lock, ReferenceLock);
+    public PdfFieldLock? FieldLock { get; }
 
     /// <summary>
     /// Gets a value indicating whether the signature field's <c>/Lock</c> and its <c>/Reference</c>'s <c>/FieldMDP</c> are
     /// both declared and lock different fields.
     /// </summary>
-    /// <remarks>Computed on first use, as <see cref="FieldLock"/> is.</remarks>
-    public bool LockDisagrees
-    {
-        get
-        {
-            if (_disagrees == 0)
-            {
-                _disagrees = Lock is not null && ReferenceLock is not null && !SameFields(Lock, ReferenceLock) ? 1 : -1;
-            }
-
-            return _disagrees > 0;
-        }
-    }
+    /// <remarks>Past the bound <see cref="FieldLock"/> names, true: what the two lock is then unknown.</remarks>
+    public bool LockDisagrees { get; }
 
     /// <summary>
     /// Gets the transform parameters of the usage rights the signature grants — its <c>/Reference</c> entry whose transform is
@@ -104,7 +97,8 @@ public sealed class PdfSignaturePermissions
     /// </summary>
     public string? LegacyDigestMethod { get; }
 
-    private static bool SameFields(PdfFieldLock a, PdfFieldLock b)
+    /// <summary>Whether two locks lock the same fields.</summary>
+    internal static bool SameFields(PdfFieldLock a, PdfFieldLock b)
     {
         if (a.Action != b.Action)
         {

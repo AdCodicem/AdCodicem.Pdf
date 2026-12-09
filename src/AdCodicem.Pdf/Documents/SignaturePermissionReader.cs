@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -12,10 +15,13 @@ namespace AdCodicem.Pdf.Documents;
 /// indirect <c>/Reference</c> array, an indirect lock, an indirect <c>/Fields</c> array and an indirect name each once,
 /// whatever the number of signatures, locks or elements that name them; a name's text is kept once, every list that holds
 /// it pointing at the same string, and an element told from those before it by that string's identity, never by hashing
-/// its text again. What the listing does is then linear in the file's bytes, the union of two locks left to the first
-/// caller who asks for it (<see cref="PdfSignaturePermissions.FieldLock"/>).
+/// its text again. The union of two locks is computed once a pair of locks; what the unions of a listing read in all is
+/// bounded by <see cref="PdfReaderLimits.MaxObjectLength"/>, a name each unit, reported under <c>limit.object</c> past it,
+/// the unions left then taken as locking all. What the listing does is then linear in the file's bytes.
 /// </remarks>
-internal sealed class SignaturePermissionReader(bool encrypted)
+/// <param name="encrypted">Whether the document is encrypted, its text strings ciphertext.</param>
+/// <param name="guard">The guard the unions' bound is reached through.</param>
+internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard guard)
 {
     private static readonly PdfName Reference = PdfName.Get("Reference");
     private static readonly PdfName TransformMethod = PdfName.Get("TransformMethod");
@@ -40,6 +46,15 @@ internal sealed class SignaturePermissionReader(bool encrypted)
     /// <summary>The most restrictive access permission, which a value that cannot be read is taken as.</summary>
     private const int MostRestrictive = 1;
 
+    /// <summary>The <c>/FieldMDP</c> locks of indirect <c>/Reference</c> entries.</summary>
+    private readonly Dictionary<PdfObjectId, PdfFieldLock> _transforms = [];
+
+    /// <summary>The unions computed, by the pair of locks, and whether the two disagree.</summary>
+    private readonly Dictionary<(PdfFieldLock, PdfFieldLock), (PdfFieldLock Union, bool Disagrees)> _unions = new(PairComparer.Instance);
+
+    /// <summary>The names the unions may still read, null until the first.</summary>
+    private long? _unionBudget;
+
     /// <summary>The indirect <c>/Reference</c> arrays read.</summary>
     private readonly Dictionary<PdfObjectId, References> _references = [];
 
@@ -58,7 +73,8 @@ internal sealed class SignaturePermissionReader(bool encrypted)
     /// <summary>Reads the permissions of <paramref name="signature"/>, whose dictionary is <paramref name="dictionary"/>.</summary>
     /// <param name="signature">What the walk found of the signature.</param>
     /// <param name="dictionary">The signature dictionary.</param>
-    public PdfSignaturePermissions Read(FoundSignature signature, PdfDictionary dictionary)
+    /// <param name="position">Where the signature is, for a report of the unions' bound.</param>
+    public PdfSignaturePermissions Read(FoundSignature signature, PdfDictionary dictionary, long position)
     {
         var references = ReadReferences(dictionary.GetRaw(Reference));
 
@@ -72,7 +88,8 @@ internal sealed class SignaturePermissionReader(bool encrypted)
                 PdfDictionary parameters => ReadLevel(parameters.Get(Permission), DefaultDocMdp),
                 _ => MostRestrictive,
             };
-        var fieldLock = signature.FieldLock.AsDictionary() is null ? null : ReadLock(signature.FieldLock, written: true);
+        // A /Lock that is absent or null declares none; one that is no dictionary, a lock that cannot be read.
+        var fieldLock = signature.FieldLock is null || signature.FieldLock.Resolve() is PdfNull ? null : ReadLock(signature.FieldLock, written: true);
         var referenceLock = references.FieldMdp;
 
         // Usage rights are only those of the signature /Perms names for them; one whose transform writes no parameters
@@ -81,9 +98,50 @@ internal sealed class SignaturePermissionReader(bool encrypted)
             ? usage.GetDictionary(TransformParams) ?? EmptyParameters
             : null;
 
-        return level is null && fieldLock is null && referenceLock is null && rights is null && references.Digest is null
-            ? PdfSignaturePermissions.None
-            : new PdfSignaturePermissions(level, fieldLock, referenceLock, rights, references.Digest);
+        if (level is null && fieldLock is null && referenceLock is null && rights is null && references.Digest is null)
+        {
+            return PdfSignaturePermissions.None;
+        }
+
+        var (union, disagrees) = fieldLock is null || referenceLock is null
+            ? (fieldLock ?? referenceLock, false)
+            : UnionOf(fieldLock, referenceLock, signature, position);
+        return new PdfSignaturePermissions(level, fieldLock, referenceLock, union, disagrees, rights, references.Digest);
+    }
+
+    /// <summary>
+    /// The union of two declared locks and whether they disagree, once a pair; past the unions' bound, a lock of all fields
+    /// that disagrees, what the two lock unknown.
+    /// </summary>
+    private (PdfFieldLock Union, bool Disagrees) UnionOf(PdfFieldLock first, PdfFieldLock second, FoundSignature signature, long position)
+    {
+        if (_unions.TryGetValue((first, second), out var known))
+        {
+            return known;
+        }
+
+        var cost = (long)first.Fields.Count + second.Fields.Count;
+        var budget = _unionBudget ?? guard.Bound(PdfLimit.Object);
+
+        if (cost > budget)
+        {
+            if (budget >= 0)
+            {
+                guard.Reach(
+                    PdfLimit.Object,
+                    null,
+                    string.Create(CultureInfo.InvariantCulture, $"The field locks of {signature.Describe()} and the signatures before it name more fields in all than the {guard.Bound(PdfLimit.Object)} one object may hold: the locks of this signature and of those after it are taken as locking every field."),
+                    position);
+            }
+
+            _unionBudget = -1;
+            return (new PdfFieldLock(PdfFieldLockAction.All, [], Stricter(first.Permission, second.Permission)), true);
+        }
+
+        _unionBudget = budget - cost;
+        known = (Union(first, second)!, !PdfSignaturePermissions.SameFields(first, second));
+        _unions.Add((first, second), known);
+        return known;
     }
 
     /// <summary>
@@ -113,6 +171,8 @@ internal sealed class SignaturePermissionReader(bool encrypted)
         PdfDictionary? usageRights = null;
         string? digest = null;
 
+        PdfObject? fieldMdpEntry = null;
+
         for (var i = 0; references is not null && i < references.Count; i++)
         {
             if (references[i].AsDictionary() is not { } reference)
@@ -122,13 +182,34 @@ internal sealed class SignaturePermissionReader(bool encrypted)
 
             var method = reference.GetName(TransformMethod);
             docMdp ??= DocMdp.Equals(method) ? reference : null;
-            fieldMdp ??= FieldMdp.Equals(method) ? reference : null;
+
+            if (fieldMdp is null && FieldMdp.Equals(method))
+            {
+                (fieldMdp, fieldMdpEntry) = (reference, references[i]);
+            }
+
             usageRights ??= UsageRights.Equals(method) || LegacyUsageRights.Equals(method) ? reference : null;
             digest ??= reference.GetName(DigestMethod)?.Value;
         }
 
-        var referenceLock = fieldMdp is null ? null : ReadLock(fieldMdp.GetRaw(TransformParams), written: false);
-        return new References(docMdp, referenceLock, usageRights, digest);
+        return new References(docMdp, fieldMdp is null ? null : TransformLock(fieldMdp, fieldMdpEntry!), usageRights, digest);
+    }
+
+    /// <summary>The lock a <c>/FieldMDP</c> entry declares, an indirect entry read once, whatever its parameters are written as.</summary>
+    private PdfFieldLock TransformLock(PdfDictionary entry, PdfObject written)
+    {
+        if (written is not PdfReference shared)
+        {
+            return ReadLock(entry.GetRaw(TransformParams), written: false);
+        }
+
+        if (!_transforms.TryGetValue(shared.Id, out var read))
+        {
+            read = ReadLock(entry.GetRaw(TransformParams), written: false);
+            _transforms.Add(shared.Id, read);
+        }
+
+        return read;
     }
 
     /// <summary>
@@ -264,11 +345,26 @@ internal sealed class SignaturePermissionReader(bool encrypted)
         return kept;
     }
 
+    /// <summary>Tells pairs of locks apart by the identity of each.</summary>
+    private sealed class PairComparer : IEqualityComparer<(PdfFieldLock, PdfFieldLock)>
+    {
+        public static readonly PairComparer Instance = new();
+
+        public bool Equals((PdfFieldLock, PdfFieldLock) x, (PdfFieldLock, PdfFieldLock) y) =>
+            ReferenceEquals(x.Item1, y.Item1) && ReferenceEquals(x.Item2, y.Item2);
+
+        public int GetHashCode((PdfFieldLock, PdfFieldLock) obj) =>
+            HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Item1), RuntimeHelpers.GetHashCode(obj.Item2));
+    }
+
     /// <summary>The <c>/Reference</c> entries a signature's permissions are read from.</summary>
     private readonly record struct References(PdfDictionary? DocMdp, PdfFieldLock? FieldMdp, PdfDictionary? UsageRights, string? Digest);
 
     /// <summary>The names of a <c>/Fields</c> array, and whether one of its elements is no string.</summary>
     private readonly record struct Names(System.Collections.ObjectModel.ReadOnlyCollection<string>? List, bool Unreadable);
+
+    /// <summary>The stricter of two access permissions either of which may be absent.</summary>
+    private static int? Stricter(int? first, int? second) => first is null || second is null ? first ?? second : Math.Min(first.Value, second.Value);
 
     /// <summary>The union of what two locks lock, either of which may be absent.</summary>
     internal static PdfFieldLock? Union(PdfFieldLock? first, PdfFieldLock? second)
@@ -278,12 +374,7 @@ internal sealed class SignaturePermissionReader(bool encrypted)
             return first ?? second;
         }
 
-        var permission = (first.Permission, second.Permission) switch
-        {
-            (null, var other) => other,
-            (var one, null) => one,
-            (var one, var other) => Math.Min(one!.Value, other!.Value),
-        };
+        var permission = Stricter(first.Permission, second.Permission);
 
         if (first.Action == PdfFieldLockAction.All || second.Action == PdfFieldLockAction.All)
         {

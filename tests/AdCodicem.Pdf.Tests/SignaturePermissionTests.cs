@@ -292,14 +292,100 @@ public sealed class SignaturePermissionTests
         fieldLock.Fields.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("/Lock (x)", true)]
+    [InlineData("/Lock 9 0 R", true)]
+    [InlineData("/Lock null", false)]
+    [InlineData("/Lock 12 0 R", false)]
+    public void A_lock_that_is_no_dictionary_locks_all_and_a_null_one_none(string entry, bool locks)
+    {
+        var read = Read(string.Empty, field: entry).Lock;
+
+        if (locks)
+        {
+            read!.Action.Should().Be(PdfFieldLockAction.All);
+        }
+        else
+        {
+            read.Should().BeNull();
+        }
+    }
+
+    [Fact]
+    public void One_dictionary_read_as_a_lock_and_as_a_transforms_parameters_keeps_its_permission_only_as_a_lock()
+    {
+        var permissions = Read("/Reference [<< /TransformMethod /FieldMDP /TransformParams 11 0 R >>]", field: "/Lock 11 0 R", objects: (11, "<< /Action /All /P 2 >>"));
+
+        permissions.Lock!.Permission.Should().Be(2);
+        permissions.ReferenceLock!.Permission.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_reference_entry_many_signatures_share_is_read_once_and_so_is_their_union()
+    {
+        var builder = SignedFiles.Builder("/AcroForm << /Fields [20 0 R 21 0 R] >>")
+            .WithObject(11, "<< /Action /Include /Fields [(a)] >>")
+            .WithObject(12, "<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [(b)] >> >>");
+
+        for (var i = 0; i < 2; i++)
+        {
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {30 + i} 0 R /Lock 11 0 R >>")
+                .WithObject(30 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [12 0 R] >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1));
+        var permissions = document.GetSignatures().Select(signature => signature.Permissions).ToList();
+
+        permissions[1].ReferenceLock.Should().BeSameAs(permissions[0].ReferenceLock);
+        permissions[1].FieldLock.Should().BeSameAs(permissions[0].FieldLock);
+        permissions[0].FieldLock!.Fields.Should().Equal("a", "b");
+        permissions.Should().AllSatisfy(item => item.LockDisagrees.Should().BeTrue());
+    }
+
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    public void What_the_unions_of_a_listing_read_is_bounded_by_what_one_object_may_hold(int signatures, bool reached)
+    {
+        // Each signature unites a lock of its own, 300 names, with a transform all share, 300 others: 600 names a union,
+        // against a bound of 2,000 that every object of the file keeps within.
+        static string Names(string prefix) => string.Join(' ', Enumerable.Range(0, 300).Select(index => $"({prefix}{index})"));
+        var fields = string.Join(' ', Enumerable.Range(20, signatures).Select(number => $"{number} 0 R"));
+        var builder = SignedFiles.Builder($"/AcroForm << /Fields [{fields}] >>")
+            .WithObject(12, $"<< /TransformMethod /FieldMDP /TransformParams << /Action /Include /Fields [{Names("b")}] >> >>");
+
+        for (var i = 0; i < signatures; i++)
+        {
+            builder.WithObject(20 + i, $"<< /FT /Sig /T (f{i}) /V {40 + i} 0 R /Lock << /Action /Include /Fields [{Names($"{i}")}] /P 3 >> >>")
+                .WithObject(40 + i, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> /Reference [12 0 R] >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2_000 } });
+        var last = document.GetSignatures()[^1].Permissions;
+
+        if (reached)
+        {
+            last.FieldLock!.Action.Should().Be(PdfFieldLockAction.All, "past the bound what the locks lock is unknown");
+            last.FieldLock.Permission.Should().Be(3);
+            last.LockDisagrees.Should().BeTrue();
+            document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        }
+        else
+        {
+            last.FieldLock!.Fields.Should().HaveCount(600);
+            document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == Diagnostics.PdfDiagnosticCodes.LimitObject);
+        }
+    }
+
     /// <summary>The permissions of a signature, object 5, whose dictionary holds <paramref name="entries"/>.</summary>
-    private static PdfSignaturePermissions Read(string entries, string catalogEntries = "", string field = "")
+    private static PdfSignaturePermissions Read(string entries, string catalogEntries = "", string field = "", (int Number, string Body)? objects = null)
     {
         var bytes = SignedFiles.Builder($"/AcroForm << /Fields [4 0 R] >> {catalogEntries}", $"<< /FT /Sig /T (S) /V 5 0 R {field} >>")
             .WithObject(5, $"<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> {entries} >>")
             .WithObject(8, "[(x)]")
             .WithObject(9, "3")
             .WithObject(10, "(y)")
+            .WithObject(objects?.Number ?? 13, objects?.Body ?? "null")
             .BuildClassic(1);
         using var document = PdfDocument.Open(bytes);
         return document.GetSignatures().Should().ContainSingle().Subject.Permissions;

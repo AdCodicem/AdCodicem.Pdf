@@ -64,7 +64,7 @@ internal static class SignatureDescriber
             bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null,
             coverage,
             revision,
-            permissions.Read(signature, dictionary),
+            permissions.Read(signature, dictionary, position),
             id);
     }
 
@@ -195,7 +195,7 @@ internal static class SignatureDescriber
     /// <summary>The sink that describes each signature as it is found.</summary>
     private sealed class DescribingSink(PdfFileReader reader, RevisionBoundaries revisions) : SignatureSink
     {
-        private readonly SignaturePermissionReader _permissions = new(reader.IsEncrypted);
+        private readonly SignaturePermissionReader _permissions = new(reader.IsEncrypted, reader.Guard);
 
         public List<PdfSignatureInfo> Described { get; } = [];
 
