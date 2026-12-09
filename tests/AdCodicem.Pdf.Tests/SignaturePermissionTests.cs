@@ -193,8 +193,9 @@ public sealed class SignaturePermissionTests
     [InlineData("/UR3", "/UR3", true)]
     [InlineData("/UR", "/UR", true)]
     [InlineData("/UR3", "", false)]
-    [InlineData("/UR", "/UR3", false)]
-    [InlineData("/UR3", "/UR", false)]
+    [InlineData("/UR", "/UR3", true)]
+    [InlineData("/UR3", "/UR", true)]
+    [InlineData("/Other", "/UR3", false)]
     public void Usage_rights_are_those_of_the_signature_perms_names_for_them(string method, string permsKey, bool granted)
     {
         var perms = permsKey.Length == 0 ? string.Empty : $"/Perms << {permsKey} 5 0 R >>";
@@ -207,7 +208,7 @@ public sealed class SignaturePermissionTests
         }
         else
         {
-            rights.Should().BeNull("an approval signature grants no usage rights, whatever transform it writes");
+            rights.Should().BeNull("an approval signature grants no usage rights, nor one whose reference names neither transform");
         }
     }
 
@@ -293,11 +294,27 @@ public sealed class SignaturePermissionTests
         fieldLock.Fields.Should().BeEmpty();
     }
 
+    [Fact]
+    public void An_encrypted_documents_exclusion_names_no_field_and_so_locks_all()
+    {
+        var bytes = SignedFiles.Builder(field: "<< /FT /Sig /T (S) /V 5 0 R /Lock << /Action /Exclude /Fields [(a)] >> >>")
+            .WithObject(5, "<< /Type /Sig /ByteRange [0 1 2 3] /Contents <3082> >>")
+            .WithObject(6, "<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>")
+            .BuildClassic(1, trailerEntries: "/Encrypt 6 0 R /ID [<00> <00>]");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { ThrowOnEncrypted = false });
+
+        var fieldLock = document.GetSignatures().Should().ContainSingle().Subject.Permissions.Lock!;
+
+        fieldLock.Action.Should().Be(PdfFieldLockAction.Exclude);
+        fieldLock.Fields.Should().BeEmpty("excluding no field known, it locks every one");
+    }
+
     [Theory]
     [InlineData("/Lock (x)", true)]
     [InlineData("/Lock 9 0 R", true)]
     [InlineData("/Lock null", false)]
     [InlineData("/Lock 12 0 R", false)]
+    [InlineData("/Lock 13 0 R", false)]
     public void A_lock_that_is_no_dictionary_locks_all_and_a_null_one_none(string entry, bool locks)
     {
         var read = Read(string.Empty, field: entry).Lock;

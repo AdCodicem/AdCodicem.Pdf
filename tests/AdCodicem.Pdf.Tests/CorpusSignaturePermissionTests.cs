@@ -43,7 +43,12 @@ public sealed class CorpusSignaturePermissionTests
             // pyHanko's DocMDP permission is the certification's, else the one a lock grants (PDF 2.0, /P).
             (permissions.DocMdp ?? permissions.FieldLock?.Permission).Should().Be(signature.DocMdp, because);
 
-            if (signature.FieldMdp is { } expected)
+            if (signature.FieldMdp is { Action: "INCLUDE" } && document.IsEncrypted)
+            {
+                // An encrypted document's names are ciphertext until M16 (#724): the fields its inclusion names are unknown.
+                permissions.FieldLock!.Action.Should().Be(PdfFieldLockAction.All, because);
+            }
+            else if (signature.FieldMdp is { } expected)
             {
                 permissions.FieldLock.Should().NotBeNull(because);
                 permissions.FieldLock!.Action.ToString().Should().BeEquivalentTo(expected.Action, because);

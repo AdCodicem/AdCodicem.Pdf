@@ -85,10 +85,10 @@ public sealed class PdfSignaturePermissions
 
     /// <summary>
     /// Gets the transform parameters of the usage rights the signature grants — its <c>/Reference</c> entry whose transform is
-    /// <c>/UR3</c> for the signature <c>/Perms /UR3</c> names, <c>/UR</c> for the legacy one <c>/Perms /UR</c> names — as the
-    /// file writes them, for M16 to read, empty when the transform writes none
-    /// that is a dictionary;
-    /// null for a signature <c>/Perms</c> does not name for usage rights.
+    /// <c>/UR3</c> or <c>/UR</c>, one of the signature's own kind first: <c>/UR3</c> for the signature <c>/Perms /UR3</c>
+    /// names, <c>/UR</c> for the legacy one <c>/Perms /UR</c> names — as the file writes them, for M16 to read, empty when
+    /// the transform writes none that is a dictionary; null for a signature <c>/Perms</c> does not name for usage rights,
+    /// or whose <c>/Reference</c> holds neither transform.
     /// </summary>
     public PdfDictionary? UsageRights { get; }
 

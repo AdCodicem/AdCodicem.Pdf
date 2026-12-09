@@ -48,6 +48,9 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
     /// <summary>The most restrictive access permission, which a value that cannot be read is taken as.</summary>
     private const int MostRestrictive = 1;
 
+    /// <summary>Whether an indirect <c>/Lock</c> reads as null.</summary>
+    private readonly Dictionary<PdfObjectId, bool> _nullLocks = [];
+
     /// <summary>What the indirect <c>/Reference</c> entries give: their transform and digest method, never their dictionary.</summary>
     private readonly Dictionary<PdfObjectId, (EntryKind Kind, string? Digest)> _entries = [];
 
@@ -87,8 +90,11 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
         // What the cache keeps of an entry is where it is, never its dictionary: the few signatures /Perms names — three at
         // most — read theirs again from the array, a second read of one array and one entry each.
         var docMdpEntry = !signature.IsDocMdp || references.DocMdpAt < 0 ? null : written.AsArray()?[references.DocMdpAt].AsDictionary();
-        // Usage rights /Perms /UR3 names are read from a /UR3 transform, legacy ones /Perms /UR names from a /UR transform.
-        var usageAt = signature.IsUsageRights ? references.UsageRightsAt : signature.IsLegacyUsageRights ? references.LegacyUsageRightsAt : -1;
+        // Usage rights are read from a transform of their own kind first — /UR3 for /Perms /UR3, /UR for the legacy /Perms
+        // /UR —, from the other kind else: ISO 32000-2 names the transform /UR for the signature /Perms /UR3 names.
+        var usageAt = signature.IsUsageRights ? (references.UsageRightsAt >= 0 ? references.UsageRightsAt : references.LegacyUsageRightsAt)
+            : signature.IsLegacyUsageRights ? (references.LegacyUsageRightsAt >= 0 ? references.LegacyUsageRightsAt : references.UsageRightsAt)
+            : -1;
         var usageEntry = usageAt < 0 ? null : written.AsArray()?[usageAt].AsDictionary();
 
         // A certification whose terms are not in the file — no DocMDP transform, or parameters that are no dictionary —
@@ -102,10 +108,7 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
                 _ => MostRestrictive,
             };
         // A /Lock that is absent or null declares none; one that is no dictionary, a lock that cannot be read.
-        var fieldLock = signature.FieldLock is null
-            || (!(signature.FieldLock is PdfReference known && _locks.ContainsKey((known.Id, true))) && signature.FieldLock.Resolve() is PdfNull)
-            ? null
-            : ReadLock(signature.FieldLock, written: true);
+        var fieldLock = signature.FieldLock is null || DeclaresNone(signature.FieldLock) ? null : ReadLock(signature.FieldLock, written: true);
         var referenceLock = references.FieldMdp;
 
         // Usage rights are only those of the signature /Perms names for them; one whose transform writes no parameters
@@ -123,6 +126,28 @@ internal sealed class SignaturePermissionReader(bool encrypted, PdfLimitGuard gu
             ? (fieldLock ?? referenceLock, false)
             : UnionOf(fieldLock, referenceLock, signature, position);
         return new PdfSignaturePermissions(level, fieldLock, referenceLock, union, disagrees, rights, references.Digest);
+    }
+
+    /// <summary>Whether a <c>/Lock</c> reads as null, which declares none; an indirect one resolved once a listing.</summary>
+    private bool DeclaresNone(PdfObject value)
+    {
+        if (value is not PdfReference shared)
+        {
+            return value is PdfNull;
+        }
+
+        if (_locks.ContainsKey((shared.Id, true)))
+        {
+            return false;
+        }
+
+        if (!_nullLocks.TryGetValue(shared.Id, out var none))
+        {
+            none = shared.Resolve() is PdfNull;
+            _nullLocks.Add(shared.Id, none);
+        }
+
+        return none;
     }
 
     /// <summary>
