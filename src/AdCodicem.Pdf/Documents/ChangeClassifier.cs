@@ -64,14 +64,16 @@ internal sealed class ChangeClassifier
     private readonly ChangeRoles _olderRoles;
     private readonly ChangeRoles _newerRoles;
     private readonly HashSet<int> _defined;
+    private readonly List<int> _redefined;
     private HashSet<int>? _referencedByLater;
     private HashSet<int>? _reachableNow;
     private HashSet<int>? _reachableBefore;
     private HashSet<int>? _pageContentBefore;
     private HashSet<int>? _reachedOutsideTheStoreBefore;
 
-    private ChangeClassifier(PdfDocument older, PdfDocument newer, ChangeRoles olderRoles, ChangeRoles newerRoles, HashSet<int> defined)
+    private ChangeClassifier(PdfDocument older, PdfDocument newer, ChangeRoles olderRoles, ChangeRoles newerRoles, HashSet<int> defined, List<int> redefined)
     {
+        _redefined = redefined;
         _older = older;
         _newer = newer;
         _olderRoles = olderRoles;
@@ -146,6 +148,7 @@ internal sealed class ChangeClassifier
         PdfSignatureInfo signature, PdfDocument older, PdfDocument newer, PdfRevisionDiff diff, ref OperationMonitor monitor)
     {
         var defined = new HashSet<int>();
+        var redefined = new List<int>();
 
         foreach (var id in diff.Added)
         {
@@ -155,9 +158,11 @@ internal sealed class ChangeClassifier
         foreach (var id in diff.Changed)
         {
             defined.Add(id.Number);
+            redefined.Add(id.Number);
         }
 
-        var classifier = new ChangeClassifier(older, newer, ChangeRoles.Walk(older, ref monitor), ChangeRoles.Walk(newer, ref monitor), defined);
+        var classifier = new ChangeClassifier(
+            older, newer, ChangeRoles.Walk(older, ref monitor), ChangeRoles.Walk(newer, ref monitor), defined, redefined);
         var restrictions = ChangeRestrictions.For(classifier._olderRoles);
         var found = new List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)>();
         var total = diff.Added.Count + diff.Changed.Count + diff.RewrittenUnchanged.Count + diff.Freed.Count;
@@ -783,12 +788,26 @@ internal sealed class ChangeClassifier
         older is null ? newer is null : newer is not null && PdfObjectComparer.Compare(older, newer) != PdfObjectComparison.Different;
 
     /// <summary>
-    /// Tells whether something in the newest revision refers to <paramref name="number"/>: an object the later revisions define,
-    /// reached from the newest trailer through others they define, or else anything reached from it.
+    /// Tells whether something in the newest revision refers to <paramref name="number"/>: the newest trailer or an object of
+    /// the signed revision a later one redefined, through objects the later revisions define, or else anything reached from
+    /// the trailer.
     /// </summary>
     private bool IsReferencedNow(int number, ref OperationMonitor monitor)
     {
-        _referencedByLater ??= Reach(_newer, _defined, ref monitor);
+        if (_referencedByLater is null)
+        {
+            // From the trailer and from every object of the signed revision a later one redefined, as pyHanko finds orphans:
+            // an untouched object of the signed revision refers to no number it did not define.
+            var roots = new List<PdfObject> { _newer.Trailer };
+
+            foreach (var redefined in _redefined)
+            {
+                roots.Add(_newer.GetObject(redefined));
+            }
+
+            _referencedByLater = Reach(roots, _defined, ref monitor);
+        }
+
 
         if (_referencedByLater.Contains(number))
         {

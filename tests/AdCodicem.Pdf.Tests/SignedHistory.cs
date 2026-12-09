@@ -28,7 +28,7 @@ internal static class SignedHistory
     /// certification of that <c>/P</c> (<c>none</c> for one without <c>/TransformParams</c>), its field locking what
     /// <paramref name="fieldLock"/> says.
     /// </summary>
-    public static byte[] Signed(string? docMdp = null, string? fieldLock = null, string extraObjects = "", string catalogEntries = "", string contents = "<3082ABCD>")
+    public static byte[] Signed(string? docMdp = null, string? fieldLock = null, string extraObjects = "", string catalogEntries = "", string contents = "<3082ABCD>", string? root = null)
     {
         var reference = docMdp switch
         {
@@ -55,6 +55,13 @@ internal static class SignedHistory
         }
 
         var bytes = builder.BuildClassic(1, trailerEntries: "/Info 9 0 R");
+
+        // A catalog written direct in the trailer, where root says so: the trailer follows the table, so no offset moves.
+        if (root is not null)
+        {
+            bytes = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(bytes).Replace("/Root 1 0 R", "/Root " + root, StringComparison.Ordinal));
+        }
+
         return SignedFiles.Cover(bytes, bytes.Length);
     }
 
@@ -62,7 +69,7 @@ internal static class SignedHistory
     /// Appends an update that defines <paramref name="objects"/> — <c>number: body</c> lines, a stream's body written
     /// whole — and frees <paramref name="freed"/>, its trailer naming <c>/Info 9 0 R</c>.
     /// </summary>
-    public static byte[] Update(byte[] original, string objects, int[]? freed = null, string trailer = "/Info 9 0 R")
+    public static byte[] Update(byte[] original, string objects, int[]? freed = null, string trailer = "/Info 9 0 R", string root = "1 0 R")
     {
         var text = new StringBuilder(Encoding.Latin1.GetString(original));
         var previous = PreviousStartXRef(text.ToString());
@@ -88,7 +95,7 @@ internal static class SignedHistory
         }
 
         var size = Math.Max(SizeOf(text.ToString()), offsets.Count == 0 ? 0 : offsets.Keys.Max() + 1);
-        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {size} /Root 1 0 R /Prev {previous} {trailer} >>\nstartxref\n{at}\n%%EOF\n");
+        text.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {size} /Root {root} /Prev {previous} {trailer} >>\nstartxref\n{at}\n%%EOF\n");
         return Encoding.Latin1.GetBytes(text.ToString());
     }
 

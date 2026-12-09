@@ -414,6 +414,47 @@ public sealed class ChangeClassificationTests
     }
 
     [Fact]
+    public void A_security_store_renewed_in_place_under_a_catalog_written_in_the_trailer_is_a_security_store_update()
+    {
+        var catalog = SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> /DSS 20 0 R");
+        var signed = SignedHistory.Signed("1", root: catalog, extraObjects: $"""
+            20: << /Type /DSS /Certs 23 0 R >>
+            21: {SignedHistory.Stream("certificate")}
+            23: [21 0 R]
+            """);
+        var bytes = SignedHistory.Update(signed, $"23: [21 0 R 24 0 R]\n24: {SignedHistory.Stream("another")}", root: catalog);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 23).Should().Be(PdfChangeClass.SecurityStore);
+    }
+
+    [Fact]
+    public void An_object_found_among_the_later_objects_reads_nothing_more_of_the_file()
+    {
+        // Object 72, too long for an object, lies in the page's resources: only a walk of the whole revision would read it,
+        // and none is needed — the orphan candidate 71 is referred to by the page the update redefines, and object 73,
+        // freed, had no role.
+        var heavy = "<< /Pad (" + new string('x', 3000) + ") >>";
+        var page = SignedHistory.Page().Replace("/F1 8 0 R >>", "/F1 8 0 R >> /XObject << /Big 72 0 R >>", StringComparison.Ordinal);
+        var signed = SignedHistory.Signed(extraObjects: $"3: {page}\n72: {heavy}\n73: (spare)");
+        var bytes = SignedHistory.Update(signed, $"""
+            3: {page.Replace("/Contents 7 0 R", "/Contents [7 0 R 71 0 R]", StringComparison.Ordinal)}
+            71: {SignedHistory.Stream("BT ET")}
+            """, freed: [73]);
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2048 } });
+        var signature = document.GetSignatures(cancellationToken: Token).Single();
+
+        var first = document.ClassifyChanges(signature, cancellationToken: Token);
+
+        ClassOf(first, 71).Should().Be(PdfChangeClass.Other);
+        ClassOf(first, 73).Should().Be(PdfChangeClass.Other);
+        document.Diagnostics.Should().NotContain(report => report.Code.StartsWith("limit.", StringComparison.Ordinal));
+        document.ClassifyChanges(signature, cancellationToken: Token).Should().BeSameAs(first);
+    }
+
+    [Fact]
     public void A_security_store_renewed_in_place_is_a_security_store_update()
     {
         // The certification's reference names the catalog through /Data, as Acrobat writes: the store is still reached by
