@@ -749,9 +749,12 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// A save invalidated one of the document's signatures, as the caller allowed
-    /// (<see cref="Documents.PdfSaveOptions.AllowInvalidatingSignatures"/>): a full rewrite rewrites the bytes it covers
-    /// (ADR 60). The message names where the signature stands — the signature field's object, or the catalog's
-    /// <c>/Perms</c> entry for one no field holds. A conformance loss, reported once for each signature.
+    /// (<see cref="Documents.PdfSaveOptions.AllowInvalidatingSignatures"/>) (ADR 60). A full rewrite rewrites the bytes the
+    /// signature covers: the message names where it stands — the signature field's object, or the catalog's <c>/Perms</c>
+    /// entry for one no field holds —, reported once for each signature. An incremental update made a change the signature's
+    /// DocMDP permission or field lock forbids, as <see cref="Documents.PdfDocument.ClassifyChanges"/> classifies it: the
+    /// message names the signature's field, the permission and the first change that breaks it, reported once for each
+    /// signature and permission. A conformance loss.
     /// </summary>
     public const string WriteSignatureInvalidated = "write.signature-invalidated";
 

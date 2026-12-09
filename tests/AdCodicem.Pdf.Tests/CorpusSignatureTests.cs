@@ -1,4 +1,6 @@
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
 using AdCodicem.Pdf.Validation;
 
@@ -252,4 +254,51 @@ public sealed class CorpusSignatureTests
         "UNCLEAR" => PdfSignatureCoverage.Malformed,
         _ => throw new ArgumentOutOfRangeException(nameof(coverage), coverage, "a coverage pyHanko does not give"),
     };
+
+    /// <summary>The GPO's certification of the United States Code, DocMDP 1: no change but a security store or a time stamp.</summary>
+    private const string GpoCertification = "vendor/us-federal/itext-govinfo-us-code-certified.pdf";
+
+    [Fact]
+    public void A_save_that_would_void_a_certification_is_refused()
+    {
+        // M04 slice 9's proof: an /Info edit of the certified file is refused, naming the certification and its permission, and
+        // written when the caller insists, the loss reported; a security store added is written; an empty change set never
+        // refused. The integration suite holds a page changed, refused and insisted on, to pyHanko, which calls it suspicious;
+        // the /Info edit alone pyHanko allows, the disagreement the Metadata class records.
+        var token = TestContext.Current.CancellationToken;
+        var update = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+
+        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        {
+            var info = document.Info!.Clone();
+            info.Set(PdfName.Get("Producer"), new PdfString("Edited"u8.ToArray()));
+            document.SetInfo(info);
+
+            var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), update, cancellationToken: token))
+                .Should().Throw<PdfSignatureInvalidationException>().Which;
+            refusal.FieldName.Should().Be("USGPOSignature");
+            refusal.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+
+            var insisted = document.Save(new MemoryStream(), update with { AllowInvalidatingSignatures = true }, cancellationToken: token);
+            insisted.Diagnostics.Should().ContainSingle(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated);
+        }
+
+        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        {
+            var catalogId = ((PdfReference)document.Trailer.GetRaw(PdfName.Root)!).Id;
+            var catalog = document.Catalog!.Clone();
+            var store = new PdfDictionary();
+            store.Set(PdfName.Get("Certs"), new PdfArray());
+            catalog.Set(PdfName.Get("DSS"), document.AddObject(store));
+            document.SetObject(catalogId, catalog);
+
+            document.Save(new MemoryStream(), update, cancellationToken: token).Diagnostics
+                .Should().NotContain(report => report.Code == Diagnostics.PdfDiagnosticCodes.WriteSignatureInvalidated, "a security store is what DocMDP 1 allows");
+        }
+
+        using (var document = PdfDocument.Open(Corpus.PathOf(GpoCertification), cancellationToken: token))
+        {
+            document.Save(new MemoryStream(), update, cancellationToken: token).ObjectsWritten.Should().Be(0, "an empty change set is never refused");
+        }
+    }
 }

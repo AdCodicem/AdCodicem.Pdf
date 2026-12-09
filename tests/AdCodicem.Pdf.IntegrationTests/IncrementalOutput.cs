@@ -30,7 +30,9 @@ internal static class IncrementalOutput
         var info = document.Info?.Clone() ?? new PdfDictionary();
         info.Set(PdfName.Get("Title"), PdfString.FromText(Title));
         document.SetInfo(info);
-        result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        // Insisting: what these referees judge is what an update keeps of the file — its bytes, its signatures' ranges and
+        // verdicts —, not what a certification's permissions allow, which the write guard refuses for a /Title edit (M04 slice 9).
+        result = document.Save(written, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true });
         return written;
     }
 }

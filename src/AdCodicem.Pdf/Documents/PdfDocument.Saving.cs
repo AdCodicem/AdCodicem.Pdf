@@ -56,8 +56,10 @@ public sealed partial class PdfDocument
     /// <param name="output">The stream to write to.</param>
     /// <param name="options">How to save, or null for <see cref="PdfSaveOptions.Default"/>.</param>
     /// <param name="progress">
-    /// Where the save reports how far it has gone, or null: <see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the
-    /// index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object of the document — not the object
+    /// Where the save reports how far it has gone, or null: for an incremental update with edits, the write guard's
+    /// <see cref="PdfProgressStage.Enumerating"/> while it reads the history and the signatures not yet kept, and
+    /// <see cref="PdfProgressStage.Comparing"/> for each signature whose revision the edits change; <see cref="PdfProgressStage.Rebuilding"/>
+    /// when it rebuilds the index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object of the document — not the object
     /// streams and cross-reference stream the save adds, which <see cref="PdfSaveResult.ObjectsWritten"/> counts —, their
     /// number known once the last is written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte,
     /// one unit a byte; an incremental update then reports the copy of the file as <see cref="PdfProgressStage.Copying"/>, one
@@ -66,7 +68,8 @@ public sealed partial class PdfDocument
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the save, checked before each object written, each megabyte of a stream's data past the first, each
-    /// megabyte of the file an incremental update copies, and each megabyte of a rebuild's scan.
+    /// megabyte of the file an incremental update copies, each megabyte of a rebuild's scan, and, for an incremental update
+    /// with edits, as the write guard reads the history and the signatures and compares each signed revision.
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
@@ -85,8 +88,8 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
-    /// set.
+    /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
@@ -154,8 +157,8 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
-    /// set.
+    /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// As <see cref="Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/> says.
@@ -248,8 +251,8 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
-    /// set.
+    /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be
@@ -324,8 +327,8 @@ public sealed partial class PdfDocument
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
     /// <exception cref="PdfSignatureInvalidationException">
-    /// The document is signed, the save is a full rewrite, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not
-    /// set.
+    /// The document is signed and the save is a full rewrite, or an incremental update whose changes a signature's DocMDP
+    /// permission or field lock forbids, and <see cref="PdfSaveOptions.AllowInvalidatingSignatures"/> is not set.
     /// </exception>
     /// <exception cref="PdfWriteException">
     /// A full rewrite of a document that has no catalog, as <see cref="Catalog"/> says; an update whose version must be

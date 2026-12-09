@@ -29,6 +29,35 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   `Well_formed_documents_have_no_errors` leaves out the clean documents that declare an error finding.
 - **Debt**: [#740] (decodings not weighed against `MaxContentCheckLength`), [#741] (the guard's counting and order).
 
+## 2026-12-09 — M04 slice 9: the write guard ([#704])
+
+- **`SignatureGuard`**: before an incremental update, from `DocumentRewriter.Rewrite` ahead of the save's operation (the
+  history and the signatures are operations of their own, which a save refuses inside it), the change set is set against
+  each signature closing a revision — a number the signed view lacks added, one it defines changed or rewritten
+  unchanged, one removed freed, an `/Info` taken out of the trailer freeing the dictionary it named — and classified by
+  slice 7's internal `ChangeClassifier.Classify(signature, older, newer, diff)`, the document itself the newer side.
+  Signatures are read first; the history only where one closes a revision.
+- **Refusal**: `PdfSignatureInvalidationException` with `FieldName` and `Permission` (nullable, null for a full rewrite;
+  a second public constructor) — confirmed by the maintainer. Insisted: one `write.signature-invalidated` a signature and
+  permission, recorded first in the save's diagnostics. Not judged, so not refused: an encrypted document (the save then
+  refuses for encryption), an unreliable history, an undecidable coverage; no report, M04's guard and traps saying none.
+- **ADR 60** amended, *The write guard*, text drafted here and approved by the maintainer on 2026-12-09.
+- **pyHanko**: an `/Info` edit under the GPO certification is refused by the guard and allowed by pyHanko (`LTA_UPDATES`,
+  `DocInfoRule`/`MetadataUpdateRule`), slice 7's recorded `Metadata` disagreement; the integration proof uses a page's
+  `/Rotate` (refused; insisted, pyHanko `SUSPICIOUS`) and a DSS update (allowed; pyHanko `LTA_UPDATES`). M04.md amended.
+- **M03's tests**: `CorpusIncrementalTests` insist (byte preservation, not permission), and hold that no report is made on
+  a file without a certification; an update's progress now opens with the guard's `Enumerating` reports; a cancellation
+  test reads the signatures first so that its cancel lands in the scan.
+- **Review**: round 1 kept a major — the guard read the document before the save's busy check, so a save from a save's
+  reporter or beside a pending `SaveAsync` read and classified before being refused — fixed (busy check and option check
+  first, the guard's exceptions delivered in an asynchronous save's task); minors fixed (a guard the signed view reaches
+  reported in the document's diagnostics, the public overloads' exception docs, the save's progress stages, a false cost
+  claim), and three edges filed as [#738] (an earlier update's change to a touched object counted, metadata judged over
+  the change set alone, the update's own PDF 2.0 metadata unjudged).
+- **Mutation**: 30 mutants over the guard and its wiring — 19 killed by the tests, 5 by tests written for them, 6
+  equivalent (a signature's revision implies a reliable history, a decidable coverage and a known end; an empty diff is
+  intact; an `/Info` replaced is a metadata change either way).
+
 ## 2026-12-09 — M04 debt batch A: the signature listing's keys and windows
 
 - [#714]: a direct signature value is known by the indirect object it is written in — where its chain of references
@@ -4066,4 +4095,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
 [#740]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/740
 [#741]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/741
+[#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
 [#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736

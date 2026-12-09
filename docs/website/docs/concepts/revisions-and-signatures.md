@@ -171,6 +171,14 @@ vectors, so two encryptions of the same value differ, and decryption comes later
 reliable, when the signature's coverage is undecidable, and when it closes no revision: with no signed revision there is
 nothing to compare the later ones with.
 
+### Saving after a signature
+
+The same classification guards the library's own saves. Before an incremental update writes a byte, its edits are
+classified as if they were the next revision, against each signature that closes a revision; an edit a certification or
+a lock forbids refuses the update, unless the caller insists ([Writing](writing.md)). The guard follows the
+classification where pyHanko does not: an edit of `/Info` alone, which the ISO text counts a change and pyHanko's policy
+allows, is refused under a certification that allows no change.
+
 ## What it costs
 
 Enumerating reads a few kilobytes at each revision's last section: on EU DSS's sheet of 50 revisions, it adds about

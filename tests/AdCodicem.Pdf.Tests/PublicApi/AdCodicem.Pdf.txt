@@ -136,6 +136,9 @@ namespace AdCodicem.Pdf.Diagnostics
     public sealed class PdfSignatureInvalidationException : AdCodicem.Pdf.Diagnostics.PdfException
     {
         public PdfSignatureInvalidationException(string message) { }
+        public PdfSignatureInvalidationException(string message, string? fieldName, AdCodicem.Pdf.Documents.PdfSignaturePermissionKind? permission) { }
+        public string? FieldName { get; }
+        public AdCodicem.Pdf.Documents.PdfSignaturePermissionKind? Permission { get; }
     }
     public sealed class PdfWriteException : AdCodicem.Pdf.Diagnostics.PdfException
     {

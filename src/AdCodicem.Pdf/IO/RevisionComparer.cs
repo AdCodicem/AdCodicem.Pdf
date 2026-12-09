@@ -205,6 +205,6 @@ internal static class RevisionComparer
         : index.TryGet(entry.ObjectStreamNumber, out var stream) && stream.Kind == XRefEntryKind.Regular ? reader.PositionOf(stream) : -1;
 
     /// <summary>Tells whether <paramref name="value"/> is an object stream or a cross-reference stream, a container compared by its objects.</summary>
-    private static bool IsContainer(PdfObject value) =>
+    internal static bool IsContainer(PdfObject value) =>
         value is PdfStream stream && (stream.Dictionary.IsOfType(ObjectStreamType) || stream.Dictionary.IsOfType(PdfName.XRef));
 }
