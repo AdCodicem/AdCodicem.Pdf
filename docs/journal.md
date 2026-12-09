@@ -7,6 +7,16 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — A reentry test that hung the suite ([#746])
+
+- `ReentryTests.A_read_made_while_an_asynchronous_save_runs_on_another_thread_…` held the save's reporter on a pool
+  thread until the caller, also on the pool, read and released it. The caller's `Task.Run(WaitAny)` was queued from the
+  very thread the save then resumed on, into that thread's local queue: once the reporter held it, only a steal could run
+  the item, and a saturated pool steals nothing. Reproduced at 3 hangs in 640 concurrent runs; the CI's 45-minute timeouts
+  on #743 and #745 were this.
+- The caller now runs on a thread of its own, and both sides wait under a two-minute deadline: 0 hangs in 1,280. The
+  library already awaits with `ConfigureAwait(false)`; nothing in `src/` changes. No other test blocks a thread on a save.
+
 ## 2026-12-09 — M04 slice 10, signatures half: a classifying benchmark and the site ([#705])
 
 - `RevisionBenchmarks.ClassifyEach` opens the document, lists its signatures and classifies the changes after each, on a
@@ -4086,3 +4096,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#729]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/729
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
 [#736]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/736
+[#746]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/746
