@@ -427,6 +427,44 @@ public sealed class SignatureGuardTests
         await FluentActions.Awaiting(() => save.AsTask()).Should().ThrowAsync<OperationCanceledException>();
     }
 
+    [Fact]
+    public void The_refusal_names_the_first_change_that_breaks_a_permission_past_those_allowed()
+    {
+        // DocMDP 2: the field filled in, object 6, is allowed; the font redefined, object 8, is not.
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "2"));
+        FillName(document);
+        document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>()
+            .Which.Message.Should().Contain("object 8 0 R defined again, a change of class Other").And.Contain("signatures whose permissions it breaks: 1");
+    }
+
+    [Fact]
+    public void A_certification_no_field_holds_is_named_by_its_dictionary()
+    {
+        // The catalog, direct in the trailer, holds no form: the certification is the one /Perms names, signature dictionary 5.
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1", root: "<< /Type /Catalog /Pages 2 0 R /Perms << /DocMDP 5 0 R >> >>"));
+        document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+
+        var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.FieldName.Should().BeNull();
+        refusal.Message.Should().Contain("the DocMDP permission of the signature dictionary 5 0 R");
+    }
+
+    [Fact]
+    public void An_info_taken_away_is_freed_in_number_order_among_the_objects_removed()
+    {
+        // /Info is 9: removed with 7 and 10, it is freed between them.
+        using var document = PdfDocument.Open(SignedHistory.Signed(extraObjects: "10: << /Extra true >>"));
+        using var older = document.GetRevisions().Revisions[0].Open();
+        document.RemoveObject(new PdfObjectId(7, 0));
+        document.RemoveObject(new PdfObjectId(10, 0));
+        document.SetInfo(null);
+
+        SignatureGuard.Pending(document.Changes!, older, document).Freed.Should().Equal(new PdfObjectId(7, 0), new PdfObjectId(9, 0), new PdfObjectId(10, 0));
+    }
+
     private static void SetProducer(PdfDocument document, string producer)
     {
         var info = document.Info!.Clone();

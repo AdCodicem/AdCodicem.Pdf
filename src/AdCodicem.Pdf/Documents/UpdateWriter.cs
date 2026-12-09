@@ -105,7 +105,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     /// </exception>
     /// <exception cref="IOException">The source ended before its length: the file changed since it was read.</exception>
     /// <exception cref="OperationCanceledException">The monitor's token was canceled.</exception>
-    public static async ValueTask<PdfSaveResult> Update(PdfDocument document, Stream output, PdfSaveOptions options, PdfDiagnostics? guarded, bool async, CancellationToken cancellationToken)
+    public static async ValueTask<PdfSaveResult> Update(PdfDocument document, Stream output, PdfSaveOptions options, PdfDiagnostics guarded, bool async, CancellationToken cancellationToken)
     {
         var reader = document.Reader;
 
@@ -178,7 +178,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
     }
 
     private static async ValueTask<PdfSaveResult> UpdateWalked(
-        PdfDocument document, Stream output, PdfSaveOptions options, PdfDiagnostics? guarded, NamedNumbers named, byte[] buffer, bool async, CancellationToken cancellationToken)
+        PdfDocument document, Stream output, PdfSaveOptions options, PdfDiagnostics guarded, NamedNumbers named, byte[] buffer, bool async, CancellationToken cancellationToken)
     {
         var reader = document.Reader;
         var cuts = reader.WalkCuts;
@@ -186,7 +186,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var diagnostics = new PdfDiagnostics();
 
         // What the write guard let through, as AllowInvalidatingSignatures allowed, is the save's first report.
-        foreach (var report in guarded ?? [])
+        foreach (var report in guarded)
         {
             diagnostics.Add(report.Severity, report.Code, report.Message, report.Position);
         }

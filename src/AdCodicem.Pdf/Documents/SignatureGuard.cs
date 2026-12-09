@@ -47,12 +47,9 @@ internal static class SignatureGuard
             return [];
         }
 
+        // A signature closes a revision only in a history that can be relied on (SignatureCoverage.Place), against a revision
+        // whose end it matched: the history read here, the one the listing placed it against, needs no check of its own.
         var history = document.GetRevisionsUnder(monitor);
-
-        if (!history.IsReliable)
-        {
-            return [];
-        }
 
         List<PdfSignatureChanges>? broken = null;
 
@@ -128,12 +125,12 @@ internal static class SignatureGuard
 
         if (!options.AllowInvalidatingSignatures)
         {
-            var (signature, change) = FirstBroken(broken[0]);
-            var others = broken.Count - 1;
+            var signature = broken[0].Signature;
+            var change = FirstBroken(broken[0]);
             throw new PdfSignatureInvalidationException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The update breaks {Describe(signature, change)}{(others == 0 ? string.Empty : $", and the permissions of {others} other signature{(others == 1 ? string.Empty : "s")}")}: leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same."),
+                    $"The update breaks {Describe(signature, change)} (signatures whose permissions it breaks: {broken.Count}): leave the change out, or set PdfSaveOptions.AllowInvalidatingSignatures to write it all the same."),
                 signature.FieldName,
                 change.BrokenPermission);
         }
@@ -157,19 +154,11 @@ internal static class SignatureGuard
         return reports;
     }
 
-    /// <summary>Gives the first change of <paramref name="judged"/> that breaks a permission.</summary>
-    private static (PdfSignatureInfo Signature, PdfObjectChange Change) FirstBroken(PdfSignatureChanges judged)
-    {
-        foreach (var change in judged.Changes)
-        {
-            if (change.BrokenPermission is not null)
-            {
-                return (judged.Signature, change);
-            }
-        }
-
-        throw new InvalidOperationException("A verdict of forbidden changes names a change that breaks a permission.");
-    }
+    /// <summary>
+    /// Gives the first change of <paramref name="judged"/> that breaks a permission — one there is, its verdict being
+    /// <see cref="PdfChangeVerdict.ForbiddenChanges"/>.
+    /// </summary>
+    private static PdfObjectChange FirstBroken(PdfSignatureChanges judged) => judged.Changes.First(static change => change.BrokenPermission is not null);
 
     /// <summary>Describes the permission <paramref name="change"/> breaks, the signature that declares it, and the change.</summary>
     private static string Describe(PdfSignatureInfo signature, PdfObjectChange change)
@@ -242,8 +231,15 @@ internal static class SignatureGuard
         if (changes.InfoChanged && changes.Info is null && older.Trailer.GetRaw(PdfName.Info) is PdfReference info &&
             !changes.TryGet(info.Id.Number, out _) && index.TryGet(info.Id.Number, out var named) && named.Kind != XRefEntryKind.Free)
         {
-            freed.Add(new PdfObjectId(info.Id.Number, named.Generation));
-            freed.Sort(static (a, b) => a.Number.CompareTo(b.Number));
+            // In number order, as the change set's numbers come.
+            var at = 0;
+
+            while (at < freed.Count && freed[at].Number < info.Id.Number)
+            {
+                at++;
+            }
+
+            freed.Insert(at, new PdfObjectId(info.Id.Number, named.Generation));
         }
 
         return new PdfRevisionDiff(added.AsReadOnly(), changed.AsReadOnly(), unchanged.AsReadOnly(), freed.AsReadOnly());

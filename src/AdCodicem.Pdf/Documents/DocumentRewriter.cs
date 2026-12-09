@@ -235,7 +235,7 @@ internal sealed class DocumentRewriter : IPdfReferenceMap
                 // saves of one document, whatever was read between them, see the same index.
                 reader.SettleIndex();
                 return options.Mode == PdfSaveMode.Incremental
-                    ? await UpdateWriter.Update(document, output, options, guarded, async, cancellationToken).ConfigureAwait(false)
+                    ? await UpdateWriter.Update(document, output, options, guarded!, async, cancellationToken).ConfigureAwait(false)
                     : await RewriteSettled(document, output, options, async, cancellationToken).ConfigureAwait(false);
             }
             finally
