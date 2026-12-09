@@ -244,6 +244,8 @@ internal static class SignatureDescriber
 
             foreach (var (index, revisit) in _revisits)
             {
+                reader.Monitor.Check();
+
                 if (!_definitions.TryGet(revisit.Id, revisit.Ending, out var entry))
                 {
                     continue;
@@ -253,6 +255,13 @@ internal static class SignatureDescriber
                 var bytes = place == SignaturePlace.InFile
                     ? SignatureBytes.Locate(reader.Source, position, revisit.Id, revisit.Path, reader.Guard.Bound(PdfLimit.Object))
                     : default;
+                // A definition there that cannot be lexed — a row a few bytes off, which the reader would have moved — leaves the
+                // newest one's description.
+                if (place == SignaturePlace.InFile && bytes.Status == SignatureBytesStatus.NotFound)
+                {
+                    continue;
+                }
+
                 var coverage = SignatureCoverage.Decide(SignatureRangeForm.Integers, revisit.Ranges, place, bytes, revisit.Legacy, reader.Source, revisions, out var revision);
                 Described[index] = Described[index].WithCoverage(bytes.Status == SignatureBytesStatus.Located ? bytes.Contents : null, coverage, revision);
             }

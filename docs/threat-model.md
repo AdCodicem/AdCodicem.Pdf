@@ -606,8 +606,8 @@ under a token and a reporter (ADR 61), as one of the reader's walks; what it rea
   that is no hexadecimal string, give no location and a malformed coverage; a dictionary in an object stream, or written
   direct where no key leads to it, has no bytes to lex and is malformed; one past `MaxObjectLength` is undecidable. A
   signature dictionary a later revision wrote again is lexed where the revision its range ends with placed it
-  (`RevisionDefinitions`): that revision's own sections, then each older one's, newest first, each section read at most
-  once a listing for every signature that needs it, only their rows kept — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
+  (`RevisionDefinitions`): that revision's own sections, then each older one's, newest first, every signature that needs it
+  asked for first, then each section read at most once a listing, only their rows kept — a table lexed in a window growing eightfold up to `MaxXRefSectionLength`, a cross-reference stream
   read at its section as the chain read it and decoded whole —, the newest definition kept where
   none is found. A dictionary written direct is placed through the object that holds it. Known gaps: a
   signature dictionary a later revision moved into an object stream is still read there, and malformed ([#744]); one a

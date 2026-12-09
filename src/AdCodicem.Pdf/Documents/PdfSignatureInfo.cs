@@ -90,8 +90,9 @@ public sealed class PdfSignatureInfo
     /// dictionary has no bytes of its own to lex — in an object stream, or written direct in a field itself written direct. A
     /// dictionary written direct in a field's <c>/V</c> or in an entry of <c>/Perms</c> is lexed in the object that holds it.
     /// A dictionary — or the object holding it — that a revision later than the one <see cref="ByteRange"/> ends with wrote
-    /// again in the file is lexed where that revision placed it, the definition it signed; the other members are read from
-    /// the newest definition.
+    /// again in the file is lexed where that revision placed it, the definition it signed, and its <see cref="Coverage"/>
+    /// and <see cref="Revision"/> decided there; the other members are read from the newest definition, which is kept
+    /// whole where that revision gives no entry in use or none whose bytes can be lexed.
     /// </summary>
     public PdfFileRange? Contents { get; }
 

@@ -17,7 +17,8 @@ namespace AdCodicem.Pdf.Documents;
 /// sections hold. A classic table is lexed in a window growing eightfold up to
 /// <see cref="PdfReaderLimits.MaxXRefSectionLength"/>; a cross-reference stream is the object read at the section's offset,
 /// as the chain read it, decoded whole under the reader's guards, its rows as long as its data; one window or one decoded stream
-/// is held at a time, and the token is checked once a section and once every 65,536 rows.
+/// is held at a time, and the token is checked once a section and once every 65,536 rows or subsections. Rows a stream's
+/// data lacks are lost, as the chain reads them.
 /// </para>
 /// <para>
 /// As the reader does, a hybrid table's own row — in use or free — stands, its stream giving only the numbers the table
@@ -54,7 +55,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     {
         if (!_wanted.TryGetValue(id.Number, out var first))
         {
-            var lookup = new Lookup(id.Generation, revision);
+            var lookup = new Lookup(id.Number, id.Generation, revision);
             _wanted.Add(id.Number, lookup);
             _lookups.Add(lookup);
             return;
@@ -69,7 +70,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
             if (at.Next is null)
             {
-                at.Next = new Lookup(id.Generation, revision);
+                at.Next = new Lookup(id.Number, id.Generation, revision);
                 _lookups.Add(at.Next);
                 return;
             }
@@ -227,6 +228,12 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 return TableRead.Unreadable;
             }
 
+            // A subsection counts as a row toward the checks of the token, so that empty ones are no free run.
+            if (++rows % RowsPerCheck == 0)
+            {
+                monitor.Check();
+            }
+
             // The rows a count declares are lexed one by one, so that a count the window cannot hold ends at the window.
             for (var number = (int)first.Integer; number < first.Integer + count.Integer; number++)
             {
@@ -349,11 +356,19 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         var cursor = 0;
         var rows = 0;
 
-        for (var p = 0; p < pairs && cursor + row <= data.Length; p++)
+        for (var p = 0; p < pairs; p++)
         {
             var (first, declared) = Pair(index, size, p)!.Value;
 
-            for (var number = first; number < first + declared && cursor + row <= data.Length; number++)
+            // Rows the data lacks are lost, as the chain reads them: no older section stands for those numbers.
+            var held = Math.Min(declared, (data.Length - cursor) / row);
+
+            if (held < declared)
+            {
+                sink.Lost(first + held, declared - held);
+            }
+
+            for (var number = first; number < first + held; number++)
             {
                 var type = widths[0] == 0 ? 1 : Field(data, ref cursor, widths[0]);
                 var second = Field(data, ref cursor, widths[1]);
@@ -411,8 +426,10 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     }
 
     /// <summary>An object asked for: its generation, the revision asked for, and what became of it.</summary>
-    private sealed class Lookup(int generation, int revision)
+    private sealed class Lookup(int number, int generation, int revision)
     {
+        public int Number { get; } = number;
+
         public int Generation { get; } = generation;
 
         public int Revision { get; } = revision;
@@ -433,6 +450,11 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
         /// <summary>Forgets what the rows taken so far settled: a window the table outgrew is read again.</summary>
         public virtual void Undo()
+        {
+        }
+
+        /// <summary>Takes the <paramref name="count"/> numbers from <paramref name="first"/> a section declares and whose rows its data lacks.</summary>
+        public virtual void Lost(long first, long count)
         {
         }
     }
@@ -465,6 +487,18 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 lookup.State = found ? LookupState.Found : LookupState.NotFound;
                 lookup.Entry = entry;
                 (_settled ??= []).Add(lookup);
+            }
+        }
+
+        public override void Lost(long first, long count)
+        {
+            foreach (var lookup in owner._active)
+            {
+                if (lookup.State == LookupState.Pending && lookup.Number >= first && lookup.Number - first < count)
+                {
+                    lookup.State = LookupState.NotFound;
+                    (_settled ??= []).Add(lookup);
+                }
             }
         }
 

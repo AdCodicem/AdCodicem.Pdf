@@ -188,6 +188,35 @@ public sealed class RevisionDefinitionTests
             [(PdfSignatureCoverage.WholeRevision, (int?)0), (PdfSignatureCoverage.WholeRevision, (int?)1)]);
     }
 
+    [Fact]
+    public void A_signed_revisions_row_a_few_bytes_off_leaves_the_newest_definitions_description()
+    {
+        // The signed revision's row for object 5 is two bytes late: its definition cannot be lexed there, and the newest
+        // definition's contents stand, as before the revision was looked up.
+        var signed = SignedFiles.WholeFile();
+        var text = Encoding.Latin1.GetString(signed);
+        var row = text.IndexOf('\n', text.IndexOf("xref", StringComparison.Ordinal) + 5) + 1 + (5 * 20);
+        var offset = long.Parse(text.AsSpan(row, 10), System.Globalization.CultureInfo.InvariantCulture);
+        var late = (byte[])signed.Clone();
+        Encoding.ASCII.GetBytes((offset + 2).ToString("D10", System.Globalization.CultureInfo.InvariantCulture)).CopyTo(late, row);
+        var updated = TestPdfBuilder.AppendIncrementalUpdate(late, 1, [(5, BodyOf(signed))]);
+        using var document = PdfDocument.Open(updated);
+
+        document.GetSignatures().Should().ContainSingle().Which.Contents.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void A_streams_rows_its_data_lacks_are_lost_whole()
+    {
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        RevisionDefinitions.ParseStream(Dictionary("/W [1 2 1] /Index [5 3 9 2]"), [1, 0, 17, 0], headerOffset: 0, sink, ref monitor).Should().BeTrue();
+
+        sink.Rows.Keys.Should().Equal(5);
+        sink.LostRanges.Should().Equal((6L, 2L), (9L, 2L));
+    }
+
     [Theory]
     [InlineData("xref\n0 2\n0000000000 65535 f \n0000000017 00000 n \ntrailer", "Whole", 2)]
     [InlineData("xref\n0 1\n0000000000 65535 f\r\n3 1\n0000000099 00002 n\r\ntrailer", "Whole", 2)]
@@ -304,7 +333,11 @@ public sealed class RevisionDefinitionTests
     {
         public Dictionary<int, XRefEntry> Rows { get; } = [];
 
+        public List<(long First, long Count)> LostRanges { get; } = [];
+
         public override void Offer(int number, XRefEntry entry) => Rows.TryAdd(number, entry);
+
+        public override void Lost(long first, long count) => LostRanges.Add((first, count));
     }
 
     private static PdfDictionary Dictionary(string entries)
