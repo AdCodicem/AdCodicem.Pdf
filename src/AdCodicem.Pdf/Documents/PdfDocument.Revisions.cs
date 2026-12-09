@@ -11,6 +11,57 @@ public sealed partial class PdfDocument
     /// <summary>The revision history a completed <see cref="GetRevisions"/> read; null until one has.</summary>
     private PdfRevisionHistory? _revisions;
 
+    /// <summary>The document a revision's view was opened from (<see cref="PdfRevision.Open"/>); null for a document of its own.</summary>
+    private PdfDocument? _parent;
+
+    /// <summary>
+    /// Gets a value indicating whether the document is a revision's read-only view (<see cref="PdfRevision.Open"/>):
+    /// <see cref="SetObject"/>, <see cref="AddObject"/>, <see cref="RemoveObject"/> and <see cref="SetInfo"/> then throw
+    /// <see cref="InvalidOperationException"/>, since an update of an old revision would fork the history.
+    /// </summary>
+    public bool IsReadOnly => _parent is not null;
+
+    /// <summary>
+    /// Opens the read-only view of a revision of this document that ends at <paramref name="end"/>: the reader over the
+    /// document's source cut there, with the document's options, encryption left to the view's <see cref="IsEncrypted"/>.
+    /// </summary>
+    /// <param name="end">Where the revision ends.</param>
+    /// <param name="startXRef">The offset its chain is read from, where its tail holds no <c>startxref</c>; −1 otherwise.</param>
+    internal PdfDocument OpenRevision(long end, long startXRef)
+    {
+        ThrowIfDisposed();
+        var source = new RevisionSource(this, _reader.Source, end);
+        return Open(source, _options with { ThrowOnEncrypted = false }, ownsSource: false, default, startXRef, this);
+    }
+
+    /// <summary>Copies the first <paramref name="end"/> bytes of the document's source to <paramref name="destination"/>.</summary>
+    internal void CopyPrefix(long end, Stream destination)
+    {
+        ThrowIfDisposed();
+        var source = _reader.Source;
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
+
+        try
+        {
+            for (var at = 0L; at < end;)
+            {
+                var read = source.Fill(at, buffer.AsSpan(0, (int)Math.Min(buffer.Length, end - at)));
+
+                if (read == 0)
+                {
+                    throw new IOException($"The document's source ended at offset {at}, before the revision's end at offset {end}.");
+                }
+
+                destination.Write(buffer, 0, read);
+                at += read;
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
     /// <summary>
     /// Gives the document's revisions — the original file and each incremental update appended to it —, oldest first, with
     /// where each ends and what lies past the newest.
@@ -85,7 +136,7 @@ public sealed partial class PdfDocument
         }
 
         var reports = new List<PdfDiagnostic>();
-        var revisions = RevisionHistoryReader.Read(_reader, reports);
+        var revisions = RevisionHistoryReader.Read(this, _reader, reports);
 
         foreach (var report in reports)
         {

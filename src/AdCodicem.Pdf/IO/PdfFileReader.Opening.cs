@@ -12,7 +12,7 @@ internal sealed partial class PdfFileReader
     {
         DetectHeader();
 
-        var startXref = FindStartXRef();
+        var startXref = StartXRefOverride >= 0 ? StartXRefOverride : FindStartXRef();
         bool chainRead;
         _readingChain = true;
 

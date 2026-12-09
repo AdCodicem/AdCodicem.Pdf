@@ -86,6 +86,24 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         using var _ = await RunAsync("rewrite", container.Map(source), container.Map(destination)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Opens a revision's copy on its own: its page count, the object numbers its index holds in use — an object in the file
+    /// or in an object stream —, and what qpdf repaired to read it.
+    /// </summary>
+    public async Task<(int Pages, IReadOnlyList<int> Objects, IReadOnlyList<string> Warnings)> RevisionAsync(string path)
+    {
+        using var answer = await RunAsync("revision", container.Map(path)).ConfigureAwait(false);
+        var root = answer.RootElement;
+        var objects = new List<int>();
+
+        foreach (var number in root.GetProperty("objects").EnumerateArray())
+        {
+            objects.Add(number.GetInt32());
+        }
+
+        return (root.GetProperty("pages").GetInt32(), objects, Strings(root.GetProperty("warnings")));
+    }
+
     private static List<string> Strings(JsonElement array)
     {
         var strings = new List<string>();

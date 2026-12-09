@@ -155,6 +155,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? Info { get; }
         public bool IsEncrypted { get; }
+        public bool IsReadOnly { get; }
         public int ObjectCount { get; }
         public System.Collections.Generic.IEnumerable<int> ObjectNumbers { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary Trailer { get; }
@@ -262,6 +263,8 @@ namespace AdCodicem.Pdf.Documents
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfXRefSection> Sections { get; }
         public long? StartXRef { get; }
         public AdCodicem.Pdf.Objects.PdfDictionary? Trailer { get; }
+        public void CopyTo(System.IO.Stream destination) { }
+        public AdCodicem.Pdf.Documents.PdfDocument Open() { }
     }
     public sealed class PdfRevisionHistory
     {

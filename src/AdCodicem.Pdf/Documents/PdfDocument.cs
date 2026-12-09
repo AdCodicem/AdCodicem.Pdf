@@ -88,6 +88,9 @@ public sealed partial class PdfDocument : IDisposable
 
     private bool _disposed;
 
+    /// <summary>The options the document was opened with, which a revision of it is opened with too.</summary>
+    private PdfReaderOptions _options = PdfReaderOptions.Default;
+
     /// <summary>The edits recorded on the document; null until the first.</summary>
     private PdfChangeSet? _changes;
 
@@ -562,7 +565,14 @@ public sealed partial class PdfDocument : IDisposable
     /// Opens a document from a source as <see cref="Open(PdfFileSource, PdfReaderOptions?, bool, IProgress{PdfProgress}?, CancellationToken)"/>
     /// does, under a monitor already made: the tests cancel at each of its checks in turn.
     /// </summary>
-    internal static PdfDocument Open(PdfFileSource source, PdfReaderOptions? options, bool ownsSource, OperationMonitor monitor)
+    /// <param name="source">The source.</param>
+    /// <param name="options">How to open the document.</param>
+    /// <param name="ownsSource">Whether the document disposes of the source.</param>
+    /// <param name="monitor">The opening's monitor.</param>
+    /// <param name="startXRef">The offset the chain is read from in place of <c>startxref</c>'s; −1 for that one.</param>
+    /// <param name="parent">The document a revision's view is opened from, read-only; null for a document of its own.</param>
+    internal static PdfDocument Open(
+        PdfFileSource source, PdfReaderOptions? options, bool ownsSource, OperationMonitor monitor, long startXRef = -1, PdfDocument? parent = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         options ??= PdfReaderOptions.Default;
@@ -580,7 +590,8 @@ public sealed partial class PdfDocument : IDisposable
 
             // The opening is one operation under the caller's token and reporter, from the chain's first section to the
             // decision on encryption; what the caller reads after checks and reports nothing (ADR 61).
-            document = new PdfDocument(source, diagnostics, guard, options.ObjectCacheCapacity, ownsSource);
+            document = new PdfDocument(source, diagnostics, guard, options.ObjectCacheCapacity, ownsSource) { _options = options };
+            document._reader.StartXRefOverride = startXRef;
             document._reader.BeginOperation(monitor);
             document._reader.Open();
         }
@@ -616,6 +627,8 @@ public sealed partial class PdfDocument : IDisposable
         {
             document._reader.EndOperation();
         }
+
+        document._parent = parent;
 
         if (document.IsEncrypted && options.ThrowOnEncrypted)
         {
@@ -730,7 +743,8 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
-    /// A save or a validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
+    /// The document is read-only (<see cref="IsReadOnly"/>), a revision <see cref="PdfRevision.Open"/> opened. Or a save or a
+    /// validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
     /// stream data.
     /// </exception>
@@ -792,7 +806,8 @@ public sealed partial class PdfDocument : IDisposable
     /// number it names could be given (#667): nothing is recorded, and the next call reads the objects again.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// No number is left above the highest the document names or holds; or a save or a validation runs on the document, or a read of
+    /// The document is read-only (<see cref="IsReadOnly"/>), a revision <see cref="PdfRevision.Open"/> opened. No number is
+    /// left above the highest the document names or holds; or a save or a validation runs on the document, or a read of
     /// it is under way: the object was added while a <c>SaveAsync</c> had not completed, or from a callback — a progress
     /// reporter, the output stream, the caller's source.
     /// </exception>
@@ -836,7 +851,8 @@ public sealed partial class PdfDocument : IDisposable
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
-    /// A save or a validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
+    /// The document is read-only (<see cref="IsReadOnly"/>), a revision <see cref="PdfRevision.Open"/> opened. Or a save or a
+    /// validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
     /// stream data.
     /// </exception>
@@ -870,7 +886,8 @@ public sealed partial class PdfDocument : IDisposable
     /// <param name="info">The new information dictionary, kept as given; null to remove it.</param>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">
-    /// A save or a validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
+    /// The document is read-only (<see cref="IsReadOnly"/>), a revision <see cref="PdfRevision.Open"/> opened. Or a save or a
+    /// validation runs on the document, or it is reading an object or rebuilding its index: the change was made while a
     /// <c>SaveAsync</c> had not completed, or from a callback — a progress reporter, the output stream, the caller's source or
     /// stream data.
     /// </exception>
@@ -1161,6 +1178,13 @@ public sealed partial class PdfDocument : IDisposable
     private PdfChangeSet StartEdit()
     {
         ThrowIfDisposed();
+
+        // An update of an old revision would fork the history: a revision's view takes no change (M04).
+        if (IsReadOnly)
+        {
+            throw new InvalidOperationException(
+                "A revision opened with PdfRevision.Open is read-only: open the document itself to change it.");
+        }
 
         // An operation or a read under way reads the document as it was when it began — a save writes it, a validation and a
         // read take the file alone, a rebuild's index is not whole —: a change made then would be read in part, or not at all,

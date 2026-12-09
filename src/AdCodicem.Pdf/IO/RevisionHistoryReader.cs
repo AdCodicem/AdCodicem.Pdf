@@ -60,9 +60,10 @@ internal static class RevisionHistoryReader
     private static readonly byte[] ObjKeyword = "obj"u8.ToArray();
 
     /// <summary>Reads the history of the document <paramref name="reader"/> reads, its token checked before each revision, its progress counted a section a unit.</summary>
+    /// <param name="document">The document, which each revision opens a view of.</param>
     /// <param name="reader">The reader, under the operation's monitor.</param>
     /// <param name="reports">Where the history's reports are collected, recorded by the caller once the call completes.</param>
-    public static PdfRevisionHistory Read(PdfFileReader reader, List<PdfDiagnostic> reports)
+    public static PdfRevisionHistory Read(PdfDocument document, PdfFileReader reader, List<PdfDiagnostic> reports)
     {
         var structure = reader.Structure;
         var groups = structure.ChainRead ? GroupChain(reader, out var reliable) : GroupScanned(reader, out reliable);
@@ -89,7 +90,8 @@ internal static class RevisionHistoryReader
                     searchedFrom));
             }
 
-            revisions[index] = new PdfRevision(index, end, markerEnd, startXRef, group.Sections.AsReadOnly(), group.Trailer);
+            revisions[index] = new PdfRevision(
+                document, index, end, markerEnd, startXRef, group.Sections.AsReadOnly(), group.Trailer, group.NewestOffset(reader));
         }
 
         monitor.End(sections);
@@ -495,6 +497,13 @@ internal static class RevisionHistoryReader
 
         /// <summary>Gets the revision's sections, newest first.</summary>
         public List<PdfXRefSection> Sections => _sections;
+
+        /// <summary>
+        /// Gives where the revision's newest section starts, as an offset the file would write — counted from the header —;
+        /// −1 when it is missing: what a view of the revision reads its chain from where its tail holds no <c>startxref</c>.
+        /// </summary>
+        public long NewestOffset(PdfFileReader reader) =>
+            _newest is { } newest && _found.Contains(newest) ? newest.Offset + newest.Padding - reader.HeaderOffset : -1;
 
         /// <summary>Gets the trailer of the revision's newest section.</summary>
         public PdfDictionary? Trailer => _newest?.Trailer;
