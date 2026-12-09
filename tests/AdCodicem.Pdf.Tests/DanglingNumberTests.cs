@@ -472,6 +472,9 @@ public sealed class DanglingNumberTests
         var stages = new List<PdfProgressStage>();
         using var cancellation = new CancellationTokenSource();
 
+        // The write guard's reads — the history and the signatures, kept once read — are made first, so that the first read
+        // the save makes is the scan's (M04 slice 9).
+        _ = document.GetSignatures(cancellationToken: TestContext.Current.CancellationToken);
         var readsAfter = -1;
         source.OnNextRead = () =>
         {

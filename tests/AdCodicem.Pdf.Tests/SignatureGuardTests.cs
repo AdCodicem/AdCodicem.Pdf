@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
+using AdCodicem.Pdf.TestSupport;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -184,7 +185,9 @@ public sealed class SignatureGuardTests
     [Fact]
     public void A_full_rewrite_names_no_field_and_no_permission()
     {
+        // An edit the guard would refuse for the certification's permission: a full rewrite refuses for the bytes, as before.
         using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        SetProducer(document, "Edited");
 
         var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream())).Should().Throw<PdfSignatureInvalidationException>().Which;
 
@@ -210,7 +213,7 @@ public sealed class SignatureGuardTests
     {
         // Object 10 is an object stream in the signed revision: an object put in its place is added; font 8 turned into an
         // object stream is freed, as comparing revisions treats containers. Object 11 is new, 7 removed, 9 written again.
-        var container = "<< /Type /ObjStm /N 0 /First 0 /Length 0 >>\nstream\n\nendstream";
+        var container = "<< /Type /ObjStm /N 0 /First 0 /Length 0 >>\\nstream\\n\\nendstream";
         using var document = PdfDocument.Open(SignedHistory.Signed(extraObjects: "10: " + container));
         using var older = document.GetRevisions().Revisions[0].Open();
         var objectStream = new PdfDictionary();
@@ -232,7 +235,7 @@ public sealed class SignatureGuardTests
     [Fact]
     public void A_container_set_where_the_signed_revision_held_one_is_compared_by_what_it_holds()
     {
-        var container = "<< /Type /ObjStm /N 0 /First 0 /Length 0 >>\nstream\n\nendstream";
+        var container = "<< /Type /ObjStm /N 0 /First 0 /Length 0 >>\\nstream\\n\\nendstream";
         using var document = PdfDocument.Open(SignedHistory.Signed(extraObjects: "10: " + container));
         using var older = document.GetRevisions().Revisions[0].Open();
         var objectStream = new PdfDictionary();
@@ -240,6 +243,40 @@ public sealed class SignatureGuardTests
         document.SetObject(new PdfObjectId(10, 0), new PdfStream(objectStream, PdfStreamData.FromMemory(ReadOnlyMemory<byte>.Empty)));
 
         SignatureGuard.Pending(document.Changes!, older, document).IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_signature_whose_coverage_is_undecidable_refuses_nothing()
+    {
+        // A signature dictionary longer than an object may be: where its /Contents ends is not read, and the change is not judged.
+        var bytes = SignedHistory.Signed("1", contents: $"<{new string('A', 2 * SignatureBytes.InitialWindow)}>");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = SignatureBytes.InitialWindow } });
+        SetProducer(document, "Edited");
+
+        document.GetSignatures().Single().Coverage.Should().Be(PdfSignatureCoverage.Undecidable);
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+    }
+
+    [Fact]
+    public void Each_permission_a_signature_loses_is_reported_once_however_many_changes_break_it()
+    {
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+        FillName(document);
+
+        var result = document.Save(new MemoryStream(), Insisting);
+
+        result.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated);
+    }
+
+    [Fact]
+    public void An_encrypted_signed_document_is_refused_for_its_encryption_not_judged()
+    {
+        const string File = "vendor/pikepdf/livecycle-dod-dd293-aes128-xfa.pdf";
+        using var document = PdfDocument.Open(Corpus.PathOf(File), new PdfReaderOptions { ThrowOnEncrypted = false });
+        document.SetObject(document.AddObject(new PdfDictionary()).Id, new PdfDictionary());
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfEncryptedException>();
     }
 
     private static void SetProducer(PdfDocument document, string producer)
