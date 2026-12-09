@@ -20,7 +20,11 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   stay the hard ones. Listing and classifying EU DSS's 25 signatures: 260 ms and 73 MB, a revision compared each.
 - `concepts/validation.md` and `introduction.md` name signatures; `concepts/revisions-and-signatures.md` no longer claims
   #713's gap, and says findings describe the file, never the signer.
-- `Remote corpus` run 236 on `main` at `16561df`; M04's exit criteria ticked where met.
+- `Remote corpus` run 236 on `main` at `16561df` failed on DSS-1872's manifest entry alone, which did not declare the
+  `signature.byte-range-malformed` slice 8 reports on it: corrected. M04's exit criteria ticked where met.
+- The reentry test #751 bounded still timed out on this pull request: its reporter blocked the very thread that called
+  `SaveAsync`, the save copying on while a write it had not awaited resumed on the pool, so the caller, started once
+  `SaveAsync` returned, never came. The caller now starts before the save ([#746]).
 
 ## 2026-12-09 — M04 slice 8: the signature rules ([#703])
 

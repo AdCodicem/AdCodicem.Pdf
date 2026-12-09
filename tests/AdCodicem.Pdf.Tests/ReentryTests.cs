@@ -284,18 +284,18 @@ public sealed class ReentryTests
             }
         });
 
-        var saving = document.SaveAsync(output, progress: reporter, cancellationToken: TestContext.Current.CancellationToken).AsTask();
-
-        // The caller reads from a thread of its own, never one of the pool's: the reporter holds a pool thread, and a work
-        // item queued from that thread before the save resumed on it waits in its local queue until another thread steals
-        // it, which none may do while the pool is saturated — the whole suite hung on it (#746).
+        // The caller reads from a thread of its own, started before the save: the reporter may hold the thread that called
+        // SaveAsync — the save copies on while a write it has not awaited yet resumes on the pool — or a pool thread whose
+        // local queue keeps a work item no other thread steals while the pool is saturated; either way, a caller that
+        // waited for SaveAsync to return, or for the pool, would never come, and the whole suite hung on it (#746).
+        using var finished = new ManualResetEventSlim();
         var reached = false;
         Exception? callerRead = null;
         var caller = new Thread(() =>
         {
             try
             {
-                reached = WaitHandle.WaitAny([running.WaitHandle, ((IAsyncResult)saving).AsyncWaitHandle], Deadline) == 0;
+                reached = WaitHandle.WaitAny([running.WaitHandle, finished.WaitHandle], Deadline) == 0;
                 callerRead = reached ? Catch(() => document.GetObject(3)) : null;
             }
             finally
@@ -307,6 +307,9 @@ public sealed class ReentryTests
             IsBackground = true,
         };
         caller.Start();
+
+        var saving = document.SaveAsync(output, progress: reporter, cancellationToken: TestContext.Current.CancellationToken).AsTask();
+        _ = saving.ContinueWith(_ => finished.Set(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
         _ = await saving;
         caller.Join(Deadline).Should().BeTrue("the caller ends once the save has");
