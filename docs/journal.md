@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04 slice 10, signatures half: a classifying benchmark and the site ([#705])
+
+- `RevisionBenchmarks.ClassifyEach` opens the document, lists its signatures and classifies the changes after each, on a
+  fresh document each time since a classification is kept. ShortRun in a sandbox: EU DSS's 25 signatures 318 ms and
+  73 MB against 0.46 ms to open it, each signature comparing its signed revision with the newest; the United States
+  Code's one signature 16 ms and 1.4 MB; the unsigned journal measures the listing alone.
+- `concepts/revisions-and-signatures.md`: what a signature covers — the byte range read as hostile, the coverage table,
+  the revision it closes —, how permissions are read, and what the library does not claim (covered is not valid, no
+  rendering, no decryption, [#713]'s gap), linking validation and writing for slices 8 and 9.
+- `guides/revisions.md`: listing signatures, their coverage and their permissions.
+- `corpus.md` and the schema already said what M04 asks of `revisions`, `signatures`, `derivedFrom`, the referee and the
+  usage-rights exception; the manifest example gains a real signed, derived entry.
+
 ## 2026-12-09 — M04 slice 9: the write guard ([#704])
 
 - **`SignatureGuard`**: before an incremental update, from `DocumentRewriter.Rewrite` ahead of the save's operation (the

@@ -5,8 +5,8 @@ using BenchmarkDotNet.Attributes;
 namespace AdCodicem.Pdf.Benchmarks;
 
 /// <summary>
-/// Measures what a document's revisions cost (M04): enumerating them, opening the first, and comparing the last two, beside
-/// what opening the document costs alone.
+/// Measures what a document's revisions cost (M04): enumerating them, opening the first, comparing the last two, and
+/// classifying the changes after each signature, beside what opening the document costs alone.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,8 +20,11 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// <para>
 /// Enumerating opens the document and reads its history, the history being kept once read: the difference from opening alone
 /// is what enumerating costs. Opening a revision reads its own index and catalog, nothing past its end. Comparing opens both
-/// revisions as views and reads only the objects whose entries differ. Classifying the changes after each signature joins
-/// these when M04's slice 7 lands, as another benchmark over the same documents.
+/// revisions as views and reads only the objects whose entries differ. Classifying opens the document, lists its signatures
+/// and classifies the changes after each — EU DSS's 25 and the United States Code's one, each compared with the newest
+/// revision —, on a fresh document each
+/// time, since a classification once made is kept: the difference from opening alone is what listing and classifying cost.
+/// The journal holds no signature, and measures the listing alone.
 /// </para>
 /// </remarks>
 [MemoryDiagnoser]
@@ -93,6 +96,20 @@ public class RevisionBenchmarks
         var revisions = _history!.Revisions;
         var diff = _history.Compare(revisions[^2], revisions[^1]);
         return diff.Added.Count + diff.Changed.Count + diff.RewrittenUnchanged.Count + diff.Freed.Count;
+    }
+
+    [Benchmark(Description = "Open the document, list its signatures and classify the changes after each")]
+    public int ClassifyEach()
+    {
+        using var document = OpenDocument();
+        var changes = 0;
+
+        foreach (var signature in document.GetSignatures())
+        {
+            changes += document.ClassifyChanges(signature).Changes.Count;
+        }
+
+        return changes;
     }
 
     private PdfDocument OpenDocument() =>
