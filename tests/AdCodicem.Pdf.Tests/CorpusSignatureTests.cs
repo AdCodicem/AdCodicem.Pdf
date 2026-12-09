@@ -157,8 +157,12 @@ public sealed class CorpusSignatureTests
 
         if (verdict == PdfChangeVerdict.NotAnalyzed)
         {
-            // The wrapped, forged and object-stream signatures close no revision (#720).
+            // The wrapped, forged and object-stream signatures close no revision (#720): the forgery's range of zeros is a
+            // placeholder; a gap holding more than the /Contents, and a dictionary no range can exclude, are malformed.
             changes.NotAnalyzedReason.Should().Be(PdfNotAnalyzedReason.NoRevisionClosed, name);
+            signature.Revision.Should().BeNull(name);
+            signature.Coverage.Should().Be(
+                name.Contains("forgery", StringComparison.Ordinal) ? PdfSignatureCoverage.Placeholder : PdfSignatureCoverage.Malformed, name);
             changes.Changes.Should().BeEmpty(name);
             return;
         }
@@ -205,6 +209,86 @@ public sealed class CorpusSignatureTests
 
         changes.Changes.Where(change => change.Class != PdfChangeClass.Unchanged && change.Class != PdfChangeClass.Metadata)
             .Should().OnlyContain(change => change.Class == PdfChangeClass.FormFill && change.FieldName != null);
+    }
+
+    [Theory]
+    [InlineData("vendor/node-signpdf/pdfkit-node-signpdf-unsigned-placeholder.pdf")]
+    [InlineData("vendor/us-federal/livecycle-irs-1040-2022-xfa-ur3.pdf")]
+    [InlineData("vendor/fr-licence-ouverte/livecycle-es9-cerfa-14880-xfa-form.pdf")]
+    [InlineData("vendor/uk-ogl/indesign-acrobat-hmcts-n208-form.pdf")]
+    public void Placeholders_and_usage_rights_are_described_not_trusted(string file)
+    {
+        // node-signpdf's placeholder was never signed: it covers nothing and closes no revision. A usage-rights signature,
+        // which neither pyHanko nor pdfsig reads, is listed with the coverage the file's own %%EOF positions give and the
+        // rights it grants, kept as written: described, never weighed.
+        var entry = Corpus.Get(file);
+        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry) with { ThrowOnEncrypted = false });
+        var token = TestContext.Current.CancellationToken;
+        var expected = entry.Expect.Signatures!.Should().ContainSingle().Subject;
+
+        var signature = document.GetSignatures(cancellationToken: token).Should().ContainSingle().Subject;
+
+        if (expected.PermsKey is null)
+        {
+            signature.Coverage.Should().Be(PdfSignatureCoverage.Placeholder, entry.Name);
+            signature.Revision.Should().BeNull(entry.Name);
+            var changes = document.ClassifyChanges(signature, cancellationToken: token);
+            changes.Verdict.Should().Be(PdfChangeVerdict.NotAnalyzed, entry.Name);
+            changes.NotAnalyzedReason.Should().Be(PdfNotAnalyzedReason.NoRevisionClosed, entry.Name);
+            return;
+        }
+
+        expected.Referee.Should().Be("eof-positions", entry.Name);
+        signature.Kind.Should().Be(PdfSignatureKind.UsageRights, entry.Name);
+        signature.FieldName.Should().BeNull(entry.Name);
+        signature.Coverage.Should().Be(Coverage(expected.Coverage!), entry.Name);
+        signature.Revision.Should().Be(expected.ExpectedRevision, entry.Name);
+        signature.Permissions.UsageRights.Should().NotBeNull(entry.Name);
+        signature.Permissions.DocMdp.Should().BeNull(entry.Name);
+    }
+
+    public static TheoryData<string> DamagedRemoteSignatures =>
+    [
+        "remote/eu-dss/dss-signed-widget-self-parent-startxref-past-eof.pdf",
+        "remote/pdfium-tests/foxit-phantompdf-certification-signature-garbage-bbox.pdf",
+        "remote/pdfium-tests/foxit-phantompdf-certification-signature-visible.pdf",
+        "remote/pdfium-tests/foxit-phantompdf-approval-signature-rsa1024.pdf",
+    ];
+
+    [Theory]
+    [MemberData(nameof(DamagedRemoteSignatures))]
+    public void Malformed_signatures_are_reported_never_trusted(string file)
+    {
+        // EU DSS's DSS-1872 file: a startxref and a byte range past the file's end, a /Contents shorter than its gap, a widget
+        // that is its own parent — pyHanko cannot read it; the range is malformed, the cycle walked once, nothing thrown.
+        // Foxit's certification over a garbage /BBox — damage inside the signed range — and its single-save signatures cover
+        // the whole file, as pyHanko says. Remote, on the nightly job (ADR 32).
+        Assert.SkipUnless(Corpus.Paths.Contains(file), $"{file} is a remote document this machine did not fetch");
+        var entry = Corpus.Get(file);
+        using var document = PdfDocument.Open(Corpus.PathOf(file), CorpusReadingTests.OptionsFor(entry));
+        var token = TestContext.Current.CancellationToken;
+
+        var signatures = document.GetSignatures(cancellationToken: token);
+
+        signatures.Should().NotBeEmpty(entry.Name);
+        signatures.Select(signature => signature.FieldName).Should().OnlyHaveUniqueItems(entry.Name);
+
+        if (entry.Expect.Signatures is not { } expected)
+        {
+            signatures.Should().OnlyContain(signature => signature.Coverage == PdfSignatureCoverage.Malformed, entry.Name);
+            signatures.Should().OnlyContain(signature => document.ClassifyChanges(signature, null, token).Verdict == PdfChangeVerdict.NotAnalyzed, entry.Name);
+            return;
+        }
+
+        signatures.Should().HaveCount(expected.Length, entry.Name);
+
+        foreach (var signature in expected)
+        {
+            var ours = signatures.Single(candidate => candidate.FieldName == signature.Field);
+            ours.Coverage.Should().Be(PdfSignatureCoverage.WholeFile, entry.Name);
+            ours.Coverage.Should().Be(Coverage(signature.Coverage!), entry.Name);
+            document.ClassifyChanges(ours, cancellationToken: token).Verdict.Should().Be(PdfChangeVerdict.Intact, entry.Name);
+        }
     }
 
     public static TheoryData<string> EncryptedSignedDocuments =>

@@ -108,6 +108,21 @@ public sealed class CorpusRevisionTests
         }
     }
 
+    [Fact]
+    public void A_section_the_chain_leaves_out_is_reported_as_trailing_bytes()
+    {
+        // The PDF Association's hand-made file appends a second table after the first's trailer, which no startxref reaches:
+        // one revision, the table past its end counted as trailing bytes and reported once (M04's acceptance).
+        const string File = "vendor/pdf-association/handwritten-dual-startxref.pdf";
+        using var document = PdfDocument.Open(Corpus.PathOf(File), CorpusReadingTests.OptionsFor(Corpus.Get(File)));
+
+        var history = document.GetRevisions(cancellationToken: TestContext.Current.CancellationToken);
+
+        history.Revisions.Should().ContainSingle();
+        history.TrailingBytes.Should().BeGreaterThan(0);
+        document.Diagnostics.Where(entry => entry.Code == "revision.trailing-bytes").Should().ContainSingle();
+    }
+
     /// <summary>The committed 1000-page journal after an incremental update the test writes (M03): its history has two revisions.</summary>
     private const string UpdatedJournal = "documents/stress/reportlab-journal-1000-pages.pdf";
 

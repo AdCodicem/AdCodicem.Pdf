@@ -20,7 +20,8 @@ and whenever `main` has moved past the latest release, the **Preview** button sh
 :::warning Before 1.0
 
 The reader, the validator, saving — a full rewrite or an incremental update, in PDF 1.7 or 2.0 — and a document's
-revision history — listing its revisions, opening and copying one, comparing two — are built and tested; assembly and the HTML engine are ahead, and any minor version may still change the API. The [roadmap](/project/roadmap) says what exists and
+revision history — listing its revisions, opening and copying one, comparing two — and its signatures — which bytes each
+covers, what it allows after it and what later revisions changed, without any cryptography — are built and tested; assembly and the HTML engine are ahead, and any minor version may still change the API. The [roadmap](/project/roadmap) says what exists and
 what does not, and [status](/project/status) says where the work actually stands today.
 
 **A preview carries no guarantee at all.** Its API, its behavior and any of its features may change or

@@ -20,7 +20,11 @@ all there: the structural profile checks the file's **structure and cross-refere
 trailer, each cross-reference section and each entry of its index —, the **objects** its trailer reaches —
 references to objects the file lacks, `endobj`, names, and each object's **shape** against the Arlington PDF Model —,
 its **page tree**, its **streams** and what they decode to, its **annotations and destinations**, its **metadata**, its
-**security** dictionary and its **fonts**. The PDF/A and PDF/UA profiles come later, with their own milestones.
+**security** dictionary and its **fonts** — and, from the [M04 milestone](/project/milestones/M04) on, its
+**signatures**: each byte range and the gap it leaves, whether it covers a whole revision, a placeholder never signed,
+the permissions a certification or a lock declares, and the later changes they forbid or nothing explains
+([Revisions and signatures](revisions-and-signatures.md)). It says what a signature covers, never whether it is valid.
+The PDF/A and PDF/UA profiles come later, with their own milestones.
 
 :::
 
