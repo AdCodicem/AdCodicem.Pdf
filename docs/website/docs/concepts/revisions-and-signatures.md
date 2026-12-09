@@ -209,7 +209,8 @@ an update may have rewritten: the certification its catalog's `/Perms /DocMDP` n
   change —; 2 adds filling in forms and signing; 3 adds annotations. A `/P` outside 1 to 3 is read as 1.
 - A field lock forbids changing the fields it names, from the signature that sets it. It names fields as the signed
   revision named them: renaming a locked field or a field above it, moving either under another, or taking either out of
-  the form breaks it too.
+  the form breaks it too, and so does changing anything its appearance draws — a form, a font, a resource —, shared with
+  another field or not.
 - A placeholder, a signature never made, declares nothing in force: neither its certification level nor its lock.
 - *Metadata* is allowed beside another change made after the same signature — the revisions after it are judged
   together —, since writers touch `/Info` and the XMP with every save; alone, it breaks a certification. A catalog's

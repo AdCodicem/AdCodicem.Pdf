@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: a lock reaches an appearance its field shares ([#767])
+
+- Found by the review of [#765] (round 3): the change walk entered each object once, crediting it to the first field that
+  reached it, so an appearance stream a locked checkbox shared with an unlocked one met first could be rewritten as a fill
+  of the unlocked one, `AllowedChanges`.
+- `ChangeRoles` now keeps, for every reference an appearance or a part of one is reached through, its container
+  (`ContainersOf`): the first reach and the later ones, as many as the references read. `ChangeClassifier.LockedParts`
+  walks those containers up from the changed objects to the fields their appearances serve, makes the names of those
+  fields alone, and walks back down from the locked ones, each object once each way; a change it reaches is the lock's.
+- Review round 1: the first design re-walked a shared part for each field and, past a bound, counted every appearance as
+  shared — six checkboxes sharing streams reached it, and any fill under any lock became forbidden; its re-walk was
+  quadratic on a hostile file. Both blockers went with the redesign, which also catches a part an annotation reaches first.
+- Tests: the shared stream and a form it draws, under a lock on either field or on neither; a part five fields share,
+  under a lock on one of them or on an unrelated field; a form a stamp reaches first.
+
 ## 2026-12-09 — M04 review finding: revisions' ends, gaps and early rows ([#760])
 
 - **R-13, an added object a row places a few bytes early.** `RevisionComparer.Compare` took an object whose row pointed
@@ -4327,4 +4342,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
+[#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
