@@ -331,7 +331,7 @@ internal sealed class ChangeClassifier
     /// </summary>
     private static HashSet<int> LockedParts(
         ChangeRoles roles, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> changed,
-        Dictionary<int, (string? Name, bool Locked)> names, ChangeRestrictions restrictions, int bound, ref OperationMonitor monitor)
+        Dictionary<int, (FieldNameLink? Name, bool Locked)> names, ChangeRestrictions restrictions, int bound, ref OperationMonitor monitor)
     {
         var visited = new HashSet<int>(SeededComparer.Instance);
         var below = new Dictionary<int, List<int>>(SeededComparer.Instance);
