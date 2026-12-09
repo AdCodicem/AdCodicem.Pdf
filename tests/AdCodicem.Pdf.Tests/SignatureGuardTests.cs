@@ -17,6 +17,12 @@ public sealed class SignatureGuardTests
     private static readonly PdfSaveOptions Update = new() { Mode = PdfSaveMode.Incremental };
     private static readonly PdfSaveOptions Insisting = new() { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true };
 
+    // One load at a time: a stream whose /Length is indirect has its length's load cut, reported once a reader, at the first
+    // object it cut. Every update reads the document's own objects first (GetNamedNumbers), so stream 10, length 11, spends the
+    // document's report on object 11; stream 12, length 13, is read by one of the guard's views alone, whose report names 13.
+    private static readonly PdfReaderOptions OneLoad = new() { Limits = new PdfReaderLimits { MaxNestedLoads = 1 } };
+    private const string IndirectLengths = "10: << /Length 11 0 R >>\\nstream\\nabcd\\nendstream\n11: 4\n12: << /Length 13 0 R >>\\nstream\\nefgh\\nendstream\n13: 4";
+
     [Fact]
     public void An_info_edit_under_a_certification_that_allows_no_change_is_refused_and_nothing_is_written()
     {
@@ -509,82 +515,52 @@ public sealed class SignatureGuardTests
     }
 
     [Fact]
-    public void A_guard_the_file_with_the_revision_reaches_is_reported_in_the_documents_diagnostics()
+    public void A_guard_the_signed_revision_reaches_in_its_page_content_is_reported_in_the_documents_diagnostics()
     {
-        // The edit adds an object longer than an object may be: written from memory, it is read back only from the file with
-        // the revision, whose reader cuts it as the guard classifies it, and the report is the document's.
+        // /Info redefined: its class asks whether the signed page draws it, which the signed revision's view reads alone.
         using var document = PdfDocument.Open(
-            SignedHistory.Signed(docMdp: "2"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
-        var big = new PdfDictionary();
-        big.Set(PdfName.Get("Big"), new PdfString(Encoding.ASCII.GetBytes(new string('A', 3 * SignatureBytes.InitialWindow))));
-        _ = document.AddObject(big);
-        var monitor = default(OperationMonitor);
-
-        _ = document.WouldBreakSignatures(null, ref monitor);
-
-        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
-    }
-
-    [Fact]
-    public void A_guard_the_signed_revision_reaches_as_it_classifies_an_earlier_freeing_is_reported_in_the_documents_diagnostics()
-    {
-        // Object 10, longer than an object may be, was freed by revision 1: the document never reads it, no comparison does, but
-        // its class is read from the signed revision's view, whose reader cuts it, and the report is the document's.
-        var big = new string('A', 3 * SignatureBytes.InitialWindow);
-        var freed = SignedHistory.Update(SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Big ({big}) >>"), "11: << /Note true >>", freed: [10]);
-        using var document = PdfDocument.Open(freed, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
+            SignedHistory.Signed(
+                docMdp: "2",
+                page: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 8 0 R >> /XObject << /X1 12 0 R >> >> /Annots [4 0 R 6 0 R] >>",
+                extraObjects: IndirectLengths),
+            OneLoad);
         SetProducer(document, "Edited");
         var monitor = default(OperationMonitor);
 
         _ = document.WouldBreakSignatures(null, ref monitor);
 
-        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        ViewCutObject13(document).Should().BeTrue();
     }
 
     [Fact]
-    public void A_guard_an_object_the_edits_link_in_reaches_is_reported_in_the_documents_diagnostics()
+    public void A_guard_the_file_with_the_revision_reaches_as_it_walks_its_pages_is_reported_in_the_documents_diagnostics()
     {
-        // Annotation 10, longer than an object may be, is in the file but on no page; the edit adds it to page 3's /Annots. The
-        // document never reads it, nor does the signed revision's view: the file with the revision reads it as the guard walks
-        // the pages, its reader cuts it, and the report is the document's.
-        var big = new string('A', 3 * SignatureBytes.InitialWindow);
-        using var document = PdfDocument.Open(
-            SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Type /Annot /Subtype /Text /Rect [0 0 10 10] /Big ({big}) >>"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
+        // The edit links stream 12 into page 3's /Annots: only the file with the revision walks it.
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "2", extraObjects: IndirectLengths), OneLoad);
         var page = ((PdfDictionary)document.GetObject(3)).Clone();
-        ((PdfArray)page.GetRaw(PdfName.Get("Annots"))!).Add(new PdfReference(new PdfObjectId(10, 0)));
+        ((PdfArray)page.GetRaw(PdfName.Get("Annots"))!).Add(new PdfReference(new PdfObjectId(12, 0), document.ObjectSource));
         document.SetObject(new PdfObjectId(3, 0), page);
         var monitor = default(OperationMonitor);
 
-        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.LimitObject);
         _ = document.WouldBreakSignatures(null, ref monitor);
 
-        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        ViewCutObject13(document).Should().BeTrue();
     }
 
     [Fact]
-    public void A_guard_an_object_the_edits_unlink_reaches_is_reported_in_the_documents_diagnostics()
+    public void A_guard_the_newest_revision_reaches_through_what_the_edits_unlink_is_reported_in_the_documents_diagnostics()
     {
-        // Annotation 10, longer than an object may be, is on the signed page; the edit takes it off. The document never reads
-        // it, nor does the file with the revision: the signed revision's view reads it as the guard walks its pages, its reader
-        // cuts it, and the report is the document's.
-        var big = new string('A', 3 * SignatureBytes.InitialWindow);
-        using var document = PdfDocument.Open(
-            SignedHistory.Signed(
-                docMdp: "2",
-                page: SignedHistory.Page("[4 0 R 6 0 R 10 0 R]"),
-                extraObjects: $"10: << /Type /Annot /Subtype /Text /Rect [0 0 10 10] /Big ({big}) >>"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
-        var page = ((PdfDictionary)document.GetObject(3)).Clone();
-        page.Set(PdfName.Get("Annots"), new PdfArray([new PdfReference(new PdfObjectId(4, 0)), new PdfReference(new PdfObjectId(6, 0))]));
-        document.SetObject(new PdfObjectId(3, 0), page);
+        // Revision 1 names stream 12 in /Info; the edit takes it out again: only the newest revision's view walks it.
+        var input = SignedHistory.Update(SignedHistory.Signed(docMdp: "2", extraObjects: IndirectLengths), "9: << /Producer (Second) /Extra 12 0 R >>");
+        using var document = PdfDocument.Open(input, OneLoad);
+        var info = document.Info!.Clone();
+        info.Remove(PdfName.Get("Extra"));
+        document.SetInfo(info);
         var monitor = default(OperationMonitor);
 
-        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.LimitObject);
         _ = document.WouldBreakSignatures(null, ref monitor);
 
-        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        ViewCutObject13(document).Should().BeTrue();
     }
 
     [Fact]
@@ -660,6 +636,9 @@ public sealed class SignatureGuardTests
             return output.ToArray();
         }
     }
+
+    private static bool ViewCutObject13(PdfDocument document) =>
+        document.Diagnostics.Any(report => report.Code == PdfDiagnosticCodes.LimitNestedLoads && report.Message.StartsWith("Object 13 ", StringComparison.Ordinal));
 
     /// <summary>The positive control of a test whose save is not refused: the font redefined in the same file is.</summary>
     private static void ShouldRefuseFont(byte[] file)
