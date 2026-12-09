@@ -527,15 +527,34 @@ public sealed class SignatureGuardTests
     }
 
     [Fact]
-    public void A_guard_the_signed_revision_reaches_as_it_classifies_a_freed_object_is_reported_in_the_documents_diagnostics()
+    public void A_guard_the_signed_revision_reaches_as_it_classifies_an_earlier_freeing_is_reported_in_the_documents_diagnostics()
     {
-        // Object 10, longer than an object may be, is freed: no comparison reads it, but its class is read from the signed
-        // revision's view, whose reader cuts it, and the report is the document's.
+        // Object 10, longer than an object may be, was freed by revision 1: the document never reads it, no comparison does, but
+        // its class is read from the signed revision's view, whose reader cuts it, and the report is the document's.
+        var big = new string('A', 3 * SignatureBytes.InitialWindow);
+        var freed = SignedHistory.Update(SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Big ({big}) >>"), "11: << /Note true >>", freed: [10]);
+        using var document = PdfDocument.Open(freed, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
+        SetProducer(document, "Edited");
+        var monitor = default(OperationMonitor);
+
+        _ = document.WouldBreakSignatures(null, ref monitor);
+
+        document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+    }
+
+    [Fact]
+    public void A_guard_an_object_the_edits_link_in_reaches_is_reported_in_the_documents_diagnostics()
+    {
+        // Annotation 10, longer than an object may be, is in the file but on no page; the edit adds it to page 3's /Annots. The
+        // document never reads it, nor does the signed revision's view: the file with the revision reads it as the guard walks
+        // the pages, its reader cuts it, and the report is the document's.
         var big = new string('A', 3 * SignatureBytes.InitialWindow);
         using var document = PdfDocument.Open(
-            SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Big ({big}) >>"),
+            SignedHistory.Signed(docMdp: "2", extraObjects: $"10: << /Type /Annot /Subtype /Text /Rect [0 0 10 10] /Big ({big}) >>"),
             new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 2 * SignatureBytes.InitialWindow } });
-        document.RemoveObject(new PdfObjectId(10, 0));
+        var page = ((PdfDictionary)document.GetObject(3)).Clone();
+        ((PdfArray)page.GetRaw(PdfName.Get("Annots"))!).Add(new PdfReference(new PdfObjectId(10, 0)));
+        document.SetObject(new PdfObjectId(3, 0), page);
         var monitor = default(OperationMonitor);
 
         document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.LimitObject);
