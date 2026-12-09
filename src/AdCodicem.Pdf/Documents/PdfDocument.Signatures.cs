@@ -128,6 +128,6 @@ public sealed partial class PdfDocument
             markers[i] = history.Revisions[i].MarkerEnd ?? -1;
         }
 
-        return new RevisionBoundaries(ends, history.IsReliable, markers);
+        return new RevisionBoundaries(ends, history.IsReliable, markers, history.Revisions);
     }
 }
