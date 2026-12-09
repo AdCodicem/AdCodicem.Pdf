@@ -82,6 +82,11 @@ public class SeededComparerTests
         comparer.Equals((PdfLimit.Object, far), (PdfLimit.Object, far)).Should().BeTrue();
         comparer.Equals((PdfLimit.Object, far), (PdfLimit.Object, near)).Should().BeFalse();
         comparer.Equals((PdfLimit.Object, far), (PdfLimit.StreamLength, far)).Should().BeFalse();
+        comparer.GetHashCode((near, near)).Should().NotBe(comparer.GetHashCode((far, near)));
+        comparer.GetHashCode((near, near)).Should().NotBe(comparer.GetHashCode((near, far)));
+        comparer.Equals((far, near), (far, near)).Should().BeTrue();
+        comparer.Equals((far, near), (near, near)).Should().BeFalse();
+        comparer.Equals((far, near), (far, far)).Should().BeFalse();
     }
 
     [Fact]
