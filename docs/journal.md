@@ -21,6 +21,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   lock; `HostileInputMemoryTests` holds the megabyte parent under an include lock within 96 MB allocated (66 measured).
 - `limit.object`'s reference, `reference/diagnostics.md` and the threat model's names row say so; the row's known gap
   is gone.
+- Review (ADR 54): three rounds. Round 1's blocker, a chain of fields whose `/T` is no string walked whole at no weight,
+  made a name cost its links too, once a lock; round 2's, the product overflowing, made the check divide. Filed: [#775]
+  (the write guard's two classifications cut apart) and [#776] (a lock's prefixes hashed whole). Mutation (ADR 53): 21
+  mutants, 17 killed — four by test rows added for them —, 4 rejected by the compiler.
 
 ## 2026-12-09 — M04 review: the guard's names and the metadata a version raise hid ([#757], [#758])
 
@@ -4321,3 +4325,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
+[#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
+[#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776

@@ -755,16 +755,22 @@ public sealed class ChangeClassificationTests
     }
 
     [Theory]
-    [InlineData("/Action /Include /Fields [(Elsewhere)]", true, false)]
-    [InlineData("/Action /Include /Fields [(Elsewhere)]", true, true)]
-    [InlineData("/Action /Exclude /Fields [(Elsewhere)]", true, false)]
-    [InlineData("/Action /All", false, false)]
-    [InlineData(null, false, false)]
-    public void The_names_a_lock_is_matched_against_weigh_no_more_in_all_than_an_object_and_past_it_lock_their_fields(string? fieldLock, bool named, bool secondLock)
+    [InlineData("/Action /Include /Fields [(Elsewhere)]", false, 1000, 56)]
+    [InlineData("/Action /Include /Fields [(Elsewhere)]", true, 1019, 60)]
+    [InlineData("/Action /Include /Fields [(Elsewhere)]", true, 1195, 61)]
+    [InlineData("/Action /Exclude /Fields [(Elsewhere)]", false, 1000, 64)]
+    [InlineData("/Action /All", false, 1000, 64)]
+    [InlineData(null, false, 1000, 0)]
+    public void The_names_a_lock_is_matched_against_weigh_no_more_in_all_than_an_object_and_past_it_lock_their_fields(
+        string? fieldLock, bool secondLock, int parentLength, int locked)
     {
-        // Each kid's name repeats its parent's: 64 of them weigh four times what the lowered bound lets the check make.
+        // Each kid's name repeats its parent's: 64 of them cost several times what the lowered bound of 16 KB lets the check
+        // make. A kid's name costs its parent's length and 5 — a period, k0 and two links —, once a revision and a lock. Under
+        // two locks, a parent of 1,019 spends the bound to the byte on the eighth name, and one of 1,195 leaves it between
+        // one name's cost and two.
         const int Kids = 64;
-        var parent = new string('n', 1000);
+        var parent = new string('n', parentLength);
+        var named = fieldLock is not null && !fieldLock.Contains("All", StringComparison.Ordinal);
         var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{200 + index} 0 R"));
         var signedKids = new StringBuilder();
         var filledKids = new StringBuilder();
@@ -794,16 +800,7 @@ public sealed class ChangeClassificationTests
 
         changes.Changes.Should().HaveCount(Kids, Describe(changes));
         document.Diagnostics.Count(report => report.Code == PdfDiagnosticCodes.LimitObject).Should().Be(named ? 1 : 0);
-        changes.Changes.Count(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(
-            fieldLock switch
-            {
-                null => 0,
-                "/Action /All" => Kids,
-                _ when secondLock => Kids - 4,
-                _ when fieldLock.Contains("Include", StringComparison.Ordinal) => Kids - 8,
-                _ => Kids,
-            },
-            Describe(changes));
+        changes.Changes.Count(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(locked, Describe(changes));
     }
 
     [Fact]
@@ -853,12 +850,15 @@ public sealed class ChangeClassificationTests
         // Two partial names of 10 KB, each object within the lowered bound, the name they make past it.
         var part = new string('n', 10 * 1024);
         var kid = $"<< /Parent 99 0 R /T ({part}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+        // A small field after it, which the bound left whole would let through: past it, every field is locked.
+        const string Small = "<< /T (small) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
         var signed = SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Elsewhere)]", extraObjects: $"""
-            1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 99 0 R]")}
+            1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 99 0 R 101 0 R]")}
             99: << /T ({part}) /Kids [100 0 R] >>
             100: {kid} >>
+            101: {Small} >>
             """);
-        var bytes = SignedHistory.Update(signed, $"100: {kid} /V (x) >>");
+        var bytes = SignedHistory.Update(signed, $"100: {kid} /V (x) >>\n101: {Small} /V (x) >>");
         using var document = PdfDocument.Open(
             bytes, new PdfReaderOptions { ThrowOnLimit = throwOnLimit, Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
         var signature = document.GetSignatures(cancellationToken: Token).Single();
@@ -873,8 +873,8 @@ public sealed class ChangeClassificationTests
         var changes = document.ClassifyChanges(signature, cancellationToken: Token);
 
         document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
-        changes.Changes.Should().ContainSingle().Which.Should().BeEquivalentTo(
-            new { FieldName = (string?)null, BrokenPermission = (PdfSignaturePermissionKind?)PdfSignaturePermissionKind.FieldLock });
+        changes.Changes.Should().HaveCount(2).And.OnlyContain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock);
+        changes.Changes.Single(change => change.Id.Number == 100).FieldName.Should().BeNull();
     }
 
     [Fact]
