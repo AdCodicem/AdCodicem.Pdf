@@ -146,6 +146,14 @@ internal sealed class PdfOutputBuffer : IBufferWriter<byte>, IDisposable
         bytes.CopyTo(buffer.AsSpan((int)(position - _flushed)));
     }
 
+    /// <summary>
+    /// Gets every byte a held output holds, none given to the stream yet: a revision built whole, which the write guard reads
+    /// before it is committed.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The output is not held, or gave the stream bytes already.</exception>
+    public ReadOnlyMemory<byte> HeldBytes =>
+        Held && _flushed == 0 ? Buffer.AsMemory(0, _pending) : throw new InvalidOperationException("Only a held output, not yet given to the stream, lends its bytes.");
+
     /// <summary>Gives the stream every byte the buffer holds, through its synchronous <c>Write</c>.</summary>
     /// <exception cref="InvalidOperationException">The stream threw at an earlier write, or the output is deferred.</exception>
     public void Flush()

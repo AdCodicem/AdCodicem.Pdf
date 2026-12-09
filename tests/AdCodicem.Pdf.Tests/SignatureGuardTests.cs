@@ -202,47 +202,11 @@ public sealed class SignatureGuardTests
         document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
         var monitor = default(OperationMonitor);
 
-        var broken = document.WouldBreakSignatures(document.Changes, ref monitor);
+        var broken = document.WouldBreakSignatures(ref monitor);
 
         broken.Should().ContainSingle().Which.Changes.Should().Contain(change => change.Id.Number == 8 && change.BrokenPermission == PdfSignaturePermissionKind.DocMdp);
-        document.WouldBreakSignatures(null, ref monitor).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void The_edits_are_set_against_the_signed_revision_containers_by_what_they_hold()
-    {
-        // Object 10 is an object stream in the signed revision: an object put in its place is added; font 8 turned into an
-        // object stream is freed, as comparing revisions treats containers. Object 11 is new, 7 removed, 9 written again.
-        var container = "<< /Type /ObjStm /N 0 /First 0 /Length 0 >>\\nstream\\n\\nendstream";
-        using var document = PdfDocument.Open(SignedHistory.Signed(extraObjects: "10: " + container));
-        using var older = document.GetRevisions().Revisions[0].Open();
-        var objectStream = new PdfDictionary();
-        objectStream.Set(PdfName.Type, PdfName.Get("ObjStm"));
-        document.SetObject(new PdfObjectId(8, 0), new PdfStream(objectStream, PdfStreamData.FromMemory(ReadOnlyMemory<byte>.Empty)));
-        document.SetObject(new PdfObjectId(10, 0), new PdfDictionary());
-        var added = document.AddObject(new PdfDictionary());
-        document.RemoveObject(new PdfObjectId(7, 0));
-        document.SetObject(new PdfObjectId(9, 0), ((PdfDictionary)document.GetObject(9)).Clone());
-
-        var diff = SignatureGuard.Pending(document.Changes!, older, document);
-
-        diff.Added.Should().Equal(new PdfObjectId(10, 0), added.Id);
-        diff.Freed.Should().Equal(new PdfObjectId(7, 0), new PdfObjectId(8, 0));
-        diff.Changed.Should().BeEmpty();
-        diff.RewrittenUnchanged.Should().Equal(new PdfObjectId(9, 0));
-    }
-
-    [Fact]
-    public void A_container_set_where_the_signed_revision_held_one_is_compared_by_what_it_holds()
-    {
-        var container = "<< /Type /ObjStm /N 0 /First 0 /Length 0 >>\\nstream\\n\\nendstream";
-        using var document = PdfDocument.Open(SignedHistory.Signed(extraObjects: "10: " + container));
-        using var older = document.GetRevisions().Revisions[0].Open();
-        var objectStream = new PdfDictionary();
-        objectStream.Set(PdfName.Type, PdfName.Get("ObjStm"));
-        document.SetObject(new PdfObjectId(10, 0), new PdfStream(objectStream, PdfStreamData.FromMemory(ReadOnlyMemory<byte>.Empty)));
-
-        SignatureGuard.Pending(document.Changes!, older, document).IsEmpty.Should().BeTrue();
+        using var unchanged = PdfDocument.Open(SignedHistory.Signed(docMdp: "2"));
+        unchanged.WouldBreakSignatures(ref monitor).Should().BeEmpty("an empty change set breaks nothing");
     }
 
     [Fact]
@@ -316,37 +280,6 @@ public sealed class SignatureGuardTests
         FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().Throw<PdfEncryptedException>();
     }
 
-    [Fact]
-    public void A_number_the_revision_freed_set_again_is_added_not_changed()
-    {
-        // Revision 1 frees font 8 and writes a new /Info; set against it, 8 set again is added, and /Info taken away frees
-        // the dictionary revision 1 names, edited in the same change set, once.
-        var bytes = SignedHistory.Update(SignedHistory.Signed(), "10: << /Producer (Second) >>", freed: [8], trailer: "/Info 10 0 R");
-        using var document = PdfDocument.Open(bytes);
-        using var older = document.GetRevisions().Revisions[1].Open();
-        document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
-        document.SetObject(new PdfObjectId(10, 0), new PdfDictionary());
-        document.SetInfo(null);
-
-        var diff = SignatureGuard.Pending(document.Changes!, older, document);
-
-        diff.Added.Should().Equal(new PdfObjectId(8, 0));
-        diff.Changed.Should().Equal(new PdfObjectId(10, 0));
-        diff.Freed.Should().BeEmpty("the dictionary /Info named is in the change set already");
-    }
-
-    [Fact]
-    public void An_info_the_revision_names_but_freed_is_not_freed_again()
-    {
-        // Revision 1's trailer names /Info 9, which it frees: taking /Info away frees nothing the revision defines.
-        var bytes = SignedHistory.Update(SignedHistory.Signed(), "10: << /Producer (Second) >>", freed: [9]);
-        using var document = PdfDocument.Open(bytes);
-        using var older = document.GetRevisions().Revisions[1].Open();
-        document.SetInfo(null);
-
-        SignatureGuard.Pending(document.Changes!, older, document).Freed.Should().BeEmpty();
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -369,7 +302,7 @@ public sealed class SignatureGuardTests
         document.SetObject(new PdfObjectId(10, 0), edit);
         var monitor = default(OperationMonitor);
 
-        _ = document.WouldBreakSignatures(document.Changes, ref monitor);
+        _ = document.WouldBreakSignatures(ref monitor);
 
         document.Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.LimitObject);
     }
@@ -453,16 +386,85 @@ public sealed class SignatureGuardTests
     }
 
     [Fact]
-    public void An_info_taken_away_is_freed_in_number_order_among_the_objects_removed()
+    public void An_object_an_earlier_update_broke_the_certification_with_is_not_held_against_an_allowed_edit_of_it()
     {
-        // /Info is 9: removed with 7 and 10, it is freed between them.
-        using var document = PdfDocument.Open(SignedHistory.Signed(extraObjects: "10: << /Extra true >>"));
-        using var older = document.GetRevisions().Revisions[0].Open();
-        document.RemoveObject(new PdfObjectId(7, 0));
-        document.RemoveObject(new PdfObjectId(10, 0));
-        document.SetInfo(null);
+        // DocMDP 3: revision 1 rotated page 3, which the certification forbids. The caller adds an annotation to page 3, which
+        // it allows: the page differs from the signed one by its /Rotate as before, a permission it broke already.
+        var signed = SignedHistory.Signed(docMdp: "3");
+        using var document = PdfDocument.Open(SignedHistory.Update(signed, $"3: {SignedHistory.Page().Replace(" >>", " /Rotate 90 >>", StringComparison.Ordinal)}"));
+        var note = new PdfDictionary();
+        note.Set(PdfName.Type, PdfName.Get("Annot"));
+        note.Set(PdfName.Get("Subtype"), PdfName.Get("Text"));
+        note.Set(PdfName.Get("Rect"), new PdfArray([PdfInteger.Create(0), PdfInteger.Create(0), PdfInteger.Create(10), PdfInteger.Create(10)]));
+        var added = document.AddObject(note);
+        var page = ((PdfDictionary)document.GetObject(3)).Clone();
+        ((PdfArray)page.GetRaw(PdfName.Get("Annots"))!).Add(added);
+        document.SetObject(new PdfObjectId(3, 0), page);
 
-        SignatureGuard.Pending(document.Changes!, older, document).Freed.Should().Equal(new PdfObjectId(7, 0), new PdfObjectId(9, 0), new PdfObjectId(10, 0));
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+    }
+
+    [Fact]
+    public void An_object_freed_again_that_an_earlier_update_freed_is_not_this_saves_change()
+    {
+        // DocMDP 3: revision 1 freed font 8; removing it again changes nothing the file does not already show.
+        var signed = SignedHistory.Signed(docMdp: "3");
+        using var document = PdfDocument.Open(SignedHistory.Update(signed, "10: << /Note true >>", freed: [8]));
+        document.RemoveObject(new PdfObjectId(8, 0));
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+    }
+
+    [Fact]
+    public void A_metadata_edit_after_an_allowed_fill_is_not_alone()
+    {
+        // DocMDP 2: revision 1 filled in field 6, which it allows; the caller's /Info edit comes beside that fill, as the
+        // classification of the file written sees it.
+        var signed = SignedHistory.Signed(docMdp: "2");
+        using var document = PdfDocument.Open(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Ada) ")}"));
+        SetProducer(document, "Edited");
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), Update)).Should().NotThrow();
+    }
+
+    [Fact]
+    public void The_metadata_an_update_writes_of_its_own_is_judged_with_its_edits()
+    {
+        // DocMDP 1 and PDF 2.0 output: the edit itself, an object nothing refers to, breaks nothing, but the update moves /Info's
+        // /Producer into an XMP packet the catalog is written again to name, a change of the metadata alone.
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        _ = document.AddObject(new PdfDictionary());
+        var update = Update with { Version = PdfOutputVersion.Pdf20 };
+
+        FluentActions.Invoking(() => document.Save(new MemoryStream(), update)).Should().Throw<PdfSignatureInvalidationException>()
+            .Which.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+
+        using var output = new MemoryStream();
+        _ = document.Save(output, update with { AllowInvalidatingSignatures = true });
+        using var written = PdfDocument.Open(output.ToArray());
+        written.ClassifyChanges(written.GetSignatures()[0]).Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "the guard judges what the classification of the file written judges");
+    }
+
+    [Fact]
+    public void A_reporter_cannot_edit_the_document_while_the_guard_judges_the_revision()
+    {
+        // The changes already made are classified first, and kept; the reporter is then called as the revision is judged, inside
+        // the save, which refuses an edit.
+        using var document = PdfDocument.Open(SignedHistory.Signed(docMdp: "1"));
+        _ = document.ClassifyChanges(document.GetSignatures()[0]);
+        document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+        Exception? refused = null;
+        var reporter = new CallbackProgress(stage =>
+        {
+            if (refused is null && stage == PdfProgressStage.Comparing)
+            {
+                refused = Record.Exception(() => document.SetObject(new PdfObjectId(7, 0), new PdfDictionary()));
+            }
+        });
+
+        _ = document.Save(new MemoryStream(), Insisting, reporter);
+
+        refused.Should().BeOfType<InvalidOperationException>();
     }
 
     private static void SetProducer(PdfDocument document, string producer)

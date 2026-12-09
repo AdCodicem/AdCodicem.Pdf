@@ -19,11 +19,13 @@ to do with the result, is in [Save a document](../guides/save-a-document.md).
 Each returns a `PdfSaveResult`. The progress and the token follow
 [the library's convention](../concepts/cancellation-and-progress.md): the token is checked before each object written and
 each megabyte of a stream's data past the first; the stages reported are `Rebuilding` when the save settles a damaged
-index first; for an incremental update with edits, first the write guard's: `Enumerating` while it reads the history and
-the signatures not yet kept — settling a damaged index there —, `Comparing` for each signature whose revision the edits
-change; then `Writing`, one unit an object, and within it `Copying` for each stream whose data runs past a megabyte, one
-unit a byte; an incremental update then reports the copy of the file as `Copying`, one unit a byte, checking the token
-before each megabyte. A canceled save throws `OperationCanceledException` and leaves the document as it was. A save reads
+index first; for an incremental update with edits, the write guard's `Enumerating` while it reads the history and the
+signatures not yet kept — settling a damaged index there —, and `Comparing` for the changes after each signature not yet
+classified;
+then `Writing`, one unit an object, and within it `Copying` for each stream whose data runs past a megabyte, one unit a
+byte; an incremental update then reports, for a signed document, the guard's judgment of the revision built —
+`Indexing`, `Enumerating` and `Comparing` as it reads the file with the revision and classifies each signature —, and the copy of the file as `Copying`,
+one unit a byte, checking the token before each megabyte. A canceled save throws `OperationCanceledException` and leaves the document as it was. A save reads
 the document as it writes it, and leaves it open and as it was. `Mode` chooses a full rewrite or an
 [incremental update](#what-an-incremental-update-writes).
 
@@ -114,10 +116,10 @@ built and equal by value.
   object the index holds, where the reader found it, and names no `/Prev`, so that the file written opens without the
   repair the input needed. A rebuilt index that places an object before the header is refused, `PdfWriteException`.
 - Nothing the file holds moves, so its signatures still cover the bytes they signed, and each then covers its own
-  revision, not the whole file. What the update appends is judged against each signature's permissions first, as
-  [`ClassifyChanges`](api/AdCodicem.Pdf.Documents.PdfDocument.md) classifies a later revision: a change a certification's
-  DocMDP permission or a field lock forbids refuses the update, `PdfSignatureInvalidationException`, unless
-  `AllowInvalidatingSignatures` is set. An empty change set is never refused.
+  revision, not the whole file. The revision the update builds is judged first, the
+  file it leaves classified as [`ClassifyChanges`](api/AdCodicem.Pdf.Documents.PdfDocument.md) classifies it: a permission
+  of a certification's DocMDP or of a field lock broken there, and not before the update, refuses it,
+  `PdfSignatureInvalidationException`, unless `AllowInvalidatingSignatures` is set. An empty change set is never refused.
 - An empty change set writes the file as it is, reporting a declared version ISO 32000 does not define, or
   none declared, `write.version-unknown`, whether `Version` is null or names the version it is read as. A version later than the one the file declares — asked by `Version`, or
   needed by what the change set holds — is raised through the catalog's `/Version`, the catalog written in the revision

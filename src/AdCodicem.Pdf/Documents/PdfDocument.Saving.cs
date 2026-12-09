@@ -58,7 +58,10 @@ public sealed partial class PdfDocument
     /// <param name="progress">
     /// Where the save reports how far it has gone, or null: for an incremental update with edits, the write guard's
     /// <see cref="PdfProgressStage.Enumerating"/> while it reads the history and the signatures not yet kept, and
-    /// <see cref="PdfProgressStage.Comparing"/> for each signature whose revision the edits change; <see cref="PdfProgressStage.Rebuilding"/>
+    /// <see cref="PdfProgressStage.Comparing"/> for the changes after each signature not yet classified; for a signed document,
+    /// once the revision is built, its
+    /// <see cref="PdfProgressStage.Indexing"/>, <see cref="PdfProgressStage.Enumerating"/> and <see cref="PdfProgressStage.Comparing"/>
+    /// as it judges the file with the revision; <see cref="PdfProgressStage.Rebuilding"/>
     /// when it rebuilds the index before it writes, then <see cref="PdfProgressStage.Writing"/>, one unit an object of the document — not the object
     /// streams and cross-reference stream the save adds, which <see cref="PdfSaveResult.ObjectsWritten"/> counts —, their
     /// number known once the last is written, and within it <see cref="PdfProgressStage.Copying"/> for each stream whose data runs past a megabyte,
@@ -69,7 +72,8 @@ public sealed partial class PdfDocument
     /// <param name="cancellationToken">
     /// Cancels the save, checked before each object written, each megabyte of a stream's data past the first, each
     /// megabyte of the file an incremental update copies, each megabyte of a rebuild's scan, and, for an incremental update
-    /// with edits, as the write guard reads the history and the signatures and compares each signed revision.
+    /// with edits of a signed document, as the write guard reads the history, the signatures and the file with the revision
+    /// built, and classifies each signature's changes.
     /// </param>
     /// <returns>What the save wrote, and what it reports.</returns>
     /// <exception cref="ArgumentException">
