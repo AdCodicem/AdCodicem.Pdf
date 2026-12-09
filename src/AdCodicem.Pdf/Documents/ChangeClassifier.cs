@@ -803,8 +803,27 @@ internal sealed class ChangeClassifier
         {
             // From the trailer and from every object of the signed revision a later one redefined that a structure still
             // reaches, as pyHanko finds orphans: an untouched object of the signed revision refers to no number it did not
-            // define, and a redefined one nothing reaches refers to nothing shown.
+            // define, and a redefined one nothing reaches refers to nothing shown. The newest catalog and each page's
+            // resources and contents, which the structure walk reached without giving them a role, are roots too, read one
+            // level down where they are written apart: a redefined font, form or resource dictionary they name, or the
+            // catalog's /Names or /Outlines, is then searched without walking the whole revision (#734).
             var roots = new List<PdfObject> { _newer.Trailer };
+
+            if (_newerRoles.Catalog is { } catalog)
+            {
+                roots.Add(catalog);
+            }
+
+            foreach (var root in _newerRoles.ContentRoots)
+            {
+                monitor.Check();
+                roots.Add(root);
+
+                if (root is PdfReference written)
+                {
+                    roots.Add(written.Resolve());
+                }
+            }
 
             foreach (var redefined in _redefined)
             {
