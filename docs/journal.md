@@ -12,12 +12,15 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - Found by the review of [#765] (round 3): the change walk entered each object once, crediting it to the first field that
   reached it, so an appearance stream a locked checkbox shared with an unlocked one met first could be rewritten as a fill
   of the unlocked one, `AllowedChanges`.
-- `ChangeRoles` now records, when another field's appearance reaches an object already entered as an appearance or a part
-  of one, that field too (`SharersOf`), and walks the object's parts for it, each object once a field. The pairs are
-  bounded by the objects and fields entered; past that, every appearance and part counts as shared (`SharesCut`), which
-  only makes a verdict stricter.
-- `ChangeClassifier.Judge` holds a change to such an object to the lock of any field sharing it, in either revision.
-- Tests: the shared stream and a form it draws, under a lock on either field or on neither, and the bound reached.
+- `ChangeRoles` now keeps, for every reference an appearance or a part of one is reached through, its container
+  (`ContainersOf`): the first reach and the later ones, as many as the references read. `ChangeClassifier.LockedParts`
+  walks those containers up from the changed objects to the fields their appearances serve, makes the names of those
+  fields alone, and walks back down from the locked ones, each object once each way; a change it reaches is the lock's.
+- Review round 1: the first design re-walked a shared part for each field and, past a bound, counted every appearance as
+  shared — six checkboxes sharing streams reached it, and any fill under any lock became forbidden; its re-walk was
+  quadratic on a hostile file. Both blockers went with the redesign, which also catches a part an annotation reaches first.
+- Tests: the shared stream and a form it draws, under a lock on either field or on neither; a part five fields share,
+  under a lock on one of them or on an unrelated field; a form a stamp reaches first.
 
 ## 2026-12-09 — M04: a field lock follows the field the signed revision named ([#759])
 

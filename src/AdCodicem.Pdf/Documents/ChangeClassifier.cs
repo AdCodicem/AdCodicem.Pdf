@@ -212,9 +212,10 @@ internal sealed class ChangeClassifier
             found.Add((id, PdfObjectChangeKind.Freed, classifier.ClassOfFreed(id.Number, ref monitor)));
         }
 
-        monitor.End(total);
         found.Sort(static (a, b) => a.Id.Number.CompareTo(b.Id.Number));
-        return classifier.Judge(signature, found, restrictions);
+        var judged = classifier.Judge(signature, found, restrictions, ref monitor);
+        monitor.End(total);
+        return judged;
     }
 
     private static PdfSignatureChanges NotAnalyzed(PdfSignatureInfo signature, PdfNotAnalyzedReason reason) =>
@@ -238,7 +239,8 @@ internal sealed class ChangeClassifier
     /// change made after the signature, every revision after it judged together — Acrobat touches <c>/Info</c> and the XMP with every save —, and breaks DocMDP alone.
     /// </summary>
     private PdfSignatureChanges Judge(
-        PdfSignatureInfo signature, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> found, ChangeRestrictions restrictions)
+        PdfSignatureInfo signature, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> found, ChangeRestrictions restrictions,
+        ref OperationMonitor monitor)
     {
         var accompanied = false;
         var changed = false;
@@ -256,6 +258,8 @@ internal sealed class ChangeClassifier
         var olderNames = new Dictionary<int, (string? Name, bool Locked)>(SeededComparer.Instance);
         var bound = _newer.Reader.Guard.Bound(PdfLimit.Object);
         var removed = restrictions.HasLocks ? RemovedLocked(restrictions, olderNames, bound) : default;
+        var olderParts = restrictions.HasLocks ? LockedParts(_olderRoles, found, olderNames, restrictions, bound, ref monitor) : null;
+        var newerParts = restrictions.HasLocks ? LockedParts(_newerRoles, found, names, restrictions, bound, ref monitor) : null;
 
         for (var i = 0; i < changes.Length; i++)
         {
@@ -282,9 +286,7 @@ internal sealed class ChangeClassifier
                     locked = true;
                 }
 
-                locked |= removed.Holds(role, id.Number)
-                    || SharedWithLocked(_olderRoles, id.Number, olderNames, restrictions, bound)
-                    || SharedWithLocked(_newerRoles, id.Number, names, restrictions, bound);
+                locked |= removed.Holds(role, id.Number) || olderParts!.Contains(id.Number) || newerParts!.Contains(id.Number);
             }
 
             var broken = BrokenPermission(classified.Class, locked, restrictions, accompanied);
@@ -317,27 +319,84 @@ internal sealed class ChangeClassifier
     }
 
     /// <summary>
-    /// Tells whether the object <paramref name="number"/> is an appearance, or a part of one, that a locked field of
-    /// <paramref name="roles"/> shares with the field the walk gave it first (#767): a change to it changes the locked field's
-    /// appearance too. Past what the walk records of shared appearances, any appearance or part of one is taken as shared.
+    /// The objects among <paramref name="changed"/> that the appearance of a locked field of <paramref name="roles"/> reaches
+    /// (#767): the fields whose appearances reach them are found from the changes up, through every container the walk kept
+    /// (<see cref="ChangeRoles.ContainersOf"/>); their names are made, those a lock names kept; and what they reach is marked
+    /// from them down, through the same containers. Each object is visited once up and once down, so that a part a thousand
+    /// fields share costs its containers once.
     /// </summary>
-    private static bool SharedWithLocked(
-        ChangeRoles roles, int number, Dictionary<int, (string? Name, bool Locked)> names, ChangeRestrictions restrictions, int bound)
+    private static HashSet<int> LockedParts(
+        ChangeRoles roles, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> changed,
+        Dictionary<int, (string? Name, bool Locked)> names, ChangeRestrictions restrictions, int bound, ref OperationMonitor monitor)
     {
-        if (roles.SharesCut && roles.RoleOf(number) is { Field: >= 0, Kind: ChangeRoleKind.Appearance or ChangeRoleKind.FieldPart })
-        {
-            return true;
-        }
+        var visited = new HashSet<int>(SeededComparer.Instance);
+        var below = new Dictionary<int, List<int>>(SeededComparer.Instance);
+        var pending = new Stack<int>();
+        var fields = new List<int>();
 
-        foreach (var field in roles.SharersOf(number))
+        foreach (var (id, _, _) in changed)
         {
-            if (NameOf(roles, field, names, restrictions, bound).Locked)
+            if (roles.ContainersOf(id.Number).Count > 0 && visited.Add(id.Number))
             {
-                return true;
+                pending.Push(id.Number);
             }
         }
 
-        return false;
+        while (pending.TryPop(out var number))
+        {
+            monitor.Check();
+
+            if (roles.RoleOf(number) is { Kind: ChangeRoleKind.Field, Field: >= 0 })
+            {
+                fields.Add(number);
+            }
+
+            foreach (var container in roles.ContainersOf(number))
+            {
+                if (!below.TryGetValue(container, out var parts))
+                {
+                    parts = [];
+                    below.Add(container, parts);
+                }
+
+                parts.Add(number);
+
+                if (visited.Add(container))
+                {
+                    pending.Push(container);
+                }
+            }
+        }
+
+        var marked = new HashSet<int>(SeededComparer.Instance);
+
+        foreach (var number in fields)
+        {
+            if (NameOf(roles, roles.RoleOf(number).Field, names, restrictions, bound).Locked && marked.Add(number))
+            {
+                pending.Push(number);
+            }
+        }
+
+        while (pending.TryPop(out var number))
+        {
+            monitor.Check();
+
+            if (!below.TryGetValue(number, out var parts))
+            {
+                continue;
+            }
+
+            foreach (var part in parts)
+            {
+                if (marked.Add(part))
+                {
+                    pending.Push(part);
+                }
+            }
+        }
+
+        return marked;
     }
 
     /// <summary>

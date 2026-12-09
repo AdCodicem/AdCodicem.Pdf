@@ -1275,18 +1275,20 @@ public sealed class ChangeClassificationTests
         changes.Changes.Any(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(forbidden, Describe(changes));
     }
 
-    [Fact]
-    public void Appearances_shared_past_what_the_walk_records_count_as_shared_with_every_field()
+    [Theory]
+    [InlineData("(Name)", false)]
+    [InlineData("(Box33)", true)]
+    public void A_part_many_fields_share_is_the_lock_of_a_locked_one_alone(string locked, bool forbidden)
     {
-        // Five checkboxes share one appearance drawing six forms: the pairs of a field and a shared object outgrow the objects
-        // and fields entered, and a change to one of those forms counts as a locked field's whichever field the lock names.
+        // Five checkboxes share one appearance drawing six forms; a lock on the text field Name reaches none of them, a lock
+        // on Box33 reaches all: rewriting a form is the lock's only where a locked field's appearance draws it (#767).
         var forms = string.Concat(Enumerable.Range(20, 6).Select(number => $"/X{number} {number} 0 R "));
         var objects = new StringBuilder();
         objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R 31 0 R 32 0 R 33 0 R 34 0 R]")}\n");
 
         for (var field = 30; field < 35; field++)
         {
-            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{field}: {Checkbox($"Box{field}", 10 + field)}\n").Replace("12 0 R", "19 0 R");
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{field}: {Checkbox($"Box{field}", 10 + field).Replace("12 0 R", "19 0 R", StringComparison.Ordinal)}\n");
         }
 
         objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"19: {SignedHistory.Stream("q Q", $"/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << {forms}>> >>")}\n");
@@ -1296,11 +1298,34 @@ public sealed class ChangeClassificationTests
             objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{form}: {SignedHistory.Stream("q Q", "/Type /XObject /Subtype /Form /BBox [0 0 10 10]")}\n");
         }
 
-        var signed = SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]", extraObjects: objects.ToString());
+        var signed = SignedHistory.Signed(fieldLock: $"/Action /Include /Fields [{locked}]", extraObjects: objects.ToString());
 
         var changes = Classify(SignedHistory.Update(signed, $"25: {SignedHistory.Stream("0 0 1 rg", "/Type /XObject /Subtype /Form /BBox [0 0 10 10]")}"));
 
-        changes.Changes.Should().Contain(change => change.Id.Number == 25 && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+        changes.Changes.Any(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(forbidden, Describe(changes));
+    }
+
+    [Fact]
+    public void An_appearance_an_annotation_reaches_first_is_still_the_lock_of_the_field_that_shares_it()
+    {
+        // A stamp on the page and the locked checkbox A each draw form 13 from their own appearance: the stamp's parts, pushed
+        // after the form's, are walked first, and 13 is entered as the stamp's; a change to it is still A's lock's (#767).
+        const string Form = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(A)]",
+            page: SignedHistory.Page("[4 0 R 6 0 R 10 0 R 14 0 R]"),
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 10 0 R]")}
+                10: {Checkbox("A", 70)}
+                12: {SignedHistory.Stream("q /X Do Q", Form + " /Resources << /XObject << /X 13 0 R >> >>")}
+                13: {SignedHistory.Stream("0 0 10 10 re f", Form)}
+                14: << /Type /Annot /Subtype /Stamp /Rect [100 100 110 110] /P 3 0 R /AP << /N 15 0 R >> >>
+                15: {SignedHistory.Stream("q /X Do Q", Form + " /Resources << /XObject << /X 13 0 R >> >>")}
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"13: {SignedHistory.Stream("0 0 1 rg 0 0 10 10 re f", Form)}"));
+
+        changes.Changes.Should().Contain(change => change.Id.Number == 13 && change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
     }
 
     /// <summary>A checkbox named <paramref name="name"/> at height <paramref name="y"/>, its <c>/Yes</c> appearance stream 12.</summary>
