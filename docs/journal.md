@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-08 — M04 slices 1 and 2: the revision history
+
+- **Slice 1** ([#695]): the chain already recorded each section's place, kind and trailer; opening now keeps where a
+  cross-reference stream's data ends (`XRefSectionRecord.DataEnd`) and the trailer keywords a rebuild's scan met.
+  M01's laziness test is unchanged.
+- **Slice 2** ([#696]): `PdfDocument.GetRevisions(progress, token)` → `PdfRevisionHistory` (`Revisions`, `IsReliable`,
+  `TrailingBytes`), `PdfRevision` (`Index`, `End`, `StartXRef`, `Sections`, `Trailer`), `PdfXRefSection` and
+  `PdfXRefSectionKind` — the shape the maintainer decided on 2026-12-08 —, under ADR 61, cached once a call completes,
+  reported under the new `PdfProgressStage.Enumerating` (also the maintainer's decision, shared with slice 5).
+  - A section written past the newer one whose `/Prev` names it is that one's save: a linearized pair is one revision.
+    pyHanko counts the first-page section apart: 59 committed files differ by exactly one, recorded by [#694].
+  - An end is found in a window after the last-written section, the trailer read again with the lexer; where no
+    marker follows but the next save's `xref` or object header does (Word's table then empty table,
+    `handwritten-dual-startxref`), the revision ends there.
+  - A rebuilt history is reconstructed from the scan's trailers, the newest `MaxXRefSectionCount`, unreliable.
+- **Review**: three rounds. Round 1 (four lenses) kept 2 blockers — a rebuilt history allocating for every trailer the
+  scan met, and a chain other guards ended still called reliable —, 1 major — a rebuilt table's offset, now documented
+  as its trailer keyword's —, and minors and nits, all fixed; round 2 a minor; round 3 reviewed the end taking in the
+  white space after `%%EOF`, which the signatures session asked for (`MarkerEnd` kept internally for coverage).
+- **Mutation**: 123 mutants, 59 killed by the tests, 41 survivors killed by new tests, 18 equivalent; it found a trailer
+  whose `<<` the window parts and a cut `obj` keyword, both fixed. [#718] (a trailer past 2 GB) filed under M23.
+- **Corpus**: `CorpusRevisionTests` holds the 158 local documents to pyHanko's count, the linearized 59 to the recorded
+  disagreement.
+
 ## 2026-12-08 — The remote verdicts from GitHub's runners, and schema tests that prove their rule ([#708], [#710])
 
 - **[#708]**: `Remote corpus` gains a `workflow_dispatch` input, *record-referee-verdicts*, and a job of its own that
@@ -3819,4 +3843,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
 [#708]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/708
 [#710]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/710
+[#718]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/718
 [#720]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/720

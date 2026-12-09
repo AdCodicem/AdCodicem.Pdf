@@ -352,7 +352,9 @@
               "write.metadata-moved-to-xmp",
               "write.metadata-conflict",
               "write.metadata-not-moved",
-              "write.metadata-synchronized"
+              "write.metadata-synchronized",
+              "revision.end-not-found",
+              "revision.trailing-bytes"
             ]
           },
           "uniqueItems": true

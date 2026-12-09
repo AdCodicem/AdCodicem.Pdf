@@ -165,6 +165,15 @@ Codes are stable: they are part of the public contract, because callers filter o
 The thirteen `limit.*` codes report the reader's own limits, not faults of the file; each message names the property of
 `PdfReaderLimits` that lifts it. They are listed with their defaults in [Reader limits](reader-limits.md).
 
+### Codes the revision history reports
+
+`PdfDocument.GetRevisions` reports in the document's diagnostics, once, by the call that completes.
+
+| Code | Raised when |
+|---|---|
+| `revision.end-not-found` | No `%%EOF` follows a revision's last-written cross-reference section closely enough, nor another save's first bytes: the revision's `End` is null, and what rests on it is undecidable. Warning ([`RevisionEndNotFound`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionEndNotFound)) |
+| `revision.trailing-bytes` | Bytes lie past the newest revision's end — junk after the last `%%EOF`, an update the chain does not reach —; the message counts them. Information ([`RevisionTrailingBytes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCodes.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCodes_RevisionTrailingBytes)) |
+
 ### Codes a save reports
 
 A save reports in its own diagnostics, `PdfSaveResult.Diagnostics`, never in the document's: what it changed of the

@@ -8532,7 +8532,7 @@ public class HostileInputTests
         // A thousand tables name through /XRefStm, all at one offset, one cross-reference stream of 100,000 rows, 700 KB. It is
         // read once, where the newest names it, and each older table's naming is recorded as naming it again, nothing read for
         // it (#156): the chain reads not a byte more than when the newest alone names it, the older tables giving its offset
-        // under a key that names nothing, and allocates beside it the records of the namings, 256 bytes each as measured. Read
+        // under a key that names nothing, and allocates beside it the records of the namings, 264 bytes each as measured, where the stream's data ends among them (M04). Read
         // again for each table, the stream would cost 700 MB of reads.
         const int Tables = 1000;
         var every = HybridFiles.TablesNamingOneStream(Tables, rows: 100_000, every: true);
@@ -8549,7 +8549,7 @@ public class HostileInputTests
             .And.OnlyContain(section => ReferenceEquals(section.ReadAs, sections[1]) && section.NamesNoStream == null);
         everyRead.Should().Be(newestRead, "a naming again reads nothing");
         (everyAllocated - newestAllocated).Should().BeLessThan(
-            (Tables - 1) * 272L,
+            (Tables - 1) * 280L,
             "a naming again allocates its record, nothing it reads ({0:N0} bytes against {1:N0})",
             everyAllocated,
             newestAllocated);

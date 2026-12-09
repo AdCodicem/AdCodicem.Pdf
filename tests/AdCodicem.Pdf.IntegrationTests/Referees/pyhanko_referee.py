@@ -6,6 +6,7 @@ of the file a signature's /ByteRange covers — its entire revision, the entire 
 it can vouch for —, which is what an incremental update must leave as it was.
 
     coverage PATH      each embedded signature, in the file's order: its field, its byte range, its coverage
+    revisions PATH     how many revisions pyHanko's cross-reference reader counts (XRefCache.total_revisions)
 """
 
 import json
@@ -29,10 +30,18 @@ def coverage(path):
         return {"signatures": signatures}
 
 
+def revisions(path):
+    with open(path, "rb") as stream:
+        reader = PdfFileReader(stream, strict=False)
+        return {"revisions": reader.xrefs.total_revisions}
+
+
 def main(arguments):
     command = arguments[0]
     if command == "coverage":
         answer = coverage(arguments[1])
+    elif command == "revisions":
+        answer = revisions(arguments[1])
     else:
         raise SystemExit(f"unknown command {command}")
     json.dump(answer, sys.stdout)

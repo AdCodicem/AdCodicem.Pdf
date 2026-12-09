@@ -549,6 +549,21 @@ Known gaps:
 - [#146] A Flate reading allocates its output before the zlib header says it can go on.
 - [#142], [#143], [#145] Damaged Flate data is repaired and checked less than it could be.
 
+### Revisions
+
+How a history is grouped and where a revision ends is in the XML documentation of `RevisionHistoryReader`,
+`PdfDocument.GetRevisions` and the two `revision.*` codes (`docs/website/docs/reference/diagnostics.md`). The history is
+read from the sections the chain recorded at opening; nothing new is parsed from the file but a trailer read again and
+a revision's tail.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A history that reads the whole file, or searches it for keywords | Each read is a window the chain's records place: `RevisionHistoryReader.TailWindow` (1,024 bytes) past a revision's last-written section, and, for a classic table, its trailer read again in windows doubling from 4 KB up to `MaxTrailerLength`, the keyword and 64 bytes of white space after it, never past `Array.MaxLength`. Nothing is searched for elsewhere | `RevisionHistoryTests` | No |
+| A `%%EOF` inside a trailer's strings, a cross-reference stream's data or a comment taken for a revision's end | The trailer is lexed, its strings skipped as tokens; a stream's tail starts past its data, where the chain read it (`XRefSectionRecord.DataEnd`); a comment counts only where it starts with the marker; before the marker only white space, comments, `endstream`, `endobj`, `startxref`, integers and at most 16 tokens may stand, anything else leaving the end unknown (`revision.end-not-found`) — but the `xref` keyword or an object header, another save's first bytes, which end the revision where they start | `RevisionHistoryTests` | No |
+| Revisions without number | One for each section the chain recorded, which `MaxXRefSectionCount` bounds; a history reconstructed from a rebuild's scan builds the newest `MaxXRefSectionCount` trailers alone, taken from the end of the file, unreliable whatever their number | `RevisionHistoryTests` | No |
+| A `/Prev` written past the section that names it, to hide a revision boundary | Only a section written past the newer one whose `/Prev` names it joins that one's revision, as a linearized file's main section does; it can merge two revisions, never split one or invent an end, and the end of the merged revision is still past its last-written section. What rests on boundaries is judged on what the file wrote (M04 slices 5 to 7) | `RevisionHistoryTests` | No |
+| A history taken for the file's own when the chain could not be followed | A loop, a missing section, a chain past `MaxXRefSectionCount` or an index rebuilt at opening marks it `IsReliable = false`; a missing section is listed as missing, never merged into the next | `RevisionHistoryTests` | No |
+
 ## The validator
 
 `PdfValidator.Validate` reads a document the caller opened, under its `PdfReaderOptions`, through the reader, its guards
@@ -938,7 +953,7 @@ before it writes code.
 | Surface | Opens in | Decided by | What the specifications decide, and what they leave open |
 |---|---|---|---|
 | XMP packets: M14's model | [M14] | ADR 34 | M03's parser and its settings (*Rewriting a document*: no document type, no resolver, iterative, the stream's guard) are the ones the model adopts; a save's PDF/A claim is scanned as bytes (M03 slice 4). |
-| Revisions and signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Byte ranges checked against the file before use, none sizing an allocation; a revision opened on a slice that ends at its end; iterative walks. |
+| Signature coverage: `/ByteRange`, `/Contents`; opening a revision | [M04] | ADR 18 | Byte ranges checked against the file before use, none sizing an allocation; a revision opened on a slice that ends at its end; iterative walks. The revision history is written (*Revisions*). |
 | Repair | [M05] | ADR 22 | Hostile documents end in a report or a typed exception within time and allocation budgets. No bounds table yet. |
 | Copying objects between documents, catalog structures, embedded files, portfolios | [M06], [M07] | ADR 17, 37 | Copies never follow `/Parent`, `/P` or outline links, with an explicit stack; attachments streamed under the source's guards. Open: how a file name from the PDF becomes an output path in the tool's `attachments … extract`, and the depth bound on nested portfolios, whose value is not given. |
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Container parsers in the core, bounded and fuzzed. Open: `PdfImagePageOptions` carries no limits record for a file read outside any document. |

@@ -392,6 +392,13 @@ internal sealed class XRefSectionRecord
     public long NumberEnd { get; set; } = -1;
 
     /// <summary>
+    /// Gets where a cross-reference stream's data ends, in the file, as its reading took it — before the <c>endstream</c>
+    /// keyword —; -1 for a classic table, and for a section whose data was not read. The revision history looks for the
+    /// <c>%%EOF</c> that ends the section's revision past it, never inside the data (M04).
+    /// </summary>
+    public long DataEnd { get; set; } = -1;
+
+    /// <summary>
     /// Gets a value indicating whether an older section's <c>/Prev</c> reached this hybrid file's stream, which the chain had
     /// read only through the <c>/XRefStm</c> of the newer table that names it, and read it again as that section's previous
     /// one, or judged it so past a guard that kept it from being read (#330). That <c>/XRefStm</c> names an older revision's
@@ -474,5 +481,6 @@ internal sealed class XRefSectionRecord
         HighestNumber = attempt.HighestNumber;
         Padding = attempt.Padding;
         NumberEnd = attempt.NumberEnd;
+        DataEnd = attempt.DataEnd;
     }
 }
