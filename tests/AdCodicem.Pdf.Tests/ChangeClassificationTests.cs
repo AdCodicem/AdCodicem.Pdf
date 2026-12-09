@@ -1212,6 +1212,8 @@ public sealed class ChangeClassificationTests
     [InlineData("/Action /Include /Fields [(Client.Name.First)]", "Client", true)]
     [InlineData("/Action /Exclude /Fields [(Client.Name)]", "Client", true)]
     [InlineData("/Action /Exclude /Fields [(Client)]", "Client.Address", false)]
+    [InlineData("/Action /Include /Fields [(Client-A.X) (Client.Name.First) (Client!)]", "Client", true)]
+    [InlineData("/Action /Include /Fields [(Client-A.X) (Client!.Y)]", "Client", false)]
     public void A_field_is_locked_by_a_name_it_starts_up_to_a_period_alone(string fieldLock, string filled, bool locked)
     {
         // Fields Client, Client.Name and Client.Address: the fill of one is the lock's where a lock names it, a field above

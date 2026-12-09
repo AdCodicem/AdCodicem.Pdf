@@ -268,9 +268,10 @@ internal sealed class ChangeClassifier
                 (name, locked) = NameOf(_newerRoles, classified.Field, names, restrictions, bound);
             }
 
-            // A lock names fields as the signed revision named them: a field it held under a locked name — or a part of one, its
-            // /Kids, its appearances — stays locked once a later revision renames it, moves it or frees it, and the change
-            // that takes a locked field out of the form is the lock's (#759).
+            // A lock names fields as the signed revision named them: a field it held under a locked name — or a part the walk
+            // gave it, its /Kids, its appearances — stays locked once a later revision renames it, moves it or frees it, and
+            // the change that takes a locked field out of the form is the lock's (#759). A part two fields share is given to
+            // the first the walk met (#767).
             if (restrictions.HasLocks)
             {
                 var role = _olderRoles.RoleOf(id.Number);

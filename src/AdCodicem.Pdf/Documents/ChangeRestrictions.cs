@@ -68,7 +68,9 @@ internal sealed class ChangeRestrictions
     /// <remarks>
     /// A lock names fully qualified fields; it locks the field it names and the fields below it, and a field above one it
     /// locks, whose name, value or place the fields below it take: renaming, moving or removing it changes theirs (#759). A
-    /// field without a name is locked by <c>/All</c> and by <c>/Exclude</c> alone.
+    /// field without a name is locked by <c>/All</c> and by <c>/Exclude</c> alone. A period is read as the separator of
+    /// partial names wherever it is, as the lock's names give no other: a <c>/T</c> holding one, which ISO 32000-2 does not
+    /// allow, reads as a field below another.
     /// </remarks>
     public bool Locks(string? name)
     {
