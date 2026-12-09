@@ -21,6 +21,46 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   and the catalog, and is now refused under P=1.
 - `M04.md`'s catalog sentence, `concepts/writing.md`, `ClassifyChanges` and the diagnostic's documentation, and the
   threat model's classification and guard tables say so.
+- Review (ADR 54): two rounds, no blocker or major; round 1 filed [#768], the name made for the lock check. Mutation
+  (ADR 53): 18 mutants, 17 killed — four by three tests added for them —, 1 equivalent (the catalog's class check
+  before `VersionOnly`, which only a change of no key, `Unchanged`, could reach).
+
+## 2026-12-09 — M04: a field lock follows the field the signed revision named ([#759])
+
+- Found by M04's review (R-04 major, R-06 minor). A lock was checked against a changed field's name in the newest
+  revision: renaming a locked field, moving it under another, or taking it out of `/Fields` passed as `AllowedChanges`,
+  reproduced on `pyhanko-contract-locked-field-changed.pdf`.
+- `ChangeClassifier.Judge` now also names a changed field as the signed revision named it, and a locked field the newest
+  form no longer holds makes the change that took it out — the field above it, its `/Kids`, or the catalog, the form and
+  its `/Fields` — the lock's. Older names are made once a field, under the same `MaxObjectLength` bound as the newest.
+- `ChangeRestrictions.For` skips a placeholder: a signature never made declares no level and no lock in force (ISO
+  32000-2, Table 233). A malformed or partial signature was made, and stays in force.
+- A field above a locked one is locked too: renaming, moving or removing `Client` changes `Client.Name` (review round 1,
+  major); a change of a locked field's parts — its `/Kids`, its appearances — is judged by its older name as well.
+- Tests: the rename, the fill under a new name, the move, the removal with and without freeing, the same of a parent, a
+  widget taken out of a locked field's `/Kids`, a lock naming another field, the placeholder; the corpus fixture's rename
+  and removal refused by the save guard.
+- Review (ADR 54): three rounds. Round 2's blocker, the fields above a lock's names made as prefixes, quadratic in a long
+  name, is fixed by an ordinal binary search over the lock's names. Round 3 found an appearance two fields share given to
+  the first alone, which predates this work: [#767]. Mutation (ADR 53): 104 mutants, 96 killed, 8 equivalent.
+
+## 2026-12-09 — M04: the acceptance proofs behind the ticked boxes ([#761])
+
+- The review of M04 found the copy and diff checks leaving out the 17 committed documents with a recorded password, and
+  skipping in silence. `RevisionCopies` now takes every committed document but
+  `pdfmaker9-word-distiller-aes128-unknown-open-password`; pikepdf and qpdf open an encrypted copy with the manifest's
+  password. `RevisionCopyRefereeTests`, `RevisionCopyQpdfTests` and `RevisionDiffRefereeTests` are one test each over
+  the corpus: what they leave out is written to the test's output with its reason, and each asserts a floor of what it
+  judged — 248 copies, 249, 60 pairs — and the diff test every pair of acceptance row 2's documents a referee reads.
+- `PdfsigRefereeTests.Signed_ranges_are_the_ones_pdfsig_reads` runs on the 14 `documents/signed/` fixtures too: all agree.
+- pyHanko's `signed_revision` and `evaluate_signature_coverage()` are run live (`pyhanko_referee.py signatures`) and held to
+  the manifest on the 22 signed committed documents; `WriteGuardRefereeTests` holds pyHanko's `LTA_UPDATES` on the
+  insisted `/Info` edit, the disagreement M04 records.
+- Unit shapes: a gap over the `/Contents` and the next object is malformed; 10,000 contiguous pairs whose only gap is the
+  `/Contents` are whole-file, the bytes read bounded; lower-case `/Contents` before the range and a field packed in an
+  object stream give no signature finding. White space inside `/Contents` stays malformed, as M04's coverage section says.
+- The sandbox ran the referee containers itself: `dockerd` starts here, the containers reaching the network through the
+  session's proxy with a local change to their start that is not committed.
 
 ## 2026-12-09 — M04's adversarial review ([#706])
 
@@ -4264,3 +4304,5 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#761]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/761
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
+[#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
+[#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768

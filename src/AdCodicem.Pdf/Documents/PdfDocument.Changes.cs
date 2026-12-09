@@ -39,7 +39,9 @@ public sealed partial class PdfDocument
     /// revisions after it judged together, and breaks DocMDP alone: a catalog's <c>/Version</c> or <c>/Extensions</c> raised
     /// does not count as that other change, and beside a forbidden change, the forbidden change is the one that breaks the
     /// permission.
-    /// A lock forbids filling in, or otherwise changing, the fields it names. A signature without a certification before it,
+    /// A lock forbids filling in, or otherwise changing, the fields it names, named as the signed revision names them: renaming
+    /// a locked field or a field above it, moving either under another, or taking either out of the form, breaks the lock
+    /// too. A placeholder, a signature never made, declares nothing in force. A signature without a certification before it,
     /// nor a lock, allows every change, and each <see cref="PdfChangeClass.Other"/> is still listed: content a viewer shows
     /// and no signature covers, the shape of an incremental saving attack.
     /// </para>

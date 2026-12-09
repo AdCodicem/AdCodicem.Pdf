@@ -66,6 +66,22 @@ internal static class SignedDocuments
     }
 
     /// <summary>
+    /// Every signed committed document pdfsig reads the signatures of: the ones above, and the fixtures crafted from a signed
+    /// twin of our contract under <c>documents/signed/</c>.
+    /// </summary>
+    public static TheoryData<string> Committed()
+    {
+        var data = Files();
+
+        foreach (var file in Corpus.PathsWhere(document => document.File.StartsWith("documents/signed/", StringComparison.Ordinal)))
+        {
+            data.Add(file);
+        }
+
+        return data;
+    }
+
+    /// <summary>
     /// The signed documents an update is put to the referees with, each held to what they said of its own original rather
     /// than to a pinned answer: the committed ones above and, on the nightly job, the remote ones — the United States Code,
     /// EU DSS's seals and its 25 signatures, the Word 2019 DIIA files — fetched for the run (<see cref="Corpus.RemoteSigned"/>).

@@ -283,11 +283,14 @@ public sealed class ChangeClassificationTests
             new { Class = PdfChangeClass.Metadata, BrokenPermission = (PdfSignaturePermissionKind?)null });
     }
 
-    [Fact]
-    public void A_version_raised_in_the_catalog_does_not_accompany_a_metadata_change()
+    [Theory]
+    [InlineData("/Version /2.0")]
+    [InlineData("/Extensions << /ESIC << /BaseVersion /1.7 /ExtensionLevel 1 >> >>")]
+    [InlineData("/Version /2.0 /Extensions << /ESIC << /BaseVersion /1.7 /ExtensionLevel 1 >> >>")]
+    public void A_version_raised_in_the_catalog_does_not_accompany_a_metadata_change(string raised)
     {
         var bytes = SignedHistory.Update(SignedHistory.Signed("2"), $"""
-            1: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> /Version /2.0")}
+            1: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> " + raised)}
             9: << /Producer (Edited) >>
             """);
 
@@ -295,6 +298,36 @@ public sealed class ChangeClassificationTests
 
         changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
         ClassOf(changes, 1).Should().Be(PdfChangeClass.SecurityStore);
+        changes.Changes.Single(change => change.Id.Number == 9).BrokenPermission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+    }
+
+    [Fact]
+    public void A_security_store_written_in_the_catalog_beside_a_version_accompanies_a_metadata_change()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("1"), $"""
+            1: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> /Version /2.0 /DSS << /Certs [] >>")}
+            9: << /Producer (Edited) >>
+            """);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
+        ClassOf(changes, 1).Should().Be(PdfChangeClass.SecurityStore);
+        ClassOf(changes, 9).Should().Be(PdfChangeClass.Metadata);
+    }
+
+    [Fact]
+    public void A_catalog_written_again_unchanged_does_not_accompany_a_metadata_change()
+    {
+        var bytes = SignedHistory.Update(SignedHistory.Signed("2"), $"""
+            1: {SignedHistory.Catalog(entries: "/Perms << /DocMDP 5 0 R >> ")}
+            9: << /Producer (Edited) >>
+            """);
+
+        var changes = Classify(bytes);
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        ClassOf(changes, 1).Should().Be(PdfChangeClass.Unchanged);
         changes.Changes.Single(change => change.Id.Number == 9).BrokenPermission.Should().Be(PdfSignaturePermissionKind.DocMdp);
     }
 
@@ -1162,6 +1195,336 @@ public sealed class ChangeClassificationTests
         var changes = Classify(bytes);
 
         changes.Changes.Single(change => change.Id.Number == 10).Should().BeEquivalentTo(new { Kind = PdfObjectChangeKind.Freed, Class = PdfChangeClass.Other }, Describe(changes));
+    }
+
+    [Theory]
+    [InlineData("renamed and filled")]
+    [InlineData("renamed")]
+    [InlineData("moved under a new parent")]
+    [InlineData("removed from the form")]
+    [InlineData("removed and freed")]
+    public void A_field_the_signed_revision_locked_by_name_stays_locked_however_a_later_revision_renames_or_removes_it(string edit)
+    {
+        // The lock names Name as the signed revision named it: a change that takes field 6 out of that name is the lock's (#759).
+        var signed = SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]");
+        var (objects, freed) = edit switch
+        {
+            "renamed and filled" => ($"6: {SignedHistory.TextField("/V (Ada)").Replace("(Name)", "(Other)", StringComparison.Ordinal)}", (int[]?)null),
+            "renamed" => ($"6: {SignedHistory.TextField().Replace("(Name)", "(Other)", StringComparison.Ordinal)}", null),
+            "moved under a new parent" => ($"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 10 0 R]")}
+                6: {SignedHistory.TextField("/Parent 10 0 R")}
+                10: << /T (Group) /Kids [6 0 R] >>
+                """, null),
+            "removed from the form" => ($"1: {SignedHistory.Catalog(fields: "[4 0 R]")}", null),
+            _ => ($"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R]")}
+                3: {SignedHistory.Page("[4 0 R]")}
+                """, new[] { 6 }),
+        };
+
+        var changes = Classify(SignedHistory.Update(signed, objects, freed));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Theory]
+    [InlineData("parent renamed")]
+    [InlineData("parent moved under a new field")]
+    [InlineData("parent removed from the form")]
+    [InlineData("widget taken out of the locked field's kids")]
+    public void A_change_above_or_inside_a_locked_field_is_the_locks(string edit)
+    {
+        // Client.Name is locked; field 10, Client, holds it, and the update changes Client or the list of Name's widgets.
+        // Renaming, moving or removing Client renames, moves or removes Client.Name (#759).
+        var widgets = edit.StartsWith("widget", StringComparison.Ordinal);
+        var signed = SignedHistory.Signed(
+            fieldLock: widgets ? "/Action /Include /Fields [(Client)]" : "/Action /Include /Fields [(Client.Name)]",
+            extraObjects: widgets
+                ? $"""
+                    1: {SignedHistory.Catalog(fields: "[4 0 R 10 0 R]")}
+                    6: << /Type /Annot /Subtype /Widget /Rect [10 10 200 30] /P 3 0 R /Parent 10 0 R >>
+                    10: << /FT /Tx /T (Client) /Kids 12 0 R >>
+                    12: [6 0 R 13 0 R]
+                    13: << /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /Parent 10 0 R >>
+                    """
+                : $"""
+                    1: {SignedHistory.Catalog(fields: "[4 0 R 10 0 R]")}
+                    6: {SignedHistory.TextField("/Parent 10 0 R")}
+                    10: << /T (Client) /Kids [6 0 R] >>
+                    """);
+        var objects = edit switch
+        {
+            "parent renamed" => "10: << /T (Client2) /Kids [6 0 R] >>",
+            "parent moved under a new field" => $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 11 0 R]")}
+                10: << /T (Client) /Kids [6 0 R] /Parent 11 0 R >>
+                11: << /T (Group) /Kids [10 0 R] >>
+                """,
+            "parent removed from the form" => $"1: {SignedHistory.Catalog(fields: "[4 0 R]")}",
+            _ => "12: [6 0 R]",
+        };
+
+        var changes = Classify(SignedHistory.Update(signed, objects));
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, Describe(changes));
+        changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Theory]
+    [InlineData("/Action /Include /Fields [(Client.Name)]", "Client.Address", false)]
+    [InlineData("/Action /Include /Fields [(ClientX.Name)]", "Client", false)]
+    [InlineData("/Action /Include /Fields [(Client.Name.First)]", "Client", true)]
+    [InlineData("/Action /Exclude /Fields [(Client.Name)]", "Client", true)]
+    [InlineData("/Action /Exclude /Fields [(Client)]", "Client.Address", false)]
+    [InlineData("/Action /Include /Fields [(Client-A.X) (Client.Name.First) (Client!)]", "Client", true)]
+    [InlineData("/Action /Include /Fields [(Client-A.X) (Client!.Y)]", "Client", false)]
+    public void A_field_is_locked_by_a_name_it_starts_up_to_a_period_alone(string fieldLock, string filled, bool locked)
+    {
+        // Fields Client, Client.Name and Client.Address: the fill of one is the lock's where a lock names it, a field above
+        // it — under /Include, a name that starts with it and a period —, or, under /Exclude, any field it does not exclude.
+        var signed = SignedHistory.Signed(
+            fieldLock: fieldLock,
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 10 0 R]")}
+                6: {SignedHistory.TextField("/Parent 10 0 R")}
+                10: << /T (Client) /Kids [6 0 R 11 0 R] >>
+                11: << /FT /Tx /T (Address) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /Parent 10 0 R >>
+                """);
+        var objects = filled == "Client"
+            ? "10: << /T (Client) /Kids [6 0 R 11 0 R] /V (Changed) >>"
+            : "11: << /FT /Tx /T (Address) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /Parent 10 0 R /V (Ada) >>";
+
+        var changes = Classify(SignedHistory.Update(signed, objects));
+
+        changes.Changes.Any(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(locked, Describe(changes));
+    }
+
+    [Fact]
+    public void A_lock_naming_a_long_run_of_periods_is_read_in_time_and_memory_its_length_holds()
+    {
+        // A name of 200,000 characters, a period every other one: a field above it is looked up without making the names of
+        // the fields above, which would weigh the square of its length.
+        var name = string.Concat(Enumerable.Repeat("a.", 100_000)) + "b";
+        var signed = SignedHistory.Signed(fieldLock: $"/Action /Include /Fields [({name})]");
+        var bytes = SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Ada)")}");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var changes = Classify(bytes);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(64L * 1024 * 1024);
+        changes.Changes.Should().OnlyContain(change => change.BrokenPermission == null, Describe(changes));
+    }
+
+    [Fact]
+    public void A_field_renamed_under_a_lock_that_names_another_breaks_nothing()
+    {
+        var signed = SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Elsewhere)]");
+
+        var changes = Classify(SignedHistory.Update(signed, $"6: {SignedHistory.TextField().Replace("(Name)", "(Other)", StringComparison.Ordinal)}"));
+
+        changes.Changes.Should().OnlyContain(change => change.BrokenPermission == null, Describe(changes));
+    }
+
+    [Theory]
+    [InlineData("(Zzzz)", false)]
+    [InlineData("(Zz)", false)]
+    [InlineData("(Zzzz.Y)", false)]
+    [InlineData("(Name.)", true)]
+    [InlineData("(Aaaa) (Name.A)", true)]
+    [InlineData("(Name.A) (Aaaa)", true)]
+    [InlineData("(Name.A) (Namf)", true)]
+    public void An_include_lock_locks_a_field_above_one_of_its_names_however_its_names_sort_around_the_fields(string names, bool locked)
+    {
+        // Field 6, Name, is filled: a name of the lock locks it where that name starts with Name and a period, wherever the
+        // lock lists it and whatever names of the same length or of another start sort before or after it.
+        var signed = SignedHistory.Signed(fieldLock: $"/Action /Include /Fields [{names}]");
+
+        var changes = Classify(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Ada)")}"));
+
+        changes.Changes.Any(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock).Should().Be(locked, Describe(changes));
+    }
+
+    [Fact]
+    public void A_field_without_a_name_is_not_locked_by_an_include_lock()
+    {
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Name)]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 70 0 R]")}
+                70: << /FT /Tx /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "70: << /FT /Tx /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /V (x) >>"));
+
+        changes.Changes.Should().ContainSingle().Which.Should().BeEquivalentTo(new { FieldName = (string?)null, BrokenPermission = (PdfSignaturePermissionKind?)null });
+    }
+
+    [Fact]
+    public void A_field_list_changed_without_a_lock_in_force_breaks_nothing()
+    {
+        var signed = SignedHistory.Signed(extraObjects: $"""
+            1: {SignedHistory.Catalog(fields: "[4 0 R 10 0 R]")}
+            6: << /Type /Annot /Subtype /Widget /Rect [10 10 200 30] /P 3 0 R /Parent 10 0 R >>
+            10: << /FT /Tx /T (Client) /Kids 12 0 R >>
+            12: [6 0 R 13 0 R]
+            13: << /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R /Parent 10 0 R >>
+            """);
+
+        var changes = Classify(SignedHistory.Update(signed, "12: [6 0 R]"));
+
+        changes.Changes.Should().ContainSingle().Which.BrokenPermission.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("(Name)", "Name")]
+    [InlineData("(Name) (Other)", "Other")]
+    public void A_renamed_locked_field_is_reported_under_its_newest_name_where_a_lock_names_it_and_under_its_signed_one_otherwise(string names, string reported)
+    {
+        var signed = SignedHistory.Signed(fieldLock: $"/Action /Include /Fields [{names}]");
+
+        var changes = Classify(SignedHistory.Update(signed, $"6: {SignedHistory.TextField().Replace("(Name)", "(Other)", StringComparison.Ordinal)}"));
+
+        changes.Changes.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new { FieldName = reported, BrokenPermission = PdfSignaturePermissionKind.FieldLock }, Describe(changes));
+    }
+
+    [Theory]
+    [InlineData("[6 0 R 4 0 R]", "[6 0 R 4 0 R]", "a locked field the form still holds, listed first")]
+    [InlineData("[4 0 R 6 0 R 70 0 R]", "[4 0 R 6 0 R]", "an unlocked field taken out of the form")]
+    [InlineData("[4 0 R 6 0 R << /FT /Tx /T (Direct) >>]", "[4 0 R 6 0 R << /FT /Tx /T (Direct) >>]", "a locked field written direct, which no number lists")]
+    public void A_change_to_the_form_that_takes_no_locked_field_out_of_it_is_not_the_locks(string before, string after, string which)
+    {
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Name) (Direct)]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: before)}
+                70: << /FT /Tx /T (Other) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"1: {SignedHistory.Catalog(fields: after, entries: "/Lang (en) ")}"));
+
+        changes.Changes.Should().OnlyContain(change => change.BrokenPermission == null, which + ": " + Describe(changes));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Taking_a_field_locked_without_a_name_out_of_a_field_no_lock_names_is_the_locks(bool indirectKids)
+    {
+        // Field 101's name outweighs what one object may weigh and is left out, so the lock that excludes its parent's name
+        // alone locks it: the change that takes it out of field 100, or out of 100's /Kids, is the lock's, while 100 is not
+        // locked itself.
+        const int Bound = 4096;
+        var parent = new string('p', 2000);
+        var child = new string('c', 2100);
+        var kids = indirectKids ? "102 0 R" : "[101 0 R]";
+        var signed = SignedHistory.Signed(
+            fieldLock: $"/Action /Exclude /Fields [({parent})]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[100 0 R 4 0 R 6 0 R]")}
+                100: << /T ({parent}) /Kids {kids} >>
+                101: << /FT /Tx /T ({child}) /Parent 100 0 R /Type /Annot /Subtype /Widget /Rect [0 0 1 1] >>
+                102: [101 0 R]
+                """);
+        var bytes = SignedHistory.Update(signed, indirectKids ? "102: []" : $"100: << /T ({parent}) /Kids [] >>");
+        using var document = PdfDocument.Open(bytes, new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = Bound } });
+
+        var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
+
+        changes.Changes.Should().ContainSingle().Which.BrokenPermission.Should().Be(PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Fact]
+    public void Taking_a_locked_field_out_of_a_field_list_written_apart_is_the_locks()
+    {
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Name)]",
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "30 0 R")}
+                30: [4 0 R 6 0 R]
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, "30: [4 0 R]"));
+
+        changes.Changes.Should().ContainSingle().Which.BrokenPermission.Should().Be(PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Fact]
+    public void Taking_a_locked_field_off_its_page_is_not_the_locks_beside_taking_it_out_of_the_form()
+    {
+        var signed = SignedHistory.Signed(fieldLock: "/Action /Include /Fields [(Name)]");
+
+        var changes = Classify(SignedHistory.Update(signed, $"""
+            1: {SignedHistory.Catalog(fields: "[4 0 R]")}
+            3: {SignedHistory.Page("[4 0 R]")}
+            """));
+
+        changes.Changes.Single(change => change.Id.Number == 1).BrokenPermission.Should().Be(PdfSignaturePermissionKind.FieldLock, Describe(changes));
+        changes.Changes.Single(change => change.Id.Number == 3).BrokenPermission.Should().BeNull(Describe(changes));
+    }
+
+    [Fact]
+    public void Taking_a_locked_field_numbered_one_out_of_the_form_is_the_locks()
+    {
+        // The catalog is object 50, so the field can be object 1.
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Client)]",
+            root: "50 0 R",
+            extraObjects: $"""
+                50: {SignedHistory.Catalog(fields: "[4 0 R 1 0 R]")}
+                1: << /FT /Tx /T (Client) /Type /Annot /Subtype /Widget /Rect [10 40 200 60] /P 3 0 R >>
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"50: {SignedHistory.Catalog(fields: "[4 0 R]")}", root: "50 0 R"));
+
+        changes.Changes.Should().ContainSingle().Which.BrokenPermission.Should().Be(PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Fact]
+    public void Taking_a_locked_field_out_of_a_parent_numbered_one_leaves_a_change_to_the_catalog_beside_it_allowed()
+    {
+        // Field 6, Client.Name, is locked and leaves the kids of field 1, Client; the catalog, object 50, changes beside it.
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Client.Name)]",
+            root: "50 0 R",
+            extraObjects: $"""
+                50: {SignedHistory.Catalog(fields: "[4 0 R 1 0 R]")}
+                1: << /T (Client) /Kids [6 0 R] >>
+                6: {SignedHistory.TextField("/Parent 1 0 R")}
+                """);
+
+        var changes = Classify(SignedHistory.Update(
+            signed,
+            $"""
+                1: << /T (Client) /Kids [] >>
+                50: {SignedHistory.Catalog(fields: "[4 0 R 1 0 R]", entries: "/Lang (en) ")}
+                """,
+            root: "50 0 R"));
+
+        changes.Changes.Single(change => change.Id.Number == 1).BrokenPermission.Should().Be(PdfSignaturePermissionKind.FieldLock, Describe(changes));
+        changes.Changes.Single(change => change.Id.Number == 50).BrokenPermission.Should().BeNull(Describe(changes));
+    }
+
+    [Fact]
+    public void A_placeholders_lock_and_certification_level_are_not_in_force()
+    {
+        // Field 10 holds a signature never made, its /Contents zeros: its lock on every field and its DocMDP level 1 bind
+        // nothing, and the fill the approval signature allows stays allowed (#759).
+        var placeholder = SignedFiles.Dictionary(
+            "<0000000000>",
+            "/Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P 1 /V /1.2 >> >>]");
+        var signed = SignedHistory.Signed(
+            extraObjects: $"""
+                1: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 10 0 R]", entries: "/Perms << /DocMDP 11 0 R >> ")}
+                10: << /FT /Sig /T (Placeholder) /V 11 0 R /Lock << /Type /SigFieldLock /Action /All >> >>
+                11: {placeholder.Replace(SignedFiles.RangeSlot, "[0 0 0 0]", StringComparison.Ordinal)}
+                """);
+
+        var changes = Classify(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (Ada)")}"), "Signature1");
+
+        changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
     }
 
     [Fact]

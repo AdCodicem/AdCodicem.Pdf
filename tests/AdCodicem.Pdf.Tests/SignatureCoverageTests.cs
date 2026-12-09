@@ -273,7 +273,39 @@ public sealed class SignatureCoverageTests
     }
 
     [Fact]
-    public void Ten_thousand_pairs_are_read_in_one_pass_and_placed()
+    public void Ten_thousand_contiguous_pairs_whose_only_gap_is_the_contents_are_placed_reading_the_dictionary_a_bounded_number_of_times()
+    {
+        // 20,000 values each ten digits wide, patched once the file is built: every pair but the last runs up to the
+        // /Contents without a gap, the last from its end to the file's.
+        var slot = $"[{string.Join(' ', Enumerable.Repeat("0000000000", 20_000))}]";
+        var built = SignedFiles.Builder().WithObject(5, $"<< {SignedFiles.Head} /ByteRange {slot} /Contents <3082ABCD> >>").BuildClassic(1);
+        var (start, end) = SignedFiles.ContentsOf(built);
+        var values = new long[20_000];
+
+        for (var i = 0; i < 9_999; i++)
+        {
+            values[2 * i] = (long)i * start / 9_999;
+            values[(2 * i) + 1] = ((long)(i + 1) * start / 9_999) - values[2 * i];
+        }
+
+        values[^2] = end;
+        values[^1] = built.Length - end;
+        var bytes = WriteRange(built, values);
+        using var source = new CountingSource(bytes);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+        var opened = source.BytesRead;
+
+        var signature = SignatureDescriber.Describe(document, new RevisionBoundaries([bytes.Length], isReliable: true)).Should().ContainSingle().Subject;
+
+        signature.ByteRangeCount.Should().Be(20_000);
+        signature.Coverage.Should().Be(PdfSignatureCoverage.WholeFile, "the range is weighed whole, its last pair ending at the file's end");
+        signature.Revision.Should().Be(0);
+        // The dictionary is most of the file: parsed once, lexed once for its /Contents, the range never read again pair by pair.
+        (source.BytesRead - opened).Should().BeLessThan(3L * bytes.Length);
+    }
+
+    [Fact]
+    public void Ten_thousand_pairs_that_leave_a_gap_between_each_are_kept_in_part_and_malformed()
     {
         var builder = new StringBuilder("[0 1");
 
@@ -371,6 +403,25 @@ public sealed class SignatureCoverageTests
 
         Single(wrapped, wrapped.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed);
         Single(before, before.Length).Coverage.Should().Be(PdfSignatureCoverage.Malformed, "a gap that starts before the string is no more its /Contents");
+    }
+
+    [Fact]
+    public void A_gap_that_holds_its_contents_and_the_next_object_is_malformed()
+    {
+        // Signature wrapping over a whole object: the gap runs from the /Contents string to the end of object 6.
+        var bytes = SignedFiles.Builder()
+            .WithObject(5, SignedFiles.Dictionary())
+            .WithObject(6, "<< /Type /Annot /Subtype /Text /Contents (left out) >>")
+            .BuildClassic(1);
+        var (start, _) = SignedFiles.ContentsOf(bytes);
+        var text = Encoding.Latin1.GetString(bytes);
+        var after = text.IndexOf("endobj", text.IndexOf("6 0 obj", StringComparison.Ordinal), StringComparison.Ordinal) + "endobj".Length;
+        var wrapped = SignedFiles.Patch(bytes, 0, start, after, bytes.Length - after);
+
+        var signature = Single(wrapped, wrapped.Length);
+
+        signature.Coverage.Should().Be(PdfSignatureCoverage.Malformed);
+        signature.Revision.Should().BeNull();
     }
 
     [Theory]
