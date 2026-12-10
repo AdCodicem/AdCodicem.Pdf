@@ -8,9 +8,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: M05 — Repair (`docs/milestones/M05.md`), next by the roadmap's order, not started: its slices
-  open as issues when it starts, beside the debts already filed under the
-  [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6).
+- **Current milestone**: M05 — Repair (`docs/milestones/M05.md`), opened on 2026-12-10: its slices are issues [#786] to
+  [#793] under the [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6), the corpus [#792], the
+  adversarial review [#793] last, beside the reader's debts [#635], [#142] and [#143] that slice 2 pays. The maintainer's
+  decisions of 2026-12-10 are in `M05.md` and ADR 62, accepted: a service `IPdfRepairer`/`PdfRepairer` (`Analyze`,
+  `Apply`) — the maintainer's correction of the draft's static class —, a dedicated `PdfRepairOptions` given at
+  construction (`Conservative` by default, or `Rebuild`), an immutable plan narrowed by `Without`, three severities
+  ([#109], closed by slice 1), and orphaned pages attached again only beside a page tree the damage broke. Nothing is
+  merged yet.
 - **Last milestone closed**: **M04 — Revisions and signature coverage** (`docs/milestones/M04.md`), on 2026-12-10: its
   exit criteria ticked, `Remote corpus` run 241 green at `0d3a2ee`, the head of `main`, and every issue filed under the
   [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5) closed. It opened on 2026-12-08; its
@@ -2029,3 +2034,14 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#709]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/709
 [#732]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/732
 [#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782
+[#109]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/109
+[#142]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/142
+[#143]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/143
+[#786]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/786
+[#787]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/787
+[#788]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/788
+[#789]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/789
+[#790]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/790
+[#791]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/791
+[#792]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/792
+[#793]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/793
