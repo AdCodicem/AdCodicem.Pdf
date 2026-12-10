@@ -99,8 +99,11 @@ internal sealed partial class PdfFileReader
     /// (<see cref="GetScanMemo"/>): a free row an update wrote for an object it deleted names one whose header the older
     /// revision left in the file, and a file that holds no cross-reference stream holds no object stream a reader can
     /// index. The free rows are asked about only where a load meets one, or the index is settled
-    /// (<see cref="SettleIndex"/>), never as the document opens: the memo reads the whole file once, which a valid file
-    /// whose index holds a free row past object 0 pays there alone, and one that holds none never pays.
+    /// (<see cref="SettleIndex"/>), never as the document opens: the memo reads the whole file once. A file that spells the
+    /// name <c>/XRef</c> nowhere holds no stream the scan takes for a cross-reference stream, and is answered by a search for
+    /// those bytes instead (<see cref="SpellsCrossReferenceType"/>), which reads the file once as well but neither lexes it nor
+    /// keeps anything (#798): a valid file of classic tables alone whose index holds a free row past object 0 pays that
+    /// search there alone, and one that holds none never pays.
     /// </para>
     /// <para>
     /// Nothing stands for such objects where the chain read a cross-reference stream — its rows index the object streams'
@@ -127,6 +130,14 @@ internal sealed partial class PdfFileReader
         // Nothing is loaded while the chain is read (_readingChain), and a chain not read leaves the index rebuilt at opening:
         // the index asked about is the chain's whole one.
         if (_repaired || ChainStoppedByGuard || !ReadsTablesAlone() || CollectFreeNumbers() is not { } free)
+        {
+            _freeRowsHideMembers = false;
+            return false;
+        }
+
+        // The scan takes a stream for a cross-reference stream only where its dictionary spells the name /XRef: a file that
+        // spells it nowhere holds none, and a search for its bytes says so without the scan or its memo (#798).
+        if (_scanMemo is null && !SpellsCrossReferenceType())
         {
             _freeRowsHideMembers = false;
             return false;
@@ -201,6 +212,62 @@ internal sealed partial class PdfFileReader
 
             return numbers;
         }
+    }
+
+    /// <summary>
+    /// Determines whether the file's bytes spell the name <c>/XRef</c> anywhere, as the scan for objects reads the
+    /// <c>/Type</c> of a cross-reference stream (<see cref="ScanForObjects"/>): its five bytes, then a byte that ends a name,
+    /// or the end of the file. A name the file writes with a <c>#</c> escape is not the one the scan takes, which compares
+    /// the name's bytes as written.
+    /// </summary>
+    /// <remarks>
+    /// The file is read forward once, in windows of <see cref="ScanChunkSize"/> that overlap by the name's length, so that
+    /// a name across two windows, and the byte after one that ends a window, are read whole; the search stops at the first
+    /// name found, and where a window the source gave shorter than asked ends the data. It holds one window at a time, lent
+    /// by a source in memory or read into a pooled buffer, and nothing once it returns.
+    /// </remarks>
+    private bool SpellsCrossReferenceType()
+    {
+        var name = "/XRef"u8;
+
+        for (long offset = 0; offset < _source.Length;)
+        {
+            // Each window is a unit of the work of a validation that settles the index, as each piece of the scan is:
+            // canceled, the question is left unanswered, for the next to ask again (ADR 61).
+            _monitor.Check();
+            using var window = _source.GetWindow(offset, ScanChunkSize);
+            var span = window.Memory.Span;
+            var endsData = span.Length < ScanChunkSize || offset + span.Length >= _source.Length;
+
+            for (var from = 0; from < span.Length;)
+            {
+                var found = span[from..].IndexOf(name);
+
+                if (found < 0)
+                {
+                    break;
+                }
+
+                var after = from + found + name.Length;
+
+                // A name that ends the window, its next byte unread, is read again at the next window's start.
+                if (after < span.Length ? !PdfCharacters.IsRegular(span[after]) : endsData)
+                {
+                    return true;
+                }
+
+                from = after;
+            }
+
+            if (endsData)
+            {
+                return false;
+            }
+
+            offset += span.Length - name.Length;
+        }
+
+        return false;
     }
 
     /// <summary>Determines whether loading some object the index holds in use, where it places it, would rebuild the index.</summary>
