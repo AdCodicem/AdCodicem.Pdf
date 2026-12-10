@@ -65,15 +65,46 @@ public sealed class SignedRepairTests
 
     /// <summary>
     /// The signed revision's own index faults, each written over in place: its trailer's <c>/Size</c>, an entry of its table a
-    /// byte off, its trailer's <c>/ID</c> of one string, its trailer's <c>/Root</c> written out of its key.
+    /// byte off, its trailer's <c>/Root</c> written out of its key.
     /// </summary>
     public static TheoryData<string, PdfRepairRemedyKind> SignedFaults => new()
     {
         { "size", PdfRepairRemedyKind.RecomputeSize },
         { "entry", PdfRepairRemedyKind.RebuildIndex },
-        { "id", PdfRepairRemedyKind.DeriveId },
         { "root", PdfRepairRemedyKind.AdoptCatalog },
     };
+
+    [Fact]
+    public void An_identifier_the_signed_revision_writes_wrong_is_answered_by_an_update_after_it()
+    {
+        // The trailer the reader reads with is the update's, whose /ID every update writes: the signed bytes need not change.
+        var input = Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(SignedHistory.Signed()).Replace("/Info 9 0 R", "/ID [(a)]  ", StringComparison.Ordinal));
+
+        var (report, repaired) = Repair(input);
+        using var disposal = repaired;
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.DeriveId)
+            .Which.RequiresRebuild.Should().BeFalse("the update's own trailer answers the finding");
+        report.Revision.Should().Be(1, "the update follows the signed revision, the history kept");
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void An_identifier_beside_a_catalog_the_signed_revision_lost_is_carried_by_the_catalog_the_reader_adopted()
+    {
+        // The catalog's remedy is left to a rebuild, the fault being the signed revision's; the catalog the reader adopted is
+        // written again to carry the identifier.
+        var text = Encoding.Latin1.GetString(SignedHistory.Signed());
+        var input = Encoding.Latin1.GetBytes(text.Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal).Replace("/Info 9 0 R", "/ID [(a)]  ", StringComparison.Ordinal));
+
+        var (report, repaired) = Repair(input);
+        using var disposal = repaired;
+
+        report.Applied.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.DeriveId);
+        report.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == PdfRepairRemedyKind.AdoptCatalog);
+        report.Revision.Should().Be(1);
+        CoversItsRevision(repaired, 0);
+    }
 
     [Theory]
     [MemberData(nameof(SignedFaults))]
@@ -86,8 +117,7 @@ public sealed class SignedRepairTests
         {
             "size" => SizeWritten(signed, 99),
             "entry" => EntryShifted(signed, 8),
-            "root" => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal)),
-            _ => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Info 9 0 R", "/ID [(a)]  ", StringComparison.Ordinal)),
+            _ => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal)),
         };
         using var document = PdfDocument.Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);

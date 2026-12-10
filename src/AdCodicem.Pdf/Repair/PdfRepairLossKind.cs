@@ -6,10 +6,17 @@ public enum PdfRepairLossKind
     /// <summary>A stream's data is gone in part: the file was cut, or its data could not be read to its end.</summary>
     StreamData,
 
-    /// <summary>An object could not be read whole: the reader recovered what came before the damage, and the rest is gone.</summary>
+    /// <summary>
+    /// An object could not be read whole: the reader recovered what came before the damage, and the rest is gone; or not at
+    /// all, its index entry leading to nothing it can read, and the repair dropped it, every reference to it reading as
+    /// <c>null</c>.
+    /// </summary>
     ObjectContent,
 
-    /// <summary>References named an object the file lacks or could not read, and were written <c>null</c>.</summary>
+    /// <summary>
+    /// References named an object the file lacks or could not read, and were written <c>null</c>; or kids of the page tree
+    /// named no page, or a page or a node the tree lists already, and the tree derived again left them out.
+    /// </summary>
     Reference,
 
     /// <summary>An object was defined twice: the definition the reader kept was written, the other dropped.</summary>
