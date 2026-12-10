@@ -660,6 +660,102 @@ public sealed class RepairTests
         report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference);
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void Orphans_with_no_parent_or_a_parent_chain_that_loops_are_attached_with_what_they_hold(PdfRepairMode mode)
+    {
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(5, "<< /Type /Page /Resources << >> /Contents 4 0 R >>")
+            .WithObject(6, "<< /Type /Page /Parent 7 0 R /Resources << >> >>")
+            .WithObject(7, "<< /Type /Pages /Parent 8 0 R /Kids [6 0 R] /Count 1 >>")
+            .WithObject(8, "<< /Type /Pages /Parent 7 0 R /Kids [7 0 R] /Count 1 /Rotate 180 >>")
+            .BuildClassic(1, trailerEntries: Id);
+
+        using var repaired = Repaired(input, mode, out var report);
+        var walk = PageTreeWalk.Run(repaired);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        walk.PageCount.Should().Be(3, "both orphans are attached at the end");
+        repaired.GetObject(walk.PageIndexes.Single(entry => entry.Value == 2).Key).AsDictionary()!
+            .GetInteger(PdfName.Rotate).Should().Be(180, "a chain that loops still gives what lies above the page");
+    }
+
+    [Fact]
+    public void Taking_out_a_remedy_outside_every_group_takes_out_that_remedy_alone()
+    {
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 9 0 R >> >> >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        var orphan = plan.Remedies.Single(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
+        var reference = plan.Remedies.Single(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference);
+
+        orphan.RequiresRebuild.Should().BeFalse("the root survives");
+        plan.Without(orphan).Remedies.Should().HaveCount(plan.Remedies.Count - 1).And.NotContain(orphan);
+        plan.Without(reference).Remedies.Should().HaveCount(plan.Remedies.Count - 1).And.NotContain(reference);
+    }
+
+    [Fact]
+    public void A_conservative_repair_places_a_finding_on_a_compressed_object_in_the_revision_of_its_stream()
+    {
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 9 0 R >> >> >>")
+            .BuildWithXRefStream(1, compressedObjects: [3]);
+
+        using var repaired = Repaired(input, PdfRepairMode.Conservative, out var report);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference);
+        report.Revision.Should().NotBeNull();
+        repaired.GetObject(3).AsDictionary()!.GetDictionary(PdfName.Resources)!.GetDictionary(PdfName.Font)!.ContainsKey(PdfName.Get("F1")).Should().BeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void An_orphan_an_object_stream_holds_is_attached_where_its_stream_lies(PdfRepairMode mode)
+    {
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .BuildWithXRefStream(1, compressedObjects: [3, 4]);
+
+        PagesAfter(input, mode).Should().Be(2, "the orphan in the object stream is attached at the end");
+    }
+
+    [Fact]
+    public void Nulling_gives_back_a_value_that_holds_no_dangling_reference_as_it_is()
+    {
+        using var document = PdfDocument.Open(Sound().BuildClassic(1, trailerEntries: Id));
+        var nulled = 0;
+        PdfObject[] values =
+        [
+            document.GetObject(new PdfObjectId(3, 0)),
+            document.GetObject(new PdfObjectId(4, 0)),
+            document.GetObject(new PdfObjectId(2, 0)).AsDictionary()!.GetRaw(PdfName.Kids)!,
+            new PdfReference(new PdfObjectId(3, 0), document.ObjectSource),
+            PdfInteger.Create(5),
+        ];
+
+        foreach (var value in values)
+        {
+            ReferenceNulling.Null(document, value, ref nulled).Should().BeSameAs(value);
+        }
+
+        nulled.Should().Be(0);
+        ReferenceNulling.Dangles(document, new PdfReference(new PdfObjectId(3, 0))).Should().BeTrue("a reference no document reads names nothing");
+    }
+
     private static PdfRepairReport RepairsExactly(byte[] input, PdfRepairRemedyKind kind, PdfRepairMode mode)
     {
         using var repaired = Repaired(input, mode, out var report);
