@@ -53,6 +53,22 @@ public sealed class PdfRepairPlan
     internal int ChangeVersion { get; }
 
     /// <summary>Gives a plan without <paramref name="remedy"/>, whose finding it leaves alone at the caller's request.</summary>
+    /// <remarks>
+    /// Some remedies act on the whole document, and are taken out together, each reported as left alone at the caller's
+    /// request, so that the plan stays the whole of what applying it changes:
+    /// <list type="bullet">
+    /// <item><description>
+    /// <see cref="PdfRepairRemedyKind.RebuildIndex"/>, <see cref="PdfRepairRemedyKind.RecomputeSize"/>,
+    /// <see cref="PdfRepairRemedyKind.AdoptCatalog"/> and <see cref="PdfRepairRemedyKind.DeriveId"/>, which are one act: the
+    /// index and its trailer written again. Without one, the others go too.
+    /// </description></item>
+    /// <item><description>
+    /// <see cref="PdfRepairRemedyKind.RederivePageTree"/>, which derives the whole tree again: without one, every other goes
+    /// too, and every <see cref="PdfRepairRemedyKind.ReattachPage"/>, since a page is attached again only beside a tree derived
+    /// again. A <see cref="PdfRepairRemedyKind.ReattachPage"/> taken out alone leaves only its page where it was.
+    /// </description></item>
+    /// </list>
+    /// </remarks>
     /// <param name="remedy">One of <see cref="Remedies"/>.</param>
     /// <returns>A new plan; this one is unchanged.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="remedy"/> is null.</exception>
@@ -60,18 +76,11 @@ public sealed class PdfRepairPlan
     public PdfRepairPlan Without(PdfRepairRemedy remedy)
     {
         ArgumentNullException.ThrowIfNull(remedy);
-        var remedies = new List<PdfRepairRemedy>(Remedies.Count);
         var found = false;
 
         foreach (var kept in Remedies)
         {
-            if (ReferenceEquals(kept, remedy))
-            {
-                found = true;
-                continue;
-            }
-
-            remedies.Add(kept);
+            found |= ReferenceEquals(kept, remedy);
         }
 
         if (!found)
@@ -79,9 +88,30 @@ public sealed class PdfRepairPlan
             throw new ArgumentException("The remedy is not one of this plan's: take it from the plan's Remedies.", nameof(remedy));
         }
 
+        var remedies = new List<PdfRepairRemedy>(Remedies.Count);
         var leftAlone = new List<PdfRepairExclusion>(LeftAlone.Count + 1);
         leftAlone.AddRange(LeftAlone);
-        leftAlone.Add(new PdfRepairExclusion(remedy.Finding, PdfRepairExclusionReason.RemovedByCaller, remedy));
+
+        foreach (var kept in Remedies)
+        {
+            if (ReferenceEquals(kept, remedy) || GoesWith(remedy.Kind, kept.Kind))
+            {
+                leftAlone.Add(new PdfRepairExclusion(kept.Finding, PdfRepairExclusionReason.RemovedByCaller, kept));
+                continue;
+            }
+
+            remedies.Add(kept);
+        }
+
         return new PdfRepairPlan(Document, ChangeVersion, Validation, remedies.AsReadOnly(), leftAlone.AsReadOnly());
     }
+
+    /// <summary>Whether a remedy of kind <paramref name="other"/> goes when one of kind <paramref name="removed"/> is taken out.</summary>
+    private static bool GoesWith(PdfRepairRemedyKind removed, PdfRepairRemedyKind other) => removed switch
+    {
+        PdfRepairRemedyKind.RebuildIndex or PdfRepairRemedyKind.RecomputeSize or PdfRepairRemedyKind.AdoptCatalog or PdfRepairRemedyKind.DeriveId =>
+            other is PdfRepairRemedyKind.RebuildIndex or PdfRepairRemedyKind.RecomputeSize or PdfRepairRemedyKind.AdoptCatalog or PdfRepairRemedyKind.DeriveId,
+        PdfRepairRemedyKind.RederivePageTree => other is PdfRepairRemedyKind.RederivePageTree or PdfRepairRemedyKind.ReattachPage,
+        _ => false,
+    };
 }

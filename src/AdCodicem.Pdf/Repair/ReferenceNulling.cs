@@ -44,7 +44,7 @@ internal static class ReferenceNulling
     /// generation, or one the reader could not produce. The object is read before its presence is asked, as the full rewrite
     /// asks it (invariant 6).
     /// </summary>
-    private static bool Dangles(PdfDocument document, PdfReference reference)
+    internal static bool Dangles(PdfDocument document, PdfReference reference)
     {
         if (reference.Source is null)
         {

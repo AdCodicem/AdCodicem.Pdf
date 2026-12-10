@@ -55,8 +55,7 @@ internal static class RemedyCatalog
             PdfValidationRuleIds.FileRootInvalid => (PdfRepairRemedyKind.AdoptCatalog, default),
             PdfValidationRuleIds.FileSizeWrong => (PdfRepairRemedyKind.RecomputeSize, default),
 
-            PdfValidationRuleIds.ObjectReferenceMissing or
-            PdfValidationRuleIds.ObjectReferenceChainUnresolved => (PdfRepairRemedyKind.NullReference, default),
+            PdfValidationRuleIds.ObjectReferenceMissing => (PdfRepairRemedyKind.NullReference, default),
 
             PdfValidationRuleIds.ObjectEndObjMissing => (PdfRepairRemedyKind.ReconstructObject, default),
 
@@ -77,7 +76,10 @@ internal static class RemedyCatalog
             PdfValidationRuleIds.MetadataIdMissing or
             PdfValidationRuleIds.MetadataIdInvalid => (PdfRepairRemedyKind.DeriveId, default),
 
-            PdfValidationRuleIds.StreamDataLost => (null, PdfRepairExclusionReason.NotRestorable),
+            // A chain of references that loops or runs too deep names objects the file holds: nulling one would drop content,
+            // and nothing tells which link is the wrong one.
+            PdfValidationRuleIds.StreamDataLost or
+            PdfValidationRuleIds.ObjectReferenceChainUnresolved => (null, PdfRepairExclusionReason.NotRestorable),
 
             PdfValidationRuleIds.ObjectKeyMissing or
             PdfValidationRuleIds.ObjectValueTypeWrong or

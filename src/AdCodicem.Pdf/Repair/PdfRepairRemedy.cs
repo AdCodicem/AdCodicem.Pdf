@@ -10,8 +10,9 @@ namespace AdCodicem.Pdf.Repair;
 public sealed class PdfRepairRemedy
 {
     internal PdfRepairRemedy(
-        PdfRepairRemedyKind kind, PdfValidationFinding finding, int? revision, string description, string? loss)
+        PdfRepairRemedyKind kind, PdfValidationFinding finding, int? revision, string description, string? loss, bool requiresRebuild = false)
     {
+        RequiresRebuild = requiresRebuild || RemedyCatalog.NeedsRebuild(kind);
         Kind = kind;
         Finding = finding;
         Revision = revision;
@@ -43,8 +44,12 @@ public sealed class PdfRepairRemedy
     /// </remarks>
     public int? Revision { get; }
 
-    /// <summary>Gets a value indicating whether the remedy needs bytes of the file to move, which only <see cref="PdfRepairMode.Rebuild"/> does.</summary>
-    public bool RequiresRebuild => RemedyCatalog.NeedsRebuild(Kind);
+    /// <summary>
+    /// Gets a value indicating whether only <see cref="PdfRepairMode.Rebuild"/> applies the remedy: it needs bytes of the file
+    /// to move, or it brings back objects the analysis could not reach — the pages a lost page tree root held —, whose own
+    /// damage only a rebuild, which writes each object it reaches afresh, mends.
+    /// </summary>
+    public bool RequiresRebuild { get; }
 
     /// <summary>Gets what the remedy will change, in English, for people: it may be reworded.</summary>
     public string Description { get; }

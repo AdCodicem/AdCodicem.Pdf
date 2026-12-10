@@ -48,6 +48,13 @@ public sealed class PdfRepairReport
     /// Gets the index the revision a conservative repair appended has in the repaired file's history, which every remedy
     /// landed in; null for a rebuild, which writes one revision afresh, and for a conservative repair that appended nothing.
     /// </summary>
+    /// <remarks>
+    /// A conservative repair that writes the index again — its plan holds a <see cref="PdfRepairRemedyKind.RebuildIndex"/>,
+    /// <see cref="PdfRepairRemedyKind.RecomputeSize"/>, <see cref="PdfRepairRemedyKind.AdoptCatalog"/> or
+    /// <see cref="PdfRepairRemedyKind.DeriveId"/> — appends a section
+    /// that lists every object and names no previous one, the file's own being what the damage broke: the repaired file's
+    /// history then holds that one revision, numbered 0. The bytes before it are kept, a signature's among them.
+    /// </remarks>
     public int? Revision { get; }
 
     /// <summary>Gets the number of bytes the repaired file holds.</summary>

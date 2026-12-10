@@ -25,34 +25,100 @@ internal static class PageTreeRepair
     private static readonly PdfName[] StreamKeys =
         [PdfName.Length, PdfName.Filter, PdfName.DecodeParms, PdfName.Get("F"), PdfName.Get("FFilter"), PdfName.Get("FDecodeParms"), PdfName.Get("DL")];
 
-    /// <summary>Records in the change set what the page tree <paramref name="remedies"/> ask for; returns whether it recorded any.</summary>
-    public static bool Apply(PdfDocument document, IReadOnlyList<PdfRepairRemedy> remedies)
+    /// <summary>
+    /// Records in the change set what the page tree <paramref name="remedies"/> ask for; returns whether it recorded any. A
+    /// page is attached again only when one of the remedies names it, and only beside a tree derived again, as the plan
+    /// guarantees. Where the catalog's <c>/Pages</c> names nothing the file holds — the file lost its root —, a new root
+    /// gathers the pages the file holds, in its order, and the catalog's other dangling references are nulled.
+    /// </summary>
+    public static bool Apply(PdfDocument document, IReadOnlyList<PdfRepairRemedy> remedies, ref int nulled)
     {
         var rederive = false;
-        var reattach = false;
+        HashSet<int>? orphans = null;
 
         foreach (var remedy in remedies)
         {
-            rederive |= remedy.Kind == PdfRepairRemedyKind.RederivePageTree;
-            reattach |= remedy.Kind == PdfRepairRemedyKind.ReattachPage;
+            if (remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
+            {
+                rederive = true;
+            }
+            else if (remedy.Kind == PdfRepairRemedyKind.ReattachPage && remedy.Object is { } orphan)
+            {
+                (orphans ??= new HashSet<int>(SeededComparer.Instance)).Add(orphan.Number);
+            }
         }
 
-        if ((!rederive && !reattach) || document.Catalog?.GetRaw(PdfName.Pages) is not PdfReference rootReference ||
-            document.GetObject(rootReference.Id) is not PdfDictionary root)
+        if (!rederive || document.Trailer.GetRaw(PdfName.Root) is not PdfReference catalogReference ||
+            document.GetObject(catalogReference.Id) is not PdfDictionary catalog)
         {
             return false;
         }
 
         var edits = new Edits(document);
+
+        if (catalog.GetRaw(PdfName.Pages) is PdfReference lost && ReferenceNulling.Dangles(document, lost))
+        {
+            Gather(document, catalogReference, catalog, edits, ref nulled);
+            return edits.Commit();
+        }
+
+        if (catalog.GetRaw(PdfName.Pages) is not PdfReference rootReference || document.GetObject(rootReference.Id) is not PdfDictionary root)
+        {
+            return false;
+        }
+
         var visited = new HashSet<int>(SeededComparer.Instance) { rootReference.Id.Number };
         var pages = Walk(document, rootReference, root, visited, edits);
 
-        if (reattach)
+        if (orphans is not null)
         {
-            Reattach(document, rootReference, pages, visited, edits);
+            Reattach(document, rootReference, pages, visited, orphans, edits);
         }
 
         return edits.Commit();
+    }
+
+    /// <summary>
+    /// Gives the catalog a new root, which lists every page the file holds, in the order the file holds them: the root the
+    /// catalog named is lost, so no page has a parent that holds — the pages are the tree's whole content. The catalog's
+    /// other references to nothing are nulled, as its own remedy would have.
+    /// </summary>
+    /// <remarks>Reads each object of the index once, in file order, as the structural profile's orphan rule does.</remarks>
+    private static void Gather(PdfDocument document, PdfReference catalogReference, PdfDictionary catalog, Edits edits, ref int nulled)
+    {
+        var root = new PdfDictionary();
+        var rootReference = document.AddObject(root);
+        var kids = new PdfArray();
+
+        foreach (var (number, generation) in InFileOrder(document))
+        {
+            var id = new PdfObjectId(number, generation);
+
+            if (document.GetObject(id) is not PdfDictionary page || page.GetName(PdfName.Type) != PdfName.Page)
+            {
+                continue;
+            }
+
+            var copy = edits.Writable(id, page);
+
+            foreach (var key in Inherited)
+            {
+                if (!page.ContainsKey(key) && InheritedValue(document, page, key) is { } value)
+                {
+                    copy.Set(key, value);
+                }
+            }
+
+            copy.Set(PdfName.Parent, rootReference);
+            kids.Add(new PdfReference(id, document.ObjectSource));
+        }
+
+        root.Set(PdfName.Type, PdfName.Pages);
+        root.Set(PdfName.Kids, kids);
+        root.Set(PdfName.Count, PdfInteger.Create(kids.Count));
+        var mended = (PdfDictionary)ReferenceNulling.Null(document, catalog, ref nulled);
+        mended = edits.Writable(catalogReference.Id, mended);
+        mended.Set(PdfName.Pages, rootReference);
     }
 
     /// <summary>Walks the tree from its root, mending each node on the way out; returns the root's count of pages.</summary>
@@ -144,14 +210,17 @@ internal static class PageTreeRepair
         }
     }
 
-    /// <summary>Attaches at the root's end the pages nothing in the tree reaches, in the order the file holds them.</summary>
-    private static void Reattach(PdfDocument document, PdfReference rootReference, long pages, HashSet<int> visited, Edits edits)
+    /// <summary>
+    /// Attaches at the root's end the pages nothing in the tree reaches that <paramref name="named"/> holds — those the plan's
+    /// remedies name —, in the order the file holds them.
+    /// </summary>
+    private static void Reattach(PdfDocument document, PdfReference rootReference, long pages, HashSet<int> visited, HashSet<int> named, Edits edits)
     {
         var orphans = new List<(PdfObjectId Id, PdfDictionary Page)>();
 
         foreach (var (number, generation) in InFileOrder(document))
         {
-            if (visited.Contains(number))
+            if (!named.Contains(number) || visited.Contains(number))
             {
                 continue;
             }

@@ -2,6 +2,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Repair;
@@ -148,6 +149,20 @@ public sealed class PdfRepairer : IPdfRepairer
                 continue;
             }
 
+            if (kind == PdfRepairRemedyKind.NullReference && LostItsRoot(document, finding))
+            {
+                // The catalog's /Pages names nothing: the tree is derived again under a new root, not nulled away. The pages it
+                // gathers were out of the analysis's reach, so their own damage is not in the plan: a rebuild mends it.
+                remedies.Add(new PdfRepairRemedy(
+                    PdfRepairRemedyKind.RederivePageTree,
+                    finding,
+                    RevisionOf(document, history, finding),
+                    "Gathers the pages the file holds under a new page tree root, the catalog's being lost, and nulls the catalog's other references to nothing.",
+                    "The page tree's shape: every page becomes a kid of the new root, in the order of the file.",
+                    requiresRebuild: true));
+                continue;
+            }
+
             remedies.Add(new PdfRepairRemedy(kind, finding, RevisionOf(document, history, finding), RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind)));
         }
 
@@ -155,18 +170,33 @@ public sealed class PdfRepairer : IPdfRepairer
         return new PdfRepairPlan(document, version, validation, remedies.AsReadOnly(), leftAlone.AsReadOnly());
     }
 
+    /// <summary>Whether <paramref name="finding"/> is the catalog's, and its <c>/Pages</c> names nothing the file holds.</summary>
+    private static bool LostItsRoot(PdfDocument document, PdfValidationFinding finding) =>
+        finding.Location.Object is { } holder &&
+        document.Trailer.GetRaw(PdfName.Root) is PdfReference catalog && catalog.Id.Number == holder.Number &&
+        document.Catalog?.GetRaw(PdfName.Pages) is PdfReference pages && ReferenceNulling.Dangles(document, pages);
+
     /// <summary>
     /// Leaves alone the pages nothing reaches when the page tree itself is sound — no remedy derives it again —: a page an
     /// update took out of the tree stays defined in the file, and attaching it again would bring back what the author
     /// removed. An orphan is attached again only beside a tree the damage broke, whose pages it may be (the maintainer's
     /// decision of 2026-12-10).
     /// </summary>
+    /// <remarks>
+    /// Beside a lost root, an orphan is one of the pages the new root gathers, which only a rebuild does: its remedy requires
+    /// one too.
+    /// </remarks>
     private static void LeaveOrphansOfASoundTree(List<PdfRepairRemedy> remedies, List<PdfRepairExclusion> leftAlone)
     {
         foreach (var remedy in remedies)
         {
             if (remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
             {
+                if (remedy.RequiresRebuild)
+                {
+                    GatheredByARebuild(remedies);
+                }
+
                 return;
             }
         }
@@ -177,6 +207,18 @@ public sealed class PdfRepairer : IPdfRepairer
             {
                 leftAlone.Add(new PdfRepairExclusion(remedies[index].Finding, PdfRepairExclusionReason.Informational));
                 remedies.RemoveAt(index);
+            }
+        }
+    }
+
+    /// <summary>Marks each orphan's remedy as one only a rebuild applies, its page being gathered under a new root.</summary>
+    private static void GatheredByARebuild(List<PdfRepairRemedy> remedies)
+    {
+        for (var index = 0; index < remedies.Count; index++)
+        {
+            if (remedies[index] is { Kind: PdfRepairRemedyKind.ReattachPage, RequiresRebuild: false } orphan)
+            {
+                remedies[index] = new PdfRepairRemedy(orphan.Kind, orphan.Finding, orphan.Revision, orphan.Description, orphan.Loss, requiresRebuild: true);
             }
         }
     }
@@ -227,7 +269,7 @@ public sealed class PdfRepairer : IPdfRepairer
             }
 
             monitor.End(done);
-            _ = PageTreeRepair.Apply(document, applied);
+            _ = PageTreeRepair.Apply(document, applied, ref nulled);
             var options = new PdfSaveOptions
             {
                 Mode = conservative ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
@@ -245,7 +287,7 @@ public sealed class PdfRepairer : IPdfRepairer
                 leftAlone.AsReadOnly(),
                 LossAccounting.Collect(document, plan, applied, nulled, result.Diagnostics).AsReadOnly(),
                 result.Diagnostics,
-                appended ? revisions : null,
+                appended ? (options.RewriteIndex ? 0 : revisions) : null,
                 result.BytesWritten);
         }
         finally
@@ -275,7 +317,16 @@ public sealed class PdfRepairer : IPdfRepairer
             case PdfRepairRemedyKind.NullReference:
                 // The object written again without the references that name nothing it can read; the version already in the
                 // change set — another remedy's — is the one nulled.
-                if (remedy.Object is { } holder)
+                if (remedy.Object is null)
+                {
+                    // A finding on the trailer: its /Info, the one entry a document keeps without it, removed where it dangles.
+                    if (document.Trailer.GetRaw(PdfName.Info) is PdfReference info && ReferenceNulling.Dangles(document, info))
+                    {
+                        document.SetInfo(null);
+                        nulled++;
+                    }
+                }
+                else if (remedy.Object is { } holder)
                 {
                     var value = document.Changes?.TryGet(holder.Number, out var change) == true && change.Value is { } changed
                         ? changed

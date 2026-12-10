@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Validation;
 
 namespace AdCodicem.Pdf.Repair;
 
@@ -35,7 +36,9 @@ internal static class LossAccounting
             if (exclusion.Reason == PdfRepairExclusionReason.NotRestorable)
             {
                 var location = exclusion.Finding.Location;
-                losses.Add(new PdfRepairLoss(PdfRepairLossKind.StreamData, exclusion.Finding.Message, location.Position, location.PageIndex));
+                // The data a stream lost, or a chain of references that never reaches a value, which reads as null.
+                var kind = exclusion.Finding.RuleId == PdfValidationRuleIds.StreamDataLost ? PdfRepairLossKind.StreamData : PdfRepairLossKind.Reference;
+                losses.Add(new PdfRepairLoss(kind, exclusion.Finding.Message, location.Position, location.PageIndex));
             }
         }
 
