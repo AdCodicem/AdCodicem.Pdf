@@ -198,7 +198,8 @@ The rebuilt map keeps, for each number, the last definition the scan finds that 
 update deleted: the newest cross-reference section past that definition that gives the number a row frees it, where the
 row gives the definition's next generation, as ISO 32000-1 has a deletion write it, and the section reads whole — a
 section the chain read soundly where it was named, no row of it corrected, or, where the chain gave no map, a
-cross-reference stream the scan finds. A free row under another generation, a hybrid file's table, a classic table
+cross-reference stream the scan finds that gives no row the chain would refuse or read as of a reserved type, in a file
+no trailer of which names a stream through `/XRefStm`. A free row under another generation, a hybrid file's table, a classic table
 freeing what an object stream holds, and a classic table the scan finds where the chain gave no map, whose start the
 scan does not record, free nothing ([#813](https://github.com/AdCodicem/AdCodicem.Pdf/issues/813)).
 

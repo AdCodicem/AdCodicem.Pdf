@@ -29,11 +29,13 @@ internal sealed partial class PdfFileReader
     /// </para>
     /// <para>
     /// A row frees only where its section lies past the definition — its header, or its object stream's for an object one
-    /// holds — and the section is one the chain read soundly where it was named, outside a hybrid file (<see cref="MayFree"/>), or a
-    /// stream the scan found; and, for an object an object stream holds, only where the section is a stream, which a writer
-    /// that writes object streams writes. A hybrid file's table, whose free rows stand for what its stream holds, frees
-    /// nothing, nor its stream. Any other
-    /// row the first section past the definition gives — in use, or freed under another generation — keeps the definition.
+    /// holds — and the section is one the chain read soundly where it was named, outside a hybrid file (<see cref="MayFree"/>),
+    /// or a stream the scan found in a file no trailer of which gives <c>/XRefStm</c> (<see cref="ScannedStreams"/>); and, for
+    /// an object an object stream holds, only where the section is a stream, which a writer that writes object streams writes.
+    /// A hybrid file's table, whose free rows stand for what its stream holds, frees nothing, nor its stream; nor does a stream
+    /// that gives any row the chain refuses, or of a reserved type, which the chain's reading marks and a stream the scan
+    /// found is judged by as it is read again. Any other row the first section past the definition gives — in use, or freed
+    /// under another generation — keeps the definition.
     /// A section that does not read whole — a table whose rows break off, a stream the rebuilt index does not serve where it
     /// lies, data that lacks rows — frees nothing, and ends the reading: what it gives, and so what the older sections may
     /// still decide, is not known.
@@ -134,16 +136,27 @@ internal sealed partial class PdfFileReader
         return sections;
     }
 
-    /// <summary>Gives the cross-reference streams the scan found, newest first, within the section count's bound.</summary>
+    /// <summary>
+    /// Gives the cross-reference streams the scan found, newest first, within the section count's bound: each may free unless
+    /// a trailer the file gives names a stream through <c>/XRefStm</c>.
+    /// </summary>
+    /// <remarks>
+    /// A trailer that gives <c>/XRefStm</c> makes the file a hybrid one, whose streams hold what its tables' free rows stand
+    /// for: no stream the scan found frees in it, since the scan cannot tell which stream a table names — a writer's offset
+    /// may name a byte or two before the header — nor a hybrid's stream from one a later update wrote alone. The merged
+    /// trailer gives the key where any trailer the rebuild merged does: a cross-reference stream's dictionary gives the rebuild
+    /// none of it, and a table's trailer gives every key it holds.
+    /// </remarks>
     private List<SectionToRead> ScannedStreams()
     {
         var streams = ScannedCrossReferenceStreams;
         var bound = Guard.Bound(PdfLimit.XRefSectionCount);
         var sections = new List<SectionToRead>();
+        var mayFree = _xref.Trailer.GetRaw(PdfName.XRefStm) is null;
 
         for (var s = streams.Count - 1; s >= 0 && streams.Count - s <= bound; s--)
         {
-            sections.Add(new SectionToRead(streams[s], Stream: true, MayFree: true));
+            sections.Add(new SectionToRead(streams[s], Stream: true, mayFree));
         }
 
         return sections;
@@ -222,7 +235,7 @@ internal sealed partial class PdfFileReader
     /// <summary>A section <see cref="FreeWhatLaterSectionsFreed"/> reads.</summary>
     /// <param name="Position">Where its first token lies in the file: its <c>xref</c> keyword, or its stream's header.</param>
     /// <param name="Stream">Whether it is a cross-reference stream.</param>
-    /// <param name="MayFree">Whether its free rows may free an object: read soundly by the chain where named, outside a hybrid file, or a stream the scan found.</param>
+    /// <param name="MayFree">Whether its free rows may free an object: read soundly by the chain where named, outside a hybrid file, or a stream the scan found outside one.</param>
     private readonly record struct SectionToRead(long Position, bool Stream, bool MayFree);
 
     /// <summary>
@@ -239,6 +252,7 @@ internal sealed partial class PdfFileReader
         private bool _stream;
         private bool _mayFree;
         private bool _lost;
+        private bool _refused;
 
         /// <summary>Gets the numbers to free.</summary>
         public List<int> Freed { get; } = [];
@@ -253,12 +267,14 @@ internal sealed partial class PdfFileReader
             _stream = stream;
             _mayFree = mayFree;
             _lost = false;
+            _refused = false;
             _pending.Clear();
         }
 
         /// <summary>
-        /// Ends the section: each number it gave a row is decided, by the first row it gave, and freed where that row frees it
-        /// and the section read <paramref name="whole"/>, no row lost.
+        /// Ends the section: each number it gave a row is decided, by the first row it gave, and freed where that row frees it,
+        /// the section read <paramref name="whole"/>, no row lost, and no row refused or of a reserved type
+        /// (<see cref="Refused"/>).
         /// </summary>
         /// <returns>Whether the section read whole, no row lost: what it gives is known.</returns>
         public bool Commit(bool whole)
@@ -267,7 +283,7 @@ internal sealed partial class PdfFileReader
 
             foreach (var (number, free) in _pending)
             {
-                if (_decided.Add(number) && free && known)
+                if (_decided.Add(number) && free && known && !_refused)
                 {
                     Freed.Add(number);
                 }
@@ -299,6 +315,13 @@ internal sealed partial class PdfFileReader
 
         /// <inheritdoc/>
         public override void Lost(long first, long count) => _lost = true;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The chain's own reading of a section marks such a row too (<see cref="MayFree"/>); a stream the scan found has no
+        /// reading of the chain's, and is judged by its rows here.
+        /// </remarks>
+        public override void Refused(int number) => _refused = true;
 
         /// <summary>
         /// Determines whether <paramref name="number"/> is asked about, not decided yet, and defined by the rebuilt index before

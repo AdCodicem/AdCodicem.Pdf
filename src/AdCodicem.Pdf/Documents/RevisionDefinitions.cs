@@ -551,6 +551,11 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                         2 when second is >= 0 and <= int.MaxValue && third is >= 0 and <= int.MaxValue => XRefEntry.Compressed((int)second, (int)third),
                         _ => XRefEntry.Free,
                     });
+
+                    if (!ChainTakes(type, second, third))
+                    {
+                        sink.Refused((int)number);
+                    }
                 }
 
                 if (++rows % RowsPerCheck == 0)
@@ -562,6 +567,20 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
 
         return true;
     }
+
+    /// <summary>
+    /// Determines whether the opening chain takes a cross-reference stream's row of <paramref name="type"/> 1 or 2 as it is
+    /// written: an offset and a generation of 0 to <see cref="PdfObjectId.MaxGeneration"/>, or an object stream's number and
+    /// an index of 0 to <see cref="int.MaxValue"/>. It refuses any other such row, and reads a row of any other type, which
+    /// ISO 32000-1 reserves (7.5.8.3), as a reference to the null object; each field is read as the chain reads it, its
+    /// eight bytes at most unsigned, a value past <see cref="long.MaxValue"/> negative here.
+    /// </summary>
+    private static bool ChainTakes(long type, long second, long third) => type switch
+    {
+        1 => second >= 0 && third is >= 0 and <= PdfObjectId.MaxGeneration,
+        2 => second is >= 1 and <= PdfObjectId.MaxNumber && third is >= 0 and <= int.MaxValue,
+        _ => false,
+    };
 
     /// <summary>The first number and count of pair <paramref name="p"/> of <paramref name="index"/>, or of <c>[0 /Size]</c>.</summary>
     private static (long First, long Count)? Pair(PdfArray? index, long? size, int p)
@@ -626,6 +645,15 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         /// nothing, unless a sink tells the two apart.
         /// </summary>
         public virtual void OfferFree(int number, long generation) => Offer(number, XRefEntry.Free);
+
+        /// <summary>
+        /// Takes note that the row a cross-reference stream gave <paramref name="number"/>, offered already, is one the opening
+        /// chain refuses, or one of a reserved type (<see cref="ChainTakes"/>): the section says what the file means too
+        /// loosely for a sink that judges it.
+        /// </summary>
+        public virtual void Refused(int number)
+        {
+        }
 
         /// <summary>Forgets what the rows taken so far settled: a window the table outgrew is read again.</summary>
         public virtual void Undo()

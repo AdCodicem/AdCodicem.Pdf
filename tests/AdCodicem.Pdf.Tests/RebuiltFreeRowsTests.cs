@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
 
@@ -361,20 +362,195 @@ public sealed class RebuiltFreeRowsTests
         Text(document.Reader.GetObject(Four)).Should().Be(freed ? null : "old");
     }
 
+    [Theory]
+    [InlineData(1UL, 0UL, 65_535UL, true)]
+    [InlineData(1UL, 0UL, 65_536UL, false)]
+    [InlineData(1UL, 0x8000_0000_0000_0000UL, 0UL, false)]
+    [InlineData(1UL, 0UL, 0x8000_0000_0000_0000UL, false)]
+    [InlineData(2UL, 1UL, 0UL, true)]
+    [InlineData(2UL, 0UL, 0UL, false)]
+    [InlineData(2UL, 0x7FFF_FFFFUL, 0UL, true)]
+    [InlineData(2UL, 0x8000_0000UL, 0UL, false)]
+    [InlineData(2UL, 1UL, 0x7FFF_FFFFUL, true)]
+    [InlineData(2UL, 1UL, 0x8000_0000UL, false)]
+    [InlineData(2UL, 1UL, 0x8000_0000_0000_0000UL, false)]
+    [InlineData(0UL, 0UL, 0UL, true)]
+    [InlineData(3UL, 0UL, 0UL, false)]
+    [InlineData(255UL, 0UL, 0UL, false)]
+    public void A_scanned_stream_frees_nothing_where_it_gives_a_row_the_chain_refuses_or_of_a_reserved_type(ulong type, ulong second, ulong third, bool frees)
+    {
+        // The update frees object 4, then gives object 9 a row of /W [1 8 8]; the tail names no section.
+        var file = StreamFile(update: WideRows((0, 0, 1), (type, second, third)), index: "[4 1 9 1]", widths: "[1 8 8]");
+
+        using var document = PdfDocument.Open(file);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be(frees ? null : "old");
+    }
+
+    [Fact]
+    public void A_refused_row_keeps_only_its_own_scanned_stream_from_freeing()
+    {
+        // The older update frees object 4; the newer one gives object 9 a row of a reserved type, and object 4 none.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Stream(5, "/Root 1 0 R");
+        var freeing = file.Position;
+        file.Raw(XRefStream(6, $"/Prev {original}", "[4 1]", Rows((4, 0, 0, 1)), "startxref\n{at}\n%%EOF\n", freeing));
+        file.Raw(XRefStream(7, $"/Prev {freeing}", "[9 1]", Rows((9, 3, 0, 0)), "startxref\n999999\n%%EOF\n", file.Position));
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the older update, which refuses no row, frees object 4");
+    }
+
+    [Theory]
+    [InlineData(true, "old")]
+    [InlineData(false, null)]
+    public void A_scanned_stream_frees_nothing_in_a_file_whose_trailer_names_a_stream(bool hybrid, string? expected)
+    {
+        // The update's table, its tail naming no section, names through /XRefStm the stream before it, which frees object 4.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var stream = file.Position;
+        file.Raw(XRefStream(6, string.Empty, "[4 1]", Rows((4, 0, 0, 1)), string.Empty, stream));
+        file.Table(
+            $"/Size 7 /Root 1 0 R /Prev {original}" + (hybrid ? $" /XRefStm {stream}" : string.Empty),
+            subsections: "0 1\n0000000000 65535 f \n",
+            tail: "startxref\n999999\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_scanned_stream_a_guard_cuts_frees_nothing()
+    {
+        // The update's data, eight bytes, is cut at four: the row for object 4 is lost.
+        var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, 1)), index: "[0 1 4 1]");
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxStreamLength = 4 } };
+
+        using var document = PdfDocument.Open(file, options);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+    }
+
+    [Fact]
+    public void A_table_whose_trailer_a_guard_cut_frees_nothing()
+    {
+        // The update's trailer runs past MaxTrailerLength: what lies past the cut, an /XRefStm among it, is not known.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        file.Table(
+            $"/Size 6 /Root 1 0 R /Prev {original} /Pad ({new string('x', 256)}) /XRefStm {original}",
+            subsections: "4 2\n0000000000 00001 f \n0000000001 00000 n \n");
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxTrailerLength = 128 } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+        document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
+        _ = document.Reader.GetObject(new PdfObjectId(5, 0));
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+    }
+
+    [Fact]
+    public void A_table_whose_row_a_newer_table_refused_frees_nothing()
+    {
+        // The newest table refuses object 6's row, its generation past 65,535; the table before it frees object 4 and gives
+        // object 6 a row, which the chain refuses.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var freeing = file.Table($"/Size 7 /Root 1 0 R /Prev {original}", subsections: "4 1\n0000000000 00001 f \n6 1\n0000000009 00000 n \n");
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        file.Table($"/Size 7 /Root 1 0 R /Prev {freeing}", subsections: "5 2\n0000000001 00000 n \n0000000009 65536 n \n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        document.Reader.Structure.Sections[1].RowsRefusedBefore.Should().BeTrue();
+        document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
+        _ = document.Reader.GetObject(new PdfObjectId(5, 0));
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_rebuild_reads_no_section_again_once_every_number_asked_about_is_decided(bool frees)
+    {
+        // The newest table frees object 4, or frees nothing the rebuild defines; object 5's row, far from its header, rebuilds.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        var newest = file.Table($"/Size 6 /Root 1 0 R /Prev {original}", subsections: (frees ? "4 2\n0000000000 00001 f \n" : "5 1\n") + "0000000001 00000 n \n");
+
+        using var source = new RecordingSource(PdfFileSource.FromMemory(file.Bytes));
+        using var document = PdfDocument.Open(source, new PdfReaderOptions(), ownsSource: false);
+        source.Reset();
+        _ = document.Reader.GetObject(new PdfObjectId(5, 0));
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        Text(document.Reader.GetObject(Four)).Should().Be(frees ? null : "old");
+        var starts = new List<long>();
+
+        foreach (var (start, _) in source.Reads)
+        {
+            starts.Add(start);
+        }
+
+        starts.Should().NotContain(original, "the newest table decides object 4, the one number asked about");
+        (!frees && starts.Contains(newest)).Should().BeFalse("where nothing is asked about, nothing is read again");
+    }
+
+    [Fact]
+    public void A_guard_reached_reading_a_section_after_opening_ends_the_reading()
+    {
+        // The newest section, a stream the chain reads under MaxTrailerLength, is longer than MaxObjectLength: read again as
+        // the rebuilt index serves it, it reaches the guard. The table before it frees object 4.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var freeing = file.Table($"/Size 5 /Root 1 0 R /Prev {original}", subsections: "4 1\n0000000000 00001 f \n");
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        var at = file.Position;
+        var rows = Rows((5, 1, 1, 0));
+        file.Raw(
+            $"7 0 obj\n<< /Type /XRef /W [1 2 1] /Index [5 1] /Size 8 /Root 1 0 R /Prev {freeing} /Pad ({new string('x', 300)}) /Length {rows.Length} >>\n"
+            + $"stream\n{rows}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
+        var options = new PdfReaderOptions { ThrowOnLimit = true, Limits = new PdfReaderLimits { MaxObjectLength = 200 } };
+
+        using var document = PdfDocument.Open(file.Bytes, options);
+        document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
+        var load = () => document.Reader.GetObject(new PdfObjectId(5, 0));
+        load.Should().Throw<PdfLimitExceededException>();
+
+        Text(document.Reader.GetObject(Four)).Should().Be("old", "what the newest section gives is not known");
+    }
+
     /// <summary>Gives the text of a string object, or null for anything else.</summary>
     private static string? Text(PdfObject value) => (value as PdfString)?.ToText();
 
     /// <summary>
     /// Writes the catalog, object 4 and cross-reference stream 5 indexing them, then cross-reference stream 6, whose
-    /// <c>/W [1 2 1]</c> rows are <paramref name="update"/>, under <paramref name="index"/>, after which <paramref name="after"/>
+    /// rows of <paramref name="widths"/> are <paramref name="update"/>, under <paramref name="index"/>, after which <paramref name="after"/>
     /// is written and the tail names no section.
     /// </summary>
-    private static byte[] StreamFile(string update, string index, string after = "")
+    private static byte[] StreamFile(string update, string index, string after = "", string widths = "[1 2 1]")
     {
         var file = new RevisionFile();
         file.Raw("4 0 obj\n(old)\nendobj\n");
         var original = file.Stream(5, "/Root 1 0 R");
-        file.Raw(XRefStream(6, $"/Prev {original}", index, update, after + "startxref\n999999\n%%EOF\n", file.Position));
+        file.Raw(XRefStream(6, $"/Prev {original}", index, update, after + "startxref\n999999\n%%EOF\n", file.Position, widths));
         return file.Bytes;
     }
 
@@ -401,10 +577,31 @@ public sealed class RebuiltFreeRowsTests
         return file.Bytes;
     }
 
-    /// <summary>Writes cross-reference stream <paramref name="number"/>, <c>/W [1 2 1]</c>, its rows <paramref name="rows"/>.</summary>
-    private static string XRefStream(int number, string entries, string index, string rows, string tail, long at) =>
-        $"{number} 0 obj\n<< /Type /XRef /W [1 2 1] /Index {index} /Size {number + 1} /Root 1 0 R {entries} /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n"
+    /// <summary>Writes cross-reference stream <paramref name="number"/>, of <paramref name="widths"/>, its rows <paramref name="rows"/>.</summary>
+    private static string XRefStream(int number, string entries, string index, string rows, string tail, long at, string widths = "[1 2 1]") =>
+        $"{number} 0 obj\n<< /Type /XRef /W {widths} /Index {index} /Size {number + 1} /Root 1 0 R {entries} /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n"
         + tail.Replace("{at}", at.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+    /// <summary>Gives the bytes of <c>/W [1 8 8]</c> rows: a type, then two eight-byte big-endian fields each.</summary>
+    private static string WideRows(params (ulong Type, ulong Second, ulong Third)[] rows)
+    {
+        var text = new StringBuilder();
+
+        foreach (var (type, second, third) in rows)
+        {
+            text.Append((char)type);
+
+            foreach (var field in (ulong[])[second, third])
+            {
+                for (var shift = 56; shift >= 0; shift -= 8)
+                {
+                    text.Append((char)((field >> shift) & 0xFF));
+                }
+            }
+        }
+
+        return text.ToString();
+    }
 
     /// <summary>Gives the bytes of <c>/W [1 2 1]</c> rows: a type, a two-byte field and a one-byte field each.</summary>
     private static string Rows(params (int Number, int Type, long Second, int Third)[] rows)
