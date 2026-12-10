@@ -11,6 +11,8 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public sealed class RepairCancellationTests
 {
+    private const string Id = "/ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>]";
+
     /// <summary>
     /// Documents whose repair reaches each kind of check: an index rebuilt, a reference nulled and a page tree derived again,
     /// in both modes; a signed document whose damaged update a conservative repair indexes again behind the write guard.
@@ -22,6 +24,9 @@ public sealed class RepairCancellationTests
         { "dangling", PdfRepairMode.Conservative },
         { "dangling", PdfRepairMode.Rebuild },
         { "signed", PdfRepairMode.Conservative },
+        { "orphans", PdfRepairMode.Conservative },
+        { "orphans", PdfRepairMode.Rebuild },
+        { "lost-root", PdfRepairMode.Rebuild },
     };
 
     [Theory]
@@ -70,6 +75,104 @@ public sealed class RepairCancellationTests
         }
     }
 
+    [Theory]
+    [InlineData(PdfRepairMode.Conservative)]
+    [InlineData(PdfRepairMode.Rebuild)]
+    public void A_repair_canceled_inside_the_page_tree_repair_of_many_orphans_leaves_the_document_as_it_was(PdfRepairMode mode)
+    {
+        const int Orphans = 2000;
+        var input = WithOrphans(Orphans);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        using var document = PdfDocument.Open(input);
+        var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var reattached = plan.Remedies.Count(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
+        reattached.Should().BeGreaterThan(Orphans / 4, "the validation reports the orphans up to its cap of findings");
+        var version = document.ChangeVersion;
+        var expected = Applied(repairer, plan, default);
+
+        // The stage's start and two checks a remedy — its own and its advance's — come first; the page tree repair checks once
+        // an object of the index from the next on, more than there are orphans, before the save's first.
+        var first = (2L * plan.Remedies.Count) + 2;
+
+        foreach (var cancelAt in new[] { first, first + (reattached / 2), first + reattached })
+        {
+            FluentActions.Invoking(() => Applied(repairer, plan, new OperationMonitor(null, default, cancelAt)))
+                .Should().Throw<OperationCanceledException>($"the repair was canceled at its check {cancelAt}")
+                .Which.StackTrace.Should().Contain(nameof(PageTreeRepair), "the check is the page tree repair's");
+
+            document.ChangeVersion.Should().Be(version, "a canceled repair leaves the document as it was");
+            Applied(repairer, plan, default).Should().Equal(expected, $"a repair canceled at check {cancelAt} leaves the document as it was");
+        }
+    }
+
+    /// <summary>A page tree whose root's <c>/Count</c> lies, beside <paramref name="count"/> pages nothing reaches.</summary>
+    private static byte[] WithOrphans(int count)
+    {
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 >>");
+
+        for (var index = 0; index < count; index++)
+        {
+            builder.WithObject(10 + index, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        return builder.BuildClassic(1, trailerEntries: Id);
+    }
+
+    /// <summary>
+    /// The page tree repair's loops over objects, as their checks are first met: the nodes walked, the index put in file order,
+    /// the objects it gives looked through for orphans, the orphans attached; or, beside a lost root, the index put in file
+    /// order and the pages gathered.
+    /// </summary>
+    public static TheoryData<string, PdfRepairMode, string[]> PageTreeLoops => new()
+    {
+        { "orphans", PdfRepairMode.Conservative, ["Walk", "InFileOrder", "Reattach", "Reattach"] },
+        { "lost-root", PdfRepairMode.Rebuild, ["InFileOrder", "Gather"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(PageTreeLoops))]
+    public void Each_loop_of_the_page_tree_repair_over_objects_checks_the_token(string name, PdfRepairMode mode, string[] loops)
+    {
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        using var document = PdfDocument.Open(Input(name));
+        var plan = repairer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        _ = Applied(repairer, plan, default);
+        var checks = document.Reader.LastOperationChecks;
+        var sites = new List<(string Method, int Line)>();
+
+        // Every check of the application in turn: where the page tree repair's own code threw, the loop it sits in.
+        for (var cancelAt = 1L; cancelAt <= checks; cancelAt++)
+        {
+            try
+            {
+                _ = Applied(repairer, plan, new OperationMonitor(null, default, cancelAt));
+            }
+            catch (OperationCanceledException canceled)
+            {
+                foreach (var frame in new System.Diagnostics.StackTrace(canceled, fNeedFileInfo: true).GetFrames())
+                {
+                    if (frame.GetMethod() is { DeclaringType: { } type } method && type == typeof(PageTreeRepair))
+                    {
+                        var site = (method.Name, frame.GetFileLineNumber());
+
+                        if (!sites.Contains(site))
+                        {
+                            sites.Add(site);
+                        }
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        sites.Select(site => site.Method).Should().Equal(loops, $"each loop over objects checks the token once an object ({name})");
+    }
+
     private static byte[] Applied(PdfRepairer repairer, PdfRepairPlan plan, OperationMonitor monitor)
     {
         var output = new MemoryStream();
@@ -90,7 +193,14 @@ public sealed class RepairCancellationTests
             .WithObject(2, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 7 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 9 0 R >> >> >>")
             .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .BuildClassic(1, trailerEntries: "/ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>]"),
+            .BuildClassic(1, trailerEntries: Id),
+        "orphans" => WithOrphans(2),
+        "lost-root" => new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 9 0 R >>")
+            .WithObject(3, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(5, "<< /Type /Page /Parent 7 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(7, "<< /Type /Pages /Parent 9 0 R /Kids [5 0 R] /Count 1 /Rotate 90 >>")
+            .BuildClassic(1, trailerEntries: Id),
         _ => Damage.StartXRefWrong(SignedHistory.Update(SignedHistory.Signed(docMdp: "2"), $"6: {SignedHistory.TextField("/V (x)")}")),
     };
 }

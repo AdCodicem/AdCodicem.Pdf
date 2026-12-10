@@ -65,13 +65,14 @@ public sealed class SignedRepairTests
 
     /// <summary>
     /// The signed revision's own index faults, each written over in place: its trailer's <c>/Size</c>, an entry of its table a
-    /// byte off, its trailer's <c>/ID</c> of one string.
+    /// byte off, its trailer's <c>/ID</c> of one string, its trailer's <c>/Root</c> written out of its key.
     /// </summary>
     public static TheoryData<string, PdfRepairRemedyKind> SignedFaults => new()
     {
         { "size", PdfRepairRemedyKind.RecomputeSize },
         { "entry", PdfRepairRemedyKind.RebuildIndex },
         { "id", PdfRepairRemedyKind.DeriveId },
+        { "root", PdfRepairRemedyKind.AdoptCatalog },
     };
 
     [Theory]
@@ -85,6 +86,7 @@ public sealed class SignedRepairTests
         {
             "size" => SizeWritten(signed, 99),
             "entry" => EntryShifted(signed, 8),
+            "root" => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Root 1 0 R", "/Rxxx 1 0 R", StringComparison.Ordinal)),
             _ => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Info 9 0 R", "/ID [(a)]  ", StringComparison.Ordinal)),
         };
         using var document = PdfDocument.Open(input);
@@ -190,17 +192,22 @@ public sealed class SignedRepairTests
         repaired.GetSignatures(cancellationToken: Token).Select(signature => signature.Revision).Should().BeEquivalentTo([0, 1]);
     }
 
-    [Fact]
-    public void A_signed_revision_whose_startxref_names_no_offset_is_not_named()
+    [Theory]
+    [InlineData("negative")]
+    [InlineData("zero")]
+    public void A_signed_revision_whose_startxref_names_no_section_is_not_named(string written)
     {
-        // The signed revision's startxref written over as a negative number, in place: the history read from the rebuilt index
-        // has no offset to name, and the section appended names none.
+        // The signed revision's startxref written over in place, as a negative number or as 0, the header's offset, which
+        // broken writers give: the history read from the rebuilt index has no section to name, and the section appended names
+        // none, so that the file written opens without a rebuild.
         var signed = SignedHistory.Signed();
         var text = Encoding.Latin1.GetString(signed);
         var at = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
         var digits = text.IndexOf('\n', at) - at;
-        var negative = Encoding.Latin1.GetBytes(text[..at] + "-" + new string('0', digits - 2) + "5" + text[(at + digits)..]);
-        var input = Damage.StartXRefWrong(SignedThenUpdated(negative));
+        var damaged = written == "zero"
+            ? Damage.StartXRefWrong(signed)
+            : Encoding.Latin1.GetBytes(text[..at] + "-" + new string('0', digits - 2) + "5" + text[(at + digits)..]);
+        var input = Damage.StartXRefWrong(SignedThenUpdated(damaged));
 
         var (report, repaired) = Repair(input);
         repaired.Dispose();

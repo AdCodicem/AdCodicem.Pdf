@@ -226,7 +226,9 @@ public sealed class PdfRepairer : IPdfRepairer
     /// <summary>
     /// Where the section of the revision <paramref name="signed"/> names starts, counted from the header, for a conservative
     /// repair's index to name as its <c>/Prev</c>; −1 for none. The section where the reader found it; in a history read from a
-    /// rebuilt index, which records where a table's trailer lies, the offset the revision's own <c>startxref</c> gives.
+    /// rebuilt index, which records where a table's trailer lies, the offset the revision's own <c>startxref</c> gives, past
+    /// the header's: a <c>startxref</c> of 0, as broken writers give, names the header, which no section starts at, and a
+    /// <c>/Prev</c> naming it would leave the file written to be rebuilt again.
     /// </summary>
     private static long SignedSection(PdfDocument document, PdfRevisionHistory history, int? signed)
     {
@@ -239,7 +241,7 @@ public sealed class PdfRepairer : IPdfRepairer
 
         if (!history.IsReliable)
         {
-            return revision.StartXRef is { } named && named >= 0 ? named : -1;
+            return revision.StartXRef is { } named && named > 0 ? named : -1;
         }
 
         return revision.Sections is [{ Kind: not PdfXRefSectionKind.Missing } newest, ..] ? newest.Offset - document.Reader.HeaderOffset : -1;
@@ -351,7 +353,7 @@ public sealed class PdfRepairer : IPdfRepairer
             }
 
             monitor.End(done);
-            _ = PageTreeRepair.Apply(document, applied, ref nulled);
+            _ = PageTreeRepair.Apply(document, applied, ref nulled, ref monitor);
             var options = new PdfSaveOptions
             {
                 Mode = conservative ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,

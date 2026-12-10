@@ -15,7 +15,9 @@ namespace AdCodicem.Pdf.Repair;
 /// damage asks. A page attached again keeps the attributes it inherited through its own <c>/Parent</c> chain — resources,
 /// media box, crop box, rotation —, written into it, since the root it moves under may give others. The walk keeps a set of
 /// the objects it met: each is visited once, a cycle or a node listed twice cut where it closes, and its stack holds at most
-/// one frame a node of the tree.
+/// one frame a node of the tree. Each loop over the objects — the index put in file order, the pages gathered, the nodes
+/// walked, the orphans looked for — checks the repair's token once an object (ADR 61): what it recorded is in the edits,
+/// committed to the change set only at the end, and the change set is taken back on a cancellation as on any failure.
 /// </remarks>
 internal static class PageTreeRepair
 {
@@ -31,7 +33,8 @@ internal static class PageTreeRepair
     /// guarantees. Where the catalog's <c>/Pages</c> names nothing the file holds — the file lost its root —, a new root
     /// gathers the pages the file holds, in its order, and the catalog's other dangling references are nulled.
     /// </summary>
-    public static bool Apply(PdfDocument document, IReadOnlyList<PdfRepairRemedy> remedies, ref int nulled)
+    /// <exception cref="OperationCanceledException">The repair's token was canceled.</exception>
+    public static bool Apply(PdfDocument document, IReadOnlyList<PdfRepairRemedy> remedies, ref int nulled, ref OperationMonitor monitor)
     {
         var rederive = false;
         HashSet<int>? orphans = null;
@@ -58,7 +61,7 @@ internal static class PageTreeRepair
 
         if (catalog.GetRaw(PdfName.Pages) is PdfReference lost && ReferenceNulling.Dangles(document, lost))
         {
-            Gather(document, catalogReference, catalog, edits, ref nulled);
+            Gather(document, catalogReference, catalog, edits, ref nulled, ref monitor);
             return edits.Commit();
         }
 
@@ -68,11 +71,11 @@ internal static class PageTreeRepair
         }
 
         var visited = new HashSet<int>(SeededComparer.Instance) { rootReference.Id.Number };
-        var pages = Walk(document, rootReference, root, visited, edits);
+        var pages = Walk(document, rootReference, root, visited, edits, ref monitor);
 
         if (orphans is not null)
         {
-            Reattach(document, rootReference, pages, visited, orphans, edits);
+            Reattach(document, rootReference, pages, visited, orphans, edits, ref monitor);
         }
 
         return edits.Commit();
@@ -84,15 +87,17 @@ internal static class PageTreeRepair
     /// other references to nothing are nulled, as its own remedy would have.
     /// </summary>
     /// <remarks>Reads each object of the index once, in file order, as the structural profile's orphan rule does.</remarks>
-    private static void Gather(PdfDocument document, PdfReference catalogReference, PdfDictionary catalog, Edits edits, ref int nulled)
+    private static void Gather(
+        PdfDocument document, PdfReference catalogReference, PdfDictionary catalog, Edits edits, ref int nulled, ref OperationMonitor monitor)
     {
         var root = new PdfDictionary();
         var rootReference = document.AddObject(root);
         var kids = new PdfArray();
         var inheritance = new Inheritance(document);
 
-        foreach (var (number, generation) in InFileOrder(document))
+        foreach (var (number, generation) in InFileOrder(document, ref monitor))
         {
+            monitor.Check();
             var id = new PdfObjectId(number, generation);
 
             if (document.GetObject(id) is not PdfDictionary page || page.GetName(PdfName.Type) != PdfName.Page)
@@ -117,7 +122,8 @@ internal static class PageTreeRepair
     }
 
     /// <summary>Walks the tree from its root, mending each node on the way out; returns the root's count of pages.</summary>
-    private static long Walk(PdfDocument document, PdfReference rootReference, PdfDictionary root, HashSet<int> visited, Edits edits)
+    private static long Walk(
+        PdfDocument document, PdfReference rootReference, PdfDictionary root, HashSet<int> visited, Edits edits, ref OperationMonitor monitor)
     {
         var stack = new Stack<Frame>();
         stack.Push(new Frame(rootReference, root));
@@ -125,6 +131,8 @@ internal static class PageTreeRepair
 
         while (stack.TryPeek(out var frame))
         {
+            monitor.Check();
+
             if (frame.Next < frame.Kids.Count)
             {
                 var item = frame.Kids[frame.Next++];
@@ -212,12 +220,15 @@ internal static class PageTreeRepair
     /// Attaches at the root's end the pages nothing in the tree reaches that <paramref name="named"/> holds — those the plan's
     /// remedies name —, in the order the file holds them.
     /// </summary>
-    private static void Reattach(PdfDocument document, PdfReference rootReference, long pages, HashSet<int> visited, HashSet<int> named, Edits edits)
+    private static void Reattach(
+        PdfDocument document, PdfReference rootReference, long pages, HashSet<int> visited, HashSet<int> named, Edits edits, ref OperationMonitor monitor)
     {
         var orphans = new List<(PdfObjectId Id, PdfDictionary Page)>();
 
-        foreach (var (number, generation) in InFileOrder(document))
+        foreach (var (number, generation) in InFileOrder(document, ref monitor))
         {
+            monitor.Check();
+
             if (!named.Contains(number) || visited.Contains(number))
             {
                 continue;
@@ -242,6 +253,7 @@ internal static class PageTreeRepair
 
         foreach (var (id, page) in orphans)
         {
+            monitor.Check();
             var copy = edits.Writable(id, page);
 
             // What the page inherited through its own parents, which the root it moves under may not give.
@@ -256,13 +268,15 @@ internal static class PageTreeRepair
     }
 
     /// <summary>The objects of the index in the order the file holds them: by offset, an object stream's members where the stream lies.</summary>
-    private static List<(int Number, int Generation)> InFileOrder(PdfDocument document)
+    private static List<(int Number, int Generation)> InFileOrder(PdfDocument document, ref OperationMonitor monitor)
     {
         var index = document.Reader.Index;
         var placed = new List<(long Offset, int Within, int Number, int Generation)>();
 
         foreach (var number in index.CopyNumbers())
         {
+            monitor.Check();
+
             if (!index.TryGet(number, out var entry))
             {
                 continue;

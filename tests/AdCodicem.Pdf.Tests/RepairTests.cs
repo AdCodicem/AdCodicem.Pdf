@@ -793,6 +793,47 @@ public sealed class RepairTests
         report.Losses.Should().NotContain(loss => loss.PageIndex == 0, "the first page lost nothing");
     }
 
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_content_stream_the_file_writes_first_and_cut_short_is_reported_on_its_page(PdfRepairMode mode)
+    {
+        // As pdfTeX writes a page: its content stream first, here with no endstream, its endobj after the data it declared.
+        var input = new TestPdfBuilder()
+            .WithObject(4, "<< /Length 5 >>\nstream\nBT ET\n")
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(0, "the file's first object is the page's content");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_content_stream_an_array_names_on_a_page_an_object_stream_holds_is_reported_on_its_page(PdfRepairMode mode)
+    {
+        // The pages packed in an object stream, the second drawing an array of contents — one part a direct integer, which
+        // names nothing — whose last part does not decode.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents [4 0 R 7 8 0 R] >>")
+            .Stream(8, "/Filter /FlateDecode", "not deflated data")
+            .BuildWithXRefStream(1, compressedObjects: [2, 3, 5]);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(1);
+    }
+
     [Fact]
     public void A_content_stream_two_pages_draw_is_reported_on_the_first()
     {
