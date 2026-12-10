@@ -7,7 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## «DATE» — M04 closed ([#784])
+## 2026-12-10 — M04 closed ([#784])
 
 - **Closed.** Every issue filed under the [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5) is
   closed, 48 of 48 — the slices [#695] to [#706] and the corpus work among them:
@@ -22,8 +22,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Exit criteria** (`docs/milestones/M04.md`): the one the review reopened, the acceptance conditions on the corpus, is
   ticked again on [#769]'s proofs and the final runs; every criterion now names its evidence: slices, test classes,
   referees, the review's issues and the pull requests that paid them.
-- **Evidence**: CI run «CI» and `Remote corpus` run «RUN», both green at `«SHA»`, the head of `main` after [#781].
-  - Run «RUN»: «ACC» acceptance tests, «ACCP» passed and «ACCS» skipped; «REF» referee checks, «REFP» passed and «REFS»
+- **Evidence**: CI run 2171 and `Remote corpus` run 241, both green at `0d3a2ee`, the head of `main` after [#781].
+  - Run 241: 23,050 acceptance tests, 23,041 passed and 9 skipped; 8,651 referee checks, 8,485 passed and 166
     skipped where the referee cannot judge the original.
   - Run 240 at `a2bd2b4`, after [#778], was the pre-check.
 - **Roadmap and features**: M04 is `done`, in the roadmap and in its own file; `revisions` is `available`, its name now
