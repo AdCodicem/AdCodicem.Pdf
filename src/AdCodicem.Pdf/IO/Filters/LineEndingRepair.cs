@@ -30,6 +30,12 @@ internal static class LineEndingRepair
     /// kilobytes, which holds a few dozen candidates. Only data whose checksum disagrees reaches it, which no valid
     /// file holds: an internal constant, not a guard (ADR 34).
     /// </summary>
+    /// <remarks>
+    /// The search itself is quadratic in its candidates — each decodes the data again from its start, since the framework's
+    /// inflater keeps no state a candidate could resume from —, so that no fixed factor reaches every edit of a long
+    /// stream: one 8,854 bytes into a 16,979-byte stream of the committed corpus needs 116. It is left as decoded rather than
+    /// the factor raised, which every checksum that disagrees and that no edit repairs would pay in full (#800).
+    /// </remarks>
     internal const int SearchFactor = 64;
 
     /// <summary>

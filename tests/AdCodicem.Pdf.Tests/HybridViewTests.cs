@@ -1,6 +1,7 @@
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
 using AdCodicem.Pdf.Validation;
@@ -281,6 +282,137 @@ public sealed class HybridViewTests
         document.WasRepaired.Should().BeFalse();
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
         document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.XRefHybridStreamUnreached);
+    }
+
+    [Theory]
+    [InlineData("/Other", "")]
+    [InlineData("/XRefStm", "")]
+    [InlineData("/Other", "%/XRefStm\n")]
+    public void A_file_that_spells_no_cross_reference_type_is_answered_without_the_scan(string streamType, string tail)
+    {
+        // The bound the scan's memo would reach is never reached: the file spells the name /XRef nowhere — /XRefStm is
+        // another name —, and the search for it answers in the scan's place (#798).
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } };
+        byte[] bytes = [.. PdfTemplate.Build(HiddenPage(streamType, Unindexed)), .. Encoding.ASCII.GetBytes(tail)];
+        using var document = PdfDocument.Open(bytes, options);
+
+        document.Reader.SettleIndex();
+
+        document.GetObject(3).Should().BeOfType<PdfNull>();
+        document.WasRepaired.Should().BeFalse();
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+    }
+
+    [Fact]
+    public void A_file_that_ends_with_the_name_of_the_cross_reference_type_is_scanned()
+    {
+        // The name's last byte is the file's: the scan is made, and reaches the bound, though it takes no stream for one.
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } };
+        byte[] bytes = [.. PdfTemplate.Build(HiddenPage("/Other", Unindexed)), .. "%/XRef"u8];
+        using var document = PdfDocument.Open(bytes, options);
+
+        document.Reader.SettleIndex();
+
+        document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void The_name_of_the_cross_reference_type_is_found_across_the_search_s_windows(int pastWindow)
+    {
+        // The stream's /XRef ends at the end of the search's first window, of a megabyte, or crosses it, or starts the
+        // second: the stream is found, and the free row read through a rebuild.
+        var bytes = HiddenPageWithNameAt(1024 * 1024 + pastWindow, "/XRef");
+
+        using var document = PdfDocument.Open(bytes);
+
+        document.GetObject(3).Should().BeOfType<PdfDictionary>();
+        document.WasRepaired.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_longer_name_the_search_s_first_window_ends_inside_is_not_the_cross_reference_type()
+    {
+        // /XRefStm, whose first five bytes end the window: the byte after them, read at the next window's start, continues
+        // the name, and the scan is not made.
+        var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxIndexEntries = 6 } };
+        using var document = PdfDocument.Open(HiddenPageWithNameAt(1024 * 1024, "/XRefStm", Unindexed), options);
+
+        document.Reader.SettleIndex();
+
+        document.GetObject(3).Should().BeOfType<PdfNull>();
+        document.Diagnostics.Should().NotContain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.LimitIndexEntries);
+    }
+
+    [Fact]
+    public void The_search_answers_once_and_reads_nothing_where_the_scan_s_memo_already_answers()
+    {
+        // The search reads the file once, at the first free row read; the answer is kept for the next free row. A memo made
+        // before answers in its place, reading nothing.
+        var bytes = PdfTemplate.Build(HiddenPage("/Other"));
+        var searched = new CountingSource(bytes);
+        var memoized = new CountingSource(bytes);
+        using var document = PdfDocument.Open(searched, options: null, ownsSource: false);
+        using var scanned = PdfDocument.Open(memoized, options: null, ownsSource: false);
+        _ = scanned.Reader.GetScanMemo();
+        var opened = searched.BytesRead;
+        var memoOpened = memoized.BytesRead;
+
+        document.GetObject(3).Should().BeOfType<PdfNull>();
+        var first = searched.BytesRead - opened;
+        document.GetObject(4).Should().BeOfType<PdfNull>("the object stream's row is free too");
+        scanned.GetObject(3).Should().BeOfType<PdfNull>();
+
+        first.Should().Be(bytes.Length);
+        searched.BytesRead.Should().Be(opened + first, "the answer is kept");
+        memoized.BytesRead.Should().Be(memoOpened, "the memo answers");
+    }
+
+    [Fact]
+    public void The_search_ends_where_the_source_s_data_ends_short_of_its_length()
+    {
+        // The source claims three bytes more than it gives: the search's window is short, which ends the data.
+        using var source = new ShortSource(PdfTemplate.Build(HiddenPage("/Other")), missing: 3);
+        using var document = PdfDocument.Open(source, options: null, ownsSource: false);
+
+        document.GetObject(3).Should().BeOfType<PdfNull>();
+        document.WasRepaired.Should().BeFalse();
+    }
+
+    /// <summary>A source in memory whose length claims <c>missing</c> bytes more than its reads give.</summary>
+    private sealed class ShortSource(byte[] data, int missing) : PdfFileSource
+    {
+        private readonly PdfFileSource _inner = FromMemory(data);
+
+        public override long Length => _inner.Length + missing;
+
+        public override int Read(long offset, Span<byte> buffer) => offset >= _inner.Length ? 0 : _inner.Read(offset, buffer);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>
+    /// The hidden page whose stream's type is <paramref name="streamType"/>, a comment before its objects placing the type's
+    /// first five bytes so that they end at <paramref name="end"/>.
+    /// </summary>
+    private static byte[] HiddenPageWithNameAt(int end, string streamType, string unindexed = "")
+    {
+        var unpadded = PdfTemplate.Build(HiddenPage(streamType, unindexed));
+        var at = (int)PdfTemplate.OffsetOf(unpadded, streamType);
+        var comment = "%" + new string('x', end - 5 - at - 2) + "\n";
+        var bytes = PdfTemplate.Build(HiddenPage(streamType, comment + unindexed));
+        PdfTemplate.OffsetOf(bytes, streamType).Should().Be(end - 5);
+        return bytes;
     }
 
     [Fact]

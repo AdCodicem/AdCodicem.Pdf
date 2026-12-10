@@ -125,8 +125,9 @@ public sealed class SignatureCoverageTests
         document.GetSignatures().Should().HaveCount(Count);
 
         // Each signature's lexing reads its first window, 8 KB, twice at most; the rest, the file three times at most: twice
-        // for the listing, and once for the scan by which settling the index asks whether the free rows the builder writes
-        // for the numbers it leaves unused hide a hybrid file's object streams (#635).
+        // for the listing, and once for the search by which settling the index finds that the file spells no cross-reference
+        // stream's type, so that the free rows the builder writes for the numbers it leaves unused hide no hybrid file's
+        // object streams (#635, #798).
         (source.BytesRead - before).Should().BeLessThan((Count * 2L * 8192) + (3L * bytes.Length));
     }
 
