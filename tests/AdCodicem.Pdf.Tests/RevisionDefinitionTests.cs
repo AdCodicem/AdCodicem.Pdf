@@ -392,6 +392,18 @@ public sealed class RevisionDefinitionTests
     }
 
     [Fact]
+    public void A_sink_that_keeps_only_rows_takes_a_row_of_a_reserved_type_as_any_row()
+    {
+        var sink = new CollectingSink();
+        var monitor = default(OperationMonitor);
+
+        sink.Refused(5);
+        RevisionDefinitions.ParseStream(Dictionary("/W [1 2 1] /Index [5 1]"), [3, 0, 17, 0], headerOffset: 0, sink, ref monitor).Should().BeTrue();
+
+        sink.Rows.Should().Equal(new Dictionary<int, XRefEntry> { [5] = XRefEntry.Free });
+    }
+
+    [Fact]
     public void Boundaries_with_no_sections_give_none()
     {
         new RevisionBoundaries([10], isReliable: true).SectionsOf(0).Should().BeEmpty();

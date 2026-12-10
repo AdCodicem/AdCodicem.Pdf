@@ -363,7 +363,9 @@ internal static class RevisionHistoryReader
     /// <summary>
     /// Reconstructs the revisions of a document whose index was rebuilt at opening from the trailers the rebuild's scan
     /// found — each <c>trailer</c> keyword and cross-reference stream a revision of its own, in the order of the file —, the
-    /// newest <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them: the history is no file's own, and not reliable.
+    /// newest <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them: the history is no file's own, and not reliable. Each
+    /// stream is read where the scan found it, as the chain reads one, for where its data ends: the revision's end is searched
+    /// from there, as from a table's trailer.
     /// </summary>
     private static List<Group> GroupScanned(PdfFileReader reader, out bool reliable)
     {
@@ -392,7 +394,14 @@ internal static class RevisionHistoryReader
             }
             else
             {
-                group.AddScanned(new XRefSectionRecord("scan", streams[s--], -1) { State = XRefSectionState.Read, Kind = XRefSectionKind.Stream });
+                // A stream the scan found is read where it lies, as the chain reads one, for where its data ends (#812).
+                var at = streams[s--];
+                group.AddScanned(new XRefSectionRecord("scan", at, -1)
+                {
+                    State = XRefSectionState.Read,
+                    Kind = XRefSectionKind.Stream,
+                    DataEnd = RevisionDefinitions.StreamAt(reader, at) is { Data.Position: >= 0 and var data } stream ? data + stream.Data.Length : -1,
+                });
             }
 
             newestFirst.Add(group);
@@ -438,7 +447,8 @@ internal static class RevisionHistoryReader
 
         if (last.DataEnd < 0)
         {
-            // A stream the scan found was never read: where its data ends is unknown, and so is the revision's end.
+            // A stream whose data was not read, by the chain or where the scan found it: where it ends is unknown, and so is the
+            // revision's end.
             searchedFrom = last.Offset;
             return null;
         }

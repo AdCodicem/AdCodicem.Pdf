@@ -165,7 +165,8 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Finishes a rebuild from the index its scan made: takes in what the object streams hold, keeps the entries a chain a
-    /// guard cut gave that the scan did not find, reports the definitions met again, looks for a catalog when
+    /// guard cut gave that the scan did not find, frees what a later update deleted (<see cref="FreeWhatLaterSectionsFreed"/>),
+    /// reports the definitions met again, looks for a catalog when
     /// <c>/Root</c> leads to none, and, after opening, resolves again an <c>/Encrypt</c> that left the document unencrypted
     /// (<see cref="ResolveEncryptAfterRebuild"/>).
     /// </summary>
@@ -192,6 +193,8 @@ internal sealed partial class PdfFileReader
 
         var hiding = KeepMembersHiddenByGuard();
         reached ??= hiding;
+        var freeing = FreeWhatLaterSectionsFreed();
+        reached ??= freeing;
 
         if (redefinitions.Count > 0)
         {

@@ -146,6 +146,27 @@ internal static class PdfFilterPipeline
         return produced;
     }
 
+    /// <summary>
+    /// Decodes a stream's data apart, as <see cref="Decode(PdfStream, PdfDiagnostics?, bool, bool, out bool, out bool, out bool)"/>
+    /// does but under guards that neither throw nor report (<see cref="PdfLimitGuard.Apart"/>), what it meets reported
+    /// nowhere: for a reading that only learns what the data holds, which a load of the stream reports.
+    /// </summary>
+    /// <param name="stream">The stream to decode.</param>
+    /// <param name="leftEncoded">Whether a guard, or a value the filters read, ended decoding.</param>
+    /// <param name="undecoded">Whether the filters left the data undecoded.</param>
+    internal static ReadOnlyMemory<byte> DecodeApart(PdfStream stream, out bool leftEncoded, out bool undecoded) =>
+        Decode(
+            stream,
+            new PdfDiagnostics { Capacity = int.MaxValue },
+            stream.Data.LimitGuard.Apart(),
+            endHidden: false,
+            reachedBefore: false,
+            discard: false,
+            out leftEncoded,
+            out _,
+            out undecoded,
+            out _);
+
     private static ReadOnlyMemory<byte> Decode(
         PdfStream stream,
         PdfDiagnostics? diagnostics,
