@@ -25,6 +25,25 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   hiding the update's real break of the same object). Mutation (ADR 53): 17 mutants, all killed, five by tests added for
   them — a whole name looked up, a certification broken alone past the bound, the bound spent to the byte.
 
+## 2026-12-09 — M04: field parts, shared values and moved fields under a lock ([#772], [#773], [#777])
+
+- **[#772]**: a field's part rewritten in place — an indirect `/V`, a font or resource its appearance names — was `Other`, so a fill that rewrote one broke a DocMDP 2 certification. `ClassOfFieldPart` makes it a fill; a
+  signature field's parts (`/Lock`, `/SV`) stay `Other`, and page content still wins.
+- **[#773]**: a field's `/V`, `/Lock` and `/SV` now keep their container as appearances do, so the locked parts walk of
+  [#771] follows a value two fields share, or a form a locked value names that another field draws.
+- **[#777]**: a field object the classification gave no field index — moved, or put to a new use — is named and locked by
+  its index in the newest form: a field moved under a locked name breaks the lock on itself.
+- Review round 1, two blockers: a field part anything else reached too — a link's action, a name tree — became a fill,
+  and so did an XFA template. A field part is now a fill only where the signed revision reached it through its form alone
+  (`IsReachedOutsideTheFormBefore`), and a part of no field — `/DR`, XFA — stays `Other`. Round 2: that walk enters
+  signature fields, so a part a signed signature's appearance shares stays `Other` too.
+- Tests: the value, the font and a signature field's lock rewritten under P=2, a link's action and a page's font named
+  by an appearance, an XFA template; a value both fields name and a form a locked value draws; a field moved under `Group`
+  locked as `Group.Name`, and an object put to use as a field under a locked name.
+- Round 3 stopped the loop; #779 and #780 went to M23 under the convergence rule (pre-existing, minor, hand-made
+  input only). Mutation (ADR 53): 58 mutants, 57 killed (13 tests added), 1 equivalent checked by a second agent; the
+  XFA form first defined through a dangling `/XFA` it pinned is pre-existing and filed under M23 as [#783].
+
 ## 2026-12-09 — M04: the names a lock check makes, bounded in all ([#768])
 
 - Found by #766's first review round, pre-existing: the classification made each changed field's qualified name to match
@@ -4381,6 +4400,11 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
 [#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
+[#771]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/771
+[#772]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/772
+[#773]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/773
+[#777]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/777
+[#783]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/783
 [#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
 [#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776
 [#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782
