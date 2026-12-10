@@ -9,8 +9,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 ## At a glance
 
 - **Current milestone**: M05 — Repair (`docs/milestones/M05.md`), opened on 2026-12-10 ([#794], ADR 62): slices 1 to 7
-  and every debt filed under the [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) are merged;
-  only slice 8 is open, the adversarial review [#793].
+  and every debt filed under the [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6) are merged,
+  and slice 8, the adversarial review [#793], is recorded in `docs/reviews/M05.md`: 39 findings kept, none refuted, 10
+  fixed in its pull request, twelve issues filed under M05 ([#817] to [#828], five majors among them), one under M23
+  ([#829]). The maintainer decided four questions of API on 2026-12-10: `Analyze` refuses a document with pending
+  changes ([#818]); in rebuild mode `Without` refuses a remedy the rewrite always applies ([#817]);
+  `PdfRepairReport.LeavesFaults` is added and `PdfRepairRemedy.Loss` becomes `LossDescription` ([#819]).
   - **Merged.** The corpus [#792] in [#795]: eleven damaged copies with a known original, two of them the signed twin
     damaged after its signed revision. The reader's debts: [#635] in [#797] (a cut hybrid file rebuilt), [#142] and
     [#143] in [#799] (a Flate checksum an end-of-line conversion broke, repaired; one cut short, checked). The repair
@@ -30,8 +34,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     application.
   - **Moved out**: [#810] (a resumable inflater) to M08, [#815] (the tables a rebuild's scan found, read again) to M06;
     the `help wanted` [#65] and [#66] to M06.
-  - **Left**: slice 8 ([#793]), the adversarial review, in a fresh session (ADR 46); then a green `Remote corpus` run,
-    recorded here at the closing.
+  - **Left**: the twelve issues the review filed under M05, [#817] to [#828]; then a green `Remote corpus` run, recorded
+    here at the closing.
 - **Last milestone closed**: **M04 — Revisions and signature coverage** (`docs/milestones/M04.md`), on 2026-12-10: its
   exit criteria ticked, `Remote corpus` run 241 green at `0d3a2ee`, the head of `main`, and every issue filed under the
   [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5) closed. It opened on 2026-12-08; its
@@ -756,8 +760,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   passed whole at their first attempt, run 108 from the cache alone: 9,346 acceptance tests and 3,760 referee checks. On
   [#344]'s branch, run 109, on `9a21ac7`, whose library code the branch ends with, passed
   whole at its first attempt, from the cache alone: 11,155 acceptance tests and 3,760 referee checks.
-- **Corpus**: 168 committed documents, 23.0 MB — 19 generated here, 3 from Word and PDF24 on Windows, 146
-  third-party files under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
+- **Corpus**: 193 committed documents, 25.4 MB — 10 generated here, 35 derived from others (damaged copies beside
+  their originals, signed variants), 148 contributed: three from Word and PDF24 on Windows, the rest third-party files
+  under attribution-only licenses (`docs/corpus-sources.md`). Beside them, a **remote
   corpus** of 242 documents we may use but not redistribute, fetched at a pinned SHA-256 and size (ADR 32),
   88 of them out of their authors' archive (ADR 33), 5 out of web.archive.org, and tested every night by `Remote
   corpus`, last green in run 241 on 2026-12-10, dispatched at `0d3a2ee`, the head of `main`, for M04's closing. Since
@@ -1063,9 +1068,9 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M05 — repair (`docs/milestones/M05.md`): slice 8 ([#793]), the milestone's adversarial review, run by a fresh session
-started with `/milestone-review M05` (ADR 46); what it files under M05 is paid before the closing, which records a green
-`Remote corpus` run, ticks the remaining exit criteria and marks M05 done in the roadmap.
+M05 — repair (`docs/milestones/M05.md`): the twelve issues its review filed under M05, [#817] to [#828]
+(`docs/reviews/M05.md`), the maintainer's four API decisions among them ([#817], [#818], [#819]); then the closing,
+which records a green `Remote corpus` run, ticks the remaining exit criteria and marks M05 done in the roadmap.
 
 M04 — revisions and signature coverage (`docs/milestones/M04.md`), closed on 2026-12-10: the five issues its review filed
 under it, [#757] and [#758] paid in [#766], [#759] in [#765], [#760] in [#770], [#761] in [#769], and the debts their reviews
@@ -2087,3 +2092,16 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#813]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/813
 [#814]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/814
 [#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
+[#817]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/817
+[#818]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/818
+[#819]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/819
+[#820]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/820
+[#821]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/821
+[#822]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/822
+[#823]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/823
+[#824]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/824
+[#825]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/825
+[#826]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/826
+[#827]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/827
+[#828]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/828
+[#829]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/829

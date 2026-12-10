@@ -190,7 +190,7 @@ rules, as `docs/status.md` plans; should it still be open, it is M04's first sli
 
 **Goal**: turn a damaged document into a sound one, and state precisely what was changed and what was lost.
 
-**Deliverables**: `PdfRepair` in the core, driven by the reader's diagnostics and the M02 findings, with
+**Deliverables**: a repair service in the core, `IPdfRepairer` and `PdfRepairer` (ADR 62), driven by the reader's diagnostics and the M02 findings, with
 each remedy attached to the finding that justified it: rebuild the index, recompute stream lengths, drop
 or reconstruct unparseable objects, re-derive an inconsistent page tree, re-link orphaned pages, remove
 references that point nowhere, normalize the trailer. Two modes: **conservative**, which changes only what

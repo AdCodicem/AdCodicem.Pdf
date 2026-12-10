@@ -47,11 +47,11 @@ benchmarks for each measure.
 | Stage | Reported by | A unit is | The total |
 |---|---|---|---|
 | `Indexing` | opening | a cross-reference section of the chain | unknown until the chain is read |
-| `Rebuilding` | opening, or a validation or a save that settles the index first | a byte of the file scanned | the file's length |
-| `Validating` | a validation | a rule | the rules the profile runs |
+| `Rebuilding` | opening, or a validation (a repair's analysis among them) or a save that settles the index first | a byte of the file scanned | the file's length |
+| `Validating` | a validation, and so a repair's analysis (`IPdfRepairer.Analyze`) | a rule | the rules the profile runs |
 | `Writing` | saving | an object written | unknown until the last is written |
 | `Copying` | saving, within `Writing`, for each stream whose data runs past a megabyte; then, for an incremental update, its copy of the original bytes | a byte of the stream's data, or of the file | the data's length, or the file's |
-| `Enumerating` | reading the revision history (`GetRevisions`), or the signatures (`GetSignatures`) — and so `ClassifyChanges` and a validation's signature rules, the first time either is read | a cross-reference section; a node of the field tree walked | unknown until the last is read |
+| `Enumerating` | reading the revision history (`GetRevisions`), or the signatures (`GetSignatures`) — and so `ClassifyChanges`, a validation's signature rules and a repair's analysis, the first time either is read | a cross-reference section; a node of the field tree walked | unknown until the last is read |
 | `Repairing` | applying a repair's plan (`IPdfRepairer.Apply`), before the save's own stages | a remedy prepared | the plan's remedies |
 | `Comparing` | comparing two revisions (`PdfRevisionHistory.Compare`); classifying the changes after a signature (`ClassifyChanges`), which compares the signed revision with the newest, then classifies | an object number whose entry differs between the two revisions; then a change, the stage reported again from zero | those numbers; then the changes |
 

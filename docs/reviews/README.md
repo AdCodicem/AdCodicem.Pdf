@@ -11,11 +11,12 @@ to refute it, its verdict and what became of it, and what each axis examined and
 | [M02 — Document validation](M02.md) | 2026-12-05 | 57 | 35 | 20, in 16 issues: 4 under M02, 9 under M23, 3 under none; 2 more recorded on open issues | [#137] |
 | [M03 — Writing and round-trip fidelity](M03.md) | 2026-12-07 | 70 | 34 | 35, in 7 issues: 27 in 5 under M03, 5 in 1 under M23, 3 in 1 under M14; 1 more recorded on an open issue | [#609] |
 | [M04 — Revisions and signature coverage](M04.md) | 2026-12-09 | 46 | 22 | 24, in 7 issues: 17 in 5 under M04, 7 in 2 under M23 | [#706] |
+| [M05 — Repair](M05.md) | 2026-12-10 | 39 | 10 | 26, in 13 issues: 23 in 12 under M05, 3 in 1 under M23; 2 more recorded on open issues | [#793] |
 
 M01's review was done after the fact, under M02, which waited on the nine issues it filed there. M02's own review
 filed four more under it, [#574] to [#577], and the maintainer's answer to its R-03 a fifth, [#591]; the milestone
 now waits on them. M03's review filed five under M03, [#666] to [#670], which it waits on. M04's review filed five under M04, [#757] to [#761], one blocker and three majors among them, which it
-waits on.
+waits on. M05's review filed twelve under M05, [#817] to [#828], five majors among them, which it waits on.
 
 [#136]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/136
 [#137]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/137
@@ -28,3 +29,6 @@ waits on.
 [#706]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/706
 [#757]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/757
 [#761]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/761
+[#793]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/793
+[#817]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/817
+[#828]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/828

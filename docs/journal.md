@@ -7,6 +7,44 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-10 — M05's adversarial review ([#793], `docs/reviews/M05.md`)
+
+- **How.** A fresh session (ADR 46), extent `43d2566`..`a9478ab` (10 pull requests, [#794] to [#814]). Four blind critics
+  wrote 55 candidates before any justification was read; pass 2 dropped six as justified, narrowed two and raised four;
+  six refuters settled 39 findings: none refuted, 22 narrowed, 17 kept.
+- **The maintainer's decisions**, one question at a time, each the recommended option: `Analyze` refuses a document with
+  pending changes, so ADR 62's "the plan is the whole of what `Apply` may change" holds ([#818]); in rebuild mode
+  `Without` refuses a remedy the full rewrite always applies ([#817]); `PdfRepairReport.LeavesFaults` is added, and
+  `PdfRepairRemedy.Loss` is renamed `LossDescription` ([#819]).
+- **Fixed in the review's pull request** (10): the concept page's stale pyHanko paragraph and its copy of the section
+  rules; the repairer in the layer map and the OpenSSF evidence; the roadmap's static `PdfRepair`; M05's no-op row worded
+  as ADR 62 words it; the analysis's progress stages; `NeedsRebuild`'s signed case; one culture-less message; the corpus
+  count in this file (193 committed documents).
+- **Filed under M05** (12, [#817] to [#828]), the majors: `Without` in rebuild mode ([#817]); findings past the
+  validator's cap of 1,000, orphaned pages past it neither attached nor reported ([#820]); an object the reader cannot
+  produce kept by a conservative repair, not idempotent ([#821]); the hostile tests M05 requires ([#823]); qpdf never
+  run on the remote damaged documents ([#824]). The others: losses the page tree's derivation drops ([#822]), tests that
+  assert less than their rows ([#825]), a missing `/ID` cutting an unsigned history ([#826]), the loss accounting
+  ([#827]), a silent guard and a triple Flate search in the reader ([#828]).
+- **Elsewhere**: [#829] under M23 (tighter isolation tests, an FsCheck property, the save options' internal reader);
+  the line-ending search's 64× amplification on a high-ratio stream noted on [#810] (M08), its unchecked stretch on [#620].
+- **Left**: [#817] to [#828], then the closing on a green `Remote corpus` run.
+
+[#794]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/794
+[#817]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/817
+[#818]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/818
+[#819]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/819
+[#820]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/820
+[#821]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/821
+[#822]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/822
+[#823]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/823
+[#824]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/824
+[#825]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/825
+[#826]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/826
+[#827]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/827
+[#828]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/828
+[#829]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/829
+
 ## 2026-12-10 — M05: slices 1 to 7 and every debt merged ([#795] to [#814])
 
 - **Done.** The corpus ([#795]): eleven damaged copies beside their originals, two of them the signed twin damaged after

@@ -20,7 +20,10 @@ public enum PdfRepairExclusionReason
 
     /// <summary>
     /// The remedy needs bytes of the file to move or to change, which an incremental update cannot do —
-    /// <see cref="PdfRepairRemedy.RequiresRebuild"/> says which —: <see cref="PdfRepairMode.Rebuild"/> applies it.
+    /// <see cref="PdfRepairRemedy.RequiresRebuild"/> says which —: <see cref="PdfRepairMode.Rebuild"/> applies it. That
+    /// includes a fault written in the bytes of a signed revision, or of an older one, which the chain has to keep (the
+    /// remedy's <see cref="PdfRepairRemedy.Revision"/> names it): a rebuild of a signed document is refused unless the
+    /// caller sets <see cref="PdfRepairOptions.AllowInvalidatingSignatures"/>, and it then breaks the signature.
     /// </summary>
     NeedsRebuild,
 
