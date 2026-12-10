@@ -248,6 +248,22 @@ public sealed class PdfRepairer : IPdfRepairer
     }
 
     /// <summary>
+    /// Opens the view of the signed revision <paramref name="signed"/>, its chain read from the section at
+    /// <paramref name="previous"/> that the repair's index names by <c>/Prev</c> — not from the <c>startxref</c> its tail
+    /// holds, which a rebuilt history may not have named —, so that its index is the one a reader following that
+    /// <c>/Prev</c> reads.
+    /// </summary>
+    private static PdfDocument OpenChain(PdfDocument document, PdfRevision signed, long previous, OperationMonitor monitor) =>
+        document.OpenRevision(signed.End!.Value, previous, monitor);
+
+    /// <summary>
+    /// Whether the view's chain read a section — a table or a stream — where it was opened from, which names it: not found a
+    /// few bytes off (<see cref="XRefSectionState.Relocated"/>), nor missing.
+    /// </summary>
+    private static bool StartsASection(PdfDocument chain) =>
+        chain.Reader.Structure.Sections is [{ State: XRefSectionState.Read }, ..];
+
+    /// <summary>
     /// Whether <paramref name="finding"/> is the catalog's, a dictionary, and its <c>/Pages</c> names nothing the file holds.
     /// A catalog written as a stream keeps its finding's own remedy, which nulls the reference: the tree is not gathered under
     /// an object that is not the catalog's shape.
@@ -325,6 +341,7 @@ public sealed class PdfRepairer : IPdfRepairer
         var rewriteIndex = false;
         var nulled = 0;
         var mark = document.MarkChanges();
+        PdfDocument? chain = null;
         PdfSaveResult result;
         int? revision;
 
@@ -367,7 +384,20 @@ public sealed class PdfRepairer : IPdfRepairer
 
             if (options.RewriteIndex)
             {
-                options = options with { RewriteIndexPrevious = SignedSection(document, history!, plan.SignedRevision) };
+                var previous = SignedSection(document, history!, plan.SignedRevision);
+                chain = previous < 0 ? null : OpenChain(document, history!.Revisions[plan.SignedRevision!.Value], previous, monitor);
+
+                // No section starts where the signed revision's startxref says: a /Prev naming it would leave the file written
+                // to be rebuilt again (#807).
+                if (chain is not null && !StartsASection(chain))
+                {
+                    chain.Dispose();
+                    chain = null;
+                    previous = -1;
+                }
+
+                // The section lists only what differs from the signed revision's index, unless that index had to be rebuilt.
+                options = options with { RewriteIndexPrevious = previous, RewriteIndexBase = chain is { WasRepaired: false } ? chain.Reader : null };
             }
 
             result = save(document, options, monitor);
@@ -379,6 +409,7 @@ public sealed class PdfRepairer : IPdfRepairer
         }
         finally
         {
+            chain?.Dispose();
             document.RestoreChanges(mark);
         }
 

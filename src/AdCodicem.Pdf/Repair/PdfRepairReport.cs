@@ -55,8 +55,10 @@ public sealed class PdfRepairReport
     /// that lists every object and names as previous only the newest revision a signature's byte range reaches the end of,
     /// the file's own chain being what the damage broke: the repaired file's history then holds that revision and the ones
     /// before it, then the one appended; or, in a file no signature covers a revision of, the one appended alone, numbered
-    /// 0. The bytes before it are kept, every signature's among them, and each signature goes on covering the revision it
-    /// signed.
+    /// 0. After a signed revision, the section lists only the objects that revision's own index places elsewhere or not at
+    /// all, and lists free those it has in use that the damage lost, so that a validator that places a signature in the
+    /// newest revision listing its dictionary still places it in the revision it signed. The bytes before it are kept,
+    /// every signature's among them, and each signature goes on covering the revision it signed.
     /// </remarks>
     public int? Revision { get; }
 

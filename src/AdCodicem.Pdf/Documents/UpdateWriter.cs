@@ -29,7 +29,8 @@ namespace AdCodicem.Pdf.Documents;
 /// rebuilt, as a damaged file is — has no section to name: the revision's section then lists every object the index holds,
 /// where the reader found it, and names no <c>/Prev</c>, so that the file written opens without the repair the input needed.
 /// A repair's index remedies write such a section too (<see cref="PdfSaveOptions.RewriteIndex"/>), naming as <c>/Prev</c>
-/// the newest revision a signature covers, if any (<see cref="PdfSaveOptions.RewriteIndexPrevious"/>).
+/// the newest revision a signature covers, if any (<see cref="PdfSaveOptions.RewriteIndexPrevious"/>), and then restating
+/// none of the rows that revision's chain gives (<see cref="PdfSaveOptions.RewriteIndexBase"/>).
 /// </para>
 /// </remarks>
 internal sealed class UpdateWriter : IPdfReferenceMap
@@ -193,10 +194,14 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var changes = document.Changes;
         var empty = changes is null || changes.IsEmpty;
         // A repair's index remedies take no section of the file for the index: the revision lists every object, as after a
-        // rebuild.
+        // rebuild — but for those a signed revision it names by /Prev already places where the index does, which its chain
+        // gives (#801).
         var newest = options.RewriteIndex ? null : NewestSection(reader);
+        var chain = options.RewriteIndex ? options.RewriteIndexBase : null;
         empty &= !options.RewriteIndex;
-        var stream = newest is null ? RebuiltUsesStreams(reader) : newest.Kind == XRefSectionKind.Stream;
+        var stream = newest is not null ? newest.Kind == XRefSectionKind.Stream
+            : chain is not null ? ChainUsesStreams(reader, chain)
+            : RebuiltUsesStreams(reader);
         CheckFormat(options, stream);
 
         // The file is written as it is, whatever version it declares: nothing the caller asked for needs another (#604).
@@ -272,7 +277,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var first = documentId is not null ? documentId.Permanent : DocumentRewriter.FirstIdentifier(trailer);
         var second = documentId is not null ? documentId.Changing : default;
         var lineFeed = !EndsOnLineEnd(source);
-        var size = Size(reader, changes);
+        // The objects the signed revision's chain has that the index lacks are listed free, under the revision's /Size.
+        var size = Math.Max(Size(reader, changes), chain is null ? 0 : Size(chain, null));
 
         // The writer refuses what nests past the bound the reader read under, but for the trailer it builds itself, whose
         // /ID array needs a depth of 2 whatever bound the caller set.
@@ -297,7 +303,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         var update = new UpdateWriter(document, writer, cuts, metadata);
         update.PlaceMetadata(changes, trailer, addPacket);
-        update.List(changes, catalogId, complete: newest is null);
+        update.List(changes, catalogId, complete: newest is null, chain?.Index);
         await update.WriteObjects(changes, catalogId, catalog, raise ? PdfVersionRequirements.Format(version) : null, addPacket, buffer, cancellationToken).ConfigureAwait(false);
         update.ReportDangling(diagnostics);
 
@@ -387,6 +393,44 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         return CrossReferencePlan.InputUsesStreams(reader);
     }
+
+    /// <summary>
+    /// Whether the section listing a rebuilt index after the signed revision <paramref name="chain"/> reads is a stream: where
+    /// that revision's newest section is one, so that a reader that reads the signed revision reads the update in the form it
+    /// read that revision's; or where the index places in an object stream an object the chain does not place there, which
+    /// only a stream can say.
+    /// </summary>
+    private static bool ChainUsesStreams(PdfFileReader reader, PdfFileReader chain)
+    {
+        if (NewestSection(chain) is { Kind: XRefSectionKind.Stream })
+        {
+            return true;
+        }
+
+        foreach (var (number, entry) in reader.Index)
+        {
+            if (entry.Kind == XRefEntryKind.Compressed && !(chain.Index.TryGet(number, out var kept) && SamePlace(kept, entry)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the row <paramref name="kept"/>, which a section of the file gives, places its object where
+    /// <paramref name="entry"/> does: the same kind, and the same offset and generation, or the same object stream and
+    /// index in it. A row the reader corrected — the object found near where the file placed it — places it elsewhere in the
+    /// file's bytes, which a reader that does not look nearby follows.
+    /// </summary>
+    private static bool SamePlace(XRefEntry kept, XRefEntry entry) =>
+        !kept.FoundByReader && kept.Kind == entry.Kind && kept.Kind switch
+        {
+            XRefEntryKind.Regular => kept.Offset == entry.Offset && kept.Generation == entry.Generation,
+            XRefEntryKind.Compressed => kept.ObjectStreamNumber == entry.ObjectStreamNumber && kept.IndexInObjectStream == entry.IndexInObjectStream,
+            _ => false,
+        };
 
     /// <summary>
     /// The version the file written declares unless the update raises it: the later of its header's, which the update copies,
@@ -511,14 +555,14 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
     /// <summary>
     /// Lists in the revision's section each number it writes, each one the caller removed — free, its generation raised, in a
-    /// free list headed by object 0 —, and, when the section stands alone, every object the index holds where it is.
+    /// free list headed by object 0 —, and, when the section stands alone, every object the index holds where it is: but,
+    /// after a signed revision whose index <paramref name="chain"/> is, only those it does not place there, and free each it
+    /// has in use that the index lacks or frees.
     /// </summary>
-    private void List(PdfChangeSet? changes, PdfObjectId catalogId, bool complete)
+    private void List(PdfChangeSet? changes, PdfObjectId catalogId, bool complete, PdfXRefTable? chain)
     {
         var changed = changes?.Changes() ?? [];
-        var firstRemoved = 0;
-        var previous = -1;
-        var previousGeneration = 0;
+        var free = default(FreeList);
 
         foreach (var change in changed)
         {
@@ -528,23 +572,7 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 continue;
             }
 
-            // Each removed number links to the next, the last to 0 (ISO 32000-1, 7.5.4): a row is listed once its next is known.
-            if (previous < 0)
-            {
-                firstRemoved = change.Id.Number;
-            }
-            else
-            {
-                _writer.ListFree(previous, change.Id.Number, previousGeneration);
-            }
-
-            previous = change.Id.Number;
-            previousGeneration = FreedGeneration(change.Id);
-        }
-
-        if (previous >= 0)
-        {
-            _writer.ListFree(previous, 0, previousGeneration);
+            free.Add(_writer, change.Id.Number, FreedGeneration(change.Id));
         }
 
         if (catalogId.Number > 0 && changes?.TryGet(catalogId.Number, out _) != true)
@@ -552,15 +580,17 @@ internal sealed class UpdateWriter : IPdfReferenceMap
             _writer.Declare(catalogId);
         }
 
-        if (previous >= 0 || complete)
-        {
-            _writer.ListFree(0, firstRemoved, 65_535);
-        }
-
         if (complete)
         {
-            ListIndex(changes, catalogId);
+            ListIndex(changes, catalogId, chain);
+
+            if (chain is not null)
+            {
+                FreeWhatTheChainKeeps(changes, catalogId, chain, ref free);
+            }
         }
+
+        free.Close(_writer, headed: complete);
     }
 
     /// <summary>
@@ -580,15 +610,18 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         return Math.Min(generation + 1, 65_535);
     }
 
-    /// <summary>Lists every object the index holds that the revision does not write, where the reader found it.</summary>
+    /// <summary>
+    /// Lists every object the index holds that the revision does not write, where the reader found it: but for one the signed
+    /// revision's index <paramref name="chain"/> places there already, which a row would move into this revision.
+    /// </summary>
     /// <exception cref="PdfWriteException">The index places an object before the file's header, which no offset names.</exception>
-    private void ListIndex(PdfChangeSet? changes, PdfObjectId catalogId)
+    private void ListIndex(PdfChangeSet? changes, PdfObjectId catalogId, PdfXRefTable? chain)
     {
         foreach (var (number, entry) in _reader.Index)
         {
             // The packet the plan writes in place of the file's stream is written again; the information dictionary it writes is
             // the change set's or a new object, which the index holds neither of.
-            if (number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.TryGet(number, out _) == true)
+            if (Writes(changes, catalogId, number) || (chain is not null && chain.TryGet(number, out var kept) && SamePlace(kept, entry)))
             {
                 continue;
             }
@@ -605,6 +638,75 @@ internal sealed class UpdateWriter : IPdfReferenceMap
                 case XRefEntryKind.Compressed:
                     _writer.ListCompressed(number, entry.ObjectStreamNumber, entry.IndexInObjectStream);
                     break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Lists free each object the signed revision's index <paramref name="chain"/> has in use that the index lacks or frees, and
+    /// the revision does not write — under the next generation, so that no reference of the chain's reads it again —: the
+    /// chain the section names by <c>/Prev</c> would otherwise give it back.
+    /// </summary>
+    private void FreeWhatTheChainKeeps(PdfChangeSet? changes, PdfObjectId catalogId, PdfXRefTable chain, ref FreeList free)
+    {
+        foreach (var (number, kept) in chain)
+        {
+            if (kept.Kind == XRefEntryKind.Free || Writes(changes, catalogId, number) ||
+                (_reader.Index.TryGet(number, out var entry) && entry.Kind != XRefEntryKind.Free))
+            {
+                continue;
+            }
+
+            free.Add(_writer, number, Math.Min(kept.Generation + 1, 65_535));
+        }
+    }
+
+    /// <summary>
+    /// Whether the revision writes object <paramref name="number"/> itself, or lists it otherwise than as an object of the
+    /// index: object 0, the catalog it writes again, the plan's packet, an object of the change set.
+    /// </summary>
+    private bool Writes(PdfChangeSet? changes, PdfObjectId catalogId, int number) =>
+        number <= 0 || number == catalogId.Number || number == _packetId.Number || changes?.TryGet(number, out _) == true;
+
+    /// <summary>
+    /// The free rows of a revision's section, linked as they are listed: each names the next, the last 0, and object 0's the
+    /// first (ISO 32000-1, 7.5.4). A row is listed once its next is known.
+    /// </summary>
+    private struct FreeList
+    {
+        private int _first;
+        private int _previous;
+        private int _previousGeneration;
+        private bool _any;
+
+        /// <summary>Adds object <paramref name="number"/> to the list, free under <paramref name="generation"/>.</summary>
+        public void Add(PdfWriter writer, int number, int generation)
+        {
+            if (!_any)
+            {
+                _first = number;
+                _any = true;
+            }
+            else
+            {
+                writer.ListFree(_previous, number, _previousGeneration);
+            }
+
+            _previous = number;
+            _previousGeneration = generation;
+        }
+
+        /// <summary>Lists the last row, and object 0's where the list holds one or <paramref name="headed"/> asks for it.</summary>
+        public readonly void Close(PdfWriter writer, bool headed)
+        {
+            if (_any)
+            {
+                writer.ListFree(_previous, 0, _previousGeneration);
+            }
+
+            if (_any || headed)
+            {
+                writer.ListFree(0, _first, 65_535);
             }
         }
     }

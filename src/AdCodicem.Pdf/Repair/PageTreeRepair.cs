@@ -107,7 +107,7 @@ internal static class PageTreeRepair
 
             var copy = edits.Writable(id, page);
 
-            inheritance.Give(page, copy);
+            inheritance.Give(page, copy, ref monitor);
 
             copy.Set(PdfName.Parent, rootReference);
             kids.Add(new PdfReference(id, document.ObjectSource));
@@ -257,7 +257,7 @@ internal static class PageTreeRepair
             var copy = edits.Writable(id, page);
 
             // What the page inherited through its own parents, which the root it moves under may not give.
-            inheritance.Give(page, copy);
+            inheritance.Give(page, copy, ref monitor);
 
             copy.Set(PdfName.Parent, rootReference);
             kids.Add(new PdfReference(id, document.ObjectSource));
@@ -338,14 +338,14 @@ internal static class PageTreeRepair
         private readonly Dictionary<int, PdfObject?[]> _given = new(SeededComparer.Instance);
 
         /// <summary>Writes into <paramref name="copy"/> each inherited key <paramref name="page"/> lacks and its parents give.</summary>
-        public void Give(PdfDictionary page, PdfDictionary copy)
+        public void Give(PdfDictionary page, PdfDictionary copy, ref OperationMonitor monitor)
         {
             if (page.GetRaw(PdfName.Parent) is not PdfReference parent)
             {
                 return;
             }
 
-            var given = Of(parent.Id);
+            var given = Of(parent.Id, ref monitor);
 
             for (var index = 0; index < Inherited.Length; index++)
             {
@@ -356,8 +356,11 @@ internal static class PageTreeRepair
             }
         }
 
-        /// <summary>What the node <paramref name="start"/> gives, its own values or its parents'.</summary>
-        private PdfObject?[] Of(PdfObjectId start)
+        /// <summary>
+        /// What the node <paramref name="start"/> gives, its own values or its parents', the token checked once an object read
+        /// up the chain.
+        /// </summary>
+        private PdfObject?[] Of(PdfObjectId start, ref OperationMonitor monitor)
         {
             var path = new List<(int Number, PdfDictionary Node)>();
             var onPath = new HashSet<int>(SeededComparer.Instance);
@@ -379,6 +382,8 @@ internal static class PageTreeRepair
                     looped = true;
                     break;
                 }
+
+                monitor.Check();
 
                 if (document.GetObject(id) is not PdfDictionary node)
                 {

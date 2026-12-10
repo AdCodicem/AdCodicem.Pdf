@@ -109,8 +109,12 @@ When the index has to be written again, the update's cross-reference section lis
 it, because the file's own index is what the damage broke. In a file no signature covers a revision of, it names no
 previous section, and the repaired file's history holds one revision. In a signed file, it names as previous the newest
 revision a signature's byte range ends at, so that every signature still covers the revision it signed: the history then
-holds that revision and the ones before it, then the one appended. An index fault written in the bytes of that revision,
-or of an older one, is left alone, since the chain has to keep it: only a rebuild mends it.
+holds that revision and the ones before it, then the one appended. Its section then lists only the objects that
+revision's own index places elsewhere, or not at all, and lists as free those that index has and the damage lost: a
+validator such as pyHanko places a signature in the newest revision whose section lists its dictionary, and a row
+restating where the signed revision put it would move the signature into the repair's revision. An index fault written
+in the bytes of that revision, or of an older one, is left alone, since the chain has to keep it and a validator that
+compares the revisions still reads it: only a rebuild mends it.
 
 ### Rebuild
 
