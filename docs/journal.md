@@ -7,6 +7,23 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-10 — M05 opened: the repair model ([#786] to [#793], ADR 62)
+
+- M04 closed with no issue left open; nothing M05 needs waits.
+- The maintainer's decisions, through questions, each the recommended option: a repair entry point (`Analyze` →
+  `PdfRepairPlan`, `Apply` → `PdfRepairReport`), made a service, `IPdfRepairer` and `PdfRepairer`, when the maintainer
+  read the draft; a dedicated immutable `PdfRepairOptions` given at construction (`Conservative` by default, or
+  `Rebuild`; `AllowInvalidatingSignatures`, `DocumentId`); a plan the caller narrows with `Without` and never changes;
+  three severities for [#109]; an ADR for the model; an orphaned page attached again only beside a broken page tree.
+- ADR 62, accepted: every remedy justified by a finding of the structural profile, or the finding left alone with its
+  reason; conservative mode an incremental update that never rewrites a signed revision, a remedy needing bytes moved
+  left alone; Rebuild a full rewrite refused on a signed document unless the caller insists; loss never implicit;
+  no-op and idempotence guaranteed; the caller's document left as it was; a new progress stage, `Repairing`.
+- A probe before any code: the five damaged invoices already come out of a full rewrite with no finding left —
+  silently, the dropped objects and the truncated stream reported nowhere a caller looks. That silence is what M05
+  turns into a plan and a report.
+- The slices are issues [#786] to [#793]; the reader's debts [#635], [#142] and [#143] are placed in slice 2.
+
 ## 2026-12-10 — M04 closed ([#784])
 
 - **Closed.** Every issue filed under the [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5) is
@@ -4445,3 +4462,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#781]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/781
 [#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782
 [#784]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/784
+[#142]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/142
+[#143]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/143
+[#786]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/786
+[#787]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/787
+[#788]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/788
+[#789]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/789
+[#790]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/790
+[#791]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/791
+[#792]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/792
+[#793]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/793
