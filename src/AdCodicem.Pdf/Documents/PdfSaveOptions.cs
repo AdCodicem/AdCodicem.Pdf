@@ -119,7 +119,8 @@ public sealed record PdfSaveOptions
     /// Whether an incremental update writes the index again, as a repair's index remedies ask (ADR 62): a revision is
     /// appended even with no edit, and its section lists every object where the reader found it, so that the file written
     /// opens without the repair the input needed. It names as <c>/Prev</c> the section <see cref="RewriteIndexPrevious"/>
-    /// gives, or none. Not public: a repair sets it.
+    /// gives, or none; where <see cref="RewriteIndexBase"/> reads the index that section's chain gives, the section lists
+    /// only what differs from it. Not public: a repair sets it.
     /// </summary>
     internal bool RewriteIndex { get; init; }
 
@@ -129,4 +130,15 @@ public sealed record PdfSaveOptions
     /// to cover a whole revision of the file written. Ignored without <see cref="RewriteIndex"/>.
     /// </summary>
     internal long RewriteIndexPrevious { get; init; } = -1;
+
+    /// <summary>
+    /// The reader of the signed revision's view, its chain read from the section <see cref="RewriteIndexPrevious"/> names and
+    /// not rebuilt, or null — the default —: a <see cref="RewriteIndex"/> update's section then lists only the objects whose
+    /// place differs from the one that chain gives, and lists free, its generation raised, each object the chain has in use
+    /// that the index lacks or frees. A validator places a signature in the newest revision whose section lists its
+    /// dictionary (#801): a row that restates where the signed revision put an object would move the signature past it.
+    /// The caller owns and disposes of the view, and sets it only with a <see cref="RewriteIndexPrevious"/>. Ignored without
+    /// <see cref="RewriteIndex"/>.
+    /// </summary>
+    internal IO.PdfFileReader? RewriteIndexBase { get; init; }
 }

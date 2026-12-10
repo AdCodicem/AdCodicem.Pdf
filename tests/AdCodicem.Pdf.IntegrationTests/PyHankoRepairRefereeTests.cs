@@ -14,23 +14,17 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// signature that covered the whole original covers its revision whole once a repair follows it.
 /// </para>
 /// <para>
-/// Where the repair writes the index again, pyHanko no longer finds the signed revision followed by the repair's, and calls
-/// the signature a block from the file's start (#801), whether or not the appended section names the signed one by
-/// <c>/Prev</c>: the damaged update between them belongs to no revision it reads. Those documents are named,
-/// with pyHanko's present answer pinned, so that the fix shows as a test to update.
+/// Where the repair writes the index again, its section names the signed revision by <c>/Prev</c> and lists only what differs
+/// from that revision's index: pyHanko places a signature in the newest revision whose section lists its dictionary, and a
+/// row that restated where the signed revision put it moved the signature into the repair's revision, a block from the
+/// file's start whose changes went unanalyzed, suspicious (#801).
 /// </para>
 /// </remarks>
 [Collection(PythonRefereeCollection.Name)]
 public class PyHankoRepairRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
 {
-    /// <summary>The documents whose signed revision pyHanko no longer tells apart after the repair, and why.</summary>
-    private static readonly Dictionary<string, string> SingleRevisionHistory = new(StringComparer.Ordinal)
-    {
-        ["documents/damaged/pyhanko-contract-signed-update-startxref-wrong.pdf"] =
-            "#801: the repair writes the index again, and pyHanko no longer finds the signed revision followed by the repair's",
-        ["documents/damaged/pyhanko-contract-signed-update-size-wrong.pdf"] =
-            "#801: the repair writes the index again, and pyHanko no longer finds the signed revision followed by the repair's",
-    };
+    /// <summary>The level pyHanko's difference policy gives changes it cannot account for, or a revision it does not analyze.</summary>
+    private const string Suspicious = "SUSPICIOUS";
 
     private readonly PyHankoReferee _pyHanko = new(referee);
 
@@ -62,16 +56,27 @@ public class PyHankoRepairRefereeTests(PythonRefereeContainer referee, RefereeOu
         var (written, _) = RepairedDocuments.Repair(output, file, PdfRepairMode.Conservative, "pyhanko-coverage");
         var after = await _pyHanko.CoverageAsync(written);
 
-        if (SingleRevisionHistory.TryGetValue(file, out var reason))
-        {
-            after.Select(signature => signature.Coverage).Should().OnlyContain(coverage => coverage == PyHankoCoverage.ContiguousBlockFromStart, reason);
-            return;
-        }
-
         before.Should().NotBeEmpty($"{file} is signed");
         after.Select(signature => (signature.Field, signature.Coverage)).Should().Equal(
             before.Select(signature => (signature.Field, signature.Coverage == PyHankoCoverage.EntireFile ? PyHankoCoverage.EntireRevision : signature.Coverage)),
             $"each signature of {file} covers after a conservative repair the revision it covered before");
+    }
+
+    [Theory]
+    [MemberData(nameof(SignedDamagedDocuments))]
+    public async Task A_conservative_repair_after_a_signature_is_no_suspicious_change_to_pyhanko(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var before = await _pyHanko.ModificationsAsync(Baseline(file));
+        var (written, _) = RepairedDocuments.Repair(output, file, PdfRepairMode.Conservative, "pyhanko-modifications");
+        var after = await _pyHanko.ModificationsAsync(written);
+
+        before.Should().NotBeNull($"pyHanko reads the signatures of {file}'s baseline");
+        after.Should().NotBeNull($"pyHanko reads the signatures of {file} after a conservative repair");
+        after!.Select(signature => (signature.Field, Suspicious: signature.Level == Suspicious)).Should().Equal(
+            before!.Select(signature => (signature.Field, Suspicious: signature.Level == Suspicious)),
+            $"pyHanko's difference analysis finds a signature of {file} followed by suspicious changes after a conservative repair only where it did before");
     }
 
     /// <summary>The document pyHanko's reading is held to: the undamaged original, where the manifest derives one.</summary>

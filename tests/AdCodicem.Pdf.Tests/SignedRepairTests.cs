@@ -195,18 +195,26 @@ public sealed class SignedRepairTests
     [Theory]
     [InlineData("negative")]
     [InlineData("zero")]
+    [InlineData("object")]
+    [InlineData("past")]
     public void A_signed_revision_whose_startxref_names_no_section_is_not_named(string written)
     {
-        // The signed revision's startxref written over in place, as a negative number or as 0, the header's offset, which
-        // broken writers give: the history read from the rebuilt index has no section to name, and the section appended names
-        // none, so that the file written opens without a rebuild.
+        // The signed revision's startxref written over in place, as a negative number, as 0, the header's offset, which
+        // broken writers give, as the offset of an object, or past the revision's end, its signature covering the revision
+        // grown by the longer number (#807): the history read from the rebuilt index has no section to name, and the section
+        // appended names none, so that the file written opens without a rebuild.
         var signed = SignedHistory.Signed();
         var text = Encoding.Latin1.GetString(signed);
         var at = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
         var digits = text.IndexOf('\n', at) - at;
-        var damaged = written == "zero"
-            ? Damage.StartXRefWrong(signed)
-            : Encoding.Latin1.GetBytes(text[..at] + "-" + new string('0', digits - 2) + "5" + text[(at + digits)..]);
+        var damaged = written switch
+        {
+            "zero" => Damage.StartXRefWrong(signed),
+            "object" => Encoding.Latin1.GetBytes(
+                text[..at] + text.IndexOf("3 0 obj", StringComparison.Ordinal).ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0') + text[(at + digits)..]),
+            "past" => SignedFiles.Cover(Encoding.Latin1.GetBytes(text[..at] + "99999999" + text[(at + digits)..]), signed.Length + 8 - digits),
+            _ => Encoding.Latin1.GetBytes(text[..at] + "-" + new string('0', digits - 2) + "5" + text[(at + digits)..]),
+        };
         var input = Damage.StartXRefWrong(SignedThenUpdated(damaged));
 
         var (report, repaired) = Repair(input);
@@ -215,12 +223,266 @@ public sealed class SignedRepairTests
         report.Revision.Should().Be(0);
     }
 
-    private static (PdfRepairReport Report, PdfDocument Repaired) Repair(byte[] input)
+    [Fact]
+    public void A_rewritten_index_after_a_signed_revision_restates_none_of_its_rows()
+    {
+        // A validator places a signature in the newest revision whose section lists its dictionary (#801): the section appended
+        // lists the update's text field, which the signed revision's index places elsewhere, and none of the signed objects.
+        // Object 10 is a gap the signed revision's table lists free, which the section does not free again.
+        var input = Damage.StartXRefWrong(SignedThenUpdated(SignedHistory.Signed(extraObjects: "11: << /Extra true >>")));
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        var rows = AppendedRows(written, input.Length);
+        rows.Keys.Should().BeEquivalentTo([0, 6], "only the text field the update wrote again is placed elsewhere than the signed revision places it");
+        rows[6].Should().Be((Encoding.Latin1.GetString(input).LastIndexOf("6 0 obj", StringComparison.Ordinal), 0, 'n'));
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(65_535, 65_535)]
+    public void An_object_the_signed_revision_has_in_use_and_the_rebuilt_index_lacks_is_listed_free_after_it(int generation, int freed)
+    {
+        // Object 10's row in the signed revision names bytes no object header starts, which the rebuild's scan does not find:
+        // listed free, under the next generation — none past 65,535 —, so that the chain the section names gives it back to
+        // no reader.
+        var signed = SignedHistory.Signed(extraObjects: "10: << /Lost true >>");
+        var text = Encoding.Latin1.GetString(signed).Replace("10 0 obj", "%0 0 obj", StringComparison.Ordinal);
+        var row = text.IndexOf("0000000000 65535 f", StringComparison.Ordinal) + (20 * 10) + 11;
+        signed = Encoding.Latin1.GetBytes(text[..row] + generation.ToString("D5", CultureInfo.InvariantCulture) + text[(row + 5)..]);
+        var input = Damage.StartXRefWrong(SignedThenUpdated(signed));
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        var rows = AppendedRows(written, input.Length);
+        rows[10].Should().Be((0, freed, 'f'), "the rebuilt index lacks the object the signed revision has in use");
+        rows[0].Should().Be((10, 65_535, 'f'), "object 0 heads the free list");
+        repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_number_the_signed_revision_and_the_index_both_leave_free_is_not_listed_again()
+    {
+        // Object 10 is a gap the signed revision's table lists free, and the index, read through the update whose /Size lies,
+        // holds that free row too: the section names the signed revision, which frees it already.
+        var input = SizeWritten(SignedThenUpdated(SignedHistory.Signed(extraObjects: "11: << /Extra true >>")), 900);
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        using (var document = PdfDocument.Open(input))
+        {
+            document.Reader.Index.TryGet(10, out var entry).Should().BeTrue();
+            entry.Kind.Should().Be(IO.XRef.XRefEntryKind.Free, "the index holds the gap's free row");
+        }
+
+        AppendedRows(written, input.Length).Keys.Should().NotContain(10);
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void An_object_the_update_after_the_signed_revision_freed_stays_free_after_a_rewritten_index()
+    {
+        // The update frees object 10, which the signed revision defines, and writes a /Size that lies: the section appended
+        // names the signed revision, past the update's own section, and must free the object again.
+        var signed = SignedHistory.Signed(extraObjects: "10: << /Dropped true >>");
+        var input = SizeWritten(SignedHistory.Update(signed, $"6: {SignedHistory.TextField("/V (x)")}", freed: [10]), 900);
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        AppendedRows(written, input.Length)[10].Should().Be((0, 1, 'f'), "the index read through the update frees the object");
+        repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_rewritten_index_after_a_signed_revision_indexed_by_a_stream_is_a_stream_that_restates_none_of_its_rows()
+    {
+        // The signed revision indexes its objects with a cross-reference stream, object 6 in an object stream.
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").BuildWithXRefStream(1, compressedObjects: [6]);
+        var input = SizeWritten(SignedHistory.Update(SignedFiles.Cover(built, built.Length), "9: << /Producer (Update) >>", trailer: string.Empty), 900);
+
+        var (report, repaired) = Repair(input, out _);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        var appended = repaired.GetRevisions(cancellationToken: Token).Revisions[^1];
+        appended.Sections.Should().ContainSingle().Which.Kind.Should().Be(PdfXRefSectionKind.Stream, "the signed revision's section is a stream");
+        ListedByStream(appended.Trailer!).Should().NotContain([1, 2, 3, 4, 5, 6], "the signed revision places each of its objects where the rebuilt index does");
+        ListedByStream(appended.Trailer!).Should().Contain(9);
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_rewritten_index_after_a_signed_revision_indexed_by_a_table_is_a_stream_where_it_places_an_object_in_an_object_stream()
+    {
+        // The update after the signed revision writes object 11 in object stream 10, which only a cross-reference stream says.
+        var update = SignedHistory.Update(SignedHistory.Signed(), $"10: {SignedHistory.Stream("11 0 << /Extra true >>", "/Type /ObjStm /N 1 /First 5")}");
+        var input = Damage.StartXRefWrong(update);
+
+        var (report, repaired) = Repair(input, out _);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        var appended = repaired.GetRevisions(cancellationToken: Token).Revisions[^1];
+        appended.Sections.Should().ContainSingle().Which.Kind.Should().Be(PdfXRefSectionKind.Stream);
+        ListedByStream(appended.Trailer!).Should().Contain([10, 11]).And.NotContain([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_rewritten_index_after_a_signed_revision_in_a_table_is_a_table()
+    {
+        var input = Damage.StartXRefWrong(SignedThenUpdated());
+
+        var (_, repaired) = Repair(input, out _);
+        using var disposal = repaired;
+
+        repaired.GetRevisions(cancellationToken: Token).Revisions[^1].Sections.Should().ContainSingle().Which.Kind.Should().Be(PdfXRefSectionKind.Table);
+    }
+
+    [Fact]
+    public void A_rewritten_index_lists_every_object_after_a_signed_revision_whose_own_index_must_be_rebuilt()
+    {
+        // The signed revision's table places its catalog where object 8 lies: its view, read from its section, is rebuilt to
+        // find the catalog, and gives no index to leave rows to.
+        var signed = SignedHistory.Signed();
+        var text = Encoding.Latin1.GetString(signed);
+        var row = text.IndexOf("0000000000 65535 f", StringComparison.Ordinal) + 20;
+        signed = Encoding.Latin1.GetBytes(text[..row] + text.IndexOf("8 0 obj", StringComparison.Ordinal).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..]);
+        var input = Damage.StartXRefWrong(SignedThenUpdated(signed));
+        using (var document = PdfDocument.Open(input))
+        {
+            var signedRevision = document.GetRevisions(cancellationToken: Token).Revisions[0];
+            using var view = document.OpenRevision(signedRevision.End!.Value, signedRevision.StartXRef!.Value, default);
+            view.WasRepaired.Should().BeTrue("the signed revision's catalog is found only by rebuilding its index");
+        }
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        AppendedRows(written, input.Length).Keys.Should().Contain([1, 2, 3, 4, 5, 6, 7, 8, 9], "the section lists every object the index holds");
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_revision_whose_end_is_unknown_is_never_the_signed_one()
+    {
+        // A range that covers nothing ends at offset 0 (#804): the update, cut before its %%EOF, has no end to place it at.
+        var input = SignedThenUpdated(SignedFiles.Patch(SignedHistory.Signed(), 0, 0, 0, 0))[..^"%%EOF\n".Length];
+        using var document = PdfDocument.Open(input);
+
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+
+        document.GetRevisions(cancellationToken: Token).Revisions[^1].End.Should().BeNull("the update's %%EOF is cut");
+        plan.SignedRevision.Should().BeNull("no revision ends where the range does");
+    }
+
+    [Theory]
+    [InlineData("shifted")]
+    [InlineData("generation")]
+    public void A_row_of_the_signed_revision_the_reader_corrects_is_listed_again_where_the_object_lies(string fault)
+    {
+        // The catalog's row a byte off, which the view, reading the catalog as it opens, corrects; or the font's row under
+        // generation 1, its header's being 0: a reader that follows the row reads no object, and the section lists it.
+        var signed = SignedHistory.Signed();
+        var text = Encoding.Latin1.GetString(signed);
+        var number = fault == "shifted" ? 1 : 8;
+        var row = text.IndexOf("0000000000 65535 f", StringComparison.Ordinal) + (20 * number);
+        var at = text.IndexOf($"\n{number} 0 obj", StringComparison.Ordinal) + 1;
+        var written = fault == "shifted"
+            ? string.Concat((at + 1).ToString("D10", CultureInfo.InvariantCulture), text.AsSpan(row + 10, 6))
+            : at.ToString("D10", CultureInfo.InvariantCulture) + " 00001";
+        var input = Damage.StartXRefWrong(SignedThenUpdated(Encoding.Latin1.GetBytes(text[..row] + written + text[(row + 16)..])));
+
+        var (report, repaired) = Repair(input, out var bytes);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        AppendedRows(bytes, input.Length)[number].Should().Be((at, 0, 'n'));
+        CoversItsRevision(repaired, 0);
+    }
+
+    /// <summary>
+    /// Updates after a signed revision indexed by a stream, its object 6 the first of object stream 7, that place object 6
+    /// elsewhere in an object stream: the first of another, the second of 7 written again; or after a signed revision whose
+    /// table gives object 6 offset 0, the first of an object stream.
+    /// </summary>
+    public static TheoryData<string> ObjectStreamMoves => ["other stream", "other index", "row at 0"];
+
+    [Theory]
+    [MemberData(nameof(ObjectStreamMoves))]
+    public void An_object_an_update_moves_in_an_object_stream_is_listed_after_the_signed_revision(string move)
+    {
+        byte[] signed;
+
+        if (move == "row at 0")
+        {
+            var text = Encoding.Latin1.GetString(SignedHistory.Signed());
+            var row = text.IndexOf("0000000000 65535 f", StringComparison.Ordinal) + (20 * 6);
+            signed = Encoding.Latin1.GetBytes(text[..row] + "0000000000" + text[(row + 10)..]);
+        }
+        else
+        {
+            var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").BuildWithXRefStream(1, compressedObjects: [6]);
+            signed = SignedFiles.Cover(built, built.Length);
+        }
+
+        var input = move == "other index"
+            ? StreamUpdate(signed, 7, [(9, "<< /Producer (Update) >>"), (6, "<< /Extra false >>")])
+            : StreamUpdate(signed, 10, [(6, "<< /Extra false >>")]);
+
+        var (report, repaired) = Repair(input, out _);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        var appended = repaired.GetRevisions(cancellationToken: Token).Revisions[^1];
+        ListedByStream(appended.Trailer!).Should().Contain(6, "the update places object 6 elsewhere than the signed revision does");
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_rewritten_index_after_a_signed_revision_indexed_by_a_stream_whose_own_index_must_be_rebuilt_lists_every_object()
+    {
+        // The signed revision's stream places its catalog where the stream itself, object 8, lies, and the update writes the
+        // catalog again: the signed revision's view is rebuilt, its object stream's members taken in as the document's are,
+        // and the section lists them all the same.
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").BuildWithXRefStream(1, compressedObjects: [6]);
+        var text = Encoding.Latin1.GetString(built);
+        var rows = text.IndexOf("stream\n", text.IndexOf("/Type /XRef", StringComparison.Ordinal), StringComparison.Ordinal) + "stream\n".Length;
+        var crossReference = text.IndexOf("8 0 obj", StringComparison.Ordinal);
+        built[rows + 7 + 3] = (byte)(crossReference >> 8);
+        built[rows + 7 + 4] = (byte)crossReference;
+        var input = SizeWritten(
+            SignedHistory.Update(SignedFiles.Cover(built, built.Length), "1: << /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>", trailer: string.Empty),
+            900);
+
+        var (report, repaired) = Repair(input, out _);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        ListedByStream(repaired.GetRevisions(cancellationToken: Token).Revisions[^1].Trailer!).Should().Contain([1, 2, 3, 4, 5, 6]);
+        CoversItsRevision(repaired, 0);
+    }
+
+    private static (PdfRepairReport Report, PdfDocument Repaired) Repair(byte[] input) => Repair(input, out _);
+
+    private static (PdfRepairReport Report, PdfDocument Repaired) Repair(byte[] input, out byte[] bytes)
     {
         using var document = PdfDocument.Open(input);
         var output = new MemoryStream();
         var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
-        var bytes = output.ToArray();
+        bytes = output.ToArray();
         bytes.AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("a conservative repair keeps every byte the file had");
         var repaired = PdfDocument.Open(bytes);
         repaired.WasRepaired.Should().BeFalse("the repaired file opens without repair");
@@ -233,6 +495,82 @@ public sealed class SignedRepairTests
         var signature = repaired.GetSignatures(cancellationToken: Token).Single();
         signature.Coverage.Should().Be(PdfSignatureCoverage.WholeRevision, "the signature still covers the whole revision it signed");
         signature.Revision.Should().Be(revision);
+    }
+
+    /// <summary>The rows of the classic table appended past <paramref name="length"/>: each number's offset or next, generation and type.</summary>
+    private static Dictionary<int, (long Field, int Generation, char Type)> AppendedRows(byte[] bytes, int length)
+    {
+        var text = Encoding.Latin1.GetString(bytes, length, bytes.Length - length);
+        var lines = text[(text.IndexOf("xref\n", StringComparison.Ordinal) + "xref\n".Length)..text.IndexOf("trailer", StringComparison.Ordinal)]
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var rows = new Dictionary<int, (long, int, char)>();
+
+        for (var i = 0; i < lines.Length;)
+        {
+            var header = lines[i++].Split(' ');
+            var first = int.Parse(header[0], CultureInfo.InvariantCulture);
+
+            for (var k = 0; k < int.Parse(header[1], CultureInfo.InvariantCulture); k++, i++)
+            {
+                rows[first + k] = (long.Parse(lines[i][..10], CultureInfo.InvariantCulture), int.Parse(lines[i][11..16], CultureInfo.InvariantCulture), lines[i][17]);
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Appends an update indexed by a cross-reference stream whose <c>/Size</c>, 900, lies: object stream
+    /// <paramref name="holder"/> holding <paramref name="packed"/> in order, a row for each.
+    /// </summary>
+    private static byte[] StreamUpdate(byte[] original, int holder, (int Number, string Body)[] packed)
+    {
+        var text = new StringBuilder(Encoding.Latin1.GetString(original));
+        var tail = text.ToString();
+        var previous = tail[(tail.LastIndexOf("startxref", StringComparison.Ordinal) + "startxref".Length)..].Trim().Split('\n')[0];
+        var header = new StringBuilder();
+        var contents = new StringBuilder();
+        var rows = new SortedDictionary<int, (int Type, long Field, int Index)>();
+
+        for (var index = 0; index < packed.Length; index++)
+        {
+            header.Append(CultureInfo.InvariantCulture, $"{packed[index].Number} {contents.Length} ");
+            contents.Append(packed[index].Body).Append('\n');
+            rows[packed[index].Number] = (2, holder, index);
+        }
+
+        rows[holder] = (1, text.Length, 0);
+        text.Append(CultureInfo.InvariantCulture, $"{holder} 0 obj\n<< /Type /ObjStm /N {packed.Length} /First {header.Length} /Length {header.Length + contents.Length} >>\nstream\n{header}{contents}\nendstream\nendobj\n");
+        const int Self = 20;
+        var at = text.Length;
+        rows[Self] = (1, at, 0);
+        var data = new StringBuilder();
+        var listed = new StringBuilder();
+
+        foreach (var (number, (type, field, inStream)) in rows)
+        {
+            listed.Append(CultureInfo.InvariantCulture, $"{number} 1 ");
+            data.Append((char)type).Append((char)(field >> 24 & 0xFF)).Append((char)(field >> 16 & 0xFF)).Append((char)(field >> 8 & 0xFF)).Append((char)(field & 0xFF))
+                .Append((char)(inStream >> 8 & 0xFF)).Append((char)(inStream & 0xFF));
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"{Self} 0 obj\n<< /Type /XRef /Size 900 /W [1 4 2] /Index [{listed.ToString().TrimEnd()}] /Root 1 0 R /Prev {previous} /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(text.ToString());
+    }
+
+    /// <summary>The numbers a cross-reference stream's <c>/Index</c> lists, or 0 to its <c>/Size</c> without one.</summary>
+    private static List<int> ListedByStream(Objects.PdfDictionary trailer)
+    {
+        var numbers = new List<int>();
+        var index = trailer.TryGetValue(Objects.PdfName.Get("Index"), out var value) ? value as Objects.PdfArray : null;
+
+        for (var i = 0; index is not null && i < index.Count; i += 2)
+        {
+            var first = (int)((Objects.PdfInteger)index[i]).Value;
+            numbers.AddRange(Enumerable.Range(first, (int)((Objects.PdfInteger)index[i + 1]).Value));
+        }
+
+        return numbers;
     }
 
     /// <summary>The file with its last trailer's <c>/Size</c> written as <paramref name="size"/>.</summary>

@@ -124,13 +124,13 @@ public sealed class RepairCancellationTests
 
     /// <summary>
     /// The page tree repair's loops over objects, as their checks are first met: the nodes walked, the index put in file order,
-    /// the objects it gives looked through for orphans, the orphans attached; or, beside a lost root, the index put in file
-    /// order and the pages gathered.
+    /// the objects it gives looked through for orphans, the orphans attached, each orphan's parents read for what it inherits;
+    /// or, beside a lost root, the index put in file order, the pages gathered and their parents read.
     /// </summary>
     public static TheoryData<string, PdfRepairMode, string[]> PageTreeLoops => new()
     {
-        { "orphans", PdfRepairMode.Conservative, ["Walk", "InFileOrder", "Reattach", "Reattach"] },
-        { "lost-root", PdfRepairMode.Rebuild, ["InFileOrder", "Gather"] },
+        { "orphans", PdfRepairMode.Conservative, ["Walk", "InFileOrder", "Reattach", "Reattach", "Of"] },
+        { "lost-root", PdfRepairMode.Rebuild, ["InFileOrder", "Gather", "Of"] },
     };
 
     [Theory]
@@ -155,7 +155,7 @@ public sealed class RepairCancellationTests
             {
                 foreach (var frame in new System.Diagnostics.StackTrace(canceled, fNeedFileInfo: true).GetFrames())
                 {
-                    if (frame.GetMethod() is { DeclaringType: { } type } method && type == typeof(PageTreeRepair))
+                    if (frame.GetMethod() is { DeclaringType: { } type } method && (type == typeof(PageTreeRepair) || type.DeclaringType == typeof(PageTreeRepair)))
                     {
                         var site = (method.Name, frame.GetFileLineNumber());
 

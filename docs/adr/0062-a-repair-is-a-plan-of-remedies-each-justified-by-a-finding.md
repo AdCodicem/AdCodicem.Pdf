@@ -10,6 +10,9 @@ opened, each answered with the recommended option: a repair entry point with `An
 that this record be written. Reading the draft, the maintainer asked for a service, an interface and its implementation,
 rather than a static class: `IPdfRepairer` and `PdfRepairer`, its options given at construction. To be implemented by M05's slices; explained in `docs/website/docs/concepts/repair.md`.
 
+Amended on 2026-12-10, by the maintainer's decision, after [#801]: in a signed file, the conservative repair's cross-reference
+section lists only what differs from the signed revision.
+
 ## Context
 
 M01 to M04 built the three things a repair is made of. The reader recovers what it can from a damaged file — it rebuilds
@@ -43,8 +46,12 @@ it changed something and what was lost.
   unchanged since: `Apply` refuses another document, or one whose change set moved after `Analyze`.
 - **Two modes, conservative by default.** `PdfRepairer.Options.Mode` is `PdfRepairMode.Conservative` or
   `PdfRepairMode.Rebuild`. Conservative writes an incremental update: the file's bytes are copied unchanged and the
-  remedies follow as a new revision, whose cross-reference section lists every object where the reader found it when the
-  index had to be rebuilt. A remedy that needs bytes to move — a junk prefix, a header past the file's start — cannot land
+  remedies follow as a new revision. When the index had to be rebuilt, its cross-reference section lists every object where
+  the reader found it. In a signed file, where that section names the newest signed revision by `/Prev`, it lists only the
+  rows that differ from what that revision's own index gives, and writes free what that index holds in use and the rebuilt
+  one does not. A row restating where a signed revision places an object would move that object, the signature's
+  dictionary among them, into the repair's revision: a validator following the chain would no longer find the signature
+  covering its revision ([#801]). A remedy that needs bytes to move — a junk prefix, a header past the file's start — cannot land
   in an update; the report leaves its finding alone and says that `Rebuild` would apply it. Rebuild is a full rewrite:
   objects renumbered, duplicates dropped, the index written afresh. The options also carry
   `AllowInvalidatingSignatures` and `DocumentId`, which `Apply` passes to the save.
@@ -105,3 +112,4 @@ it changed something and what was lost.
 - A new progress stage, `Repairing`, joins `PdfProgressStage`.
 
 [#109]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/109
+[#801]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/801
