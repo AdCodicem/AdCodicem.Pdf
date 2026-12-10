@@ -964,6 +964,20 @@ Known gaps:
   tiff2pdf scans of the corpus write a section's offset so ([#662]). Only a hand-made reference near the numbers defined
   is reached.
 
+## Repair
+
+`IPdfRepairer.Analyze` validates the document under the structural profile and reads its revision history; `Apply` records
+each remedy in the change set for the time of one save, then takes them back (ADR 62). What the remedies read is the
+file's; the plan, the options and the output are the caller's.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A damaged file that makes the analysis cost more than reading it — every object damaged, findings by the million | The analysis is a validation and a history read, under their own bounds and the document's limits; the findings past `PdfValidatorOptions.FindingCapacity` are counted, not kept, and the remedies that act on the whole document (the index, the page tree) need no finding each | `RepairTests`, `CorpusRepairTests` | No |
+| A page tree that is one cycle, a node listed twice, a million kids, a million orphaned pages | The tree is walked with an explicit stack and a set of the objects met (`PageTreeRepair`): each object is visited once, a cycle or a repeated node cut where it closes, the stack one frame a node; the orphans are looked for once, over the index in the order the file holds it, each object read once, and attached at the root's end, the attributes each inherited read through its `/Parent` chain under a visited set of its own | `RepairTests` | No |
+| A reference to nothing nested deep in an object a conservative repair writes again | The object is copied and its dangling references taken out by a recursion over the direct containers the parser built, as deep as the parser went (`PdfLimit.NestingDepth`) (`ReferenceNulling`) | `RepairTests` | No |
+| A repair that changes what no finding justifies, or quietly drops content | Only the plan's remedies are applied, each answering a finding (`RemedyCatalog`); a remedy that needs bytes moved is left alone in conservative mode; what the damage took and what the save left out are reported as losses (`LossAccounting`) | `RepairTests`, `CorpusRepairTests` | No |
+| A repair of a signed file that rewrites what a signature covers | Conservative mode is an incremental update, judged by the write guard above; a rebuild is a full rewrite, refused on a signed document unless the caller insists (ADR 60) | `CorpusRepairTests` | No |
+
 ## What holds the defenses
 
 - **Hand-written hostile tests**, on every commit: `HostileInputTests`, `HostileInputMemoryTests` (memory left live,
@@ -1071,7 +1085,6 @@ before it writes code.
 |---|---|---|---|
 | XMP packets: M14's model | [M14] | ADR 34 | M03's parser and its settings (*Rewriting a document*: no document type, no resolver, iterative, the stream's guard) are the ones the model adopts; a save's PDF/A claim is scanned as bytes (M03 slice 4). |
 | Revisions; signature coverage: `/ByteRange`, `/Contents` | [M04] | ADR 18 | Iterative walks. The revision history and a revision's view are written (*Revisions*), signature coverage too (*Signatures*). |
-| Repair | [M05] | ADR 22 | Hostile documents end in a report or a typed exception within time and allocation budgets. No bounds table yet. |
 | Copying objects between documents, catalog structures, embedded files, portfolios | [M06], [M07] | ADR 17, 37 | Copies never follow `/Parent`, `/P` or outline links, with an explicit stack; attachments streamed under the source's guards. Open: how a file name from the PDF becomes an output path in the tool's `attachments … extract`, and the depth bound on nested portfolios, whose value is not given. |
 | Image files as pages: JPEG, JPEG 2000, TIFF, PNG | [M07] | ADR 42 | Container parsers in the core, bounded and fuzzed. Open: `PdfImagePageOptions` carries no limits record for a file read outside any document. |
 | Content streams: tokenizing, rewriting, interpreting | [M07], [M08], [M15] | ADR 15, 34 | Guards on operations, glyphs and graphics state depth arrive with the interpreter ([M15]). Open: received content rewritten through `PdfContentBuilder`, whose state machine throws `InvalidOperationException` on sequences damaged pages hold. |

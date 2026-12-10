@@ -190,7 +190,9 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var diagnostics = new PdfDiagnostics();
         var changes = document.Changes;
         var empty = changes is null || changes.IsEmpty;
-        var newest = NewestSection(reader);
+        // A repair's index remedies name no section of the file: the revision lists every object, as after a rebuild.
+        var newest = options.RewriteIndex ? null : NewestSection(reader);
+        empty &= !options.RewriteIndex;
         var stream = newest is null ? RebuiltUsesStreams(reader) : newest.Kind == XRefSectionKind.Stream;
         CheckFormat(options, stream);
 

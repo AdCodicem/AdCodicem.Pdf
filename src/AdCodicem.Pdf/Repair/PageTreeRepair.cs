@@ -1,0 +1,320 @@
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Repair;
+
+/// <summary>
+/// The page tree's remedies (ADR 62): the tree derived again from the pages it reaches — each node's <c>/Kids</c> holding
+/// only the nodes and pages it can, once each, its <c>/Count</c> their pages, each kid's <c>/Parent</c> the node that lists
+/// it —, and the pages nothing reaches attached at the root's end, in the order of the file.
+/// </summary>
+/// <remarks>
+/// The tree keeps its shape: a node is changed only where it is wrong, so that a repair rewrites no more of it than the
+/// damage asks. A page attached again keeps the attributes it inherited through its own <c>/Parent</c> chain — resources,
+/// media box, crop box, rotation —, written into it, since the root it moves under may give others. The walk keeps a set of
+/// the objects it met: each is visited once, a cycle or a node listed twice cut where it closes, and its stack holds at most
+/// one frame a node of the tree.
+/// </remarks>
+internal static class PageTreeRepair
+{
+    private static readonly PdfName[] Inherited = [PdfName.Resources, PdfName.MediaBox, PdfName.CropBox, PdfName.Rotate];
+
+    /// <summary>The entries ISO 32000-1 gives a stream's dictionary (Table 5), dropped when a page written as a stream with no data becomes the dictionary it is.</summary>
+    private static readonly PdfName[] StreamKeys =
+        [PdfName.Length, PdfName.Filter, PdfName.DecodeParms, PdfName.Get("F"), PdfName.Get("FFilter"), PdfName.Get("FDecodeParms"), PdfName.Get("DL")];
+
+    /// <summary>Records in the change set what the page tree <paramref name="remedies"/> ask for; returns whether it recorded any.</summary>
+    public static bool Apply(PdfDocument document, IReadOnlyList<PdfRepairRemedy> remedies)
+    {
+        var rederive = false;
+        var reattach = false;
+
+        foreach (var remedy in remedies)
+        {
+            rederive |= remedy.Kind == PdfRepairRemedyKind.RederivePageTree;
+            reattach |= remedy.Kind == PdfRepairRemedyKind.ReattachPage;
+        }
+
+        if ((!rederive && !reattach) || document.Catalog?.GetRaw(PdfName.Pages) is not PdfReference rootReference ||
+            document.GetObject(rootReference.Id) is not PdfDictionary root)
+        {
+            return false;
+        }
+
+        var edits = new Edits(document);
+        var visited = new HashSet<int>(SeededComparer.Instance) { rootReference.Id.Number };
+        var pages = Walk(document, rootReference, root, visited, edits);
+
+        if (reattach)
+        {
+            Reattach(document, rootReference, pages, visited, edits);
+        }
+
+        return edits.Commit();
+    }
+
+    /// <summary>Walks the tree from its root, mending each node on the way out; returns the root's count of pages.</summary>
+    private static long Walk(PdfDocument document, PdfReference rootReference, PdfDictionary root, HashSet<int> visited, Edits edits)
+    {
+        var stack = new Stack<Frame>();
+        stack.Push(new Frame(rootReference, root));
+        long total = 0;
+
+        while (stack.TryPeek(out var frame))
+        {
+            if (frame.Next < frame.Kids.Count)
+            {
+                var item = frame.Kids[frame.Next++];
+
+                if (item is not PdfReference reference || !visited.Add(reference.Id.Number) ||
+                    KidOf(document, reference, edits) is not { } kid)
+                {
+                    // Not a reference, met before — a cycle, or a node listed twice —, or naming no dictionary: left out.
+                    frame.Changed = true;
+                    continue;
+                }
+
+                if (kid.GetRaw(PdfName.Parent) is not PdfReference parent || parent.Id != frame.Reference.Id)
+                {
+                    edits.Writable(reference.Id, kid).Set(PdfName.Parent, frame.Reference);
+                }
+
+                frame.NewKids.Add(reference);
+
+                if (IsNode(kid))
+                {
+                    stack.Push(new Frame(reference, kid));
+                }
+                else
+                {
+                    frame.Count++;
+                }
+
+                continue;
+            }
+
+            _ = stack.Pop();
+
+            if (frame.Changed || frame.Node.GetInteger(PdfName.Count) != frame.Count || frame.Node.GetRaw(PdfName.Kids) is not PdfArray)
+            {
+                var node = edits.Writable(frame.Reference.Id, frame.Node);
+                node.Set(PdfName.Kids, ToArray(frame.NewKids));
+                node.Set(PdfName.Count, PdfInteger.Create(frame.Count));
+            }
+
+            if (stack.TryPeek(out var parentFrame))
+            {
+                parentFrame.Count += frame.Count;
+            }
+            else
+            {
+                total = frame.Count;
+            }
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// The dictionary a kid names; for a page or a node written as a stream with no data — a dictionary the producer gave
+    /// <c>stream</c> and <c>endstream</c> —, its dictionary, written from now on as the dictionary it is, which loses nothing;
+    /// null for anything else.
+    /// </summary>
+    private static PdfDictionary? KidOf(PdfDocument document, PdfReference reference, Edits edits)
+    {
+        switch (document.GetObject(reference.Id))
+        {
+            case PdfDictionary kid:
+                return kid;
+
+            case PdfStream { Data.Length: 0 } stream when stream.Dictionary.GetName(PdfName.Type) is { } type && (type == PdfName.Page || type == PdfName.Pages):
+                var dictionary = edits.Writable(reference.Id, stream.Dictionary);
+
+                foreach (var key in StreamKeys)
+                {
+                    _ = dictionary.Remove(key);
+                }
+
+                return dictionary;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Attaches at the root's end the pages nothing in the tree reaches, in the order the file holds them.</summary>
+    private static void Reattach(PdfDocument document, PdfReference rootReference, long pages, HashSet<int> visited, Edits edits)
+    {
+        var orphans = new List<(PdfObjectId Id, PdfDictionary Page)>();
+
+        foreach (var (number, generation) in InFileOrder(document))
+        {
+            if (visited.Contains(number))
+            {
+                continue;
+            }
+
+            var id = new PdfObjectId(number, generation);
+
+            if (document.GetObject(id) is PdfDictionary page && page.GetName(PdfName.Type) == PdfName.Page)
+            {
+                orphans.Add((id, page));
+            }
+        }
+
+        if (orphans.Count == 0)
+        {
+            return;
+        }
+
+        var root = edits.Writable(rootReference.Id, (PdfDictionary)document.GetObject(rootReference.Id));
+        var kids = root.GetRaw(PdfName.Kids) as PdfArray is { IsReadOnly: false } writable ? writable : CopyOf(root.GetRaw(PdfName.Kids) as PdfArray);
+
+        foreach (var (id, page) in orphans)
+        {
+            var copy = edits.Writable(id, page);
+
+            // What the page inherited through its own parents, which the root it moves under may not give.
+            foreach (var key in Inherited)
+            {
+                if (!page.ContainsKey(key) && InheritedValue(document, page, key) is { } value)
+                {
+                    copy.Set(key, value);
+                }
+            }
+
+            copy.Set(PdfName.Parent, rootReference);
+            kids.Add(new PdfReference(id, document.ObjectSource));
+        }
+
+        root.Set(PdfName.Kids, kids);
+        root.Set(PdfName.Count, PdfInteger.Create(pages + orphans.Count));
+    }
+
+    /// <summary>
+    /// The value of <paramref name="key"/> the first of <paramref name="page"/>'s parents gives, followed through
+    /// <c>/Parent</c> with each object met once; null when none gives one.
+    /// </summary>
+    private static PdfObject? InheritedValue(PdfDocument document, PdfDictionary page, PdfName key)
+    {
+        var met = new HashSet<int>(SeededComparer.Instance);
+        var at = page;
+
+        while (at.GetRaw(PdfName.Parent) is PdfReference parent && met.Add(parent.Id.Number) &&
+            document.GetObject(parent.Id) is PdfDictionary node)
+        {
+            if (node.GetRaw(key) is { } value)
+            {
+                return value;
+            }
+
+            at = node;
+        }
+
+        return null;
+    }
+
+    /// <summary>The objects of the index in the order the file holds them: by offset, an object stream's members where the stream lies.</summary>
+    private static List<(int Number, int Generation)> InFileOrder(PdfDocument document)
+    {
+        var index = document.Reader.Index;
+        var placed = new List<(long Offset, int Within, int Number, int Generation)>();
+
+        foreach (var number in index.CopyNumbers())
+        {
+            if (!index.TryGet(number, out var entry))
+            {
+                continue;
+            }
+
+            if (entry.Kind == XRefEntryKind.Regular)
+            {
+                placed.Add((entry.Offset, -1, number, entry.Generation));
+            }
+            else if (entry.Kind == XRefEntryKind.Compressed && index.TryGet(entry.ObjectStreamNumber, out var stream) &&
+                stream.Kind == XRefEntryKind.Regular)
+            {
+                placed.Add((stream.Offset, entry.IndexInObjectStream, number, 0));
+            }
+        }
+
+        placed.Sort();
+        var ordered = new List<(int Number, int Generation)>(placed.Count);
+
+        foreach (var (_, _, number, generation) in placed)
+        {
+            ordered.Add((number, generation));
+        }
+
+        return ordered;
+    }
+
+    /// <summary>Whether a kid is an intermediate node: typed <c>/Pages</c>, or untyped with <c>/Kids</c>.</summary>
+    private static bool IsNode(PdfDictionary kid)
+    {
+        var type = kid.GetName(PdfName.Type);
+        return type == PdfName.Pages || (type is null && kid.GetRaw(PdfName.Kids) is PdfArray);
+    }
+
+    private static PdfArray ToArray(List<PdfObject> items)
+    {
+        var array = new PdfArray();
+
+        foreach (var item in items)
+        {
+            array.Add(item);
+        }
+
+        return array;
+    }
+
+    private static PdfArray CopyOf(PdfArray? kids) => kids?.Clone() ?? new PdfArray();
+
+    /// <summary>A node being walked: its kids as read, those it keeps, and the pages counted under them.</summary>
+    private sealed class Frame(PdfReference reference, PdfDictionary node)
+    {
+        public PdfReference Reference { get; } = reference;
+
+        public PdfDictionary Node { get; } = node;
+
+        public PdfArray Kids { get; } = node.GetRaw(PdfName.Kids) as PdfArray ?? new PdfArray();
+
+        public List<PdfObject> NewKids { get; } = [];
+
+        public int Next { get; set; }
+
+        public long Count { get; set; }
+
+        public bool Changed { get; set; }
+    }
+
+    /// <summary>The writable copies the remedies change, one an object, recorded in the change set at the end.</summary>
+    private sealed class Edits(PdfDocument document)
+    {
+        private readonly Dictionary<int, (PdfObjectId Id, PdfDictionary Value)> _copies = new(SeededComparer.Instance);
+
+        public PdfDictionary Writable(PdfObjectId id, PdfDictionary value)
+        {
+            if (_copies.TryGetValue(id.Number, out var copy))
+            {
+                return copy.Value;
+            }
+
+            var writable = value.IsReadOnly ? value.Clone() : value;
+            _copies.Add(id.Number, (id, writable));
+            return writable;
+        }
+
+        public bool Commit()
+        {
+            foreach (var (_, (id, value)) in _copies)
+            {
+                document.SetObject(id, value);
+            }
+
+            return _copies.Count > 0;
+        }
+    }
+}

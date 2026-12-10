@@ -57,8 +57,12 @@ One rule keeps one severity (ADR 36): where a fault is sometimes readable and so
 The scale stays the findings' own. The reader's diagnostics keep theirs (`PdfDiagnosticSeverity`), which says what
 the reader did rather than how wrong the file is, as ADR 36 decided.
 
-There is no `Critical` level; whether one is needed is M05's question, when repair gives "repairable" a meaning
-([#109](https://github.com/AdCodicem/AdCodicem.Pdf/issues/109)).
+There is no `Critical` level. M05 asked whether repair needs one
+([#109](https://github.com/AdCodicem/AdCodicem.Pdf/issues/109)) and the maintainer decided on 2026-12-10 that the
+three levels suffice: what a repair can restore is said by the plan, not by a severity — each finding is either
+answered by a remedy or left alone with its reason, `NotRestorable` among them
+([ADR 62](0062-a-repair-is-a-plan-of-remedies-each-justified-by-a-finding.md)) —, so a fourth level would repeat the
+plan's verdict in the report that precedes it.
 
 ## Consequences
 

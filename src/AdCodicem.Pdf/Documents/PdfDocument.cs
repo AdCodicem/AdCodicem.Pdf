@@ -1015,6 +1015,32 @@ public sealed partial class PdfDocument : IDisposable
     /// </summary>
     internal PdfChangeSet? Changes => _changes;
 
+    /// <summary>
+    /// The count of edits recorded in the change set: moved by every <see cref="SetObject"/>, <see cref="AddObject"/>,
+    /// <see cref="RemoveObject"/> and <see cref="SetInfo"/>, and put back with the change set by
+    /// <see cref="RestoreChanges"/>. A repair plan keeps it to tell a document changed since it was made (ADR 62).
+    /// </summary>
+    internal int ChangeVersion { get; private set; }
+
+    /// <summary>
+    /// Takes what the change set holds, so that <see cref="RestoreChanges"/> can put it back after edits made for the time of
+    /// one operation — a repair's remedies, recorded for its save and taken back after it (ADR 62).
+    /// </summary>
+    internal ChangesMark MarkChanges() => new(_changes?.Clone(), ChangeVersion, _nextNumber);
+
+    /// <summary>Puts the change set back as <paramref name="mark"/> took it, every edit made since forgotten.</summary>
+    internal void RestoreChanges(ChangesMark mark)
+    {
+        _changes = mark.Changes?.Clone();
+        ChangeVersion = mark.Version;
+        _nextNumber = mark.NextNumber;
+        _editedTrailer = null;
+        _editedTrailerBase = null;
+    }
+
+    /// <summary>What <see cref="MarkChanges"/> took: a copy of the change set, the count of edits, the next number to give.</summary>
+    internal readonly record struct ChangesMark(PdfChangeSet? Changes, int Version, long NextNumber);
+
     /// <summary>Gets the options the document was opened with.</summary>
     internal PdfReaderOptions Options => _options;
 
@@ -1263,6 +1289,7 @@ public sealed partial class PdfDocument : IDisposable
     private void Record(PdfChangeSet changes, PdfChange change)
     {
         changes.Record(change);
+        ChangeVersion++;
 
         if (_nextNumber != 0 && change.Id.Number >= _nextNumber)
         {
@@ -1274,6 +1301,7 @@ public sealed partial class PdfDocument : IDisposable
     private void SetTrailerInfo(PdfReference? info)
     {
         _changes!.SetInfo(info);
+        ChangeVersion++;
         _editedTrailer = null;
         _editedTrailerBase = null;
     }

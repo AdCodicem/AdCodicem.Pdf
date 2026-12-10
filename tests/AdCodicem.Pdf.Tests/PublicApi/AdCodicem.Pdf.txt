@@ -287,6 +287,7 @@ namespace AdCodicem.Pdf.Documents
         Copying = 4,
         Enumerating = 5,
         Comparing = 6,
+        Repairing = 7,
     }
     public sealed record PdfReaderLimits : System.IEquatable<AdCodicem.Pdf.Documents.PdfReaderLimits>
     {
@@ -677,6 +678,113 @@ namespace AdCodicem.Pdf.Objects
         public static AdCodicem.Pdf.Objects.PdfString FromText(string text) { }
     }
 }
+namespace AdCodicem.Pdf.Repair
+{
+    public interface IPdfRepairer
+    {
+        AdCodicem.Pdf.Repair.PdfRepairOptions Options { get; }
+        AdCodicem.Pdf.Repair.PdfRepairPlan Analyze(AdCodicem.Pdf.Documents.PdfDocument document, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        AdCodicem.Pdf.Repair.PdfRepairReport Apply(AdCodicem.Pdf.Repair.PdfRepairPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        AdCodicem.Pdf.Repair.PdfRepairReport Apply(AdCodicem.Pdf.Repair.PdfRepairPlan plan, string path, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+    }
+    public sealed class PdfRepairExclusion
+    {
+        public AdCodicem.Pdf.Validation.PdfValidationFinding Finding { get; }
+        public AdCodicem.Pdf.Repair.PdfRepairExclusionReason Reason { get; }
+        public AdCodicem.Pdf.Repair.PdfRepairRemedy? Remedy { get; }
+        public override string ToString() { }
+    }
+    public enum PdfRepairExclusionReason
+    {
+        OutOfScope = 0,
+        WouldInventContent = 1,
+        NotRestorable = 2,
+        Informational = 3,
+        NeedsRebuild = 4,
+        RemovedByCaller = 5,
+    }
+    public sealed class PdfRepairLoss
+    {
+        public string Description { get; }
+        public AdCodicem.Pdf.Repair.PdfRepairLossKind Kind { get; }
+        public int? PageIndex { get; }
+        public long? Position { get; }
+        public override string ToString() { }
+    }
+    public enum PdfRepairLossKind
+    {
+        StreamData = 0,
+        ObjectContent = 1,
+        Reference = 2,
+        Definition = 3,
+        UnreferencedObjects = 4,
+        LeadingBytes = 5,
+    }
+    public enum PdfRepairMode
+    {
+        Conservative = 0,
+        Rebuild = 1,
+    }
+    public sealed record PdfRepairOptions : System.IEquatable<AdCodicem.Pdf.Repair.PdfRepairOptions>
+    {
+        public PdfRepairOptions() { }
+        public bool AllowInvalidatingSignatures { get; init; }
+        public AdCodicem.Pdf.Documents.PdfDocumentId? DocumentId { get; init; }
+        public AdCodicem.Pdf.Repair.PdfRepairMode Mode { get; init; }
+        public static AdCodicem.Pdf.Repair.PdfRepairOptions Default { get; }
+    }
+    public sealed class PdfRepairPlan
+    {
+        public bool IsEmpty { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairExclusion> LeftAlone { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairRemedy> Remedies { get; }
+        public AdCodicem.Pdf.Validation.PdfValidationReport Validation { get; }
+        public AdCodicem.Pdf.Repair.PdfRepairPlan Without(AdCodicem.Pdf.Repair.PdfRepairRemedy remedy) { }
+    }
+    public sealed class PdfRepairRemedy
+    {
+        public string Description { get; }
+        public AdCodicem.Pdf.Validation.PdfValidationFinding Finding { get; }
+        public AdCodicem.Pdf.Repair.PdfRepairRemedyKind Kind { get; }
+        public string? Loss { get; }
+        public AdCodicem.Pdf.Objects.PdfObjectId? Object { get; }
+        public bool RequiresRebuild { get; }
+        public int? Revision { get; }
+        public override string ToString() { }
+    }
+    public enum PdfRepairRemedyKind
+    {
+        RewriteHeader = 0,
+        RebuildIndex = 1,
+        RecomputeStreamLength = 2,
+        ReconstructObject = 3,
+        NullReference = 4,
+        RederivePageTree = 5,
+        ReattachPage = 6,
+        AdoptCatalog = 7,
+        RecomputeSize = 8,
+        DeriveId = 9,
+    }
+    public sealed class PdfRepairReport
+    {
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairRemedy> Applied { get; }
+        public long BytesWritten { get; }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnostics Diagnostics { get; }
+        public bool IsEmpty { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairExclusion> LeftAlone { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Repair.PdfRepairLoss> Losses { get; }
+        public AdCodicem.Pdf.Repair.PdfRepairMode Mode { get; }
+        public int? Revision { get; }
+    }
+    public sealed class PdfRepairer : AdCodicem.Pdf.Repair.IPdfRepairer
+    {
+        public PdfRepairer(AdCodicem.Pdf.Repair.PdfRepairOptions? options = null) { }
+        public AdCodicem.Pdf.Repair.PdfRepairOptions Options { get; }
+        public AdCodicem.Pdf.Repair.PdfRepairPlan Analyze(AdCodicem.Pdf.Documents.PdfDocument document, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public AdCodicem.Pdf.Repair.PdfRepairReport Apply(AdCodicem.Pdf.Repair.PdfRepairPlan plan, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+        public AdCodicem.Pdf.Repair.PdfRepairReport Apply(AdCodicem.Pdf.Repair.PdfRepairPlan plan, string path, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+    }
+}
 namespace AdCodicem.Pdf.Validation
 {
     public sealed record PdfValidationFinding : System.IEquatable<AdCodicem.Pdf.Validation.PdfValidationFinding>
@@ -881,6 +989,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Objects.PdfObjectId.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Objects.PdfObjectId.op_Equality(AdCodicem.Pdf.Objects.PdfObjectId left, AdCodicem.Pdf.Objects.PdfObjectId right) : System.Boolean
 // AdCodicem.Pdf.Objects.PdfObjectId.op_Inequality(AdCodicem.Pdf.Objects.PdfObjectId left, AdCodicem.Pdf.Objects.PdfObjectId right) : System.Boolean
+// AdCodicem.Pdf.Repair.PdfRepairOptions.Equals(AdCodicem.Pdf.Repair.PdfRepairOptions other) : System.Boolean
+// AdCodicem.Pdf.Repair.PdfRepairOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Repair.PdfRepairOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Repair.PdfRepairOptions.ToString() : System.String
+// AdCodicem.Pdf.Repair.PdfRepairOptions.op_Equality(AdCodicem.Pdf.Repair.PdfRepairOptions left, AdCodicem.Pdf.Repair.PdfRepairOptions right) : System.Boolean
+// AdCodicem.Pdf.Repair.PdfRepairOptions.op_Inequality(AdCodicem.Pdf.Repair.PdfRepairOptions left, AdCodicem.Pdf.Repair.PdfRepairOptions right) : System.Boolean
 // AdCodicem.Pdf.Validation.PdfValidationFinding.Equals(AdCodicem.Pdf.Validation.PdfValidationFinding other) : System.Boolean
 // AdCodicem.Pdf.Validation.PdfValidationFinding.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Validation.PdfValidationFinding.GetHashCode() : System.Int32

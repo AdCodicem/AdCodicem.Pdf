@@ -1,0 +1,341 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.IO.XRef;
+using AdCodicem.Pdf.Validation;
+
+namespace AdCodicem.Pdf.Repair;
+
+/// <summary>
+/// Repairs documents under the options it was built with (ADR 62): <see cref="Analyze"/> plans the remedies, each justified
+/// by a finding of the structural profile; <see cref="Apply(PdfRepairPlan, Stream, IProgress{PdfProgress}?, CancellationToken)"/>
+/// writes the repaired file and reports what changed and what was lost.
+/// </summary>
+/// <remarks>
+/// A repairer holds no state beyond its options, so one instance serves any number of threads and can be registered as a
+/// singleton. A <see cref="PdfDocument"/>, on the other hand, belongs to one thread at a time, its repair included.
+/// </remarks>
+public sealed class PdfRepairer : IPdfRepairer
+{
+    /// <summary>Initializes a repairer.</summary>
+    /// <param name="options">How to apply a plan; <see cref="PdfRepairOptions.Default"/> when null.</param>
+    public PdfRepairer(PdfRepairOptions? options = null) => Options = options ?? PdfRepairOptions.Default;
+
+    /// <inheritdoc/>
+    public PdfRepairOptions Options { get; }
+
+    /// <summary>Plans the repair of <paramref name="document"/>, and writes nothing.</summary>
+    /// <param name="document">A document the caller opened, and keeps: it is left open, and its change set is not touched.</param>
+    /// <param name="progress">
+    /// Where the analysis reports how far it has gone, or null: the validation's stages
+    /// (<see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index, then <see cref="PdfProgressStage.Validating"/>), then
+    /// <see cref="PdfProgressStage.Enumerating"/> while it reads the revision history. It is called on the analysis's thread,
+    /// in the middle of the work, and must not touch the document.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the analysis, checked as the validation and the history check theirs.</param>
+    /// <returns>
+    /// The plan: each finding of <see cref="ValidationProfile.Structural"/> given one remedy, or the reason it is left alone.
+    /// A document with nothing to repair gives a plan with no remedy. The plan does not depend on <see cref="Options"/>: a
+    /// conservative repair leaves alone, and reports, the remedies only a rebuild applies.
+    /// </returns>
+    /// <remarks>
+    /// The document is validated as <see cref="PdfValidator.Validate"/> validates it, within its reader's limits: what a guard
+    /// leaves unread is not planned for, as it is not validated. A canceled analysis leaves the document as usable as a
+    /// canceled validation does.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="document"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">A save or a validation runs on the document.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// A read reached one of the reader's limits, and the document was opened with <see cref="PdfReaderOptions.ThrowOnLimit"/>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public PdfRepairPlan Analyze(PdfDocument document, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        AnalyzeUnder(document, new OperationMonitor(progress, cancellationToken));
+
+    /// <summary>Applies <paramref name="plan"/>, writing the repaired file into <paramref name="output"/>.</summary>
+    /// <param name="plan">A plan <see cref="Analyze"/> made, of a document unchanged since.</param>
+    /// <param name="output">The stream to write to, from where it stands; it is left open.</param>
+    /// <param name="progress">
+    /// Where the repair reports how far it has gone, or null: <see cref="PdfProgressStage.Repairing"/>, one unit a remedy, then
+    /// the save's stages (<see cref="PdfDocument.Save(Stream, PdfSaveOptions?, IProgress{PdfProgress}?, CancellationToken)"/>).
+    /// </param>
+    /// <param name="cancellationToken">Cancels the repair, checked before each remedy and wherever the save checks.</param>
+    /// <returns>What the repair changed, what it left alone and why, and what was lost.</returns>
+    /// <remarks>
+    /// <para>
+    /// <see cref="PdfRepairMode.Conservative"/> writes the document's file byte for byte, then the remedies as one
+    /// incremental update; a plan with nothing it applies writes the file as it is. <see cref="PdfRepairMode.Rebuild"/> writes
+    /// the document anew. Only the plan's remedies are applied: a change no finding justifies is not made.
+    /// </para>
+    /// <para>
+    /// The remedies are recorded in the document's change set for the time of the save and taken back after it, whether it
+    /// succeeds, fails or is canceled: the document is left as it was, and the plan can be applied again. A failure or a
+    /// cancellation leaves what was written in <paramref name="output"/>, for the caller to discard.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="output"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="output"/> does not write.</exception>
+    /// <exception cref="ObjectDisposedException">The plan's document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The plan's document changed since the plan was made; or a save or a validation runs on it.
+    /// </exception>
+    /// <exception cref="PdfSignatureInvalidationException">
+    /// The document is signed and the repair is a rebuild, or a conservative repair whose remedies a signature's permissions
+    /// forbid, and <see cref="PdfRepairOptions.AllowInvalidatingSignatures"/> is not set.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
+    /// <exception cref="PdfWriteException">The save cannot write the repaired document, as the save says.</exception>
+    /// <exception cref="IOException">The output failed, or the file the document reads changed since it was read.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public PdfRepairReport Apply(PdfRepairPlan plan, Stream output, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+
+        if (!output.CanWrite)
+        {
+            throw new ArgumentException("The stream does not write.", nameof(output));
+        }
+
+        return ApplyUnder(plan, new OperationMonitor(progress, cancellationToken), (document, options, monitor) => document.SaveUnder(output, options, monitor));
+    }
+
+    /// <summary>Applies <paramref name="plan"/>, writing the repaired file at <paramref name="path"/>.</summary>
+    /// <param name="plan">A plan <see cref="Analyze"/> made, of a document unchanged since.</param>
+    /// <param name="path">
+    /// The file to write: written into a temporary file beside it, then moved into place, so that a failure or a cancellation
+    /// leaves it as it was. It may be the file the document reads.
+    /// </param>
+    /// <param name="progress">Where the repair reports how far it has gone, or null, as for a stream.</param>
+    /// <param name="cancellationToken">Cancels the repair.</param>
+    /// <returns>What the repair changed, what it left alone and why, and what was lost.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="plan"/> or <paramref name="path"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or names no file a file can be written beside.</exception>
+    /// <exception cref="ObjectDisposedException">The plan's document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The plan's document changed since the plan was made; or a save or a validation runs on it.
+    /// </exception>
+    /// <exception cref="PdfSignatureInvalidationException">
+    /// The document is signed and the repair would invalidate a signature, and
+    /// <see cref="PdfRepairOptions.AllowInvalidatingSignatures"/> is not set.
+    /// </exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted, which the library cannot write back yet.</exception>
+    /// <exception cref="PdfWriteException">The save cannot write the repaired document, as the save says.</exception>
+    /// <exception cref="IOException">The file could not be written, or the file the document reads changed since it was read.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public PdfRepairReport Apply(PdfRepairPlan plan, string path, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return ApplyUnder(plan, new OperationMonitor(progress, cancellationToken), (document, options, monitor) => document.SaveUnder(path, options, monitor));
+    }
+
+    internal static PdfRepairPlan AnalyzeUnder(PdfDocument document, OperationMonitor monitor)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        document.ThrowIfDisposed();
+        var version = document.ChangeVersion;
+        var validation = new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural })
+            .ValidateUnder(document, monitor);
+        var history = document.GetRevisionsUnder(monitor);
+        var remedies = new List<PdfRepairRemedy>();
+        var leftAlone = new List<PdfRepairExclusion>();
+
+        foreach (var finding in validation.Findings)
+        {
+            if (!RemedyCatalog.TryGetRemedy(finding.RuleId, out var kind, out var reason))
+            {
+                leftAlone.Add(new PdfRepairExclusion(finding, reason));
+                continue;
+            }
+
+            remedies.Add(new PdfRepairRemedy(kind, finding, RevisionOf(document, history, finding), RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind)));
+        }
+
+        LeaveOrphansOfASoundTree(remedies, leftAlone);
+        return new PdfRepairPlan(document, version, validation, remedies.AsReadOnly(), leftAlone.AsReadOnly());
+    }
+
+    /// <summary>
+    /// Leaves alone the pages nothing reaches when the page tree itself is sound — no remedy derives it again —: a page an
+    /// update took out of the tree stays defined in the file, and attaching it again would bring back what the author
+    /// removed. An orphan is attached again only beside a tree the damage broke, whose pages it may be (the maintainer's
+    /// decision of 2026-12-10).
+    /// </summary>
+    private static void LeaveOrphansOfASoundTree(List<PdfRepairRemedy> remedies, List<PdfRepairExclusion> leftAlone)
+    {
+        foreach (var remedy in remedies)
+        {
+            if (remedy.Kind == PdfRepairRemedyKind.RederivePageTree)
+            {
+                return;
+            }
+        }
+
+        for (var index = remedies.Count - 1; index >= 0; index--)
+        {
+            if (remedies[index].Kind == PdfRepairRemedyKind.ReattachPage)
+            {
+                leftAlone.Add(new PdfRepairExclusion(remedies[index].Finding, PdfRepairExclusionReason.Informational));
+                remedies.RemoveAt(index);
+            }
+        }
+    }
+
+    internal PdfRepairReport ApplyUnder(
+        PdfRepairPlan plan, OperationMonitor monitor, Func<PdfDocument, PdfSaveOptions, OperationMonitor, PdfSaveResult> save)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var document = plan.Document;
+        document.ThrowIfDisposed();
+
+        if (plan.ChangeVersion != document.ChangeVersion)
+        {
+            throw new InvalidOperationException(
+                "The document changed since the plan was made: analyze it again, so that the plan is the whole of what the repair changes.");
+        }
+
+        var mode = Options.Mode;
+        var conservative = mode == PdfRepairMode.Conservative;
+        var applied = new List<PdfRepairRemedy>(plan.Remedies.Count);
+        var leftAlone = new List<PdfRepairExclusion>(plan.LeftAlone);
+        var rewriteIndex = false;
+        var nulled = 0;
+        var mark = document.MarkChanges();
+
+        try
+        {
+            monitor.Start(PdfProgressStage.Repairing, plan.Remedies.Count);
+            var done = 0;
+
+            foreach (var remedy in plan.Remedies)
+            {
+                monitor.Check();
+                monitor.Advance(done++);
+
+                if (conservative && remedy.RequiresRebuild)
+                {
+                    leftAlone.Add(new PdfRepairExclusion(remedy.Finding, PdfRepairExclusionReason.NeedsRebuild, remedy));
+                    continue;
+                }
+
+                if (conservative)
+                {
+                    rewriteIndex |= Prepare(document, remedy, ref nulled);
+                }
+
+                applied.Add(remedy);
+            }
+
+            monitor.End(done);
+            _ = PageTreeRepair.Apply(document, applied);
+            var options = new PdfSaveOptions
+            {
+                Mode = conservative ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
+                AllowInvalidatingSignatures = Options.AllowInvalidatingSignatures,
+                DocumentId = Options.DocumentId,
+                RewriteIndex = conservative && rewriteIndex,
+            };
+
+            var revisions = conservative ? document.GetRevisionsUnder(monitor).Revisions.Count : 0;
+            var result = save(document, options, monitor);
+            var appended = conservative && result.ObjectsWritten > 0 || options.RewriteIndex;
+            return new PdfRepairReport(
+                mode,
+                applied.AsReadOnly(),
+                leftAlone.AsReadOnly(),
+                LossAccounting.Collect(document, plan, applied, nulled, result.Diagnostics).AsReadOnly(),
+                result.Diagnostics,
+                appended ? revisions : null,
+                result.BytesWritten);
+        }
+        finally
+        {
+            document.RestoreChanges(mark);
+        }
+    }
+
+    /// <summary>
+    /// Records in the change set what a conservative update must write for <paramref name="remedy"/>: the object it rewrites,
+    /// as the reader read it. Returns whether the remedy asks the update to write the index again.
+    /// </summary>
+    private static bool Prepare(PdfDocument document, PdfRepairRemedy remedy, ref int nulled)
+    {
+        switch (remedy.Kind)
+        {
+            case PdfRepairRemedyKind.RecomputeStreamLength:
+            case PdfRepairRemedyKind.ReconstructObject:
+                // The object written again as read: the writer gives a stream the length of its data.
+                if (remedy.Object is { } id && document.Changes?.TryGet(id.Number, out _) != true)
+                {
+                    document.SetObject(id, document.GetObject(id));
+                }
+
+                return false;
+
+            case PdfRepairRemedyKind.NullReference:
+                // The object written again without the references that name nothing it can read; the version already in the
+                // change set — another remedy's — is the one nulled.
+                if (remedy.Object is { } holder)
+                {
+                    var value = document.Changes?.TryGet(holder.Number, out var change) == true && change.Value is { } changed
+                        ? changed
+                        : document.GetObject(holder);
+                    var nulledValue = ReferenceNulling.Null(document, value, ref nulled);
+
+                    if (!ReferenceEquals(nulledValue, value) || document.Changes?.TryGet(holder.Number, out _) != true)
+                    {
+                        document.SetObject(holder, nulledValue);
+                    }
+                }
+
+                return false;
+
+            case PdfRepairRemedyKind.RebuildIndex:
+            case PdfRepairRemedyKind.RecomputeSize:
+            case PdfRepairRemedyKind.AdoptCatalog:
+            case PdfRepairRemedyKind.DeriveId:
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// The revision whose bytes hold what <paramref name="finding"/> locates: its offset, or where the index places its object;
+    /// null when it locates neither, or a place past every revision's known end.
+    /// </summary>
+    private static int? RevisionOf(PdfDocument document, PdfRevisionHistory history, PdfValidationFinding finding)
+    {
+        var position = finding.Location.Position;
+
+        if (position is null && finding.Location.Object is { } id && document.Reader.Index.TryGet(id.Number, out var entry))
+        {
+            // An object of an object stream lies where its stream does.
+            if (entry.Kind == XRefEntryKind.Compressed && document.Reader.Index.TryGet(entry.ObjectStreamNumber, out var holder))
+            {
+                entry = holder;
+            }
+
+            if (entry.Kind == XRefEntryKind.Regular)
+            {
+                position = entry.Offset;
+            }
+        }
+
+        if (position is not { } offset)
+        {
+            return null;
+        }
+
+        foreach (var revision in history.Revisions)
+        {
+            if (revision.End is { } end && offset < end)
+            {
+                return revision.Index;
+            }
+        }
+
+        return null;
+    }
+}
