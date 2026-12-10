@@ -1037,7 +1037,7 @@ issues labeled `slice` when it starts, beside the debts already filed under the
 [M05 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/6).
 
 M04 — revisions and signature coverage (`docs/milestones/M04.md`), closed on «DATE»: the five issues its review filed
-under it, [#757] to [#761], each paid in its pull request ([#766], [#765], [#770], [#769]), and the debts their reviews
+under it, [#757] and [#758] paid in [#766], [#759] in [#765], [#760] in [#770], [#761] in [#769], and the debts their reviews
 filed, [#767], [#768], [#772], [#773], [#775], [#776] and [#777], paid in [#771], [#774], [#778] and [#781]; the
 pre-existing minors shown on hand-made input alone filed under M23 ([#762], [#779], [#780], [#783]); its exit criteria
 ticked, `Remote corpus` run «RUN» and CI run «CI» green at the head of `main`, and `features.json`'s revisions feature
@@ -2006,8 +2006,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
-[#739]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/739
-[#748]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/748
 [#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
 [#771]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/771
@@ -2025,3 +2023,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#780]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/780
 [#781]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/781
 [#783]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/783
+[#709]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/709
+[#732]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/732

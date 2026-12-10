@@ -204,7 +204,7 @@ On AdCodicem.Pdf's column:
 - Managed core: no native binary, browser or external process: The core has no dependency at all. The HTML engine (M12) will use SkiaSharp and HarfBuzzSharp, native libraries, for images and text shaping, and the rasterizer (M25) Skia (ADR 43).
 - Native AOT, documented: The core is written for Native AOT and trimming (invariant 1); verifying it on every corpus document is M23's.
 - Opens damaged files by rebuilding the index: Every repair is reported as a structured diagnostic.
-- Validation of received signatures: M04, earlier and without cryptography, will report what each signature covers and what changed after it.
+- Validation of received signatures: Since M04, without cryptography: what each signature covers and permits, and the changes made after it classified.
 - OCR of scanned pages: M22 writes the text layer from any engine's output; the engine itself is the caller's (ADR 42).
 
 ## Performance

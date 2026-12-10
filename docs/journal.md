@@ -10,9 +10,9 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 ## «DATE» — M04 closed ([#«PR»])
 
 - **Closed.** Every issue filed under the [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5) is
-  closed, 48 of 48:
-  - the five that M04's review filed, [#757] to [#761], each paid in its own pull request ([#766], [#765], [#770],
-    [#769]);
+  closed, 48 of 48 — the slices [#695] to [#706] and the corpus work among them:
+  - the five that M04's review filed: [#757] and [#758] paid in [#766], [#759] in [#765], [#760] in [#770], [#761] in
+    [#769];
   - the debts those pull requests' reviews filed: [#767] ([#771]), [#768] ([#774]), [#772], [#773] and [#777] ([#778]),
     [#775] and [#776] ([#781]).
 - **Convergence rule** (the orchestrator's, 2026-12-09, following the maintainer-approved triage of M04's review, which
