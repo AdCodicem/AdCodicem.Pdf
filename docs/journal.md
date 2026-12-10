@@ -7,6 +7,36 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-10 — M05: slices 1 to 7 and every debt merged ([#795] to [#814])
+
+- **Done.** The corpus ([#795]): eleven damaged copies beside their originals, two of them the signed twin damaged after
+  its signed revision. The reader's debts: [#635] ([#797]), [#142] and [#143] ([#799]). The repair core, slices 1 to 3
+  ([#796]): `IPdfRepairer`/`PdfRepairer`, `Analyze` and `Apply`, the plan narrowed by `Without`. Slices 4 and 5
+  ([#803]): signed revisions kept through `/Prev`, `PdfRepairLoss.PageIndex`, cancellation at every check, the budgets
+  on the 1000-page journal. Slice 6 ([#802]): qpdf, poppler, `pdfsig` and pyHanko on the 29 damaged committed
+  documents; `concepts/repair.md`, `guides/repairing-a-document.md`. Debt in [#809], [#811] and [#814].
+- **The maintainer's decisions**, applied as decided when M05 opened: a service rather than the draft's static class;
+  dedicated, immutable `PdfRepairOptions` given at construction; an immutable plan the caller narrows with `Without`;
+  three severities ([#109]); orphaned pages attached again only beside a page tree the damage broke. Then, on [#801]:
+  fix it rather than accept pyHanko's verdict as a disagreement, and amend ADR 62 to match.
+- **Found: pyHanko's placement rule.** pyHanko places a signature in the newest revision whose section has a row for
+  its dictionary. A conservative repair that wrote the index again listed every object, the signature's dictionary
+  among them, so pyHanko moved the signature into the repair's revision (`CONTIGUOUS_BLOCK_FROM_START`, then
+  `SUSPICIOUS`). After a signed revision, the section now lists only the rows that differ from that revision's own
+  index ([#811]), and pyHanko gives `ENTIRE_REVISION` and `LTA_UPDATES`. [#806] closed on evidence: a shifted entry
+  inside a signed revision cannot be mended conservatively, so `RequiresRebuild` stays.
+- **Found: `startxref 0`.** With an unreliable history, the section named the signed revision's own `startxref` as
+  `/Prev` even when it gave 0, the header, and the repaired file was rebuilt again on opening. Only an offset past 0
+  is named ([#803]), and only where the view reads a section at that offset ([#807], in [#811]).
+- **Found: a soundness gap in [#814].** A simplification between review rounds dropped `MayFree`'s soundness terms,
+  which the mutation step caught (a table refusing a row freed object 1); then the scanned-stream path judged no
+  soundness at all. Both fixed before merging: a scanned stream that gives a refused or reserved row, or a file whose
+  trailer names an `/XRefStm`, frees nothing.
+- **Measured** ([#809]): settling free rows from about 425 µs to 59 µs on the Distiller bibliography; `SearchFactor`
+  stays 64, since one corpus stream needs 116 and the search is quadratic ([#810], under M08).
+- **Moved**: [#810] to M08, [#815] to M06, `help wanted` [#65] and [#66] to M06.
+- **Left**: slice 8, the adversarial review [#793], in a fresh session; then the remote corpus run at the closing.
+
 ## 2026-12-10 — M05 opened: the repair model ([#786] to [#793], ADR 62)
 
 - M04 closed with no issue left open; nothing M05 needs waits.
@@ -4472,3 +4502,17 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#791]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/791
 [#792]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/792
 [#793]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/793
+[#66]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/66
+[#795]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/795
+[#796]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/796
+[#797]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/797
+[#799]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/799
+[#802]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/802
+[#803]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/803
+[#806]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/806
+[#807]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/807
+[#809]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/809
+[#810]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/810
+[#811]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/811
+[#814]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/814
+[#815]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/815
