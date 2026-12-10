@@ -74,6 +74,12 @@ Validation/   PdfValidator, the rule engine and the structural profile: findings
               object-shape tables, generated from the Arlington PDF Model by tools/AdCodicem.Pdf.Arlington
               and committed (ADR 44): static data, read by the walk that types each object reached. The
               PDF/A and PDF/UA profiles are the Conformance satellite's.
+Repair/       IPdfRepairer and PdfRepairer, the decision layer between the reader's recovery, the
+              structural findings and the writer (ADR 62): Analyze turns each finding into a remedy or
+              the reason it is left alone, an immutable plan; Apply makes the plan's edits in the
+              document's change set for the time of a save, conservative (an incremental update that
+              keeps every signed revision) or a full rewrite, takes them back after it, and reports
+              what was changed and what was lost.
 ```
 
 Diagnostics and findings answer different questions. A diagnostic is the reader's account of what it did

@@ -36,7 +36,8 @@ existing PDF ─▶ lexer ─▶ xref ─▶ lazy objects ─▶ manipulation �
 ```
 
 Today the lower path is built: the reader indexes a file, resolves objects on demand, repairs what is
-wrong and reports it. The upper path arrives with the milestones in [`docs/roadmap.md`](docs/roadmap.md).
+wrong for reading and reports it; the repairer (`IPdfRepairer`) turns that recovery and the validator's findings into a
+plan of remedies and writes the repaired file with a report of what was changed and lost. The upper path arrives with the milestones in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## The three rules that shape everything else
 
@@ -75,7 +76,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   (invariant 4, [`docs/threat-model.md`](docs/threat-model.md)); a stream `PdfDocument.OpenAsync` reads asynchronously,
   and the long operations take the caller's `CancellationToken` and `IProgress<PdfProgress>`
   ([ADR 61](docs/adr/0061-long-operations-take-a-token-and-report-their-progress.md)). Its outputs are objects,
-  diagnostics and bytes written forward-only: to a stream the caller owns, or, through `PdfDocument.Save(path)`, to a
+  diagnostics and bytes written forward-only: to a stream the caller owns, or, through `PdfDocument.Save(path)` and
+  `IPdfRepairer.Apply(plan, path)`, which saves through the same path, to a
   temporary file the library creates in the target's directory and moves over the target once whole, replacing a file
   there, deleted on failure.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a
