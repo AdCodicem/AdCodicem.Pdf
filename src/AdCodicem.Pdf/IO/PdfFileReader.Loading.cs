@@ -20,30 +20,57 @@ internal sealed partial class PdfFileReader
     {
         if (!_xref.TryGet(id.Number, out var entry))
         {
-            // A reference to an object the file does not define is null (ISO 32000-1, 7.3.10): only an index damage
-            // may have lost entries from is rebuilt to look for it, once. One a guard cut or filled reads it as null until
-            // the guard is lifted (ADR 34): a rebuild would scan the file for what the guard's report already names.
-            if (!_repaired && _indexIncomplete)
-            {
-                Repair();
+            return LoadNotIndexed(id);
+        }
 
-                if (_xref.TryGet(id.Number, out entry))
-                {
-                    return LoadFromEntry(id, entry);
-                }
-            }
-
-            // While a rebuilt index takes in what its object streams hold, the object may be in one not
-            // expanded yet: that null is not the object's, and is not kept.
-            if (_expandingObjectStreams)
-            {
-                _reentries++;
-            }
-
-            return NotIndexed();
+        // A free row is the object's null, but for one of the rows a hybrid file's table marks free for readers older than
+        // PDF 1.5, which the chain served alone, its cross-reference stream lost (#635): the index is rebuilt, once, and the
+        // object read from what the rebuild finds.
+        if (entry.Kind == XRefEntryKind.Free && !_repaired && FreeRowsHideObjectStreamMembers())
+        {
+            Repair();
+            return _xref.TryGet(id.Number, out entry) ? LoadFromEntry(id, entry) : NotIndexedAfterRebuild();
         }
 
         return LoadFromEntry(id, entry);
+    }
+
+    /// <summary>
+    /// Loads an object the index holds no entry for: null, after a rebuild of an index damage may have lost entries from,
+    /// which may find it.
+    /// </summary>
+    private PdfObject LoadNotIndexed(PdfObjectId id)
+    {
+        // A reference to an object the file does not define is null (ISO 32000-1, 7.3.10): only an index damage
+        // may have lost entries from is rebuilt to look for it, once. One a guard cut or filled reads it as null until
+        // the guard is lifted (ADR 34): a rebuild would scan the file for what the guard's report already names.
+        if (!_repaired && _indexIncomplete)
+        {
+            Repair();
+
+            if (_xref.TryGet(id.Number, out var entry))
+            {
+                return LoadFromEntry(id, entry);
+            }
+        }
+
+        return NotIndexedAfterRebuild();
+    }
+
+    /// <summary>
+    /// Answers null for an object the index holds no entry for, as <see cref="NotIndexed"/> does, once a rebuild was given
+    /// the chance to find it.
+    /// </summary>
+    private PdfNull NotIndexedAfterRebuild()
+    {
+        // While a rebuilt index takes in what its object streams hold, the object may be in one not
+        // expanded yet: that null is not the object's, and is not kept.
+        if (_expandingObjectStreams)
+        {
+            _reentries++;
+        }
+
+        return NotIndexed();
     }
 
     /// <summary>

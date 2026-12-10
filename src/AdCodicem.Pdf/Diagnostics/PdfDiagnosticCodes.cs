@@ -219,6 +219,22 @@ public static class PdfDiagnosticCodes
     public const string XRefStreamPassedOver = "xref.stream-passed-over";
 
     /// <summary>
+    /// The chain read classic tables alone, whose free rows stand for objects an object stream holds: some name a number no
+    /// object header in the file gives, and the file holds a cross-reference stream the chain did not reach — the view a
+    /// hybrid file's table gives readers older than PDF 1.5, whose objects in object streams it marks free (ISO 32000-1,
+    /// 7.5.8.4), read alone where the newest section, or the <c>/XRefStm</c> that names the stream, was lost, as a file whose
+    /// tail is cut loses it (#635). A free row an update wrote for an object it deleted names one whose header the older
+    /// revision left in the file, and is no such row. The index is rebuilt by scanning the file
+    /// (<see cref="XRefRebuilt"/>), which reads the objects the object streams hold, when a load meets a free row, or a
+    /// validation settles the index; not as the document opens, whose free rows are asked about only then. Nothing is
+    /// reported where the chain read a cross-reference stream, nor where one of the reader's limits stopped the chain or
+    /// filled the index, whose report stands for what it left unread; where <see cref="Documents.PdfReaderLimits.MaxIndexEntries"/>
+    /// kept the scan from recording every header, that limit is reported instead, and nothing rebuilt. Reported once, at the
+    /// first cross-reference stream the scan meets, the message counting the free rows that name a number no header gives.
+    /// </summary>
+    public const string XRefHybridStreamUnreached = "xref.hybrid-stream-unreached";
+
+    /// <summary>
     /// An object's cross-reference entry places it outside the file. The report carries no position, since the index
     /// does not keep where the entry was read; its message gives the offset. A section named outside the file is
     /// <see cref="XRefSectionMissing"/>'s, or the rebuild's when <c>startxref</c> names it.

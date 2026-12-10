@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO.XRef;
@@ -14,8 +15,10 @@ internal sealed partial class PdfFileReader
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A load rebuilds the index in two cases: the index is known to be incomplete through damage and lacks the object; or
-    /// the object is neither where its entry places it, nor near it. The first is known without reading anything. The
+    /// A load rebuilds the index in three cases: the index is known to be incomplete through damage and lacks the object;
+    /// its free row is one a hybrid file's table gives readers older than PDF 1.5, which the chain served alone
+    /// (<see cref="FreeRowsHideObjectStreamMembers"/>, #635), decided here as a load decides it, whatever object is asked
+    /// for; or the object is neither where its entry places it, nor near it. The first is known without reading anything. The
     /// second is decided here without loading anything: for each entry in use that places an object in the file, the header
     /// a load would parse there is read alone, as a load reads it — after white space and comments, in a window of
     /// <see cref="HeaderCheckWindow"/> bytes, then in windows eight times larger while the header runs past it, no further
@@ -66,7 +69,7 @@ internal sealed partial class PdfFileReader
 
         try
         {
-            rebuilds = !_repaired && (_indexIncomplete || AnyLoadWouldRebuild());
+            rebuilds = !_repaired && (_indexIncomplete || AnyLoadWouldRebuild() || FreeRowsHideObjectStreamMembers(settling: true));
         }
         catch
         {
@@ -79,6 +82,124 @@ internal sealed partial class PdfFileReader
         if (rebuilds)
         {
             Repair();
+        }
+    }
+
+    /// <summary>
+    /// Determines whether the free rows of the index the chain read stand for objects an object stream holds: the chain
+    /// read classic tables alone, and a cross-reference stream the file holds, which it did not reach, may index what they
+    /// mark free — the view a hybrid file gives readers older than PDF 1.5, whose newest section, or the <c>/XRefStm</c> that
+    /// names its stream, was lost (ISO 32000-1, 7.5.8.4; #635). Reported once, when first found
+    /// (<see cref="PdfDiagnosticCodes.XRefHybridStreamUnreached"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The free rows stand for such objects where some of them name a number no object header in the file gives — an
+    /// object an object stream holds has none of its own —, and the scan for objects meets a cross-reference stream
+    /// (<see cref="GetScanMemo"/>): a free row an update wrote for an object it deleted names one whose header the older
+    /// revision left in the file, and a file that holds no cross-reference stream holds no object stream a reader can
+    /// index. The free rows are asked about only where a load meets one, or the index is settled
+    /// (<see cref="SettleIndex"/>), never as the document opens: the memo reads the whole file once, which a valid file
+    /// whose index holds a free row past object 0 pays there alone, and one that holds none never pays.
+    /// </para>
+    /// <para>
+    /// Nothing stands for such objects where the chain read a cross-reference stream — its rows index the object streams'
+    /// members, and a stream it lost is reported as the chain finds it —, nor where one of the reader's guards stopped the
+    /// chain or filled the index, whose report stands for what it left unread (ADR 34). The numbers the free rows name are
+    /// as many as the index holds, which <see cref="PdfReaderLimits.MaxIndexEntries"/> bounds, and so are the headers the
+    /// memo holds. A memo that bound kept from holding every header cannot tell which numbers the file gives one: nothing
+    /// stands for such objects, and the bound is reported where it keeps the memo from answering
+    /// (<see cref="ReachScanMemoBound"/>), but in settling a document opened to throw on a guard, which leaves the guard to
+    /// a load that meets a free row, as a load reaches it.
+    /// </para>
+    /// </remarks>
+    /// <param name="settling">Whether a validation settles the index, rather than a load meeting a free row.</param>
+    /// <exception cref="PdfLimitExceededException">
+    /// The memo's bound keeps it from answering, the document was opened to throw on a guard, and a load asks.
+    /// </exception>
+    private bool FreeRowsHideObjectStreamMembers(bool settling = false)
+    {
+        if (_freeRowsHideMembers is { } known)
+        {
+            return known;
+        }
+
+        // Nothing is loaded while the chain is read (_readingChain), and a chain not read leaves the index rebuilt at opening:
+        // the index asked about is the chain's whole one.
+        if (_repaired || ChainStoppedByGuard || !ReadsTablesAlone() || CollectFreeNumbers() is not { } free)
+        {
+            _freeRowsHideMembers = false;
+            return false;
+        }
+
+        var memo = GetScanMemo();
+
+        if (memo.Trailers is not { } trailers)
+        {
+            // The memo's bound kept it from holding every header: which numbers have one is unknown.
+            if (!(settling && _guard.ThrowsOnLimit))
+            {
+                ReachScanMemoBound([memo.FullAt]);
+                _freeRowsHideMembers = false;
+            }
+
+            return false;
+        }
+
+        if (trailers.Streams.Count == 0)
+        {
+            _freeRowsHideMembers = false;
+            return false;
+        }
+
+        foreach (var header in memo.HeadersWithin(0, long.MaxValue))
+        {
+            free.Remove(header.Number);
+        }
+
+        if (free.Count == 0)
+        {
+            _freeRowsHideMembers = false;
+            return false;
+        }
+
+        _freeRowsHideMembers = true;
+        _diagnostics.RecordWarning(
+            PdfDiagnosticCodes.XRefHybridStreamUnreached,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The cross-reference tables the chain reads from offset {_structure.Sections[0].Offset} mark free {CountText.Objects(free.Count)} no object header in the file gives, and the file holds the cross-reference stream at offset {trailers.Streams[0]}, which the chain does not reach: the tables are the view a hybrid file gives readers older than PDF 1.5, whose objects in object streams they mark free (ISO 32000-1, 7.5.8.4). The index is rebuilt by scanning the file."),
+            trailers.Streams[0]);
+        return true;
+
+        // Whether every section the chain read is a classic table: one that read a cross-reference stream has its rows.
+        bool ReadsTablesAlone()
+        {
+            foreach (var section in _structure.Sections)
+            {
+                if (section.Kind == XRefSectionKind.Stream)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The numbers past 0 the index holds free; null for none.
+        HashSet<int>? CollectFreeNumbers()
+        {
+            HashSet<int>? numbers = null;
+
+            foreach (var (number, entry) in _xref)
+            {
+                if (number > 0 && entry.Kind == XRefEntryKind.Free)
+                {
+                    (numbers ??= new(SeededComparer.Instance)).Add(number);
+                }
+            }
+
+            return numbers;
         }
     }
 
