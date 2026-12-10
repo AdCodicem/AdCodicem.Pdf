@@ -579,8 +579,9 @@ public static class PdfDiagnosticCodes
     /// locking all fields
     /// (<see cref="Documents.PdfSignaturePermissions.FieldLock"/>). So, once for each signature whose later changes are
     /// classified, are the names of the changed fields a lock that includes or excludes names is matched against, once what
-    /// they cost — their bytes and their links, in both revisions together, once for each lock — passes that property: many
-    /// changed fields under one long partial name, or one long chain of fields, could make that name once each; the changed
+    /// they cost — their bytes and their links, in both revisions together, once for each lock, and the prefixes the locks
+    /// look up at their names' lengths — passes that property: many changed fields under one long partial name, one long
+    /// chain of fields, or a name of many periods under a lock of many lengths, could cost far more than the file; the changed
     /// fields matched from then on, a name heavier than that property on its own included, are taken as locked
     /// (<see cref="Documents.PdfObjectChange.BrokenPermission"/>).
     /// </summary>
@@ -760,7 +761,8 @@ public static class PdfDiagnosticCodes
     /// DocMDP permission or field lock forbids, by the classifier of <see cref="Documents.PdfDocument.ClassifyChanges"/>, and
     /// that the same object did not already break before the update: the message names the signature by its dictionary's
     /// object, the permission and the first change that newly breaks it, by its object and class, never a string of the
-    /// file, reported once for each signature and permission. A further
+    /// file, reported once for each signature and permission; where the field lock check reached its bound
+    /// (<see cref="LimitObject"/>), it says that the fields past it were taken as locked, this update's or not. A further
     /// change to an object an earlier update broke the same permission with is not reported again. A conformance loss.
     /// </summary>
     public const string WriteSignatureInvalidated = "write.signature-invalidated";

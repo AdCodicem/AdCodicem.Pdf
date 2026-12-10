@@ -17,8 +17,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
     [#775] and [#776] ([#781]).
 - **Convergence rule** (the orchestrator's, 2026-12-09, following the maintainer-approved triage of M04's review, which
   sent [#762] to M23): a review or mutation finding that is pre-existing, minor under ADR 54 and shown on hand-made
-  input alone is filed under M23, not M04; what a pull request introduces is fixed in it. [#779], [#780] and [#783] went
-  to M23 that way.
+  input alone is filed under M23, not M04; what a pull request introduces is fixed in it. [#779], [#780], [#782] and [#783]
+  went to M23 that way.
 - **Exit criteria** (`docs/milestones/M04.md`): the one the review reopened, the acceptance conditions on the corpus, is
   ticked again on [#769]'s proofs and the final runs; every criterion now names its evidence: slices, test classes,
   referees, the review's issues and the pull requests that paid them.
@@ -33,6 +33,24 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   published: `0.2.0-preview.991`, of 2026-12-07, predates M04; they come with the next preview.
 - **Review** (ADR 54): «REVIEW».
 - **Mutation** (ADR 53): none to run, since the change is documentation only.
+
+## 2026-12-09 — M04: the lock check's prefixes charged, and its bound named in a refusal ([#775], [#776])
+
+- Both found by #774's review rounds, under M04 at the orchestrator's call.
+- [#776], pre-existing: `ChangeRestrictions.Named` hashes the whole prefix at each period whose length a lock gives, so a
+  name of many periods under a lock of many lengths cost far more than the name's bytes the bound charged.
+  `ChangeRestrictions.LookupCost` finds those lengths in one pass a lock, hashing nothing, and `NameCheck` charges them
+  before the lookup; past the bound, reported and locked as before.
+- [#775], from #774: the write guard classifies before and after the update, and each spends the bound in object order
+  over its own changes, so the cut can move and a field the update never touched read as newly broken. The refusal and
+  `write.signature-invalidated` now say that the lock check reached `PdfReaderLimits.MaxObjectLength` and took the fields
+  past it as locked, this update's or not (`PdfSignatureChanges.NameBoundReached`, internal).
+- Tests: a lock of 100 odd lengths against names of 99 periods reaches the bound; the guard's shape — 64 kids judged to
+  the byte, field 6 filled first — refuses naming object 207 and the property. Both fail without the change.
+- Review (ADR 54): one round, no blocker or major. Its minors are fixed: only the classification after the update carries
+  the note, which goes with a field lock break alone. Filed under M23: [#782] (a break past the bound before the update
+  hiding the update's real break of the same object). Mutation (ADR 53): 17 mutants, all killed, five by tests added for
+  them — a whole name looked up, a certification broken alone past the bound, the bound spent to the byte.
 
 ## 2026-12-09 — M04: field parts, shared values and moved fields under a lock ([#772], [#773], [#777])
 
@@ -4424,3 +4442,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#779]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/779
 [#780]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/780
 [#781]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/781
+[#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782

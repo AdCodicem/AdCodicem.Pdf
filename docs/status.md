@@ -103,7 +103,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   [#768], filed by #766's review, is done in its pull request: the names a classification makes to match a field lock
   are made only where a lock includes or excludes names, and cost no more than `MaxObjectLength` in all — bytes and
   links, both revisions, once a lock —, past it
-  reported under `limit.object` and the fields taken as locked.
+  reported under `limit.object` and the fields taken as locked. [#775] and [#776], filed by #774's review, are done in
+  their pull request: the prefixes a lock looks up are charged to that bound, and the write guard's refusal says when
+  it was reached.
 - **Closed before it**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
@@ -1039,7 +1041,7 @@ issues labeled `slice` when it starts, beside the debts already filed under the
 M04 — revisions and signature coverage (`docs/milestones/M04.md`), closed on «DATE»: the five issues its review filed
 under it, [#757] and [#758] paid in [#766], [#759] in [#765], [#760] in [#770], [#761] in [#769], and the debts their reviews
 filed, [#767], [#768], [#772], [#773], [#775], [#776] and [#777], paid in [#771], [#774], [#778] and [#781]; the
-pre-existing minors shown on hand-made input alone filed under M23 ([#762], [#779], [#780], [#783]); its exit criteria
+pre-existing minors shown on hand-made input alone filed under M23 ([#762], [#779], [#780], [#782], [#783]); its exit criteria
 ticked, `Remote corpus` run «RUN» and CI run «CI» green at the head of `main`, and `features.json`'s revisions feature
 available.
 
@@ -2006,6 +2008,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
+[#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
+[#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776
 [#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
 [#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
 [#771]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/771
@@ -2016,8 +2020,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#769]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/769
 [#770]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/770
 [#774]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/774
-[#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
-[#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776
 [#778]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/778
 [#779]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/779
 [#780]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/780
@@ -2025,3 +2027,4 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#783]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/783
 [#709]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/709
 [#732]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/732
+[#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782
