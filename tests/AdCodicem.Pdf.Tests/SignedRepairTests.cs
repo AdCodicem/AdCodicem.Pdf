@@ -196,11 +196,13 @@ public sealed class SignedRepairTests
     [InlineData("negative")]
     [InlineData("zero")]
     [InlineData("object")]
+    [InlineData("past")]
     public void A_signed_revision_whose_startxref_names_no_section_is_not_named(string written)
     {
         // The signed revision's startxref written over in place, as a negative number, as 0, the header's offset, which
-        // broken writers give, or as the offset of an object (#807): the history read from the rebuilt index has no section to
-        // name, and the section appended names none, so that the file written opens without a rebuild.
+        // broken writers give, as the offset of an object, or past the revision's end, its signature covering the revision
+        // grown by the longer number (#807): the history read from the rebuilt index has no section to name, and the section
+        // appended names none, so that the file written opens without a rebuild.
         var signed = SignedHistory.Signed();
         var text = Encoding.Latin1.GetString(signed);
         var at = text.LastIndexOf("startxref\n", StringComparison.Ordinal) + "startxref\n".Length;
@@ -210,6 +212,7 @@ public sealed class SignedRepairTests
             "zero" => Damage.StartXRefWrong(signed),
             "object" => Encoding.Latin1.GetBytes(
                 text[..at] + text.IndexOf("3 0 obj", StringComparison.Ordinal).ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0') + text[(at + digits)..]),
+            "past" => SignedFiles.Cover(Encoding.Latin1.GetBytes(text[..at] + "99999999" + text[(at + digits)..]), signed.Length + 8 - digits),
             _ => Encoding.Latin1.GetBytes(text[..at] + "-" + new string('0', digits - 2) + "5" + text[(at + digits)..]),
         };
         var input = Damage.StartXRefWrong(SignedThenUpdated(damaged));
@@ -260,6 +263,27 @@ public sealed class SignedRepairTests
         rows[10].Should().Be((0, freed, 'f'), "the rebuilt index lacks the object the signed revision has in use");
         rows[0].Should().Be((10, 65_535, 'f'), "object 0 heads the free list");
         repaired.GetObject(new Objects.PdfObjectId(10)).Should().BeOfType<Objects.PdfNull>();
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
+    public void A_number_the_signed_revision_and_the_index_both_leave_free_is_not_listed_again()
+    {
+        // Object 10 is a gap the signed revision's table lists free, and the index, read through the update whose /Size lies,
+        // holds that free row too: the section names the signed revision, which frees it already.
+        var input = SizeWritten(SignedThenUpdated(SignedHistory.Signed(extraObjects: "11: << /Extra true >>")), 900);
+
+        var (report, repaired) = Repair(input, out var written);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1);
+        using (var document = PdfDocument.Open(input))
+        {
+            document.Reader.Index.TryGet(10, out var entry).Should().BeTrue();
+            entry.Kind.Should().Be(IO.XRef.XRefEntryKind.Free, "the index holds the gap's free row");
+        }
+
+        AppendedRows(written, input.Length).Keys.Should().NotContain(10);
         CoversItsRevision(repaired, 0);
     }
 
