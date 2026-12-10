@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO.Filters;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -38,6 +40,14 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// fewer only if the few bytes that one byte decodes ahead of the fault, which it loses, took qpdf's inflater past
 /// one of its 64 KB; on the corpus, none does. Keeping nothing of most, qpdf cannot say how much the reader keeps of
 /// them: <c>CorpusReadingTests</c> holds the committed ones to libz's own figures.
+/// </para>
+/// <para>
+/// A stream whose checksum agrees once one end-of-line edit undoes a conversion of line endings is repaired by the
+/// reader (issue #142), and qpdf, which ignores the checksum, keeps what the data decodes to as the file holds it. Such a
+/// stream is held to both: qpdf must keep exactly what the stream's deflate data, read as the file holds it, decodes to,
+/// and say nothing of it; and the data the reader keeps must be what the stream decodes to with the edit made, its
+/// checksum checked by the framework's own zlib. A stream that ends inside its checksum, the bytes it keeps agreeing
+/// (issue #143), is one the reader finds cut short, as qpdf does.
 /// </para>
 /// </remarks>
 [Collection(RefereeCollection.Name)]
@@ -125,7 +135,7 @@ public partial class FlateRefereeTests(RefereeContainer referee)
         var entries = QpdfIndex.Entries(xref, bytes);
         var disagreements = new List<string>();
 
-        foreach (var (number, dataStart, decoded, corrupt) in streams)
+        foreach (var (number, dataStart, decoded, corrupt, asHeld) in streams)
         {
             var copy = entries.FindIndex(entry => entry.Number == number && QpdfIndex.DataStartsAt(bytes, entry.Offset, dataStart));
 
@@ -170,6 +180,20 @@ public partial class FlateRefereeTests(RefereeContainer referee)
                 if (!aboutData.Exists(line => line.Contains($"error decoding stream data for {stream}: ", StringComparison.Ordinal)))
                 {
                     disagreements.Add($"{stream}, which the reader finds corrupt: qpdf decodes it without an error:\n{stderr}");
+                }
+            }
+            else if (asHeld is not null)
+            {
+                if (length != asHeld.Length || hash != Sha256(asHeld))
+                {
+                    disagreements.Add(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{stream}, which the reader repairs: qpdf keeps {length} bytes, which are not the {asHeld.Length} its data decodes to as the file holds it"));
+                }
+
+                if (aboutData.Count > 0)
+                {
+                    disagreements.Add($"{stream}, which the reader repairs: qpdf says of it:\n{string.Join('\n', aboutData)}");
                 }
             }
             else
@@ -235,9 +259,10 @@ public partial class FlateRefereeTests(RefereeContainer referee)
             }
         }
 
-        // The reader's two reports of a Flate stream that ran out: its tail lost, or only its checksum.
+        // The reader's three reports of a Flate stream that ran out: its tail lost, its checksum, or part of its checksum.
         var cutShort = document.Diagnostics
-            .Where(entry => entry.Message.StartsWith("A Flate stream ends before", StringComparison.Ordinal))
+            .Where(entry => entry.Message.StartsWith("A Flate stream ends before", StringComparison.Ordinal)
+                || entry.Message.StartsWith("A Flate stream ends inside its checksum", StringComparison.Ordinal))
             .Select(entry => entry.Position)
             .ToHashSet();
         var excused = document.Diagnostics
@@ -252,16 +277,17 @@ public partial class FlateRefereeTests(RefereeContainer referee)
     /// <summary>
     /// Reads every object as qpdf does, without the reader's limits, decodes every stream the pipeline decodes, and
     /// returns each one the reader reports with a checksum that disagrees with its data, or corrupt partway: its object
-    /// number, where its data starts, what it decoded to, and whether it turned corrupt.
+    /// number, where its data starts, what it decoded to, whether it turned corrupt, and, for one the reader repaired, what
+    /// its data decodes to as the file holds it.
     /// </summary>
     /// <remarks>
     /// Each stream reports into diagnostics of its own, so that a report is known to be that stream's, whatever the
     /// document reported before it.
     /// </remarks>
-    private static List<(int Number, long DataStart, byte[] Decoded, bool Corrupt)> StreamsFoundDamaged(byte[] bytes)
+    private static List<(int Number, long DataStart, byte[] Decoded, bool Corrupt, byte[]? AsHeld)> StreamsFoundDamaged(byte[] bytes)
     {
         using var document = PdfDocument.Open(bytes, PdfReaderOptions.Default with { Limits = PdfReaderLimits.Unbounded });
-        var found = new List<(int, long, byte[], bool)>();
+        var found = new List<(int, long, byte[], bool, byte[]?)>();
 
         foreach (var number in document.ObjectNumbers.ToList())
         {
@@ -276,15 +302,45 @@ public partial class FlateRefereeTests(RefereeContainer referee)
             // A fault anywhere in a chain leaves qpdf at best a part of the data, even beside a checksum found wrong.
             if (diagnostics.Any(entry => entry.Message.StartsWith("A Flate stream is corrupt at byte", StringComparison.Ordinal)))
             {
-                found.Add((number, stream.Data.Position, decoded.ToArray(), true));
+                found.Add((number, stream.Data.Position, decoded.ToArray(), true, null));
+            }
+            else if (diagnostics.Any(entry => entry.Code == PdfDiagnosticCodes.FilterChecksumMismatch && entry.Severity == PdfDiagnosticSeverity.Repair))
+            {
+                found.Add((number, stream.Data.Position, decoded.ToArray(), false, AsHeld(number, stream, decoded.Span)));
             }
             else if (diagnostics.Contains(PdfDiagnosticCodes.FilterChecksumMismatch))
             {
-                found.Add((number, stream.Data.Position, decoded.ToArray(), false));
+                found.Add((number, stream.Data.Position, decoded.ToArray(), false, null));
             }
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// For a stream the reader repaired by an end-of-line edit, checks that the data it keeps is what the stream decodes to
+    /// as zlib with the edit made — the framework's zlib checking the checksum —, and returns what its deflate data decodes
+    /// to as the file holds it, which is what qpdf keeps.
+    /// </summary>
+    private static byte[] AsHeld(int number, PdfStream stream, ReadOnlySpan<byte> kept)
+    {
+        stream.Dictionary.Get(PdfName.Filter).Should().Be(PdfName.FlateDecode, $"object {number}'s repair is checked on Flate data alone");
+        var raw = stream.GetRawBytes();
+        FlateFilter.TryDecode(raw, discard: false, out _, out _, out _, out var ending, out var editAt, out var edit, out _, int.MaxValue)
+            .Should().BeTrue();
+        ending.Should().Be(FlateEnding.LineEndingRepaired);
+
+        using (var edited = new ZLibStream(new EditedFlateInput(raw, editAt - 1, edit), CompressionMode.Decompress))
+        using (var restored = new MemoryStream())
+        {
+            edited.CopyTo(restored);
+            restored.ToArray().AsSpan().SequenceEqual(kept).Should().BeTrue($"object {number} keeps what its data decodes to with the edit made");
+        }
+
+        using var body = new DeflateStream(new MemoryStream(raw[2..].ToArray()), CompressionMode.Decompress);
+        using var asHeld = new MemoryStream();
+        body.CopyTo(asHeld);
+        return asHeld.ToArray();
     }
 
     /// <summary>
