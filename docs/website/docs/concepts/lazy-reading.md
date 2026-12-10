@@ -197,10 +197,10 @@ The map is rebuilt by scanning the whole file, once at most, and never while the
 The rebuilt map keeps, for each number, the last definition the scan finds that holds a value, but for an object a later
 update deleted: the newest cross-reference section past that definition that gives the number a row frees it, where the
 row gives the definition's next generation, as ISO 32000-1 has a deletion write it, and the section reads whole — a
-section the chain read where it was named, or, where the chain gave no map, a cross-reference stream the scan finds. A free row
-under another generation, a hybrid file's table, a classic table freeing what an object stream holds, and a classic
-table the scan finds where the chain gave no map, whose start the scan does not record, free nothing
-([#813](https://github.com/AdCodicem/AdCodicem.Pdf/issues/813)).
+section the chain read soundly where it was named, no row of it corrected, or, where the chain gave no map, a
+cross-reference stream the scan finds. A free row under another generation, a hybrid file's table, a classic table
+freeing what an object stream holds, and a classic table the scan finds where the chain gave no map, whose start the
+scan does not record, free nothing ([#813](https://github.com/AdCodicem/AdCodicem.Pdf/issues/813)).
 
 A section read only in part does not end the chain: the chain goes on from its trailer, where it has one. Nor does a
 cross-reference stream whose dictionary gives `/Type /XRef` and was read whole, though its rows cannot be — data its

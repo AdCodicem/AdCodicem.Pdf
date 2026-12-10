@@ -29,7 +29,7 @@ internal sealed partial class PdfFileReader
     /// </para>
     /// <para>
     /// A row frees only where its section lies past the definition — its header, or its object stream's for an object one
-    /// holds — and the section is one the chain read where it was named, outside a hybrid file (<see cref="MayFree"/>), or a
+    /// holds — and the section is one the chain read soundly where it was named, outside a hybrid file (<see cref="MayFree"/>), or a
     /// stream the scan found; and, for an object an object stream holds, only where the section is a stream, which a writer
     /// that writes object streams writes. A hybrid file's table, whose free rows stand for what its stream holds, frees
     /// nothing, nor its stream. Any other
@@ -180,12 +180,16 @@ internal sealed partial class PdfFileReader
 
     /// <summary>
     /// Determines whether the free rows of <paramref name="record"/>, a section the chain found, may free an object: read
-    /// where it was named, not relocated, and no hybrid file's — neither a table whose trailer gives <c>/XRefStm</c>, whose
-    /// free rows stand for what its stream holds, nor that stream —, its trailer read. What its rows say is read again
-    /// whole, which a section the chain read only in part, or a guard cut, does not.
+    /// where it was named, not relocated, soundly — no fault, no row refused, reserved, of the wrong width or left to a
+    /// guard, no number refused, no subsection unknown, nothing cut, its rows confirmed — and no hybrid file's — neither a
+    /// table whose trailer gives <c>/XRefStm</c>, whose free rows stand for what its stream holds, nor that stream —, its
+    /// trailer read. A section the reader had to correct says what the file means too loosely to take an object away.
     /// </summary>
     private static bool MayFree(XRefSectionRecord record) =>
-        record.State == XRefSectionState.Read && record.NamedBy != "/XRefStm" && record.Trailer is { } trailer && trailer.GetRaw(PdfName.XRefStm) is null;
+        record.State == XRefSectionState.Read && record.Fault is null && record.RefusedRow is null && record.ReservedRow is null
+        && !record.Incomplete && !record.SubsectionsUnknown && !record.CutByLimit && !record.CutByValue && !record.RowsLeftToGuard
+        && !record.NumbersRefused && !record.RowsRefusedBefore && record.WidthWrongRows == 0 && !record.Unconfirmed
+        && record.NamedBy != "/XRefStm" && record.Trailer is { } trailer && trailer.GetRaw(PdfName.XRefStm) is null;
 
     /// <summary>
     /// Gives where the rebuilt index's definition of <paramref name="number"/> lies — its header, or its object stream's for
@@ -218,7 +222,7 @@ internal sealed partial class PdfFileReader
     /// <summary>A section <see cref="FreeWhatLaterSectionsFreed"/> reads.</summary>
     /// <param name="Position">Where its first token lies in the file: its <c>xref</c> keyword, or its stream's header.</param>
     /// <param name="Stream">Whether it is a cross-reference stream.</param>
-    /// <param name="MayFree">Whether its free rows may free an object: read by the chain where named, outside a hybrid file, or a stream the scan found.</param>
+    /// <param name="MayFree">Whether its free rows may free an object: read soundly by the chain where named, outside a hybrid file, or a stream the scan found.</param>
     private readonly record struct SectionToRead(long Position, bool Stream, bool MayFree);
 
     /// <summary>

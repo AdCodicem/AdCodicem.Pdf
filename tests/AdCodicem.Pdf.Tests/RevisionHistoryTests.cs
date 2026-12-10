@@ -407,6 +407,20 @@ public sealed class RevisionHistoryTests
         document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound);
     }
 
+    [Theory]
+    [InlineData(-1L)]
+    [InlineData(0L)]
+    public void No_stream_is_read_at_a_place_outside_the_file(long pastEnd)
+    {
+        var file = new RevisionFile();
+        file.Stream(4, "/Root 1 0 R");
+        using var document = PdfDocument.Open(file.Bytes);
+
+        var at = pastEnd < 0 ? pastEnd : document.Reader.Source.Length + pastEnd;
+
+        RevisionDefinitions.StreamAt(document.Reader, at).Should().BeNull();
+    }
+
     [Fact]
     public void A_rebuilt_history_holds_at_most_the_newest_sections_the_section_count_guard_allows()
     {

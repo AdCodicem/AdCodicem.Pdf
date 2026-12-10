@@ -62,16 +62,196 @@ public sealed class RebuiltFreeRowsTests
         Text(document.Reader.GetObject(Four)).Should().Be("old");
     }
 
-    [Fact]
-    public void A_definition_written_past_the_section_that_freed_the_object_stands()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_definition_written_past_the_section_that_freed_the_object_stands(int generation)
     {
-        var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, 1)), index: "[0 1 4 1]", after: "4 1 obj\n(again)\nendobj\n");
+        var file = StreamFile(update: Rows((0, 0, 0, 255), (4, 0, 0, 1)), index: "[0 1 4 1]", after: $"4 {generation} obj\n(again)\nendobj\n");
 
         using var document = PdfDocument.Open(file);
 
         document.WasRepaired.Should().BeTrue();
-        Text(document.Reader.GetObject(new PdfObjectId(4, 1))).Should().Be("again");
+        Text(document.Reader.GetObject(new PdfObjectId(4, generation))).Should().Be("again");
     }
+
+    [Fact]
+    public void A_section_frees_no_object_defined_where_it_lies()
+    {
+        // Cross-reference stream 6 gives itself a free row under its next generation.
+        var file = StreamFile(update: Rows((6, 0, 0, 1)), index: "[6 1]");
+
+        using var document = PdfDocument.Open(file);
+
+        document.WasRepaired.Should().BeTrue();
+        document.Reader.GetObject(new PdfObjectId(6, 0)).Should().BeOfType<PdfStream>();
+    }
+
+    [Theory]
+    [InlineData("/W [1 2 1]", "")]
+    [InlineData("/W [1 2]", "\u0000\u0000\u0000\u0001")]
+    public void A_newer_stream_that_does_not_read_whole_leaves_the_older_sections_undecided(string widths, string rows)
+    {
+        // The older update frees object 4; the newer one lacks the row it declares for it, or its widths do not read.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Stream(5, "/Root 1 0 R");
+        var freeing = file.Position;
+        file.Raw(XRefStream(6, $"/Prev {original}", "[4 1]", Rows((4, 0, 0, 1)), "startxref\n{at}\n%%EOF\n", freeing));
+        file.Raw(
+            $"7 0 obj\n<< /Type /XRef {widths} /Index [4 1] /Size 8 /Root 1 0 R /Prev {freeing} /Length {rows.Length} >>\nstream\n{rows}\nendstream\nendobj\n"
+            + "startxref\n999999\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+
+        document.WasRepaired.Should().BeTrue();
+        Text(document.Reader.GetObject(Four)).Should().Be("old", "what the newer update gives object 4 is not known");
+    }
+
+    [Fact]
+    public void A_rebuild_after_the_chain_was_read_frees_what_a_later_stream_named_past_a_comment_deleted()
+    {
+        // The update's stream is named where a comment before its header starts; its row for object 5, far from its header,
+        // rebuilds the index.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Stream(6, "/Root 1 0 R");
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        var named = file.Position;
+        file.Raw("% the update\n");
+        file.Raw(XRefStream(7, $"/Prev {original}", "[4 2]", Rows((4, 0, 0, 1), (5, 1, 1, 0)), "startxref\n{at}\n%%EOF\n", named));
+
+        using var document = PdfDocument.Open(file.Bytes);
+        Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        document.Reader.GetObject(Four).Should().Be(PdfNull.Instance);
+    }
+
+    [Theory]
+    [InlineData(true, "old")]
+    [InlineData(false, null)]
+    public void A_section_the_chain_found_a_few_bytes_from_where_it_was_named_decides_but_frees_nothing(bool frees, string? expected)
+    {
+        // The update's table is named two bytes late, by the newest table's /Prev, whose row for object 5, far from its header,
+        // rebuilds the index; the table before the update frees object 4.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var freeing = file.Table($"/Size 5 /Root 1 0 R /Prev {original}", subsections: "4 1\n0000000000 00001 f \n");
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        var relocated = file.Table($"/Size 6 /Root 1 0 R /Prev {freeing}", subsections: frees ? "4 1\n0000000000 00001 f \n" : "0 1\n0000000000 65535 f \n");
+        file.Table($"/Size 6 /Root 1 0 R /Prev {relocated + 2}", subsections: "5 1\n0000000001 00000 n \n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        document.Reader.Structure.Sections[1].State.Should().Be(XRefSectionState.Relocated);
+        _ = document.Reader.GetObject(new PdfObjectId(5, 0));
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        Text(document.Reader.GetObject(Four)).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("4 2\n0000000000 00001 f\n0000000001 00000 n \n")]
+    [InlineData("4 3\n0000000000 00001 f \n0000000001 00000 n \n0000000009 65536 n \n")]
+    public void A_table_the_chain_had_to_correct_frees_nothing(string subsections)
+    {
+        // The update's free row for object 4 is written in 19 bytes, or the update refuses a row of object 6.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        file.Table($"/Size 7 /Root 1 0 R /Prev {original}", subsections: subsections);
+
+        using var document = PdfDocument.Open(file.Bytes);
+        document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
+        _ = document.Reader.GetObject(new PdfObjectId(5, 0));
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+    }
+
+    [Fact]
+    public void A_stream_whose_row_is_of_a_reserved_type_frees_nothing()
+    {
+        // The update's stream frees object 4 and gives object 8 a row of type 3; its row for object 5 rebuilds the index.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Stream(6, "/Root 1 0 R");
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        var update = file.Position;
+        file.Raw(XRefStream(7, $"/Prev {original}", "[4 2 8 1]", Rows((4, 0, 0, 1), (5, 1, 1, 0), (8, 3, 0, 0)), "startxref\n{at}\n%%EOF\n", update));
+
+        using var document = PdfDocument.Open(file.Bytes);
+        document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
+        _ = document.Reader.GetObject(new PdfObjectId(5, 0));
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+    }
+
+    [Fact]
+    public void A_hybrid_stream_s_free_row_keeps_the_definition()
+    {
+        // The newest table's /XRefStm frees object 4, which the table gives no row.
+        var file = new RevisionFile();
+        file.Raw("4 0 obj\n(old)\nendobj\n");
+        var original = file.Table("/Size 5 /Root 1 0 R");
+        var stream = file.Position;
+        file.Raw(XRefStream(6, string.Empty, "[4 1]", Rows((4, 0, 0, 1)), string.Empty, stream));
+        file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        file.Table($"/Size 7 /Root 1 0 R /Prev {original} /XRefStm {stream}", subsections: "5 1\n0000000001 00000 n \n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        _ = document.Reader.GetObject(new PdfObjectId(5, 0));
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        Text(document.Reader.GetObject(Four)).Should().Be("old");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_section_the_chain_reads_after_a_newer_one_frees_nothing_the_newer_one_keeps_in_use(bool another)
+    {
+        // The newest table, early in the file, places object 4 where it is written past it; the table the chain reads after
+        // it, later in the file, frees object 4 and, with another, object 7. Object 5's row, far from its header, rebuilds.
+        var file = new RevisionFile();
+
+        if (another)
+        {
+            file.Raw("7 0 obj\n(seven)\nendobj\n");
+        }
+
+        var newest = file.Table("/Size 8 /Root 1 0 R /Prev ##########", subsections: "4 2\n@@@@@@@@@@ 00000 n \n0000000001 00000 n \n", tail: string.Empty);
+        file.Raw(Padding + "4 0 obj\n(new)\nendobj\n5 0 obj\n(five)\nendobj\n");
+        var text = Encoding.Latin1.GetString(file.Bytes);
+        var rows = new StringBuilder("0 6\n0000000000 65535 f \n");
+
+        foreach (var number in (int[])[1, 2, 3])
+        {
+            rows.Append(CultureInfo.InvariantCulture, $"{At(text, number):D10} 00000 n \n");
+        }
+
+        rows.Append(CultureInfo.InvariantCulture, $"0000000000 00001 f \n{At(text, 5):D10} 00000 n \n").Append(another ? "7 1\n0000000000 00001 f \n" : string.Empty);
+        var older = file.Table("/Size 8 /Root 1 0 R", subsections: rows.ToString(), tail: $"startxref\n{newest}\n%%EOF\n");
+        file.Patch("##########", older.ToString("D10", CultureInfo.InvariantCulture));
+        file.Patch("@@@@@@@@@@", At(text, 4).ToString("D10", CultureInfo.InvariantCulture));
+
+        using var document = PdfDocument.Open(file.Bytes);
+        Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
+
+        document.Diagnostics.Should().Contain(d => d.Code == PdfDiagnosticCodes.XRefRebuilt);
+        Text(document.Reader.GetObject(Four)).Should().Be("new", "the chain keeps object 4 in use");
+
+        if (another)
+        {
+            document.Reader.GetObject(new PdfObjectId(7, 0)).Should().Be(PdfNull.Instance, "nothing newer gives object 7 a row");
+        }
+    }
+
+    /// <summary>Gives where the header of object <paramref name="number"/> lies in <paramref name="text"/>.</summary>
+    private static long At(string text, int number) => text.IndexOf($"\n{number} 0 obj", StringComparison.Ordinal) + 1;
 
     [Fact]
     public void A_newer_section_that_gives_the_object_back_keeps_it_in_use()
@@ -92,11 +272,14 @@ public sealed class RebuiltFreeRowsTests
         Text(document.Reader.GetObject(Four)).Should().Be("old");
     }
 
-    [Fact]
-    public void A_rebuild_after_the_chain_was_read_frees_what_a_later_table_deleted()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4000)]
+    public void A_rebuild_after_the_chain_was_read_frees_what_a_later_table_deleted(int freeRows)
     {
-        // The chain is read whole; object 5's row names bytes far from its header, and its load rebuilds the index.
-        using var document = PdfDocument.Open(LateRebuildFile(hybrid: false));
+        // The chain is read whole; object 5's row names bytes far from its header, and its load rebuilds the index. With
+        // thousands of free rows more, the table outgrows the first window it is lexed in, and is lexed again in a larger one.
+        using var document = PdfDocument.Open(LateRebuildFile(hybrid: false, freeRows));
         document.Reader.GetObject(Four).Should().Be(PdfNull.Instance, "the chain frees object 4");
 
         Text(document.Reader.GetObject(new PdfObjectId(5, 0))).Should().Be("five");
@@ -196,18 +379,25 @@ public sealed class RebuiltFreeRowsTests
     }
 
     /// <summary>
-    /// Writes object 4, a table, object 5 past a long comment, and an update's table — hybrid or not — that frees object 4 and
-    /// places object 5 at offset 1, far from its header.
+    /// Writes object 4, a table, object 5 past a long comment, and an update's table — hybrid or not — that frees object 4,
+    /// places object 5 at offset 1, far from its header, and gives <paramref name="freeRows"/> free rows more from object 10 on.
     /// </summary>
-    private static byte[] LateRebuildFile(bool hybrid)
+    private static byte[] LateRebuildFile(bool hybrid, int freeRows = 0)
     {
         var file = new RevisionFile();
         file.Raw("4 0 obj\n(old)\nendobj\n");
         var original = file.Table("/Size 5 /Root 1 0 R");
         file.Raw(Padding + "5 0 obj\n(five)\nendobj\n");
+        var rows = new StringBuilder("0 1\n0000000004 65535 f \n4 2\n0000000000 00001 f \n0000000001 00000 n \n");
+
+        if (freeRows > 0)
+        {
+            rows.Append(CultureInfo.InvariantCulture, $"10 {freeRows}\n").Insert(rows.Length, "0000000000 00000 f \n", freeRows);
+        }
+
         file.Table(
-            $"/Size 6 /Root 1 0 R /Prev {original}" + (hybrid ? $" /XRefStm {original}" : ""),
-            subsections: "0 1\n0000000004 65535 f \n4 2\n0000000000 00001 f \n0000000001 00000 n \n");
+            $"/Size {Math.Max(6, 10 + freeRows)} /Root 1 0 R /Prev {original}" + (hybrid ? $" /XRefStm {original}" : ""),
+            subsections: rows.ToString());
         return file.Bytes;
     }
 

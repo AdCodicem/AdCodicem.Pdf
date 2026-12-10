@@ -323,6 +323,20 @@ public sealed class SignedRepairTests
     }
 
     [Fact]
+    public void A_rewritten_index_after_a_signed_revision_indexed_by_a_stream_keeps_it_when_the_update_s_startxref_lies()
+    {
+        // The rebuilt history knows where the signed revision's stream ends, so the signature still covers a whole revision.
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").BuildWithXRefStream(1, compressedObjects: [6]);
+        var input = Damage.StartXRefWrong(SignedHistory.Update(SignedFiles.Cover(built, built.Length), "9: << /Producer (Update) >>", trailer: string.Empty));
+
+        var (report, repaired) = Repair(input, out _);
+        using var disposal = repaired;
+
+        report.Revision.Should().Be(1, "the section appended names the signed revision as its /Prev");
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
     public void A_rewritten_index_after_a_signed_revision_indexed_by_a_table_is_a_stream_where_it_places_an_object_in_an_object_stream()
     {
         // The update after the signed revision writes object 11 in object stream 10, which only a cross-reference stream says.
