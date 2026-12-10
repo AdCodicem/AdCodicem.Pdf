@@ -12,9 +12,11 @@ namespace AdCodicem.Pdf.Documents;
 /// The walk follows only the structures a later revision may legitimately change — the catalog, the page tree and each page's
 /// <c>/Annots</c>, the annotations' pop-ups and appearances, the form's field tree with its widgets, appearances, values and
 /// locks, <c>/Perms</c>, the document security store, <c>/Info</c> and the metadata stream —, never a page's contents or
-/// resources. Each object number is entered once, by the first structure that reaches it; the structures themselves are
-/// walked before what their appearances, values and stores refer to at any depth, so that a resource no structure claims
-/// first cannot claim a page or a field.
+/// resources. Each object number is entered once, by the first structure that reaches it — every object an appearance, a
+/// field's value, lock or seed values, or a part of one reaches it from is kept (<see cref="ContainersOf"/>), so that a part
+/// two fields share is known to both —; the
+/// structures themselves are walked before what their appearances, values and stores refer to at any depth, so that a
+/// resource no structure claims first cannot claim a page or a field.
 /// </para>
 /// <para>
 /// The walk is iterative, over two stacks, so that a field tree as deep as the file allows costs no recursion; each object
@@ -59,6 +61,7 @@ internal sealed class ChangeRoles
     private readonly Dictionary<int, ChangeRole> _roles = new(SeededComparer.Instance);
     private readonly Dictionary<int, int> _fieldsByNumber = new(SeededComparer.Instance);
     private readonly List<ChangeField> _fields = [];
+    private readonly Dictionary<int, List<int>> _containers = new(SeededComparer.Instance);
     private readonly Stack<Pending> _structures = new();
     private readonly Stack<Pending> _parts = new();
     private readonly List<PdfObject> _contentRoots = [];
@@ -96,6 +99,14 @@ internal sealed class ChangeRoles
         return roles;
     }
 
+    /// <summary>
+    /// Gets the objects from which an appearance, a field's value, lock or seed values, or a part of one, reaches the object
+    /// <paramref name="number"/> — a field or an annotation for its <c>/AP</c>, a field for its <c>/V</c>, <c>/Lock</c> and
+    /// <c>/SV</c>, an appearance dictionary for its states, any part for what it names —, each time the walk met it: one entry
+    /// a reference, so that they are as many as the references the walk read.
+    /// </summary>
+    public IReadOnlyList<int> ContainersOf(int number) => _containers.TryGetValue(number, out var containers) ? containers : [];
+
     /// <summary>Gets the role of the object <paramref name="number"/>, <see cref="ChangeRoleKind.None"/> where nothing reached it.</summary>
     public ChangeRole RoleOf(int number) =>
         _roles.TryGetValue(number, out var role) ? role : new ChangeRole(ChangeRoleKind.None, -1, -1);
@@ -128,7 +139,25 @@ internal sealed class ChangeRoles
         {
             number = reference.Id.Number;
 
-            if (number <= 0 || _roles.ContainsKey(number))
+            if (number <= 0)
+            {
+                return;
+            }
+
+            // Every reach of an appearance's or a field's part is kept, the first and the later ones, so that a part two fields
+            // share is known to both (#767, #773): one entry a reference the walk read.
+            if (item.Container > 0 && item.Kind is ChangeRoleKind.Appearance or ChangeRoleKind.FieldPart or ChangeRoleKind.AnnotationPart)
+            {
+                if (!_containers.TryGetValue(number, out var containers))
+                {
+                    containers = [];
+                    _containers.Add(number, containers);
+                }
+
+                containers.Add(item.Container);
+            }
+
+            if (_roles.ContainsKey(number))
             {
                 return;
             }
@@ -162,7 +191,7 @@ internal sealed class ChangeRoles
                 EnterField(value as PdfDictionary, number, item);
                 break;
             case ChangeRoleKind.Appearance:
-                EnterAppearance(value, item);
+                EnterAppearance(value, item with { Container = number > 0 ? number : item.Container });
                 break;
             case ChangeRoleKind.Permissions:
                 EnterPermissions(value as PdfDictionary);
@@ -180,14 +209,14 @@ internal sealed class ChangeRoles
                 PushParts(value, item with { Kind = ChangeRoleKind.MetadataPart });
                 break;
             case ChangeRoleKind.FormResources:
-                PushParts(value, item with { Kind = ChangeRoleKind.FieldPart });
+                PushParts(value, item with { Kind = ChangeRoleKind.FieldPart, Container = number > 0 ? number : item.Container });
                 break;
             case ChangeRoleKind.SignatureValue:
             case ChangeRoleKind.UsageRights:
                 // A signature dictionary's /Reference may name the catalog through /Data: nothing in it is walked.
                 break;
             default:
-                PushParts(value, item);
+                PushParts(value, item with { Container = number > 0 ? number : item.Container });
                 break;
         }
     }
@@ -272,7 +301,7 @@ internal sealed class ChangeRoles
         }
 
         _structures.Push(new Pending(annotation.GetRaw(Popup), ChangeRoleKind.Annotation, -1, page));
-        _structures.Push(new Pending(annotation.GetRaw(Appearances), ChangeRoleKind.Appearance, -1, number));
+        _structures.Push(new Pending(annotation.GetRaw(Appearances), ChangeRoleKind.Appearance, -1, number, number));
     }
 
     private void EnterAcroForm(PdfDictionary? form)
@@ -285,10 +314,18 @@ internal sealed class ChangeRoles
         _structures.Push(new Pending(form.GetRaw(FieldsKey), ChangeRoleKind.FieldList, -1, -1));
         _parts.Push(new Pending(form.GetRaw(Resources), ChangeRoleKind.FormResources, -1, -1));
 
-        if (form.GetRaw(Xfa) is not PdfArray packets)
+        var xfa = form.GetRaw(Xfa);
+
+        if (xfa?.Resolve() is not PdfArray packets)
         {
-            _parts.Push(new Pending(form.GetRaw(Xfa), ChangeRoleKind.FieldPart, -1, -1));
+            _parts.Push(new Pending(xfa, ChangeRoleKind.FieldPart, -1, -1));
             return;
+        }
+
+        // An array written apart is a part of the form itself, entered after its packets, which take their own roles first.
+        if (xfa is PdfReference)
+        {
+            _parts.Push(new Pending(xfa, ChangeRoleKind.FieldPart, -1, -1));
         }
 
         // An XFA array alternates a packet's name and its stream (ISO 32000-2, 12.7.9): filling the form rewrites "datasets".
@@ -344,7 +381,7 @@ internal sealed class ChangeRoles
         var facts = _fields[index];
         facts.IsVisible |= Encloses(node.GetRaw(Rect));
         _structures.Push(new Pending(node.GetRaw(Kids), ChangeRoleKind.FieldList, index, number));
-        _structures.Push(new Pending(node.GetRaw(Appearances), ChangeRoleKind.Appearance, index, number));
+        _structures.Push(new Pending(node.GetRaw(Appearances), ChangeRoleKind.Appearance, index, number, number));
 
         if (facts.IsSignature && index != item.Field)
         {
@@ -352,11 +389,13 @@ internal sealed class ChangeRoles
         }
         else
         {
-            _parts.Push(new Pending(node.GetRaw(Value), ChangeRoleKind.FieldPart, index, number));
+            _parts.Push(new Pending(node.GetRaw(Value), ChangeRoleKind.FieldPart, index, number, number));
         }
 
-        _parts.Push(new Pending(node.GetRaw(Lock), ChangeRoleKind.FieldPart, index, number));
-        _parts.Push(new Pending(node.GetRaw(SeedValue), ChangeRoleKind.FieldPart, index, number));
+        // A value, a lock or seed values are known from what holds them, as appearances are, so that a part two fields share
+        // is known to both (#773).
+        _parts.Push(new Pending(node.GetRaw(Lock), ChangeRoleKind.FieldPart, index, number, number));
+        _parts.Push(new Pending(node.GetRaw(SeedValue), ChangeRoleKind.FieldPart, index, number, number));
     }
 
     private static void ReadSignatureValue(ChangeField field, PdfObject value)
@@ -377,7 +416,7 @@ internal sealed class ChangeRoles
 
         if (value is PdfStream stream)
         {
-            PushParts(stream.Dictionary, new Pending(null, parts, item.Field, item.Owner));
+            PushParts(stream.Dictionary, new Pending(null, parts, item.Field, item.Owner, item.Container));
             return;
         }
 
@@ -385,7 +424,7 @@ internal sealed class ChangeRoles
         {
             foreach (var (_, state) in states)
             {
-                _structures.Push(new Pending(state, ChangeRoleKind.Appearance, item.Field, item.Owner));
+                _structures.Push(new Pending(state, ChangeRoleKind.Appearance, item.Field, item.Owner, item.Container));
             }
         }
     }
@@ -430,12 +469,12 @@ internal sealed class ChangeRoles
 
                 break;
             case PdfArray array:
-                PushItems(array, _parts, item.Kind, item.Field, item.Owner);
+                PushItems(array, _parts, item.Kind, item.Field, item.Owner, item.Container);
                 break;
         }
     }
 
-    private static void PushItems(PdfArray? items, Stack<Pending> stack, ChangeRoleKind kind, int field, int owner)
+    private static void PushItems(PdfArray? items, Stack<Pending> stack, ChangeRoleKind kind, int field, int owner, int container = -1)
     {
         if (items is null)
         {
@@ -446,11 +485,14 @@ internal sealed class ChangeRoles
         {
             if (items[i] is PdfReference or PdfDictionary or PdfArray)
             {
-                stack.Push(new Pending(items[i], kind, field, owner));
+                stack.Push(new Pending(items[i], kind, field, owner, container));
             }
         }
     }
 
-    /// <summary>A value still to walk, with the role it gives the object it is or names.</summary>
-    private readonly record struct Pending(PdfObject? Value, ChangeRoleKind Kind, int Field, int Owner);
+    /// <summary>
+    /// A value still to walk, with the role it gives the object it is or names, the field and the holder it belongs to, and,
+    /// for an appearance or a part of one, the object it is reached from (−1 where none is known).
+    /// </summary>
+    private readonly record struct Pending(PdfObject? Value, ChangeRoleKind Kind, int Field, int Owner, int Container = -1);
 }

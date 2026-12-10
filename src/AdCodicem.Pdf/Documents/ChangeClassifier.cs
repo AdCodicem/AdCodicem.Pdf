@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -19,9 +20,10 @@ namespace AdCodicem.Pdf.Documents;
 /// <para>
 /// An object the signed revision defined keeps the class of a structure only where the signed revision held it in the same
 /// structure, under the same holder: an object put to another use — a content stream turned into an annotation, a font a
-/// page uses redefined through the appearance that also names it — is <see cref="PdfChangeClass.Other"/>. What an
-/// appearance, a value or the security store refers to below the structures themselves keeps its class only when added:
-/// one redefined is <see cref="PdfChangeClass.Other"/>, since the page contents the walk does not follow may use it too.
+/// page uses redefined through the appearance that also names it — is <see cref="PdfChangeClass.Other"/>. What a field's
+/// appearance or value refers to below the structures themselves, redefined, is a fill only where the signed revision
+/// reached it through fields alone, signature fields aside (#772); what the security store or anything else refers to keeps its class only when
+/// added: one redefined is <see cref="PdfChangeClass.Other"/>, since the page contents the walk does not follow may use it.
 /// </para>
 /// <para>
 /// Whether something refers to an object no structure reaches is asked of the objects the later revisions define, from the
@@ -71,6 +73,7 @@ internal sealed class ChangeClassifier
     private HashSet<int>? _reachableBefore;
     private HashSet<int>? _pageContentBefore;
     private HashSet<int>? _reachedOutsideTheStoreBefore;
+    private HashSet<int>? _reachedOutsideTheFormBefore;
 
     private ChangeClassifier(PdfDocument older, PdfDocument newer, ChangeRoles olderRoles, ChangeRoles newerRoles, HashSet<int> defined, List<int> redefined)
     {
@@ -212,9 +215,10 @@ internal sealed class ChangeClassifier
             found.Add((id, PdfObjectChangeKind.Freed, classifier.ClassOfFreed(id.Number, ref monitor)));
         }
 
-        monitor.End(total);
         found.Sort(static (a, b) => a.Id.Number.CompareTo(b.Id.Number));
-        return classifier.Judge(signature, found, restrictions);
+        var judged = classifier.Judge(signature, found, restrictions, ref monitor);
+        monitor.End(total);
+        return judged;
     }
 
     private static PdfSignatureChanges NotAnalyzed(PdfSignatureInfo signature, PdfNotAnalyzedReason reason) =>
@@ -235,46 +239,66 @@ internal sealed class ChangeClassifier
 
     /// <summary>
     /// Gives each change the permission it breaks: a metadata change is allowed under a certification only beside another
-    /// change made after the signature, every revision after it judged together — Acrobat touches <c>/Info</c> and the XMP with every save —, and breaks DocMDP alone.
+    /// change made after the signature, every revision after it judged together — Acrobat touches <c>/Info</c> and the XMP
+    /// with every save —, and breaks DocMDP alone. Any change other than metadata accompanies it, a forbidden one included,
+    /// which then breaks the permission in its stead; a catalog change of <c>/Version</c> or <c>/Extensions</c> alone, an
+    /// object nothing refers to and an object written again unchanged do not (#758).
     /// </summary>
     private PdfSignatureChanges Judge(
-        PdfSignatureInfo signature, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> found, ChangeRestrictions restrictions)
+        PdfSignatureInfo signature, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> found, ChangeRestrictions restrictions,
+        ref OperationMonitor monitor)
     {
         var accompanied = false;
         var changed = false;
 
         foreach (var (_, _, classified) in found)
         {
-            accompanied |= classified.Class is PdfChangeClass.SecurityStore or PdfChangeClass.DocumentTimestamp or PdfChangeClass.FormFill or
-                PdfChangeClass.NewSignature or PdfChangeClass.Annotation;
+            accompanied |= classified.Class is not (PdfChangeClass.Metadata or PdfChangeClass.Unreferenced or PdfChangeClass.Unchanged)
+                && !classified.VersionOnly;
             changed |= classified.Class != PdfChangeClass.Unchanged;
         }
 
         var changes = new PdfObjectChange[found.Count];
         var forbidden = false;
-        var names = new Dictionary<int, (string? Name, bool Locked)>(SeededComparer.Instance);
+        var names = new Dictionary<int, (FieldNameLink? Name, bool Locked)>(SeededComparer.Instance);
+        var olderNames = new Dictionary<int, (FieldNameLink? Name, bool Locked)>(SeededComparer.Instance);
         var bound = _newer.Reader.Guard.Bound(PdfLimit.Object);
+        var check = new NameCheck(restrictions, bound, signature.Position);
+        var removed = restrictions.HasLocks ? RemovedLocked(check, olderNames) : default;
+        var olderParts = restrictions.HasLocks ? LockedParts(_olderRoles, found, olderNames, check, ref monitor) : null;
+        var newerParts = restrictions.HasLocks ? LockedParts(_newerRoles, found, names, check, ref monitor) : null;
 
         for (var i = 0; i < changes.Length; i++)
         {
             var (id, kind, classified) = found[i];
-            string? name = null;
+            FieldNameLink? name = null;
             var locked = false;
 
-            if (classified.Field >= 0)
+            // A field object the classification gave no field — its role changed, it moved — is still that field in the newest
+            // form, named and locked as it is named there (#777).
+            var index = classified.Field >= 0 ? classified.Field
+                : _newerRoles.RoleOf(id.Number) is { Kind: ChangeRoleKind.Field, Field: >= 0 } field ? field.Field : -1;
+
+            if (index >= 0)
             {
-                // Each field's name is made once, and only within what one object may weigh: fields that share a long partial
-                // name could otherwise make names far longer than the file. Past it, the name is left out, and only a lock
-                // on every field, or one that excludes names, locks the field.
-                if (!names.TryGetValue(classified.Field, out var known))
+                (name, locked) = NameOf(_newerRoles, index, names, check);
+            }
+
+            // A lock names fields as the signed revision named them: a field it held under a locked name — or a part the walk
+            // gave it, its /Kids, its appearances — stays locked once a later revision renames it, moves it or frees it, and
+            // the change that takes a locked field out of the form is the lock's (#759); so is a change to an appearance, or a
+            // part of one, a locked field shares with another (#767).
+            if (restrictions.HasLocks)
+            {
+                var role = _olderRoles.RoleOf(id.Number);
+
+                if (role.Field >= 0 && NameOf(_olderRoles, role.Field, olderNames, check) is (var older, true))
                 {
-                    var link = _newerRoles.Fields[classified.Field].Name;
-                    var made = link is not null && link.Weight <= bound ? link.ToQualifiedName() : null;
-                    known = (made, restrictions.Locks(made));
-                    names.Add(classified.Field, known);
+                    name = locked ? name : older;
+                    locked = true;
                 }
 
-                (name, locked) = known;
+                locked |= removed.Holds(role, id.Number) || olderParts!.Contains(id.Number) || newerParts!.Contains(id.Number);
             }
 
             var broken = BrokenPermission(classified.Class, locked, restrictions, accompanied);
@@ -284,6 +308,154 @@ internal sealed class ChangeClassifier
 
         var verdict = forbidden ? PdfChangeVerdict.ForbiddenChanges : changed ? PdfChangeVerdict.AllowedChanges : PdfChangeVerdict.Intact;
         return new PdfSignatureChanges(signature, verdict, null, changes.AsReadOnly());
+    }
+
+    /// <summary>
+    /// The name of field <paramref name="index"/> of <paramref name="roles"/>, and whether a lock in force names it: matched
+    /// once a field, in <paramref name="names"/>, by <paramref name="check"/>, within its budget (#768). The change keeps the
+    /// field's link, which the fields of one tree share, never the name made (#757), and only within what one object may
+    /// weigh: fields that share a long partial name could otherwise make names far longer than the file.
+    /// </summary>
+    private (FieldNameLink? Name, bool Locked) NameOf(
+        ChangeRoles roles, int index, Dictionary<int, (FieldNameLink? Name, bool Locked)> names, NameCheck check)
+    {
+        if (!names.TryGetValue(index, out var known))
+        {
+            var link = roles.Fields[index].Name;
+            var kept = link is not null && link.Weight <= check.Bound ? link : null;
+            known = (kept, check.Locks(link, _newer.Reader.Guard));
+            names.Add(index, known);
+        }
+
+        return known;
+    }
+
+    /// <summary>
+    /// The objects among <paramref name="changed"/> that the appearance of a locked field of <paramref name="roles"/> reaches
+    /// (#767): the fields whose appearances reach them are found from the changes up, through every container the walk kept
+    /// (<see cref="ChangeRoles.ContainersOf"/>); their names are made, those a lock names kept; and what they reach is marked
+    /// from them down, through the same containers. Each object is visited once up and once down, so that a part a thousand
+    /// fields share costs its containers once.
+    /// </summary>
+    private HashSet<int> LockedParts(
+        ChangeRoles roles, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> changed,
+        Dictionary<int, (FieldNameLink? Name, bool Locked)> names, NameCheck check, ref OperationMonitor monitor)
+    {
+        var visited = new HashSet<int>(SeededComparer.Instance);
+        var below = new Dictionary<int, List<int>>(SeededComparer.Instance);
+        var pending = new Stack<int>();
+        var fields = new List<int>();
+
+        foreach (var (id, _, _) in changed)
+        {
+            if (roles.ContainersOf(id.Number).Count > 0 && visited.Add(id.Number))
+            {
+                pending.Push(id.Number);
+            }
+        }
+
+        while (pending.TryPop(out var number))
+        {
+            monitor.Check();
+
+            if (roles.RoleOf(number) is { Kind: ChangeRoleKind.Field, Field: >= 0 })
+            {
+                fields.Add(number);
+            }
+
+            var containers = roles.ContainersOf(number);
+
+            for (var i = 0; i < containers.Count; i++)
+            {
+                var container = containers[i];
+
+                if (!below.TryGetValue(container, out var parts))
+                {
+                    parts = [];
+                    below.Add(container, parts);
+                }
+
+                parts.Add(number);
+
+                if (visited.Add(container))
+                {
+                    pending.Push(container);
+                }
+            }
+        }
+
+        var marked = new HashSet<int>(SeededComparer.Instance);
+
+        foreach (var number in fields)
+        {
+            if (NameOf(roles, roles.RoleOf(number).Field, names, check).Locked && marked.Add(number))
+            {
+                pending.Push(number);
+            }
+        }
+
+        while (pending.TryPop(out var number))
+        {
+            monitor.Check();
+
+            if (!below.TryGetValue(number, out var parts))
+            {
+                continue;
+            }
+
+            for (var i = 0; i < parts.Count; i++)
+            {
+                var part = parts[i];
+
+                if (marked.Add(part))
+                {
+                    pending.Push(part);
+                }
+            }
+        }
+
+        return marked;
+    }
+
+    /// <summary>
+    /// Where the fields the signed revision held under a locked name and the newest form no longer holds were listed: the
+    /// fields above them, whose <c>/Kids</c> listed them, and the form's <c>/Fields</c> for those at its top. A field is an
+    /// indirect object (ISO 32000-2, 12.7.4), known by its number in both forms.
+    /// </summary>
+    /// <remarks>
+    /// A kid written direct, which the specification does not allow, is listed by no number: its holder is taken as the
+    /// form's top, and a field above it written direct too is not reached.
+    /// </remarks>
+    private RemovedFields RemovedLocked(NameCheck check, Dictionary<int, (FieldNameLink? Name, bool Locked)> olderNames)
+    {
+        var owners = new HashSet<int>(SeededComparer.Instance);
+        var ownerFields = new HashSet<int>(SeededComparer.Instance);
+        var top = false;
+        var fields = _olderRoles.Fields;
+
+        for (var index = 0; index < fields.Count; index++)
+        {
+            var number = fields[index].Number;
+
+            if (number <= 0 || _newerRoles.IndexOf(number) >= 0 || !NameOf(_olderRoles, index, olderNames, check).Locked)
+            {
+                continue;
+            }
+
+            var owner = _olderRoles.RoleOf(number).Owner;
+
+            if (owner > 0)
+            {
+                owners.Add(owner);
+                ownerFields.Add(_olderRoles.IndexOf(owner));
+            }
+            else
+            {
+                top = true;
+            }
+        }
+
+        return new RemovedFields(owners, ownerFields, top);
     }
 
     private static PdfSignaturePermissionKind? BrokenPermission(PdfChangeClass changeClass, bool locked, ChangeRestrictions restrictions, bool accompanied)
@@ -336,7 +508,8 @@ internal sealed class ChangeClassifier
     {
         if (role.Field < 0)
         {
-            // The form's default resources and its XFA packets are filled; the signature /Perms /DocMDP names is not replaced.
+            // A part of the form's default resources or XFA added is filled, as long as the form that names it, compared, is a fill
+            // too; one rewritten in place stays another change (ClassOfFieldPart). The signature /Perms /DocMDP names is not replaced.
             return new Classified(role.Kind == ChangeRoleKind.FieldPart ? PdfChangeClass.FormFill : PdfChangeClass.Other, -1);
         }
 
@@ -390,7 +563,8 @@ internal sealed class ChangeClassifier
         }
 
         if (role.Kind is ChangeRoleKind.Info or ChangeRoleKind.Metadata or
-                ChangeRoleKind.Annotation or ChangeRoleKind.Appearance or ChangeRoleKind.FormData or ChangeRoleKind.FormResources &&
+                ChangeRoleKind.Annotation or ChangeRoleKind.Appearance or ChangeRoleKind.FormData or ChangeRoleKind.FormResources or
+                ChangeRoleKind.FieldPart &&
             IsPageContentBefore(number, ref monitor))
         {
             return new Classified(PdfChangeClass.Other, role.Field);
@@ -416,6 +590,7 @@ internal sealed class ChangeClassifier
             ChangeRoleKind.FieldList => CompareFieldList(older, newer),
             ChangeRoleKind.Field => CompareField(older, newer, role.Field),
             ChangeRoleKind.Appearance => ClassOfAppearance(role.Field),
+            ChangeRoleKind.FieldPart => ClassOfFieldPart(number, role.Field, ref monitor),
             _ => new Classified(PdfChangeClass.Other, role.Field),
         };
     }
@@ -428,6 +603,56 @@ internal sealed class ChangeClassifier
         }
 
         return _olderRoles.Fields[before.Field].Number == _newerRoles.Fields[now.Field].Number;
+    }
+
+    /// <summary>
+    /// A part of a field rewritten in place — a font or a resource its appearance names, an indirect <c>/V</c> — that the
+    /// signed revision reached through fields alone, signature fields aside: a fill (#772). A part anything else reached
+    /// too — an action, a name tree, an outline, a page's resources, a signature field's appearance — stays another change,
+    /// for rewriting it changes that too; so does a part of a
+    /// signature field — its <c>/Lock</c>, its <c>/SV</c>, what its appearance names —, which no fill writes, and a part of
+    /// no field, the form's <c>/DR</c> or an XFA packet, whose template is what a dynamic form shows.
+    /// </summary>
+    private Classified ClassOfFieldPart(int number, int index, ref OperationMonitor monitor) =>
+        index >= 0 && !_newerRoles.Fields[index].IsSignature && !IsReachedOutsideTheFormBefore(number, ref monitor)
+            ? new Classified(PdfChangeClass.FormFill, index)
+            : new Classified(PdfChangeClass.Other, index);
+
+    /// <summary>
+    /// Tells whether the signed revision reaches <paramref name="number"/> otherwise than through its form: from its trailer,
+    /// and from every entry of its catalog but <c>/AcroForm</c>, entering no field but a signature field — a widget a page
+    /// lists is entered by the form's walk, not by the page's — walked once, when first asked.
+    /// </summary>
+    private bool IsReachedOutsideTheFormBefore(int number, ref OperationMonitor monitor)
+    {
+        if (_reachedOutsideTheFormBefore is null)
+        {
+            var roots = new List<PdfObject>();
+
+            foreach (var (key, value) in _older.Trailer)
+            {
+                if (key != PdfName.Root)
+                {
+                    roots.Add(value);
+                }
+            }
+
+            if (_olderRoles.Catalog is { } catalog)
+            {
+                foreach (var (key, value) in catalog)
+                {
+                    if (key != AcroForm)
+                    {
+                        roots.Add(value);
+                    }
+                }
+            }
+
+            var skipped = _older.Trailer.GetRaw(PdfName.Root) is PdfReference root ? root.Id.Number : -1;
+            _reachedOutsideTheFormBefore = Reach(roots, through: null, ref monitor, skipped, _olderRoles);
+        }
+
+        return _reachedOutsideTheFormBefore.Contains(number);
     }
 
     /// <summary>A field's appearance drawn again: a fill, or the appearance a signature field takes as it is signed.</summary>
@@ -491,6 +716,7 @@ internal sealed class ChangeClassifier
         }
 
         var result = new Classified(PdfChangeClass.Unchanged, -1);
+        var versionOnly = true;
 
         foreach (var key in KeysOf(older, catalog))
         {
@@ -500,6 +726,7 @@ internal sealed class ChangeClassifier
             }
 
             Classified change;
+            versionOnly &= key == Extensions || key == Version;
 
             if (key == SecurityStore || key == Extensions || key == Version)
             {
@@ -521,7 +748,9 @@ internal sealed class ChangeClassifier
             result = Classified.Max(result, change);
         }
 
-        return result;
+        // A version raised, or the extensions a version names, changes what a reader expects of the file, not what it shows:
+        // the class of a security store's update, which no save of a metadata change needs, so it does not accompany one (#758).
+        return result.Class == PdfChangeClass.SecurityStore && versionOnly ? result with { VersionOnly = true } : result;
     }
 
     /// <summary>The form dictionary compared key by key: its fields, its fill keys and its signature flags may change.</summary>
@@ -943,7 +1172,12 @@ internal sealed class ChangeClassifier
         Reach([view.Trailer], through, ref monitor);
 
     /// <summary>Gives the numbers reached from <paramref name="roots"/> as <see cref="Reach(PdfDocument, HashSet{int}?, ref OperationMonitor)"/> does.</summary>
-    private static HashSet<int> Reach(IReadOnlyList<PdfObject> roots, HashSet<int>? through, ref OperationMonitor monitor, int skipped = -1)
+    /// <remarks>
+    /// Where <paramref name="fields"/> is given, an object it holds as a field other than a signature field is reached but not
+    /// entered: a signature field's appearance and lock are no form's to fill.
+    /// </remarks>
+    private static HashSet<int> Reach(
+        IReadOnlyList<PdfObject> roots, HashSet<int>? through, ref OperationMonitor monitor, int skipped = -1, ChangeRoles? fields = null)
     {
         var reached = new HashSet<int>(SeededComparer.Instance);
 
@@ -966,7 +1200,8 @@ internal sealed class ChangeClassifier
                 case PdfReference reference:
                     var number = reference.Id.Number;
 
-                    if (reached.Add(number) && (through is null || through.Contains(number)))
+                    if (reached.Add(number) && (through is null || through.Contains(number))
+                        && (fields is null || !IsFormField(fields, number)))
                     {
                         monitor.Check();
                         pending.Push(reference.Resolve());
@@ -996,8 +1231,82 @@ internal sealed class ChangeClassifier
         return reached;
     }
 
-    /// <summary>A class, and the index of the field it concerns in the newest revision's fields; −1 for none.</summary>
-    private readonly record struct Classified(PdfChangeClass Class, int Field)
+    /// <summary>Tells whether <paramref name="roles"/> holds the object <paramref name="number"/> as a field that is no signature field.</summary>
+    private static bool IsFormField(ChangeRoles roles, int number) =>
+        roles.RoleOf(number) is { Kind: ChangeRoleKind.Field, Field: >= 0 } role && !roles.Fields[role.Field].IsSignature;
+
+    /// <summary>
+    /// Where locked fields the newest form no longer holds were listed in the signed revision's: the numbers of the fields
+    /// above them, those fields' indexes, and whether one was at the top of the form.
+    /// </summary>
+    private readonly record struct RemovedFields(HashSet<int>? Owners, HashSet<int>? OwnerFields, bool Top)
+    {
+        /// <summary>
+        /// Tells whether object <paramref name="number"/>, whose role in the signed revision is <paramref name="role"/>, listed
+        /// a locked field the newest form no longer holds: a field above it, that field's <c>/Kids</c>, or, for one at the top,
+        /// the catalog, the form or its <c>/Fields</c>.
+        /// </summary>
+        public bool Holds(ChangeRole role, int number) =>
+            Owners?.Contains(number) == true
+            || (role.Kind == ChangeRoleKind.FieldList && (role.Field >= 0 ? OwnerFields!.Contains(role.Field) : Top))
+            || (Top && role.Kind is ChangeRoleKind.Catalog or ChangeRoleKind.AcroForm);
+    }
+
+    /// <summary>
+    /// The lock check of one classification: a field's name is made only where a lock in force names fields, and what the
+    /// names it makes cost, in both revisions together, is no more than one object may weigh
+    /// (<see cref="PdfReaderLimits.MaxObjectLength"/>) — many changed fields under one long partial name, or one long chain
+    /// of fields, would otherwise make that name once each, a time no file bounds (#768). A name costs its bytes and its
+    /// links, once for each lock it may be matched against. Past the guard, it is reported once, and every field it would
+    /// have named is taken as locked.
+    /// </summary>
+    private sealed class NameCheck(ChangeRestrictions restrictions, int bound, long position)
+    {
+        private long _budget = bound;
+
+        /// <summary>Gets what one name may weigh, in bytes.</summary>
+        public int Bound => bound;
+
+        /// <summary>Tells whether a lock in force forbids changing the field named <paramref name="name"/>.</summary>
+        /// <exception cref="Diagnostics.PdfLimitExceededException">The guard was reached and the document opened to throw on one.</exception>
+        public bool Locks(FieldNameLink? name, PdfLimitGuard guard)
+        {
+            if (name is null || !restrictions.NamesFields)
+            {
+                return restrictions.Locks(null);
+            }
+
+            // Each lock may read the name once, and making it walks its links: a lock many signatures declare apart, or a
+            // chain of fields whose /T is no string, costs that much again. A name's weight counts a string as often as
+            // fields share it, so that it may pass what the file holds: the cost is compared by division, never multiplied
+            // first. Locks are counted whether or not they read the name, which reaches the guard sooner, never later.
+            var unit = name.Weight + name.Links;
+
+            if (unit > _budget / restrictions.LockCount)
+            {
+                if (_budget >= 0)
+                {
+                    _budget = -1;
+                    guard.Reach(
+                        PdfLimit.Object,
+                        null,
+                        string.Create(CultureInfo.InvariantCulture, $"The names of the changed fields the field locks are matched against cost more in all, in bytes and links once for each lock, than the {bound} bytes one object may take: every changed field from here on is taken as locked."),
+                        position);
+                }
+
+                return true;
+            }
+
+            _budget -= unit * restrictions.LockCount;
+            return restrictions.Locks(name.ToQualifiedName());
+        }
+    }
+
+    /// <summary>
+    /// A class, the index of the field it concerns in the newest revision's fields (−1 for none), and whether it is a catalog
+    /// change of <c>/Version</c> or <c>/Extensions</c> alone: a security store's class, which accompanies no metadata change.
+    /// </summary>
+    private readonly record struct Classified(PdfChangeClass Class, int Field, bool VersionOnly = false)
     {
         /// <summary>
         /// Gives the one of two classes that asks the most of the permissions in force, the field of the first that does: a

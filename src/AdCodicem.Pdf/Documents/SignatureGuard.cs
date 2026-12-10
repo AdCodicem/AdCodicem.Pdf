@@ -23,8 +23,10 @@ namespace AdCodicem.Pdf.Documents;
 /// plan brings in step —, and whether a metadata change stands alone is judged over every revision after the signature.
 /// </para>
 /// <para>
-/// Only an update with edits is judged: an empty change set is never refused, a version raised alone included, since a
-/// version raise changes no object a permission covers. A signature the classification cannot judge — an encrypted document,
+/// Every update that writes a revision is judged, one with no edits included: a version raised to PDF 2.0 writes the
+/// information dictionary and the catalog again (#758); an update with no edit and no version asked copies the file and is
+/// not. A message or a report names a signature by its dictionary's object and a change by its object, never by
+/// a string of the file, which a field's name is (#757). A signature the classification cannot judge — an encrypted document,
 /// a history not reliable, a coverage undecidable — refuses nothing, since an update moves no signed byte, and
 /// <see cref="PdfDocument.ClassifyChanges"/> says why it was not judged. Each signature judged costs two classifications, the
 /// signed revision's view and the views compared walked twice.
@@ -33,19 +35,24 @@ namespace AdCodicem.Pdf.Documents;
 internal static class SignatureGuard
 {
     /// <summary>
-    /// Reads, before an update with edits starts, the signatures that close a revision and the history they close one in:
-    /// what the update is judged against; null where there is nothing to judge — no edit, an encrypted document, no signature
-    /// the classification can judge.
+    /// Reads, before an update starts, the signatures that close a revision and the history they close one in: what the
+    /// update is judged against; null where there is nothing to judge — an update that copies the file, an encrypted document,
+    /// no signature the classification can judge.
     /// </summary>
     /// <remarks>
     /// Run before the save's operation begins, since listing the signatures or the revisions the first time is an operation of
-    /// its own; nothing is classified yet — that is the save's, which no reporter can edit the document under.
+    /// its own; nothing is classified yet — that is the save's, which no reporter can edit the document under. An update with
+    /// no edit and a version asked lists them too, though one no later than the file's copies the file: only the save
+    /// resolves the version it writes.
     /// </remarks>
     /// <param name="document">The document to update.</param>
+    /// <param name="options">The update's options.</param>
     /// <param name="monitor">The operation's token and reporter.</param>
-    public static Baseline? Before(PdfDocument document, ref OperationMonitor monitor)
+    public static Baseline? Before(PdfDocument document, PdfSaveOptions options, ref OperationMonitor monitor)
     {
-        if (document.Changes is not { IsEmpty: false } || document.IsEncrypted)
+        // An update with no edit and no version asked copies the file as it is (UpdateWriter), writing no revision; one that
+        // raises the version writes the information dictionary and the catalog again, and is judged (#758).
+        if (document.IsEncrypted || (document.Changes is not { IsEmpty: false } && options.Version is null))
         {
             return null;
         }
@@ -204,14 +211,18 @@ internal static class SignatureGuard
         return added;
     }
 
-    /// <summary>Describes the permission <paramref name="change"/> breaks, the signature that declares it, and the change.</summary>
+    /// <summary>
+    /// Describes the permission <paramref name="change"/> breaks, the signature that declares it, and the change, by objects:
+    /// a field's name is a string of the file, which a message never quotes (#757); <see cref="PdfSignatureInvalidationException.FieldName"/>
+    /// and <see cref="PdfObjectChange.FieldName"/> give it.
+    /// </summary>
     private static string Describe(PdfSignatureInfo signature, PdfObjectChange change)
     {
         var permission = change.BrokenPermission == PdfSignaturePermissionKind.FieldLock ? "field lock" : "DocMDP permission";
-        var owner = signature.FieldName is { } name ? $"the signature field \"{name}\"" : signature.Id is { } id ? $"the signature dictionary {id}" : "a signature";
+        var owner = signature.Id is { } id ? $"the signature dictionary {id}" : "a signature written direct";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"the {permission} of {owner}: object {change.Id} {(change.Kind == PdfObjectChangeKind.Freed ? "freed" : change.Kind == PdfObjectChangeKind.Added ? "added" : "defined again")}, a change of class {change.Class}{(change.FieldName is { } field ? $" to the field \"{field}\"" : string.Empty)}");
+            $"the {permission} of {owner}: object {change.Id} {(change.Kind == PdfObjectChangeKind.Freed ? "freed" : change.Kind == PdfObjectChangeKind.Added ? "added" : "defined again")}, a change of class {change.Class}{(change.HasFieldName ? " to a form field" : string.Empty)}");
     }
 
     /// <summary>What <see cref="Before"/> read: each signature the classification can judge, and the history each closes a revision in.</summary>

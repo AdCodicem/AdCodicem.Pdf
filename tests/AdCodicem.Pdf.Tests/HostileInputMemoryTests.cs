@@ -210,6 +210,92 @@ public class HostileInputMemoryTests
         allocated.Should().BeLessThan(16L * 1024 * 1024);
     }
 
+    [Fact]
+    public void Fields_under_one_long_name_changed_after_signatures_keep_their_name_once_and_no_message_quotes_it()
+    {
+        // A parent field whose /T is a megabyte, 64 text kids under it, a signature locking every field, and an update that
+        // fills them all. A classification kept one qualified name a changed field, 64 MB; it keeps the links the fields
+        // share. Insisted on, the update's reports named the field and the signature by their names, a megabyte each; they
+        // name objects (#757).
+        const int Kids = 64;
+        var longName = new string('n', 1024 * 1024);
+        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(kid => string.Create(CultureInfo.InvariantCulture, $"{100 + kid} 0 R")));
+        var fields = new StringBuilder($"30: << /T ({longName}) /Kids [{kids}] >>\n");
+        var filled = new StringBuilder();
+
+        for (var kid = 0; kid < Kids; kid++)
+        {
+            fields.Append(CultureInfo.InvariantCulture, $"{100 + kid}: << /FT /Tx /T (k{kid}) /Parent 30 0 R >>\n");
+            filled.Append(CultureInfo.InvariantCulture, $"{100 + kid}: << /FT /Tx /T (k{kid}) /Parent 30 0 R /V (x) >>\n");
+        }
+
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /All",
+            extraObjects: "1: " + SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R]") + "\n" + fields);
+        var bytes = SignedHistory.Update(signed, filled.ToString());
+        using var document = PdfDocument.Open(bytes);
+        var signature = document.GetSignatures().Single();
+        var before = Retained();
+
+        var changes = document.ClassifyChanges(signature);
+
+        var kept = Retained() - before;
+        changes.Changes.Should().HaveCount(Kids).And.OnlyContain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock);
+        changes.Changes[0].FieldName.Should().HaveLength(longName.Length + 3, "the name is made when asked");
+        kept.Should().BeLessThan(8L * 1024 * 1024, "the changes keep the links the fields share, not 64 names of a megabyte");
+
+        using var edited = PdfDocument.Open(signed);
+        edited.SetObject(new PdfObjectId(100), Fill(edited.GetObject(new PdfObjectId(100))!));
+        var refusal = FluentActions.Invoking(() => edited.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental }))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+        refusal.Message.Length.Should().BeLessThan(1024, "the message names objects, never the field's name");
+        refusal.FieldName.Should().Be("Signature1");
+        var insisted = edited.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental, AllowInvalidatingSignatures = true });
+        insisted.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+            .Should().NotBeEmpty().And.OnlyContain(entry => entry.Message.Length < 1024);
+
+        static PdfDictionary Fill(PdfObject field)
+        {
+            var copy = ((PdfDictionary)field).Clone();
+            copy.Set(PdfName.Get("V"), new PdfString("y"u8.ToArray()));
+            return copy;
+        }
+    }
+
+    [Fact]
+    public void Fields_under_one_long_name_matched_against_a_lock_of_names_make_their_names_within_one_object_in_all()
+    {
+        // A parent field whose /T is a megabyte, 64 text kids under it filled after a signature whose lock names another
+        // field. Matching each kid against the lock made its name, in both revisions: 128 names of a megabyte, decoded and
+        // joined again for each. What the names a classification makes for the lock cost is no more than one object may weigh, 16 MB;
+        // past it, reported, the kids are taken as locked (#768).
+        const int Kids = 64;
+        var longName = new string('n', 1024 * 1024);
+        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(kid => string.Create(CultureInfo.InvariantCulture, $"{100 + kid} 0 R")));
+        var fields = new StringBuilder($"30: << /T ({longName}) /Kids [{kids}] >>\n");
+        var filled = new StringBuilder();
+
+        for (var kid = 0; kid < Kids; kid++)
+        {
+            fields.Append(CultureInfo.InvariantCulture, $"{100 + kid}: << /FT /Tx /T (k{kid}) /Parent 30 0 R >>\n");
+            filled.Append(CultureInfo.InvariantCulture, $"{100 + kid}: << /FT /Tx /T (k{kid}) /Parent 30 0 R /V (x) >>\n");
+        }
+
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Elsewhere)]",
+            extraObjects: "1: " + SignedHistory.Catalog(fields: "[4 0 R 6 0 R 30 0 R]") + "\n" + fields);
+        using var document = PdfDocument.Open(SignedHistory.Update(signed, filled.ToString()));
+        var signature = document.GetSignatures().Single();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var changes = document.ClassifyChanges(signature);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        changes.Changes.Should().HaveCount(Kids).And.Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCodes.LimitObject);
+        allocated.Should().BeLessThan(96L * 1024 * 1024, "the names made weigh 16 MB in all, not 128 of a megabyte");
+    }
+
     private static long Retained()
     {
         Collect();

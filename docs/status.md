@@ -90,7 +90,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   with the stream rules, a verdict kept for the classifications that compare the same data again.
 - **M04's review** ([#706], `docs/reviews/M04.md`, 2026-12-09): 60 candidates, 46 findings kept, none refuted whole; 22 fixed in
   its pull request, 17 filed under M04 in [#757] to [#761], which the milestone now waits on — one blocker and three
-  majors among them —, 7 under M23 in [#762] and [#763].
+  majors among them —, 7 under M23 in [#762] and [#763]. [#757] and [#758] are done in their pull request: the guard's refusal and
+  `write.signature-invalidated` name a signature by its dictionary's object and a change by its object, never a
+  field's name, and a change keeps its field's name as shared links made on demand; a catalog's `/Version` or
+  `/Extensions` raised no longer lets a lone metadata change through a certification, every update is judged, one
+  with no edit included, and beside a forbidden change, that change is the one reported as breaking.
+  [#768], filed by #766's review, is done in its pull request: the names a classification makes to match a field lock
+  are made only where a lock includes or excludes names, and cost no more than `MaxObjectLength` in all — bytes and
+  links, both revisions, once a lock —, past it
+  reported under `limit.object` and the fields taken as locked.
 - **Last milestone closed**: **M03 — Writing and round-trip fidelity** (`docs/milestones/M03.md`), on 2026-12-08: its
   exit criteria ticked, `Remote corpus` run 229 green at `b4213f4`, the head of `main`, and every issue filed under the
   [M03 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/4) closed. It opened on 2026-12-06; its slices
@@ -1024,7 +1032,7 @@ metadata change through a certification), [#759] (a field lock lost when the loc
 [#760] (`Compare` and an early-indexed added object, the 1,024-byte tail window a valid file exceeds, a skipped update
 unreported) and [#761] (the acceptance proofs behind ticked exit criteria). #757, #758 and #759 share
 `ChangeClassifier.cs`. Once they are paid, M04 closes: its exit criteria checked again, the roadmap and `features.json`
-set to done and available.
+set to done and available. [#759] is paid ([#765]); [#767] is paid ([#771]); its debt [#772], [#773] and [#777] is paid on `claude/m04-signatures`: a field part rewritten in place is a fill, a value two fields share is the lock of either, and a field moved under a locked name is named and locked there. [#760] (R-13, R-14, R-16) is done in its pull request: `Compare` judges an added object by where the reader finds its header, the older revision's bytes ending at its marker; a revision's tail is read through any white space and comments, the tails together bounded by the file's length, NUL padding after the last marker the revision's; bytes between two revisions that no section of the history indexes are reported as `revision.unattributed-bytes`.
 
 [#761] is done in its pull request: the revision copies and comparisons take every committed document but the one
 whose password nobody recorded, an encrypted copy opened with its recorded password, and assert how many they judged
@@ -1989,11 +1997,20 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#740]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/740
 [#741]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/741
 [#738]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/738
+[#739]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/739
+[#748]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/748
 [#757]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/757
 [#758]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/758
 [#759]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/759
 [#760]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/760
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
+[#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
 [#739]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/739
 [#748]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/748
+[#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
+[#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
+[#771]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/771
+[#772]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/772
+[#773]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/773
+[#777]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/777

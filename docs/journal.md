@@ -7,6 +7,118 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: field parts, shared values and moved fields under a lock ([#772], [#773], [#777])
+
+- **[#772]**: a field's part rewritten in place — an indirect `/V`, a font or resource its appearance names — was `Other`, so a fill that rewrote one broke a DocMDP 2 certification. `ClassOfFieldPart` makes it a fill; a
+  signature field's parts (`/Lock`, `/SV`) stay `Other`, and page content still wins.
+- **[#773]**: a field's `/V`, `/Lock` and `/SV` now keep their container as appearances do, so the locked parts walk of
+  [#771] follows a value two fields share, or a form a locked value names that another field draws.
+- **[#777]**: a field object the classification gave no field index — moved, or put to a new use — is named and locked by
+  its index in the newest form: a field moved under a locked name breaks the lock on itself.
+- Review round 1, two blockers: a field part anything else reached too — a link's action, a name tree — became a fill,
+  and so did an XFA template. A field part is now a fill only where the signed revision reached it through its form alone
+  (`IsReachedOutsideTheFormBefore`), and a part of no field — `/DR`, XFA — stays `Other`. Round 2: that walk enters
+  signature fields, so a part a signed signature's appearance shares stays `Other` too.
+- Tests: the value, the font and a signature field's lock rewritten under P=2, a link's action and a page's font named
+  by an appearance, an XFA template; a value both fields name and a form a locked value draws; a field moved under `Group`
+  locked as `Group.Name`, and an object put to use as a field under a locked name.
+- Round 3 stopped the loop; #779 and #780 went to M23 under the convergence rule (pre-existing, minor, hand-made
+  input only). Mutation (ADR 53): 58 mutants, 57 killed (13 tests added), 1 equivalent checked by a second agent; the
+  XFA form first defined through a dangling `/XFA` it pinned is pre-existing and filed under M23 as [#783].
+
+## 2026-12-09 — M04: the names a lock check makes, bounded in all ([#768])
+
+- Found by #766's first review round, pre-existing: the classification made each changed field's qualified name to match
+  it against the signed revision's locks, in both revisions since #759, even where no lock names fields. Many fields
+  under one long partial name made that name once each: a megabyte parent and 64 filled kids made 128 names of a
+  megabyte; a 16 MB parent and 125,000 kids, terabytes.
+- `ChangeClassifier`'s `NameCheck` makes a name only where a lock that includes or excludes names is in force
+  (`ChangeRestrictions.NamesFields`), and what the names one classification makes cost — their bytes and their links,
+  in both revisions, once for each lock — is no more than `MaxObjectLength`. Past it, `limit.object` is reported once, naming the property, and each changed field matched from then on is
+  taken as locked: the bound fails closed, as the lock unions' does, and a valid file reaching it lifts it.
+- Tests: the bound under a lowered `MaxObjectLength` for an include lock, an exclude lock, a lock on every field and no
+  lock; `HostileInputMemoryTests` holds the megabyte parent under an include lock within 96 MB allocated (66 measured).
+- `limit.object`'s reference, `reference/diagnostics.md` and the threat model's names row say so; the row's known gap
+  is gone.
+- Review (ADR 54): three rounds. Round 1's blocker, a chain of fields whose `/T` is no string walked whole at no weight,
+  made a name cost its links too, once a lock; round 2's, the product overflowing, made the check divide. Filed: [#775]
+  (the write guard's two classifications cut apart) and [#776] (a lock's prefixes hashed whole). Mutation (ADR 53): 21
+  mutants, 17 killed — four by test rows added for them —, 4 rejected by the compiler.
+
+## 2026-12-09 — M04: a lock reaches an appearance its field shares ([#767])
+
+- Found by the review of [#765] (round 3): the change walk entered each object once, crediting it to the first field that
+  reached it, so an appearance stream a locked checkbox shared with an unlocked one met first could be rewritten as a fill
+  of the unlocked one, `AllowedChanges`.
+- `ChangeRoles` now keeps, for every reference an appearance or a part of one is reached through, its container
+  (`ContainersOf`): the first reach and the later ones, as many as the references read. `ChangeClassifier.LockedParts`
+  walks those containers up from the changed objects to the fields their appearances serve, makes the names of those
+  fields alone, and walks back down from the locked ones, each object once each way; a change it reaches is the lock's.
+- Review round 1: the first design re-walked a shared part for each field and, past a bound, counted every appearance as
+  shared — six checkboxes sharing streams reached it, and any fill under any lock became forbidden; its re-walk was
+  quadratic on a hostile file. Both blockers went with the redesign, which also catches a part an annotation reaches first.
+- Tests: the shared stream and a form it draws, under a lock on either field or on neither; a part five fields share,
+  under a lock on one of them or on an unrelated field; a form a stamp reaches first.
+
+## 2026-12-09 — M04 review finding: revisions' ends, gaps and early rows ([#760])
+
+- **R-13, an added object a row places a few bytes early.** `RevisionComparer.Compare` took an object whose row pointed
+  just before the older revision's end for Word's layout and left it out of `Added`. The object is now read before it is
+  judged, its entry giving where the reader found its header, and the older revision's bytes end at its `%%EOF` marker,
+  not past the white space after it, which the reader reads through to a header. Rows 1 to 3 bytes early or late leave
+  the object added.
+- **R-14, the 1,024-byte tail.** `TailWindow` was an internal constant a valid file exceeds: ISO 32000 allows comments
+  wherever white space is. A tail is now read a window at a time through any white space and comments, a token or a
+  marker a window's edge parts read again in the next; the white space after the marker, NUL padding included, is the
+  revision's. The only bound is internal: the tails together read at most the file's length, which a valid file's
+  disjoint tails cannot exceed (invariant 12). No `PdfReaderLimits` property and no `limit.*` code.
+- **R-16, a skipped update.** A later save whose `/Prev` names an older section leaves the update between in no revision.
+  Each revision's own sections are read again for the first byte it wrote (`RevisionDefinitions.FirstPlacedFrom`), and
+  the gap before it up to its first written byte; one no section of the history indexes is reported as the new
+  `revision.unattributed-bytes`, a Warning, `IsReliable` unchanged since each end stands. The first cut flagged 18 gaps in
+  the corpus, all false: PDFMaker writes an object stream only a later revision's `/XRefStm` indexes before an update's
+  own objects, and Ghostscript's row names the line end before a header; both are now told apart, and the corpus reports
+  none.
+- **Decided by the maintainer** (2026-12-09): the new diagnostic code rather than `IsReliable = false`; R-13 and R-14 with
+  no API change. Recorded in M04's decisions.
+
+## 2026-12-09 — M04 review: the guard's names and the metadata a version raise hid ([#757], [#758])
+
+- [#757]: the guard's refusal and `write.signature-invalidated` quoted a signature's field name, a string of the file of
+  up to 16 MB, and each `PdfObjectChange` kept its field's qualified name as a string. Messages now name the signature
+  by its dictionary's object and the change by its object and class; a change keeps the shared `FieldNameLink` and
+  makes `FieldName` when asked. No public signature changed. `HostileInputMemoryTests` holds 64 fields under a 1 MB
+  parent name: under 8 MB kept (134 MB before), every message under 1 KB.
+- [#758]: a catalog's `/Version` or `/Extensions` change, a security store's class, counted as accompanying a metadata
+  change, so the GPO's certification let an `/Info` edit through once saved under 2.0. That change now keeps its class
+  and accompanies nothing; `Other` and the forbidden classes do accompany, so the forbidden change, not the metadata,
+  is the one reported as breaking. The guard's shortcut for an update with no edit went: under 2.0 it writes `/Info`
+  and the catalog, and is now refused under P=1.
+- `M04.md`'s catalog sentence, `concepts/writing.md`, `ClassifyChanges` and the diagnostic's documentation, and the
+  threat model's classification and guard tables say so.
+- Review (ADR 54): two rounds, no blocker or major; round 1 filed [#768], the name made for the lock check. Mutation
+  (ADR 53): 18 mutants, 17 killed — four by three tests added for them —, 1 equivalent (the catalog's class check
+  before `VersionOnly`, which only a change of no key, `Unchanged`, could reach).
+
+## 2026-12-09 — M04: a field lock follows the field the signed revision named ([#759])
+
+- Found by M04's review (R-04 major, R-06 minor). A lock was checked against a changed field's name in the newest
+  revision: renaming a locked field, moving it under another, or taking it out of `/Fields` passed as `AllowedChanges`,
+  reproduced on `pyhanko-contract-locked-field-changed.pdf`.
+- `ChangeClassifier.Judge` now also names a changed field as the signed revision named it, and a locked field the newest
+  form no longer holds makes the change that took it out — the field above it, its `/Kids`, or the catalog, the form and
+  its `/Fields` — the lock's. Older names are made once a field, under the same `MaxObjectLength` bound as the newest.
+- `ChangeRestrictions.For` skips a placeholder: a signature never made declares no level and no lock in force (ISO
+  32000-2, Table 233). A malformed or partial signature was made, and stays in force.
+- A field above a locked one is locked too: renaming, moving or removing `Client` changes `Client.Name` (review round 1,
+  major); a change of a locked field's parts — its `/Kids`, its appearances — is judged by its older name as well.
+- Tests: the rename, the fill under a new name, the move, the removal with and without freeing, the same of a parent, a
+  widget taken out of a locked field's `/Kids`, a lock naming another field, the placeholder; the corpus fixture's rename
+  and removal refused by the save guard.
+- Review (ADR 54): three rounds. Round 2's blocker, the fields above a lock's names made as prefixes, quadratic in a long
+  name, is fixed by an ordinal binary search over the lock's names. Round 3 found an appearance two fields share given to
+  the first alone, which predates this work: [#767]. Mutation (ADR 53): 104 mutants, 96 killed, 8 equivalent.
+
 ## 2026-12-09 — M04: the acceptance proofs behind the ticked boxes ([#761])
 
 - The review of M04 found the copy and diff checks leaving out the 17 committed documents with a recorded password, and
@@ -4267,3 +4379,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#761]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/761
 [#762]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/762
 [#763]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/763
+[#767]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/767
+[#765]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/765
+[#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
+[#771]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/771
+[#772]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/772
+[#773]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/773
+[#777]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/777
+[#783]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/783
+[#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
+[#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776

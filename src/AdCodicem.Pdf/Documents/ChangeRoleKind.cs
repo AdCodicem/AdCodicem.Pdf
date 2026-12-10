@@ -36,7 +36,10 @@ internal enum ChangeRoleKind : byte
     /// <summary>A widget's appearance dictionary, an appearance state's dictionary, or an appearance stream.</summary>
     Appearance,
 
-    /// <summary>What a field refers to beyond its appearances — its value, its lock, an appearance's resources —, at any depth.</summary>
+    /// <summary>
+    /// What a field refers to beyond its appearances — its value, its lock, its seed values, an appearance's resources —, at any
+    /// depth; and, held by no field, what the form's <c>/DR</c> refers to, and the XFA packets other than <c>datasets</c>.
+    /// </summary>
     FieldPart,
 
     /// <summary>A signature field's value, or the signature <c>/Perms /DocMDP</c> names.</summary>

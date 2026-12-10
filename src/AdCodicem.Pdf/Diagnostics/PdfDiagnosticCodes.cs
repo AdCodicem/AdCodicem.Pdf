@@ -577,7 +577,12 @@ public static class PdfDiagnosticCodes
     /// than the file. So are the field locks a listing unites, once their names in all, 8 bytes a name, pass that many: signatures sharing
     /// one long lock could make the unions far longer than the file; the pairs of locks united from then on are taken as
     /// locking all fields
-    /// (<see cref="Documents.PdfSignaturePermissions.FieldLock"/>).
+    /// (<see cref="Documents.PdfSignaturePermissions.FieldLock"/>). So, once for each signature whose later changes are
+    /// classified, are the names of the changed fields a lock that includes or excludes names is matched against, once what
+    /// they cost — their bytes and their links, in both revisions together, once for each lock — passes that property: many
+    /// changed fields under one long partial name, or one long chain of fields, could make that name once each; the changed
+    /// fields matched from then on, a name heavier than that property on its own included, are taken as locked
+    /// (<see cref="Documents.PdfObjectChange.BrokenPermission"/>).
     /// </summary>
     public const string LimitObject = "limit.object";
 
@@ -753,8 +758,9 @@ public static class PdfDiagnosticCodes
     /// signature covers: the message names where it stands — the signature field's object, or the catalog's <c>/Perms</c>
     /// entry for one no field holds —, reported once for each signature. An incremental update made a change the signature's
     /// DocMDP permission or field lock forbids, by the classifier of <see cref="Documents.PdfDocument.ClassifyChanges"/>, and
-    /// that the same object did not already break before the update: the message names the signature's field, the
-    /// permission and the first change that newly breaks it, reported once for each signature and permission. A further
+    /// that the same object did not already break before the update: the message names the signature by its dictionary's
+    /// object, the permission and the first change that newly breaks it, by its object and class, never a string of the
+    /// file, reported once for each signature and permission. A further
     /// change to an object an earlier update broke the same permission with is not reported again. A conformance loss.
     /// </summary>
     public const string WriteSignatureInvalidated = "write.signature-invalidated";
@@ -820,9 +826,10 @@ public static class PdfDiagnosticCodes
     /// <summary>
     /// A revision's end could not be found (<see cref="Documents.PdfDocument.GetRevisions"/>): no <c>%%EOF</c> marker follows
     /// its last-written cross-reference section within the bytes read after it — its trailer, or a cross-reference stream's
-    /// data, then at most the <c>endstream</c> and <c>endobj</c> keywords, a <c>startxref</c> and its offset, white space and
-    /// comments, in 1,024 bytes —, nor another save's first bytes, which end the revision where they start, unreported; or
-    /// something else stands between them. The revision's <see cref="Documents.PdfRevision.End"/>
+    /// data, then at most the <c>endstream</c> and <c>endobj</c> keywords, a <c>startxref</c> and its offset, and any amount
+    /// of white space and comments —, nor another save's first bytes, which end the revision where they start, unreported; or
+    /// something else stands between them; or the tails read before it reached the file's length, which only a chain naming
+    /// sections inside another's tail does. The revision's <see cref="Documents.PdfRevision.End"/>
     /// is null, and whatever rests on it — a signature's coverage — is undecidable rather than guessed. Warning, placed where the
     /// search started, reported once for each revision by the call that completes.
     /// </summary>
@@ -830,10 +837,26 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// Bytes lie past the newest revision's end (<see cref="Documents.PdfDocument.GetRevisions"/>): junk after the last
-    /// <c>%%EOF</c> and the white space that follows it within the bytes read for it, or an update the cross-reference chain does not reach. They belong to no revision,
+    /// <c>%%EOF</c> and the white space that follows it — NUL padding included, which is the revision's —, or an update the
+    /// cross-reference chain does not reach. They belong to no revision,
     /// and a signature that covers the newest revision covers it whole, not the whole file. The message gives how many,
     /// <see cref="Documents.PdfRevisionHistory.TrailingBytes"/>. Information, placed at the first of them, reported once by the
     /// call that completes.
     /// </summary>
     public const string RevisionTrailingBytes = "revision.trailing-bytes";
+
+    /// <summary>
+    /// Bytes between two revisions belong to neither (<see cref="Documents.PdfDocument.GetRevisions"/>): past one revision's
+    /// end, before the first byte the next one wrote — the lowest place its own cross-reference sections, or an object their
+    /// in-use rows, start at —, something other than white space and comments stands, which starts no section of the history
+    /// and which no row of that revision or a later one names: a row from the previous revision's marker up to it, or a few
+    /// bytes off it, names it — but where revisions whose ends run out of file order give gaps that overlap, which no valid
+    /// file does —, as Word's and PDFMaker's layouts write a stream or an object stream only a later revision's
+    /// <c>/XRefStm</c> indexes before an update's own objects. An update the chain skips writes
+    /// them: a later save whose <c>/Prev</c> names an older section than the one before it, leaving the update between in no
+    /// revision. Each revision's end, and what rests on it, stands; the skipped update's objects are no revision's. The
+    /// message counts the bytes from the first of them. Warning, placed there, reported once for each gap by the call that
+    /// completes.
+    /// </summary>
+    public const string RevisionUnattributedBytes = "revision.unattributed-bytes";
 }

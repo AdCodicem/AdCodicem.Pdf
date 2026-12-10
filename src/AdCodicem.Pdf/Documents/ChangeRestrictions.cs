@@ -16,6 +16,7 @@ namespace AdCodicem.Pdf.Documents;
 internal sealed class ChangeRestrictions
 {
     private readonly List<LockEntry> _locks = [];
+    private bool _all;
 
     /// <summary>Gets the DocMDP permission in force, 1 to 3; null where the signed revision names no certification.</summary>
     public int? DocMdp { get; private set; }
@@ -25,6 +26,11 @@ internal sealed class ChangeRestrictions
     /// of its certification, and the lock each signature has in force — the union of its field's <c>/Lock</c> and its
     /// FieldMDP reference.
     /// </summary>
+    /// <remarks>
+    /// A signature in force is one that was made: a placeholder, whose signing never happened, declares permissions nobody
+    /// signed, and neither its level nor its lock binds (ISO 32000-2, Table 233: a lock applies when its field is signed). A
+    /// malformed or partial signature was made, and what it declares is in force (#759).
+    /// </remarks>
     public static ChangeRestrictions For(IReadOnlyList<PdfSignatureInfo> signed)
     {
         var restrictions = new ChangeRestrictions();
@@ -35,6 +41,11 @@ internal sealed class ChangeRestrictions
 
         foreach (var signature in signed)
         {
+            if (signature.Coverage == PdfSignatureCoverage.Placeholder)
+            {
+                continue;
+            }
+
             var permissions = signature.Permissions;
 
             if (signature.Kind == PdfSignatureKind.Certification && restrictions.DocMdp is null && permissions.DocMdp is int level)
@@ -51,14 +62,29 @@ internal sealed class ChangeRestrictions
         return restrictions;
     }
 
+    /// <summary>Gets a value indicating whether any lock is in force.</summary>
+    public bool HasLocks => _locks.Count > 0;
+
+    /// <summary>
+    /// Gets a value indicating whether what <see cref="Locks"/> tells depends on a field's name: a lock that includes or
+    /// excludes names is in force, and none on every field, which locks each field whatever its name.
+    /// </summary>
+    public bool NamesFields { get; private set; }
+
+    /// <summary>Gets the locks in force, each of which <see cref="Locks"/> may match a name against once.</summary>
+    public int LockCount => _locks.Count;
+
     /// <summary>Tells whether a lock in force forbids changing the field named <paramref name="name"/>.</summary>
     /// <remarks>
-    /// A lock names fully qualified fields; it locks the field it names and the fields below it. A field without a name is
-    /// locked by <c>/All</c> and by <c>/Exclude</c> alone.
+    /// A lock names fully qualified fields; it locks the field it names and the fields below it, and a field above one it
+    /// locks, whose name, value or place the fields below it take: renaming, moving or removing it changes theirs (#759). A
+    /// field without a name is locked by <c>/All</c> and by <c>/Exclude</c> alone. A period is read as the separator of
+    /// partial names wherever it is, as the lock's names give no other: a <c>/T</c> holding one, which ISO 32000-2 does not
+    /// allow, reads as a field below another.
     /// </remarks>
     public bool Locks(string? name)
     {
-        foreach (var (action, fields, lengths) in _locks)
+        foreach (var (action, fields, lengths, sorted) in _locks)
         {
             if (action == PdfFieldLockAction.All)
             {
@@ -67,7 +93,8 @@ internal sealed class ChangeRestrictions
 
             var named = name is not null && Named(fields, lengths, name);
 
-            if ((action == PdfFieldLockAction.Include && named) || (action == PdfFieldLockAction.Exclude && !named))
+            if ((action == PdfFieldLockAction.Include && (named || (name is not null && Above(sorted, name))))
+                || (action == PdfFieldLockAction.Exclude && !named))
             {
                 return true;
             }
@@ -102,6 +129,50 @@ internal sealed class ChangeRestrictions
         return false;
     }
 
+    /// <summary>
+    /// Tells whether <paramref name="sorted"/>, a lock's names in ordinal order, names a field below <paramref name="name"/>:
+    /// one that starts with it and a period. Those sort together, from the first name not before <c>name.</c>, which a
+    /// binary search finds comparing spans: a lookup costs the name's length times the logarithm of the names' count, and
+    /// allocates nothing.
+    /// </summary>
+    private static bool Above(string[] sorted, string name)
+    {
+        var low = 0;
+        var high = sorted.Length;
+
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+
+            if (Before(sorted[middle], name))
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low < sorted.Length && sorted[low].Length > name.Length && sorted[low][name.Length] == '.'
+            && sorted[low].AsSpan().StartsWith(name, StringComparison.Ordinal);
+    }
+
+    /// <summary>Tells whether <paramref name="entry"/> sorts, ordinally, before <paramref name="name"/> followed by a period.</summary>
+    private static bool Before(string entry, string name)
+    {
+        var common = Math.Min(entry.Length, name.Length);
+        var order = entry.AsSpan(0, common).SequenceCompareTo(name.AsSpan(0, common));
+
+        if (order != 0)
+        {
+            return order < 0;
+        }
+
+        // A name that entry starts, or equals, sorts before the name and its period; a longer one, by its next character.
+        return entry.Length <= name.Length || entry[name.Length] < '.';
+    }
+
     private void AddLock(PdfFieldLock fieldLock)
     {
         var fields = new HashSet<string>(StringComparer.Ordinal);
@@ -113,9 +184,15 @@ internal sealed class ChangeRestrictions
             lengths.Add(name.Length);
         }
 
-        _locks.Add(new LockEntry(fieldLock.Action, fields, lengths));
+        // The names in ordinal order, for the fields above them: no prefix is made, whatever periods a name holds.
+        var sorted = new string[fields.Count];
+        fields.CopyTo(sorted);
+        Array.Sort(sorted, StringComparer.Ordinal);
+        _locks.Add(new LockEntry(fieldLock.Action, fields, lengths, sorted));
+        _all |= fieldLock.Action == PdfFieldLockAction.All;
+        NamesFields = !_all;
     }
 
-    /// <summary>A lock in force: its action, the names it gives, and the lengths of those names.</summary>
-    private readonly record struct LockEntry(PdfFieldLockAction Action, HashSet<string> Fields, HashSet<int> Lengths);
+    /// <summary>A lock in force: its action, the names it gives, their lengths, and the names in ordinal order.</summary>
+    private readonly record struct LockEntry(PdfFieldLockAction Action, HashSet<string> Fields, HashSet<int> Lengths, string[] Sorted);
 }

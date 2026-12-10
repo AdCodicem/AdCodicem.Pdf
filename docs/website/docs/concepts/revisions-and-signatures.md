@@ -53,6 +53,8 @@ is unknown cannot be copied or opened.
 
 Whatever lies past the newest revision's end is counted in `TrailingBytes` and reported once as
 `revision.trailing-bytes`. It may be junk after the last marker, or an update that the file's own chain does not reach.
+An update between two revisions that the chain skips — a later save whose `/Prev` names an older section than the one
+before it — belongs to no revision either, and is reported as `revision.unattributed-bytes`.
 
 ## When the history cannot be relied on
 
@@ -204,10 +206,17 @@ The permissions in force are those the signed revision declares, read from it an
 an update may have rewritten: the certification its catalog's `/Perms /DocMDP` names, and the locks of its signed fields.
 
 - A certification's `/P` 1 allows a security store and invisible document time stamps — ISO 32000-2 counts neither as a
-  change —; 2 adds filling in forms and signing; 3 adds annotations. A `/P` outside 1 to 3 is read as 1.
-- A field lock forbids changing the fields it names, from the signature that sets it.
+  change —; 2 adds filling in forms, the values, appearances and fonts a fill rewrites included, and signing; 3 adds
+  annotations. A `/P` outside 1 to 3 is read as 1.
+- A field lock forbids changing the fields it names, from the signature that sets it. It names fields as the signed
+  revision named them: renaming a locked field or a field above it, moving either under another, or taking either out of
+  the form breaks it too, and so does changing anything its appearance draws or its value refers to — a form, a font, a resource —, shared with
+  another field or not.
+- A placeholder, a signature never made, declares nothing in force: neither its certification level nor its lock.
 - *Metadata* is allowed beside another change made after the same signature — the revisions after it are judged
-  together —, since writers touch `/Info` and the XMP with every save; alone, it breaks a certification.
+  together —, since writers touch `/Info` and the XMP with every save; alone, it breaks a certification. A catalog's
+  `/Version` or `/Extensions` raised does not count as that other change; beside a forbidden change, the forbidden change
+  is the one that breaks the permission, and a metadata change beside it breaks nothing more.
 - An approval signature with neither a certification before it nor a lock allows every change, as the specification
   says. Each *other* change after it is still listed: content a viewer shows and no signature covers.
 
