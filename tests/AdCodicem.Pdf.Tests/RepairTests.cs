@@ -543,6 +543,92 @@ public sealed class RepairTests
     public void A_trailer_root_that_names_no_catalog_adopts_the_one_the_file_holds(PdfRepairMode mode) =>
         RepairsExactly(Sound().BuildClassic(2, trailerEntries: Id), PdfRepairRemedyKind.AdoptCatalog, mode);
 
+    [Fact]
+    public void Pages_gathered_under_a_long_chain_of_nodes_walk_it_once()
+    {
+        const int Depth = 8000;
+        var builder = new TestPdfBuilder().WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>");
+
+        // A chain of nodes whose top names the lost root, and as many pages under its bottom, none inheriting anything.
+        for (var index = 0; index < Depth; index++)
+        {
+            var parent = index == 0 ? 2 : 10 + index - 1;
+            builder.WithObject(10 + index, $"<< /Type /Pages /Parent {parent} 0 R /Kids [] /Count 0 >>");
+            builder.WithObject(10 + Depth + index, $"<< /Type /Page /Parent {10 + Depth - 1} 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+        var plan = Rebuild.Analyze(document, cancellationToken: Token);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        _ = Rebuild.Apply(plan, new MemoryStream(), cancellationToken: Token);
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the chain is resolved once, not once a page");
+    }
+
+    [Fact]
+    public void Orphans_attached_again_under_a_long_chain_of_nodes_walk_it_once()
+    {
+        const int Depth = 20000;
+        const int Orphans = 1000;
+        var builder = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+
+        for (var index = 0; index < Depth; index++)
+        {
+            var parent = index == 0 ? "" : $"/Parent {10 + index - 1} 0 R ";
+            builder.WithObject(10 + index, $"<< /Type /Pages {parent}/Kids [] /Count 0 >>");
+        }
+
+        for (var index = 0; index < Orphans; index++)
+        {
+            builder.WithObject(10 + Depth + index, $"<< /Type /Page /Parent {10 + Depth - 1} 0 R /MediaBox [0 0 200 200] /Resources << >> >>");
+        }
+
+        using var document = PdfDocument.Open(builder.BuildClassic(1, trailerEntries: Id));
+        var plan = Conservative.Analyze(document, cancellationToken: Token);
+        plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        _ = Conservative.Apply(plan, new MemoryStream(), cancellationToken: Token);
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the chain is resolved once, not once an orphan");
+    }
+
+    [Fact]
+    public void Taking_out_a_page_a_lost_root_gathers_takes_out_the_tree_with_it()
+    {
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 9 0 R >>")
+            .WithObject(3, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(5, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var plan = Rebuild.Analyze(document, cancellationToken: Token);
+        var orphan = plan.Remedies.FirstOrDefault(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
+        Assert.SkipWhen(orphan is null, "the structural profile reports no orphan beside a lost root");
+
+        var narrowed = plan.Without(orphan!);
+
+        narrowed.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree || remedy.Kind == PdfRepairRemedyKind.ReattachPage);
+    }
+
+    [Fact]
+    public void A_catalog_written_as_a_stream_whose_root_is_lost_has_the_reference_nulled()
+    {
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 9 0 R /Length 0 >>\nstream\n\nendstream")
+            .WithObject(3, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+
+        var plan = Rebuild.Analyze(document, cancellationToken: Token);
+
+        plan.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree, "a stream is not the catalog's shape to gather pages under");
+    }
+
     private static PdfRepairReport RepairsExactly(byte[] input, PdfRepairRemedyKind kind, PdfRepairMode mode)
     {
         using var repaired = Repaired(input, mode, out var report);

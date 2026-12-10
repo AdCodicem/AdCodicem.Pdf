@@ -170,11 +170,16 @@ public sealed class PdfRepairer : IPdfRepairer
         return new PdfRepairPlan(document, version, validation, remedies.AsReadOnly(), leftAlone.AsReadOnly());
     }
 
-    /// <summary>Whether <paramref name="finding"/> is the catalog's, and its <c>/Pages</c> names nothing the file holds.</summary>
+    /// <summary>
+    /// Whether <paramref name="finding"/> is the catalog's, a dictionary, and its <c>/Pages</c> names nothing the file holds.
+    /// A catalog written as a stream keeps its finding's own remedy, which nulls the reference: the tree is not gathered under
+    /// an object that is not the catalog's shape.
+    /// </summary>
     private static bool LostItsRoot(PdfDocument document, PdfValidationFinding finding) =>
         finding.Location.Object is { } holder &&
         document.Trailer.GetRaw(PdfName.Root) is PdfReference catalog && catalog.Id.Number == holder.Number &&
-        document.Catalog?.GetRaw(PdfName.Pages) is PdfReference pages && ReferenceNulling.Dangles(document, pages);
+        document.GetObject(catalog.Id) is PdfDictionary dictionary &&
+        dictionary.GetRaw(PdfName.Pages) is PdfReference pages && ReferenceNulling.Dangles(document, pages);
 
     /// <summary>
     /// Leaves alone the pages nothing reaches when the page tree itself is sound — no remedy derives it again —: a page an

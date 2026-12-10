@@ -65,7 +65,9 @@ public sealed class PdfRepairPlan
     /// <item><description>
     /// <see cref="PdfRepairRemedyKind.RederivePageTree"/>, which derives the whole tree again: without one, every other goes
     /// too, and every <see cref="PdfRepairRemedyKind.ReattachPage"/>, since a page is attached again only beside a tree derived
-    /// again. A <see cref="PdfRepairRemedyKind.ReattachPage"/> taken out alone leaves only its page where it was.
+    /// again. A <see cref="PdfRepairRemedyKind.ReattachPage"/> taken out alone leaves only its page where it was — but where
+    /// the page tree's root is lost, whose new root gathers every page the file holds (the remedies then
+    /// <see cref="PdfRepairRemedy.RequiresRebuild"/>), it takes the tree's remedies out with it.
     /// </description></item>
     /// </list>
     /// </remarks>
@@ -94,7 +96,7 @@ public sealed class PdfRepairPlan
 
         foreach (var kept in Remedies)
         {
-            if (ReferenceEquals(kept, remedy) || GoesWith(remedy.Kind, kept.Kind))
+            if (ReferenceEquals(kept, remedy) || GoesWith(remedy, kept.Kind))
             {
                 leftAlone.Add(new PdfRepairExclusion(kept.Finding, PdfRepairExclusionReason.RemovedByCaller, kept));
                 continue;
@@ -106,9 +108,11 @@ public sealed class PdfRepairPlan
         return new PdfRepairPlan(Document, ChangeVersion, Validation, remedies.AsReadOnly(), leftAlone.AsReadOnly());
     }
 
-    /// <summary>Whether a remedy of kind <paramref name="other"/> goes when one of kind <paramref name="removed"/> is taken out.</summary>
-    private static bool GoesWith(PdfRepairRemedyKind removed, PdfRepairRemedyKind other) => removed switch
+    /// <summary>Whether a remedy of kind <paramref name="other"/> goes when <paramref name="removed"/> is taken out.</summary>
+    private static bool GoesWith(PdfRepairRemedy removed, PdfRepairRemedyKind other) => removed.Kind switch
     {
+        PdfRepairRemedyKind.ReattachPage when removed.RequiresRebuild =>
+            other is PdfRepairRemedyKind.RederivePageTree or PdfRepairRemedyKind.ReattachPage,
         PdfRepairRemedyKind.RebuildIndex or PdfRepairRemedyKind.RecomputeSize or PdfRepairRemedyKind.AdoptCatalog or PdfRepairRemedyKind.DeriveId =>
             other is PdfRepairRemedyKind.RebuildIndex or PdfRepairRemedyKind.RecomputeSize or PdfRepairRemedyKind.AdoptCatalog or PdfRepairRemedyKind.DeriveId,
         PdfRepairRemedyKind.RederivePageTree => other is PdfRepairRemedyKind.RederivePageTree or PdfRepairRemedyKind.ReattachPage,

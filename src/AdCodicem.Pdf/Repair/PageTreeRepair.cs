@@ -89,6 +89,7 @@ internal static class PageTreeRepair
         var root = new PdfDictionary();
         var rootReference = document.AddObject(root);
         var kids = new PdfArray();
+        var inheritance = new Inheritance(document);
 
         foreach (var (number, generation) in InFileOrder(document))
         {
@@ -101,13 +102,7 @@ internal static class PageTreeRepair
 
             var copy = edits.Writable(id, page);
 
-            foreach (var key in Inherited)
-            {
-                if (!page.ContainsKey(key) && InheritedValue(document, page, key) is { } value)
-                {
-                    copy.Set(key, value);
-                }
-            }
+            inheritance.Give(page, copy);
 
             copy.Set(PdfName.Parent, rootReference);
             kids.Add(new PdfReference(id, document.ObjectSource));
@@ -240,19 +235,14 @@ internal static class PageTreeRepair
 
         var root = edits.Writable(rootReference.Id, (PdfDictionary)document.GetObject(rootReference.Id));
         var kids = root.GetRaw(PdfName.Kids) as PdfArray is { IsReadOnly: false } writable ? writable : CopyOf(root.GetRaw(PdfName.Kids) as PdfArray);
+        var inheritance = new Inheritance(document);
 
         foreach (var (id, page) in orphans)
         {
             var copy = edits.Writable(id, page);
 
             // What the page inherited through its own parents, which the root it moves under may not give.
-            foreach (var key in Inherited)
-            {
-                if (!page.ContainsKey(key) && InheritedValue(document, page, key) is { } value)
-                {
-                    copy.Set(key, value);
-                }
-            }
+            inheritance.Give(page, copy);
 
             copy.Set(PdfName.Parent, rootReference);
             kids.Add(new PdfReference(id, document.ObjectSource));
@@ -260,29 +250,6 @@ internal static class PageTreeRepair
 
         root.Set(PdfName.Kids, kids);
         root.Set(PdfName.Count, PdfInteger.Create(pages + orphans.Count));
-    }
-
-    /// <summary>
-    /// The value of <paramref name="key"/> the first of <paramref name="page"/>'s parents gives, followed through
-    /// <c>/Parent</c> with each object met once; null when none gives one.
-    /// </summary>
-    private static PdfObject? InheritedValue(PdfDocument document, PdfDictionary page, PdfName key)
-    {
-        var met = new HashSet<int>(SeededComparer.Instance);
-        var at = page;
-
-        while (at.GetRaw(PdfName.Parent) is PdfReference parent && met.Add(parent.Id.Number) &&
-            document.GetObject(parent.Id) is PdfDictionary node)
-        {
-            if (node.GetRaw(key) is { } value)
-            {
-                return value;
-            }
-
-            at = node;
-        }
-
-        return null;
     }
 
     /// <summary>The objects of the index in the order the file holds them: by offset, an object stream's members where the stream lies.</summary>
@@ -340,6 +307,88 @@ internal static class PageTreeRepair
     }
 
     private static PdfArray CopyOf(PdfArray? kids) => kids?.Clone() ?? new PdfArray();
+
+    /// <summary>
+    /// What each node of the tree as read gives its pages through inheritance — resources, media box, crop box, rotation —,
+    /// each node resolved once: a page takes a key from the first of its parents, followed through <c>/Parent</c>, that gives
+    /// it. Many pages under one long chain walk it once, so that the work follows the nodes, not pages times depth; a chain
+    /// that loops ends where it closes.
+    /// </summary>
+    private sealed class Inheritance(PdfDocument document)
+    {
+        private static readonly PdfObject?[] Nothing = new PdfObject?[Inherited.Length];
+
+        private readonly Dictionary<int, PdfObject?[]> _given = new(SeededComparer.Instance);
+
+        /// <summary>Writes into <paramref name="copy"/> each inherited key <paramref name="page"/> lacks and its parents give.</summary>
+        public void Give(PdfDictionary page, PdfDictionary copy)
+        {
+            if (page.GetRaw(PdfName.Parent) is not PdfReference parent)
+            {
+                return;
+            }
+
+            var given = Of(parent.Id);
+
+            for (var index = 0; index < Inherited.Length; index++)
+            {
+                if (!page.ContainsKey(Inherited[index]) && given[index] is { } value)
+                {
+                    copy.Set(Inherited[index], value);
+                }
+            }
+        }
+
+        /// <summary>What the node <paramref name="start"/> gives, its own values or its parents'.</summary>
+        private PdfObject?[] Of(PdfObjectId start)
+        {
+            var path = new List<(int Number, PdfDictionary Node)>();
+            var onPath = new HashSet<int>(SeededComparer.Instance);
+            var above = Nothing;
+            var id = start;
+
+            // Up to a node already resolved, the top, or where the chain loops or names no dictionary.
+            while (true)
+            {
+                if (_given.TryGetValue(id.Number, out var known))
+                {
+                    above = known;
+                    break;
+                }
+
+                if (!onPath.Add(id.Number) || document.GetObject(id) is not PdfDictionary node)
+                {
+                    break;
+                }
+
+                path.Add((id.Number, node));
+
+                if (node.GetRaw(PdfName.Parent) is not PdfReference parent)
+                {
+                    break;
+                }
+
+                id = parent.Id;
+            }
+
+            // Down again, each node resolved from its own values and what is above it.
+            for (var index = path.Count - 1; index >= 0; index--)
+            {
+                var (number, node) = path[index];
+                var given = new PdfObject?[Inherited.Length];
+
+                for (var key = 0; key < Inherited.Length; key++)
+                {
+                    given[key] = node.GetRaw(Inherited[key]) ?? above[key];
+                }
+
+                _given[number] = given;
+                above = given;
+            }
+
+            return above;
+        }
+    }
 
     /// <summary>A node being walked: its kids as read, those it keeps, and the pages counted under them.</summary>
     private sealed class Frame(PdfReference reference, PdfDictionary node)
