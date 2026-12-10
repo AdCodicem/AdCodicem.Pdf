@@ -180,11 +180,19 @@ The map is rebuilt by scanning the whole file, once at most, and never while the
   naming again with it where that table's `/Prev` is the one that reads it;
 - when an object is asked for, by opening or after it, that is neither where the map says nor within 512 bytes
   of it;
-- before a validation's first rule, when one of the two cases above could still happen — the map may have lost
-  entries, or one of them places its object neither where it says nor near —: the validator has the map rebuilt
+- when an object the map holds as free is asked for, by opening or after it, where the chain read classic tables alone whose free
+  rows stand for what an object stream holds — some name a number no object header in the file gives, and the file
+  holds a cross-reference stream the chain did not reach —: the view a hybrid file gives readers older than PDF 1.5,
+  read alone where its newest section, or the `/XRefStm` that names its stream, was lost, as a file whose tail is cut
+  loses it (`xref.hybrid-stream-unreached`, [#635](https://github.com/AdCodicem/AdCodicem.Pdf/issues/635)). Finding
+  out reads the whole file once, the first time a free row is read; a free row an update wrote for an object it
+  deleted leaves its header in the file, and rebuilds nothing;
+- before a validation's first rule, when one of the cases above could still happen — the map may have lost
+  entries, one of them places its object neither where it says nor near, or its free rows stand for what an object
+  stream holds —: the validator has the map rebuilt
   then, as that read would, rather than let one of its rules' reads rebuild it halfway through. It finds out by
   reading the header each entry written directly in the file places, or looking for it nearby as a read would, and
-  nothing of any object's body.
+  nothing of any object's body, and by asking of the free rows what a read that meets one would ask.
 
 A section read only in part does not end the chain: the chain goes on from its trailer, where it has one. Nor does a
 cross-reference stream whose dictionary gives `/Type /XRef` and was read whole, though its rows cannot be — data its
