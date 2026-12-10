@@ -283,6 +283,21 @@ store update modifies or deletes a `/VRI` entry — EU DSS's sheet, the NeoOffic
 32000-2's permissions count as no change, the script runs pyHanko's default policy again with that one check relaxed
 (`vri_entries_renewable`) and records the level it then gives as the library's.
 
+**The damaged copies with a known original (M05)** live under `documents/damaged/`, so that a repair can be compared
+with the document it should give back rather than judged against qpdf alone. Beside the five copies of the Chromium
+invoice, `build_corpus.py` applies the same damage — no index, shifted offsets, a lost tail, a junk prefix, a lying
+`/Length` (`DAMAGES`) — to documents other producers wrote (`THIRD_PARTY_DAMAGES`): LibreOffice's invoice and report,
+ReportLab's invoice and form, qpdf's report packed into object streams, whose damage cuts the cross-reference stream
+from its object's header, and vendored documents whose license asks nothing of a derivative — public-domain works and
+CC0 files, never a remote document. It also damages the signed twin after its signed revision (`SIGNED_DAMAGES`): an
+update appended after the signature, redefining `/Info`, whose `startxref` names its object rather than its table, and
+one whose `/Size` leaves the signature's objects past it; the signed revisions keep pyHanko's bytes, so that a repair
+that touches them breaks their own byte ranges. Each entry's `derivedFrom` names its original, its `pages` is what
+pikepdf still counts — left out where it counts none, the page tree's root lost with the tail —, its
+`requiredDiagnostics`, `indexRebuilt` and `findings` are what the damage left in the bytes, written beside the source
+where they differ from the invoice's, and pyHanko's verdicts are recorded like any other entry's.
+`build_corpus.py --damaged` rebuilds them, from the committed originals alone, byte for byte.
+
 `derivedFrom` names, for each variant `build_corpus.py` derives, the source document — an entry of the manifest — and
 the function of the script that makes it (`damage_truncate`, `derive_linearized`), where a producer string once said
 "derived from …"; `CorpusManifestSchemaTests` holds both to the manifest and to the script. The print driver's invoice,

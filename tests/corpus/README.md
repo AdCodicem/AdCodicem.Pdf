@@ -65,6 +65,12 @@ records the file as derived. Any output that still names the account is deleted.
 `requirements.txt`, and replaces their entries; nothing else is rebuilt, and the same pins give the same bytes. A variant renamed or
 dropped from the script leaves its old file behind, to delete by hand: the script removes no file it does not write.
 
+**Rebuilding the damaged copies with a known original only** — `python3 tests/corpus/build/build_corpus.py --damaged`
+— writes the damaged copies of other producers' documents and of the signed twin under `documents/damaged/` again,
+from the committed originals, with qpdf and the packages of `requirements.txt`, and replaces their entries in place;
+the invoice's own five copies are rebuilt only with the invoice. A copy renamed or dropped from the script leaves its
+old file behind, to delete by hand; its entry goes once the file is gone.
+
 **Refreshing the referees' verdicts on committed documents only** — after adding a file under `vendor/` or
 `documents/` with its entry, or after a referee's pin moves — rebuilds nothing, and needs qpdf and the packages of
 `requirements.txt`, pyHanko among them, which writes each document's revisions and signatures (M04). It is best run

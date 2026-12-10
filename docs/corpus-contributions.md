@@ -329,8 +329,6 @@ The milestone is closed, so nothing here blocks: these widen what the reader is 
 
 | Need | Why | Nearest in the corpus today | Source | Priority |
 |---|---|---|---|---|
-| Third-party damaged documents whose undamaged original is known: build_corpus.py's damage applied to LibreOffice, ReportLab and vendored documents whose license allows derivatives | 'Repaired equals original' can be asserted only on our own damaged copies today; every other damaged document is judged against qpdf alone | documents/damaged/invoice-no-xref.pdf, invoice-shifted-offsets.pdf, invoice-truncated-tail.pdf, invoice-junk-prefix.pdf, invoice-lying-length.pdf (all derived from our Chromium invoice) | Generate here | 1 |
-| A signed document that needs a repair, damaged after its signed revision, with its intact twin | Conservative repair of a signed revision is the acceptance row most likely to go wrong | none; the pyHanko-signed contract twin M03 and M04 plan is its natural base | Generate here | 1 |
 | A real document damaged in transit: a truncated e-mail attachment, a file cut by a portal's size limit | The damage users meet most, and the one tools disagree on | truncations filed as bug reports, remote: remote/pdfbox/distiller10-truncated-lost-catalog-pdfbox3949.pdf, remote/pdfbox/word2010-truncated-page-tree-pdfbox3950.pdf, remote/pdfbox/amyuni-truncated-linearized-pdfbox3208.pdf | Contribution | 2 |
 
 ### M06

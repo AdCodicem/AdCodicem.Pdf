@@ -30,6 +30,9 @@ by git - and which the tests use when they are present.
                                                status 3 when some document was not fetched
     python3 build_corpus.py --signed           rebuild only the signed variants of the contract (M04), from the
                                                committed contract: needs qpdf and requirements.txt
+    python3 build_corpus.py --damaged          rebuild only the damaged copies of other producers' documents and
+                                               of the signed twin (M05), from the committed originals: needs qpdf
+                                               and requirements.txt
 
 The referees are qpdf, whose `qpdf --check` is the verdict the integration tests hold every document to, and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
@@ -328,10 +331,18 @@ def derive_with_attachment(source: Path, target: Path, xml: bytes) -> None:
 
 
 def damage_remove_xref(data: bytes) -> bytes:
-    """Cut everything from the cross-reference table onwards: the index is simply gone."""
+    """
+    Cut everything from the cross-reference table onwards: the index is simply gone. A file indexed by a cross-reference
+    stream alone loses it from the line of its object's header, so that its object streams are left to a scan.
+    """
     index = data.rfind(b"\nxref")
     if index < 0:
-        index = data.rfind(b"startxref")
+        stream = list(XREF_STREAM.finditer(data))
+        header = None
+        if stream:
+            header = list(re.finditer(rb"[\r\n]\d+[\x00\t\x0c ]+\d+[\x00\t\x0c ]+obj" + NAME_END,
+                                      data[:stream[-1].start()]))
+        index = header[-1].start() if header else data.rfind(b"startxref")
     return data[:index] + b"\n%%EOF\n"
 
 
@@ -382,6 +393,34 @@ DAMAGES = {
     # as designed, so the acceptance test reads every object before checking the diagnostics.
     "lying-length": (damage_lying_length, ["stream.length-invalid"], False, ["stream.length-wrong"]),
 }
+
+# The same damage applied to documents other producers wrote (M05): repair can only be compared with an original where the
+# corpus holds one, and the invoice alone is one producer's file. Each source is a committed entry whose license allows
+# a derivative with nothing to carry but its attribution, if that — our own documents through LibreOffice, ReportLab and
+# qpdf, and vendored ones in the public domain or under CC0 —, never a remote one (ADR 32). Each: the source, the
+# damage, the license of the copy, and where the file makes the damage's expectations differ from the invoice's, what
+# they are and why, established from the bytes the damage left: `requiredDiagnostics`, `indexRebuilt` and `findings`.
+THIRD_PARTY_DAMAGES = (
+    ("documents/invoice/libreoffice-invoice-fr.pdf", "no-xref", "MIT (derived from our own document)", {}),
+    ("documents/invoice/reportlab-invoice.pdf", "lying-length", "MIT (derived from our own document)", {}),
+    ("documents/report/libreoffice-report-fr.pdf", "shifted-offsets", "MIT (derived from our own document)", {}),
+    # The cut falls inside the /Info dictionary's /Author string, past the last stream: what ends there is a string,
+    # and the dictionary around it, never closed.
+    ("documents/form/reportlab-subscription-form.pdf", "truncated-tail", "MIT (derived from our own document)",
+     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"]}),
+    ("documents/report/qpdf-objstm-report.pdf", "no-xref", "MIT (derived from our own document)", {}),
+    ("vendor/us-federal/indesign-irs-pub1-russian.pdf", "junk-prefix",
+     "Public domain (derived from a US federal government work, 17 U.S.C. 105)", {}),
+    # The cut falls inside the dictionary of a CCITT image, before its stream keyword: no stream runs past the end of the
+    # file, and what ends there is a dictionary never closed.
+    ("vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf", "truncated-tail",
+     "Public domain (derived from a document of the Board of Governors of the Federal Reserve System)",
+     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"]}),
+    ("vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf", "shifted-offsets",
+     "CC0 1.0 (derived from an Open Preservation Foundation format-corpus document)", {}),
+    ("vendor/opf-format-corpus/calibre090-podofo-lorem-ipsum-ebook.pdf", "lying-length",
+     "CC0 1.0 (derived from an Open Preservation Foundation format-corpus document)", {}),
+)
 
 
 # ------------------------------------------------------------------------------------ signed fixtures (M04)
@@ -1016,6 +1055,62 @@ def signature_in_object_stream(source: Path, pki: dict) -> bytes:
     return bytes(out)
 
 
+# A signed document that needs a repair, beside its intact twin (M05): the signed twin, then an update a careless archiving
+# tool appends after the signature — its /Info redefined with the date it was filed — whose bytes it gets wrong. The
+# signed revisions are left exactly as pyHanko wrote them, so that a repair that touches them is caught by their own
+# byte ranges; what is damaged is only what follows them.
+FILED_DAY = "D:20260401090000Z"
+
+
+def filed_info_update(data: bytes) -> tuple[bytes, int, int]:
+    """
+    The archiving tool's update, intact: the /Info dictionary the twin's last revision defines, its /ModDate the day the
+    contract was filed, appended as a classic incremental update. Returns the file, and the offsets of the update's
+    object and of its table.
+    """
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    reader = PdfFileReader(io.BytesIO(data), strict=False)
+    number = reader.trailer.raw_get("/Info").reference.idnum
+    start = data.rindex(f"\n{number} 0 obj".encode("ascii")) + 1
+    body = data[data.index(b"obj", start) + 3:data.index(b"endobj", start)]
+    filed, replaced = re.subn(rb"/ModDate \([^)]*\)", f"/ModDate ({FILED_DAY})".encode("ascii"), body)
+    if replaced != 1:
+        raise ValueError("the twin's /Info holds no /ModDate to replace")
+    updated = append_update(data, {number: filed})
+    object_offset = len(data if data.endswith(b"\n") else data + b"\n")
+    table = int(re.search(rb"startxref\n(\d+)\n%%EOF\n\Z", updated).group(1))
+    return updated, object_offset, table
+
+
+def signed_then_update_startxref_wrong(source: Path, pki: dict) -> bytes:
+    """
+    The signed twin, then the archiving tool's update with its startxref naming the offset of the update's object rather
+    than of its table: the way into the index is wrong, the signed revisions are intact behind it.
+    """
+    updated, object_offset, table = filed_info_update(source.read_bytes())
+    tail = f"startxref\n{table}\n%%EOF\n".encode("ascii")
+    return updated[:-len(tail)] + f"startxref\n{object_offset}\n%%EOF\n".encode("ascii")
+
+
+def signed_then_update_size_wrong(source: Path, pki: dict) -> bytes:
+    """
+    The signed twin, then the archiving tool's update with its trailer's /Size counted from the catalog rather than from
+    the highest object number: the objects the signature added — its form, its field, its dictionary — lie past it.
+    """
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    data = source.read_bytes()
+    updated, _, table = filed_info_update(data)
+    trailer = PdfFileReader(io.BytesIO(data), strict=False).trailer
+    size = int(trailer["/Size"])
+    short = trailer.raw_get("/Root").reference.idnum + 1
+    written = f"/Size {size} ".encode("ascii")
+    if short >= size or updated.count(written, table) != 1:
+        raise ValueError("the update's trailer does not hold a /Size to count short")
+    return updated[:table] + updated[table:].replace(written, f"/Size {short} ".encode("ascii"))
+
+
 SIGNED_PREFIX = "documents/signed/"
 SIGNED = DOCUMENTS / "signed"
 TWIN = SIGNED / "pyhanko-contract-fr-signed.pdf"
@@ -1184,6 +1279,82 @@ def build_signed_documents(contract: Path, versions: dict[str, str]) -> list[dic
             license="MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
             derivedFrom=derivation(source, transformation), features=features, expect=expect))
     return entries
+
+
+# ------------------------------------------------------------------------- damaged with a known original (M05)
+
+DAMAGED_PREFIX = "documents/damaged/"
+DAMAGED = DOCUMENTS / "damaged"
+
+# The signed documents damaged after their signed revisions, each derived from the signed twin, which is the original a
+# repair is compared with: its file, its transformation, its title, its features, the reader's diagnostics — none where
+# the reader reads it as written, which makes it clean —, whether it rebuilds the index, and the findings the damage
+# earns.
+SIGNED_DAMAGES = (
+    ("pyhanko-contract-signed-update-startxref-wrong.pdf", signed_then_update_startxref_wrong,
+     "The signed twin, then an update after the signature whose startxref names its object, not its table",
+     ["incremental-updates", "signed-adbe-pkcs7-detached", "approval-signature", "invisible-signature",
+      "damage-after-signature", "damage-startxref-wrong"],
+     # startxref names no cross-reference section, as after the shifted offsets: the index is rebuilt from a scan.
+     ["xref.rebuilt", "xref.section-missing"], True, ["file.startxref-wrong"]),
+    ("pyhanko-contract-signed-update-size-wrong.pdf", signed_then_update_size_wrong,
+     "The signed twin, then an update after the signature whose /Size leaves the signature's objects past it",
+     ["incremental-updates", "signed-adbe-pkcs7-detached", "approval-signature", "invisible-signature",
+      "damage-after-signature", "damage-size-wrong"],
+     # The reader reads past a short /Size without a word, as the signature's objects are in the index: the file is
+     # clean to it, and what the damage earns is the finding of in-use objects numbered past /Size.
+     [], False, ["xref.object-past-size"]),
+)
+
+
+def build_damaged_documents(documents: list[dict], versions: dict[str, str]) -> list[dict]:
+    """
+    Writes the damaged copies of other producers' documents and the signed twin damaged after its signature under
+    documents/damaged/, each from its committed original, and returns their manifest entries.
+    """
+    import importlib.metadata
+
+    DAMAGED.mkdir(parents=True, exist_ok=True)
+    by_file = {entry["file"]: entry for entry in documents}
+    entries = []
+    for source_file, name, license_, overrides in THIRD_PARTY_DAMAGES:
+        original = by_file[source_file]
+        source = ROOT / source_file
+        damage, codes, rebuild, findings = DAMAGES[name]
+        target = DAMAGED / f"{source.stem}-{name}.pdf"
+        target.write_bytes(damage(source.read_bytes()))
+        entries.append(damaged_entry(
+            target, overrides.get("requiredDiagnostics", codes), overrides.get("indexRebuilt", rebuild),
+            overrides.get("findings", findings),
+            title=f"{original['title']}, damaged on purpose: {name.replace('-', ' ')}", useCase=original["useCase"],
+            producer=original["producer"], origin="derived", license=license_,
+            derivedFrom=derivation(source, damage), features=[f"damage-{name}"]))
+
+    load_pyhanko()
+    pyhanko = versions.get("pyhanko") or f"pyHanko {importlib.metadata.version('pyHanko')}"
+    for name, transformation, title, features, codes, rebuild, findings in SIGNED_DAMAGES:
+        target = DAMAGED / name
+        target.write_bytes(transformation(TWIN, {}))
+        entries.append(damaged_entry(
+            target, codes, rebuild, findings, title=title, useCase="contract",
+            producer=f"build_corpus.py by hand, over the signed twin ({pyhanko})", origin="derived",
+            license="MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+            derivedFrom=derivation(TWIN, transformation), features=features))
+    return entries
+
+
+def damaged_entry(target: Path, codes: list[str], rebuild: bool, findings: list[str], **fields) -> dict:
+    """
+    The entry of a damaged copy: what an independent tool still recovers from it, the reader's diagnostics and the
+    findings its damage earns, never what our reader makes of it.
+    """
+    expect = {"clean": not codes, "indexRebuilt": rebuild, "requiredDiagnostics": codes}
+    recovered = referee_page_count(target)
+    if recovered is not None:
+        expect = {"pages": recovered} | expect
+    if findings:
+        expect["findings"] = findings
+    return make_entry(target, **fields, expect=expect)
 
 
 # ---------------------------------------------------------------------------------------- manifest
@@ -1727,15 +1898,46 @@ def refresh_signed() -> int:
     contract = DOCUMENTS / "contract" / "chromium-contract-fr.pdf"
     versions = dict(manifest.get("producers", {}))
     signed = build_signed_documents(contract, versions)
-    kept = [entry for entry in documents if not (is_ours(entry) and entry["file"].startswith(SIGNED_PREFIX))]
-    position = next((index for index, entry in enumerate(kept) if not is_ours(entry)), len(kept))
-    write_manifest(versions, kept[:position] + signed + kept[position:])
+    write_manifest(versions, replace_entries(
+        documents, signed, lambda entry: is_ours(entry) and entry["file"].startswith(SIGNED_PREFIX)))
     return 0
+
+
+def refresh_damaged() -> int:
+    """
+    Rebuilds the damaged copies of other producers' documents and the damaged signed twin alone (`--damaged`), from
+    the committed originals, and replaces their entries where the manifest holds them: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    documents = manifest["documents"]
+    versions = dict(manifest.get("producers", {}))
+    damaged = build_damaged_documents(documents, versions)
+    # An entry this script wrote whose file is gone — a copy renamed or dropped, its old file deleted by hand — goes too.
+    written = {entry["file"] for entry in damaged}
+    write_manifest(versions, replace_entries(
+        documents, damaged,
+        lambda entry: is_ours(entry) and (entry["file"] in written or (
+            entry["file"].startswith(DAMAGED_PREFIX) and not (ROOT / entry["file"]).exists()))))
+    return 0
+
+
+def replace_entries(documents: list[dict], built: list[dict], replaced) -> list[dict]:
+    """
+    The manifest's entries with those `replaced` selects replaced by `built`, where the first of them stood, so that a
+    partial rebuild keeps the order a full one writes; after the entries this script writes when none stood yet.
+    """
+    position = next((index for index, entry in enumerate(documents) if replaced(entry)), None)
+    kept = [entry for entry in documents if not replaced(entry)]
+    if position is None:
+        position = next((index for index, entry in enumerate(kept) if not is_ours(entry)), len(kept))
+    return kept[:position] + built + kept[position:]
 
 
 def main() -> int:
     if "--signed" in sys.argv[1:]:
         return refresh_signed()
+    if "--damaged" in sys.argv[1:]:
+        return refresh_damaged()
     if "--committed-only" in sys.argv[1:]:
         return refresh_committed()
     if "--remote" in sys.argv[1:]:
@@ -1895,6 +2097,7 @@ def main() -> int:
                features=[f"damage-{name}"], expect=expect)
 
     entries.extend(build_signed_documents(contract, versions))
+    entries.extend(build_damaged_documents(entries + kept, versions))
 
     # Every other document comes last, untouched but for the referee's verdict: it cannot be regenerated,
     # only attributed.

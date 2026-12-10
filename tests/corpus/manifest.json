@@ -1287,6 +1287,369 @@
       }
     },
     {
+      "file": "documents/damaged/libreoffice-invoice-fr-no-xref.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Same invoice through a different producer, damaged on purpose: no xref",
+      "useCase": "invoice",
+      "producer": "LibreOffice 24.2.7.2 420(Build:2)",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/libreoffice-invoice-fr.pdf",
+        "transformation": "damage_remove_xref"
+      },
+      "features": [
+        "damage-no-xref"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": false,
+        "indexRebuilt": true,
+        "requiredDiagnostics": [
+          "xref.rebuilt"
+        ],
+        "findings": [
+          "file.startxref-missing"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: startxref not found"
+      }
+    },
+    {
+      "file": "documents/damaged/reportlab-invoice-lying-length.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Invoice from a third writer, damaged on purpose: lying length",
+      "useCase": "invoice",
+      "producer": "ReportLab 5.0.1",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/invoice/reportlab-invoice.pdf",
+        "transformation": "damage_lying_length"
+      },
+      "features": [
+        "damage-lying-length"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": false,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [
+          "stream.length-invalid"
+        ],
+        "findings": [
+          "stream.length-wrong"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/damaged/libreoffice-report-fr-shifted-offsets.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Same report through a different producer, damaged on purpose: shifted offsets",
+      "useCase": "report",
+      "producer": "LibreOffice 24.2.7.2 420(Build:2)",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/report/libreoffice-report-fr.pdf",
+        "transformation": "damage_shift_offsets"
+      },
+      "features": [
+        "damage-shifted-offsets"
+      ],
+      "expect": {
+        "pages": 3,
+        "clean": false,
+        "indexRebuilt": true,
+        "requiredDiagnostics": [
+          "xref.rebuilt",
+          "xref.section-missing"
+        ],
+        "findings": [
+          "file.startxref-wrong"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+      }
+    },
+    {
+      "file": "documents/damaged/reportlab-subscription-form-truncated-tail.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Interactive subscription form with text fields and a checkbox, damaged on purpose: truncated tail",
+      "useCase": "form",
+      "producer": "ReportLab 5.0.1",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/form/reportlab-subscription-form.pdf",
+        "transformation": "damage_truncate"
+      },
+      "features": [
+        "damage-truncated-tail"
+      ],
+      "expect": {
+        "clean": false,
+        "indexRebuilt": true,
+        "requiredDiagnostics": [
+          "xref.rebuilt",
+          "syntax.truncated-object"
+        ],
+        "findings": [
+          "file.eof-missing",
+          "file.startxref-missing",
+          "object.reference-missing"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+      }
+    },
+    {
+      "file": "documents/damaged/qpdf-objstm-report-no-xref.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Report rewritten with every object packed into object streams, damaged on purpose: no xref",
+      "useCase": "report",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/report/qpdf-objstm-report.pdf",
+        "transformation": "damage_remove_xref"
+      },
+      "features": [
+        "object-streams",
+        "damage-no-xref"
+      ],
+      "expect": {
+        "clean": false,
+        "indexRebuilt": true,
+        "requiredDiagnostics": [
+          "xref.rebuilt"
+        ],
+        "findings": [
+          "file.startxref-missing"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: startxref not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: startxref not found"
+      }
+    },
+    {
+      "file": "documents/damaged/indesign-irs-pub1-russian-junk-prefix.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "IRS Publication 1 in Russian: Cyrillic through Type 1 fonts with /Differences encodings, six incremental updates mixing a table and an xref stream, damaged on purpose: junk prefix",
+      "useCase": "report",
+      "producer": "Adobe InDesign 15.1 (Windows), Adobe PDF Library 15.0; later incremental saves",
+      "origin": "derived",
+      "license": "Public domain (derived from a US federal government work, 17 U.S.C. 105)",
+      "derivedFrom": {
+        "file": "vendor/us-federal/indesign-irs-pub1-russian.pdf",
+        "transformation": "damage_junk_prefix"
+      },
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "damage-junk-prefix"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": false,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [
+          "xref.offset-adjusted"
+        ],
+        "findings": [
+          "file.header-offset"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Illegal PDF header",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Illegal PDF header"
+      }
+    },
+    {
+      "file": "documents/damaged/finereader8-frb-sr0115-examiner-guidance-truncated-tail.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Federal Reserve SR 01-15 attachment: ABBYY FineReader 8 OCR beneath 300 dpi CCITT G4 page images, tagged, a linearized hybrid-reference file, damaged on purpose: truncated tail",
+      "useCase": "scan",
+      "producer": "ABBYY FineReader 8.0 Professional Edition (2006), tagged and saved as a linearized hybrid-reference file",
+      "origin": "derived",
+      "license": "Public domain (derived from a document of the Board of Governors of the Federal Reserve System)",
+      "derivedFrom": {
+        "file": "vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf",
+        "transformation": "damage_truncate"
+      },
+      "features": [
+        "xref-stream",
+        "damage-truncated-tail"
+      ],
+      "expect": {
+        "clean": false,
+        "indexRebuilt": true,
+        "requiredDiagnostics": [
+          "xref.rebuilt",
+          "syntax.truncated-object"
+        ],
+        "findings": [
+          "file.eof-missing",
+          "file.startxref-missing",
+          "object.reference-missing"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+      }
+    },
+    {
+      "file": "documents/damaged/reader10-openoffice32-annotated-object-streams-shifted-offsets.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "An OpenOffice.org 3.2 file annotated and fully re-saved by Adobe Reader X: Adobe's own xref and object streams around a third party's content, /Producer left unchanged, damaged on purpose: shifted offsets",
+      "useCase": "report",
+      "producer": "OpenOffice.org 3.2 Writer (2010); fully re-saved by Adobe Reader X 10.1.2 (2012)",
+      "origin": "derived",
+      "license": "CC0 1.0 (derived from an Open Preservation Foundation format-corpus document)",
+      "derivedFrom": {
+        "file": "vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf",
+        "transformation": "damage_shift_offsets"
+      },
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "damage-shifted-offsets"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": false,
+        "indexRebuilt": true,
+        "requiredDiagnostics": [
+          "xref.rebuilt",
+          "xref.section-missing"
+        ],
+        "findings": [
+          "file.startxref-wrong"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location",
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: Could not find xref table at specified location"
+      }
+    },
+    {
+      "file": "documents/damaged/calibre090-podofo-lorem-ipsum-ebook-lying-length.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "calibre 0.9.0's ebook-to-PDF conversion, written by PoDoFo, damaged on purpose: lying length",
+      "useCase": "report",
+      "producer": "calibre 0.9.0, PoDoFo",
+      "origin": "derived",
+      "license": "CC0 1.0 (derived from an Open Preservation Foundation format-corpus document)",
+      "derivedFrom": {
+        "file": "vendor/opf-format-corpus/calibre090-podofo-lorem-ipsum-ebook.pdf",
+        "transformation": "damage_lying_length"
+      },
+      "features": [
+        "damage-lying-length"
+      ],
+      "expect": {
+        "pages": 3,
+        "clean": false,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [
+          "stream.length-invalid"
+        ],
+        "findings": [
+          "stream.length-wrong"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/damaged/pyhanko-contract-signed-update-startxref-wrong.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The signed twin, then an update after the signature whose startxref names its object, not its table",
+      "useCase": "contract",
+      "producer": "build_corpus.py by hand, over the signed twin (pyHanko 0.38.2)",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/signed/pyhanko-contract-fr-signed.pdf",
+        "transformation": "signed_then_update_startxref_wrong"
+      },
+      "features": [
+        "incremental-updates",
+        "signed-adbe-pkcs7-detached",
+        "approval-signature",
+        "invisible-signature",
+        "damage-after-signature",
+        "damage-startxref-wrong"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": false,
+        "indexRebuilt": true,
+        "requiredDiagnostics": [
+          "xref.rebuilt",
+          "xref.section-missing"
+        ],
+        "findings": [
+          "file.startxref-wrong"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisionsNotCounted": "pyHanko cannot read the file: KeyError: '/Type'",
+        "signaturesNotListed": "pyHanko cannot read the file: KeyError: '/Type'"
+      }
+    },
+    {
+      "file": "documents/damaged/pyhanko-contract-signed-update-size-wrong.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The signed twin, then an update after the signature whose /Size leaves the signature's objects past it",
+      "useCase": "contract",
+      "producer": "build_corpus.py by hand, over the signed twin (pyHanko 0.38.2)",
+      "origin": "derived",
+      "license": "MIT (derived from our own document; the test PKI is fictitious and derived from a fixed seed)",
+      "derivedFrom": {
+        "file": "documents/signed/pyhanko-contract-fr-signed.pdf",
+        "transformation": "signed_then_update_size_wrong"
+      },
+      "features": [
+        "incremental-updates",
+        "signed-adbe-pkcs7-detached",
+        "approval-signature",
+        "invisible-signature",
+        "damage-after-signature",
+        "damage-size-wrong"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "xref.object-past-size"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 3,
+        "signatures": [
+          {
+            "field": "Signature1",
+            "kind": "approval",
+            "referee": "pyhanko",
+            "revision": 1,
+            "byteRange": [
+              0,
+              37100,
+              44770,
+              526
+            ],
+            "coverage": "ENTIRE_REVISION",
+            "modificationLevel": "LTA_UPDATES"
+          }
+        ]
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",

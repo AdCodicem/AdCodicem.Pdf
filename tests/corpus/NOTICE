@@ -187,5 +187,18 @@ vendor/node-signpdf/:
     DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+documents/damaged/
+    Four files are copies of vendored documents that build/build_corpus.py damaged on purpose, so
+    that a repair can be compared with the original; each keeps its original's terms, which ask
+    nothing of a derivative:
+    - indesign-irs-pub1-russian-junk-prefix.pdf, from vendor/us-federal/indesign-irs-pub1-russian.pdf,
+      a work of the United States Government (17 U.S.C. 105);
+    - finereader8-frb-sr0115-examiner-guidance-truncated-tail.pdf, from
+      vendor/us-federal/finereader8-frb-sr0115-examiner-guidance.pdf, in the public domain by the
+      Board of Governors of the Federal Reserve System's website notice;
+    - reader10-openoffice32-annotated-object-streams-shifted-offsets.pdf and
+      calibre090-podofo-lorem-ipsum-ebook-lying-length.pdf, from the Open Preservation Foundation
+      format-corpus files of the same names under vendor/opf-format-corpus/, CC0 1.0.
+
 Everything else under tests/corpus is generated from our own sources, or produced from them on
 Windows by build/build_word.ps1, and is covered by the repository's MIT licence.
