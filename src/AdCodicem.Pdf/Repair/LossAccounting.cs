@@ -14,38 +14,47 @@ namespace AdCodicem.Pdf.Repair;
 /// silence.
 /// </summary>
 /// <remarks>
-/// Read from the document as the file holds it, the repair's edits taken back: a page is numbered as the analysis numbered
-/// it, in the order its tree lists it, as a finding's <see cref="PdfValidationLocation.PageIndex"/> is.
+/// <para>
+/// Read in two steps. <see cref="Before"/> runs before the remedies are recorded and before a byte is written, and does all
+/// the reading: the document is then as the file holds it — <see cref="PdfRepairer.Analyze"/> refuses one with edits
+/// pending —, and a page is numbered as the analysis numbered it, in the order its tree lists it, as a finding's
+/// <see cref="PdfValidationLocation.PageIndex"/> is. A read that fails there, or a cancellation, leaves the output untouched.
+/// <see cref="After"/> runs once the save has written the file, and reads nothing: what it adds — the remedies' own losses,
+/// the save's — cannot fail, so that a file written always comes with its report.
+/// </para>
+/// <para>
+/// A loss the reader reported while the remedies or the save read an object for the first time — one the analysis never
+/// reached — is placed on a page only when the walk made before the save gives it one.
+/// </para>
 /// </remarks>
-internal static class LossAccounting
+internal sealed class LossAccounting
 {
-    public static List<PdfRepairLoss> Collect(
-        PdfDocument document, PdfRepairPlan plan, IReadOnlyList<PdfRepairRemedy> applied, int nulled, PdfDiagnostics saved)
+    private readonly List<PdfRepairLoss> _losses = [];
+
+    /// <summary>Whether the save is a full rewrite.</summary>
+    private readonly bool _rebuild;
+
+    private PageContents? _contents;
+
+    /// <summary>The reports of the document's diagnostics <see cref="Before"/> went through.</summary>
+    private int _read;
+
+    private LossAccounting(bool rebuild) => _rebuild = rebuild;
+
+    /// <summary>
+    /// Gathers what the document as the file holds it shows lost — what its reading reported, the findings whose content is
+    /// gone — and places each loss on its page, checking <paramref name="monitor"/> once an object read.
+    /// </summary>
+    /// <param name="document">The document to repair, with no edit recorded.</param>
+    /// <param name="plan">The plan applied.</param>
+    /// <param name="rebuild">Whether the save is a full rewrite.</param>
+    /// <param name="monitor">The repair's token, checked once an object the walk reads.</param>
+    public static LossAccounting Before(PdfDocument document, PdfRepairPlan plan, bool rebuild, ref OperationMonitor monitor)
     {
-        var losses = new List<PdfRepairLoss>();
-        PageContents? contents = null;
+        var accounting = new LossAccounting(rebuild);
 
         // The reports the reading made so far: placing a loss on its page reads the page tree, which may add its own.
-        var read = document.Diagnostics;
-
-        for (int i = 0, count = read.Count; i < count; i++)
-        {
-            var report = read[i];
-            var kind = report.Code switch
-            {
-                PdfDiagnosticCodes.StreamTruncated => PdfRepairLossKind.StreamData,
-                PdfDiagnosticCodes.SyntaxTruncatedObject => PdfRepairLossKind.ObjectContent,
-                PdfDiagnosticCodes.ObjectRedefined => PdfRepairLossKind.Definition,
-                _ => (PdfRepairLossKind?)null,
-            };
-
-            if (kind is { } lost)
-            {
-                var position = report.Position < 0 ? (long?)null : report.Position;
-                var page = position is { } at ? (contents ??= PageContents.Of(document)).PageAt(at) : null;
-                losses.Add(new PdfRepairLoss(lost, report.Message, position, page));
-            }
-        }
+        accounting._read = accounting.Read(document, 0, ref monitor, placing: true);
 
         foreach (var exclusion in plan.LeftAlone)
         {
@@ -54,10 +63,26 @@ internal static class LossAccounting
                 var location = exclusion.Finding.Location;
                 // The data a stream lost, or a chain of references that never reaches a value, which reads as null.
                 var kind = exclusion.Finding.RuleId == PdfValidationRuleIds.StreamDataLost ? PdfRepairLossKind.StreamData : PdfRepairLossKind.Reference;
-                var page = location.PageIndex ?? (location.Object is { } id ? (contents ??= PageContents.Of(document)).PageOf(id.Number) : null);
-                losses.Add(new PdfRepairLoss(kind, exclusion.Finding.Message, location.Position, page));
+                var page = location.PageIndex ?? (location.Object is { } id ? accounting.Contents(document, ref monitor).PageOf(id.Number) : null);
+                accounting._losses.Add(new PdfRepairLoss(kind, exclusion.Finding.Message, location.Position, page));
             }
         }
+
+        return accounting;
+    }
+
+    /// <summary>
+    /// Adds what the repair itself gave up — the references its remedies wrote null, the bytes before the header a rebuild
+    /// dropped, what the save left out — and what the reader reported since <see cref="Before"/>, reading nothing.
+    /// </summary>
+    /// <param name="document">The document repaired, its remedies taken back.</param>
+    /// <param name="applied">The remedies applied.</param>
+    /// <param name="nulled">The references the remedies wrote null.</param>
+    /// <param name="saved">What the save reported.</param>
+    public List<PdfRepairLoss> After(PdfDocument document, IReadOnlyList<PdfRepairRemedy> applied, int nulled, PdfDiagnostics saved)
+    {
+        var none = default(OperationMonitor);
+        _ = Read(document, _read, ref none, placing: false);
 
         // A reference to nothing written null on a page — its content, a font, an image it draws with —: what it named is not
         // on the page, which is said once a page.
@@ -67,7 +92,7 @@ internal static class LossAccounting
         {
             if (remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Finding.Location.PageIndex is { } page && (pages ??= new(SeededComparer.Instance)).Add(page))
             {
-                losses.Add(new PdfRepairLoss(
+                _losses.Add(new PdfRepairLoss(
                     PdfRepairLossKind.Reference,
                     string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Page {page + 1} named an object the file lacks or could not read — its content, or a resource it draws with —: the reference was written null, and what it named is not on the page."),
                     null,
@@ -75,18 +100,15 @@ internal static class LossAccounting
             }
         }
 
-        foreach (var remedy in applied)
+        // A full rewrite writes the header at the file's first byte, whether a remedy asked it or not.
+        if (_rebuild && document.Reader.HeaderOffset > 0)
         {
-            if (remedy.Kind == PdfRepairRemedyKind.RewriteHeader && document.Reader.HeaderOffset > 0)
-            {
-                losses.Add(new PdfRepairLoss(PdfRepairLossKind.LeadingBytes, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The {document.Reader.HeaderOffset} bytes before the header were dropped."), 0));
-                break;
-            }
+            _losses.Add(new PdfRepairLoss(PdfRepairLossKind.LeadingBytes, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The {document.Reader.HeaderOffset} bytes before the header were dropped."), 0));
         }
 
         if (nulled > 0)
         {
-            losses.Add(new PdfRepairLoss(
+            _losses.Add(new PdfRepairLoss(
                 PdfRepairLossKind.Reference,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{nulled} {(nulled == 1 ? "reference" : "references")} to an object the file lacks or could not read, left out of the dictionaries that held them and written null in arrays.")));
         }
@@ -102,12 +124,50 @@ internal static class LossAccounting
 
             if (kind is { } lost)
             {
-                losses.Add(new PdfRepairLoss(lost, report.Message, report.Position < 0 ? null : report.Position));
+                _losses.Add(new PdfRepairLoss(lost, report.Message, report.Position < 0 ? null : report.Position));
             }
         }
 
-        return losses;
+        return _losses;
     }
+
+    /// <summary>
+    /// Adds a loss for each report of the document's diagnostics from <paramref name="from"/> on that tells of content lost,
+    /// placed on its page — reading the page tree when <paramref name="placing"/>, otherwise only through a walk already
+    /// made —, and returns how many reports there were.
+    /// </summary>
+    private int Read(PdfDocument document, int from, ref OperationMonitor monitor, bool placing)
+    {
+        var read = document.Diagnostics;
+        var count = read.Count;
+
+        for (var i = from; i < count; i++)
+        {
+            var report = read[i];
+            var kind = report.Code switch
+            {
+                PdfDiagnosticCodes.StreamTruncated => PdfRepairLossKind.StreamData,
+                PdfDiagnosticCodes.SyntaxTruncatedObject => PdfRepairLossKind.ObjectContent,
+                // A rebuild writes the definition the reader kept and drops the others; a conservative repair copies the file's
+                // bytes, every definition with them.
+                PdfDiagnosticCodes.ObjectRedefined when _rebuild => PdfRepairLossKind.Definition,
+                _ => (PdfRepairLossKind?)null,
+            };
+
+            if (kind is { } lost)
+            {
+                var position = report.Position < 0 ? (long?)null : report.Position;
+                var contents = placing ? Contents(document, ref monitor) : _contents;
+                var page = position is { } at ? contents?.PageAt(at) : null;
+                _losses.Add(new PdfRepairLoss(lost, report.Message, position, page));
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>The pages' contents, read at the first loss that may touch a page, once a repair.</summary>
+    private PageContents Contents(PdfDocument document, ref OperationMonitor monitor) => _contents ??= PageContents.Of(document, ref monitor);
 
     /// <summary>
     /// The pages whose content each object is, and where each object the file writes starts: built at the first loss that
@@ -131,13 +191,15 @@ internal static class LossAccounting
         /// in — through the page tree's walk, bounded as a validation's is, and where each object the index places in the file
         /// starts.
         /// </summary>
-        public static PageContents Of(PdfDocument document)
+        public static PageContents Of(PdfDocument document, ref OperationMonitor monitor)
         {
             var pages = new Dictionary<int, int>(SeededComparer.Instance);
             var index = document.Reader.Index;
 
             foreach (var (number, page) in PageTreeWalk.Run(document).PageIndexes)
             {
+                monitor.Check();
+
                 if (!index.TryGet(number, out var entry) || entry.Kind == XRefEntryKind.Free ||
                     document.GetObject(new PdfObjectId(number, entry.Kind == XRefEntryKind.Regular ? entry.Generation : 0)) is not PdfDictionary dictionary)
                 {
@@ -169,6 +231,8 @@ internal static class LossAccounting
 
             foreach (var (number, entry) in index)
             {
+                monitor.Check();
+
                 if (entry.Kind == XRefEntryKind.Regular)
                 {
                     starts.Add(entry.Offset + document.Reader.HeaderOffset);

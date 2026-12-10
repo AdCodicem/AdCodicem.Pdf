@@ -45,7 +45,7 @@ alone comes with its reason:
 foreach (var remedy in plan.Remedies)
 {
     Console.WriteLine(remedy);              // RebuildIndex for xref.section-shifted at …: …
-    if (remedy.Loss is { } loss)
+    if (remedy.LossDescription is { } loss)
     {
         Console.WriteLine($"  loses: {loss}");
     }
@@ -82,6 +82,21 @@ Some remedies are one act and go out together: writing the index again goes with
 again after `Without` to see what is left. Take each remedy from the plan you are narrowing: one from another plan is
 refused.
 
+A rebuild writes the file anew, and so writes every stream under its real length, the header at the first byte, a fresh
+index and trailer, each object as recovered, and null for each reference to nothing, whatever the plan says. In a plan a
+rebuilding repairer made, those remedies are marked `IsInevitable`, and `Without` throws `ArgumentException` for them: only
+the page tree's remedies can be left out of a rebuild. Check before narrowing:
+
+```csharp
+if (!remedy.IsInevitable)
+{
+    plan = plan.Without(remedy);
+}
+```
+
+To leave one of the others out, repair conservatively. A rebuild throws `InvalidOperationException` for a conservative
+plan whose caller took one of them out.
+
 ## Apply the plan
 
 Apply the plan to a path or to a stream. Writing to a path writes beside it under a temporary name and moves the file into
@@ -99,6 +114,10 @@ var report = repairer.Apply(plan, output);
 Apply the plan to the document it was made from, unchanged since: a change made to the document after `Analyze` makes the
 plan stale, and `Apply` throws `InvalidOperationException`. The document itself is left as it was, and the plan can be
 applied again.
+
+Save your own edits before you repair: `Analyze` throws `InvalidOperationException` for a document whose change set holds
+edits, which the repair's save would otherwise write with no finding to justify them. Save the document, open the file you
+saved, and repair that.
 
 ## Choose the mode
 
@@ -122,6 +141,22 @@ foreach (var exclusion in report.LeftAlone)
     needsRebuild |= exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild;
 }
 ```
+
+## Tell whether faults remain
+
+`report.IsEmpty` says the repair changed nothing and lost nothing; it does not say the file is sound. `report.LeavesFaults`
+says whether an error the repair could have answered, or reported as gone, is still in the file: one only a rebuild puts
+right, one whose content cannot be restored, or one whose remedy you took out:
+
+```csharp
+if (report.LeavesFaults)
+{
+    // The repaired file still holds an error: read report.LeftAlone, and rebuild if the document is not signed.
+}
+```
+
+A document no repair can make sound fails loudly: a rebuild of a file without a catalog throws `PdfWriteException`, and a
+conservative repair of it reports the catalog lost and `LeavesFaults`.
 
 ## Read what was changed and what was lost
 
