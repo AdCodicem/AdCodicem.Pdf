@@ -117,8 +117,16 @@ public sealed record PdfSaveOptions
 
     /// <summary>
     /// Whether an incremental update writes the index again, as a repair's index remedies ask (ADR 62): a revision is
-    /// appended even with no edit, its section lists every object where the reader found it, and it names no <c>/Prev</c>,
-    /// so that the file written opens without the repair the input needed. Not public: a repair sets it.
+    /// appended even with no edit, and its section lists every object where the reader found it, so that the file written
+    /// opens without the repair the input needed. It names as <c>/Prev</c> the section <see cref="RewriteIndexPrevious"/>
+    /// gives, or none. Not public: a repair sets it.
     /// </summary>
     internal bool RewriteIndex { get; init; }
+
+    /// <summary>
+    /// Where the section that a <see cref="RewriteIndex"/> update's <c>/Prev</c> names starts, counted from the header, or −1
+    /// — the default — for none: the newest revision a signature covers, which the chain must still reach for the signature
+    /// to cover a whole revision of the file written. Ignored without <see cref="RewriteIndex"/>.
+    /// </summary>
+    internal long RewriteIndexPrevious { get; init; } = -1;
 }

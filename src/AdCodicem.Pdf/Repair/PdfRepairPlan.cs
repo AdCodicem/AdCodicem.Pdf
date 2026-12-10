@@ -21,9 +21,11 @@ public sealed class PdfRepairPlan
         int changeVersion,
         PdfValidationReport validation,
         IReadOnlyList<PdfRepairRemedy> remedies,
-        IReadOnlyList<PdfRepairExclusion> leftAlone)
+        IReadOnlyList<PdfRepairExclusion> leftAlone,
+        int? signedRevision)
     {
         Document = document;
+        SignedRevision = signedRevision;
         ChangeVersion = changeVersion;
         Validation = validation;
         Remedies = remedies;
@@ -51,6 +53,12 @@ public sealed class PdfRepairPlan
 
     /// <summary>The document's count of changes when the plan was made, which a change since moves.</summary>
     internal int ChangeVersion { get; }
+
+    /// <summary>
+    /// The index of the newest revision whose end a signature's byte range reaches, in the history the plan was made with; null
+    /// when no signature's does. A conservative repair that writes the index again keeps the chain reaching it.
+    /// </summary>
+    internal int? SignedRevision { get; }
 
     /// <summary>Gives a plan without <paramref name="remedy"/>, whose finding it leaves alone at the caller's request.</summary>
     /// <remarks>
@@ -105,7 +113,7 @@ public sealed class PdfRepairPlan
             remedies.Add(kept);
         }
 
-        return new PdfRepairPlan(Document, ChangeVersion, Validation, remedies.AsReadOnly(), leftAlone.AsReadOnly());
+        return new PdfRepairPlan(Document, ChangeVersion, Validation, remedies.AsReadOnly(), leftAlone.AsReadOnly(), SignedRevision);
     }
 
     /// <summary>Whether a remedy of kind <paramref name="other"/> goes when <paramref name="removed"/> is taken out.</summary>

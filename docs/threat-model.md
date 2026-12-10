@@ -966,7 +966,8 @@ Known gaps:
 
 ## Repair
 
-`IPdfRepairer.Analyze` validates the document under the structural profile and reads its revision history; `Apply` records
+`IPdfRepairer.Analyze` validates the document under the structural profile and reads its revision history and its
+signatures; `Apply` records
 each remedy in the change set for the time of one save, then takes them back (ADR 62). What the remedies read is the
 file's; the plan, the options and the output are the caller's.
 
@@ -976,7 +977,9 @@ file's; the plan, the options and the output are the caller's.
 | A page tree that is one cycle, a node listed twice, a million kids, a million orphaned pages | The tree is walked with an explicit stack and a set of the objects met (`PageTreeRepair`): each object is visited once, a cycle or a repeated node cut where it closes, the stack one frame a node; the orphans are looked for once, over the index in the order the file holds it, each object read once, and attached at the root's end, the attributes each inherited read through its `/Parent` chain under a visited set of its own | `RepairTests` | No |
 | A reference to nothing nested deep in an object a conservative repair writes again | The object is copied and its dangling references taken out by a recursion over the direct containers the parser built, as deep as the parser went (`PdfLimit.NestingDepth`) (`ReferenceNulling`) | `RepairTests` | No |
 | A repair that changes what no finding justifies, or quietly drops content | Only the plan's remedies are applied, each answering a finding (`RemedyCatalog`); a remedy that needs bytes moved is left alone in conservative mode; what the damage took and what the save left out are reported as losses (`LossAccounting`) | `RepairTests`, `CorpusRepairTests` | No |
-| A repair of a signed file that rewrites what a signature covers | Conservative mode is an incremental update, judged by the write guard above; a rebuild is a full rewrite, refused on a signed document unless the caller insists (ADR 60) | `CorpusRepairTests` | No |
+| A repair of a signed file that rewrites what a signature covers | Conservative mode is an incremental update, judged by the write guard above; a rebuild is a full rewrite, refused on a signed document unless the caller insists (ADR 60). An index written again names as its `/Prev` the newest revision a signature's byte range ends at (`PdfRepairer.NewestSignedRevision`), placed against the history's revision ends even where the reader rebuilt the index, so that the chain still reaches it; an index fault the bytes of that revision or an older one hold is left alone, as only a rebuild mends it | `SignedRepairTests`, `CorpusRepairTests` | No |
+| A byte range read from the file that names a revision to keep in the chain falsely: odd, negative, longer than the integers kept, its sum past a long | Only a range of pairs of non-negative integers, every one of them kept (`PdfSignatureInfo.ByteRangeCount`), whose last pair's end a long holds, is placed, by comparisons alone — nothing allocated or read by it; it names the newest revision whose end it reaches from its `%%EOF` on. The section `/Prev` then names is where the reader found the revision's newest section, or the offset its own `startxref` gives in a history read from a rebuilt index, a negative one naming none. A range forged to end at a revision's end keeps that revision in the chain, which costs the file nothing it did not hold | `SignedRepairTests` | No |
+| A loss placed on a page by a walk that costs more than the repair | The pages are walked once a repair, and only when a loss the reader reported or a finding left alone may touch one, by the validation's bounded walk (`PageTreeWalk`), each page's `/Contents` read one level deep; a position is placed by a binary search over the starts the index gives (`LossAccounting.PageContents`) | `RepairTests` | No |
 
 ## What holds the defenses
 

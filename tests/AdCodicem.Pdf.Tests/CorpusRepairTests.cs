@@ -10,7 +10,7 @@ namespace AdCodicem.Pdf.Tests;
 /// from, and needs no repair again; a sound document repaired conservatively is written byte for byte; what the damage took
 /// is reported as lost.
 /// </summary>
-public sealed class CorpusRepairTests
+public sealed partial class CorpusRepairTests
 {
     private static readonly PdfRepairer Rebuild = new(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
 
@@ -21,6 +21,13 @@ public sealed class CorpusRepairTests
 
     public static TheoryData<string> SignedDamagedDocuments =>
         [.. Corpus.PathsWhere(document => IsDamaged(document) && IsSigned(document))];
+
+    /// <summary>
+    /// The documents the library finds a signature in, damaged or sound: the corpus's signed ones, and the damaged ones whose
+    /// signature pyHanko cannot list.
+    /// </summary>
+    public static TheoryData<string> SignedReadableDocuments =>
+        [.. Corpus.PathsWhere(document => !document.Expect.Encrypted && (document.Expect.Signatures is { Length: > 0 } || IsDamaged(document)) && IsSigned(document))];
 
     public static TheoryData<string> DerivedDamagedDocuments =>
         [.. Corpus.PathsWhere(document => IsDamaged(document) && document.DerivedFrom is not null)];
@@ -129,6 +136,113 @@ public sealed class CorpusRepairTests
         report.IsEmpty.Should().BeTrue($"{entry.Name} repaired loses nothing: {string.Join("; ", report.Losses)}");
         report.Revision.Should().BeNull();
         output.ToArray().Should().Equal(input, $"{entry.Name} repaired conservatively is written byte for byte");
+    }
+
+    [Theory]
+    [MemberData(nameof(SignedReadableDocuments))]
+    public void Repair_never_rewrites_a_signed_revision(string file)
+    {
+        var entry = Corpus.Get(file);
+        var token = TestContext.Current.CancellationToken;
+        var input = Corpus.Read(file);
+        using var document = PdfDocument.Open(input, CorpusReadingTests.OptionsFor(entry));
+        var signatures = document.GetSignatures(cancellationToken: token);
+        var history = document.GetRevisions(cancellationToken: token);
+        var plan = Conservative.Analyze(document, cancellationToken: token);
+        var expected = ExpectedCoverage(entry, signatures);
+
+        // Every remedy names a revision of the file, or none where its finding locates no place in one.
+        plan.Remedies.Should().OnlyContain(
+            remedy => remedy.Revision == null || remedy.Revision >= 0 && remedy.Revision < history.Revisions.Count,
+            $"{entry.Name}: every remedy lands in a revision of the history");
+
+        var output = new MemoryStream();
+        PdfRepairReport report;
+
+        try
+        {
+            report = Conservative.Apply(plan, output, cancellationToken: token);
+        }
+        catch (PdfSignatureInvalidationException)
+        {
+            // M04's write guard refused a remedy that changes what a certification or a lock covers: written only when the
+            // caller insists, and then reported.
+            var insisting = new PdfRepairer(new PdfRepairOptions { AllowInvalidatingSignatures = true });
+            output = new MemoryStream();
+            report = insisting.Apply(plan, output, cancellationToken: token);
+            report.Diagnostics.Should().Contain(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteSignatureInvalidated, $"{entry.Name}: the loss is reported");
+        }
+
+        var bytes = output.ToArray();
+        bytes.AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue($"{entry.Name}: a conservative repair keeps every byte the file had, every signed revision's among them");
+
+        if (plan.IsEmpty)
+        {
+            bytes.Length.Should().Be(input.Length, $"{entry.Name} has nothing to repair");
+            return;
+        }
+
+        using var repaired = PdfDocument.Open(bytes, CorpusReadingTests.OptionsFor(entry));
+        var after = repaired.GetSignatures(cancellationToken: token);
+        var repairedHistory = repaired.GetRevisions(cancellationToken: token);
+
+        if (report.Revision is { } appended)
+        {
+            appended.Should().Be(repairedHistory.Revisions.Count - 1, $"{entry.Name}: the remedies land in the revision appended, the newest");
+        }
+
+        // A conservative repair needs no repair again, but for what only a rebuild applies: a fault the signed bytes hold.
+        Conservative.Analyze(repaired, cancellationToken: token).Remedies.Should().OnlyContain(
+            remedy => remedy.RequiresRebuild, $"{entry.Name} repaired needs no repair a conservative one applies");
+
+        foreach (var (signature, revision) in expected)
+        {
+            var match = after.Single(candidate => candidate.FieldName == signature.FieldName && candidate.ByteRange.SequenceEqual(signature.ByteRange));
+            var because = $"{entry.Name}: {signature.FieldName} covered revision {revision} before the repair";
+
+            if (revision is { } signed)
+            {
+                match.Coverage.Should().BeOneOf([PdfSignatureCoverage.WholeRevision, PdfSignatureCoverage.WholeFile], because);
+                match.Revision.Should().Be(signed, because);
+                (report.Revision is null || report.Revision > signed).Should().BeTrue($"{because}: the remedies land after it");
+            }
+            else
+            {
+                match.Coverage.Should().Be(signature.Coverage, because);
+            }
+        }
+    }
+
+    /// <summary>
+    /// What each signature covered before the repair, by the library's own check: the revision it closes, or null where it
+    /// closes none; for a damaged document whose history the reader rebuilt, which leaves its coverage undecidable, the
+    /// revision the same signature closes in the undamaged original it was derived from.
+    /// </summary>
+    private static List<(PdfSignatureInfo Signature, int? Revision)> ExpectedCoverage(CorpusDocument entry, IReadOnlyList<PdfSignatureInfo> signatures)
+    {
+        IReadOnlyList<PdfSignatureInfo>? original = null;
+
+        if (entry.DerivedFrom is { } derived && signatures.Any(signature => signature.Coverage == PdfSignatureCoverage.Undecidable))
+        {
+            using var source = PdfDocument.Open(Corpus.Read(derived.File), CorpusReadingTests.OptionsFor(Corpus.Get(derived.File)));
+            original = source.GetSignatures(cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        var expected = new List<(PdfSignatureInfo, int?)>();
+
+        foreach (var signature in signatures)
+        {
+            var revision = signature.Coverage is PdfSignatureCoverage.WholeRevision or PdfSignatureCoverage.WholeFile ? signature.Revision : null;
+
+            if (signature.Coverage == PdfSignatureCoverage.Undecidable && original is not null)
+            {
+                revision = original.Single(candidate => candidate.FieldName == signature.FieldName).Revision;
+            }
+
+            expected.Add((signature, revision));
+        }
+
+        return expected;
     }
 
     [Fact]

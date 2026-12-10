@@ -30,10 +30,12 @@ public sealed class PdfRepairer : IPdfRepairer
     /// <param name="progress">
     /// Where the analysis reports how far it has gone, or null: the validation's stages
     /// (<see cref="PdfProgressStage.Rebuilding"/> when it rebuilds the index, then <see cref="PdfProgressStage.Validating"/>), then
-    /// <see cref="PdfProgressStage.Enumerating"/> while it reads the revision history. It is called on the analysis's thread,
-    /// in the middle of the work, and must not touch the document.
+    /// <see cref="PdfProgressStage.Enumerating"/> while it reads the revision history and the signatures. It is called on the
+    /// analysis's thread, in the middle of the work, and must not touch the document.
     /// </param>
-    /// <param name="cancellationToken">Cancels the analysis, checked as the validation and the history check theirs.</param>
+    /// <param name="cancellationToken">
+    /// Cancels the analysis, checked as the validation, the history and the signatures check theirs.
+    /// </param>
     /// <returns>
     /// The plan: each finding of <see cref="ValidationProfile.Structural"/> given one remedy, or the reason it is left alone.
     /// A document with nothing to repair gives a plan with no remedy. The plan does not depend on <see cref="Options"/>: a
@@ -137,7 +139,12 @@ public sealed class PdfRepairer : IPdfRepairer
         var version = document.ChangeVersion;
         var validation = new PdfValidator(new PdfValidatorOptions { Profile = ValidationProfile.Structural })
             .ValidateUnder(document, monitor);
+
+        // Each operation counts its checks on from where the one before stopped, so that a test cancels at each in turn.
+        monitor.CountOn(document.Reader.LastOperationChecks);
         var history = document.GetRevisionsUnder(monitor);
+        monitor.CountOn(document.Reader.LastOperationChecks);
+        var signed = NewestSignedRevision(history, document.GetSignaturesUnder(monitor));
         var remedies = new List<PdfRepairRemedy>();
         var leftAlone = new List<PdfRepairExclusion>();
 
@@ -163,11 +170,79 @@ public sealed class PdfRepairer : IPdfRepairer
                 continue;
             }
 
-            remedies.Add(new PdfRepairRemedy(kind, finding, RevisionOf(document, history, finding), RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind)));
+            var revision = RevisionOf(document, history, finding);
+
+            // An index fault written in the bytes of a revision a signature covers is the signer's: the update's index must name
+            // that revision for the signature to go on covering it, and so cannot put the fault right.
+            var signedFault = RewritesIndex(kind) && finding.Location.Position is not null && revision <= signed;
+            remedies.Add(new PdfRepairRemedy(kind, finding, revision, RemedyCatalog.Describe(kind), RemedyCatalog.LossOf(kind), signedFault));
         }
 
         LeaveOrphansOfASoundTree(remedies, leftAlone);
-        return new PdfRepairPlan(document, version, validation, remedies.AsReadOnly(), leftAlone.AsReadOnly());
+        return new PdfRepairPlan(document, version, validation, remedies.AsReadOnly(), leftAlone.AsReadOnly(), signed);
+    }
+
+    /// <summary>Whether a remedy of <paramref name="kind"/> asks a conservative update to write the index again.</summary>
+    private static bool RewritesIndex(PdfRepairRemedyKind kind) =>
+        kind is PdfRepairRemedyKind.RebuildIndex or PdfRepairRemedyKind.RecomputeSize or PdfRepairRemedyKind.AdoptCatalog or PdfRepairRemedyKind.DeriveId;
+
+    /// <summary>
+    /// The index of the newest revision of <paramref name="history"/> at whose end a signature's byte range stops — from the
+    /// end of its <c>%%EOF</c> to the end of the white space after it, as <see cref="PdfSignatureCoverage.WholeRevision"/>
+    /// places one —, or null when none does. Unlike <see cref="PdfSignatureInfo.Coverage"/>, it places a byte range against a
+    /// history read from a rebuilt index too, whose ends the rebuild's scan found: a damaged update after a signed revision
+    /// rebuilds the index, and the signed revision is still the one to keep in the chain.
+    /// </summary>
+    private static int? NewestSignedRevision(PdfRevisionHistory history, IReadOnlyList<PdfSignatureInfo> signatures)
+    {
+        int? newest = null;
+
+        foreach (var signature in signatures)
+        {
+            var ranges = signature.ByteRange;
+
+            // A range read from the file: pairs of non-negative integers, all of them kept, whose last ends where no long
+            // overflows.
+            if (ranges.Count < 2 || ranges.Count % 2 != 0 || ranges.Count != signature.ByteRangeCount ||
+                ranges[^2] < 0 || ranges[^1] < 0 || ranges[^1] > long.MaxValue - ranges[^2])
+            {
+                continue;
+            }
+
+            var covered = ranges[^2] + ranges[^1];
+
+            foreach (var revision in history.Revisions)
+            {
+                if (revision.End is { } end && covered <= end && covered >= (revision.MarkerEnd ?? end) && !(revision.Index <= newest))
+                {
+                    newest = revision.Index;
+                }
+            }
+        }
+
+        return newest;
+    }
+
+    /// <summary>
+    /// Where the section of the revision <paramref name="signed"/> names starts, counted from the header, for a conservative
+    /// repair's index to name as its <c>/Prev</c>; −1 for none. The section where the reader found it; in a history read from a
+    /// rebuilt index, which records where a table's trailer lies, the offset the revision's own <c>startxref</c> gives.
+    /// </summary>
+    private static long SignedSection(PdfDocument document, PdfRevisionHistory history, int? signed)
+    {
+        if (signed is not { } index || index >= history.Revisions.Count)
+        {
+            return -1;
+        }
+
+        var revision = history.Revisions[index];
+
+        if (!history.IsReliable)
+        {
+            return revision.StartXRef is { } named && named >= 0 ? named : -1;
+        }
+
+        return revision.Sections is [{ Kind: not PdfXRefSectionKind.Missing } newest, ..] ? newest.Offset - document.Reader.HeaderOffset : -1;
     }
 
     /// <summary>
@@ -248,6 +323,8 @@ public sealed class PdfRepairer : IPdfRepairer
         var rewriteIndex = false;
         var nulled = 0;
         var mark = document.MarkChanges();
+        PdfSaveResult result;
+        int? revision;
 
         try
         {
@@ -283,22 +360,35 @@ public sealed class PdfRepairer : IPdfRepairer
                 RewriteIndex = conservative && rewriteIndex,
             };
 
-            var revisions = conservative ? document.GetRevisionsUnder(monitor).Revisions.Count : 0;
-            var result = save(document, options, monitor);
-            var appended = conservative && result.ObjectsWritten > 0 || options.RewriteIndex;
-            return new PdfRepairReport(
-                mode,
-                applied.AsReadOnly(),
-                leftAlone.AsReadOnly(),
-                LossAccounting.Collect(document, plan, applied, nulled, result.Diagnostics).AsReadOnly(),
-                result.Diagnostics,
-                appended ? (options.RewriteIndex ? 0 : revisions) : null,
-                result.BytesWritten);
+            var history = conservative ? document.GetRevisionsUnder(monitor) : null;
+            var revisions = history?.Revisions.Count ?? 0;
+
+            if (options.RewriteIndex)
+            {
+                options = options with { RewriteIndexPrevious = SignedSection(document, history!, plan.SignedRevision) };
+            }
+
+            result = save(document, options, monitor);
+
+            // A rewritten index starts the history again, after the signed revision it names if it names one.
+            revision = conservative && result.ObjectsWritten > 0 || options.RewriteIndex
+                ? !options.RewriteIndex ? revisions : options.RewriteIndexPrevious < 0 ? 0 : plan.SignedRevision!.Value + 1
+                : null;
         }
         finally
         {
             document.RestoreChanges(mark);
         }
+
+        // What was lost is read from the document as the file holds it, the remedies taken back.
+        return new PdfRepairReport(
+            mode,
+            applied.AsReadOnly(),
+            leftAlone.AsReadOnly(),
+            LossAccounting.Collect(document, plan, applied, nulled, result.Diagnostics).AsReadOnly(),
+            result.Diagnostics,
+            revision,
+            result.BytesWritten);
     }
 
     /// <summary>
