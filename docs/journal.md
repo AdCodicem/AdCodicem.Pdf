@@ -7,7 +7,7 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## «DATE» — M04 closed ([#«PR»])
+## «DATE» — M04 closed ([#784])
 
 - **Closed.** Every issue filed under the [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5) is
   closed, 48 of 48 — the slices [#695] to [#706] and the corpus work among them:
@@ -31,7 +31,8 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   break it refused —, and the tables are regenerated.
 - **Status**: M05 is the current milestone, not started. The introduction's package row no longer says revisions are
   published: `0.2.0-preview.991`, of 2026-12-07, predates M04; they come with the next preview.
-- **Review** (ADR 54): «REVIEW».
+- **Review** (ADR 54): one round, no blocker or major; its two minors (the comparison note's future tense, "each
+  paid in its own pull request" where [#757] and [#758] share [#766]) and three nits fixed.
 - **Mutation** (ADR 53): none to run, since the change is documentation only.
 
 ## 2026-12-09 — M04: the lock check's prefixes charged, and its bound named in a refusal ([#775], [#776])
@@ -4443,3 +4444,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#780]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/780
 [#781]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/781
 [#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782
+[#784]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/784
