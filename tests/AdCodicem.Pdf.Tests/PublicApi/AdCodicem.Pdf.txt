@@ -74,6 +74,7 @@ namespace AdCodicem.Pdf.Diagnostics
         public const string XRefEntryOutOfRange = "xref.entry-out-of-range";
         public const string XRefEntryReserved = "xref.entry-reserved";
         public const string XRefHybridStreamLost = "xref.hybrid-stream-lost";
+        public const string XRefHybridStreamUnreached = "xref.hybrid-stream-unreached";
         public const string XRefOffsetAdjusted = "xref.offset-adjusted";
         public const string XRefRebuilt = "xref.rebuilt";
         public const string XRefSectionEmpty = "xref.section-empty";

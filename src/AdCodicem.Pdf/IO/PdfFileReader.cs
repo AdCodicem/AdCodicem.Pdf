@@ -1284,6 +1284,12 @@ internal sealed partial class PdfFileReader : IPdfObjectSource, IPdfStreamDataPr
     private bool _indexIncomplete;
 
     /// <summary>
+    /// Whether the chain's free rows hide what an object stream holds (<see cref="FreeRowsHideObjectStreamMembers"/>), once
+    /// that is known; null before it is asked, or while it cannot be answered yet.
+    /// </summary>
+    private bool? _freeRowsHideMembers;
+
+    /// <summary>
     /// Whether one of the reader's guards left part of the chain unread: <see cref="PdfReaderLimits.MaxXRefSectionCount"/>
     /// stopped it, <see cref="PdfReaderLimits.MaxXRefSectionLength"/> cut a table, or a cross-reference stream lost rows to
     /// <see cref="PdfReaderLimits.MaxDecodedStreamLength"/> or the section itself to <see cref="PdfReaderLimits.MaxTrailerLength"/>.
