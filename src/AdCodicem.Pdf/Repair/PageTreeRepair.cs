@@ -346,6 +346,7 @@ internal static class PageTreeRepair
             var onPath = new HashSet<int>(SeededComparer.Instance);
             var above = Nothing;
             var id = start;
+            var looped = false;
 
             // Up to a node already resolved, the top, or where the chain loops or names no dictionary.
             while (true)
@@ -356,7 +357,13 @@ internal static class PageTreeRepair
                     break;
                 }
 
-                if (!onPath.Add(id.Number) || document.GetObject(id) is not PdfDictionary node)
+                if (!onPath.Add(id.Number))
+                {
+                    looped = true;
+                    break;
+                }
+
+                if (document.GetObject(id) is not PdfDictionary node)
                 {
                     break;
                 }
@@ -371,7 +378,8 @@ internal static class PageTreeRepair
                 id = parent.Id;
             }
 
-            // Down again, each node resolved from its own values and what is above it.
+            // Down again, each node resolved from its own values and what is above it. A chain that loops, which ISO 32000
+            // forbids, gives each node what lies above it from where it was entered: that answer is not kept for another entry.
             for (var index = path.Count - 1; index >= 0; index--)
             {
                 var (number, node) = path[index];
@@ -382,7 +390,11 @@ internal static class PageTreeRepair
                     given[key] = node.GetRaw(Inherited[key]) ?? above[key];
                 }
 
-                _given[number] = given;
+                if (!looped)
+                {
+                    _given[number] = given;
+                }
+
                 above = given;
             }
 
