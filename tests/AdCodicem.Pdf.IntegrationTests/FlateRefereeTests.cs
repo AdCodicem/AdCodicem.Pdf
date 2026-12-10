@@ -324,7 +324,10 @@ public partial class FlateRefereeTests(RefereeContainer referee)
     /// </summary>
     private static byte[] AsHeld(int number, PdfStream stream, ReadOnlySpan<byte> kept)
     {
-        stream.Dictionary.Get(PdfName.Filter).Should().Be(PdfName.FlateDecode, $"object {number}'s repair is checked on Flate data alone");
+        // The filter is checked as the dictionary writes it: a name, or an array that holds it alone.
+        var filter = stream.Dictionary.Get(PdfName.Filter);
+        (filter is PdfArray { Count: 1 } array ? array[0] : filter)
+            .Should().Be(PdfName.FlateDecode, $"object {number}'s repair is checked on Flate data alone");
         var raw = stream.GetRawBytes();
         FlateFilter.TryDecode(raw, discard: false, out _, out _, out _, out var ending, out var editAt, out var edit, out _, int.MaxValue)
             .Should().BeTrue();
