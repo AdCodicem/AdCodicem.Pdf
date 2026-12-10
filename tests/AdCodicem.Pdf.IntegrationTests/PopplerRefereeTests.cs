@@ -4,8 +4,8 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// originals: the page count the manifest records, and text where the manifest says there is some.</summary>
 /// <remarks>
 /// A rewrite or an update is held to the same answers after it as before: the same pages counted, the same text
-/// extracted. Three damaged documents are ones poppler cannot open at all, where qpdf and the reader recover them;
-/// they are named, so that a fourth is a regression of the referee to look at. What poppler repairs in an original to
+/// extracted. Five damaged documents are ones poppler cannot open at all, where qpdf and the reader recover them;
+/// they are named, so that a sixth is a regression of the referee to look at. What poppler repairs in an original to
 /// answer is recorded in the test's output, not failed on: the corpus holds damaged files on purpose.
 /// </remarks>
 [Collection(RefereeCollection.Name)]
@@ -16,6 +16,9 @@ public class PopplerRefereeTests(RefereeContainer referee)
     {
         ["documents/damaged/invoice-no-xref.pdf"] = "no trailer, and poppler does not rebuild one",
         ["documents/damaged/invoice-truncated-tail.pdf"] = "no trailer, and poppler does not rebuild one",
+        ["documents/damaged/libreoffice-invoice-fr-no-xref.pdf"] = "no trailer, and poppler does not rebuild one",
+        ["documents/damaged/reader10-openoffice32-annotated-object-streams-shifted-offsets.pdf"] =
+            "its trailer is the dictionary of a cross-reference stream the shifted offsets hide, which poppler does not find",
         ["vendor/pikepdf/handwritten-cyclic-toc.pdf"] = "a page tree whose /Count is null",
     };
 

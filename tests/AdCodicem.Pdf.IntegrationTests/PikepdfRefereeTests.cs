@@ -31,6 +31,16 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
     {
         "documents/damaged/invoice-no-xref.pdf",
         "documents/damaged/invoice-truncated-tail.pdf",
+        "documents/damaged/libreoffice-invoice-fr-no-xref.pdf",
+    };
+
+    /// <summary>The documents pikepdf cannot open at all, and why: qpdf's repair supplies no catalog or page tree for
+    /// them, which the reader still recovers. They are named, so that another is a regression of the referee to look at.</summary>
+    private static readonly Dictionary<string, string> Unreadable = new(StringComparer.Ordinal)
+    {
+        ["documents/damaged/finereader8-frb-sr0115-examiner-guidance-truncated-tail.pdf"] = "the page tree's root went with the tail",
+        ["documents/damaged/qpdf-objstm-report-no-xref.pdf"] = "its trailer went with its cross-reference stream, and qpdf's scan finds none",
+        ["documents/damaged/reportlab-subscription-form-truncated-tail.pdf"] = "the page tree's root went with the tail",
     };
 
     private readonly PikepdfReferee _pikepdf = new(referee);
@@ -43,6 +53,10 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
     public async Task Every_committed_document_is_isomorphic_to_itself(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        if (await IsUnreadableAsync(file))
+        {
+            return;
+        }
 
         var answer = await _pikepdf.AreIsomorphicAsync(file, file);
 
@@ -56,6 +70,10 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
     public async Task Qpdfs_own_rewrite_is_isomorphic_to_its_input_where_qpdf_changes_nothing(string file)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        if (await IsUnreadableAsync(file))
+        {
+            return;
+        }
 
         var rewritten = output.PathOf($"qpdf-{Path.GetFileName(file)}");
         await _pikepdf.RewriteAsync(file, rewritten);
@@ -78,6 +96,18 @@ public class PikepdfRefereeTests(PythonRefereeContainer referee, RefereeOutput o
         }
 
         answer.SecondWarnings.Should().BeEmpty("qpdf's own output needs no repair");
+    }
+
+    /// <summary>Whether the document is one pikepdf cannot open, holding the referee to the refusal named for it.</summary>
+    private async Task<bool> IsUnreadableAsync(string file)
+    {
+        if (!Unreadable.TryGetValue(file, out var reason))
+        {
+            return false;
+        }
+
+        (await _pikepdf.CannotReadAsync(file)).Should().NotBeNull($"pikepdf cannot open {file}: {reason}");
+        return true;
     }
 
     [Fact]
