@@ -232,7 +232,8 @@ internal sealed partial class PdfFileReader
     {
         var name = "/XRef"u8;
 
-        for (long offset = 0; offset < _source.Length;)
+        // An empty source gives an empty window, which ends the data: the loop always leaves through a return.
+        for (long offset = 0; ;)
         {
             // Each window is a unit of the work of a validation that settles the index, as each piece of the scan is:
             // canceled, the question is left unanswered, for the next to ask again (ADR 61).
@@ -268,8 +269,6 @@ internal sealed partial class PdfFileReader
 
             offset += span.Length - name.Length;
         }
-
-        return false;
     }
 
     /// <summary>Determines whether loading some object the index holds in use, where it places it, would rebuild the index.</summary>
