@@ -54,6 +54,19 @@ internal sealed class PdfChangeSet
         return changes;
     }
 
+    /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
+    internal PdfChangeSet Clone()
+    {
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, InfoChanged = InfoChanged, Info = Info };
+
+        foreach (var (number, change) in _changes)
+        {
+            copy._changes.Add(number, change);
+        }
+
+        return copy;
+    }
+
     /// <summary>Records <paramref name="change"/> in place of what its number held.</summary>
     internal void Record(PdfChange change)
     {

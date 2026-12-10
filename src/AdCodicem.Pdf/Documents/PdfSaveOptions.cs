@@ -114,4 +114,11 @@ public sealed record PdfSaveOptions
     /// update whose changes a signature's DocMDP permission or field lock forbids. Defaults to false.
     /// </summary>
     public bool AllowInvalidatingSignatures { get; init; }
+
+    /// <summary>
+    /// Whether an incremental update writes the index again, as a repair's index remedies ask (ADR 62): a revision is
+    /// appended even with no edit, its section lists every object where the reader found it, and it names no <c>/Prev</c>,
+    /// so that the file written opens without the repair the input needed. Not public: a repair sets it.
+    /// </summary>
+    internal bool RewriteIndex { get; init; }
 }

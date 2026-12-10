@@ -37,4 +37,10 @@ public enum PdfProgressStage
     /// classification of the changes after a signature then reports the stage again from zero, one unit a change.
     /// </summary>
     Comparing,
+
+    /// <summary>
+    /// Preparing the remedies of a repair plan before its save writes them, one unit a remedy, out of the plan's
+    /// (<see cref="Repair.IPdfRepairer"/>).
+    /// </summary>
+    Repairing,
 }

@@ -1,0 +1,65 @@
+using AdCodicem.Pdf.Diagnostics;
+
+namespace AdCodicem.Pdf.Repair;
+
+/// <summary>
+/// What a repair changed, what it left alone and why, and what was lost (ADR 62): the record to keep beside the repaired
+/// file.
+/// </summary>
+public sealed class PdfRepairReport
+{
+    internal PdfRepairReport(
+        PdfRepairMode mode,
+        IReadOnlyList<PdfRepairRemedy> applied,
+        IReadOnlyList<PdfRepairExclusion> leftAlone,
+        IReadOnlyList<PdfRepairLoss> losses,
+        PdfDiagnostics diagnostics,
+        int? revision,
+        long bytesWritten)
+    {
+        Mode = mode;
+        Applied = applied;
+        LeftAlone = leftAlone;
+        Losses = losses;
+        Diagnostics = diagnostics;
+        Revision = revision;
+        BytesWritten = bytesWritten;
+    }
+
+    /// <summary>Gets how the repaired file was written.</summary>
+    public PdfRepairMode Mode { get; }
+
+    /// <summary>Gets the remedies applied, in the order of the plan.</summary>
+    public IReadOnlyList<PdfRepairRemedy> Applied { get; }
+
+    /// <summary>
+    /// Gets the findings left alone, each with its reason: the plan's, then, in conservative mode, those whose remedy only a
+    /// rebuild applies.
+    /// </summary>
+    public IReadOnlyList<PdfRepairExclusion> LeftAlone { get; }
+
+    /// <summary>Gets what was lost: what the damage had already taken, and what the remedies gave up.</summary>
+    public IReadOnlyList<PdfRepairLoss> Losses { get; }
+
+    /// <summary>Gets what the save that wrote the repaired file reported.</summary>
+    public PdfDiagnostics Diagnostics { get; }
+
+    /// <summary>
+    /// Gets the index the revision a conservative repair appended has in the repaired file's history, which every remedy
+    /// landed in; null for a rebuild, which writes one revision afresh, and for a conservative repair that appended nothing.
+    /// </summary>
+    /// <remarks>
+    /// A conservative repair that writes the index again — its plan holds a <see cref="PdfRepairRemedyKind.RebuildIndex"/>,
+    /// <see cref="PdfRepairRemedyKind.RecomputeSize"/>, <see cref="PdfRepairRemedyKind.AdoptCatalog"/> or
+    /// <see cref="PdfRepairRemedyKind.DeriveId"/> — appends a section
+    /// that lists every object and names no previous one, the file's own being what the damage broke: the repaired file's
+    /// history then holds that one revision, numbered 0. The bytes before it are kept, a signature's among them.
+    /// </remarks>
+    public int? Revision { get; }
+
+    /// <summary>Gets the number of bytes the repaired file holds.</summary>
+    public long BytesWritten { get; }
+
+    /// <summary>Gets a value indicating whether the repair applied no remedy and lost nothing.</summary>
+    public bool IsEmpty => Applied.Count == 0 && Losses.Count == 0;
+}

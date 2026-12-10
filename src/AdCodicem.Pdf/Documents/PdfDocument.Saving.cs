@@ -278,10 +278,14 @@ public sealed partial class PdfDocument
     /// <exception cref="UnauthorizedAccessException">The caller may not write the file, or create one in its directory.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public PdfSaveResult Save(
-        string path, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default)
+        string path, PdfSaveOptions? options = null, IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        SaveUnder(path, options, new OperationMonitor(progress, cancellationToken));
+
+    /// <summary>Writes the document into the file at <paramref name="path"/>, under a monitor already made.</summary>
+    internal PdfSaveResult SaveUnder(string path, PdfSaveOptions? options, OperationMonitor monitor)
     {
         var temporary = TemporaryBeside(path, out var target);
-        var task = SaveToFile(temporary, target, options, new OperationMonitor(progress, cancellationToken), async: false, default);
+        var task = SaveToFile(temporary, target, options, monitor, async: false, default);
         Debug.Assert(task.IsCompleted, "A synchronous save completes before it returns.");
         return task.GetAwaiter().GetResult();
     }

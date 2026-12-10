@@ -1,0 +1,29 @@
+namespace AdCodicem.Pdf.Repair;
+
+/// <summary>Why a repair leaves a finding alone.</summary>
+public enum PdfRepairExclusionReason
+{
+    /// <summary>
+    /// The finding is outside structural repair: a font, metadata, a destination, encryption, a signature's own defects,
+    /// conformance — what bringing a sound document up to a standard or reading its content would address (M15, M16, M21).
+    /// </summary>
+    OutOfScope,
+
+    /// <summary>Putting it right would invent content the file never held: a required entry, a value of the right type.</summary>
+    WouldInventContent,
+
+    /// <summary>What the finding reports is gone from the file, and no structural change brings it back: it is reported as lost.</summary>
+    NotRestorable,
+
+    /// <summary>The finding informs and reports no fault: there is nothing to put right.</summary>
+    Informational,
+
+    /// <summary>
+    /// The remedy needs bytes of the file to move, which an incremental update cannot do: <see cref="PdfRepairMode.Rebuild"/>
+    /// applies it.
+    /// </summary>
+    NeedsRebuild,
+
+    /// <summary>The caller removed the remedy from the plan (<see cref="PdfRepairPlan.Without"/>).</summary>
+    RemovedByCaller,
+}
