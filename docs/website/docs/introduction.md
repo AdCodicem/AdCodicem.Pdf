@@ -21,7 +21,8 @@ and whenever `main` has moved past the latest release, the **Preview** button sh
 
 The reader, the validator, saving — a full rewrite or an incremental update, in PDF 1.7 or 2.0 — and a document's
 revision history — listing its revisions, opening and copying one, comparing two — and its signatures — which bytes each
-covers, what it allows after it and what later revisions changed, without any cryptography — are built and tested; assembly and the HTML engine are ahead, and any minor version may still change the API. The [roadmap](/project/roadmap) says what exists and
+covers, what it allows after it and what later revisions changed, without any cryptography — and repair — a damaged
+document written sound, with what was changed and what was lost — are built and tested; assembly and the HTML engine are ahead, and any minor version may still change the API. The [roadmap](/project/roadmap) says what exists and
 what does not, and [status](/project/status) says where the work actually stands today.
 
 **A preview carries no guarantee at all.** Its API, its behavior and any of its features may change or
@@ -84,7 +85,8 @@ Writing it back works the same way: a full rewrite of that document holds 181 KB
 - **Conformance as a constraint.** Tagged PDF for accessibility, PDF/A-3 and Factur-X for archiving and
   e-invoicing, designed in from the start rather than bolted on.
 - **Honest about damaged input.** Real files are frequently malformed; the reader repairs what it can and
-  reports precisely what it did.
+  reports precisely what it did. [Repair](concepts/repair.md) writes a damaged document sound, every change justified
+  by a finding, and says what it changed and what was lost.
 - **Every valid PDF is readable.** The guards against hostile files are on by default, reported when a
   document reaches one, and lifted by an option.
 
@@ -96,7 +98,7 @@ satellite brings the PDF/A and PDF/UA profiles.
 
 | Package | Contents | Available |
 |---|---|---|
-| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, fonts, logical structure, security, extraction, redaction | Published — the object model, the reader, the structural validation profile and saving so far; revisions and signatures with the next preview |
+| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, fonts, logical structure, security, extraction, redaction | Published — the object model, the reader, the structural validation profile and saving so far; revisions, signatures and repair with the next preview |
 | `AdCodicem.Pdf.Tool` | The command-line tool | Planned, M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | Planned, M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Planned, M10 |
