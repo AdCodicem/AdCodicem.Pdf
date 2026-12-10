@@ -242,6 +242,71 @@ public sealed class RepairBoundaryTests
         sites.Should().HaveCount(2, "the reckoning checks the token once a page and once an entry of the index");
     }
 
+    [Fact]
+    public void A_loss_a_finding_left_alone_reports_is_placed_on_its_page_or_on_none()
+    {
+        // A page whose /Resources reference loops: the finding is the page's own.
+        var looping = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources 9 0 R >>")
+            .WithObject(9, "10 0 R")
+            .WithObject(10, "9 0 R")
+            .BuildClassic(1, trailerEntries: Id);
+
+        using (var document = PdfDocument.Open(looping))
+        {
+            var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+            report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference).Which.PageIndex.Should().Be(0);
+        }
+
+        // A trailer with no /Root: the finding names no object, and no page.
+        var rootless = Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(new TestPdfBuilder()
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .BuildClassic(9, trailerEntries: Id)).Replace("/Root 9 0 R", "/Rxxx 9 0 R", StringComparison.Ordinal));
+
+        using (var document = PdfDocument.Open(rootless))
+        {
+            var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+            report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference).Which.PageIndex.Should().BeNull();
+            report.LeavesFaults.Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public void A_loss_the_reader_reports_after_the_reckoning_read_the_file_is_still_reported()
+    {
+        // The analysis reads every object the index lists, so no file makes the remedies or the save first meet a loss: the
+        // reader's report is made here by hand, after the reckoning before the save.
+        using (var sound = PdfDocument.Open(Sound().BuildClassic(1, trailerEntries: Id)))
+        {
+            var monitor = default(OperationMonitor);
+            var accounting = LossAccounting.Before(sound, Conservative.Analyze(sound, cancellationToken: Token), rebuild: false, ref monitor);
+            sound.Diagnostics.RecordRepair(PdfDiagnosticCodes.StreamTruncated, "Cut.", 40);
+            sound.Diagnostics.RecordRepair(PdfDiagnosticCodes.SyntaxTruncatedObject, "Cut somewhere.");
+
+            var losses = accounting.After(sound, [], 0, new PdfDiagnostics());
+
+            losses.Should().HaveCount(2);
+            losses.Should().OnlyContain(loss => loss.PageIndex == null, "no walk was made before the save to place them");
+            losses[0].Position.Should().Be(40);
+            losses[1].Position.Should().BeNull();
+        }
+
+        // A content stream the file was cut inside: the reckoning walked the pages, which places a later loss too.
+        var whole = Sound().Stream(8, string.Empty, "BT /F1 12 Tf (Cut) Tj ET").BuildClassic(1, includeXRef: false);
+        var text = Encoding.Latin1.GetString(whole).Replace("/Contents 4 0 R", "/Contents 8 0 R", StringComparison.Ordinal);
+        using var cut = PdfDocument.Open(Encoding.Latin1.GetBytes(text[..text.LastIndexOf("Tj ET", StringComparison.Ordinal)]));
+        var walked = default(OperationMonitor);
+        var reckoned = LossAccounting.Before(cut, Conservative.Analyze(cut, cancellationToken: Token), rebuild: false, ref walked);
+        var first = cut.Diagnostics.First(diagnostic => diagnostic.Code == PdfDiagnosticCodes.StreamTruncated);
+        cut.Diagnostics.RecordRepair(PdfDiagnosticCodes.StreamTruncated, "Cut again.", first.Position);
+
+        reckoned.After(cut, [], 0, new PdfDiagnostics()).Should().HaveCount(2)
+            .And.OnlyContain(loss => loss.Kind == PdfRepairLossKind.StreamData && loss.PageIndex == 0);
+    }
+
     private static TestPdfBuilder Sound() => new TestPdfBuilder()
         .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
         .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")

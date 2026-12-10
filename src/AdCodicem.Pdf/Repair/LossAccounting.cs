@@ -124,7 +124,8 @@ internal sealed class LossAccounting
 
             if (kind is { } lost)
             {
-                _losses.Add(new PdfRepairLoss(lost, report.Message, report.Position < 0 ? null : report.Position));
+                // Both counts are the save's, of the whole file: neither has a place in it.
+                _losses.Add(new PdfRepairLoss(lost, report.Message));
             }
         }
 
