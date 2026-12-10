@@ -68,6 +68,7 @@ A settled decision is not reopened without new evidence — that is what writing
 | [59](0059-the-change-set-and-read-only-objects.md) | Edits go into a change set, and objects read from a file are read-only | — |
 | [60](0060-a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists.md) | A signed document's full rewrite is refused unless the caller insists | — |
 | [61](0061-long-operations-take-a-token-and-report-their-progress.md) | Long operations take a token and report their progress | — |
+| [62](0062-a-repair-is-a-plan-of-remedies-each-justified-by-a-finding.md) | A repair is a plan of remedies, each justified by a finding | — |
 
 ## Decisions too small for a record of their own
 
