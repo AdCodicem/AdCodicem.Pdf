@@ -105,16 +105,12 @@ The same holds where the page tree's root is lost with the damage: only a rebuil
 gathers the pages it held. And the damaged bytes stay where they were: a stream the file was cut inside is still cut in
 the original's bytes, and a tool that reads them, as qpdf does, still warns about it.
 
-When the index has to be written again, the update's cross-reference section lists every object where the reader found
-it, because the file's own index is what the damage broke. In a file no signature covers a revision of, it names no
-previous section, and the repaired file's history holds one revision. In a signed file, it names as previous the newest
-revision a signature's byte range ends at, so that every signature still covers the revision it signed: the history then
-holds that revision and the ones before it, then the one appended. Its section then lists only the objects that
-revision's own index places elsewhere, or not at all, and lists as free those that index has and the damage lost: a
-validator such as pyHanko places a signature in the newest revision whose section lists its dictionary, and a row
-restating where the signed revision put it would move the signature into the repair's revision. An index fault written
-in the bytes of that revision, or of an older one, is left alone, since the chain has to keep it and a validator that
-compares the revisions still reads it: only a rebuild mends it.
+When the index has to be written again, the update appends a cross-reference section of its own. In a signed file it
+keeps the signed revisions in the chain, so that every signature still covers the revision it signed, and lists only what
+differs from the newest signed revision's own index;
+[`PdfRepairReport.Revision`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md) says exactly what that section
+lists and what the repaired file's history then holds. An index fault written in the bytes of a signed revision, or of an
+older one, is left alone, since the chain has to keep it: only a rebuild mends it.
 
 ### Rebuild
 
@@ -144,11 +140,9 @@ certification or a field lock forbids is refused with `PdfSignatureInvalidationE
 `AllowInvalidatingSignatures`, and the report then records the loss. A rebuild rewrites every revision, so it is refused
 on a signed document under the same option.
 
-The signed bytes being kept is what the library vouches for, and what `pdfsig` confirms; the library's own check reads
-each signature as covering its whole revision after a repair that wrote the index again. A validator that judges a
-signature by the revisions it finds is another matter: pyHanko still reports the signature as covering a block from the
-start of the file, not its revision
-([#801](https://github.com/AdCodicem/AdCodicem.Pdf/issues/801)).
+The signed bytes being kept is what the library vouches for, and what `pdfsig` confirms. The library's own check and
+pyHanko, which judges a signature by the revisions it finds, both read each signature as covering the revision it covered
+before the repair ([#801](https://github.com/AdCodicem/AdCodicem.Pdf/issues/801)).
 
 ## The caller's document is left as it was
 
