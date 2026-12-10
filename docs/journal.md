@@ -20,6 +20,10 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
   past it as locked, this update's or not (`PdfSignatureChanges.NameBoundReached`, internal).
 - Tests: a lock of 100 odd lengths against names of 99 periods reaches the bound; the guard's shape — 64 kids judged to
   the byte, field 6 filled first — refuses naming object 207 and the property. Both fail without the change.
+- Review (ADR 54): one round, no blocker or major. Its minors are fixed: only the classification after the update carries
+  the note, which goes with a field lock break alone. Filed under M23: [#782] (a break past the bound before the update
+  hiding the update's real break of the same object). Mutation (ADR 53): 17 mutants, all killed, five by tests added for
+  them — a whole name looked up, a certification broken alone past the bound, the bound spent to the byte.
 
 ## 2026-12-09 — M04: the names a lock check makes, bounded in all ([#768])
 
@@ -4379,3 +4383,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#768]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/768
 [#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
 [#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776
+[#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782

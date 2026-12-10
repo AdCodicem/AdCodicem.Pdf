@@ -704,34 +704,10 @@ public sealed class SignatureGuardTests
     [Fact]
     public void A_refusal_past_the_lock_checks_name_bound_says_the_fields_past_it_were_taken_as_locked()
     {
-        // 64 kids under a parent of 1,019 bytes, filled in a revision after the signature, under a lock naming another field:
-        // each kid's name costs 1,024 a revision, so a bound of 16 KB judges 8 kids, the eighth's signed name spending it to the
-        // byte. The update fills field 6, Name, numbered first: its 10 come first, and the eighth kid, which the update never
+        // The update fills field 6, Name, numbered first: its 10 come first, and the eighth kid, which the update never
         // touches, now reads as locked (#775).
-        const int Kids = 64;
-        var parent = new string('n', 1019);
-        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{200 + index} 0 R"));
-        var signedKids = new StringBuilder();
-        var filledKids = new StringBuilder();
-
-        for (var index = 0; index < Kids; index++)
-        {
-            var kid = $"<< /Parent 100 0 R /T (k{index}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
-            signedKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} >>\n");
-            filledKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} /V (filled) >>\n");
-        }
-
-        var signed = SignedHistory.Signed(
-            fieldLock: "/Action /Include /Fields [(Elsewhere)]",
-            root: "50 0 R",
-            extraObjects: $"""
-                50: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 100 0 R]")}
-                100: << /T ({parent}) /Kids [{kids}] >>
-                {signedKids}
-                """);
         using var document = PdfDocument.Open(
-            SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R"),
-            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+            KidsJudgedToTheByte(docMdp: null), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
         var name = ((PdfDictionary)document.GetObject(6)!).Clone();
         name.Set(PdfName.Get("V"), new PdfString("Ada"u8.ToArray()));
         document.SetObject(new PdfObjectId(6, 0), name);
@@ -757,6 +733,101 @@ public sealed class SignatureGuardTests
             .Should().Throw<PdfSignatureInvalidationException>().Which;
 
         refusal.Message.Should().Contain("field lock").And.NotContain("MaxObjectLength");
+        document.Save(new MemoryStream(), Insisting).Diagnostics.Should().Contain(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+            .Which.Message.Should().NotContain("MaxObjectLength");
+    }
+
+    [Fact]
+    public void A_refusal_past_the_lock_checks_name_bound_for_a_certification_alone_says_nothing_of_it()
+    {
+        // The same kids past the bound under a certification allowing no change: the update replaces a font, which breaks
+        // the certification alone, and no field lock reads as newly broken.
+        using var document = PdfDocument.Open(
+            KidsJudgedToTheByte(docMdp: "1"), new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        document.SetObject(new PdfObjectId(8, 0), new PdfDictionary());
+
+        var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.Permission.Should().Be(PdfSignaturePermissionKind.DocMdp);
+        refusal.Message.Should().NotContain("MaxObjectLength");
+        document.Save(new MemoryStream(), Insisting).Diagnostics.Where(report => report.Code == PdfDiagnosticCodes.WriteSignatureInvalidated)
+            .Should().ContainSingle().Which.Message.Should().NotContain("MaxObjectLength");
+    }
+
+    [Fact]
+    public void A_refusal_whose_lock_check_spent_its_name_bound_to_the_byte_says_nothing_of_it()
+    {
+        // The update fills Lock, which the lock names: its name costs 5 to make and 4 to look up, twice. Seven kids under a
+        // parent of 1,164 bytes, filled before, cost 1,169 a name, twice each: 16,384 in all, the bound to the byte, which
+        // the check spends and never passes.
+        const int Kids = 7;
+        var parent = new string('n', 1164);
+        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{200 + index} 0 R"));
+        var signedKids = new StringBuilder();
+        var filledKids = new StringBuilder();
+
+        for (var index = 0; index < Kids; index++)
+        {
+            var kid = $"<< /Parent 100 0 R /T (k{index}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+            signedKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} >>\n");
+            filledKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} /V (filled) >>\n");
+        }
+
+        var signed = SignedHistory.Signed(
+            fieldLock: "/Action /Include /Fields [(Lock)]",
+            root: "50 0 R",
+            extraObjects: $"""
+                50: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 100 0 R 150 0 R]")}
+                100: << /T ({parent}) /Kids [{kids}] >>
+                150: << /T (Lock) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R >>
+                {signedKids}
+                """);
+        using var document = PdfDocument.Open(
+            SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+        var locked = ((PdfDictionary)document.GetObject(150)!).Clone();
+        locked.Set(PdfName.Get("V"), new PdfString("Ada"u8.ToArray()));
+        document.SetObject(new PdfObjectId(150, 0), locked);
+
+        var refusal = FluentActions.Invoking(() => document.Save(new MemoryStream(), Update))
+            .Should().Throw<PdfSignatureInvalidationException>().Which;
+
+        refusal.Message.Should().Contain("object 150 0 R").And.NotContain("MaxObjectLength");
+        document.Diagnostics.Should().NotContain(report => report.Code == PdfDiagnosticCodes.LimitObject);
+    }
+
+    /// <summary>
+    /// 64 kids under a parent of 1,019 bytes, filled in a revision after a signature whose lock names another field — and,
+    /// with <paramref name="docMdp"/>, a certification of that level: each kid's name costs 1,024 a revision, so a bound of
+    /// 16 KB judges 8 kids, the eighth's signed name spending it to the byte.
+    /// </summary>
+    private static byte[] KidsJudgedToTheByte(string? docMdp)
+    {
+        const int Kids = 64;
+        var parent = new string('n', 1019);
+        var kids = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{200 + index} 0 R"));
+        var signedKids = new StringBuilder();
+        var filledKids = new StringBuilder();
+
+        for (var index = 0; index < Kids; index++)
+        {
+            var kid = $"<< /Parent 100 0 R /T (k{index}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+            signedKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} >>\n");
+            filledKids.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {kid} /V (filled) >>\n");
+        }
+
+        var perms = docMdp is null ? string.Empty : "/Perms << /DocMDP 5 0 R >> ";
+        var signed = SignedHistory.Signed(
+            docMdp,
+            fieldLock: "/Action /Include /Fields [(Elsewhere)]",
+            root: "50 0 R",
+            extraObjects: $"""
+                50: {SignedHistory.Catalog(fields: "[4 0 R 6 0 R 100 0 R]", entries: perms)}
+                100: << /T ({parent}) /Kids [{kids}] >>
+                {signedKids}
+                """);
+        return SignedHistory.Update(signed, filledKids.ToString(), root: "50 0 R");
     }
 
 }

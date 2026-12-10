@@ -911,6 +911,37 @@ public sealed class ChangeClassificationTests
     }
 
     [Fact]
+    public void A_whole_name_a_lock_looks_up_counts_against_the_names_it_is_matched_against()
+    {
+        // 4 fields named by 1,500 bytes, and a lock naming another of that length: making each name costs 1,501 a revision,
+        // within the lowered bound for all eight, and looking it up whole as much again, past it (#776).
+        const int Kids = 4;
+        var objects = new StringBuilder();
+        var filled = new StringBuilder();
+
+        for (var index = 0; index < Kids; index++)
+        {
+            var field = $"<< /T ({new string((char)('a' + index), 1500)}) /FT /Tx /Type /Annot /Subtype /Widget /Rect [0 0 1 1] /P 3 0 R";
+            objects.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {field} >>\n");
+            filled.Append(System.Globalization.CultureInfo.InvariantCulture, $"{200 + index}: {field} /V (filled) >>\n");
+        }
+
+        var fields = string.Join(' ', Enumerable.Range(0, Kids).Select(index => $"{200 + index} 0 R"));
+        var signed = SignedHistory.Signed(
+            fieldLock: $"/Action /Include /Fields [({new string('x', 1500)})]",
+            root: "50 0 R",
+            extraObjects: $"50: {SignedHistory.Catalog(fields: $"[4 0 R 6 0 R {fields}]")}\n{objects}");
+        using var document = PdfDocument.Open(
+            SignedHistory.Update(signed, filled.ToString(), root: "50 0 R"),
+            new PdfReaderOptions { Limits = new PdfReaderLimits { MaxObjectLength = 16 * 1024 } });
+
+        var changes = document.ClassifyChanges(document.GetSignatures(cancellationToken: Token).Single(), cancellationToken: Token);
+
+        document.Diagnostics.Should().ContainSingle(report => report.Code == PdfDiagnosticCodes.LimitObject);
+        changes.Changes.Should().Contain(change => change.BrokenPermission == PdfSignaturePermissionKind.FieldLock, Describe(changes));
+    }
+
+    [Fact]
     public void A_lock_shared_by_many_distinct_signatures_is_matched_once()
     {
         const int Fields = 2000;
