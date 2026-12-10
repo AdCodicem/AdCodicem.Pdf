@@ -137,10 +137,9 @@ certification or a field lock forbids is refused with `PdfSignatureInvalidationE
 `AllowInvalidatingSignatures`, and the report then records the loss. A rebuild rewrites every revision, so it is refused
 on a signed document under the same option.
 
-The signed bytes being kept is what the library vouches for, and what `pdfsig` confirms. A repair that writes the index
-again leaves one revision in the history, as said above. A validator that judges a signature by the revisions the chain
-lists, as pyHanko does, then no longer finds the signed revision followed by the repair's, and reports the signature as
-covering a block from the start of the file rather than its revision
+The signed bytes being kept is what the library vouches for, and what `pdfsig` confirms. A validator that judges a
+signature by the revisions it finds is another matter where the repair had to write the index again: pyHanko then reports
+the signature as covering a block from the start of the file, not its revision
 ([#801](https://github.com/AdCodicem/AdCodicem.Pdf/issues/801)).
 
 ## The caller's document is left as it was

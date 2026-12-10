@@ -14,8 +14,9 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// signature that covered the whole original covers its revision whole once a repair follows it.
 /// </para>
 /// <para>
-/// A repair that writes the index again appends a section that names no previous one (ADR 62): pyHanko, which follows the
-/// chain, then sees one revision, and calls the signature a block from the file's start (#801). Those documents are named,
+/// Where the repair writes the index again, pyHanko no longer finds the signed revision followed by the repair's, and calls
+/// the signature a block from the file's start (#801), whether or not the appended section names the signed one by
+/// <c>/Prev</c>: the damaged update between them belongs to no revision it reads. Those documents are named,
 /// with pyHanko's present answer pinned, so that the fix shows as a test to update.
 /// </para>
 /// </remarks>
@@ -26,9 +27,9 @@ public class PyHankoRepairRefereeTests(PythonRefereeContainer referee, RefereeOu
     private static readonly Dictionary<string, string> SingleRevisionHistory = new(StringComparer.Ordinal)
     {
         ["documents/damaged/pyhanko-contract-signed-update-startxref-wrong.pdf"] =
-            "#801: the repair writes the index again, in a section that names no previous one",
+            "#801: the repair writes the index again, and pyHanko no longer finds the signed revision followed by the repair's",
         ["documents/damaged/pyhanko-contract-signed-update-size-wrong.pdf"] =
-            "#801: the repair writes the index again, in a section that names no previous one",
+            "#801: the repair writes the index again, and pyHanko no longer finds the signed revision followed by the repair's",
     };
 
     private readonly PyHankoReferee _pyHanko = new(referee);
