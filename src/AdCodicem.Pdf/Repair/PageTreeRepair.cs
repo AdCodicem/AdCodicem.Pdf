@@ -129,13 +129,16 @@ internal static class PageTreeRepair
             {
                 var item = frame.Kids[frame.Next++];
 
-                if (item is not PdfReference reference || !visited.Add(reference.Id.Number) ||
+                if (item is not PdfReference reference || visited.Contains(reference.Id.Number) ||
                     KidOf(document, reference, edits) is not { } kid)
                 {
-                    // Not a reference, met before — a cycle, or a node listed twice —, or naming no dictionary: left out.
+                    // Not a reference, met before — a cycle, or a node listed twice —, or naming no dictionary: left out. A
+                    // reference that names nothing, under another generation, leaves its number free for an orphan to claim.
                     frame.Changed = true;
                     continue;
                 }
+
+                _ = visited.Add(reference.Id.Number);
 
                 if (kid.GetRaw(PdfName.Parent) is not PdfReference parent || parent.Id != frame.Reference.Id)
                 {

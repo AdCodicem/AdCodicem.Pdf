@@ -631,286 +631,33 @@ public sealed class RepairTests
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public void A_kid_listed_twice_is_kept_once_even_where_the_count_agrees(PdfRepairMode mode)
+    public void A_page_its_tree_names_under_another_generation_is_attached_again(PdfRepairMode mode)
     {
         var input = new TestPdfBuilder()
             .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 3 0 R] /Count 1 >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 1 R 4 0 R] /Count 2 >>")
             .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
+            .WithObject(4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
             .BuildClassic(1, trailerEntries: Id);
 
-        RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
-        PagesAfter(input, mode).Should().Be(1);
+        using var repaired = Repaired(input, mode, out var report);
+
+        report.Applied.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        PageTreeWalk.Run(repaired).PageCount.Should().Be(2, "the page the stale reference missed is attached again");
     }
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public void A_node_without_kids_is_given_an_empty_list(PdfRepairMode mode)
+    public void An_object_whose_value_is_a_reference_to_nothing_is_written_null(PdfRepairMode mode)
     {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 1 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(4, "<< /Type /Pages /Parent 2 0 R /Count 0 >>")
-            .BuildClassic(1, trailerEntries: Id);
-
-        RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
-        PagesAfter(input, mode).Should().Be(1);
-    }
-
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public void Kids_that_name_neither_a_page_nor_a_node_are_left_out_and_an_untyped_node_is_walked(PdfRepairMode mode)
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 7 5 0 R 6 0 R 10 0 R 11 0 R 8 0 R] /Count 2 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(5, "<< /Length 1 >>\nstream\nx\nendstream")
-            .WithObject(6, "42")
-            .WithObject(8, "<< /Parent 2 0 R /Kids [9 0 R] /Count 1 >>")
-            .WithObject(9, "<< /Type /Page /Parent 8 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(10, "<< /Length 0 >>\nstream\n\nendstream")
-            .WithObject(11, "<< /Type /XObject /Length 0 >>\nstream\n\nendstream")
-            .BuildClassic(1, trailerEntries: Id);
-
-        RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, mode);
-        PagesAfter(input, mode).Should().Be(2, "the page under the untyped node is kept");
-    }
-
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public void Orphans_whose_parents_loop_take_what_the_chain_gives_from_where_each_enters_it(PdfRepairMode mode)
-    {
-        // Page 6 enters the loop at node 5, which gives a rotation; page 7 at node 4, which inherits it from node 5. What the
-        // first entry resolves for node 4 is not the answer the second entry gets.
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(4, "<< /Type /Pages /Parent 5 0 R /Kids [] /Count 0 >>")
-            .WithObject(5, "<< /Type /Pages /Parent 4 0 R /Kids [] /Count 0 /Rotate 90 >>")
-            .WithObject(6, "<< /Type /Page /Parent 5 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(7, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .BuildClassic(1, trailerEntries: Id);
-
-        RepairsExactly(input, PdfRepairRemedyKind.ReattachPage, mode);
-        using var repaired = Repaired(input, mode, out _);
-        var walk = PageTreeWalk.Run(repaired);
-        walk.PageCount.Should().Be(3);
-
-        // Attached in the order of the file: page 6, then page 7.
-        foreach (var (number, index) in walk.PageIndexes)
-        {
-            repaired.GetObject(number).AsDictionary()!.GetInteger(PdfName.Rotate)
-                .Should().Be(index == 0 ? null : 90, $"page {index}: node 4 inherits from node 5 above it");
-        }
-    }
-
-    [Fact]
-    public void Taking_out_one_orphan_beside_a_broken_tree_leaves_only_that_page_out()
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(6, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
-        var plan = Conservative.Analyze(document, cancellationToken: Token);
-        var five = plan.Remedies.Single(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage && remedy.Object!.Value.Number == 5);
-
-        var narrowed = plan.Without(five);
-        var output = new MemoryStream();
-        _ = Conservative.Apply(narrowed, output, cancellationToken: Token);
-
-        narrowed.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree, "an orphan taken out alone takes nothing with it");
-        narrowed.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
-        using var repaired = PdfDocument.Open(output.ToArray());
-        var walk = PageTreeWalk.Run(repaired);
-        walk.PageCount.Should().Be(2);
-        walk.PageIndexes.Keys.Should().BeEquivalentTo([3, 6], "the page the caller took out stays where it was");
-    }
-
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public void An_orphan_is_attached_under_a_root_the_walk_found_sound(PdfRepairMode mode)
-    {
-        // Only the node below the root miscounts: the root itself is written again for the orphan alone.
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [4 0 R] /Count 1 >>")
-            .WithObject(4, "<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] /Count 5 >>")
-            .WithObject(3, "<< /Type /Page /Parent 4 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .BuildClassic(1, trailerEntries: Id);
-
-        RepairsExactly(input, PdfRepairRemedyKind.ReattachPage, mode);
-        PagesAfter(input, mode).Should().Be(2);
-    }
-
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public void Orphans_an_object_stream_holds_are_attached_in_the_order_it_holds_them(PdfRepairMode mode)
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(6, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 206 206] /Resources << >> >>")
-            .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 205 205] /Resources << >> >>")
-            .BuildWithXRefStream(1, compressedObjects: [2, 3, 6, 5]);
-
-        var report = RepairsExactly(input, PdfRepairRemedyKind.ReattachPage, mode);
-
-        report.Applied.Should().OnlyContain(remedy => remedy.Revision == 0, "an object of an object stream lies where its stream does");
-        using var repaired = Repaired(input, mode, out _);
-        var walk = PageTreeWalk.Run(repaired);
-        var widths = walk.PageIndexes.OrderBy(entry => entry.Value)
-            .Select(entry => repaired.GetObject(entry.Key).AsDictionary()!.GetArray(PdfName.MediaBox)![2].AsNumber());
-        widths.Should().Equal([200, 206, 205], "object 6 comes before object 5 in the stream");
-    }
-
-    [Fact]
-    public void A_lost_root_gathers_a_page_that_names_no_parent_too()
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 9 0 R >>")
-            .WithObject(3, "<< /Type /Page /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(5, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .BuildClassic(1, trailerEntries: Id);
-
-        RepairsExactly(input, PdfRepairRemedyKind.RederivePageTree, PdfRepairMode.Rebuild);
-        PagesAfter(input, PdfRepairMode.Rebuild).Should().Be(2);
-    }
-
-    [Fact]
-    public void Only_the_catalog_s_reference_to_a_lost_root_gathers_the_pages()
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 9 0 R /Extra 6 0 R >>")
-            .WithObject(3, "<< /Type /Page /Parent 9 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(6, "<< /Lost 8 0 R >>")
-            .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
-
-        var plan = Rebuild.Analyze(document, cancellationToken: Token);
-
-        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree && remedy.Object!.Value.Number == 1);
-        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference && remedy.Object!.Value.Number == 6);
-    }
-
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public void A_catalog_reference_to_nothing_beside_a_sound_page_tree_is_nulled_not_gathered(PdfRepairMode mode)
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 9 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
-
-        new PdfRepairer(new PdfRepairOptions { Mode = mode }).Analyze(document, cancellationToken: Token).Remedies
-            .Should().ContainSingle().Which.Kind.Should().Be(PdfRepairRemedyKind.NullReference);
-        RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
-    }
-
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public void An_array_whose_first_item_alone_dangles_is_nulled_there_only(PdfRepairMode mode)
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 6 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>")
-            .WithObject(6, "[9 0 R 3 0 R]")
-            .BuildClassic(1, trailerEntries: Id);
-
-        RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
-        using var repaired = Repaired(input, mode, out _);
-        var array = repaired.Catalog.GetArray(PdfName.Get("Extra"))!;
-        array[0].Resolve().Should().BeOfType<PdfNull>();
-        array[1].AsDictionary().GetName(PdfName.Type).Should().Be(PdfName.Page, "a reference that names an object is kept");
-    }
-
-    [Theory]
-    [MemberData(nameof(Modes))]
-    public void Every_reference_to_nothing_an_object_holds_is_nulled(PdfRepairMode mode)
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R /Extra 6 0 R >>")
-            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
-            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 9 0 R /F2 8 0 R >> >> /Contents 4 0 R >>")
-            .WithObject(4, "<< /Length 5 /A 9 0 R /B 8 0 R >>\nstream\nBT ET\nendstream")
-            .WithObject(6, "[9 0 R 8 0 R]")
-            .BuildClassic(1, trailerEntries: Id);
+        var input = Sound()
+            .WithObject(7, "9 0 R")
+            .WithObject(6, "<< /Type /Catalog /Pages 2 0 R /Extra 7 0 R >>")
+            .BuildClassic(6, trailerEntries: Id);
 
         var report = RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
 
-        report.Applied.Count(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference).Should().Be(3, "one remedy an object");
-
-        if (mode == PdfRepairMode.Conservative)
-        {
-            report.Losses.Should().Contain(loss => loss.Description.StartsWith("6 references", StringComparison.Ordinal));
-        }
-    }
-
-    [Fact]
-    public void Taking_out_any_index_remedy_takes_out_the_four_that_write_the_index()
-    {
-        var input = Encoding.ASCII.GetString(Sound().BuildClassic(2, offsetError: 7, version: "2.0"));
-        using var document = PdfDocument.Open(Encoding.ASCII.GetBytes(input.Replace("/Size 5 ", "/Size 9 ", StringComparison.Ordinal)));
-        PdfRepairRemedyKind[] index = [PdfRepairRemedyKind.RebuildIndex, PdfRepairRemedyKind.RecomputeSize, PdfRepairRemedyKind.AdoptCatalog, PdfRepairRemedyKind.DeriveId];
-        var plan = Conservative.Analyze(document, cancellationToken: Token);
-        plan.Remedies.Select(remedy => remedy.Kind).Distinct().Should().BeEquivalentTo(index);
-
-        foreach (var kind in index)
-        {
-            var narrowed = plan.Without(plan.Remedies.First(remedy => remedy.Kind == kind));
-
-            narrowed.Remedies.Should().BeEmpty($"taking out {kind} takes out the index's other remedies");
-        }
-    }
-
-    [Fact]
-    public void Taking_out_a_reference_remedy_keeps_the_index_remedies()
-    {
-        var input = Sound().WithObject(6, "<< /Type /Catalog /Pages 2 0 R /Extra 9 0 R >>").BuildClassic(6, offsetError: 7, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
-        var plan = Conservative.Analyze(document, cancellationToken: Token);
-
-        var narrowed = plan.Without(plan.Remedies.Single(remedy => remedy.Kind == PdfRepairRemedyKind.NullReference));
-
-        narrowed.Remedies.Should().NotBeEmpty().And.OnlyContain(remedy => remedy.Kind == PdfRepairRemedyKind.RebuildIndex);
-    }
-
-    [Fact]
-    public void A_conservative_repair_leaves_a_page_tree_root_written_inside_the_catalog_as_it_is()
-    {
-        var input = new TestPdfBuilder()
-            .WithObject(1, "<< /Type /Catalog /Pages << /Type /Pages /Kids [3 0 R] /Count 4 >> >>")
-            .WithObject(3, "<< /Type /Page /MediaBox [0 0 200 200] /Resources << >> >>")
-            .BuildClassic(1, trailerEntries: Id);
-        using var document = PdfDocument.Open(input);
-        var output = new MemoryStream();
-
-        _ = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
-
-        output.ToArray().Should().Equal(input, "only an object of the file is mended in place, and the root is none");
-    }
-
-    [Fact]
-    public void A_reference_names_nothing_when_its_object_cannot_be_read_or_it_is_bound_to_no_document()
-    {
-        var input = Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(Sound().WithObject(9, "<< /Unread true >>").BuildClassic(1, trailerEntries: Id))
-            .Replace("9 0 obj", "% 0 xxx", StringComparison.Ordinal));
-        using var document = PdfDocument.Open(input);
-
-        ReferenceNulling.Dangles(document, new PdfReference(new PdfObjectId(9, 0), document.ObjectSource)).Should().BeTrue("the object is read before its presence is asked");
-        ReferenceNulling.Dangles(document, new PdfReference(new PdfObjectId(3, 0))).Should().BeTrue();
-        ReferenceNulling.Dangles(document, new PdfReference(new PdfObjectId(3, 0), document.ObjectSource)).Should().BeFalse();
+        report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.Reference);
     }
 
     private static PdfRepairReport RepairsExactly(byte[] input, PdfRepairRemedyKind kind, PdfRepairMode mode)

@@ -34,6 +34,11 @@ internal static class ReferenceNulling
                 NullIn(document, items, ref nulled);
                 return items;
 
+            case PdfReference reference when Dangles(document, reference):
+                // An object whose whole value is a reference to nothing is the null it reads as.
+                nulled++;
+                return PdfNull.Instance;
+
             default:
                 return value;
         }

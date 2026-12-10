@@ -338,7 +338,9 @@ public sealed class PdfRepairer : IPdfRepairer
                         : document.GetObject(holder);
                     var nulledValue = ReferenceNulling.Null(document, value, ref nulled);
 
-                    if (!ReferenceEquals(nulledValue, value) || document.Changes?.TryGet(holder.Number, out _) != true)
+                    // An object whose value is a reference to an object the file holds is not the remedy's: nothing to null.
+                    if (nulledValue is not PdfReference &&
+                        (!ReferenceEquals(nulledValue, value) || document.Changes?.TryGet(holder.Number, out _) != true))
                     {
                         document.SetObject(holder, nulledValue);
                     }
