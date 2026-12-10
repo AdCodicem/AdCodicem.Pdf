@@ -52,6 +52,7 @@ benchmarks for each measure.
 | `Writing` | saving | an object written | unknown until the last is written |
 | `Copying` | saving, within `Writing`, for each stream whose data runs past a megabyte; then, for an incremental update, its copy of the original bytes | a byte of the stream's data, or of the file | the data's length, or the file's |
 | `Enumerating` | reading the revision history (`GetRevisions`), or the signatures (`GetSignatures`) — and so `ClassifyChanges` and a validation's signature rules, the first time either is read | a cross-reference section; a node of the field tree walked | unknown until the last is read |
+| `Repairing` | applying a repair's plan (`IPdfRepairer.Apply`), before the save's own stages | a remedy prepared | the plan's remedies |
 | `Comparing` | comparing two revisions (`PdfRevisionHistory.Compare`); classifying the changes after a signature (`ClassifyChanges`), which compares the signed revision with the newest, then classifies | an object number whose entry differs between the two revisions; then a change, the stage reported again from zero | those numbers; then the changes |
 
 A caller that switches on the stage keeps a default arm: later milestones add theirs.
@@ -70,6 +71,9 @@ A canceled operation throws `OperationCanceledException`, and leaves nothing hal
   uninterrupted one would have written. A rebuild that settling the index began before the first object is treated as a
   validation's is. A save to a stream leaves what it wrote there, a partial file for the caller to discard; a save to a
   path writes a temporary file beside it, deleted on cancellation, and leaves the path as it was.
+- **A repair** leaves the document as it was: its analysis as a validation does, and its application by taking back the
+  remedies it recorded in the change set, as on any failure. A repair after it writes the bytes an uninterrupted one would
+  have written.
 
 The token and the reporter belong to the call: once it returns, what the caller reads — and a rebuild such a read sets
 off — answers to no token and reports nowhere.

@@ -23,7 +23,11 @@ public sealed class PdfRepairLoss
     /// <summary>Gets the byte offset in the damaged file the loss relates to, or null when it relates to no position.</summary>
     public long? Position { get; }
 
-    /// <summary>Gets the zero-based index of the page whose content the loss touches, or null when it touches no single page.</summary>
+    /// <summary>
+    /// Gets the zero-based index of the page whose content the loss touches — its content stream cut short, not decoding, or
+    /// named by a reference to nothing, a resource it draws with likewise —, as the damaged document's page tree lists its
+    /// pages, a content stream several pages draw counted on the first; null when the loss touches no single page.
+    /// </summary>
     public int? PageIndex { get; }
 
     /// <inheritdoc/>
