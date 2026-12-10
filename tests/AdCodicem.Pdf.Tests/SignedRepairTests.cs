@@ -63,23 +63,41 @@ public sealed class SignedRepairTests
         CoversItsRevision(repaired, 0);
     }
 
-    [Fact]
-    public void An_index_fault_the_signed_revision_holds_is_left_alone_by_a_conservative_repair()
+    /// <summary>
+    /// The signed revision's own index faults, each written over in place: its trailer's <c>/Size</c>, an entry of its table a
+    /// byte off, its trailer's <c>/ID</c> of one string.
+    /// </summary>
+    public static TheoryData<string, PdfRepairRemedyKind> SignedFaults => new()
     {
-        // The signed revision's own /Size, written over in place: the update's index must name that revision for the signature
-        // to go on covering it, and so cannot put its trailer right.
-        var input = SizeWritten(SignedHistory.Signed(), 99);
+        { "size", PdfRepairRemedyKind.RecomputeSize },
+        { "entry", PdfRepairRemedyKind.RebuildIndex },
+        { "id", PdfRepairRemedyKind.DeriveId },
+    };
+
+    [Theory]
+    [MemberData(nameof(SignedFaults))]
+    public void An_index_fault_the_signed_revision_holds_is_left_alone_by_a_conservative_repair(string fault, PdfRepairRemedyKind kind)
+    {
+        // The update's index must name the signed revision for the signature to go on covering it, and so cannot put right
+        // what that revision writes.
+        var signed = SignedHistory.Signed();
+        var input = fault switch
+        {
+            "size" => SizeWritten(signed, 99),
+            "entry" => EntryShifted(signed, 8),
+            _ => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(signed).Replace("/Info 9 0 R", "/ID [(a)]  ", StringComparison.Ordinal)),
+        };
         using var document = PdfDocument.Open(input);
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         var output = new MemoryStream();
 
         var report = Conservative.Apply(plan, output, cancellationToken: Token);
 
-        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == PdfRepairRemedyKind.RecomputeSize && remedy.Revision == 0)
+        plan.Remedies.Should().ContainSingle(remedy => remedy.Kind == kind && remedy.Revision == 0)
             .Which.RequiresRebuild.Should().BeTrue("the fault lies in the signed revision's bytes");
-        report.Applied.Should().BeEmpty();
-        report.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == PdfRepairRemedyKind.RecomputeSize);
-        output.ToArray().Should().Equal(input, "nothing else needed a change");
+        report.Applied.Should().NotContain(remedy => remedy.Kind == kind);
+        report.LeftAlone.Should().Contain(exclusion => exclusion.Reason == PdfRepairExclusionReason.NeedsRebuild && exclusion.Remedy!.Kind == kind);
+        output.ToArray().AsSpan(0, input.Length).SequenceEqual(input).Should().BeTrue("the signed bytes are kept");
     }
 
     [Fact]
@@ -221,6 +239,16 @@ public sealed class SignedRepairTests
         // Written in place, in as many digits as the file wrote, so that no offset moves.
         written = written.Length < end - at ? written.PadLeft(end - at, '0') : written;
         return Encoding.Latin1.GetBytes(text[..at] + written + text[end..]);
+    }
+
+    /// <summary>The file with the entry its first table gives object <paramref name="number"/> a byte further, written in place.</summary>
+    private static byte[] EntryShifted(byte[] bytes, int number)
+    {
+        var text = Encoding.Latin1.GetString(bytes);
+        var free = text.IndexOf("0000000000 65535 f", text.IndexOf("\nxref", StringComparison.Ordinal), StringComparison.Ordinal);
+        var row = free + ((text.IndexOf('\n', free) + 1 - free) * number);
+        var offset = long.Parse(text.AsSpan(row, 10), CultureInfo.InvariantCulture);
+        return Encoding.Latin1.GetBytes(text[..row] + (offset + 1).ToString("D10", CultureInfo.InvariantCulture) + text[(row + 10)..]);
     }
 
     /// <summary>
