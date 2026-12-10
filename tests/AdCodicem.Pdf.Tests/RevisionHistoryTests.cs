@@ -383,7 +383,28 @@ public sealed class RevisionHistoryTests
         history.Revisions[0].End.Should().Be(end, "the stream's header is the next save's first bytes");
         history.Revisions[0].Trailer.Should().BeNull();
         history.Revisions[1].Sections.Should().Equal(new PdfXRefSection(stream, PdfXRefSectionKind.Stream));
-        history.Revisions[1].End.Should().BeNull("the data of a stream the scan found was never read");
+        history.Revisions[1].End.Should().Be(file.Bytes.Length, "the stream the scan found is read where it lies, and its marker follows its data");
+    }
+
+    [Fact]
+    public void A_rebuilt_history_ends_each_stream_indexed_revision_past_the_marker_after_its_data()
+    {
+        // Both revisions are indexed by cross-reference streams, and the newest startxref names nothing (#812): each revision
+        // ends past the %%EOF its stream's data is followed by, as a table-indexed one ends past the marker its trailer is.
+        var file = new RevisionFile();
+        var original = file.Stream(4, "/Root 1 0 R");
+        var end = file.Position;
+        file.Raw("5 0 obj\n(update)\nendobj\n");
+        file.Stream(6, $"/Root 1 0 R /Prev {original}", tail: "startxref\n999999\n%%EOF\n");
+
+        using var document = PdfDocument.Open(file.Bytes);
+        var history = document.GetRevisions();
+
+        document.WasRepaired.Should().BeTrue();
+        history.IsReliable.Should().BeFalse();
+        history.Revisions.Select(revision => revision.End).Should().Equal(end, file.Bytes.Length);
+        history.Revisions.Select(revision => revision.StartXRef).Should().Equal(original, 999_999);
+        document.Diagnostics.Should().NotContain(d => d.Code == PdfDiagnosticCodes.RevisionEndNotFound);
     }
 
     [Fact]

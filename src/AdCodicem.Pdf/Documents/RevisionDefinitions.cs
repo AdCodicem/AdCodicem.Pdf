@@ -227,6 +227,12 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         return named;
     }
 
+    /// <summary>
+    /// Reads into <paramref name="sink"/> the rows of the classic table whose <c>xref</c> keyword lies at <paramref name="at"/>
+    /// in the file, as <see cref="Resolve"/> reads one: false where it cannot be read up to its trailer.
+    /// </summary>
+    internal bool ReadTableRows(long at, RowSink sink) => ReadTable(at, sink);
+
     /// <summary>Reads one section for the objects asked for in <paramref name="revision"/> or later; the number it settles.</summary>
     private int ReadSection(PdfXRefSection section, int revision)
     {
@@ -368,11 +374,16 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                     return TableRead.Unreadable;
                 }
 
-                sink.Offer(
-                    number,
-                    state.IsKeyword("n"u8) && offset.Integer <= long.MaxValue - headerOffset
-                        ? XRefEntry.Regular(offset.Integer + headerOffset, (int)generation.Integer)
-                        : XRefEntry.Free);
+                if (state.IsKeyword("f"u8))
+                {
+                    sink.OfferFree(number, generation.Integer);
+                }
+                else
+                {
+                    sink.Offer(
+                        number,
+                        offset.Integer <= long.MaxValue - headerOffset ? XRefEntry.Regular(offset.Integer + headerOffset, (int)generation.Integer) : XRefEntry.Free);
+                }
 
                 if (++rows % RowsPerCheck == 0)
                 {
@@ -388,26 +399,40 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// </summary>
     private bool ReadStream(long at, RowSink sink)
     {
-        if (at < 0 || at >= reader.Source.Length)
-        {
-            return false;
-        }
+        return StreamAt(reader, at) is { } stream && ReadStreamRows(reader, stream, sink, apart: false);
+    }
 
-        if (HeaderAt(at) is not var (number, generation))
-        {
-            return false;
-        }
-
-        // Read where the section is, as the chain read it, whatever a later revision made of the number since.
-        if (reader.ReadWhereChainPlaces(number, XRefEntry.Regular(at - reader.HeaderOffset, generation)) is not PdfStream stream)
-        {
-            return false;
-        }
-
-        var data = PdfFilterPipeline.Decode(stream, null, endHidden: false, reachedBefore: false, out var leftEncoded, out _, out var undecoded);
+    /// <summary>
+    /// Reads into <paramref name="sink"/> the rows of cross-reference stream <paramref name="stream"/>, decoded as far as the
+    /// guards let it, as <see cref="Resolve"/> reads one: false where its data cannot be decoded, or its widths or numbering
+    /// read, the rows its data lacks given to <see cref="RowSink.Lost"/>. Decoded <paramref name="apart"/>, it reports nothing
+    /// and throws at no guard (<see cref="PdfFilterPipeline.DecodeApart"/>).
+    /// </summary>
+    internal static bool ReadStreamRows(PdfFileReader reader, PdfStream stream, RowSink sink, bool apart)
+    {
+        bool leftEncoded;
+        bool undecoded;
+        var data = apart
+            ? PdfFilterPipeline.DecodeApart(stream, out leftEncoded, out undecoded)
+            : PdfFilterPipeline.Decode(stream, null, endHidden: false, reachedBefore: false, out leftEncoded, out _, out undecoded);
         // Data a guard cut is read as far as it holds, as the chain reads it: the rows it lacks are lost. Data a guard left
         // encoded holds no row the chain reads: every row the stream declares is lost, and one that declares none gives none.
         return !undecoded && ParseStream(stream.Dictionary, leftEncoded ? default : data.Span, reader.HeaderOffset, sink, ref reader.Monitor);
+    }
+
+    /// <summary>
+    /// Reads the stream whose header is at <paramref name="at"/>, where the section is, as the chain read it, whatever a later
+    /// revision or a rebuild made of the number since; null where no header of an object the chain can number is there
+    /// (<see cref="HeaderAt"/>), or no stream.
+    /// </summary>
+    internal static PdfStream? StreamAt(PdfFileReader reader, long at)
+    {
+        if (at < 0 || at >= reader.Source.Length || HeaderAt(reader, at) is not var (number, generation))
+        {
+            return null;
+        }
+
+        return reader.ReadWhereChainPlaces(number, XRefEntry.Regular(at - reader.HeaderOffset, generation)) as PdfStream;
     }
 
     /// <summary>
@@ -416,7 +441,7 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     /// <see cref="PdfReaderLimits.MaxTrailerLength"/> bytes in, in a window growing eightfold up to that bound and as many
     /// bytes past it as hold a header. Null where no header of an object the chain can number is there.
     /// </summary>
-    private (int Number, int Generation)? HeaderAt(long at)
+    private static (int Number, int Generation)? HeaderAt(PdfFileReader reader, long at)
     {
         var bound = reader.Guard.Bound(PdfLimit.Trailer);
         var reach = (int)Math.Min((long)bound + PdfFileReader.HeaderNumberReach, Array.MaxLength);
@@ -512,13 +537,21 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 var type = widths[0] == 0 ? 1 : Field(data, ref cursor, widths[0]);
                 var second = Field(data, ref cursor, widths[1]);
                 var third = Field(data, ref cursor, widths[2]);
-                sink.Offer((int)number, type switch
+
+                if (type == 0)
                 {
-                    1 when second >= 0 && second <= long.MaxValue - headerOffset && third is >= 0 and <= int.MaxValue
-                        => XRefEntry.Regular(second + headerOffset, (int)third),
-                    2 when second is >= 0 and <= int.MaxValue && third is >= 0 and <= int.MaxValue => XRefEntry.Compressed((int)second, (int)third),
-                    _ => XRefEntry.Free,
-                });
+                    sink.OfferFree((int)number, third);
+                }
+                else
+                {
+                    sink.Offer((int)number, type switch
+                    {
+                        1 when second >= 0 && second <= long.MaxValue - headerOffset && third is >= 0 and <= int.MaxValue
+                            => XRefEntry.Regular(second + headerOffset, (int)third),
+                        2 when second is >= 0 and <= int.MaxValue && third is >= 0 and <= int.MaxValue => XRefEntry.Compressed((int)second, (int)third),
+                        _ => XRefEntry.Free,
+                    });
+                }
 
                 if (++rows % RowsPerCheck == 0)
                 {
@@ -586,6 +619,13 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
     {
         /// <summary>Takes the row a section gives <paramref name="number"/>.</summary>
         public abstract void Offer(int number, XRefEntry entry);
+
+        /// <summary>
+        /// Takes the free row a section gives <paramref name="number"/> — a classic table's <c>f</c> row, a stream's row of
+        /// type 0 —, which gives <paramref name="generation"/> as the next generation of the number: as any row that places
+        /// nothing, unless a sink tells the two apart.
+        /// </summary>
+        public virtual void OfferFree(int number, long generation) => Offer(number, XRefEntry.Free);
 
         /// <summary>Forgets what the rows taken so far settled: a window the table outgrew is read again.</summary>
         public virtual void Undo()
