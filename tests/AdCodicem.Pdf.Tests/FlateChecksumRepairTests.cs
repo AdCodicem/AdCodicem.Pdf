@@ -456,6 +456,68 @@ public class FlateChecksumRepairTests
             }));
     }
 
+    [Fact]
+    public void A_candidate_that_verifies_is_no_repair_once_what_it_decodes_passes_the_budget()
+    {
+        // Stored text whose one CR LF lost its carriage return: the first candidate, at the line feed, verifies. It is charged
+        // its inflater, the bytes it is handed and the bytes it decodes, which the search checks as it decodes: a budget of
+        // exactly that finds it, one byte less does not, however close the candidate is to its end.
+        var plain = "abc\r\ndef"u8.ToArray();
+        var damaged = Without(Compress(plain, CompressionLevel.NoCompression), 7 + 3);
+        damaged.AsSpan(0, 10).IndexOfAny((byte)0x0A, (byte)0x0D).Should().Be(-1, "no candidate comes before the line feed");
+        var spent = LineEndingRepair.CandidateCost + damaged.Length + 1 + plain.Length;
+        var buffer = new byte[1024];
+
+        LineEndingRepair.TryFind(damaged, damaged.Length, spent, int.MaxValue, buffer, out var index, out var edit).Should().BeTrue();
+        LineEndingRepair.TryFind(damaged, damaged.Length, spent - 1, int.MaxValue, buffer, out var none, out var noEdit).Should().BeFalse();
+
+        index.Should().Be(10);
+        edit.Should().Be(LineEndingEdit.CarriageReturnInserted);
+        none.Should().Be(-1);
+        noEdit.Should().Be(LineEndingEdit.None);
+    }
+
+    /// <summary>
+    /// A zlib stream whose one deflate block, dynamic and final, decodes to nothing: its header gives the end-of-block code
+    /// alone a length, and its first byte, 0D, is a carriage return — HLIT 1 over a final dynamic block's three bits.
+    /// </summary>
+    private static readonly byte[] EmptyDynamicBlock =
+        [0x78, 0x01, 0x0D, 0xC0, 0x81, 0x08, 0x00, 0x00, 0x00, 0x00, 0x20, 0x7F, 0xEB, 0x0B, 0x00, 0x00, 0x00, 0x01];
+
+    [Fact]
+    public void Finds_a_carriage_return_turned_into_a_line_feed_at_the_first_byte_past_the_header()
+    {
+        // The data's first byte is the only line ending it holds: turned into a line feed, the edit that undoes it is made
+        // there, and the stream decodes, to nothing, against its checksum.
+        Decode(EmptyDynamicBlock, new PdfDiagnostics()).Length.Should().Be(0, "the stream as compressed decodes to nothing");
+        byte[] damaged = [.. EmptyDynamicBlock];
+        damaged[2] = 0x0A;
+
+        var found = LineEndingRepair.TryFind(damaged, damaged.Length, long.MaxValue, int.MaxValue, new byte[1024], out var index, out var edit);
+
+        found.Should().BeTrue();
+        index.Should().Be(2);
+        edit.Should().Be(LineEndingEdit.LineFeedReplaced);
+    }
+
+    [Fact]
+    public void A_candidate_that_faults_past_the_budget_ends_the_search_before_the_next_one_verifies()
+    {
+        // The first candidate, a carriage return inserted before the line feed, faults in the block's header; the second,
+        // the line feed read as a carriage return, decodes to nothing, so that no byte it decodes is checked against the
+        // budget. The first's cost alone passes a budget of one inflater: the search ends there, and finds nothing.
+        byte[] damaged = [.. EmptyDynamicBlock];
+        damaged[2] = 0x0A;
+        var buffer = new byte[1024];
+
+        var withinOne = LineEndingRepair.TryFind(damaged, damaged.Length, LineEndingRepair.CandidateCost, int.MaxValue, buffer, out var index, out _);
+        var withinTwo = LineEndingRepair.TryFind(damaged, damaged.Length, 3L * LineEndingRepair.CandidateCost, int.MaxValue, buffer, out _, out _);
+
+        withinOne.Should().BeFalse();
+        index.Should().Be(-1);
+        withinTwo.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(nameof(LineEndingEdit.CarriageReturnInserted), 2, "ab\r\ncd")]
     [InlineData(nameof(LineEndingEdit.LineFeedReplaced), 2, "ab\rcd")]
