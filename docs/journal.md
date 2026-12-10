@@ -7,6 +7,24 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-09 — M04: the lock check's prefixes charged, and its bound named in a refusal ([#775], [#776])
+
+- Both found by #774's review rounds, under M04 at the orchestrator's call.
+- [#776], pre-existing: `ChangeRestrictions.Named` hashes the whole prefix at each period whose length a lock gives, so a
+  name of many periods under a lock of many lengths cost far more than the name's bytes the bound charged.
+  `ChangeRestrictions.LookupCost` finds those lengths in one pass a lock, hashing nothing, and `NameCheck` charges them
+  before the lookup; past the bound, reported and locked as before.
+- [#775], from #774: the write guard classifies before and after the update, and each spends the bound in object order
+  over its own changes, so the cut can move and a field the update never touched read as newly broken. The refusal and
+  `write.signature-invalidated` now say that the lock check reached `PdfReaderLimits.MaxObjectLength` and took the fields
+  past it as locked, this update's or not (`PdfSignatureChanges.NameBoundReached`, internal).
+- Tests: a lock of 100 odd lengths against names of 99 periods reaches the bound; the guard's shape — 64 kids judged to
+  the byte, field 6 filled first — refuses naming object 207 and the property. Both fail without the change.
+- Review (ADR 54): one round, no blocker or major. Its minors are fixed: only the classification after the update carries
+  the note, which goes with a field lock break alone. Filed under M23: [#782] (a break past the bound before the update
+  hiding the update's real break of the same object). Mutation (ADR 53): 17 mutants, all killed, five by tests added for
+  them — a whole name looked up, a certification broken alone past the bound, the bound spent to the byte.
+
 ## 2026-12-09 — M04: field parts, shared values and moved fields under a lock ([#772], [#773], [#777])
 
 - **[#772]**: a field's part rewritten in place — an indirect `/V`, a font or resource its appearance names — was `Other`, so a fill that rewrote one broke a DocMDP 2 certification. `ClassOfFieldPart` makes it a fill; a
@@ -4389,3 +4407,4 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#783]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/783
 [#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
 [#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776
+[#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782

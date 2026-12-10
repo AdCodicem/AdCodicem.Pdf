@@ -35,4 +35,10 @@ public sealed class PdfSignatureChanges
     /// nothing came after the signature.
     /// </summary>
     public IReadOnlyList<PdfObjectChange> Changes { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the names the lock check made reached the bound one object may weigh, the changed
+    /// fields past it taken as locked (#768): what the write guard's refusal then says (#775).
+    /// </summary>
+    internal bool NameBoundReached { get; init; }
 }

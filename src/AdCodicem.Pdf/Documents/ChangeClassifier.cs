@@ -307,7 +307,7 @@ internal sealed class ChangeClassifier
         }
 
         var verdict = forbidden ? PdfChangeVerdict.ForbiddenChanges : changed ? PdfChangeVerdict.AllowedChanges : PdfChangeVerdict.Intact;
-        return new PdfSignatureChanges(signature, verdict, null, changes.AsReadOnly());
+        return new PdfSignatureChanges(signature, verdict, null, changes.AsReadOnly()) { NameBoundReached = check.Reached };
     }
 
     /// <summary>
@@ -1257,7 +1257,7 @@ internal sealed class ChangeClassifier
     /// names it makes cost, in both revisions together, is no more than one object may weigh
     /// (<see cref="PdfReaderLimits.MaxObjectLength"/>) — many changed fields under one long partial name, or one long chain
     /// of fields, would otherwise make that name once each, a time no file bounds (#768). A name costs its bytes and its
-    /// links, once for each lock it may be matched against. Past the guard, it is reported once, and every field it would
+    /// links, once for each lock it may be matched against, and the prefixes the locks look it up at (#776). Past the guard, it is reported once, and every field it would
     /// have named is taken as locked.
     /// </summary>
     private sealed class NameCheck(ChangeRestrictions restrictions, int bound, long position)
@@ -1266,6 +1266,9 @@ internal sealed class ChangeClassifier
 
         /// <summary>Gets what one name may weigh, in bytes.</summary>
         public int Bound => bound;
+
+        /// <summary>Gets a value indicating whether the guard was reached, every field from then on taken as locked.</summary>
+        public bool Reached => _budget < 0;
 
         /// <summary>Tells whether a lock in force forbids changing the field named <paramref name="name"/>.</summary>
         /// <exception cref="Diagnostics.PdfLimitExceededException">The guard was reached and the document opened to throw on one.</exception>
@@ -1284,21 +1287,40 @@ internal sealed class ChangeClassifier
 
             if (unit > _budget / restrictions.LockCount)
             {
-                if (_budget >= 0)
-                {
-                    _budget = -1;
-                    guard.Reach(
-                        PdfLimit.Object,
-                        null,
-                        string.Create(CultureInfo.InvariantCulture, $"The names of the changed fields the field locks are matched against cost more in all, in bytes and links once for each lock, than the {bound} bytes one object may take: every changed field from here on is taken as locked."),
-                        position);
-                }
-
-                return true;
+                return Reach(guard);
             }
 
             _budget -= unit * restrictions.LockCount;
-            return restrictions.Locks(name.ToQualifiedName());
+
+            // The prefixes a lock looks up are hashed whole, each one, which a name of many periods under a lock of many
+            // lengths could make far more than its length (#776): their lengths are charged before they are looked up.
+            var made = name.ToQualifiedName();
+            var lookups = made is null ? 0 : restrictions.LookupCost(made);
+
+            if (lookups > _budget)
+            {
+                return Reach(guard);
+            }
+
+            _budget -= lookups;
+            return restrictions.Locks(made);
+        }
+
+        /// <summary>Reports the guard the first time it is reached, and takes the field as locked.</summary>
+        /// <exception cref="Diagnostics.PdfLimitExceededException">The document was opened to throw on a guard.</exception>
+        private bool Reach(PdfLimitGuard guard)
+        {
+            if (_budget >= 0)
+            {
+                _budget = -1;
+                guard.Reach(
+                    PdfLimit.Object,
+                    null,
+                    string.Create(CultureInfo.InvariantCulture, $"The names of the changed fields the field locks are matched against cost more in all, in bytes and links once for each lock and the prefixes the locks look up, than the {bound} bytes one object may take: every changed field from here on is taken as locked."),
+                    position);
+            }
+
+            return true;
         }
     }
 
