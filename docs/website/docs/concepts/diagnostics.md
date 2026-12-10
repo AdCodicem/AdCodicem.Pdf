@@ -170,7 +170,8 @@ of the stream was reported there before.
 Damaged stream data decodes as far as it goes, and what decoded is kept, with a report. A Flate stream whose tail was
 lost, as a file cut short or a producer that stopped writing leaves it, is a warning: what decoded before the end is all
 there is. A Flate stream that lost only the zlib checksum after its last block decoded whole, unchecked, and is a
-repair, as a stream with no zlib header at all is. A Flate stream that turns corrupt is a warning too: decoding stops at
+repair, as a stream with no zlib header at all is; one that ends inside its checksum is compared with the bytes of it
+it keeps, a repair where they agree, a checksum mismatch where they do not. A Flate stream that turns corrupt is a warning too: decoding stops at
 the fault, and what decoded before the byte the fault lies in is kept; what that one byte decoded ahead of the fault can
 be lost with it, though no stream in the project's test corpus lost any. The report says at which byte of the encoded
 data the fault was found and how many bytes were kept, and does not vouch for them: the damage may lie before the point
@@ -184,7 +185,12 @@ A Flate stream that decodes to its end, but whose zlib checksum disagrees with w
 warning of its own, `filter.checksum-mismatch`: all of its data is kept, as other readers keep it, and some of
 it may be wrong — the checksum does not say where; of data that decoded to nothing, the report says only that it
 did. In the project's test corpus, none of the 86 such streams could be shown intact, and 39 were shown damaged, 28
-of them by a change of line endings that, undone, makes the checksum agree.
+of them by a change of line endings that, undone, makes the checksum agree. That change is undone: the reader tries,
+at each line feed and carriage return of the data, the edits such a tool makes — a carriage return inserted before a
+line feed or dropped before one, a line feed inserted after a carriage return or read as one — and keeps the first
+whose checksum agrees, reported as a repair under the same code, naming the edit and the byte. The search spends at most
+a small multiple of what decoding the stream costs, so a long stream may be left as it decoded; a stream that needs two
+edits always is.
 
 An LZW stream that uses a code it has not defined stops there, since what follows cannot be read reliably.
 

@@ -488,7 +488,7 @@ public static class PdfDiagnosticCodes
     /// <c>&gt;</c> follows — was kept as far as it went; data that may have decoded wrong — a byte passed over that encodes
     /// nothing, an ASCII85 group past four bytes or of a single digit, data that ends inside a group, a pair, a run or an
     /// LZW code without its end marker — is a warning too; data read despite a fault that lost nothing, such as a missing
-    /// zlib header or checksum, an end marker missing after a whole unit or ending on a <c>~</c>, or the <c>&lt;~</c>
+    /// zlib header or checksum, a checksum the data ends inside of whose bytes agree with it (#143), an end marker missing after a whole unit or ending on a <c>~</c>, or the <c>&lt;~</c>
     /// PostScript writes, is reported as a repair. The message says which; for a Flate stream turned corrupt, a byte that
     /// encodes nothing, an ASCII85 group past four bytes and a <c>~</c> something other than <c>&gt;</c> follows, it says at
     /// which byte of the filter's data the first lies, and how many bytes that data holds. It gives no length for data whose
@@ -510,8 +510,14 @@ public static class PdfDiagnosticCodes
 
     /// <summary>
     /// A Flate stream's data decoded to its end, but the zlib checksum that follows it disagrees with what it
-    /// decoded to: all of it was kept, as other readers keep it, and some of it may be wrong. Of data that decoded to
-    /// nothing, the report says only that it decoded to nothing.
+    /// decoded to — or, of data that ends inside its checksum, the bytes of it the data keeps do: all of it was kept, as
+    /// other readers keep it, and some of it may be wrong. Of data that decoded to nothing, the report says only that it
+    /// decoded to nothing. Reported as a repair where the checksum agrees once one end-of-line edit undoes what a tool
+    /// converting line endings did to the data — a carriage return inserted before a line feed or dropped before one, a
+    /// line feed inserted after a carriage return or read as one —: the data so restored was kept, and the message names
+    /// the edit and the byte it was made at. The search tries the edits at each line feed and carriage return in the
+    /// order of the data, and spends at most a small multiple of what decoding the stream once costs: a stream whose
+    /// damage lies past that, or that needs two edits, is reported as a warning (#142).
     /// </summary>
     public const string FilterChecksumMismatch = "filter.checksum-mismatch";
 

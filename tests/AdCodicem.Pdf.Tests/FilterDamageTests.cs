@@ -29,6 +29,8 @@ public class FilterDamageTests
 {
     private const string TailLost = "A Flate stream ends before its data does; what decoded before the end was kept.";
     private const string ChecksumMissing = "A Flate stream ends before its checksum does; its data decoded whole, unchecked.";
+    private const string ChecksumPartial =
+        "A Flate stream ends inside its checksum; its data decoded whole, and what it keeps of the checksum agrees with it.";
     private const string NotZlib = "A Flate stream was not valid zlib data.";
     private const string NotDecoded = "A Flate stream could not be decoded.";
 
@@ -64,8 +66,9 @@ public class FilterDamageTests
     public void Reports_a_zlib_stream_cut_at_any_byte_and_keeps_what_decoded_before_the_cut(string payload, byte[] plain)
     {
         // Every cut from one byte to all but the last: a cut before the end of the last block loses data and
-        // earns a warning; a cut inside the four bytes of the checksum loses none and earns a repair. The
-        // bytes kept are always the start of the data, and all of it once the last block is whole.
+        // earns a warning; a cut inside the four bytes of the checksum loses none and earns a repair, which says the
+        // bytes of the checksum the data keeps agree with it where it keeps any (#143). The bytes kept are always the
+        // start of the data, and all of it once the last block is whole.
         var compressed = Compress(plain, CompressionLevel.Optimal);
         var bodyEnd = compressed.Length - ChecksumLength;
         var failures = new List<string>();
@@ -75,7 +78,9 @@ public class FilterDamageTests
             var diagnostics = new PdfDiagnostics();
             var decoded = Decode(compressed.AsSpan(0, cut).ToArray(), PdfName.FlateDecode, diagnostics).ToArray();
             var whole = cut >= bodyEnd;
-            var expected = whole ? Report(PdfDiagnosticSeverity.Repair, ChecksumMissing) : Report(PdfDiagnosticSeverity.Warning, TailLost);
+            var expected = !whole
+                ? Report(PdfDiagnosticSeverity.Warning, TailLost)
+                : Report(PdfDiagnosticSeverity.Repair, cut == bodyEnd ? ChecksumMissing : ChecksumPartial);
 
             if (!plain.AsSpan().StartsWith(decoded) || (whole && decoded.Length != plain.Length) || Describe(diagnostics) != expected)
             {
@@ -545,7 +550,8 @@ public class FilterDamageTests
     public void Keeps_all_of_any_zlib_stream_whose_checksum_is_wrong()
     {
         // Data of any kind and length, compressed at any level, one byte of its checksum wrong, and what a stream's
-        // length often takes in after it: all of it is kept, and the disagreement reported.
+        // length often takes in after it: all of it is kept, and the disagreement reported — or, where the byte made
+        // wrong is a carriage return turned into a line feed, repaired (#142).
         var cases =
             from length in Gen.Choose(0, 200_000)
             from text in Gen.Elements(true, false)
@@ -559,12 +565,14 @@ public class FilterDamageTests
         {
             var plain = c.text ? Text(c.length) : RandomBytes(c.length);
             var compressed = Compress(plain, c.level);
+            var undone = compressed[^c.wrong] == 0x0D && (compressed[^c.wrong] ^ c.flip) == 0x0A;
             compressed[^c.wrong] ^= (byte)c.flip;
             var diagnostics = new PdfDiagnostics();
 
             var decoded = Decode([.. compressed, .. c.tail], PdfName.FlateDecode, diagnostics);
 
-            return decoded.Span.SequenceEqual(plain) && Describe(diagnostics) == ChecksumReport(plain.Length);
+            return decoded.Span.SequenceEqual(plain) &&
+                (undone ? diagnostics.Single().Severity == PdfDiagnosticSeverity.Repair : Describe(diagnostics) == ChecksumReport(plain.Length));
         }));
     }
 
@@ -662,13 +670,16 @@ public class FilterDamageTests
         // inflaters' own objects, it allocates what sound data does, neither a second output nor a copy of its input.
         // That sound data is read once the margin cannot show: a second reading costs a few hundred bytes, its input
         // pooled and its inflater's state native. The count of reads below shows it.
+        // The data whose checksum is wrong is stored and holds no line ending but in its checksum, so that the search for
+        // an end-of-line edit that makes it agree (#142) has next to nothing to try: what that search allocates is held
+        // by a test of its own.
         const int Length = 2 * 1024 * 1024;
         var plain = RandomBytes(Length);
         var sound = Compress(plain, CompressionLevel.Optimal);
         var data = damage switch
         {
             "sound" => sound,
-            "checksum" => WithWrongChecksum(sound),
+            "checksum" => WithWrongChecksum(Compress(WithoutLineEndings(plain), CompressionLevel.NoCompression)),
             _ => CorruptAfter(plain, out _),
         };
         LeastAllocation(sound, Length);
@@ -793,7 +804,7 @@ public class FilterDamageTests
         var plain = ContentStream(500);
         var body = CompressRaw(plain);
 
-        FlateFilter.IsWholeDeflate(body.AsMemory(0, body.Length - bytesCut), plain.Length, new byte[1024])
+        FlateFilter.IsWholeDeflate(body.AsMemory(0, body.Length - bytesCut), plain.Length, new byte[1024], out _, out _)
             .Should().Be(whole);
     }
 
@@ -805,14 +816,14 @@ public class FilterDamageTests
         // The body read again is the data the zlib reading decoded; decoding to more or to less, it is not.
         var plain = ContentStream(500);
 
-        FlateFilter.IsWholeDeflate(CompressRaw(plain), plain.Length + difference, new byte[64])
+        FlateFilter.IsWholeDeflate(CompressRaw(plain), plain.Length + difference, new byte[64], out _, out _)
             .Should().BeFalse();
     }
 
     [Fact]
     public void A_body_that_is_not_deflate_is_not_whole()
     {
-        FlateFilter.IsWholeDeflate(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, 0, new byte[64]).Should().BeFalse();
+        FlateFilter.IsWholeDeflate(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, 0, new byte[64], out _, out _).Should().BeFalse();
     }
 
     [Fact]
@@ -2018,6 +2029,19 @@ public class FilterDamageTests
     private static long LeastAllocated(
         Func<PdfDiagnostics, ReadOnlyMemory<byte>> decode, out ReadOnlyMemory<byte> decoded, out PdfDiagnostics diagnostics) =>
         Allocations.Least(static () => new PdfDiagnostics(), decode, out diagnostics, out decoded);
+
+    /// <summary><paramref name="data"/> with each carriage return and line feed turned into a space.</summary>
+    private static byte[] WithoutLineEndings(byte[] data)
+    {
+        byte[] copy = [.. data];
+
+        for (var i = 0; i < copy.Length; i++)
+        {
+            copy[i] = copy[i] is 0x0A or 0x0D ? (byte)0x20 : copy[i];
+        }
+
+        return copy;
+    }
 
     private static byte[] WithWrongChecksum(byte[] compressed)
     {
