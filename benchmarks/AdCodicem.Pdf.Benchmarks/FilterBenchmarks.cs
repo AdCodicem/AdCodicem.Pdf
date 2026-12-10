@@ -17,7 +17,10 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// data: that costs time on damaged streams only, and should cost no memory beyond the inflater's own. A stream
 /// whose checksum is wrong, or that turns corrupt, is read again after the fault to keep what the reading that met
 /// it lost: its body as raw deflate, then — for a corrupt one — once more, one byte at a time through the input the
-/// fault was met in. Three readings at most, into the same output, on damaged streams only. The predictors are PNG's on
+/// fault was met in. Three readings at most, into the same output, on damaged streams only. A stream whose checksum is
+/// wrong is then searched for an end-of-line edit that makes it agree (#142): the wrong checksum here has none, so its
+/// figure is the search spending its whole bound, 64 times the decoding; the stream a conversion of line endings broke
+/// is stored text whose first CR LF lost its CR, repaired by the first candidates. The predictors are PNG's on
 /// rows of five bytes, each taking the row above, as a cross-reference stream gives them; and TIFF's on rows of
 /// 1,024 RGB pixels of eight bits, each sample taking the one before. The LZW streams hold a clear code each time the
 /// table fills: the content stream's text, whose codes name entries of a few bytes; random bytes, which LZW expands and
@@ -40,6 +43,7 @@ public class FilterBenchmarks
     private PdfStream _withoutChecksum = null!;
     private PdfStream _withoutTail = null!;
     private PdfStream _wrongChecksum = null!;
+    private PdfStream _lineEndingConverted = null!;
     private PdfStream _corrupt = null!;
     private PdfStream _chain = null!;
     private PdfStream _pngRows = null!;
@@ -64,6 +68,7 @@ public class FilterBenchmarks
         wrongChecksum[^1] ^= 0xFF;
         _wrongChecksum = FlateStream(wrongChecksum);
         _corrupt = FlateStream(CorruptHalfway(content));
+        _lineEndingConverted = FlateStream(ConvertedLineEndings(DecodedLength));
 
         // ReportLab's default, the chain the corpus holds most: ASCII85 over Flate, here with the parameters a predictor
         // would take, so that every value a chain's steps read is read before its data.
@@ -95,6 +100,9 @@ public class FilterBenchmarks
 
     [Benchmark(Description = "Decode a Flate stream whose checksum is wrong")]
     public int WrongChecksum() => _wrongChecksum.Decode(new PdfDiagnostics()).Length;
+
+    [Benchmark(Description = "Decode a Flate stream a conversion of line endings broke")]
+    public int LineEndingConverted() => _lineEndingConverted.Decode(new PdfDiagnostics()).Length;
 
     [Benchmark(Description = "Decode a Flate stream that turns corrupt halfway")]
     public int Corrupt() => _corrupt.Decode(new PdfDiagnostics()).Length;
@@ -352,6 +360,31 @@ public class FilterBenchmarks
         }
 
         return compressed.ToArray();
+    }
+
+    /// <summary>
+    /// Lines of text ended by CR LF, stored rather than compressed, whose first CR LF lost its CR as a tool converting line
+    /// endings to LF leaves it: the data decodes to its end against a checksum that disagrees.
+    /// </summary>
+    private static byte[] ConvertedLineEndings(int length)
+    {
+        var text = new StringBuilder(length + 64);
+
+        for (var line = 0; text.Length < length; line++)
+        {
+            text.Append("BT (Line ").Append(line).Append(") Tj ET\r\n");
+        }
+
+        var plain = Encoding.ASCII.GetBytes(text.ToString(0, length));
+        using var compressed = new MemoryStream();
+        using (var zlib = new ZLibStream(compressed, CompressionLevel.NoCompression, leaveOpen: true))
+        {
+            zlib.Write(plain);
+        }
+
+        var stored = compressed.ToArray();
+        var cr = stored.AsSpan().IndexOf("\r\n"u8);
+        return [.. stored.AsSpan(0, cr), .. stored.AsSpan(cr + 1)];
     }
 
     /// <summary>The first half of <paramref name="data"/>, compressed and flushed to a byte, then a block of the type deflate reserves.</summary>

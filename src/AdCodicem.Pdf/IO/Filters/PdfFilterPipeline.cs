@@ -284,8 +284,9 @@ internal static class PdfFilterPipeline
                     }
 
                     // A checksum that disagrees only where it reaches into the run says nothing of the file. Only one that
-                    // disagrees over the data as taken is asked about: raw deflate has none, and a short one disagrees with
-                    // nothing, so their data is not decoded a third time for an answer nothing reads.
+                    // disagrees over the data as taken, and that no end-of-line edit repaired, is asked about: raw deflate
+                    // has none, and a short one that agrees as far as it goes, or is missing, disagrees with nothing, so
+                    // their data is not decoded a third time for an answer nothing reads.
                     var asked = ending == FlateEnding.ChecksumMismatch && run < data.Length;
                     checksumHidden = asked && !ChecksumDisagrees(data[..run], maxLength);
 
@@ -411,21 +412,26 @@ internal static class PdfFilterPipeline
 
     /// <summary>
     /// Decodes Flate data whose end a guard hides as the search took it, and determines whether its deflate body ends in it
-    /// — its checksum whole, disagreeing or short —, the bound not reached: what it decoded to is then whole, and
+    /// — its checksum whole, disagreeing, repaired or short —, the bound not reached: what it decoded to is then whole, and
     /// <paramref name="clean"/> says whether it is zlib data whose checksum agrees, with nothing to report;
     /// <paramref name="ending"/> says how the data ended.
     /// </summary>
     private static bool FlateBodyEnds(ReadOnlyMemory<byte> data, int maxLength, out byte[] decoded, out FlateEnding ending, out bool clean)
     {
         var ended = FlateFilter.TryDecode(data, out decoded, out var repaired, out ending, out _, out var limited, maxLength) &&
-            !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMismatch or FlateEnding.ChecksumMissing;
+            !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMismatch or FlateEnding.ChecksumMissing
+                or FlateEnding.ChecksumPartial or FlateEnding.LineEndingRepaired;
         clean = ended && !repaired && ending == FlateEnding.Whole;
         return ended;
     }
 
-    /// <summary>Determines whether the checksum of Flate data <paramref name="data"/> disagrees with what it decodes to.</summary>
+    /// <summary>
+    /// Determines whether the checksum of Flate data <paramref name="data"/> disagrees with what it decodes to, as the data
+    /// holds it: one an end-of-line edit makes agree disagreed first.
+    /// </summary>
     private static bool ChecksumDisagrees(ReadOnlyMemory<byte> data, int maxLength) =>
-        FlateFilter.TryDecode(data, out _, out _, out var ending, out _, out _, maxLength) && ending == FlateEnding.ChecksumMismatch;
+        FlateFilter.TryDecode(data, out _, out _, out var ending, out _, out _, maxLength) &&
+        ending is FlateEnding.ChecksumMismatch or FlateEnding.LineEndingRepaired;
 
     /// <summary>
     /// Determines whether a filter produces an image format that should be left encoded.
@@ -500,7 +506,16 @@ internal static class PdfFilterPipeline
             var counted = discard && step.Parameters.Predictor <= 1;
 
             if (!FlateFilter.TryDecode(
-                    data, counted, out var decoded, out var length, out var repaired, out var ending, out var faultAt, out var limited, maxLength))
+                    data,
+                    counted,
+                    out var decoded,
+                    out var length,
+                    out var repaired,
+                    out var ending,
+                    out var faultAt,
+                    out var edit,
+                    out var limited,
+                    maxLength))
             {
                 diagnostics?.RecordWarning(PdfDiagnosticCodes.FilterFailed, "A Flate stream could not be decoded.", position);
                 failed = true;
@@ -516,15 +531,16 @@ internal static class PdfFilterPipeline
             // this one stopped decoding it, which the guard reported, and data whose end a guard hides ends where the guard
             // may: that it ran out says nothing of the file. A fault, or a checksum that disagrees, lies in bytes the reader
             // did read, and the whole data would meet it at the same point: it is the file's.
-            var endHidden = (quiet && ending is FlateEnding.TailLost or FlateEnding.ChecksumMissing) ||
+            var endHidden = (quiet && ending is FlateEnding.TailLost or FlateEnding.ChecksumMissing or FlateEnding.ChecksumPartial) ||
                 (checksumHidden && ending == FlateEnding.ChecksumMismatch);
-            ReportEnding(endHidden ? FlateEnding.Whole : ending, length, faultAt, data.Length, quiet, diagnostics, position);
+            ReportEnding(endHidden ? FlateEnding.Whole : ending, length, faultAt, edit, data.Length, quiet, diagnostics, position);
             Reached(limited, name, bounds.Shared, diagnostics, position, guard, ref cut, ref limitReported);
 
             // Data that ran out where a guard hides its end may have lost the end of its last row there: it is undone as far
             // as it goes, as of data a guard cut.
             ranOut = ending == FlateEnding.TailLost;
-            var ended = !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMissing or FlateEnding.ChecksumMismatch;
+            var ended = !limited && ending is FlateEnding.Whole or FlateEnding.ChecksumMissing or FlateEnding.ChecksumPartial
+                or FlateEnding.ChecksumMismatch or FlateEnding.LineEndingRepaired;
 
             // A deflate body that ended in the data decoded whole, however its end was cut or hidden: its predictor and the
             // filters after it are given data whose end is the file's (#401).
@@ -778,13 +794,24 @@ internal static class PdfFilterPipeline
     /// </summary>
     /// <param name="ending">How the data ended.</param>
     /// <param name="decoded">How many bytes were kept, before any predictor.</param>
-    /// <param name="faultAt">For corrupt data, where in it, counted from 1, lies the byte the inflater met the fault in.</param>
+    /// <param name="faultAt">
+    /// For corrupt data, where in it, counted from 1, lies the byte the inflater met the fault in; for data an end-of-line
+    /// edit repaired, the byte the edit was made at.
+    /// </param>
+    /// <param name="edit">For data an end-of-line edit repaired, the edit.</param>
     /// <param name="encoded">How many bytes of encoded data the filter was given.</param>
     /// <param name="lengthUnknown">Whether the data ends where a guard cut it or hides its end, its length unknown.</param>
     /// <param name="diagnostics">Receives the report.</param>
     /// <param name="position">Where the stream's data starts.</param>
     private static void ReportEnding(
-        FlateEnding ending, int decoded, int faultAt, int encoded, bool lengthUnknown, PdfDiagnostics? diagnostics, long position)
+        FlateEnding ending,
+        int decoded,
+        int faultAt,
+        LineEndingEdit edit,
+        int encoded,
+        bool lengthUnknown,
+        PdfDiagnostics? diagnostics,
+        long position)
     {
         switch (ending)
         {
@@ -792,6 +819,22 @@ internal static class PdfFilterPipeline
                 diagnostics?.RecordRepair(
                     PdfDiagnosticCodes.FilterFailed,
                     "A Flate stream ends before its checksum does; its data decoded whole, unchecked.",
+                    position);
+                break;
+
+            case FlateEnding.ChecksumPartial:
+                diagnostics?.RecordRepair(
+                    PdfDiagnosticCodes.FilterFailed,
+                    "A Flate stream ends inside its checksum; its data decoded whole, and what it keeps of the checksum agrees with it.",
+                    position);
+                break;
+
+            case FlateEnding.LineEndingRepaired:
+                diagnostics?.RecordRepair(
+                    PdfDiagnosticCodes.FilterChecksumMismatch,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"A Flate stream's checksum disagreed with its data, and agrees once {EditText(edit, faultAt, encoded, lengthUnknown)}, undoing a conversion of its line endings; the {CountText.Bytes(decoded)} it then decodes to {(decoded == 1 ? "was" : "were")} kept."),
                     position);
                 break;
 
@@ -823,6 +866,22 @@ internal static class PdfFilterPipeline
                     position);
                 break;
         }
+    }
+
+    /// <summary>Says what an end-of-line edit did to the byte at <paramref name="at"/>, counted from 1, of a filter's data.</summary>
+    private static string EditText(LineEndingEdit edit, int at, int encoded, bool lengthUnknown)
+    {
+        var where = lengthUnknown
+            ? Invariant($"byte {at} of the part of its data read")
+            : Invariant($"byte {at} of its {encoded}");
+
+        return edit switch
+        {
+            LineEndingEdit.CarriageReturnInserted => $"a carriage return is inserted before the line feed at {where}",
+            LineEndingEdit.LineFeedReplaced => $"the line feed at {where} is read as a carriage return",
+            LineEndingEdit.CarriageReturnDropped => $"the carriage return at {where}, before a line feed, is dropped",
+            _ => $"a line feed is inserted after the carriage return at {where}",
+        };
     }
 
     /// <summary>

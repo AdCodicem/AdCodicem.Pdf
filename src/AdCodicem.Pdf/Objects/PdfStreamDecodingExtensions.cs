@@ -29,7 +29,9 @@ public static class PdfStreamDecodingExtensions
     /// tail or turned corrupt, or an LZW stream that uses a code it has not defined, comes back as what came
     /// before, reported as <see cref="PdfDiagnosticCodes.FilterFailed"/>. A Flate stream that decodes to its end
     /// but whose zlib checksum disagrees comes back whole, reported as
-    /// <see cref="PdfDiagnosticCodes.FilterChecksumMismatch"/>, since some of it may be wrong. Flate data that nothing
+    /// <see cref="PdfDiagnosticCodes.FilterChecksumMismatch"/>, since some of it may be wrong — unless one end-of-line
+    /// edit makes the checksum agree, when it comes back as that edit restores it, reported as a repair under the same
+    /// code. Flate data that nothing
     /// could decode comes back as the filters before it left it — encoded, when it is the first —, reported as
     /// <see cref="PdfDiagnosticCodes.FilterFailed"/>, and the filters after it are not tried. Decoding stops
     /// at a filter the library does not recognize: the data comes back as the filters before it decoded it, reported

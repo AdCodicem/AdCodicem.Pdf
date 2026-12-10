@@ -3800,7 +3800,7 @@ public class DocumentReaderTests
 
         string[] expected = dropped > 4
             ? ["Warning filter.failed: A Flate stream ends before its data does; what decoded before the end was kept.", "Warning xref.section-unreadable"]
-            : ["Repair filter.failed: A Flate stream ends before its checksum does; its data decoded whole, unchecked."];
+            : ["Repair filter.failed: A Flate stream ends inside its checksum; its data decoded whole, and what it keeps of the checksum agrees with it."];
         direct.Diagnostics.Select(entry => entry.Code == PdfDiagnosticCodes.FilterFailed ? $"{entry.Severity} {entry.Code}: {entry.Message}" : $"{entry.Severity} {entry.Code}")
             .Should().Equal(expected);
         document.Diagnostics.Should().Equal(direct.Diagnostics);
@@ -4029,7 +4029,7 @@ public class DocumentReaderTests
         using var document = PdfDocument.Open(file, new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxDecodedStreamLength = 100 } });
 
         document.Diagnostics.Select(entry => (entry.Code, entry.Message)).Should().Equal(
-            (PdfDiagnosticCodes.FilterFailed, "A Flate stream ends before its checksum does; its data decoded whole, unchecked."),
+            (PdfDiagnosticCodes.FilterFailed, "A Flate stream ends inside its checksum; its data decoded whole, and what it keeps of the checksum agrees with it."),
             (PdfDiagnosticCodes.LimitDecodedStream, "The /RunLengthDecode data decodes to more than 100 bytes; decoding stopped there. Raise PdfReaderLimits.MaxDecodedStreamLength to read past it."));
 
         static byte[] Stored(byte[] data)
@@ -4090,7 +4090,7 @@ public class DocumentReaderTests
         document.Diagnostics.Where(entry => entry.Code == PdfDiagnosticCodes.FilterParametersInvalid).Select(entry => entry.Message)
             .Should().OnlyHaveUniqueItems().And.HaveCount(1001);
         document.Diagnostics.Where(entry => entry.Code != PdfDiagnosticCodes.FilterParametersInvalid).Select(entry => (entry.Code, entry.Message)).Should().Equal(
-            (PdfDiagnosticCodes.FilterFailed, "A Flate stream ends before its checksum does; its data decoded whole, unchecked."));
+            (PdfDiagnosticCodes.FilterFailed, "A Flate stream ends inside its checksum; its data decoded whole, and what it keeps of the checksum agrees with it."));
     }
 
     [Fact]

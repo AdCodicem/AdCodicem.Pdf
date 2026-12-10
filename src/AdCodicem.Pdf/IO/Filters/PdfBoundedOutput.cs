@@ -92,6 +92,9 @@ internal sealed class PdfBoundedOutput
         return fits == length;
     }
 
+    /// <summary>Lets go of what was written, keeping the array behind it, so that the output is written again from its start.</summary>
+    public void Clear() => _count = 0;
+
     /// <summary>Returns what was written: the buffer itself when it is exactly full, a copy otherwise.</summary>
     public byte[] ToArray() => _discard || _count == _buffer.Length ? _buffer : _buffer.AsSpan(0, _count).ToArray();
 

@@ -16,10 +16,24 @@ internal enum FlateEnding
     ChecksumMissing,
 
     /// <summary>
-    /// The data decoded to the end of its last block, but the zlib checksum that follows it disagrees with what
-    /// it decoded to: all of it was kept, as other readers keep it, and some of it may be wrong.
+    /// The data ended after its last block, inside the zlib checksum that follows it, and the one to three bytes of the
+    /// checksum it keeps agree with what it decoded to: nothing was lost, and what could be checked agrees (#143).
+    /// </summary>
+    ChecksumPartial,
+
+    /// <summary>
+    /// The data decoded to the end of its last block, but the zlib checksum that follows it — or the bytes of it the data
+    /// keeps, when it ends inside it — disagrees with what it decoded to: all of it was kept, as other readers keep it,
+    /// and some of it may be wrong.
     /// </summary>
     ChecksumMismatch,
+
+    /// <summary>
+    /// The zlib checksum disagreed with what the data decoded to, and agrees with what it decodes to once one
+    /// <see cref="LineEndingEdit"/> undoes what a tool converting line endings did to it: the data so repaired was kept
+    /// (#142).
+    /// </summary>
+    LineEndingRepaired,
 
     /// <summary>
     /// The data ended before the end of its last block: its tail was lost, and what decoded before the end was

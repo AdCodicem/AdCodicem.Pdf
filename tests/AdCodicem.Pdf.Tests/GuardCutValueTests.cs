@@ -1088,7 +1088,7 @@ public class GuardCutValueTests
 
         whole.Diagnostics.Where(entry => entry.Code.StartsWith("filter.", StringComparison.Ordinal)).Select(entry => entry.Message).Should().Equal(
             dropped == 1
-                ? "A Flate stream ends before its checksum does; its data decoded whole, unchecked."
+                ? "A Flate stream ends inside its checksum; its data decoded whole, and what it keeps of the checksum agrees with it."
                 : "A Flate stream ends before its data does; what decoded before the end was kept.");
         document.Diagnostics.Select(entry => entry.Code).Should().Equal(
             dropped == 1 ? PdfDiagnosticCodes.FilterChecksumMismatch : PdfDiagnosticCodes.FilterFailed, PdfDiagnosticCodes.LimitObject);
