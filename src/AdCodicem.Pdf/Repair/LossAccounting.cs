@@ -79,7 +79,7 @@ internal static class LossAccounting
         {
             if (remedy.Kind == PdfRepairRemedyKind.RewriteHeader && document.Reader.HeaderOffset > 0)
             {
-                losses.Add(new PdfRepairLoss(PdfRepairLossKind.LeadingBytes, $"The {document.Reader.HeaderOffset} bytes before the header were dropped.", 0));
+                losses.Add(new PdfRepairLoss(PdfRepairLossKind.LeadingBytes, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The {document.Reader.HeaderOffset} bytes before the header were dropped."), 0));
                 break;
             }
         }
