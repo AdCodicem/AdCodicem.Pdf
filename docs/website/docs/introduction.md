@@ -96,7 +96,7 @@ satellite brings the PDF/A and PDF/UA profiles.
 
 | Package | Contents | Available |
 |---|---|---|
-| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, fonts, logical structure, security, extraction, redaction | Published — the object model, the reader, the structural validation profile, saving and revisions so far |
+| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, fonts, logical structure, security, extraction, redaction | Published — the object model, the reader, the structural validation profile and saving so far; revisions and signatures with the next preview |
 | `AdCodicem.Pdf.Tool` | The command-line tool | Planned, M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono — as WOFF2 | Planned, M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Planned, M10 |

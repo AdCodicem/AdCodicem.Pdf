@@ -7,6 +7,34 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-10 — M04 closed ([#784])
+
+- **Closed.** Every issue filed under the [M04 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/5) is
+  closed, 48 of 48 — the slices [#695] to [#706] and the corpus work among them:
+  - the five that M04's review filed: [#757] and [#758] paid in [#766], [#759] in [#765], [#760] in [#770], [#761] in
+    [#769];
+  - the debts those pull requests' reviews filed: [#767] ([#771]), [#768] ([#774]), [#772], [#773] and [#777] ([#778]),
+    [#775] and [#776] ([#781]).
+- **Convergence rule** (the orchestrator's, 2026-12-09, following the maintainer-approved triage of M04's review, which
+  sent [#762] to M23): a review or mutation finding that is pre-existing, minor under ADR 54 and shown on hand-made
+  input alone is filed under M23, not M04; what a pull request introduces is fixed in it. [#779], [#780], [#782] and [#783]
+  went to M23 that way.
+- **Exit criteria** (`docs/milestones/M04.md`): the one the review reopened, the acceptance conditions on the corpus, is
+  ticked again on [#769]'s proofs and the final runs; every criterion now names its evidence: slices, test classes,
+  referees, the review's issues and the pull requests that paid them.
+- **Evidence**: CI run 2171 and `Remote corpus` run 241, both green at `0d3a2ee`, the head of `main` after [#781].
+  - Run 241: 23,050 acceptance tests, 23,041 passed and 9 skipped; 8,651 referee checks, 8,485 passed and 166
+    skipped where the referee cannot judge the original.
+  - Run 240 at `a2bd2b4`, after [#778], was the pre-check.
+- **Roadmap and features**: M04 is `done`, in the roadmap and in its own file; `revisions` is `available`, its name now
+  saying what M04 ships — what each signature covers and permits, the changes after it classified, the save that would
+  break it refused —, and the tables are regenerated.
+- **Status**: M05 is the current milestone, not started. The introduction's package row no longer says revisions are
+  published: `0.2.0-preview.991`, of 2026-12-07, predates M04; they come with the next preview.
+- **Review** (ADR 54): one round, no blocker or major; its two minors (the comparison note's future tense, "each
+  paid in its own pull request" where [#757] and [#758] share [#766]) and three nits fixed.
+- **Mutation** (ADR 53): none to run, since the change is documentation only.
+
 ## 2026-12-09 — M04: the lock check's prefixes charged, and its bound named in a refusal ([#775], [#776])
 
 - Both found by #774's review rounds, under M04 at the orchestrator's call.
@@ -4407,4 +4435,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#783]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/783
 [#775]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/775
 [#776]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/776
+[#766]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/766
+[#769]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/769
+[#770]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/770
+[#774]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/774
+[#778]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/778
+[#779]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/779
+[#780]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/780
+[#781]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/781
 [#782]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/782
+[#784]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/784

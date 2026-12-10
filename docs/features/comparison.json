@@ -986,7 +986,7 @@
             "source": "https://www.puppeteersharp.com/api/PuppeteerSharp.IPage.html"
           }
         },
-        "oursNote": "M04, earlier and without cryptography, will report what each signature covers and what changed after it."
+        "oursNote": "Since M04, without cryptography: what each signature covers and permits, and the changes made after it classified."
       },
       {
         "id": "pdfaCreate",
