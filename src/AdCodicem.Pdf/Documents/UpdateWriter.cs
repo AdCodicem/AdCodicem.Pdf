@@ -28,6 +28,8 @@ namespace AdCodicem.Pdf.Documents;
 /// the file's <c>startxref</c> named it when that was a byte or a line off. A file the reader could not take its index from —
 /// rebuilt, as a damaged file is — has no section to name: the revision's section then lists every object the index holds,
 /// where the reader found it, and names no <c>/Prev</c>, so that the file written opens without the repair the input needed.
+/// A repair's index remedies write such a section too (<see cref="PdfSaveOptions.RewriteIndex"/>), naming as <c>/Prev</c>
+/// the newest revision a signature covers, if any (<see cref="PdfSaveOptions.RewriteIndexPrevious"/>).
 /// </para>
 /// </remarks>
 internal sealed class UpdateWriter : IPdfReferenceMap
@@ -190,7 +192,8 @@ internal sealed class UpdateWriter : IPdfReferenceMap
         var diagnostics = new PdfDiagnostics();
         var changes = document.Changes;
         var empty = changes is null || changes.IsEmpty;
-        // A repair's index remedies name no section of the file: the revision lists every object, as after a rebuild.
+        // A repair's index remedies take no section of the file for the index: the revision lists every object, as after a
+        // rebuild.
         var newest = options.RewriteIndex ? null : NewestSection(reader);
         empty &= !options.RewriteIndex;
         var stream = newest is null ? RebuiltUsesStreams(reader) : newest.Kind == XRefSectionKind.Stream;
@@ -306,7 +309,10 @@ internal sealed class UpdateWriter : IPdfReferenceMap
 
         // What the update read besides the objects — the trailer's /ID — is read under the guard too.
         DocumentRewriter.ThrowIfCut(reader, cuts);
-        writer.FinishRevision(revisionTrailer, newest is null ? -1 : newest.Offset - reader.HeaderOffset, first.Span, second.Span, trailerStreams);
+
+        // A repair's index names the newest signed revision, which its signatures cover only while the chain reaches it.
+        var previous = options.RewriteIndex ? options.RewriteIndexPrevious : newest is null ? -1 : newest.Offset - reader.HeaderOffset;
+        writer.FinishRevision(revisionTrailer, previous, first.Span, second.Span, trailerStreams);
 
         // The write guard judges the revision built, before a byte goes to the stream: the file followed by it, as the update
         // leaves it, classified against each signature's permissions (SignatureGuard).

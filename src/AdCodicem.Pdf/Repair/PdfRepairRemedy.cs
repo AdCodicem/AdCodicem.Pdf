@@ -46,8 +46,11 @@ public sealed class PdfRepairRemedy
 
     /// <summary>
     /// Gets a value indicating whether only <see cref="PdfRepairMode.Rebuild"/> applies the remedy: it needs bytes of the file
-    /// to move, or it brings back objects the analysis could not reach — the pages a lost page tree root held —, whose own
-    /// damage only a rebuild, which writes each object it reaches afresh, mends.
+    /// to move; or it brings back objects the analysis could not reach — the pages a lost page tree root held —, whose own
+    /// damage only a rebuild, which writes each object it reaches afresh, mends; or it writes the index again for a fault
+    /// written in the bytes of a revision a signature's byte range reaches the end of, or of an older one — a trailer's
+    /// <c>/Size</c>, an entry's offset —: an update's index must name that revision for the signature to go on covering it,
+    /// and so leaves the fault in the chain.
     /// </summary>
     public bool RequiresRebuild { get; }
 

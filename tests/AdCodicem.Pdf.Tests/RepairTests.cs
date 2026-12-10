@@ -80,7 +80,8 @@ public sealed class RepairTests
 
         var report = RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
 
-        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference);
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == null, "the references written null are counted");
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == 0, "the page draws with the font it lost");
     }
 
     [Theory]
@@ -754,6 +755,109 @@ public sealed class RepairTests
 
         nulled.Should().Be(0);
         ReferenceNulling.Dangles(document, new PdfReference(new PdfObjectId(3, 0))).Should().BeTrue("a reference no document reads names nothing");
+    }
+
+    /// <summary>Two pages, the second drawn by the content stream <paramref name="second"/> names, after its object 8.</summary>
+    private static TestPdfBuilder TwoPages(string second) => new TestPdfBuilder()
+        .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .WithObject(2, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>")
+        .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
+        .Stream(4, string.Empty, "BT ET")
+        .WithObject(5, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents {second} >>");
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_whose_content_names_an_object_the_file_lacks_is_reported_by_its_index(PdfRepairMode mode)
+    {
+        var input = TwoPages("[4 0 R 9 0 R]").BuildClassic(1, trailerEntries: Id);
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.NullReference, mode);
+
+        report.Losses.Should().ContainSingle(loss => loss.PageIndex != null)
+            .Which.Should().Match<PdfRepairLoss>(loss => loss.Kind == PdfRepairLossKind.Reference && loss.PageIndex == 1, "the second page lost part of its content");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_page_whose_content_stream_the_file_cut_short_is_reported_by_its_index(PdfRepairMode mode)
+    {
+        var whole = TwoPages("8 0 R").Stream(8, string.Empty, "BT /F1 12 Tf (A page cut short) Tj ET").BuildClassic(1, includeXRef: false);
+        var cut = Encoding.Latin1.GetString(whole).LastIndexOf("Tj ET", StringComparison.Ordinal);
+        var input = whole.AsSpan(0, cut).ToArray();
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Losses.Should().Contain(loss => loss.Kind == PdfRepairLossKind.StreamData && loss.PageIndex == 1, "the second page's content stream lost its end");
+        report.Losses.Should().NotContain(loss => loss.PageIndex == 0, "the first page lost nothing");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_content_stream_the_file_writes_first_and_cut_short_is_reported_on_its_page(PdfRepairMode mode)
+    {
+        // As pdfTeX writes a page: its content stream first, here with no endstream, its endobj after the data it declared.
+        var input = new TestPdfBuilder()
+            .WithObject(4, "<< /Length 5 >>\nstream\nBT ET\n")
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(0, "the file's first object is the page's content");
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_content_stream_an_array_names_on_a_page_an_object_stream_holds_is_reported_on_its_page(PdfRepairMode mode)
+    {
+        // The pages packed in an object stream, the second drawing an array of contents — one part a direct integer, which
+        // names nothing — whose last part does not decode.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents 4 0 R >>")
+            .Stream(4, string.Empty, "BT ET")
+            .WithObject(5, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Contents [4 0 R 7 8 0 R] >>")
+            .Stream(8, "/Filter /FlateDecode", "not deflated data")
+            .BuildWithXRefStream(1, compressedObjects: [2, 3, 5]);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_content_stream_two_pages_draw_is_reported_on_the_first()
+    {
+        var whole = TwoPages("8 0 R").Stream(8, string.Empty, "BT /F1 12 Tf (Drawn twice) Tj ET").BuildClassic(1, includeXRef: false);
+        var text = Encoding.Latin1.GetString(whole).Replace("/Contents 4 0 R", "/Contents 8 0 R", StringComparison.Ordinal);
+        var cut = text.LastIndexOf("Tj ET", StringComparison.Ordinal);
+        using var document = PdfDocument.Open(Encoding.Latin1.GetBytes(text[..cut]));
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(0);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modes))]
+    public void A_content_stream_whose_data_does_not_decode_is_reported_on_its_page(PdfRepairMode mode)
+    {
+        var input = TwoPages("8 0 R").Stream(8, "/Filter /FlateDecode", "not deflated data").BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+        var report = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), new MemoryStream(), cancellationToken: Token);
+
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.StreamData).Which.PageIndex.Should().Be(1);
     }
 
     private static PdfRepairReport RepairsExactly(byte[] input, PdfRepairRemedyKind kind, PdfRepairMode mode)

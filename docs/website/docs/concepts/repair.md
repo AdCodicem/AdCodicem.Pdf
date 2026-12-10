@@ -106,8 +106,11 @@ gathers the pages it held. And the damaged bytes stay where they were: a stream 
 the original's bytes, and a tool that reads them, as qpdf does, still warns about it.
 
 When the index has to be written again, the update's cross-reference section lists every object where the reader found
-it and names no previous section, because the file's own index is what the damage broke. The repaired file's history then
-holds one revision.
+it, because the file's own index is what the damage broke. In a file no signature covers a revision of, it names no
+previous section, and the repaired file's history holds one revision. In a signed file, it names as previous the newest
+revision a signature's byte range ends at, so that every signature still covers the revision it signed: the history then
+holds that revision and the ones before it, then the one appended. An index fault written in the bytes of that revision,
+or of an older one, is left alone, since the chain has to keep it: only a rebuild mends it.
 
 ### Rebuild
 
@@ -137,9 +140,10 @@ certification or a field lock forbids is refused with `PdfSignatureInvalidationE
 `AllowInvalidatingSignatures`, and the report then records the loss. A rebuild rewrites every revision, so it is refused
 on a signed document under the same option.
 
-The signed bytes being kept is what the library vouches for, and what `pdfsig` confirms. A validator that judges a
-signature by the revisions it finds is another matter where the repair had to write the index again: pyHanko then reports
-the signature as covering a block from the start of the file, not its revision
+The signed bytes being kept is what the library vouches for, and what `pdfsig` confirms; the library's own check reads
+each signature as covering its whole revision after a repair that wrote the index again. A validator that judges a
+signature by the revisions it finds is another matter: pyHanko still reports the signature as covering a block from the
+start of the file, not its revision
 ([#801](https://github.com/AdCodicem/AdCodicem.Pdf/issues/801)).
 
 ## The caller's document is left as it was

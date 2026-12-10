@@ -52,8 +52,11 @@ public sealed class PdfRepairReport
     /// A conservative repair that writes the index again — its plan holds a <see cref="PdfRepairRemedyKind.RebuildIndex"/>,
     /// <see cref="PdfRepairRemedyKind.RecomputeSize"/>, <see cref="PdfRepairRemedyKind.AdoptCatalog"/> or
     /// <see cref="PdfRepairRemedyKind.DeriveId"/> — appends a section
-    /// that lists every object and names no previous one, the file's own being what the damage broke: the repaired file's
-    /// history then holds that one revision, numbered 0. The bytes before it are kept, a signature's among them.
+    /// that lists every object and names as previous only the newest revision a signature's byte range reaches the end of,
+    /// the file's own chain being what the damage broke: the repaired file's history then holds that revision and the ones
+    /// before it, then the one appended; or, in a file no signature covers a revision of, the one appended alone, numbered
+    /// 0. The bytes before it are kept, every signature's among them, and each signature goes on covering the revision it
+    /// signed.
     /// </remarks>
     public int? Revision { get; }
 

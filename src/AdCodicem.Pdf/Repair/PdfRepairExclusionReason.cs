@@ -19,8 +19,8 @@ public enum PdfRepairExclusionReason
     Informational,
 
     /// <summary>
-    /// The remedy needs bytes of the file to move, which an incremental update cannot do: <see cref="PdfRepairMode.Rebuild"/>
-    /// applies it.
+    /// The remedy needs bytes of the file to move or to change, which an incremental update cannot do —
+    /// <see cref="PdfRepairRemedy.RequiresRebuild"/> says which —: <see cref="PdfRepairMode.Rebuild"/> applies it.
     /// </summary>
     NeedsRebuild,
 
