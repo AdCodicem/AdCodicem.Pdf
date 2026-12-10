@@ -152,7 +152,9 @@ public sealed record PdfReaderLimits
     /// It counts the links of the chain, the sections <c>startxref</c> and each <c>/Prev</c> name. In a hybrid file, the
     /// cross-reference stream a classic table's <c>/XRefStm</c> names is read beside that table and not counted: a chain of
     /// hybrid tables reads up to two sections a link, a table and its stream. Reaching it keeps the newest sections and
-    /// reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitXRefSectionCount"/>.
+    /// reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitXRefSectionCount"/>. Where the index was rebuilt, it bounds
+    /// too the cross-reference streams the rebuild's scan found that are read for the objects a later update deleted: the
+    /// newest are read, and reaching it reports the same code.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxXRefSectionCount
