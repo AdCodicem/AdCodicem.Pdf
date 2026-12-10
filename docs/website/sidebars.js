@@ -33,6 +33,7 @@ const sidebars = {
         'guides/tune-reader-memory',
         'guides/save-a-document',
         'guides/revisions',
+        'guides/repairing-a-document',
       ],
     },
     {
@@ -79,6 +80,7 @@ const sidebars = {
         'concepts/the-change-set',
         'concepts/pdf-versions',
         'concepts/revisions-and-signatures',
+        'concepts/repair',
       ],
     },
   ],

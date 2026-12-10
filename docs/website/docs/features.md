@@ -56,7 +56,7 @@ the next preview.
 | Object-shape rules generated from the PDF Association's Arlington model, version-aware | ✅ Available |
 | A validation report written as stable JSON under a published schema; the rules that decode content skippable, and their skipping recorded in the report | ✅ Available |
 | Revision history, what each signature covers and permits, changes made after signing classified, and a save that would break a signature refused, without cryptography | ✅ Available |
-| Repair, conservative (incremental) or full rebuild, with a report of what was changed and what was lost | 📅 Planned — M05 |
+| Repair, conservative (incremental) or full rebuild, with a report of what was changed and what was lost ([Repair](concepts/repair.md)) | 🚧 In progress — M05 |
 
 ### Writing
 

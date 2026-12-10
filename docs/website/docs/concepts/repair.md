@@ -1,0 +1,161 @@
+---
+title: Repair
+sidebar_position: 10
+description: Why a repair is a plan of remedies, each justified by a finding; what it leaves alone and why; the conservative and rebuild modes; how loss is reported; and what a repair keeps of a signed document.
+---
+
+# Repair
+
+A damaged PDF is common: a file cut short in transit, a cross-reference index whose offsets no longer match, a stream
+whose `/Length` lies, a page tree whose counts disagree with its pages. The reader already reads past most of that damage,
+and says so in `PdfDocument.Diagnostics` ([Diagnostics](diagnostics.md)). Repair is the step after: it writes a sound file,
+and says precisely what it changed to get there, and what was lost.
+
+The [how-to guide](../guides/repairing-a-document.md) shows the calls. This page explains what lies behind them. The
+decision itself is recorded in
+[ADR 62](/project/adr/a-repair-is-a-plan-of-remedies-each-justified-by-a-finding).
+
+## Why saving is not repairing
+
+Saving a damaged document already repairs most of it, silently. A full rewrite writes the objects the reader recovered,
+where the reader recovered them, and a fresh index: the result validates cleanly. But nothing tells the caller what the
+library changed, what it dropped because nothing referred to it, what content was already gone before it started, or
+whether a signature still holds.
+
+Repair is where a library quietly destroys data. So repair does not change anything it cannot justify, and it reports
+every change and every loss.
+
+## A plan, then its application
+
+A repair has two steps, behind one service,
+[`IPdfRepairer`](../reference/api/AdCodicem.Pdf.Repair.IPdfRepairer.md):
+
+- **`Analyze`** validates the document under the structural profile ([Validation](validation.md)) and gives a
+  [`PdfRepairPlan`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairPlan.md). It writes nothing.
+- **`Apply`** writes the repaired file and returns a
+  [`PdfRepairReport`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairReport.md).
+
+Between the two, the plan can be read, shown to someone, or narrowed. A repair is a decision, and the caller takes it on
+a plan they can read first.
+
+### Every remedy is justified by a finding
+
+The plan gives each finding of the structural profile one of two answers: a
+[`PdfRepairRemedy`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairRemedy.md), or the reason the finding is left alone.
+A remedy names its finding, its [kind](../reference/api/AdCodicem.Pdf.Repair.PdfRepairRemedyKind.md), the object it
+changes, what it will change, what it loses, and the revision that holds what it changes.
+
+The rule runs the other way too: a change no finding justifies is not made. The plan is the whole of what `Apply` may
+change. A damage the validator does not report cannot be repaired until a rule reports it, which is why each remedy
+added later comes with its rule ([Validation rules](../reference/validation-rules.md)).
+
+### What a repair leaves alone, and why
+
+A finding without a remedy is listed with its
+[reason](../reference/api/AdCodicem.Pdf.Repair.PdfRepairExclusionReason.md). The reasons draw the edge of what structural
+repair is:
+
+- **Out of scope.** A font that is not embedded, missing metadata, a broken destination, a conformance claim. Bringing a
+  sound document up to a standard is not repair, and reading content is a later milestone's work.
+- **Would invent content.** A page with no `/MediaBox`, a required entry that is absent. Putting it right would mean
+  writing a value the file never held. A repair that invents content is a corruption.
+- **Not restorable.** What the finding reports is gone from the file, and no structural change brings it back. It is
+  reported as lost instead.
+- **Informational.** The finding reports no fault. A page that nothing in a sound page tree reaches is the usual case:
+  an incremental update often takes a page out and leaves its object behind. It is attached again only where the page
+  tree is derived again anyway.
+- **Needs a rebuild.** The remedy needs bytes to move, which a conservative repair cannot do (see below).
+- **Removed by the caller.** The caller took the remedy out of the plan.
+
+### Narrowing a plan
+
+A plan is immutable. [`Without`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairPlan.md) gives a new plan without one
+remedy, whose finding the report then lists as left alone at the caller's request. Nothing adds a remedy or changes one:
+a caller who wants another change makes it through the [change set](the-change-set.md), outside repair.
+
+Some remedies are one act, and go together. Writing the index again also writes its trailer, so the remedies that
+rebuild the index, recompute `/Size`, adopt the catalog and derive `/ID` are taken out together. Deriving the page tree
+again rewrites every node, so taking one of its remedies out takes out the others, and the pages it would have attached.
+`Without` says which go with which.
+
+A plan applies to the document it was made from, as it stood then. A change made to the document afterwards makes the
+plan stale, and `Apply` refuses it.
+
+## Two modes
+
+[`PdfRepairOptions.Mode`](../reference/api/AdCodicem.Pdf.Repair.PdfRepairMode.md) chooses how the repaired file is
+written.
+
+### Conservative, the default
+
+A conservative repair copies the file's bytes unchanged, then appends its remedies as one incremental update
+([Writing](writing.md)). Whatever depends on the original bytes survives: a signature, a reference to a byte range kept
+somewhere else.
+
+Two guarantees follow from it:
+
+- **A sound document comes out unchanged.** When the plan holds no remedy, the output is the input, byte for byte, and
+  the report is empty.
+- **A repaired document needs no repair again.** Analyzed again, it gives a plan with no remedy, except those only a
+  rebuild applies.
+
+The price is what an update cannot do. A remedy that needs bytes to move — junk before the header, a header that does not
+start the file — cannot land in an update: the report leaves its finding alone and says that a rebuild would apply it.
+The same holds where the page tree's root is lost with the damage: only a rebuild, which writes each object afresh,
+gathers the pages it held. And the damaged bytes stay where they were: a stream the file was cut inside is still cut in
+the original's bytes, and a tool that reads them, as qpdf does, still warns about it.
+
+When the index has to be written again, the update's cross-reference section lists every object where the reader found
+it and names no previous section, because the file's own index is what the damage broke. The repaired file's history then
+holds one revision.
+
+### Rebuild
+
+A rebuild is a full rewrite that normalizes the file: objects renumbered, duplicate definitions dropped, the index
+written afresh, the objects nothing refers to left out. The output is smaller and cleaner, and every remedy the plan holds
+is applied; but every byte offset changes.
+
+## Loss is never implicit
+
+The report lists the remedies applied, the findings left alone with their reasons, the save's own diagnostics, and
+[what was lost](../reference/api/AdCodicem.Pdf.Repair.PdfRepairLoss.md): a stream's data cut short, an object read only
+up to its damage, references set to `null` because they named an object the file lacks, a duplicate definition dropped,
+unreferenced objects and leading bytes a rebuild left out. A loss that touches one page names it.
+
+A page whose content could not be recovered is reported as such, never quietly written blank. A repair cannot bring back
+what the damage took; it can say exactly what that was.
+
+## Signed documents
+
+A signature signs a range of bytes. A conservative repair keeps those bytes and appends after them, so a signature that
+was valid before is still valid after, over the same ranges.
+
+Every remedy names the revision that holds what it changes, so a caller sees a remedy that touches what a signature
+covers. Before writing, a conservative repair asks the write guard about the changes its remedies make, as the save would
+write them ([ADR 60](/project/adr/a-signed-documents-full-rewrite-is-refused-unless-the-caller-insists)): a remedy a
+certification or a field lock forbids is refused with `PdfSignatureInvalidationException`, unless the caller sets
+`AllowInvalidatingSignatures`, and the report then records the loss. A rebuild rewrites every revision, so it is refused
+on a signed document under the same option.
+
+The signed bytes being kept is what the library vouches for, and what `pdfsig` confirms. A repair that writes the index
+again leaves one revision in the history, as said above. A validator that judges a signature by the revisions the chain
+lists, as pyHanko does, then no longer finds the signed revision followed by the repair's, and reports the signature as
+covering a block from the start of the file rather than its revision
+([#801](https://github.com/AdCodicem/AdCodicem.Pdf/issues/801)).
+
+## The caller's document is left as it was
+
+`Apply` makes its edits in the document's change set for the time of the save, and takes them back after it, whether the
+save succeeds, fails or is canceled. The plan can be applied again.
+
+`Analyze` and `Apply` follow the library's convention for long operations
+([Cancellation and progress](cancellation-and-progress.md)): a token checked as they go, and progress reported under the
+stages they run, with a stage of its own, `Repairing`, for the remedies `Apply` prepares.
+
+## How it is checked
+
+The damaged documents of the corpus are kept beside the undamaged originals they were derived from, so that a repair is
+compared with an original rather than judged by eye. Each is repaired in both modes — a signed one conservatively only —
+and put to tools the library did not write, each in a container: qpdf checks the repaired file and counts its pages;
+poppler counts its pages and extracts its text, compared with the original's; pyHanko and `pdfsig` read each signature
+after a conservative repair.
