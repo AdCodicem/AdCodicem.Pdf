@@ -224,7 +224,9 @@ internal sealed partial class PdfFileReader
     /// The file is read forward once, in windows of <see cref="ScanChunkSize"/> that overlap by the name's length, so that
     /// a name across two windows, and the byte after one that ends a window, are read whole; the search stops at the first
     /// name found, and where a window the source gave shorter than asked ends the data. It holds one window at a time, lent
-    /// by a source in memory or read into a pooled buffer, and nothing once it returns.
+    /// by a source in memory or read into a pooled buffer, and nothing once it returns. The whole file is read because no
+    /// bounded look can prove that a file holds no cross-reference stream — a cut hybrid shows one only in its body —, and a
+    /// guess that missed one would leave a valid file misread (invariant 12; #798).
     /// </remarks>
     private bool SpellsCrossReferenceType()
     {
