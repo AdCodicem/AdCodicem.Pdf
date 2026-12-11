@@ -41,11 +41,14 @@ public sealed class PdfRepairReport
 
     /// <summary>Gets what was lost: what the damage had already taken, and what the remedies gave up.</summary>
     /// <remarks>
-    /// The references written null are counted, not listed one by one: each <see cref="PdfRepairRemedyKind.NullReference"/>
-    /// remedy is in <see cref="Applied"/> with the finding that names its reference, and a page one of them touches is named
-    /// by a loss of its own; then one loss of <see cref="PdfRepairLossKind.Reference"/> counts the references the remedies
-    /// wrote null, those to nothing an object written again held beside the one a finding names included, and, in a rebuild,
-    /// another, the save's, counts those the full rewrite left out, naming the first.
+    /// The references to nothing taken out are counted, not listed one by one: each
+    /// <see cref="PdfRepairRemedyKind.NullReference"/> remedy is in <see cref="Applied"/> with the finding that names its
+    /// reference, and a page one of them touches is named by a loss of its own, as is a page a new root gathers, the file
+    /// having lost its page tree's, that draws with a reference to nothing; then one loss of
+    /// <see cref="PdfRepairLossKind.Reference"/> counts the references the remedies wrote null or left out — of a dictionary,
+    /// or of the array of content streams a page holds —, those to nothing an object written again held beside the one a
+    /// finding names included, and, in a rebuild, another, the save's, counts those the full rewrite left out, naming the
+    /// first.
     /// </remarks>
     public IReadOnlyList<PdfRepairLoss> Losses { get; }
 

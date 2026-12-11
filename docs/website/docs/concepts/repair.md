@@ -151,9 +151,12 @@ is applied; but every byte offset changes.
 The report lists the remedies applied, the findings left alone with their reasons, the save's own diagnostics, and
 [what was lost](../reference/api/AdCodicem.Pdf.Repair.PdfRepairLoss.md): a stream's data cut short, an object read only
 up to its damage, an object the index lists that could not be read at all, dropped so that what referred to it reads
-`null`, references set to `null` because they named an object the file lacks, a duplicate definition dropped, the kids
-of a page tree that named no page or a page listed already, unreferenced objects and leading bytes a rebuild left out. A
-loss that touches one page names it: a kid the page tree loses is named by the page it held in the damaged tree.
+`null`, references set to `null` because they named an object the file lacks — or left out, from a dictionary and from
+the array of content streams a page's dictionary holds, which lists streams only, in either mode —, a duplicate definition dropped, the pages readers
+counted that the page tree dropped — kids that named no page, or a page listed already, a loss of their own kind, `Page` —,
+unreferenced objects and leading bytes a rebuild left out. A loss that
+touches one page names it: a kid the page tree loses is named by the page it held in the damaged tree, and a page that
+drew with a reference to nothing by its index in the tree written, a tree derived again included.
 
 A page whose content could not be recovered is reported as such, never quietly written blank. A repair cannot bring back
 what the damage took; it can say exactly what that was.

@@ -406,12 +406,9 @@ THIRD_PARTY_DAMAGES = (
     ("documents/report/libreoffice-report-fr.pdf", "shifted-offsets", "MIT (derived from our own document)", {}),
     # The cut falls inside the /Info dictionary's /Author string, past the last stream: what ends there is a string,
     # and the dictionary around it, never closed.
-    # The tail took the page's content stream: a rebuild writes the page blank, and the loss it reports names no page.
+    # The tail took the page's content stream: a rebuild writes the page blank, and the loss it reports names the page.
     ("documents/form/reportlab-subscription-form.pdf", "truncated-tail", "MIT (derived from our own document)",
-     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"],
-      "unsupported": "#841: a rebuild writes the page with no content, the tail having taken its content stream, and the "
-                     "loss it reports names no page",
-      "unsupportedTests": ["Repaired_text_is_the_originals"]}),
+     {"requiredDiagnostics": ["xref.rebuilt", "syntax.truncated-object"]}),
     ("documents/report/qpdf-objstm-report.pdf", "no-xref", "MIT (derived from our own document)", {}),
     ("vendor/us-federal/indesign-irs-pub1-russian.pdf", "junk-prefix",
      "Public domain (derived from a US federal government work, 17 U.S.C. 105)", {}),

@@ -192,7 +192,8 @@ foreach (var loss in report.Losses)
 ```
 
 A loss is what the damage had already taken, or what a remedy gave up: a stream cut short, an object read only up to its
-damage, references set to `null`. A page whose content could not be recovered is reported here, not written blank in
+damage, references set to `null`, pages readers counted that the page tree derived again dropped
+(`PdfRepairLossKind.Page`). A page whose content could not be recovered is reported here, not written blank in
 silence. `report.Diagnostics` holds what the save that wrote the file reported, and `report.Revision` the revision a
 conservative repair appended, which every remedy landed in.
 
