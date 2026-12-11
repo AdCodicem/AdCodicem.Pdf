@@ -313,6 +313,36 @@ public sealed class PageReattachmentTests
         }
     }
 
+    [Theory]
+    [InlineData(PdfRepairMode.Conservative)]
+    [InlineData(PdfRepairMode.Rebuild)]
+    public void A_node_up_a_page_s_chain_takes_only_what_the_node_its_parent_names_gives_by_number_and_generation(PdfRepairMode mode)
+    {
+        // Page 6, first in the file, names node 4, which rotates; node 8 names node 4 under generation 3, which the file does
+        // not define, and gives page 7 under it nothing.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 7 /MediaBox [0 0 200 200] >>")
+            .WithObject(3, "<< /Type /Page /Parent 2 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
+            .WithObject(6, "<< /Type /Page /Parent 4 0 R /Resources << >> >>")
+            .WithObject(8, "<< /Type /Pages /Parent 4 3 R /Kids [] /Count 0 >>")
+            .WithObject(7, "<< /Type /Page /Parent 8 0 R /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+        var output = new MemoryStream();
+
+        _ = repairer.Apply(repairer.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        using var saved = PdfDocument.Open(output.ToArray());
+        var walk = PageTreeWalk.Run(saved);
+        walk.PageCount.Should().Be(3);
+        Enumerable.Range(1, 2)
+            .Select(index => saved.GetObject(walk.PageIndexes.Single(entry => entry.Value == index).Key).AsDictionary()!.GetInteger(PdfName.Rotate))
+            .Should().Equal([90, null], "only the node as the file defines it gives a rotation, at any height of the chain");
+    }
+
     [Fact]
     public void A_catalog_typed_as_a_page_that_a_lost_root_gathers_is_repaired_once_for_all()
     {
@@ -337,6 +367,33 @@ public sealed class PageReattachmentTests
         again.Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree, "the catalog gathered as a page names the new root as its parent");
         var catalog = saved.Catalog!;
         catalog.GetRaw(PdfName.Parent).Should().BeOfType<PdfReference>().Which.Id.Should().Be(((PdfReference)catalog.GetRaw(PdfName.Pages)!).Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_catalog_typed_as_a_page_that_holds_the_first_utf8_text_string_gathered_names_it_as_an_edit(bool another)
+    {
+        // The catalog, typed /Page, holds a UTF-8 text string, and is gathered first; where asked, page 5 holds one too. The
+        // catalog is mended, an edit, and the version written names it whether or not a page gathered holds one after it.
+        var input = new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Page /Pages 50 0 R /Parent 4 0 R /Title <EFBBBF41> >>")
+            .WithObject(3, "<< /Type /Page /Parent 50 0 R /Resources << >> >>")
+            .WithObject(4, "<< /Type /Pages /Kids [] /Count 0 /Rotate 90 >>")
+            .WithObject(5, another ? "<< /Type /Page /Parent 4 0 R /Resources << >> /Title <EFBBBF42> >>" : "<< /Type /Page /Parent 4 0 R /Resources << >> >>")
+            .BuildClassic(1, trailerEntries: Id);
+        using var document = PdfDocument.Open(input);
+        var repairer = new PdfRepairer(new PdfRepairOptions { Mode = PdfRepairMode.Rebuild });
+        var plan = repairer.Analyze(document, cancellationToken: Token);
+        var output = new MemoryStream();
+
+        var report = repairer.Apply(plan, output, cancellationToken: Token);
+
+        plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
+        report.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCodes.WriteVersionRaised)
+            .Which.Message.Should().Contain("the UTF-8 text string in object 1 0,");
+        using var saved = PdfDocument.Open(output.ToArray());
+        repairer.Analyze(saved, cancellationToken: Token).Remedies.Should().NotContain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree);
     }
 
     /// <summary>

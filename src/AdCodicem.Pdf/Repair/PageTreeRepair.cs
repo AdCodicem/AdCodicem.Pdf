@@ -560,6 +560,9 @@ internal static class PageTreeRepair
         {
             _attached.Add(id);
 
+            // The repair's own edits hold no page nothing reaches when it is attached — the walk edits what it visits, a lost
+            // root's catalog is mended after its pages are gathered —: the second test is defensive, so that a page a step
+            // before this one came to edit is attached as that edit, as Under attaches one edited after.
             if (document.Changes?.TryGet(id.Number, out _) == true || edits.Holds(id.Number))
             {
                 return AttachEdit(id, page, edits, ref monitor);
