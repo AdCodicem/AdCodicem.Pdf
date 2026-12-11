@@ -439,6 +439,95 @@ public sealed class RevisionHistoryTests
         history.Revisions[^1].End.Should().Be(file.Bytes.Length);
     }
 
+    [Theory]
+    [InlineData("TTTT", 3, 0)]
+    [InlineData("TSTT", 2, 1)]
+    [InlineData("STTT", 2, 1)]
+    [InlineData("STT", 2, 0)]
+    [InlineData("TSS", 2, 0)]
+    public void A_rebuilt_history_cut_by_the_section_count_guard_reports_it_at_the_newest_section_left_out(string layout, int bound, int leftOut)
+    {
+        // T a table and S a cross-reference stream, each its own save, after which startxref names nothing: the history is
+        // reconstructed from what the rebuild's scan found, and the guard reports where the newest it leaves out starts —
+        // a table's trailer keyword, or a stream's header —, whichever kind remains older than it (#835).
+        var (bytes, starts) = Saves(layout);
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = bound } };
+        using var document = PdfDocument.Open(bytes, options);
+        var before = document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
+        var limits = document.Diagnostics.LimitsReached;
+
+        var history = document.GetRevisions();
+        document.GetRevisions();
+
+        history.Revisions.Should().HaveCount(bound);
+        history.IsReliable.Should().BeFalse();
+        var reported = document.Diagnostics.Where(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Skip(before).ToList();
+        reported.Should().ContainSingle("the history is read once, and kept");
+        reported[0].Position.Should().Be(starts[leftOut]);
+        reported[0].Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+        reported[0].Message.Should().Contain("PdfReaderLimits.MaxXRefSectionCount");
+        document.Diagnostics.LimitsReached.Should().Be(limits + 1, "the history's report is a guard's, counted as one");
+    }
+
+    [Theory]
+    [InlineData("TTT")]
+    [InlineData("TST")]
+    public void A_rebuilt_history_the_section_count_guard_holds_whole_reports_nothing(string layout)
+    {
+        var (bytes, _) = Saves(layout);
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = layout.Length } };
+        using var document = PdfDocument.Open(bytes, options);
+        var before = document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount);
+
+        document.GetRevisions().Revisions.Should().HaveCount(layout.Length);
+
+        document.Diagnostics.Count(d => d.Code == PdfDiagnosticCodes.LimitXRefSectionCount).Should().Be(before);
+    }
+
+    [Fact]
+    public void A_rebuilt_history_cut_by_the_section_count_guard_throws_when_the_document_asks_and_keeps_nothing()
+    {
+        var (bytes, starts) = Saves("TTTT");
+        var options = new PdfReaderOptions { Limits = new PdfReaderLimits { MaxXRefSectionCount = 3 }, ThrowOnLimit = true };
+        using var document = PdfDocument.Open(bytes, options);
+        var reports = document.Diagnostics.Count;
+
+        var read = () => document.GetRevisions();
+
+        var thrown = read.Should().Throw<PdfLimitExceededException>().Which;
+        thrown.Code.Should().Be(PdfDiagnosticCodes.LimitXRefSectionCount);
+        thrown.Position.Should().Be(starts[0]);
+        read.Should().Throw<PdfLimitExceededException>("nothing was kept, and the next call reads the history again");
+        document.Diagnostics.Count.Should().Be(reports, "a call that throws reports nothing");
+    }
+
+    /// <summary>
+    /// Writes one save for each letter of <paramref name="layout"/> — <c>T</c> a classic table, <c>S</c> a cross-reference
+    /// stream —, each followed by a <c>startxref</c> that names nothing, and gives where each starts as the rebuilt history
+    /// records it: a table's trailer keyword, a stream's header.
+    /// </summary>
+    private static (byte[] Bytes, long[] Starts) Saves(string layout)
+    {
+        var file = new RevisionFile();
+        var starts = new long[layout.Length];
+        const string Tail = "startxref\n999999\n%%EOF\n";
+
+        for (var save = 0; save < layout.Length; save++)
+        {
+            if (layout[save] == 'S')
+            {
+                starts[save] = file.Stream(4 + save, "/Root 1 0 R", tail: Tail);
+            }
+            else
+            {
+                var at = file.Table("/Size 4 /Root 1 0 R", rows: [], tail: Tail);
+                starts[save] = Encoding.Latin1.GetString(file.Bytes).IndexOf("trailer", (int)at, StringComparison.Ordinal);
+            }
+        }
+
+        return (file.Bytes, starts);
+    }
+
     [Fact]
     public void A_rebuilt_history_builds_only_the_newest_sections_whatever_the_scan_met()
     {

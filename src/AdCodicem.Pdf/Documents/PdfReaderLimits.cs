@@ -155,7 +155,9 @@ public sealed record PdfReaderLimits
     /// reports <see cref="Diagnostics.PdfDiagnosticCodes.LimitXRefSectionCount"/>. Where the index was rebuilt, it bounds
     /// too the cross-reference streams the rebuild's scan found that are read for the objects a later update deleted: the
     /// newest are read, and reaching it reports the same code — but in a hybrid file, whose scanned streams free nothing, and
-    /// where an earlier scanned stream does not read whole, which ends the reading before the bound does.
+    /// where an earlier scanned stream does not read whole, which ends the reading before the bound does. It bounds as well the
+    /// revisions of such an index's history, reconstructed from the trailers and streams the scan found: the newest are kept,
+    /// and reaching it reports the same code at the newest left out (<see cref="PdfDocument.GetRevisions"/>).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxXRefSectionCount

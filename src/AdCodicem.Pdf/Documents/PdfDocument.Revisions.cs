@@ -81,7 +81,9 @@ public sealed partial class PdfDocument
     /// (<see cref="PdfDiagnosticCodes.RevisionEndNotFound"/>), and so are bytes past the newest revision's end
     /// (<see cref="PdfDiagnosticCodes.RevisionTrailingBytes"/>), in <see cref="Diagnostics"/>, once, by the call that
     /// completes. Where the index was rebuilt as the document opened, the chain not followed, the history is reconstructed from the trailers the
-    /// rebuild's scan found, and is not reliable (<see cref="PdfRevisionHistory.IsReliable"/>).
+    /// rebuild's scan found, and is not reliable (<see cref="PdfRevisionHistory.IsReliable"/>): it holds the newest
+    /// <see cref="PdfReaderLimits.MaxXRefSectionCount"/> of them, and where the scan found more, reports
+    /// <see cref="PdfDiagnosticCodes.LimitXRefSectionCount"/> at the newest it leaves out, once, by the call that completes.
     /// </para>
     /// <para>
     /// A canceled call keeps and reports nothing, and the next reads the history again. The edits recorded on the document
@@ -95,6 +97,11 @@ public sealed partial class PdfDocument
     /// stream, the caller's source. A history a call has kept is given whenever it is asked for.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// The history is reconstructed from a rebuilt index's trailers, the scan found more than
+    /// <see cref="PdfReaderLimits.MaxXRefSectionCount"/>, and the document was opened with
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/>: nothing is kept, and the next call throws again.
+    /// </exception>
     public PdfRevisionHistory GetRevisions(IProgress<PdfProgress>? progress = null, CancellationToken cancellationToken = default) =>
         GetRevisionsUnder(new OperationMonitor(progress, cancellationToken));
 
@@ -141,7 +148,15 @@ public sealed partial class PdfDocument
 
         foreach (var report in reports)
         {
-            Diagnostics.Record(report.Severity, report.Code, report.Message, report.Position);
+            // A guard's report is counted as one, as every guard's is.
+            if (report.Code.StartsWith("limit.", StringComparison.Ordinal))
+            {
+                Diagnostics.ReachLimit(report.Code, report.Message, report.Position);
+            }
+            else
+            {
+                Diagnostics.Record(report.Severity, report.Code, report.Message, report.Position);
+            }
         }
 
         return _revisions = revisions;
