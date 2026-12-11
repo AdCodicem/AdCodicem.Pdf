@@ -28,6 +28,13 @@ public sealed partial class CorpusRepairTests
         /// </summary>
         private const long Ceiling = 512 * 1024;
 
+        /// <summary>
+        /// The most the retained heap may stand above what it was before a repair that writes every page of the journal again,
+        /// its tree derived again (R-11): one copy of each page held in the change set until the save ends. 1.18 to 1.29 MB at
+        /// most on 2026-12-11, some 1.2 KB a page, the save's own included, alike under coverage instrumentation.
+        /// </summary>
+        private const long TreeCeiling = 3 * 1024 * 1024;
+
         /// <summary>The repairs the throughput guards are held to the fastest of.</summary>
         private const int Repairs = 5;
 
@@ -44,6 +51,12 @@ public sealed partial class CorpusRepairTests
         /// M03's guard on the rewrite.
         /// </summary>
         private static readonly TimeSpan ApplyThroughput = TimeSpan.FromMilliseconds(3 * 20);
+
+        /// <summary>
+        /// The coarse guard on an application that derives the journal's tree again: three times the processor time the fastest
+        /// of five took on 2026-12-11, 20 ms rounded up from 9.5 to 14 ms, and 12 to 17 ms under coverage instrumentation.
+        /// </summary>
+        private static readonly TimeSpan TreeApplyThroughput = TimeSpan.FromMilliseconds(3 * 20);
 
         /// <summary>The journal as ReportLab wrote it, and with its <c>startxref</c> naming its first byte; each repaired in each mode.</summary>
         public static TheoryData<bool, PdfRepairMode> Cases => new()
@@ -100,6 +113,57 @@ public sealed partial class CorpusRepairTests
 
             fastestAnalysis.Should().BeLessThan(AnalysisThroughput, "the analysis of the journal stays within its throughput guard");
             fastestApply.Should().BeLessThan(ApplyThroughput, $"the application ({mode}) to the journal stays within its throughput guard");
+        }
+
+        /// <summary>
+        /// The journal with every page out of its tree — the root's <c>/Kids</c> blanked, its <c>/Count</c> left at 1,000 —,
+        /// each mode attaching them again; and with its catalog's <c>/Pages</c> naming an object the file lacks, a rebuild
+        /// gathering them under a new root. Either way the repair writes every page again, its <c>/Parent</c> changed.
+        /// </summary>
+        public static TheoryData<string, PdfRepairMode> TreeCases => new()
+        {
+            { "orphaned", PdfRepairMode.Conservative },
+            { "orphaned", PdfRepairMode.Rebuild },
+            { "lost-root", PdfRepairMode.Rebuild },
+        };
+
+        [Theory]
+        [MemberData(nameof(TreeCases))]
+        public void A_page_tree_rebuild_of_the_journal_holds_its_memory_budget(string damage, PdfRepairMode mode)
+        {
+            var token = TestContext.Current.CancellationToken;
+            var bytes = Corpus.Read(CorpusReadingTests.LargestDocument);
+            using var document = PdfDocument.Open(damage == "orphaned" ? Damage.KidsBlanked(bytes, 1006) : Damage.PagesNamingNothing(bytes));
+            var repairer = new PdfRepairer(new PdfRepairOptions { Mode = mode });
+
+            var total = repairer.Apply(repairer.Analyze(document, cancellationToken: token), Stream.Null, cancellationToken: token).BytesWritten;
+            var plan = repairer.Analyze(document, cancellationToken: token);
+            var before = CheckpointStream.Retained();
+            var output = new CheckpointStream(total);
+
+            var report = repairer.Apply(plan, output, cancellationToken: token);
+
+            plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.RederivePageTree, $"the journal's tree ({damage}) is derived again");
+            report.Applied.Should().HaveCount(plan.Remedies.Count);
+            output.Checkpoints.Should().HaveCount(3, "the output passed 10, 50 and 100 % of its length");
+
+            foreach (var checkpoint in output.Checkpoints)
+            {
+                (checkpoint - before).Should().BeLessThan(TreeCeiling, $"the tree rebuild ({damage}, {mode}) holds no more than its ceiling over the {before:N0} B retained before it");
+            }
+
+            var fastest = TimeSpan.MaxValue;
+
+            for (var i = 0; i < Repairs; i++)
+            {
+                var again = repairer.Analyze(document, cancellationToken: token);
+                var started = ThreadCpuTime.Used;
+                _ = repairer.Apply(again, Stream.Null, cancellationToken: token);
+                var applied = ThreadCpuTime.Used - started;
+                fastest = applied < fastest ? applied : fastest;
+            }
+
+            fastest.Should().BeLessThan(TreeApplyThroughput, $"the tree rebuild ({damage}, {mode}) stays within its throughput guard");
         }
     }
 }

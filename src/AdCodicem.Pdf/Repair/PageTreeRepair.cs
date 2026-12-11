@@ -8,12 +8,13 @@ namespace AdCodicem.Pdf.Repair;
 /// <summary>
 /// The page tree's remedies (ADR 62): the tree derived again from the pages it reaches — each node's <c>/Kids</c> holding
 /// only the nodes and pages it can, once each, its <c>/Count</c> their pages, each kid's <c>/Parent</c> the node that lists
-/// it —, and the pages nothing reaches attached at the root's end, in the order of the file.
+/// it, the root's none —, and the pages nothing reaches attached at the root's end, in the order of the file.
 /// </summary>
 /// <remarks>
 /// The tree keeps its shape: a node is changed only where it is wrong, so that a repair rewrites no more of it than the
 /// damage asks. A page attached again keeps the attributes it inherited through its own <c>/Parent</c> chain — resources,
-/// media box, crop box, rotation —, written into it, since the root it moves under may give others. The walk keeps a set of
+/// media box, crop box, rotation —, written into it, since the root it moves under may give others; a root that names a
+/// parent loses it, and is given what that parent's chain gave its pages in the same way. The walk keeps a set of
 /// the objects it met: each is visited once, a cycle or a node listed twice cut where it closes, and its stack holds at most
 /// one frame a node of the tree. Each loop over the objects — the index put in file order, the pages gathered, the nodes
 /// walked, the orphans looked for — checks the repair's token once an object (ADR 61): what it recorded is in the edits,
@@ -86,6 +87,15 @@ internal static class PageTreeRepair
 
         var visited = new HashSet<int>(SeededComparer.Instance) { rootReference.Id.Number };
         var pages = Walk(document, rootReference, root, visited, edits, losses, ref monitor);
+
+        if (root.GetRaw(PdfName.Parent) is not null)
+        {
+            // The root names a parent, which only the nodes below it may (ISO 32000-1, 7.7.3.2): the parent goes, and with it
+            // what its chain gave the root's pages through inheritance, which the root is given instead (#823).
+            var mended = edits.Writable(rootReference.Id, root);
+            new Inheritance(document).Give(root, mended, ref monitor);
+            _ = mended.Remove(PdfName.Parent);
+        }
 
         if (orphans is not null || everyOrphan)
         {
