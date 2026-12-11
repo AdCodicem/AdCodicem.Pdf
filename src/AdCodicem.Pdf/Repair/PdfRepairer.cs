@@ -495,8 +495,9 @@ public sealed class PdfRepairer : IPdfRepairer
             }
 
             // What the signed revision holds stays as it is: its rows where its view could be read, else its bytes.
+            var stranded = new List<PdfObjectId>();
             unproduced = Contains(applied, PdfRepairRemedyKind.RebuildIndex)
-                ? Unproduced(document, applied, new SignedPart(chain?.Reader.Index, chain is null ? SignedEnd(history, plan.SignedRevision) : 0), ref monitor)
+                ? Unproduced(document, applied, new SignedPart(chain?.Reader.Index, chain is null ? SignedEnd(history, plan.SignedRevision) : 0), stranded, ref monitor)
                 : [];
 
             if (conservative)
@@ -506,6 +507,14 @@ public sealed class PdfRepairer : IPdfRepairer
                 foreach (var (id, _, _) in unproduced)
                 {
                     document.SetObject(id, PdfNull.Instance);
+                }
+
+                // What the reader produced of an object stream it could read only in part is written again as an object of its
+                // own: a row naming the broken stream would send every other reader into data the reader itself read only in
+                // part, which one decodes otherwise — qpdf's header of garbage numbers (#856).
+                foreach (var id in stranded)
+                {
+                    document.RecordAsRead(id);
                 }
 
                 Carry(document, applied, leftAlone, rewriteIndex);
@@ -578,10 +587,11 @@ public sealed class PdfRepairer : IPdfRepairer
     /// The objects the index holds in use that the reader could not produce, each with where the index places it: those the
     /// applied index remedies' findings name, and the members of the object streams they name, read to be told; and every
     /// other the reader already found it could not produce, whose finding may lie past the validation's cap. One a guard left
-    /// unknown is not among them, nor one a remedy writes.
+    /// unknown is not among them, nor one a remedy writes. The members of those object streams the reader did produce go to
+    /// <paramref name="stranded"/>, but for those a signed revision gives.
     /// </summary>
     private static List<(PdfObjectId Id, long? Position, int Stream)> Unproduced(
-        PdfDocument document, List<PdfRepairRemedy> applied, SignedPart signed, ref OperationMonitor monitor)
+        PdfDocument document, List<PdfRepairRemedy> applied, SignedPart signed, List<PdfObjectId> stranded, ref OperationMonitor monitor)
     {
         var named = new HashSet<int>(SeededComparer.Instance);
         var streams = new HashSet<int>(SeededComparer.Instance);
@@ -596,12 +606,12 @@ public sealed class PdfRepairer : IPdfRepairer
 
         var found = new List<(PdfObjectId Id, long? Position, int Stream)>();
         var index = document.Reader.Index;
-        Look(document, index, null, named, streams, signed, found, ref monitor);
+        Look(document, index, null, named, streams, signed, found, stranded, ref monitor);
 
         // The rows of the file's own chain that the index the reader reads with lost.
         if (document.Reader.ChainIndex is { } chain && !ReferenceEquals(chain, index))
         {
-            Look(document, chain, index, named, streams, signed, found, ref monitor);
+            Look(document, chain, index, named, streams, signed, found, stranded, ref monitor);
         }
 
         return found;
@@ -612,11 +622,12 @@ public sealed class PdfRepairer : IPdfRepairer
     /// not, that the reader could not produce — but those whose row is the one a revision a signature covers gives them,
     /// which an update that nulled them would change under the signature: their findings are left to a rebuild. Where the
     /// signed revision's view could not be read, its bytes stand for its rows: an object the file holds before its end is
-    /// left as it is.
+    /// left as it is. A member of one of <paramref name="streams"/> the reader produced goes to <paramref name="stranded"/>
+    /// instead, under the same exception.
     /// </summary>
     private static void Look(
         PdfDocument document, PdfXRefTable index, PdfXRefTable? skipped, HashSet<int> named, HashSet<int> streams, SignedPart signed,
-        List<(PdfObjectId Id, long? Position, int Stream)> found, ref OperationMonitor monitor)
+        List<(PdfObjectId Id, long? Position, int Stream)> found, List<PdfObjectId> stranded, ref OperationMonitor monitor)
     {
         foreach (var number in index.CopyNumbers())
         {
@@ -632,12 +643,16 @@ public sealed class PdfRepairer : IPdfRepairer
             var regular = entry.Kind == XRefEntryKind.Regular;
             var id = new PdfObjectId(number, regular ? entry.Generation : 0);
 
-            if (named.Contains(number) || (!regular && streams.Contains(entry.ObjectStreamNumber)))
+            var broken = !regular && streams.Contains(entry.ObjectStreamNumber);
+
+            if (named.Contains(number) || broken)
             {
                 _ = document.GetObject(id);
             }
 
-            if (document.Reader.GetPresence(number) != ObjectPresence.Unproduced)
+            var presence = document.Reader.GetPresence(number);
+
+            if (presence != ObjectPresence.Unproduced && !(broken && presence == ObjectPresence.Defined))
             {
                 continue;
             }
@@ -652,6 +667,12 @@ public sealed class PdfRepairer : IPdfRepairer
                 ? kept.TryGet(number, out var row) && row with { FoundByReader = entry.FoundByReader } == entry
                 : position < signed.End)
             {
+                continue;
+            }
+
+            if (presence == ObjectPresence.Defined)
+            {
+                stranded.Add(id);
                 continue;
             }
 

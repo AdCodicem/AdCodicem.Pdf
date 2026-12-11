@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO.XRef;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
@@ -292,6 +293,32 @@ public sealed class RepairTests
 
         report.Losses.Where(loss => loss.Kind == PdfRepairLossKind.ObjectContent).Select(loss => loss.Description[..10])
             .Should().BeEquivalentTo(["Object 5 0", "Object 8 0"]);
+    }
+
+    [Fact]
+    public void A_conservative_update_writes_again_what_it_read_of_an_object_stream_it_could_read_only_in_part()
+    {
+        // The object stream holds 7, 8 and 5, its header placing 5 past its data; object 8's value is a reference. The update
+        // lists no member in the broken stream, whose data another reader decodes otherwise (#856).
+        var builder = Sound().WithObject(7, "<< /B 2 >>").WithObject(8, "7 0 R").WithObject(5, "<< /A 1 >>")
+            .WithObject(6, "<< /Type /Catalog /Pages 2 0 R /Extra [5 0 R 7 0 R 8 0 R] >>");
+        var input = builder.BuildWithXRefStream(6, compressedObjects: [7, 8, 5], objectStreamHeader: header => header[..header.LastIndexOf("5 ", StringComparison.Ordinal)] + "5 9999 ");
+
+        var report = RepairsExactly(input, PdfRepairRemedyKind.RebuildIndex, PdfRepairMode.Conservative);
+        using var repaired = Repaired(input, PdfRepairMode.Conservative, out _);
+
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == PdfValidationRuleIds.XRefObjectStreamBroken);
+        report.Losses.Should().ContainSingle(loss => loss.Kind == PdfRepairLossKind.ObjectContent).Which.Description.Should().Contain("Object 5 0");
+
+        foreach (var number in new[] { 5, 7, 8 })
+        {
+            repaired.Reader.Index.TryGet(number, out var entry).Should().BeTrue();
+            entry.Kind.Should().Be(XRefEntryKind.Regular, $"object {number} is an object of the update's own, not a member of the broken stream");
+        }
+
+        repaired.GetObject(new PdfObjectId(7, 0)).Should().BeOfType<PdfDictionary>().Which.GetInteger(PdfName.Get("B")).Should().Be(2);
+        repaired.GetObject(new PdfObjectId(8, 0)).Should().BeOfType<PdfReference>().Which.Id.Should().Be(new PdfObjectId(7, 0), "a value that is a reference is written as read");
+        repaired.GetObject(new PdfObjectId(5, 0)).Should().BeOfType<PdfNull>();
     }
 
     [Theory]

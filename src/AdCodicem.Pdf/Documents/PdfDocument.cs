@@ -792,6 +792,18 @@ public sealed partial class PdfDocument : IDisposable
     }
 
     /// <summary>
+    /// Records object <paramref name="id"/> of the file as the document reads it, for a save to write it again where it is:
+    /// as <see cref="SetObject"/> records a value, but for a value that is a reference, which the file holds and a full
+    /// rewrite writes as it is, and which only the caller cannot give (#856).
+    /// </summary>
+    internal void RecordAsRead(PdfObjectId id)
+    {
+        ThrowIfInvalidId(id);
+        var value = GetObject(id);
+        Record(StartEdit(), new PdfChange(id, PdfChangeKind.Changed, value));
+    }
+
+    /// <summary>
     /// Adds <paramref name="value"/> to the document as a new object, in its change set (ADR 59), and gives the reference to
     /// it: numbered one above the highest number the file names or the change set holds, under generation 0.
     /// </summary>

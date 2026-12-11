@@ -576,6 +576,31 @@ public sealed class SignedRepairTests
     }
 
     [Fact]
+    public void A_member_the_signed_revision_places_in_an_object_stream_an_update_breaks_is_left_to_that_revision()
+    {
+        // The signed revision places objects 6 and 7 in an object stream; the update defines that stream again, its header
+        // ending after 6, the first of the 2 objects its /N declares. 6's row is the signed revision's: the update writes 6
+        // again no more than it drops 7 (#856).
+        var built = SignedFiles.Builder().WithObject(5, SignedFiles.Dictionary()).WithObject(6, "<< /Extra true >>").WithObject(7, "<< /Extra 7 >>")
+            .BuildWithXRefStream(1, compressedObjects: [6, 7]);
+        var text = Encoding.Latin1.GetString(built);
+        var holder = System.Text.RegularExpressions.Regex.Match(text, @"(\d+) 0 obj\s*<<\s*/Type /ObjStm").Groups[1].Value;
+        var input = SignedHistory.Update(SignedFiles.Cover(built, built.Length), $"{holder}: {SignedHistory.Stream("6 0 << /Extra false >>", "/Type /ObjStm /N 2 /First 4")}", trailer: string.Empty);
+
+        using var document = PdfDocument.Open(input);
+        var output = new MemoryStream();
+
+        var report = Conservative.Apply(Conservative.Analyze(document, cancellationToken: Token), output, cancellationToken: Token);
+
+        report.Applied.Should().Contain(remedy => remedy.Finding.RuleId == Validation.PdfValidationRuleIds.XRefObjectStreamBroken, "the broken stream is the update's");
+        report.Losses.Should().NotContain(loss => loss.Kind == PdfRepairLossKind.ObjectContent && loss.Description.Contains("dropped", StringComparison.Ordinal));
+        var appended = Encoding.Latin1.GetString(output.ToArray(), input.Length, (int)output.Length - input.Length);
+        System.Text.RegularExpressions.Regex.IsMatch(appended, "(?m)^6 0 obj").Should().BeFalse("object 6's row is the signed revision's");
+        using var repaired = PdfDocument.Open(output.ToArray());
+        CoversItsRevision(repaired, 0);
+    }
+
+    [Fact]
     public void A_rewritten_index_after_a_signed_revision_indexed_by_a_stream_keeps_it_when_the_update_s_startxref_lies()
     {
         // The rebuilt history knows where the signed revision's stream ends, so the signature still covers a whole revision.
